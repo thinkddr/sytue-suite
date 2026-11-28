@@ -8,12 +8,14 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth/authtest"
+	"git.sytue.eu/sytue/one/apps/nucleo/fallo"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
@@ -237,6 +239,93 @@ func TestPrivateMailImporterLostACKResumesWithoutSourcePages(t *testing.T) {
 	}
 	if f.source.pages != pages {
 		t.Fatal("resumed import re-enumerated source pages")
+	}
+}
+
+// conOtroDiario abre el mismo catálogo con un diario vacío: otro navegador o
+// dispositivo, un cierre de sesión, o el navegador limpio de cada tirada del CI.
+func (f *importFixture) conOtroDiario(t *testing.T) *Repository {
+	t.Helper()
+	f.repo.Close()
+	journal, err := offline.OpenWithSecrets(t.TempDir(), &authtest.Secrets{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := f.cfg
+	cfg.Journal = journal
+	repo, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(repo.Close)
+	f.repo = repo
+	f.cfg = cfg
+	return repo
+}
+
+// Una importación cortada se retoma aunque se haya perdido su diario: antes chocaba
+// con lo que ella misma había publicado y la cuenta se quedaba en `importar.conflicto`
+// para siempre, desde cualquier dispositivo (v4.0.5). Visto en rojo sin adoptImport.
+func TestImportarCortadaSeRetomaConOtroDiario(t *testing.T) {
+	f := setupImport(t)
+	f.crypto.loseIndex = true
+	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err == nil {
+		t.Fatal("la importación cortada terminó")
+	}
+	f.crypto.loseIndex = false
+	repo := f.conOtroDiario(t)
+	if err := repo.ImportRetainedSource(t.Context(), f.source); err != nil {
+		t.Fatalf("con otro diario no se retomó: %v (motivo %q)", err, fallo.Motivo(err))
+	}
+	messages, _, err := repo.Messages(t.Context(), "inbox", "", 50)
+	if err != nil || len(messages) != 1 || messages[0].ID != "live" {
+		t.Fatal("el buzón retomado no es el de la fuente", messages, err)
+	}
+	// Y otra apertura, con otro diario más, ya no importa nada: hay recibo.
+	f.source.forbidPages = true
+	if err := f.conOtroDiario(t).ImportRetainedSource(t.Context(), f.source); err != nil {
+		t.Fatal("reabrir una importación terminada", err)
+	}
+}
+
+// Y cortada a mitad de las proyecciones (los 12 archivos y alguna proyección ya
+// publicados), también: se adoptan archivos y proyecciones y se sigue donde iba.
+func TestImportarCortadaEnLasProyeccionesSeRetomaConOtroDiario(t *testing.T) {
+	for _, corte := range []int{13, 14, 15} {
+		t.Run(strconv.Itoa(corte), func(t *testing.T) {
+			f := setupImport(t)
+			f.crypto.perderIndiceEn = corte
+			if err := f.repo.ImportRetainedSource(t.Context(), f.source); err == nil {
+				t.Fatal("la importación cortada terminó")
+			}
+			repo := f.conOtroDiario(t)
+			if err := repo.ImportRetainedSource(t.Context(), f.source); err != nil {
+				t.Fatalf("con otro diario no se retomó: %v (motivo %q)", err, fallo.Motivo(err))
+			}
+			messages, _, err := repo.Messages(t.Context(), "inbox", "", 50)
+			if err != nil || len(messages) != 1 || messages[0].ID != "live" {
+				t.Fatal("el buzón retomado no es el de la fuente", messages, err)
+			}
+		})
+	}
+}
+
+// Lo que NO es de esta importación sigue siendo conflicto: retomar sin diario nunca
+// mezcla una importación con datos ajenos, y el motivo dice dónde.
+func TestImportarCortadaConDatosAjenosSigueSiendoConflicto(t *testing.T) {
+	f := setupImport(t)
+	f.crypto.loseIndex = true
+	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err == nil {
+		t.Fatal("la importación cortada terminó")
+	}
+	f.crypto.loseIndex = false
+	f.crypto.seed(t, "mailbox", "foreign", map[string]any{"id": "foreign", "name": "Foreign"})
+	err := f.conOtroDiario(t).ImportRetainedSource(t.Context(), f.source)
+	if !errors.Is(err, ErrConflict) {
+		t.Fatalf("adoptó datos ajenos: %v", err)
+	}
+	if got := fallo.Motivo(err); !strings.HasPrefix(got, "intencion.catalogo_con_datos") {
+		t.Fatalf("motivo = %q, quería intencion.catalogo_con_datos…", got)
 	}
 }
 

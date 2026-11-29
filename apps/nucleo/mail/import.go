@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/fallo"
 	"git.sytue.eu/sytue/one/apps/nucleo/mail/limits"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
@@ -54,6 +55,10 @@ type importItem struct {
 	Staged     *offline.StagedFile     `json:"staged,omitempty"`
 	Revision   string                  `json:"revision,omitempty"`
 	File       *storage.Reference      `json:"file,omitempty"`
+	// Verified: su archivo ya se descargó entero y dio exactamente los bytes de la
+	// fuente en ESTE dispositivo. Al retomar basta con su compromiso (checkArchive):
+	// volver a bajar cada original en cada intento no terminaba nunca en un buzón grande.
+	Verified bool `json:"verified,omitempty"`
 }
 
 func sameSource(a, b storage.LegacyMigrationState) bool {
@@ -115,19 +120,63 @@ func checkSourcePlan(state storage.LegacyMigrationState, items []importItem) err
 	return nil
 }
 
-func (r *Repository) verifyArchive(ctx context.Context, s storage.AtomicCatalogSnapshot, row storage.StreamSourceRow, ref storage.Reference) ([]byte, error) {
+// archiveVersion es la versión aceptada del archivo de row en ref, con la cabecera de
+// esa fila. No mira sus bytes: eso es verifyArchive.
+func (r *Repository) archiveVersion(s storage.AtomicCatalogSnapshot, row storage.StreamSourceRow, ref storage.Reference) (storage.ObjectVersion, error) {
 	entry, ok := s.Entries[ref]
 	if !ok {
-		return nil, ErrNotReady
+		return storage.ObjectVersion{}, ErrNotReady
 	}
 	version, found, err := storage.AcceptedAtomicObject(s, r.cfg.Scope, entry.Record.ObjectID, "", &ref)
 	if err != nil || !found {
-		return nil, ErrRecord
+		return storage.ObjectVersion{}, ErrRecord
 	}
 	typ, id := sourceArchive(row)
 	h, err := decodeHeader(version)
 	if err != nil || h.Type != typ || h.ID != id {
-		return nil, ErrRecord
+		return storage.ObjectVersion{}, ErrRecord
+	}
+	return version, nil
+}
+
+// checkArchive es verifyArchive sin bajar los originales MIME: de esos comprueba el
+// compromiso autenticado de su manifiesto (tamaño y SHA-256 del contenido en claro),
+// el mismo que publishImportArchive mira antes de indexar. Sus bloques se autentican
+// cada vez que se leen. Las filas pequeñas se leen y comparan enteras, como siempre.
+//
+// Lo usa todo lo que se repite: retomar una importación, validar el recibo y abrir el
+// buzón. Antes, cada apertura bajaba TODOS los originales del buzón antes de abrir la
+// puerta, y en un buzón grande no llegaba a abrirse.
+func (r *Repository) checkArchive(ctx context.Context, s storage.AtomicCatalogSnapshot, row storage.StreamSourceRow, ref storage.Reference) ([]byte, error) {
+	if !privateBody(row) {
+		return r.verifyArchive(ctx, s, row, ref)
+	}
+	version, err := r.archiveVersion(s, row, ref)
+	if err != nil {
+		return nil, err
+	}
+	return nil, r.verifyArchiveCommitment(ctx, version, row)
+}
+
+func (r *Repository) verifyArchiveCommitment(ctx context.Context, version storage.ObjectVersion, row storage.StreamSourceRow) error {
+	pointer := version.Commit.Content
+	if version.Commit.State != "live" || pointer == nil || pointer.Kind != "file" {
+		return ErrRecord
+	}
+	info, sum, err := r.cfg.Files.Commitment(ctx, pointer.Reference, version.ObjectID, pointer.RevisionID)
+	if err != nil {
+		return err
+	}
+	if info.Validate(r.cfg.Scope) != nil || info.ObjectID != version.ObjectID || info.RevisionID != pointer.RevisionID || info.SizeBytes != row.Size || sum != row.SHA256 {
+		return ErrRecord
+	}
+	return nil
+}
+
+func (r *Repository) verifyArchive(ctx context.Context, s storage.AtomicCatalogSnapshot, row storage.StreamSourceRow, ref storage.Reference) ([]byte, error) {
+	version, err := r.archiveVersion(s, row, ref)
+	if err != nil {
+		return nil, err
 	}
 	if privateBody(row) {
 		return nil, r.verifyArchiveStream(ctx, version, row)
@@ -309,31 +358,35 @@ func (r *Repository) checkSourceState(ctx context.Context, source Source) error 
 
 func (r *Repository) importSnapshot(ctx context.Context, source Source, s storage.AtomicCatalogSnapshot, owner, key string) error {
 	if len(heads(s, objectID("migration", key))) > 0 {
+		// Limpieza, no condición: si falla, el buzón abre igual y se reintenta la próxima.
+		_ = r.forgetImportIntent(owner, key)
 		return nil
 	}
+	// Cada «no» con su paso (paquete fallo): «importar.conflicto» a secas no decía si
+	// era el catálogo con datos sin su diario, una cabeza inesperada o un recibo doble.
 	work, err := r.loadImportIntent(ctx, source, s, owner, key)
 	if err != nil {
-		return err
+		return fallo.En("intencion", err)
 	}
 	if err := r.cfg.Crypto.CheckStoragePublicationTarget(work.Target); err != nil {
-		return err
+		return fallo.En("destino", err)
 	}
 	s, err = r.importArchives(ctx, source, s, owner, key, &work)
 	if err != nil {
-		return err
+		return fallo.En("archivos", err)
 	}
 	receipt, s, err := r.importProjections(ctx, s, owner, key, &work)
 	if err != nil {
-		return err
+		return fallo.En("proyecciones", err)
 	}
 	if err := r.validateSourceReceipt(ctx, s, receipt); err != nil {
-		return err
+		return fallo.En("recibo", err)
 	}
 	if err := currentImportHeads(s, receipt.Records); err != nil {
-		return err
+		return fallo.En("cabezas", err)
 	}
 	if err := r.checkSourceState(ctx, source); err != nil {
-		return err
+		return fallo.En("estado_origen", err)
 	}
 	payload, err := json.Marshal(receipt)
 	if err != nil {
@@ -349,6 +402,26 @@ func (r *Repository) importSnapshot(ctx context.Context, source Source, s storag
 	return r.cfg.Journal.Delete(owner, importNamespace, key)
 }
 
+// forgetImportIntent: la importación ya la terminó otro importador (otro navegador,
+// la app nativa u otro dispositivo), así que lo que este diario tuviera a medias ya
+// no sirve. Sin esto se quedaba para siempre como trabajo pendiente, con sus
+// originales preparados ocupando el dispositivo.
+func (r *Repository) forgetImportIntent(owner, key string) error {
+	var work importIntent
+	found, err := r.cfg.Journal.Read(owner, importNamespace, key, &work)
+	if err != nil || !found {
+		return err
+	}
+	for _, item := range work.Items {
+		if item.Staged != nil {
+			if err := r.cfg.Journal.DeleteStagedFile(owner, importStageNamespace, *item.Staged); err != nil {
+				return err
+			}
+		}
+	}
+	return r.cfg.Journal.Delete(owner, importNamespace, key)
+}
+
 func (r *Repository) loadImportIntent(ctx context.Context, source Source, s storage.AtomicCatalogSnapshot, owner, key string) (importIntent, error) {
 	var work importIntent
 	found, err := r.cfg.Journal.Read(owner, importNamespace, key, &work)
@@ -357,20 +430,119 @@ func (r *Repository) loadImportIntent(ctx context.Context, source Source, s stor
 	}
 	if !found {
 		if len(s.Entries) != 0 {
-			return work, ErrConflict
-		}
-		work = importIntent{Version: 1, State: r.cfg.MigrationState, Target: s.Binding.Target, Items: []importItem{}}
-		work.Items, err = r.enumerateSource(ctx, source, key)
-		if err != nil {
-			return work, err
+			// El catálogo ya tiene datos y este diario no sabe de ninguna importación:
+			// una importación a medias cuyo diario se perdió (otro navegador o
+			// dispositivo, un cierre de sesión, los datos del sitio borrados). Se retoma
+			// solo si lo que hay es EXACTAMENTE lo que ella misma habría escrito.
+			work, err = r.adoptImport(ctx, source, s, key)
+			if err != nil {
+				return work, err
+			}
+		} else {
+			work = importIntent{Version: 1, State: r.cfg.MigrationState, Target: s.Binding.Target, Items: []importItem{}}
+			work.Items, err = r.enumerateSource(ctx, source, key)
+			if err != nil {
+				return work, err
+			}
 		}
 		if err := r.cfg.Journal.Write(owner, importNamespace, key, work); err != nil {
 			return work, err
 		}
 	}
 	if work.Version != 1 || !sameSource(work.State, r.cfg.MigrationState) || checkSourcePlan(work.State, work.Items) != nil || work.Target != s.Binding.Target {
-		return work, ErrRecord
+		return work, fallo.En("diario_distinto", ErrRecord)
 	}
+	return work, nil
+}
+
+// adoptImport retoma, sin su diario, una importación cortada de esta misma época.
+//
+// La intención de importar vive en el diario del dispositivo, pero lo importado va al
+// catálogo compartido: si el diario se perdía a medias, la cuenta se quedaba en
+// `importar.conflicto` para siempre, desde cualquier dispositivo (Mail no abría sus
+// datos cifrados, v4.0.5). Aquí se rehace el plan con la fuente congelada y se
+// adopta lo ya publicado, con la misma regla de no mezclar nunca con datos ajenos:
+// cada cabeza del catálogo tiene que ser el archivo de una fila de la fuente o la
+// proyección idéntica de una; si sobra una sola, es conflicto. No hay recibo (lo
+// garantiza importSnapshot), así que nada de esto llegó a usarse como buzón.
+//
+// De un archivo solo se mira aquí que su cabecera sea la de su fila: los bytes de
+// TODO lo adoptado los verifica después importArchives, como al retomar con diario,
+// y un MIME no se descarga dos veces.
+func (r *Repository) adoptImport(ctx context.Context, source Source, s storage.AtomicCatalogSnapshot, key string) (importIntent, error) {
+	work := importIntent{Version: 1, State: r.cfg.MigrationState, Target: s.Binding.Target}
+	items, err := r.enumerateSource(ctx, source, key)
+	if err != nil {
+		return work, err
+	}
+	explained := map[storage.Reference]bool{}
+	for i := range items {
+		item := &items[i]
+		typ, id := sourceArchive(item.Source)
+		versions := heads(s, objectID(typ, id))
+		if len(versions) == 0 {
+			continue
+		}
+		if len(versions) != 1 {
+			return work, fallo.En("archivo_doble", ErrConflict)
+		}
+		if _, err := r.archiveVersion(s, item.Source, versions[0].Reference); err != nil {
+			return work, fallo.En("archivo_ajeno", ErrConflict)
+		}
+		ref := versions[0].Reference
+		item.Archive = &ref
+		explained[ref] = true
+	}
+	adopted := []ImportedSource{}
+	for _, item := range items {
+		if item.Archive != nil {
+			adopted = append(adopted, ImportedSource{Source: item.Source, Archive: *item.Archive})
+		}
+	}
+	mimes := importMIME(adopted)
+	for i := range items {
+		item := &items[i]
+		// Un original MIME no tiene proyección propia; su mensaje sí, y la tiene su fila.
+		if item.Archive == nil || privateBody(item.Source) {
+			continue
+		}
+		raw, err := r.verifyArchive(ctx, s, item.Source, *item.Archive)
+		if err != nil {
+			return work, fallo.En("archivo_ajeno", ErrConflict)
+		}
+		projected, err := projectSource(item.Source, raw, mimes)
+		clear(raw)
+		if errors.Is(err, ErrNotReady) {
+			// Su MIME aún no estaba publicado, así que tampoco su proyección: los
+			// archivos van todos antes que cualquier proyección.
+			continue
+		}
+		if err != nil {
+			return work, err
+		}
+		if projected.typ == "" {
+			continue
+		}
+		versions := heads(s, objectID(projected.typ, projected.id))
+		if len(versions) == 0 {
+			clear(projected.payload)
+			continue
+		}
+		err = r.checkImportContent(ctx, s, projected.typ, projected.id, projected.payload)
+		clear(projected.payload)
+		if err != nil {
+			return work, fallo.En("proyeccion_ajena", ErrConflict)
+		}
+		ref := versions[0].Reference
+		item.Projection = &ref
+		explained[ref] = true
+	}
+	for _, head := range s.Heads {
+		if !explained[head.Reference] {
+			return work, fallo.En("catalogo_con_datos", ErrConflict)
+		}
+	}
+	work.Items = items
 	return work, nil
 }
 
@@ -404,41 +576,131 @@ func (r *Repository) enumerateSource(ctx context.Context, source Source, epoch s
 
 const importStageNamespace = "mail-private-source-stage-v1"
 
+// verifiedBatch: cada cuántas verificaciones al retomar se apunta el diario. Cada
+// escritura guarda el plan entero, así que una por archivo sería cuadrática en un
+// buzón grande; cortarse a medias solo cuesta repetir las de la última tanda.
+const verifiedBatch = 64
+
 func (r *Repository) importArchives(ctx context.Context, source Source, s storage.AtomicCatalogSnapshot, owner, key string, work *importIntent) (storage.AtomicCatalogSnapshot, error) {
+	unsaved := 0
 	for i := range work.Items {
 		item := &work.Items[i]
-		if item.Archive != nil {
-			raw, err := r.verifyArchive(ctx, s, item.Source, *item.Archive)
-			clear(raw)
-			if err != nil {
-				return s, err
+		changed, err := r.reuseImportArchive(ctx, s, owner, item)
+		if err != nil {
+			return s, err
+		}
+		if changed {
+			unsaved++
+			if unsaved == verifiedBatch {
+				if err := r.cfg.Journal.Write(owner, importNamespace, key, work); err != nil {
+					return s, err
+				}
+				unsaved = 0
 			}
 			continue
 		}
-		if err := r.stageImportSource(ctx, source, owner, key, work, item); err != nil {
+		if item.Archive != nil {
+			continue
+		}
+		if s, err = r.importArchive(ctx, source, s, owner, key, work, item); err != nil {
 			return s, err
 		}
-		if err := r.publishImportArchive(ctx, s, owner, key, work, item); err != nil {
-			return s, err
-		}
-		var err error
-		s, err = storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
-		if err != nil {
-			return s, err
-		}
-		if s.Binding.Target != work.Target {
-			return s, ErrRecord
-		}
-		raw, err := r.verifyArchive(ctx, s, item.Source, *item.Archive)
-		clear(raw)
-		if err != nil {
-			return s, err
-		}
-		if err := r.finishImportArchive(ctx, owner, key, work, item); err != nil {
-			return s, err
-		}
+		unsaved = 0 // finishImportArchive ya escribió el plan entero
+	}
+	if unsaved > 0 {
+		return s, r.cfg.Journal.Write(owner, importNamespace, key, work)
 	}
 	return s, nil
+}
+
+// reuseImportArchive: lo ya publicado no se sube otra vez. Uno de este diario se
+// comprueba entero solo si en este dispositivo no se verificó nunca (adoptado sin
+// diario, o de un diario de antes de `Verified`); si no, basta su compromiso. Uno sin
+// archivo en este diario puede haberlo publicado otro importador. Dice si cambió el
+// plan, que se apunta por tandas.
+func (r *Repository) reuseImportArchive(ctx context.Context, s storage.AtomicCatalogSnapshot, owner string, item *importItem) (bool, error) {
+	if item.Archive == nil {
+		adopted, err := r.adoptPublishedArchive(ctx, s, owner, item)
+		if err != nil {
+			return false, fallo.En("archivo_publicado", err)
+		}
+		return adopted, nil
+	}
+	check := r.verifyArchive
+	if item.Verified {
+		check = r.checkArchive
+	}
+	raw, err := check(ctx, s, item.Source, *item.Archive)
+	clear(raw)
+	if err != nil || item.Verified {
+		return false, err
+	}
+	item.Verified = true
+	return true, nil
+}
+
+// adoptPublishedArchive: el archivo de esta fila ya lo publicó OTRO importador de la
+// misma época, con su propio diario y su propia revisión: otro navegador, la app
+// nativa u otro dispositivo, que siguieron la importación mientras este diario se
+// quedaba atrás. Antes, este dispositivo lo subía otra vez y chocaba con esa cabeza
+// en `archivos.cabeza_archivo.conflicto`, en cada apertura y para siempre (v4.0.9).
+//
+// Se adopta si es exactamente esta fila: su cabecera y, bajado entero, sus bytes
+// (tamaño y SHA-256 de la fuente). Lo que este diario hubiera preparado para ella se
+// descarta. Si ya lo había subido, esa subida queda sin indexar: nadie la usa.
+func (r *Repository) adoptPublishedArchive(ctx context.Context, s storage.AtomicCatalogSnapshot, owner string, item *importItem) (bool, error) {
+	typ, id := sourceArchive(item.Source)
+	versions := heads(s, objectID(typ, id))
+	if len(versions) == 0 {
+		return false, nil
+	}
+	if len(versions) != 1 {
+		return false, fallo.En("cabezas_varias", ErrConflict)
+	}
+	if item.Revision != "" && versions[0].RevisionID == item.Revision+"_index" {
+		// La de este diario, con el acuse perdido: la retoma publishImportArchive.
+		return false, nil
+	}
+	ref := versions[0].Reference
+	raw, err := r.verifyArchive(ctx, s, item.Source, ref)
+	clear(raw)
+	if errors.Is(err, ErrRecord) {
+		return false, fallo.En("ajeno", ErrConflict)
+	}
+	if err != nil {
+		return false, err
+	}
+	if item.Staged != nil {
+		if err := r.cfg.Journal.DeleteStagedFile(owner, importStageNamespace, *item.Staged); err != nil {
+			return false, err
+		}
+	}
+	*item = importItem{Source: item.Source, Archive: &ref, Verified: true}
+	return true, nil
+}
+
+func (r *Repository) importArchive(ctx context.Context, source Source, s storage.AtomicCatalogSnapshot, owner, key string, work *importIntent, item *importItem) (storage.AtomicCatalogSnapshot, error) {
+	if err := r.stageImportSource(ctx, source, owner, key, work, item); err != nil {
+		return s, err
+	}
+	if err := r.publishImportArchive(ctx, s, owner, key, work, item); err != nil {
+		return s, err
+	}
+	s, err := storage.LoadAtomicCatalogFrom(ctx, r.cfg.Crypto, r.cfg.Scope, s)
+	if err != nil {
+		return s, err
+	}
+	if s.Binding.Target != work.Target {
+		return s, ErrRecord
+	}
+	// La única descarga entera de cada original: justo después de subirlo.
+	raw, err := r.verifyArchive(ctx, s, item.Source, *item.Archive)
+	clear(raw)
+	if err != nil {
+		return s, err
+	}
+	item.Verified = true
+	return s, r.finishImportArchive(ctx, owner, key, work, item)
 }
 
 func (r *Repository) stageImportSource(ctx context.Context, source Source, owner, key string, work *importIntent, item *importItem) error {
@@ -508,7 +770,7 @@ func (r *Repository) publishImportArchive(ctx context.Context, s storage.AtomicC
 	metadata, _ := json.Marshal(header{Kind: kind, Type: typ, ID: id})
 	commit := storage.ObjectCommit{Kind: storage.ObjectKind, State: "live", Metadata: metadata, Content: &storage.ContentPointer{Kind: "file", RevisionID: item.Revision, Reference: *item.File}}
 	if err := expectedImportHead(s, object, item.Revision+"_index", commit); err != nil {
-		return err
+		return fallo.En("cabeza_archivo", err)
 	}
 	index, err := r.cfg.Crypto.PutStorageObjectAt(ctx, work.Target, job+"_index", object, item.Revision+"_index", commit)
 	if err != nil {
@@ -528,13 +790,18 @@ func expectedImportHead(s storage.AtomicCatalogSnapshot, object, revision string
 	if len(versions) == 0 {
 		return nil
 	}
-	if len(versions) != 1 || versions[0].RevisionID != revision {
-		return ErrConflict
+	// Cada «no» con su nombre: `cabeza_archivo.conflicto` a secas no decía si eran dos
+	// importadores a la vez, otra revisión o la misma con otro contenido.
+	if len(versions) != 1 {
+		return fallo.En("cabezas_varias", ErrConflict)
+	}
+	if versions[0].RevisionID != revision {
+		return fallo.En("otra_revision", ErrConflict)
 	}
 	expected, _ := json.Marshal(commit)
 	actual, _ := json.Marshal(versions[0].Commit)
 	if !bytes.Equal(expected, actual) {
-		return ErrConflict
+		return fallo.En("otro_contenido", ErrConflict)
 	}
 	return nil
 }
@@ -575,6 +842,14 @@ func (r *Repository) importProjections(ctx context.Context, s storage.AtomicCata
 }
 
 func (r *Repository) importProjection(ctx context.Context, s storage.AtomicCatalogSnapshot, owner, key string, work *importIntent, item *importItem, mimes map[string]storage.Reference) (storage.AtomicCatalogSnapshot, error) {
+	// Un original MIME no proyecta nada (projectSource no da tipo): bajarlo aquí solo
+	// para descartarlo era otra descarga entera del buzón.
+	if privateBody(item.Source) {
+		if item.Projection != nil {
+			return s, ErrRecord
+		}
+		return s, nil
+	}
 	raw, err := r.verifyArchive(ctx, s, item.Source, *item.Archive)
 	if err != nil {
 		return s, err
@@ -595,12 +870,12 @@ func (r *Repository) importProjection(ctx context.Context, s storage.AtomicCatal
 		return s, nil
 	}
 	if err := r.checkImportContent(ctx, s, projected.typ, projected.id, projected.payload); err != nil {
-		return s, err
+		return s, fallo.En("contenido", err)
 	}
 	if err := r.writeDocument(ctx, s, projected.typ, projected.id, projected.payload, "live"); err != nil {
 		return s, err
 	}
-	s, err = storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	s, err = storage.LoadAtomicCatalogFrom(ctx, r.cfg.Crypto, r.cfg.Scope, s)
 	if err != nil {
 		return s, err
 	}
@@ -609,30 +884,15 @@ func (r *Repository) importProjection(ctx context.Context, s storage.AtomicCatal
 	}
 	versions := heads(s, objectID(projected.typ, projected.id))
 	if len(versions) != 1 {
-		return s, ErrConflict
+		return s, fallo.En("cabezas_proyeccion", ErrConflict)
 	}
 	item.Projection = &versions[0].Reference
 	return s, r.cfg.Journal.Write(owner, importNamespace, key, work)
 }
 
 func (r *Repository) validateSourceReceipt(ctx context.Context, s storage.AtomicCatalogSnapshot, receipt ImportReceipt) error {
-	if receipt.Kind != migrationKindV2 || receipt.Epoch != r.cfg.MigrationState.Epoch {
-		return ErrRecord
-	}
-	items := make([]importItem, len(receipt.Sources))
-	expected := map[storage.Reference]bool{}
-	sizes := map[string]int64{}
-	for i, item := range receipt.Sources {
-		items[i] = importItem{Source: item.Source}
-		if !item.Archive.Valid() || expected[item.Archive] {
-			return ErrRecord
-		}
-		expected[item.Archive] = true
-		if item.Source.Kind == "mime_message" {
-			sizes[item.Source.ID] = item.Source.Size
-		}
-	}
-	if err := checkSourcePlan(r.cfg.MigrationState, items); err != nil {
+	sizes, err := r.receiptStructure(receipt)
+	if err != nil {
 		return err
 	}
 	mimes := importMIME(receipt.Sources)
@@ -647,30 +907,58 @@ func (r *Repository) validateSourceReceipt(ctx context.Context, s storage.Atomic
 		if err := r.validateSourceMapping(ctx, s, item, mimes, sizes, refs, mailboxes); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// receiptStructure es lo que se comprueba de un recibo v2 sin leer nada: que su plan
+// de fuentes es el de la época, cada archivo y cada proyección una sola vez, y que
+// sus registros son exactamente esos. Devuelve el tamaño de cada original de mensaje.
+func (r *Repository) receiptStructure(receipt ImportReceipt) (map[string]int64, error) {
+	if receipt.Kind != migrationKindV2 || receipt.Epoch != r.cfg.MigrationState.Epoch {
+		return nil, ErrRecord
+	}
+	items := make([]importItem, len(receipt.Sources))
+	expected := map[storage.Reference]bool{}
+	sizes := map[string]int64{}
+	for i, item := range receipt.Sources {
+		items[i] = importItem{Source: item.Source}
+		if !item.Archive.Valid() || expected[item.Archive] {
+			return nil, ErrRecord
+		}
+		expected[item.Archive] = true
+		if item.Source.Kind == "mime_message" {
+			sizes[item.Source.ID] = item.Source.Size
+		}
+	}
+	if err := checkSourcePlan(r.cfg.MigrationState, items); err != nil {
+		return nil, err
+	}
+	for _, item := range receipt.Sources {
 		if item.Projection != nil {
 			if expected[*item.Projection] {
-				return ErrRecord
+				return nil, ErrRecord
 			}
 			expected[*item.Projection] = true
 		}
 	}
 	if len(expected) != len(receipt.Records) {
-		return ErrRecord
+		return nil, ErrRecord
 	}
 	for _, ref := range receipt.Records {
 		if !expected[ref] {
-			return ErrRecord
+			return nil, ErrRecord
 		}
 		delete(expected, ref)
 	}
 	if len(expected) != 0 {
-		return ErrRecord
+		return nil, ErrRecord
 	}
-	return nil
+	return sizes, nil
 }
 
 func (r *Repository) validateSourceMapping(ctx context.Context, s storage.AtomicCatalogSnapshot, item ImportedSource, mimes map[string]storage.Reference, sizes map[string]int64, refs map[storage.Reference]bool, mailboxes map[string]bool) error {
-	raw, err := r.verifyArchive(ctx, s, item.Source, item.Archive)
+	raw, err := r.checkArchive(ctx, s, item.Source, item.Archive)
 	if err != nil {
 		return err
 	}

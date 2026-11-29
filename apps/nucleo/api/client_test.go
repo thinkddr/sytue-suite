@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"testing"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
@@ -111,6 +112,26 @@ func TestElErrorSeLeeDentroDeSuSobre(t *testing.T) {
 	}
 	if c := (&Error{Status: 500, Body: "<html>"}).Campos(); len(c) != 0 {
 		t.Errorf("sin cuerpo JSON no hay campos: %v", c)
+	}
+}
+
+// El motivo para «Más información»: el estado y el código fijo del servicio, sin el
+// prefijo común; nada de la URL ni del mensaje. Sin petición (Status 0), nada.
+func TestElMotivoDelErrorEsElEstadoYElCodigo(t *testing.T) {
+	casos := []struct {
+		e    *Error
+		want []string
+	}{
+		{&Error{Status: 403, URL: "https://mail.example/ana", Body: `{"error":{"code":"private_ingress_authorization_changed","message":"ana@example.com"}}`}, []string{"http_403", "authorization_changed"}},
+		{&Error{Status: 409, Body: `{"code":"storage_root_enrollment_required"}`}, []string{"http_409", "storage_root_enrollment_required"}},
+		{&Error{Status: 500, Body: "<html>"}, []string{"http_500"}},
+		{&Error{Status: 400, Body: `{"code":"Esto No Es Un Código"}`}, []string{"http_400"}},
+		{&Error{Status: 0}, nil},
+	}
+	for _, c := range casos {
+		if got := c.e.MotivoFallo(); !slices.Equal(got, c.want) {
+			t.Errorf("MotivoFallo(%d %s) = %v, quería %v", c.e.Status, c.e.Body, got, c.want)
+		}
 	}
 }
 

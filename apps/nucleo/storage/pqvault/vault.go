@@ -119,6 +119,8 @@ type Vault struct {
 	// fallo. No se borra al cerrar: no es secreta.
 	signingCheck string
 	closed       bool
+	// espejo: lo ya leído del servidor mientras la bóveda está abierta (espejo.go).
+	espejo espejo
 }
 
 // Open abre la bóveda con la clave de desbloqueo, o la crea si no existe. Si la
@@ -502,14 +504,18 @@ func (v *Vault) PublicationTarget() storage.PublicationTarget {
 // Close borra la clave de propietario y suelta la identidad.
 func (v *Vault) Close() {
 	v.mu.Lock()
-	defer v.mu.Unlock()
 	if v.closed {
+		v.mu.Unlock()
 		return
 	}
 	v.closed = true
 	clear(v.owner)
 	clear(v.signingKey)
 	v.owner, v.identity, v.signingKey = nil, nil, nil
+	v.mu.Unlock()
+	// Fuera del cerrojo de la bóveda: un recorrido en curso tiene el del espejo y pide
+	// el de la bóveda para abrir cada registro.
+	v.espejo.vaciar()
 }
 
 // keys devuelve la identidad y una copia de la clave de propietario, o ErrClosed.

@@ -13,6 +13,7 @@ export const nb: Catalog = {
   'matrix.unknownKey':
     'Denne kontoen ble kryptert før Sytue beskyttet nøkkelen med påloggingen din. Bekreft denne enheten fra en annen der du allerede er logget på.',
   'matrix.unlocking': 'Dataene dine låses opp …',
+  'vault.working': 'Jobber fortsatt: {read} elementer lest, {written} lagret.',
   'matrix.signIn': 'Logg på Sytue ID',
   'matrix.signInBody':
     'Påloggingen din på Sytue ID låser opp de krypterte dataene dine på denne enheten. Logg på igjen med passordet eller tilgangsnøkkelen din for å åpne dem her.',

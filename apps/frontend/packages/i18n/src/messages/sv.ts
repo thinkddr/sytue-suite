@@ -14,6 +14,7 @@ export const sv: Catalog = {
   'matrix.unknownKey':
     'Det här kontot krypterades innan Sytue skyddade dess nyckel med din inloggning. Verifiera den här enheten från en annan där du redan är inloggad.',
   'matrix.unlocking': 'Dina krypterade data låses upp …',
+  'vault.working': 'Arbetar fortfarande: {read} objekt lästa, {written} sparade.',
   'matrix.signIn': 'Logga in på Sytue ID',
   'matrix.signInBody':
     'Din inloggning på Sytue ID låser upp dina krypterade data på den här enheten. Logga in igen med ditt lösenord eller din nyckel för att öppna dem här.',

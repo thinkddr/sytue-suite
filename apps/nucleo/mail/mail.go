@@ -73,6 +73,12 @@ type Repository struct {
 	mu            sync.Mutex
 	closed, ready bool
 	readers       map[*bodyReader]struct{}
+	// documentos: lo ya leído del almacén, para no pedirlo en cada listado.
+	documentos documentos
+	// catalogo es el de la última operación (bajo mu). La siguiente lo vuelve a cargar
+	// entero —el historial se recorre siempre—, pero no valida ni descodifica otra vez
+	// las entradas que siguen siendo las mismas (LoadAtomicCatalogFrom). Solo se lee.
+	catalogo storage.AtomicCatalogSnapshot
 }
 
 type header struct {
@@ -128,10 +134,12 @@ func (r *Repository) Close() {
 	r.closed, r.ready = true, false
 	readers := r.readers
 	r.readers = nil
+	r.catalogo = storage.AtomicCatalogSnapshot{}
 	r.mu.Unlock()
 	for reader := range readers {
 		_ = reader.Close()
 	}
+	r.documentos.vaciar()
 	r.gate.Close()
 }
 
@@ -365,10 +373,13 @@ func (r *Repository) runAdmitted(ctx context.Context, requireReady bool, fn func
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	snapshot, err := storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	// Validar y descodificar cada entrada del historial en cada operación era lo que
+	// más costaba con un buzón grande; las que ya se vieron iguales no se repiten.
+	snapshot, err := storage.LoadAtomicCatalogFrom(ctx, r.cfg.Crypto, r.cfg.Scope, r.catalogo)
 	if err != nil {
 		return err
 	}
+	r.catalogo = snapshot
 	if err := r.recoverAcceptedDocumentIntents(ctx, snapshot); err != nil {
 		return err
 	}
@@ -409,6 +420,12 @@ func (r *Repository) readDocument(ctx context.Context, version storage.ObjectVer
 		return nil, ErrNotFound
 	}
 	if pointer.Kind == "record" {
+		// Un documento no cambia en su referencia: el ya leído y comprobado no se pide
+		// otra vez (ver documentos). Se entrega una copia; quien llama la borra.
+		clave := claveDocumento{referencia: pointer.Reference, objeto: version.ObjectID, revision: pointer.RevisionID}
+		if dato, ok := r.documentos.leer(clave); ok {
+			return dato, nil
+		}
 		record, err := r.cfg.Crypto.ReadStorageRecord(ctx, pointer.Reference, version.ObjectID, "content")
 		if err != nil {
 			return nil, err
@@ -417,6 +434,7 @@ func (r *Repository) readDocument(ctx context.Context, version storage.ObjectVer
 			clear(record.Payload)
 			return nil, ErrRecord
 		}
+		r.documentos.guardar(clave, record.Payload)
 		return record.Payload, nil
 	}
 	if pointer.Kind != "file" {

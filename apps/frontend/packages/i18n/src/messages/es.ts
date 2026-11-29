@@ -14,6 +14,7 @@ export const es: Catalog = {
   'matrix.unknownKey':
     'Esta cuenta se cifró antes de que Sytue protegiera su clave con tu inicio de sesión. Verifica este dispositivo desde otro en el que ya hayas iniciado sesión.',
   'matrix.unlocking': 'Desbloqueando tus datos cifrados…',
+  'vault.working': 'Sigue trabajando: {read} elementos leídos y {written} guardados.',
   'matrix.signIn': 'Iniciar sesión en Sytue ID',
   'matrix.signInBody':
     'Tu inicio de sesión en Sytue ID desbloquea tus datos cifrados en este dispositivo. Vuelve a iniciar sesión con tu contraseña o tu llave de acceso para abrirlos aquí.',

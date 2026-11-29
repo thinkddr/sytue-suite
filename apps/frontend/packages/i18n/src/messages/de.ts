@@ -14,6 +14,7 @@ export const de: Catalog = {
   'matrix.unknownKey':
     'Dieses Konto wurde verschlüsselt, bevor Sytue seinen Schlüssel mit deiner Anmeldung geschützt hat. Verifiziere dieses Gerät mit einem anderen, auf dem du bereits angemeldet bist.',
   'matrix.unlocking': 'Deine verschlüsselten Daten werden entsperrt …',
+  'vault.working': 'Arbeitet noch: {read} Elemente gelesen, {written} gespeichert.',
   'matrix.signIn': 'Bei Sytue ID anmelden',
   'matrix.signInBody':
     'Deine Anmeldung bei Sytue ID entsperrt deine verschlüsselten Daten auf diesem Gerät. Melde dich erneut mit deinem Passwort oder Passkey an, um sie hier zu öffnen.',

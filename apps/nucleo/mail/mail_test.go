@@ -42,7 +42,10 @@ type cryptoFixture struct {
 	// abría porque cada apertura bajaba entero cada original.
 	downloads   map[storage.Reference]int
 	commitments int
-	identity    storage.IdentityVersion
+	// lecturas cuenta, por registro, las veces que se pidió al almacén: listar un buzón
+	// leía otra vez cada documento de cada mensaje.
+	lecturas map[storage.Reference]int
+	identity storage.IdentityVersion
 }
 
 func newCryptoFixture() *cryptoFixture {
@@ -87,6 +90,10 @@ func (c *cryptoFixture) ReadStorageRecord(_ context.Context, ref storage.Referen
 	if !ok || record.ObjectID != object || record.Role != role {
 		return storage.Record{}, ErrRecord
 	}
+	if c.lecturas == nil {
+		c.lecturas = map[storage.Reference]int{}
+	}
+	c.lecturas[ref]++
 	record.Payload = bytes.Clone(record.Payload)
 	record.Previous = slices.Clone(record.Previous)
 	return record, nil

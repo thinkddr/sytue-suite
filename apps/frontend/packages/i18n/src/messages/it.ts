@@ -12,6 +12,7 @@ export const it: Catalog = {
   'matrix.unknownKey':
     'Questo account è stato cifrato prima che Sytue proteggesse la sua chiave con il tuo accesso. Verifica questo dispositivo da un altro su cui hai già effettuato l’accesso.',
   'matrix.unlocking': 'Sblocco dei tuoi dati cifrati…',
+  'vault.working': 'Ancora in corso: {read} elementi letti, {written} salvati.',
   'matrix.signIn': 'Accedi a Sytue ID',
   'matrix.signInBody':
     'L’accesso a Sytue ID sblocca i tuoi dati cifrati su questo dispositivo. Accedi di nuovo con la password o la passkey per aprirli qui.',

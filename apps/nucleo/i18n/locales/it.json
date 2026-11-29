@@ -441,6 +441,7 @@
   "vault.releaseTitle": "Torna ai dati del server",
   "vault.releaseUnderstood": "Ho capito che tutto ciò che è stato scritto dopo il passaggio alla cifratura andrà perso",
   "vault.signInAgain": "Accedi di nuovo a Sytue ID",
+  "vault.working": "Ancora in corso: {read} elementi letti, {written} salvati.",
   "vault.wrongKey": "I dati cifrati di questa app sono stati bloccati con una chiave di sblocco Sytue ID diversa da quella di questo browser. Accedi di nuovo a Sytue ID per portare qui la chiave attuale. Se la chiave precedente è andata persa, puoi svuotare i dati cifrati di questa app e ricominciare.",
   "vault.wrongKeyDevice": "I dati cifrati di questa app sono stati bloccati con una chiave di sblocco Sytue ID diversa da quella di questo dispositivo. Accedi di nuovo a Sytue ID per portare qui la chiave attuale. Se la chiave precedente è andata persa, puoi svuotare i dati cifrati di questa app e ricominciare.",
   "widgets.addPhotos": "Aggiungi foto",

@@ -449,6 +449,7 @@
   "vault.releaseTitle": "Powrót do danych z serwera",
   "vault.releaseUnderstood": "Rozumiem, że wszystko, co zapisano po przejściu na szyfrowanie, zostanie utracone",
   "vault.signInAgain": "Zaloguj się ponownie do Sytue ID",
+  "vault.working": "Nadal pracuje: odczytane elementy: {read}, zapisane: {written}.",
   "vault.wrongKey": "Zaszyfrowane dane tej aplikacji zostały zablokowane innym kluczem odblokowania Sytue ID niż ten w tej przeglądarce. Zaloguj się ponownie do Sytue ID, aby przenieść tu bieżący klucz. Jeśli wcześniejszy klucz został utracony, możesz opróżnić zaszyfrowane dane tej aplikacji i zacząć od nowa.",
   "vault.wrongKeyDevice": "Zaszyfrowane dane tej aplikacji zostały zablokowane innym kluczem odblokowania Sytue ID niż ten na tym urządzeniu. Zaloguj się ponownie do Sytue ID, aby przenieść tu bieżący klucz. Jeśli wcześniejszy klucz został utracony, możesz opróżnić zaszyfrowane dane tej aplikacji i zacząć od nowa.",
   "widgets.addPhotos": "Dodaj zdjęcia",

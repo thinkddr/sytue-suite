@@ -441,6 +441,7 @@
   "vault.releaseTitle": "Gå tilbage til serverens data",
   "vault.releaseUnderstood": "Jeg forstår, at alt, hvad der er skrevet efter skiftet til kryptering, går tabt",
   "vault.signInAgain": "Log ind på Sytue ID igen",
+  "vault.working": "Arbejder stadig: {read} elementer læst, {written} gemt.",
   "vault.wrongKey": "Denne apps krypterede data blev låst med en anden Sytue ID-oplåsningsnøgle end den i denne browser. Log ind på Sytue ID igen for at hente den aktuelle nøgle hertil. Hvis den tidligere nøgle er mistet, kan du tømme denne apps krypterede data og starte forfra.",
   "vault.wrongKeyDevice": "Denne apps krypterede data blev låst med en anden Sytue ID-oplåsningsnøgle end den på denne enhed. Log ind på Sytue ID igen for at hente den aktuelle nøgle hertil. Hvis den tidligere nøgle er mistet, kan du tømme denne apps krypterede data og starte forfra.",
   "widgets.addPhotos": "Tilføj fotos",

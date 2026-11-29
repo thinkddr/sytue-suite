@@ -449,6 +449,7 @@
   "vault.releaseTitle": "Grįžimas prie serverio duomenų",
   "vault.releaseUnderstood": "Suprantu, kad viskas, kas parašyta perėjus prie šifravimo, bus prarasta",
   "vault.signInAgain": "Vėl prisijungti prie Sytue ID",
+  "vault.working": "Vis dar dirba: perskaityta elementų: {read}, išsaugota: {written}.",
   "vault.wrongKey": "Šios programos šifruoti duomenys buvo užrakinti kitu Sytue ID atrakinimo raktu nei esantis šioje naršyklėje. Vėl prisijunkite prie Sytue ID, kad atsineštumėte čia dabartinį raktą. Jei ankstesnis raktas prarastas, galite išvalyti šios programos šifruotus duomenis ir pradėti iš naujo.",
   "vault.wrongKeyDevice": "Šios programos šifruoti duomenys buvo užrakinti kitu Sytue ID atrakinimo raktu nei esantis šiame įrenginyje. Vėl prisijunkite prie Sytue ID, kad atsineštumėte čia dabartinį raktą. Jei ankstesnis raktas prarastas, galite išvalyti šios programos šifruotus duomenis ir pradėti iš naujo.",
   "widgets.addPhotos": "Pridėti nuotraukų",

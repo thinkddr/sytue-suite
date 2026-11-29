@@ -13,6 +13,7 @@ export const cs: Catalog = {
   'matrix.unknownKey':
     'Tento účet byl zašifrován dřív, než Sytue ochránilo jeho klíč tvým přihlášením. Ověř toto zařízení z jiného, na kterém už jsi přihlášený.',
   'matrix.unlocking': 'Odemykání tvých šifrovaných dat…',
+  'vault.working': 'Stále pracuje: přečtené položky: {read}, uložené: {written}.',
   'matrix.signIn': 'Přihlásit se do Sytue ID',
   'matrix.signInBody':
     'Přihlášení do Sytue ID odemyká tvá šifrovaná data na tomto zařízení. Přihlas se znovu heslem nebo přístupovým klíčem, abys je tu otevřel.',

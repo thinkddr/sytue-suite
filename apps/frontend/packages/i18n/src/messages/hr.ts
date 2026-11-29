@@ -13,6 +13,7 @@ export const hr: Catalog = {
   'matrix.unknownKey':
     'Ovaj je račun šifriran prije nego što je Sytue zaštitio njegov ključ tvojom prijavom. Potvrdi ovaj uređaj s drugog na kojem si već prijavljen.',
   'matrix.unlocking': 'Otključavanje tvojih šifriranih podataka…',
+  'vault.working': 'Još radi: pročitano stavki: {read}, spremljeno: {written}.',
   'matrix.signIn': 'Prijavi se u Sytue ID',
   'matrix.signInBody':
     'Prijava u Sytue ID otključava tvoje šifrirane podatke na ovom uređaju. Ponovno se prijavi lozinkom ili pristupnim ključem da ih ovdje otvoriš.',

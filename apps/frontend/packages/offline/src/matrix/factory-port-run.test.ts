@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { SuiteMatrix } from './client.js';
 import { openSessionOwner } from '../session-owner.js';
 import type { HostPortOptions } from '../pqc/host-port.js';
@@ -7,7 +7,16 @@ import type { HostPortOptions } from '../pqc/host-port.js';
 const originalFetch = globalThis.fetch;
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
 const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
+// Una comprobación de sesión correcta vale un segundo para las siguientes
+// (`session-owner`): con el reloj avanzando más que eso en cada lectura, cada guarda
+// es una comprobación nueva, que es lo que estas pruebas cuentan.
+let clock = 0,
+  now: { mockRestore: () => void } | undefined;
+beforeEach(() => {
+  now = spyOn(performance, 'now').mockImplementation(() => (clock += 5000));
+});
 afterEach(() => {
+  now?.mockRestore();
   globalThis.fetch = originalFetch;
   for (const [key, descriptor] of [
     ['window', originalWindow],

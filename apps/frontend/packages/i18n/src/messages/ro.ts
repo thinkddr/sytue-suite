@@ -13,6 +13,7 @@ export const ro: Catalog = {
   'matrix.unknownKey':
     'Acest cont a fost criptat înainte ca Sytue să îi protejeze cheia cu autentificarea ta. Verifică acest dispozitiv de pe altul pe care ești deja autentificat.',
   'matrix.unlocking': 'Se deblochează datele tale criptate…',
+  'vault.working': 'Încă lucrează: elemente citite: {read}, salvate: {written}.',
   'matrix.signIn': 'Autentifică-te în Sytue ID',
   'matrix.signInBody':
     'Autentificarea în Sytue ID îți deblochează datele criptate pe acest dispozitiv. Autentifică-te din nou cu parola sau cheia de acces ca să le deschizi aici.',

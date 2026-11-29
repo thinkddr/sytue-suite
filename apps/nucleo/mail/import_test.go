@@ -603,3 +603,85 @@ func TestPrivateMailImporterRejectsChangedBytesBeforeAnyCipherUpload(t *testing.
 		t.Fatal("unverified source bytes reached a cloud upload")
 	}
 }
+
+// Dos importadores de la misma época con diarios distintos (un navegador y la app
+// nativa, dos dispositivos): A se corta, B lo adopta y sigue, y se corta también.
+// Al volver, el diario de A no sabe nada de lo que publicó B: antes subía otra vez
+// cada uno de esos archivos y chocaba con la cabeza de B en
+// `archivos.cabeza_archivo.conflicto`, en cada apertura (v4.0.9). Visto en rojo sin
+// adoptPublishedArchive.
+func TestImportadorConDiarioAtrasadoAdoptaLoQuePublicoOtro(t *testing.T) {
+	for _, caso := range []string{"identico", "manipulado"} {
+		t.Run(caso, func(t *testing.T) {
+			f := setupImport(t)
+			f.crypto.perderIndiceEn = 5 // A: archivos 0..4, el último sin acuse
+			if err := f.repo.ImportRetainedSource(t.Context(), f.source); err == nil {
+				t.Fatal("A terminó")
+			}
+			f.crypto.perderIndiceEn = f.crypto.indices + 4 // B: adopta 0..4, publica 5..8
+			if err := f.conOtroDiario(t).ImportRetainedSource(t.Context(), f.source); err == nil {
+				t.Fatal("B terminó")
+			}
+			if caso == "manipulado" {
+				snapshot, err := storage.LoadAtomicCatalog(t.Context(), f.crypto, testScope)
+				if err != nil {
+					t.Fatal(err)
+				}
+				typ, id := sourceArchive(storage.StreamSourceRow{Kind: "message", ID: "live"})
+				versions := heads(snapshot, objectID(typ, id))
+				if len(versions) != 1 {
+					t.Fatal("B no publicó el archivo del mensaje")
+				}
+				ref := versions[0].Commit.Content.Reference
+				file := f.crypto.files[ref]
+				file.data = bytes.ToUpper(file.data)
+				f.crypto.files[ref] = file
+			}
+			err := f.reopen(t).ImportRetainedSource(t.Context(), f.source)
+			if caso == "manipulado" {
+				if !errors.Is(err, ErrConflict) || !strings.Contains(fallo.Motivo(err), "archivo_publicado.ajeno") {
+					t.Fatalf("adoptó un archivo que no es su fila: %v (motivo %q)", err, fallo.Motivo(err))
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("A no se retomó: %v (motivo %q)", err, fallo.Motivo(err))
+			}
+			messages, _, err := f.repo.Messages(t.Context(), "inbox", "", 50)
+			if err != nil || len(messages) != 1 || messages[0].ID != "live" {
+				t.Fatal("el buzón no es el de la fuente", messages, err)
+			}
+		})
+	}
+}
+
+// Y si el otro importador la terminó, el diario atrasado se olvida al abrir: antes se
+// quedaba para siempre como trabajo pendiente, con sus originales preparados.
+func TestImportadorConDiarioAtrasadoOlvidaLaImportacionTerminada(t *testing.T) {
+	f := setupImport(t)
+	f.crypto.perderIndiceEn = 5
+	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err == nil {
+		t.Fatal("A terminó")
+	}
+	if err := f.conOtroDiario(t).ImportRetainedSource(t.Context(), f.source); err != nil {
+		t.Fatalf("B no terminó: %v (motivo %q)", err, fallo.Motivo(err))
+	}
+	repo := f.reopen(t)
+	owner := testScope.Tenant + "\x00" + testScope.Subject + "\x00mail"
+	var work importIntent
+	if found, err := f.cfg.Journal.Read(owner, importNamespace, testEpoch, &work); err != nil || !found {
+		t.Fatal("A no tenía su importación a medias", err)
+	}
+	if ids, err := f.cfg.Journal.RecordIDs(owner, importStageNamespace); err != nil || len(ids) == 0 {
+		t.Fatal("A no tenía originales preparados: la prueba no prueba nada", ids, err)
+	}
+	if err := repo.ImportRetainedSource(t.Context(), f.source); err != nil {
+		t.Fatalf("A no abrió el buzón terminado: %v (motivo %q)", err, fallo.Motivo(err))
+	}
+	if found, err := f.cfg.Journal.Read(owner, importNamespace, testEpoch, &work); err != nil || found {
+		t.Fatal("el diario de A sigue con la importación terminada por otro", err)
+	}
+	if ids, err := f.cfg.Journal.RecordIDs(owner, importStageNamespace); err != nil || len(ids) != 0 {
+		t.Fatal("quedan originales preparados de la importación olvidada", ids, err)
+	}
+}

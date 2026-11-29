@@ -358,6 +358,8 @@ func (r *Repository) checkSourceState(ctx context.Context, source Source) error 
 
 func (r *Repository) importSnapshot(ctx context.Context, source Source, s storage.AtomicCatalogSnapshot, owner, key string) error {
 	if len(heads(s, objectID("migration", key))) > 0 {
+		// Limpieza, no condición: si falla, el buzón abre igual y se reintenta la próxima.
+		_ = r.forgetImportIntent(owner, key)
 		return nil
 	}
 	// Cada «no» con su paso (paquete fallo): «importar.conflicto» a secas no decía si
@@ -396,6 +398,26 @@ func (r *Repository) importSnapshot(ctx context.Context, source Source, s storag
 	}
 	if err := r.checkSourceState(ctx, source); err != nil {
 		return err
+	}
+	return r.cfg.Journal.Delete(owner, importNamespace, key)
+}
+
+// forgetImportIntent: la importación ya la terminó otro importador (otro navegador,
+// la app nativa u otro dispositivo), así que lo que este diario tuviera a medias ya
+// no sirve. Sin esto se quedaba para siempre como trabajo pendiente, con sus
+// originales preparados ocupando el dispositivo.
+func (r *Repository) forgetImportIntent(owner, key string) error {
+	var work importIntent
+	found, err := r.cfg.Journal.Read(owner, importNamespace, key, &work)
+	if err != nil || !found {
+		return err
+	}
+	for _, item := range work.Items {
+		if item.Staged != nil {
+			if err := r.cfg.Journal.DeleteStagedFile(owner, importStageNamespace, *item.Staged); err != nil {
+				return err
+			}
+		}
 	}
 	return r.cfg.Journal.Delete(owner, importNamespace, key)
 }
@@ -563,13 +585,23 @@ func (r *Repository) importArchives(ctx context.Context, source Source, s storag
 	unsaved := 0
 	for i := range work.Items {
 		item := &work.Items[i]
-		if item.Archive != nil {
-			if err := r.recheckImportArchive(ctx, s, owner, key, work, item, &unsaved); err != nil {
-				return s, err
+		changed, err := r.reuseImportArchive(ctx, s, owner, item)
+		if err != nil {
+			return s, err
+		}
+		if changed {
+			unsaved++
+			if unsaved == verifiedBatch {
+				if err := r.cfg.Journal.Write(owner, importNamespace, key, work); err != nil {
+					return s, err
+				}
+				unsaved = 0
 			}
 			continue
 		}
-		var err error
+		if item.Archive != nil {
+			continue
+		}
 		if s, err = r.importArchive(ctx, source, s, owner, key, work, item); err != nil {
 			return s, err
 		}
@@ -581,10 +613,19 @@ func (r *Repository) importArchives(ctx context.Context, source Source, s storag
 	return s, nil
 }
 
-// recheckImportArchive comprueba al retomar un archivo ya publicado: entero solo si en
-// este dispositivo no se verificó nunca (adoptado sin diario, o de un diario de antes
-// de `Verified`); si no, basta su compromiso.
-func (r *Repository) recheckImportArchive(ctx context.Context, s storage.AtomicCatalogSnapshot, owner, key string, work *importIntent, item *importItem, unsaved *int) error {
+// reuseImportArchive: lo ya publicado no se sube otra vez. Uno de este diario se
+// comprueba entero solo si en este dispositivo no se verificó nunca (adoptado sin
+// diario, o de un diario de antes de `Verified`); si no, basta su compromiso. Uno sin
+// archivo en este diario puede haberlo publicado otro importador. Dice si cambió el
+// plan, que se apunta por tandas.
+func (r *Repository) reuseImportArchive(ctx context.Context, s storage.AtomicCatalogSnapshot, owner string, item *importItem) (bool, error) {
+	if item.Archive == nil {
+		adopted, err := r.adoptPublishedArchive(ctx, s, owner, item)
+		if err != nil {
+			return false, fallo.En("archivo_publicado", err)
+		}
+		return adopted, nil
+	}
 	check := r.verifyArchive
 	if item.Verified {
 		check = r.checkArchive
@@ -592,15 +633,50 @@ func (r *Repository) recheckImportArchive(ctx context.Context, s storage.AtomicC
 	raw, err := check(ctx, s, item.Source, *item.Archive)
 	clear(raw)
 	if err != nil || item.Verified {
-		return err
+		return false, err
 	}
 	item.Verified = true
-	*unsaved++
-	if *unsaved < verifiedBatch {
-		return nil
+	return true, nil
+}
+
+// adoptPublishedArchive: el archivo de esta fila ya lo publicó OTRO importador de la
+// misma época, con su propio diario y su propia revisión: otro navegador, la app
+// nativa u otro dispositivo, que siguieron la importación mientras este diario se
+// quedaba atrás. Antes, este dispositivo lo subía otra vez y chocaba con esa cabeza
+// en `archivos.cabeza_archivo.conflicto`, en cada apertura y para siempre (v4.0.9).
+//
+// Se adopta si es exactamente esta fila: su cabecera y, bajado entero, sus bytes
+// (tamaño y SHA-256 de la fuente). Lo que este diario hubiera preparado para ella se
+// descarta. Si ya lo había subido, esa subida queda sin indexar: nadie la usa.
+func (r *Repository) adoptPublishedArchive(ctx context.Context, s storage.AtomicCatalogSnapshot, owner string, item *importItem) (bool, error) {
+	typ, id := sourceArchive(item.Source)
+	versions := heads(s, objectID(typ, id))
+	if len(versions) == 0 {
+		return false, nil
 	}
-	*unsaved = 0
-	return r.cfg.Journal.Write(owner, importNamespace, key, work)
+	if len(versions) != 1 {
+		return false, fallo.En("cabezas_varias", ErrConflict)
+	}
+	if item.Revision != "" && versions[0].RevisionID == item.Revision+"_index" {
+		// La de este diario, con el acuse perdido: la retoma publishImportArchive.
+		return false, nil
+	}
+	ref := versions[0].Reference
+	raw, err := r.verifyArchive(ctx, s, item.Source, ref)
+	clear(raw)
+	if errors.Is(err, ErrRecord) {
+		return false, fallo.En("ajeno", ErrConflict)
+	}
+	if err != nil {
+		return false, err
+	}
+	if item.Staged != nil {
+		if err := r.cfg.Journal.DeleteStagedFile(owner, importStageNamespace, *item.Staged); err != nil {
+			return false, err
+		}
+	}
+	*item = importItem{Source: item.Source, Archive: &ref, Verified: true}
+	return true, nil
 }
 
 func (r *Repository) importArchive(ctx context.Context, source Source, s storage.AtomicCatalogSnapshot, owner, key string, work *importIntent, item *importItem) (storage.AtomicCatalogSnapshot, error) {
@@ -714,13 +790,18 @@ func expectedImportHead(s storage.AtomicCatalogSnapshot, object, revision string
 	if len(versions) == 0 {
 		return nil
 	}
-	if len(versions) != 1 || versions[0].RevisionID != revision {
-		return ErrConflict
+	// Cada «no» con su nombre: `cabeza_archivo.conflicto` a secas no decía si eran dos
+	// importadores a la vez, otra revisión o la misma con otro contenido.
+	if len(versions) != 1 {
+		return fallo.En("cabezas_varias", ErrConflict)
+	}
+	if versions[0].RevisionID != revision {
+		return fallo.En("otra_revision", ErrConflict)
 	}
 	expected, _ := json.Marshal(commit)
 	actual, _ := json.Marshal(versions[0].Commit)
 	if !bytes.Equal(expected, actual) {
-		return ErrConflict
+		return fallo.En("otro_contenido", ErrConflict)
 	}
 	return nil
 }

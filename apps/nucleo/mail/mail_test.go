@@ -38,7 +38,11 @@ type cryptoFixture struct {
 	perderIndiceEn int
 	indices        int
 	puts           int
-	identity       storage.IdentityVersion
+	// downloads (por fichero) y commitments cuentan lecturas: un buzón grande no se
+	// abría porque cada apertura bajaba entero cada original.
+	downloads   map[storage.Reference]int
+	commitments int
+	identity    storage.IdentityVersion
 }
 
 func newCryptoFixture() *cryptoFixture {
@@ -151,6 +155,10 @@ func (c *cryptoFixture) DownloadStorageFile(ctx context.Context, _ *api.Drive, r
 	if err != nil {
 		return request, err
 	}
+	if c.downloads == nil {
+		c.downloads = map[storage.Reference]int{}
+	}
+	c.downloads[ref]++
 	_, err = out.Write(c.files[ref].data)
 	return request, err
 }
@@ -421,6 +429,7 @@ func (c *cryptoFixture) StorageFileCommitment(ctx context.Context, ref storage.R
 	if err != nil {
 		return request, "", err
 	}
+	c.commitments++
 	return request, digest(c.files[ref].data), nil
 }
 

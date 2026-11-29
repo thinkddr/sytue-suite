@@ -389,8 +389,113 @@ func TestPrivateMailImporterCorruptArchivePreventsFreshRecovery(t *testing.T) {
 			break
 		}
 	}
-	if err := f.reopen(t).Initialize(t.Context()); err == nil {
+	// Un dispositivo nuevo valida el recibo entero: del original, su compromiso. El que
+	// ya lo validó no lo repasa al abrir; ahí lo detecta la autenticación de cada bloque
+	// al leer el mensaje.
+	if err := f.conOtroDiario(t).Initialize(t.Context()); err == nil {
 		t.Fatal("corrupt archived body activated on fresh device")
+	}
+}
+
+// archivos: el fichero de cada archivo del recibo, con si es un original MIME.
+func (f *importFixture) archivos(t *testing.T) map[storage.Reference]bool {
+	t.Helper()
+	snapshot, err := storage.LoadAtomicCatalog(t.Context(), f.crypto, testScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := f.repo.loadImportReceipt(t.Context(), snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[storage.Reference]bool{}
+	for _, item := range receipt.Sources {
+		version, err := storage.DecodeObject(snapshot.Entries[item.Archive], testScope)
+		if err != nil || version.Commit.Content == nil {
+			t.Fatal("archivo sin fichero", item.Source.Kind, err)
+		}
+		out[version.Commit.Content.Reference] = privateBody(item.Source)
+	}
+	return out
+}
+
+func (f *importFixture) bajadas(archivos map[storage.Reference]bool) (originales, filas int) {
+	for ref, mime := range archivos {
+		if mime {
+			originales += f.crypto.downloads[ref]
+		} else {
+			filas += f.crypto.downloads[ref]
+		}
+	}
+	return originales, filas
+}
+
+// Un buzón grande se quedaba en «Desbloqueando tus datos cifrados…»: la importación
+// bajaba entero cada original MIME cuatro veces y cada apertura, otra más. Ahora cada
+// original se baja UNA vez, justo después de subirlo; el recibo se valida con su
+// compromiso, y reabrir en el mismo dispositivo no relee ningún archivo.
+func TestCadaOriginalSeBajaUnaVezYReabrirNoRelee(t *testing.T) {
+	f := setupImport(t)
+	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err != nil {
+		t.Fatal(err)
+	}
+	archivos := f.archivos(t)
+	originales, filas := f.bajadas(archivos)
+	if originales != int(f.source.state.Blobs) {
+		t.Fatalf("la importación bajó %d originales; quería %d, uno por original", originales, f.source.state.Blobs)
+	}
+	// Los ajustes (filtros y vacaciones) se materializan en cada apertura desde su
+	// archivo: esas filas sí se leen, y son pocas. Las demás, no.
+	ajustes := 0
+	for _, row := range f.source.rows {
+		if row.Kind == "filter" || row.Kind == "vacation" {
+			ajustes++
+		}
+	}
+	commitments := f.crypto.commitments
+	if err := f.reopen(t).Initialize(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if o, r := f.bajadas(archivos); o != originales || r-filas != ajustes || f.crypto.commitments != commitments {
+		t.Fatalf("reabrir releyó el recibo: %d originales, %d filas (%d ajustes), %d compromisos", o-originales, r-filas, ajustes, f.crypto.commitments-commitments)
+	}
+	// Otro dispositivo sí lo valida entero, pero de cada original solo su compromiso.
+	if err := f.conOtroDiario(t).Initialize(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if o, _ := f.bajadas(archivos); o != originales {
+		t.Fatalf("otro dispositivo bajó %d originales", o-originales)
+	}
+	if f.crypto.commitments-commitments != int(f.source.state.Blobs) {
+		t.Fatalf("otro dispositivo pidió %d compromisos; quería uno por original", f.crypto.commitments-commitments)
+	}
+}
+
+// Retomar una importación cortada no vuelve a bajar lo que ya se verificó en este
+// dispositivo; lo adoptado sin diario se verifica entero una vez, no en cada intento.
+func TestRetomarNoVuelveABajarLoVerificado(t *testing.T) {
+	for _, diario := range []string{"mismo", "otro"} {
+		t.Run(diario, func(t *testing.T) {
+			f := setupImport(t)
+			f.crypto.perderIndiceEn = 13 // los 12 archivos publicados, cortada en la primera proyección
+			if err := f.repo.ImportRetainedSource(t.Context(), f.source); err == nil {
+				t.Fatal("la importación cortada terminó")
+			}
+			repo := f.reopen(t)
+			want := 1
+			if diario == "otro" {
+				repo = f.conOtroDiario(t)
+				want = 2
+			}
+			if err := repo.ImportRetainedSource(t.Context(), f.source); err != nil {
+				t.Fatalf("no se retomó: %v (motivo %q)", err, fallo.Motivo(err))
+			}
+			for ref, mime := range f.archivos(t) {
+				if mime && f.crypto.downloads[ref] != want {
+					t.Fatalf("un original se bajó %d veces; quería %d", f.crypto.downloads[ref], want)
+				}
+			}
+		})
 	}
 }
 

@@ -156,14 +156,56 @@ func (r *Repository) Initialize(parent context.Context) error {
 	})
 }
 
-// completedReceipt is a read-only inventory check, including original MIME
-// bytes. Frozen legacy catalogs must never materialize settings while checked.
+// completedReceipt is a read-only inventory check. The first time on a device it
+// validates every source mapping and the authenticated commitment (size and
+// SHA-256) of every original MIME; their bytes were downloaded once right after
+// upload. Frozen legacy catalogs must never materialize settings while checked.
 func (r *Repository) completedReceipt(ctx context.Context, snapshot storage.AtomicCatalogSnapshot) (ImportReceipt, error) {
 	receipt, err := r.loadImportReceipt(ctx, snapshot)
 	if err != nil {
 		return receipt, err
 	}
-	return receipt, r.verifyImportReceipt(ctx, snapshot, receipt)
+	// El recibo de una época es inmutable: si ESTE dispositivo ya lo validó entero, al
+	// abrir basta su inventario, en memoria. Validarlo entero en cada apertura era leer
+	// cada fila, cada proyección y el compromiso de cada original del buzón antes de
+	// abrir la puerta, y en un buzón grande no se llegaba a abrir. Un recibo distinto
+	// (otra referencia) se valida entero; cada original se autentica al leerlo.
+	ref := heads(snapshot, objectID("migration", r.cfg.MigrationState.Epoch))[0].Reference
+	if r.receiptChecked(ref) {
+		_, _, mailboxes, err := r.receiptInventory(snapshot, receipt)
+		if err != nil {
+			return receipt, err
+		}
+		if receipt.Kind == migrationKindV2 && len(mailboxes) == 0 {
+			return receipt, ErrNotReady
+		}
+		return receipt, nil
+	}
+	if err := r.verifyImportReceipt(ctx, snapshot, receipt); err != nil {
+		return receipt, err
+	}
+	// Sin apuntarlo solo se pierde el atajo: la próxima apertura lo valida otra vez.
+	_ = r.cfg.Journal.Write(r.receiptOwner(), receiptCheckedNamespace, r.cfg.MigrationState.Epoch, receiptChecked{Version: 1, Receipt: ref})
+	return receipt, nil
+}
+
+// receiptCheckedNamespace guarda, en el diario cifrado del dispositivo, qué recibo de
+// cada época se validó ya entero aquí.
+const receiptCheckedNamespace = "mail-private-receipt-checked-v1"
+
+type receiptChecked struct {
+	Version int               `json:"v"`
+	Receipt storage.Reference `json:"receipt"`
+}
+
+func (r *Repository) receiptOwner() string {
+	return r.cfg.Scope.Tenant + "\x00" + r.cfg.Scope.Subject + "\x00mail"
+}
+
+func (r *Repository) receiptChecked(ref storage.Reference) bool {
+	var checked receiptChecked
+	found, err := r.cfg.Journal.Read(r.receiptOwner(), receiptCheckedNamespace, r.cfg.MigrationState.Epoch, &checked)
+	return err == nil && found && checked.Version == 1 && checked.Receipt == ref
 }
 
 func (r *Repository) loadImportReceipt(ctx context.Context, s storage.AtomicCatalogSnapshot) (ImportReceipt, error) {

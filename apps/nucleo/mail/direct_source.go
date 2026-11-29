@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/fallo"
 	"git.sytue.eu/sytue/one/apps/nucleo/mail/limits"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
@@ -63,10 +64,12 @@ func (r *Repository) ImportDirectSource(ctx context.Context, source Source) erro
 	}
 	err := r.Initialize(ctx)
 	if errors.Is(err, ErrNotReady) {
-		err = r.ImportRetainedSource(ctx, source)
+		err = fallo.En("importacion", r.ImportRetainedSource(ctx, source))
+	} else {
+		err = fallo.En("inicializar", err)
 	}
 	if err != nil {
 		return err
 	}
-	return r.retireSourceBegin()
+	return fallo.En("retirar_epoca", r.retireSourceBegin())
 }

@@ -15,6 +15,7 @@ export const fr: Catalog = {
   'matrix.unknownKey':
     'Ce compte a été chiffré avant que Sytue ne protège sa clé avec ta connexion. Vérifie cet appareil depuis un autre sur lequel tu es déjà connecté.',
   'matrix.unlocking': 'Déverrouillage de tes données chiffrées…',
+  'vault.working': 'Toujours en cours : {read} éléments lus, {written} enregistrés.',
   'matrix.signIn': 'Se connecter à Sytue ID',
   'matrix.signInBody':
     'Ta connexion à Sytue ID déverrouille tes données chiffrées sur cet appareil. Reconnecte-toi avec ton mot de passe ou ta clé d’accès pour les ouvrir ici.',

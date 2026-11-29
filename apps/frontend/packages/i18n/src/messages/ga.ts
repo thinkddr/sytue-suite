@@ -14,6 +14,7 @@ export const ga: Catalog = {
   'matrix.unknownKey':
     'Criptíodh an cuntas seo sular chosain Sytue a eochair le do shíniú isteach. Fíoraigh an gléas seo ó ghléas eile ina bhfuil tú sínithe isteach cheana.',
   'matrix.unlocking': 'Do shonraí criptithe á ndíghlasáil…',
+  'vault.working': 'Fós ag obair: míreanna léite: {read}, sábháilte: {written}.',
   'matrix.signIn': 'Sínigh isteach ar Sytue ID',
   'matrix.signInBody':
     'Díghlasálann do shíniú isteach ar Sytue ID do shonraí criptithe ar an ngléas seo. Sínigh isteach arís le do phasfhocal nó le d’eochair rochtana chun iad a oscailt anseo.',

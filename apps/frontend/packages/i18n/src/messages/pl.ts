@@ -14,6 +14,7 @@ export const pl: Catalog = {
   'matrix.unknownKey':
     'To konto zostało zaszyfrowane, zanim Sytue zabezpieczyło jego klucz Twoim logowaniem. Zweryfikuj to urządzenie z innego, na którym jesteś już zalogowany.',
   'matrix.unlocking': 'Odblokowywanie zaszyfrowanych danych…',
+  'vault.working': 'Nadal pracuje: odczytane elementy: {read}, zapisane: {written}.',
   'matrix.signIn': 'Zaloguj się do Sytue ID',
   'matrix.signInBody':
     'Logowanie do Sytue ID odblokowuje Twoje zaszyfrowane dane na tym urządzeniu. Zaloguj się ponownie hasłem lub kluczem dostępu, aby je tu otworzyć.',

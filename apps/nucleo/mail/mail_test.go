@@ -33,8 +33,19 @@ type cryptoFixture struct {
 	transactions map[string]storage.Reference
 	files        map[storage.Reference]fileFixture
 	loseIndex    bool
-	puts         int
-	identity     storage.IdentityVersion
+	// perderIndiceEn pierde el acuse de la escritura de índice número n (1, la primera;
+	// 0, ninguna): corta una importación en cualquier punto, no solo en el primero.
+	perderIndiceEn int
+	indices        int
+	puts           int
+	// downloads (por fichero) y commitments cuentan lecturas: un buzón grande no se
+	// abría porque cada apertura bajaba entero cada original.
+	downloads   map[storage.Reference]int
+	commitments int
+	// lecturas cuenta, por registro, las veces que se pidió al almacén: listar un buzón
+	// leía otra vez cada documento de cada mensaje.
+	lecturas map[storage.Reference]int
+	identity storage.IdentityVersion
 }
 
 func newCryptoFixture() *cryptoFixture {
@@ -79,6 +90,10 @@ func (c *cryptoFixture) ReadStorageRecord(_ context.Context, ref storage.Referen
 	if !ok || record.ObjectID != object || record.Role != role {
 		return storage.Record{}, ErrRecord
 	}
+	if c.lecturas == nil {
+		c.lecturas = map[storage.Reference]int{}
+	}
+	c.lecturas[ref]++
 	record.Payload = bytes.Clone(record.Payload)
 	record.Previous = slices.Clone(record.Previous)
 	return record, nil
@@ -124,6 +139,13 @@ func (c *cryptoFixture) PutStorageObjectAt(ctx context.Context, target storage.P
 		c.loseIndex = false
 		return version, errors.New("synthetic lost index acknowledgment")
 	}
+	if err == nil {
+		c.indices++
+		if c.indices == c.perderIndiceEn {
+			c.perderIndiceEn = 0
+			return version, errors.New("synthetic lost index acknowledgment")
+		}
+	}
 	return version, err
 }
 
@@ -140,6 +162,10 @@ func (c *cryptoFixture) DownloadStorageFile(ctx context.Context, _ *api.Drive, r
 	if err != nil {
 		return request, err
 	}
+	if c.downloads == nil {
+		c.downloads = map[storage.Reference]int{}
+	}
+	c.downloads[ref]++
 	_, err = out.Write(c.files[ref].data)
 	return request, err
 }
@@ -410,6 +436,7 @@ func (c *cryptoFixture) StorageFileCommitment(ctx context.Context, ref storage.R
 	if err != nil {
 		return request, "", err
 	}
+	c.commitments++
 	return request, digest(c.files[ref].data), nil
 }
 

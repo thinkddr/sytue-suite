@@ -13,6 +13,7 @@ export const lv: Catalog = {
   'matrix.unknownKey':
     'Šis konts tika šifrēts, pirms Sytue aizsargāja tā atslēgu ar tavu pieteikšanos. Verificē šo ierīci no citas, kurā jau esi pieteicies.',
   'matrix.unlocking': 'Tavu šifrēto datu atbloķēšana…',
+  'vault.working': 'Joprojām strādā: nolasīti vienumi: {read}, saglabāti: {written}.',
   'matrix.signIn': 'Pieteikties Sytue ID',
   'matrix.signInBody':
     'Pieteikšanās Sytue ID atbloķē tavus šifrētos datus šajā ierīcē. Piesakies vēlreiz ar paroli vai piekļuves atslēgu, lai tos atvērtu šeit.',

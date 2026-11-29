@@ -330,13 +330,20 @@ func (r *Repository) ImportRetainedSource(parent context.Context, source Source)
 		if err := r.cfg.Files.Prepare(ctx); err != nil {
 			return err
 		}
-		s, err := storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
-		if err != nil {
-			return err
-		}
 		owner := r.cfg.Scope.Tenant + "\x00" + r.cfg.Scope.Subject + "\x00mail"
 		key := r.cfg.MigrationState.Epoch
-		return r.cfg.Journal.Exclusive(ctx, owner, importNamespace, key, func() error { return r.importSnapshot(ctx, source, s, owner, key) })
+		return r.cfg.Journal.Exclusive(ctx, owner, importNamespace, key, func() error {
+			// El catálogo se lee CON EL CERROJO YA COGIDO. Antes se leía fuera: un
+			// segundo importador del mismo dispositivo (otra pestaña, otra app de la
+			// suite) esperaba aquí con la foto de antes de que el primero publicara, y
+			// al entrar volvía a publicar lo mismo con otra revisión. Eso son dos
+			// cabezas, y la importación no terminaba nunca (ver duplicados.go).
+			s, err := storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+			if err != nil {
+				return err
+			}
+			return r.importSnapshot(ctx, source, s, owner, key)
+		})
 	})
 	if err != nil {
 		return err
@@ -361,6 +368,12 @@ func (r *Repository) importSnapshot(ctx context.Context, source Source, s storag
 		// Limpieza, no condición: si falla, el buzón abre igual y se reintenta la próxima.
 		_ = r.forgetImportIntent(owner, key)
 		return nil
+	}
+	// Lo que dos importadores publicaron dos veces se une antes de decidir nada: con
+	// una sola cabeza de más, ni se retomaba sin diario ni cuadraba el recibo.
+	s, err := r.unirDuplicados(ctx, s)
+	if err != nil {
+		return fallo.En("duplicados", err)
 	}
 	// Cada «no» con su paso (paquete fallo): «importar.conflicto» a secas no decía si
 	// era el catálogo con datos sin su diario, una cabeza inesperada o un recibo doble.
@@ -630,6 +643,28 @@ func (r *Repository) reuseImportArchive(ctx context.Context, s storage.AtomicCat
 	if item.Verified {
 		check = r.checkArchive
 	}
+	// El de este diario ya no es la cabeza: otro importador publicó el suyo y las dos
+	// se unieron (unirDuplicados), o lo publicó después. El recibo solo admite
+	// cabezas, así que se adopta la que hay si es exactamente esta fila.
+	typ, id := sourceArchive(item.Source)
+	versions := heads(s, objectID(typ, id))
+	if len(versions) > 1 {
+		return false, fallo.En("archivo_doble", ErrConflict)
+	}
+	if len(versions) == 1 && versions[0].Reference != *item.Archive {
+		ref := versions[0].Reference
+		raw, err := check(ctx, s, item.Source, ref)
+		clear(raw)
+		if errors.Is(err, ErrRecord) {
+			return false, fallo.En("archivo_unido", fallo.En("ajeno", ErrConflict))
+		}
+		if err != nil {
+			return false, err
+		}
+		item.Archive = &ref
+		item.Verified = true
+		return true, nil
+	}
 	raw, err := check(ctx, s, item.Source, *item.Archive)
 	clear(raw)
 	if err != nil || item.Verified {
@@ -821,16 +856,38 @@ func (r *Repository) finishImportArchive(ctx context.Context, owner, key string,
 
 func (r *Repository) importProjections(ctx context.Context, s storage.AtomicCatalogSnapshot, owner, key string, work *importIntent) (ImportReceipt, storage.AtomicCatalogSnapshot, error) {
 	receipt := ImportReceipt{Kind: migrationKindV2, Epoch: key, Records: []storage.Reference{}, Sources: []ImportedSource{}}
+	originales := map[string]storage.StreamSourceRow{}
 	for _, item := range work.Items {
 		receipt.Sources = append(receipt.Sources, ImportedSource{Source: item.Source, Archive: *item.Archive})
+		if item.Source.Kind == "mime_message" {
+			originales[item.Source.ID] = item.Source
+		}
 	}
 	mimes := importMIME(receipt.Sources)
+	cabezas := indexarCabezas(s)
+	sinApuntar := 0
 	for i := range work.Items {
 		item := &work.Items[i]
+		antes := len(s.Entries)
+		var adoptada bool
 		var err error
-		s, err = r.importProjection(ctx, s, owner, key, work, item, mimes)
+		s, adoptada, err = r.importProjection(ctx, s, cabezas, owner, key, work, item, mimes, originales)
 		if err != nil {
 			return receipt, s, err
+		}
+		if len(s.Entries) != antes {
+			cabezas = indexarCabezas(s)
+			sinApuntar = 0 // quien publica apunta el plan entero
+		}
+		if adoptada {
+			// Adoptar no publica nada: el plan se apunta por tandas, como al verificar.
+			sinApuntar++
+			if sinApuntar == verifiedBatch {
+				if err := r.cfg.Journal.Write(owner, importNamespace, key, work); err != nil {
+					return receipt, s, err
+				}
+				sinApuntar = 0
+			}
 		}
 		receipt.Sources[i].Projection = item.Projection
 		receipt.Records = append(receipt.Records, *item.Archive)
@@ -838,56 +895,171 @@ func (r *Repository) importProjections(ctx context.Context, s storage.AtomicCata
 			receipt.Records = append(receipt.Records, *item.Projection)
 		}
 	}
+	if sinApuntar > 0 {
+		if err := r.cfg.Journal.Write(owner, importNamespace, key, work); err != nil {
+			return receipt, s, err
+		}
+	}
 	return receipt, s, nil
 }
 
-func (r *Repository) importProjection(ctx context.Context, s storage.AtomicCatalogSnapshot, owner, key string, work *importIntent, item *importItem, mimes map[string]storage.Reference) (storage.AtomicCatalogSnapshot, error) {
+// indexarCabezas: las cabezas del catálogo por objeto. heads() las recorre todas en
+// cada consulta, y aquí se pregunta una vez por fila de la fuente.
+func indexarCabezas(s storage.AtomicCatalogSnapshot) map[string][]storage.ObjectVersion {
+	out := make(map[string][]storage.ObjectVersion, len(s.Heads))
+	for _, version := range s.Heads {
+		out[version.ObjectID] = append(out[version.ObjectID], version)
+	}
+	return out
+}
+
+// importProjection publica la proyección de una fila, o adopta la que ya está
+// publicada. Dice si adoptó sin publicar (el plan cambió y aún no está apuntado).
+func (r *Repository) importProjection(ctx context.Context, s storage.AtomicCatalogSnapshot, cabezas map[string][]storage.ObjectVersion, owner, key string, work *importIntent, item *importItem, mimes map[string]storage.Reference, originales map[string]storage.StreamSourceRow) (storage.AtomicCatalogSnapshot, bool, error) {
 	// Un original MIME no proyecta nada (projectSource no da tipo): bajarlo aquí solo
 	// para descartarlo era otra descarga entera del buzón.
 	if privateBody(item.Source) {
 		if item.Projection != nil {
-			return s, ErrRecord
+			return s, false, ErrRecord
 		}
-		return s, nil
+		return s, false, nil
 	}
 	raw, err := r.verifyArchive(ctx, s, item.Source, *item.Archive)
 	if err != nil {
-		return s, err
+		return s, false, err
 	}
 	projected, err := projectSource(item.Source, raw, mimes)
 	clear(raw)
 	if err != nil {
-		return s, err
+		return s, false, err
 	}
 	defer clear(projected.payload)
 	if projected.typ == "" {
 		if item.Projection != nil {
-			return s, ErrRecord
+			return s, false, ErrRecord
 		}
-		return s, nil
+		return s, false, nil
 	}
+	object := objectID(projected.typ, projected.id)
+	versions := cabezas[object]
 	if item.Projection != nil {
-		return s, nil
+		if len(versions) == 1 && versions[0].Reference == *item.Projection {
+			return s, false, nil
+		}
+		// Lo que este diario apuntó ya no es la cabeza: otro importador publicó la suya
+		// (y se unieron) o la reescribió. El recibo solo admite cabezas, así que se
+		// decide otra vez con lo que hay.
+		item.Projection = nil
 	}
-	if err := r.checkImportContent(ctx, s, projected.typ, projected.id, projected.payload); err != nil {
-		return s, fallo.En("contenido", err)
+	iguales, err := r.proyeccionesPublicadas(ctx, s, versions, projected, originales)
+	if err != nil {
+		return s, false, fallo.En("contenido", err)
 	}
-	if err := r.writeDocument(ctx, s, projected.typ, projected.id, projected.payload, "live"); err != nil {
-		return s, err
+	switch {
+	case len(versions) == 1 && iguales == 1:
+		// Ya publicada e idéntica (este diario sin su acuse, u otro importador): se
+		// adopta sin publicar ni releer el catálogo.
+		item.Projection = &versions[0].Reference
+		return s, true, nil
+	case len(versions) > 1:
+		// Varias cabezas y todas son esta proyección: una sola, con este contenido si
+		// alguna llevaba el archivo de otro importador.
+		payload := projected.payload
+		if iguales == len(versions) {
+			payload = nil
+		}
+		if err := r.unirCabezas(ctx, work.Target, versions, payload); err != nil {
+			return s, false, fallo.En("contenido", fallo.En("unir", err))
+		}
+	default:
+		if err := r.writeDocument(ctx, s, projected.typ, projected.id, projected.payload, "live"); err != nil {
+			return s, false, err
+		}
 	}
 	s, err = storage.LoadAtomicCatalogFrom(ctx, r.cfg.Crypto, r.cfg.Scope, s)
 	if err != nil {
-		return s, err
+		return s, false, err
 	}
 	if s.Binding.Target != work.Target {
-		return s, ErrRecord
+		return s, false, ErrRecord
 	}
-	versions := heads(s, objectID(projected.typ, projected.id))
+	versions = heads(s, object)
 	if len(versions) != 1 {
-		return s, fallo.En("cabezas_proyeccion", ErrConflict)
+		return s, false, fallo.En("cabezas_proyeccion", ErrConflict)
 	}
 	item.Projection = &versions[0].Reference
-	return s, r.cfg.Journal.Write(owner, importNamespace, key, work)
+	return s, false, r.cfg.Journal.Write(owner, importNamespace, key, work)
+}
+
+// proyeccionesPublicadas comprueba que todo lo ya publicado de una proyección es esa
+// misma proyección —idéntica, o la misma con el archivo MIME que publicó otro
+// importador para la misma fila— y dice cuántas son idénticas. Cualquier otra cosa es
+// de otro y no se toca. Cada «no» con su nombre: `contenido.conflicto` a secas no
+// decía si eran dos cabezas o un documento distinto (v4.0.12).
+func (r *Repository) proyeccionesPublicadas(ctx context.Context, s storage.AtomicCatalogSnapshot, versions []storage.ObjectVersion, projected projection, originales map[string]storage.StreamSourceRow) (int, error) {
+	iguales := 0
+	for _, version := range versions {
+		igual, equivalente, err := r.proyeccionPublicada(ctx, s, version, projected, originales)
+		if err != nil {
+			return 0, err
+		}
+		switch {
+		case igual:
+			iguales++
+		case !equivalente && len(versions) > 1:
+			return 0, fallo.En("cabezas_varias", ErrConflict)
+		case !equivalente:
+			return 0, fallo.En("otro_contenido", ErrConflict)
+		}
+	}
+	return iguales, nil
+}
+
+// proyeccionPublicada compara una versión ya publicada con la proyección de su fila.
+// igual: los mismos bytes. equivalente: la misma proyección publicada por otro
+// importador de la misma época —el mismo sobre, y su original MIME es una versión
+// aceptada del archivo de ESA fila (cada importador sube el suyo)—, o el mismo mensaje
+// con sus campos en otro orden. Lo demás no es ni lo uno ni lo otro.
+func (r *Repository) proyeccionPublicada(ctx context.Context, s storage.AtomicCatalogSnapshot, version storage.ObjectVersion, projected projection, originales map[string]storage.StreamSourceRow) (bool, bool, error) {
+	h, err := decodeHeader(version)
+	if err != nil || h.Type != projected.typ || h.ID != projected.id || version.Commit.State != "live" {
+		return false, false, nil
+	}
+	actual, err := r.readDocument(ctx, version)
+	if err != nil {
+		return false, false, soloSiNoEsElDocumento(err)
+	}
+	defer clear(actual)
+	if bytes.Equal(actual, projected.payload) {
+		return true, true, nil
+	}
+	if projected.typ != "message" {
+		return false, false, nil
+	}
+	if sameProjectionPayload(projected.typ, actual, projected.payload) {
+		return false, true, nil
+	}
+	var publicada, esperada MessageDocument
+	if json.Unmarshal(actual, &publicada) != nil || json.Unmarshal(projected.payload, &esperada) != nil {
+		return false, false, nil
+	}
+	defer clear(publicada.Envelope)
+	defer clear(esperada.Envelope)
+	original, ok := originales[projected.id]
+	if !ok || publicada.MIME == esperada.MIME {
+		return false, false, nil
+	}
+	if _, err := r.archiveVersion(s, original, publicada.MIME); err != nil {
+		return false, false, nil
+	}
+	// Con el archivo de este importador en su sitio tiene que ser exactamente esta.
+	publicada.MIME = esperada.MIME
+	rehecha, err := json.Marshal(publicada)
+	if err != nil {
+		return false, false, nil
+	}
+	defer clear(rehecha)
+	return false, sameProjectionPayload(projected.typ, rehecha, projected.payload), nil
 }
 
 func (r *Repository) validateSourceReceipt(ctx context.Context, s storage.AtomicCatalogSnapshot, receipt ImportReceipt) error {
@@ -1067,21 +1239,27 @@ func (r *Repository) checkImportContent(ctx context.Context, s storage.AtomicCat
 }
 
 func currentImportHeads(s storage.AtomicCatalogSnapshot, refs []storage.Reference) error {
-	if len(s.Heads) != len(refs) {
-		return ErrConflict
-	}
+	// Cada «no» con su nombre: `cabezas.conflicto` a secas no decía si sobraba una
+	// cabeza, de qué, o si faltaba una del recibo (v4.0.12).
 	expected := map[storage.Reference]bool{}
 	for _, ref := range refs {
 		expected[ref] = true
 	}
 	for _, head := range s.Heads {
-		if !expected[head.Reference] {
-			return ErrConflict
+		if expected[head.Reference] {
+			delete(expected, head.Reference)
+			continue
 		}
-		delete(expected, head.Reference)
+		// Una cabeza que no es del recibo. Su tipo dice de qué: `source` o `mime`, un
+		// archivo; `message`, `mailbox`…, una proyección.
+		tipo := "ilegible"
+		if h, err := decodeHeader(head); err == nil {
+			tipo = h.Type
+		}
+		return fallo.En("sobra", fallo.En(tipo, ErrConflict))
 	}
 	if len(expected) != 0 {
-		return ErrConflict
+		return fallo.En("falta", ErrConflict)
 	}
 	return nil
 }

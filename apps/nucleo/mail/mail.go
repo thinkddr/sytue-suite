@@ -156,6 +156,12 @@ func (r *Repository) Initialize(parent context.Context) error {
 		if err != nil {
 			return err
 		}
+		// Un importador que se quedó atrás puede publicar lo suyo cuando otro ya
+		// terminó: el mismo documento dos veces, y con dos cabezas cada listado del
+		// buzón era un conflicto. Se unen al abrir (ver duplicados.go).
+		if s, err = r.unirDuplicados(ctx, s); err != nil {
+			return fallo.En("duplicados", err)
+		}
 		if err := r.materializeSettings(ctx, s, receipt); err != nil {
 			return err
 		}

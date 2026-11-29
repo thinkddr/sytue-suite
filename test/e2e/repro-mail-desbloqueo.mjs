@@ -35,7 +35,12 @@
 //   SYTUE_AUDIT_EMAIL=… SYTUE_AUDIT_PASS=… SYTUE_AUDIT_TOTP=… bun run repro-mail-desbloqueo.mjs
 import { chromium } from 'playwright';
 import { codigoTOTP, porQueNoEntra } from './tests/helpers.ts';
-import { PERFIL_CIFRADO, estadoDelCorreo, estadoPuertaCifrado } from './tests/puerta-cifrado.ts';
+import {
+  PERFIL_CIFRADO,
+  espejoDeLaBovedaGuardado,
+  estadoDelCorreo,
+  estadoPuertaCifrado,
+} from './tests/puerta-cifrado.ts';
 
 const DOMINIO = process.env.SYTUE_BASE_DOMAIN || 'sytue.eu';
 const IDP = `id.${DOMINIO}`;
@@ -319,6 +324,16 @@ async function esperarPuerta() {
   return { estado: 'agotado', codigo: '', segundos: Math.round((Date.now() - desde) / 1000) };
 }
 
+/**
+ * Lo que el espejo de la bóveda tiene guardado en este navegador (ver
+ * `espejoDeLaBovedaGuardado`). Lo nuevo se guarda junto y con un pequeño retraso
+ * (`pendingTopDelayMs`), así que se espera antes de mirar.
+ */
+async function espejoGuardado() {
+  await page.waitForTimeout(2500);
+  return page.evaluate(espejoDeLaBovedaGuardado).catch(() => -1);
+}
+
 function informar(etiqueta, r) {
   console.log(`\n── ${etiqueta}: ${r.estado} a los ${r.segundos} s · ${resumenDePasada()}`);
   if (r.codigo) console.log(`   código del fallo: ${r.codigo}`);
@@ -402,6 +417,15 @@ try {
     );
   } else if (tal.estado === 'abierta') {
     console.log(`\n✓ ${NOMBRE} abre sus datos cifrados en la bóveda (${tal.segundos} s en un navegador limpio).`);
+    const guardado = await espejoGuardado();
+    console.log(
+      guardado > 0
+        ? `   espejo de la bóveda en este navegador: ${guardado} entradas guardadas`
+        : guardado === 0
+          ? '   espejo de la bóveda en este navegador: NADA guardado. Lo desplegado es anterior a ' +
+            'v4.0.12 o el almacén del equipo no guarda: volver a entrar costará el historial entero.'
+          : '   espejo de la bóveda en este navegador: no se pudo mirar',
+    );
     // VOLVER A ENTRAR, en el mismo navegador: lo que hace la persona cada vez que abre
     // Mail. La bóveda guarda en el equipo lo que ya vio (`record-mirror.ts`), así que
     // no puede costar otra vez el historial entero. Esto es lo que se queda esperando

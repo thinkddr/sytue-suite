@@ -445,6 +445,7 @@
   "vault.releaseTitle": "Atgriešanās pie servera datiem",
   "vault.releaseUnderstood": "Saprotu, ka viss, kas rakstīts pēc pārejas uz šifrēšanu, tiks zaudēts",
   "vault.signInAgain": "Pierakstīties Sytue ID vēlreiz",
+  "vault.working": "Joprojām strādā: nolasīti vienumi: {read}, saglabāti: {written}.",
   "vault.wrongKey": "Šīs lietotnes šifrētie dati tika bloķēti ar citu Sytue ID atbloķēšanas atslēgu, nevis to, kas ir šajā pārlūkā. Pierakstieties Sytue ID vēlreiz, lai atnestu šeit pašreizējo atslēgu. Ja iepriekšējā atslēga ir zaudēta, varat iztukšot šīs lietotnes šifrētos datus un sākt no jauna.",
   "vault.wrongKeyDevice": "Šīs lietotnes šifrētie dati tika bloķēti ar citu Sytue ID atbloķēšanas atslēgu, nevis to, kas ir šajā ierīcē. Pierakstieties Sytue ID vēlreiz, lai atnestu šeit pašreizējo atslēgu. Ja iepriekšējā atslēga ir zaudēta, varat iztukšot šīs lietotnes šifrētos datus un sākt no jauna.",
   "widgets.addPhotos": "Pievienot fotoattēlus",

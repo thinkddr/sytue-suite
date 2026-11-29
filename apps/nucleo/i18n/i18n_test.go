@@ -552,7 +552,7 @@ func TestLosCatalogosTienenLasClavesDeLaWeb(t *testing.T) {
 			t.Fatal(err)
 		}
 		if aqui := slices.Sorted(maps.Keys(m)); !slices.Equal(web, aqui) {
-			t.Errorf("%s: %d claves en la web y %d aquí — ejecutar `go generate ./internal/i18n`", l, len(web), len(aqui))
+			t.Errorf("%s: %d claves en la web y %d aquí — ejecutar `go generate ./i18n` en apps/nucleo (en Linux)", l, len(web), len(aqui))
 		}
 	}
 }

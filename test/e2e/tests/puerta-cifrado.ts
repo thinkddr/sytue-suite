@@ -135,3 +135,53 @@ export function estadoPuertaCifrado(perfil: string): EstadoPuertaCifrado {
     ? "abriendo"
     : "cerrada";
 }
+
+/**
+ * Cuántas entradas del espejo de la bóveda hay guardadas en este navegador
+ * (`packages/offline/src/vault/record-mirror.ts`): las del espacio
+ * `pq-vault-mirror-v1` del almacén cifrado del equipo (base `sytue-offline`, almacén
+ * `records`). Solo cuenta claves; el contenido va cifrado y no se lee.
+ *
+ * La web no dice su versión, y esto distingue «lo desplegado aún no trae el espejo» de
+ * «lo trae y no sirve»: sin él, volver a entrar cuesta el historial entero de la bóveda
+ * y parece el mismo fallo. `0` si no hay nada (o ni siquiera existe la base, que no se
+ * crea desde aquí) y `-1` si no se pudo mirar.
+ *
+ * Va a `page.evaluate`: no puede tocar nada de fuera.
+ */
+export function espejoDeLaBovedaGuardado(): Promise<number> {
+  return new Promise((resolve) => {
+    let nueva = false;
+    const abrir = indexedDB.open("sytue-offline");
+    abrir.onupgradeneeded = () => {
+      nueva = true;
+      abrir.transaction?.abort();
+    };
+    abrir.onerror = () => resolve(nueva ? 0 : -1);
+    abrir.onblocked = () => resolve(-1);
+    abrir.onsuccess = () => {
+      const db = abrir.result;
+      if (!db.objectStoreNames.contains("records")) {
+        db.close();
+        resolve(0);
+        return;
+      }
+      const claves = db
+        .transaction("records", "readonly")
+        .objectStore("records")
+        .getAllKeys();
+      claves.onerror = () => {
+        db.close();
+        resolve(-1);
+      };
+      claves.onsuccess = () => {
+        db.close();
+        resolve(
+          claves.result.filter((clave) =>
+            String(clave).includes("pq-vault-mirror-v1"),
+          ).length,
+        );
+      };
+    };
+  });
+}

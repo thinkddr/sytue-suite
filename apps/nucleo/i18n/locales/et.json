@@ -441,6 +441,7 @@
   "vault.releaseTitle": "Naasmine serveri andmete juurde",
   "vault.releaseUnderstood": "Mõistan, et kõik pärast krüpteerimisele üleminekut kirjutatu läheb kaotsi",
   "vault.signInAgain": "Logi uuesti Sytue ID-sse",
+  "vault.working": "Töö käib: loetud üksusi: {read}, salvestatud: {written}.",
   "vault.wrongKey": "Selle rakenduse krüptitud andmed lukustati teise Sytue ID avamisvõtmega kui selle brauseri oma. Logi uuesti Sytue ID-sse, et tuua praegune võti siia. Kui varasem võti on kadunud, võid selle rakenduse krüptitud andmed tühjendada ja otsast alustada.",
   "vault.wrongKeyDevice": "Selle rakenduse krüptitud andmed lukustati teise Sytue ID avamisvõtmega kui selle seadme oma. Logi uuesti Sytue ID-sse, et tuua praegune võti siia. Kui varasem võti on kadunud, võid selle rakenduse krüptitud andmed tühjendada ja otsast alustada.",
   "widgets.addPhotos": "Lisa fotosid",

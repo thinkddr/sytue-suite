@@ -441,6 +441,7 @@
   "vault.releaseTitle": "Revenir aux données du serveur",
   "vault.releaseUnderstood": "Je comprends que tout ce qui a été écrit après le passage au chiffrement sera perdu",
   "vault.signInAgain": "Se reconnecter à Sytue ID",
+  "vault.working": "Toujours en cours : {read} éléments lus, {written} enregistrés.",
   "vault.wrongKey": "Les données chiffrées de cette application ont été verrouillées avec une clé de déverrouillage Sytue ID différente de celle de ce navigateur. Reconnectez-vous à Sytue ID pour récupérer ici la clé actuelle. Si l’ancienne clé est perdue, vous pouvez vider les données chiffrées de cette application et recommencer.",
   "vault.wrongKeyDevice": "Les données chiffrées de cette application ont été verrouillées avec une clé de déverrouillage Sytue ID différente de celle de cet appareil. Reconnectez-vous à Sytue ID pour récupérer ici la clé actuelle. Si l’ancienne clé est perdue, vous pouvez vider les données chiffrées de cette application et recommencer.",
   "widgets.addPhotos": "Ajouter des photos",

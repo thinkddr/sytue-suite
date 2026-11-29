@@ -449,6 +449,7 @@
   "vault.releaseTitle": "Návrat k údajom na serveri",
   "vault.releaseUnderstood": "Beriem na vedomie, že všetko zapísané po prechode na šifrovanie sa stratí",
   "vault.signInAgain": "Znova sa prihlásiť do Sytue ID",
+  "vault.working": "Stále pracuje: prečítané položky: {read}, uložené: {written}.",
   "vault.wrongKey": "Šifrované údaje tejto aplikácie boli uzamknuté iným odomykacím kľúčom Sytue ID, než je ten v tomto prehliadači. Prihláste sa znova do Sytue ID a preneste sem aktuálny kľúč. Ak sa skorší kľúč stratil, môžete šifrované údaje tejto aplikácie vyprázdniť a začať odznova.",
   "vault.wrongKeyDevice": "Šifrované údaje tejto aplikácie boli uzamknuté iným odomykacím kľúčom Sytue ID, než je ten v tomto zariadení. Prihláste sa znova do Sytue ID a preneste sem aktuálny kľúč. Ak sa skorší kľúč stratil, môžete šifrované údaje tejto aplikácie vyprázdniť a začať odznova.",
   "widgets.addPhotos": "Pridať fotky",

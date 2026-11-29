@@ -441,6 +441,7 @@
   "vault.releaseTitle": "Go back to the server data",
   "vault.releaseUnderstood": "I understand that everything written after the move to encryption will be lost",
   "vault.signInAgain": "Sign in to Sytue ID again",
+  "vault.working": "Still working: {read} items read, {written} saved.",
   "vault.wrongKey": "This app’s encrypted data was locked with a different Sytue ID unlock key from the one in this browser. Sign in to Sytue ID again to bring the current key here. If the earlier key is lost, you can empty this app’s encrypted data and start again.",
   "vault.wrongKeyDevice": "This app’s encrypted data was locked with a different Sytue ID unlock key from the one on this device. Sign in to Sytue ID again to bring the current key here. If the earlier key is lost, you can empty this app’s encrypted data and start again.",
   "widgets.addPhotos": "Add photos",

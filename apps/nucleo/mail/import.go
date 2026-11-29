@@ -891,23 +891,8 @@ func (r *Repository) importProjection(ctx context.Context, s storage.AtomicCatal
 }
 
 func (r *Repository) validateSourceReceipt(ctx context.Context, s storage.AtomicCatalogSnapshot, receipt ImportReceipt) error {
-	if receipt.Kind != migrationKindV2 || receipt.Epoch != r.cfg.MigrationState.Epoch {
-		return ErrRecord
-	}
-	items := make([]importItem, len(receipt.Sources))
-	expected := map[storage.Reference]bool{}
-	sizes := map[string]int64{}
-	for i, item := range receipt.Sources {
-		items[i] = importItem{Source: item.Source}
-		if !item.Archive.Valid() || expected[item.Archive] {
-			return ErrRecord
-		}
-		expected[item.Archive] = true
-		if item.Source.Kind == "mime_message" {
-			sizes[item.Source.ID] = item.Source.Size
-		}
-	}
-	if err := checkSourcePlan(r.cfg.MigrationState, items); err != nil {
+	sizes, err := r.receiptStructure(receipt)
+	if err != nil {
 		return err
 	}
 	mimes := importMIME(receipt.Sources)
@@ -922,26 +907,54 @@ func (r *Repository) validateSourceReceipt(ctx context.Context, s storage.Atomic
 		if err := r.validateSourceMapping(ctx, s, item, mimes, sizes, refs, mailboxes); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// receiptStructure es lo que se comprueba de un recibo v2 sin leer nada: que su plan
+// de fuentes es el de la época, cada archivo y cada proyección una sola vez, y que
+// sus registros son exactamente esos. Devuelve el tamaño de cada original de mensaje.
+func (r *Repository) receiptStructure(receipt ImportReceipt) (map[string]int64, error) {
+	if receipt.Kind != migrationKindV2 || receipt.Epoch != r.cfg.MigrationState.Epoch {
+		return nil, ErrRecord
+	}
+	items := make([]importItem, len(receipt.Sources))
+	expected := map[storage.Reference]bool{}
+	sizes := map[string]int64{}
+	for i, item := range receipt.Sources {
+		items[i] = importItem{Source: item.Source}
+		if !item.Archive.Valid() || expected[item.Archive] {
+			return nil, ErrRecord
+		}
+		expected[item.Archive] = true
+		if item.Source.Kind == "mime_message" {
+			sizes[item.Source.ID] = item.Source.Size
+		}
+	}
+	if err := checkSourcePlan(r.cfg.MigrationState, items); err != nil {
+		return nil, err
+	}
+	for _, item := range receipt.Sources {
 		if item.Projection != nil {
 			if expected[*item.Projection] {
-				return ErrRecord
+				return nil, ErrRecord
 			}
 			expected[*item.Projection] = true
 		}
 	}
 	if len(expected) != len(receipt.Records) {
-		return ErrRecord
+		return nil, ErrRecord
 	}
 	for _, ref := range receipt.Records {
 		if !expected[ref] {
-			return ErrRecord
+			return nil, ErrRecord
 		}
 		delete(expected, ref)
 	}
 	if len(expected) != 0 {
-		return ErrRecord
+		return nil, ErrRecord
 	}
-	return nil
+	return sizes, nil
 }
 
 func (r *Repository) validateSourceMapping(ctx context.Context, s storage.AtomicCatalogSnapshot, item ImportedSource, mimes map[string]storage.Reference, sizes map[string]int64, refs map[storage.Reference]bool, mailboxes map[string]bool) error {

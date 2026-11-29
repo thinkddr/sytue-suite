@@ -144,7 +144,7 @@ func (r *Repository) Initialize(parent context.Context) error {
 		if err := r.cfg.Files.Prepare(ctx); err != nil {
 			return err
 		}
-		receipt, err := r.completedReceipt(ctx, s)
+		receipt, err := r.openReceipt(ctx, s)
 		if err != nil {
 			return err
 		}
@@ -172,14 +172,7 @@ func (r *Repository) completedReceipt(ctx context.Context, snapshot storage.Atom
 	// (otra referencia) se valida entero; cada original se autentica al leerlo.
 	ref := heads(snapshot, objectID("migration", r.cfg.MigrationState.Epoch))[0].Reference
 	if r.receiptChecked(ref) {
-		_, _, mailboxes, err := r.receiptInventory(snapshot, receipt)
-		if err != nil {
-			return receipt, err
-		}
-		if receipt.Kind == migrationKindV2 && len(mailboxes) == 0 {
-			return receipt, ErrNotReady
-		}
-		return receipt, nil
+		return receipt, r.receiptSummary(snapshot, receipt)
 	}
 	if err := r.verifyImportReceipt(ctx, snapshot, receipt); err != nil {
 		return receipt, err
@@ -187,6 +180,57 @@ func (r *Repository) completedReceipt(ctx context.Context, snapshot storage.Atom
 	// Sin apuntarlo solo se pierde el atajo: la próxima apertura lo valida otra vez.
 	_ = r.cfg.Journal.Write(r.receiptOwner(), receiptCheckedNamespace, r.cfg.MigrationState.Epoch, receiptChecked{Version: 1, Receipt: ref})
 	return receipt, nil
+}
+
+// openReceipt es lo que abrir el buzón mira del recibo, sin leer nada: su estructura
+// y que esté en el catálogo todo lo que lista. Lo validó entero, antes de escribirlo,
+// el dispositivo que importó (importSnapshot), y el recibo es un registro propio,
+// cifrado y autenticado. Releerlo en cada dispositivo nuevo era leer cada fila y cada
+// proyección del buzón antes de abrir la puerta: 90 s en la cuenta de auditoría, y
+// muchos minutos en un buzón grande (2026-11-29). Cada original se autentica al leerlo.
+//
+// Lo irreversible —la migración de identidad, el corte— sigue pasando por
+// completedReceipt, que lo valida entero.
+func (r *Repository) openReceipt(ctx context.Context, snapshot storage.AtomicCatalogSnapshot) (ImportReceipt, error) {
+	receipt, err := r.loadImportReceipt(ctx, snapshot)
+	if err != nil {
+		return receipt, err
+	}
+	return receipt, r.receiptSummary(snapshot, receipt)
+}
+
+// receiptSummary: el inventario del recibo y las cuentas de la época, en memoria.
+func (r *Repository) receiptSummary(snapshot storage.AtomicCatalogSnapshot, receipt ImportReceipt) error {
+	versions, _, mailboxes, err := r.receiptInventory(snapshot, receipt)
+	if err != nil {
+		return err
+	}
+	if len(mailboxes) == 0 {
+		return ErrNotReady
+	}
+	if receipt.Kind == migrationKindV2 {
+		_, err := r.receiptStructure(receipt)
+		return err
+	}
+	if len(receipt.Sources) != 0 {
+		return ErrRecord
+	}
+	var rows, bodies int64
+	for _, version := range versions {
+		h, err := decodeHeader(version)
+		if err != nil {
+			return err
+		}
+		if h.Type == "mime" {
+			bodies++
+		} else {
+			rows++
+		}
+	}
+	if rows != r.cfg.MigrationState.Rows || bodies != r.cfg.MigrationState.Blobs {
+		return ErrNotReady
+	}
+	return nil
 }
 
 // receiptCheckedNamespace guarda, en el diario cifrado del dispositivo, qué recibo de

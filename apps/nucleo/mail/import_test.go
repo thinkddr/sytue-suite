@@ -389,11 +389,17 @@ func TestPrivateMailImporterCorruptArchivePreventsFreshRecovery(t *testing.T) {
 			break
 		}
 	}
-	// Un dispositivo nuevo valida el recibo entero: del original, su compromiso. El que
-	// ya lo validó no lo repasa al abrir; ahí lo detecta la autenticación de cada bloque
-	// al leer el mensaje.
-	if err := f.conOtroDiario(t).Initialize(t.Context()); err == nil {
-		t.Fatal("corrupt archived body activated on fresh device")
+	// Abrir no relee los archivos (openReceipt): un original dañado lo detecta la
+	// autenticación de sus bloques al leer el mensaje. Lo irreversible —la migración
+	// de identidad y el corte— pasa por completedReceipt, que en un dispositivo nuevo
+	// lo valida entero y lo rechaza.
+	repo := f.conOtroDiario(t)
+	err := repo.run(t.Context(), true, func(ctx context.Context, snapshot storage.AtomicCatalogSnapshot) error {
+		_, err := repo.completedReceipt(ctx, snapshot)
+		return err
+	})
+	if err == nil {
+		t.Fatal("corrupt archived body accepted for an irreversible step on a fresh device")
 	}
 }
 
@@ -433,7 +439,7 @@ func (f *importFixture) bajadas(archivos map[storage.Reference]bool) (originales
 // Un buzón grande se quedaba en «Desbloqueando tus datos cifrados…»: la importación
 // bajaba entero cada original MIME cuatro veces y cada apertura, otra más. Ahora cada
 // original se baja UNA vez, justo después de subirlo; el recibo se valida con su
-// compromiso, y reabrir en el mismo dispositivo no relee ningún archivo.
+// compromiso, y abrir —en este dispositivo o en otro— no relee ningún archivo.
 func TestCadaOriginalSeBajaUnaVezYReabrirNoRelee(t *testing.T) {
 	f := setupImport(t)
 	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err != nil {
@@ -459,15 +465,14 @@ func TestCadaOriginalSeBajaUnaVezYReabrirNoRelee(t *testing.T) {
 	if o, r := f.bajadas(archivos); o != originales || r-filas != ajustes || f.crypto.commitments != commitments {
 		t.Fatalf("reabrir releyó el recibo: %d originales, %d filas (%d ajustes), %d compromisos", o-originales, r-filas, ajustes, f.crypto.commitments-commitments)
 	}
-	// Otro dispositivo sí lo valida entero, pero de cada original solo su compromiso.
+	// Y un dispositivo nuevo, tampoco: el recibo ya lo validó entero, antes de
+	// escribirlo, el que importó. Antes lo releía entero: 90 s en la cuenta de
+	// auditoría y muchos minutos en un buzón grande (2026-11-29).
 	if err := f.conOtroDiario(t).Initialize(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if o, _ := f.bajadas(archivos); o != originales {
-		t.Fatalf("otro dispositivo bajó %d originales", o-originales)
-	}
-	if f.crypto.commitments-commitments != int(f.source.state.Blobs) {
-		t.Fatalf("otro dispositivo pidió %d compromisos; quería uno por original", f.crypto.commitments-commitments)
+	if o, r := f.bajadas(archivos); o != originales || r-filas != 2*ajustes || f.crypto.commitments != commitments {
+		t.Fatalf("otro dispositivo releyó el recibo: %d originales, %d filas (%d ajustes), %d compromisos", o-originales, r-filas, ajustes, f.crypto.commitments-commitments)
 	}
 }
 

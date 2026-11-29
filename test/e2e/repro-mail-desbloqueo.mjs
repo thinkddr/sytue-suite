@@ -12,14 +12,13 @@
 // medía el esqueleto de carga. Aquí se espera al final de verdad: o la app, o el
 // código del fallo.
 //
-// DOS PASADAS, y la segunda solo si la primera no abre:
-//   1. Tal cual está desplegado.
-//   2. Con el arreglo de `PqcSourcePort.capabilitiesHandlers` inyectado en el JS de Mail
-//      (el puerto temporal de capacidades responde a `authority.revalidate`). Dice si el
-//      arreglo basta ANTES de publicarlo, y si no, cuál es el siguiente fallo. El
-//      handler inyectado no revalida por su cuenta: lo hace el `run` del puerto, antes y
-//      después de cada llamada, así que la autoridad se comprueba igual.
-// Con el arreglo ya desplegado, la primera pasada abre y la segunda no se hace.
+// UNA PASADA LARGA, tal cual está desplegado (2026-11-29). La segunda, con el arreglo de
+// `PqcSourcePort.capabilitiesHandlers` inyectado, sobró en cuanto v4.0.3 lo publicó, y
+// lo que quedaba era «agotado» sin código: la puerta abriendo sin decir si avanzaba.
+// Ahora espera hasta ESPERA_MS y cada 30 s dice qué pide la página (peticiones
+// terminadas por ruta, las que siguen en curso y desde cuándo, las fallidas): una
+// importación que avanza se ve en descargas y subidas; una puerta colgada, en nada, o
+// en una petición que no vuelve.
 //
 // SOLO PRUEBA ALGO SI LA CUENTA ABRE SU CORREO POR LA BÓVEDA (`estadoDelCorreo`). Con el
 // correo en Matrix, la puerta de la bóveda no se monta y «abierta» no dice nada: así
@@ -57,8 +56,13 @@ if (!CRED.email || !CRED.pass) {
  * de Mail: vacía el correo privado de la cuenta en Matrix y abre una bóveda nueva.
  */
 const TRASPASO = process.env.SYTUE_TRASPASO_BOVEDA === '1';
-/** Lo que puede tardar la preparación de Mail con el núcleo sin caché (más, si traspasa). */
-const ESPERA_MS = TRASPASO ? 600_000 : 240_000;
+/**
+ * Lo que puede tardar la preparación de Mail con el núcleo sin caché. Un navegador limpio
+ * es un dispositivo nuevo: adopta y comprueba lo ya importado antes de seguir.
+ */
+const ESPERA_MS = 1_200_000;
+/** Cada cuánto se cuenta lo que pide la página. */
+const TRAMO_MS = 30_000;
 /** Tanto tiempo seguido sin puerta para darla por abierta (y no una página a medio hidratar). */
 const ABIERTA_MS = 10_000;
 
@@ -98,12 +102,70 @@ async function arregloServido() {
   return rotos.length ? 'roto' : 'arreglado';
 }
 
-// El código del fallo que deja la puerta en la consola (`PqVaultGate`).
+// El código del fallo que deja la puerta en la consola (`PqVaultGate`), y las
+// excepciones sin capturar.
 const avisos = [];
 page.on('console', (m) => {
   const t = m.text();
   if (t.startsWith('[sytue]')) avisos.push(t.slice(0, 400));
 });
+page.on('pageerror', (e) => avisos.push(`excepción en la página: ${String(e).slice(0, 300)}`));
+
+/**
+ * Lo que pide la página, por ruta y sin identificadores (ni salas, ni usuarios, ni
+ * objetos): si la puerta avanza o espera algo que no vuelve. Con el contexto entero,
+ * para no perder lo que pidan los workers del núcleo.
+ */
+const red = { hechas: new Map(), enCurso: new Map(), fallidas: [] };
+function ruta(url) {
+  const u = new URL(url);
+  const partes = u.pathname
+    .split('/')
+    .filter(Boolean)
+    .slice(0, 4)
+    .map((p) => {
+      let d = p;
+      try {
+        d = decodeURIComponent(p);
+      } catch {
+        // tal cual
+      }
+      return /^[!$@#]/.test(d) || (/\d/.test(d) && d.length > 12) || d.length > 40 ? ':id' : d;
+    });
+  return `${u.hostname.split('.')[0]} /${partes.join('/')}`;
+}
+ctx.on('request', (req) => red.enCurso.set(req, Date.now()));
+ctx.on('requestfinished', (req) => {
+  red.enCurso.delete(req);
+  const k = ruta(req.url());
+  red.hechas.set(k, (red.hechas.get(k) ?? 0) + 1);
+});
+ctx.on('requestfailed', (req) => {
+  red.enCurso.delete(req);
+  red.fallidas.push(`${ruta(req.url())} (${req.failure()?.errorText ?? 'sin motivo'})`);
+});
+
+function informarRed(desde) {
+  const ahora = Date.now();
+  const total = [...red.hechas.values()].reduce((a, n) => a + n, 0);
+  const rutas = [...red.hechas]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([k, n]) => `${n}× ${k}`);
+  const colgadas = [...red.enCurso]
+    .map(([req, t]) => [ruta(req.url()), Math.round((ahora - t) / 1000)])
+    .filter(([, s]) => s >= 10)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([k, s]) => `${k} (${s} s)`);
+  const fallidas = red.fallidas.splice(0);
+  console.log(
+    `   ${Math.round((ahora - desde) / 1000)} s · ${total} peticiones: ${rutas.join(', ') || 'ninguna'}` +
+      (colgadas.length ? ` · sin volver: ${colgadas.join(', ')}` : '') +
+      (fallidas.length ? ` · ${fallidas.length} fallidas: ${fallidas.slice(0, 3).join(', ')}` : ''),
+  );
+  red.hechas.clear();
+}
 
 /** Dónde está la página y qué dice, sin la query ni ninguna dirección de correo. */
 async function dondeEsta() {
@@ -173,9 +235,15 @@ async function esperarPuerta() {
   await abrirMail();
   let reentrado = false,
     abiertaDesde = 0;
-  const hasta = Date.now() + ESPERA_MS;
+  const desde = Date.now();
+  const hasta = desde + ESPERA_MS;
+  let tramo = desde + TRAMO_MS;
   while (Date.now() < hasta) {
     await page.waitForTimeout(2000);
+    if (Date.now() >= tramo) {
+      informarRed(desde);
+      tramo += TRAMO_MS;
+    }
     const codigo =
       (await page
         .evaluate(() => document.querySelector('[data-sytue-boveda-fallo]')?.getAttribute('data-sytue-boveda-fallo') ?? '')
@@ -216,37 +284,12 @@ function informar(etiqueta, r) {
 }
 
 /**
- * El arreglo, sobre el JS minificado: el puerto temporal de capacidades que solo lleva
- * `source.capabilities`. El de Matrix ya empieza por `authority.revalidate` (v4.0.2) y
- * no casa.
+ * El puerto temporal de capacidades roto (anterior a v4.0.3), sobre el JS minificado: el
+ * que solo lleva `source.capabilities`. El de Matrix ya empieza por
+ * `authority.revalidate` (v4.0.2) y no casa. Lo mira el traspaso antes de vaciar nada.
  */
 const SOLO_CAPACIDADES =
   /handlers:\{\s*(["'`])source\.capabilities\1\s*:\s*([\w$]+)\.handlers\[\s*(["'`])source\.capabilities\3\s*\]\s*\}/g;
-let parches = 0;
-async function inyectarArreglo() {
-  await ctx.route(
-    (u) => u.hostname.endsWith(DOMINIO) && u.pathname.endsWith('.js'),
-    async (route) => {
-      const res = await route.fetch();
-      const texto = await res.text();
-      let n = 0;
-      const nuevo = texto.replace(SOLO_CAPACIDADES, (_m, _q, fuente) => {
-        n++;
-        return (
-          'handlers:{"authority.revalidate":async(r,c)=>(c.assertOpen(),new Uint8Array),' +
-          `"source.capabilities":${fuente}.handlers["source.capabilities"]}`
-        );
-      });
-      if (!n) return route.fulfill({ response: res });
-      parches += n;
-      console.log(`   parche aplicado en ${new URL(route.request().url()).pathname} (${n})`);
-      const headers = { ...res.headers() };
-      delete headers['content-encoding'];
-      delete headers['content-length'];
-      return route.fulfill({ status: res.status(), headers, body: nuevo });
-    },
-  );
-}
 
 /**
  * Pide el traspaso como el botón «Pasar a la bóveda» (`pedirTraspaso` de
@@ -311,23 +354,15 @@ try {
   } else if (tal.estado === 'abierta') {
     console.log('\n✓ Mail abre sus datos cifrados en la bóveda.');
     salida = 0;
-  } else if (TRASPASO) {
-    // Con el traspaso no se inyecta nada: la bóveda nueva se abre con el código servido.
-    console.log('\n✗ El traspaso no terminó de abrir la bóveda: el código de arriba es el fallo.');
+  } else if (tal.estado === 'agotado') {
+    const ahora = Date.now();
+    const colgadas = [...red.enCurso].map(([req, t]) => `${ruta(req.url())} (${Math.round((ahora - t) / 1000)} s)`);
+    console.log(
+      `\n✗ La puerta sigue abriendo a los ${ESPERA_MS / 60_000} min, sin código de fallo.` +
+        (colgadas.length ? ` Sin volver: ${colgadas.slice(0, 8).join(', ')}` : ' Ninguna petición en curso.'),
+    );
   } else {
-    if (tal.codigo.includes('host.authority.revalidate'))
-      console.log('   → reproducido: el puerto temporal de capacidades no responde a authority.revalidate.');
-    await inyectarArreglo();
-    const arreglado = await esperarPuerta();
-    informar('Mail con el arreglo inyectado', arreglado);
-    if (!parches) {
-      console.log('\n✗ No se encontró en el JS de Mail el puerto a arreglar: la segunda pasada no prueba nada.');
-    } else if (arreglado.estado === 'abierta') {
-      console.log('\n✓ Con el arreglo, Mail abre sus datos cifrados.');
-      salida = 0;
-    } else {
-      console.log('\n✗ Con el arreglo sigue sin abrir: el código de arriba es el SIGUIENTE fallo.');
-    }
+    console.log('\n✗ Mail no abrió sus datos cifrados: el código de arriba es el fallo.');
   }
 } catch (e) {
   console.log(`\n✗ excepción: ${String(e).slice(0, 400)}`);

@@ -853,15 +853,20 @@ func (r *vacioRenderer) Layout(t fyne.Size) {
 			if i > 0 {
 				y += HuecoAccionesVacio
 			}
-			// `justify-center`: la fila entera en el centro, cada botón a su `MinSize`.
+			// `justify-center`: la fila entera en el centro, cada botón a su `MinSize`, con
+			// el tope del `max-w-full` de EmptyState.tsx: una acción no es más ancha que la
+			// columna sin su `px-6`. Sin él, un rótulo largo en un teléfono se salía por los
+			// dos lados; con él, el botón recorta su rótulo con «…» (botonRenderer.rotular).
+			tope := max(t.Width-2*v.margenX(), 0)
 			ancho := HuecoAccionesVacio * float32(len(fila)-1)
 			for _, o := range fila {
-				ancho += o.MinSize().Width
+				ancho += min(o.MinSize().Width, tope)
 			}
 			x := (t.Width - ancho) / 2
 			alto := altoFila(fila)
 			for _, o := range fila {
 				m := o.MinSize()
+				m.Width = min(m.Width, tope)
 				o.Resize(m)
 				o.Move(fyne.NewPos(x, y+(alto-m.Height)/2)) // `items-center`
 				x += m.Width + HuecoAccionesVacio

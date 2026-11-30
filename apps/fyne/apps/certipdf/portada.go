@@ -114,6 +114,8 @@ func NuevaPortada(t TraductorVars, loc i18n.Locale) *Portada {
 	p := &Portada{t: t, loc: loc}
 	p.filtro = ui.NuevaEntrada(t("list.filter.placeholder", nil))
 	p.filtro.Busqueda = true // `type="search"`
+	// La lupa del filtro de las otras portadas de Office (`leadingIcon`).
+	p.filtro.Icono = iconos.Buscar
 	p.filtro.AlCambiar(func(s string) { p.consulta = s; p.Recomponer() })
 	p.marco = &marcoPortada{p: p}
 	p.vista = container.New(p.marco)
@@ -210,7 +212,10 @@ func (p *Portada) recomponer() {
 		}
 	}
 	objs := append(append([]fyne.CanvasObject{m.titulo, m.lema}, m.nuevo.Objetos()...), m.reciente.Objetos()...)
-	objs = append(objs, m.acceso, m.abrir, p.filtro)
+	objs = append(objs, m.acceso, m.abrir)
+	if p.conFiltro() {
+		objs = append(objs, p.filtro)
+	}
 	for _, o := range []fyne.CanvasObject{m.errorCrear, m.insignia, m.cuerpo, m.peticiones} {
 		if o != nil && !esNil(o) {
 			objs = append(objs, o)
@@ -223,6 +228,13 @@ func (p *Portada) recomponer() {
 		objs = append(objs, m.carga)
 	}
 	p.vista.Objects = objs
+}
+
+// conFiltro dice si «Recientes» lleva su filtro: siempre, salvo con la lista cargada y
+// sin un solo PDF. Ahí no hay nada que filtrar y el campo sobre el vacío era cromo que
+// no hacía nada (`lista.length === 0 && !fallo` en `Portada.tsx`).
+func (p *Portada) conFiltro() bool {
+	return p.Lista == nil || len(p.Lista) > 0 || p.Fallo
 }
 
 // esNil dice si una interfaz lleva un puntero nulo dentro (un `*ui.Rotulo` nil).
@@ -476,7 +488,11 @@ func (m *marcoPortada) colocar(t fyne.Size, mover bool) float32 {
 	}
 
 	// «Recientes»: el encabezado, la insignia y el filtro en `ml-auto w-64 max-w-[60%]`.
-	fila := ui.AltoCampo(ui.CampoMD)
+	// Sin filtro (no hay ningún PDF) la fila mide lo que el encabezado.
+	fila := tema.TextoXS.Linea
+	if m.p.conFiltro() {
+		fila = ui.AltoCampo(ui.CampoMD)
+	}
 	if mover {
 		m.reciente.Colocar(x, y+(fila-tema.TextoXS.Linea)/2)
 	}
@@ -484,8 +500,10 @@ func (m *marcoPortada) colocar(t fyne.Size, mover bool) float32 {
 		mi := ui.MedidaInsignia(m.insignia.Texto)
 		mv(m.insignia, fyne.NewPos(x+m.reciente.Ancho()+editor.HuecoEncabezado, y+(fila-mi.Height)/2), mi)
 	}
-	busc := min(editor.AnchoBuscador, 0.6*ancho)
-	mv(m.p.filtro, fyne.NewPos(x+ancho-busc, y), fyne.NewSize(busc, fila))
+	if m.p.conFiltro() {
+		busc := min(editor.AnchoBuscador, 0.6*ancho)
+		mv(m.p.filtro, fyne.NewPos(x+ancho-busc, y), fyne.NewSize(busc, fila))
+	}
 	y += fila + editor.BajoEncabezado
 
 	if m.cuerpo != nil {
@@ -505,18 +523,41 @@ func (m *marcoPortada) colocar(t fyne.Size, mover bool) float32 {
 				celdas[i] = c
 			}
 		}
-		if n := len(celdas); n > 0 {
-			cols := rejillaPDF.Columnas(ancho)
-			col := rejillaPDF.AnchoColumna(ancho)
-			alto := editor.MedidaTesela()
-			for i, c := range celdas {
-				mv(c, fyne.NewPos(x+rejillaPDF.X(ancho, i%cols), y+float32(i/cols)*(alto+rejillaPDF.Hueco)), fyne.NewSize(col, alto))
-			}
-			filas := (n + cols - 1) / cols
-			y += float32(filas)*alto + float32(filas-1)*rejillaPDF.Hueco
-		}
+		y = m.colocarRejilla(celdas, x, y, ancho, mv)
 	}
 	return y + abajoPortada
+}
+
+// colocarRejilla pone las tarjetas (o sus moldes) desde `y` y devuelve dónde acaban. En
+// fila el nombre reserva sus dos líneas (`min-h-[2lh]`) y todas miden igual; a una
+// columna (el teléfono) cada tarjeta mide lo que su nombre.
+func (m *marcoPortada) colocarRejilla(celdas []fyne.CanvasObject, x, y, ancho float32, mv func(fyne.CanvasObject, fyne.Position, fyne.Size)) float32 {
+	n := len(celdas)
+	if n == 0 {
+		return y
+	}
+	cols := rejillaPDF.Columnas(ancho)
+	col := rejillaPDF.AnchoColumna(ancho)
+	if cols > 1 {
+		alto := editor.MedidaTesela()
+		for i, c := range celdas {
+			mv(c, fyne.NewPos(x+rejillaPDF.X(ancho, i%cols), y+float32(i/cols)*(alto+rejillaPDF.Hueco)), fyne.NewSize(col, alto))
+		}
+		filas := (n + cols - 1) / cols
+		return y + float32(filas)*alto + float32(filas-1)*rejillaPDF.Hueco
+	}
+	for i, c := range celdas {
+		alto := editor.MedidaTeselaDe(1)
+		if tj, ok := c.(*tarjetaPDF); ok {
+			alto = tj.altoSuelto(col)
+		}
+		if i > 0 {
+			y += rejillaPDF.Hueco
+		}
+		mv(c, fyne.NewPos(x, y), fyne.NewSize(col, alto))
+		y += alto
+	}
+	return y
 }
 
 func (m *marcoPortada) MinSize([]fyne.CanvasObject) fyne.Size {
@@ -657,8 +698,9 @@ func (r *accesoPDFRenderer) Refresh() {
 // moldeTarjeta es una tarjeta de reciente mientras carga, como el `<li>` del esqueleto
 // de `Portada.tsx`: la misma caja `rounded-lg border bg-surface`, la banda `h-24`
 // entera de esqueleto y, en `p-3 gap-0.5`, una línea de nombre (`1em` en su `1lh`, al
-// 70 %) y otra `text-sm` (`0.75em`, al 45 %). Mide lo que [tarjetaPDF]: al llegar la
-// lista, cada tarjeta ocupa el sitio de su molde.
+// 70 %) y otra `text-sm` (`0.75em`, al 45 %), que va al pie: en fila el nombre reserva
+// sus dos líneas. Mide lo que [tarjetaPDF]: al llegar la lista, cada tarjeta ocupa el
+// sitio de su molde.
 //
 // Sus tres bloques son del grupo `g`, el de todos los moldes de la portada.
 type moldeTarjeta struct {
@@ -697,7 +739,7 @@ func (m *moldeTarjeta) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 		e.Resize(fyne.NewSize(cabe*parte, alto))
 	}
 	linea(m.nombre, tema.TextoRaiz, y, 0.7)
-	linea(m.meta, tema.TextoSM, y+tema.TextoRaiz.Linea+editor.HuecoTesela, 0.45)
+	linea(m.meta, tema.TextoSM, t.Height-b-editor.RellenoTesela-tema.TextoSM.Linea, 0.45)
 }
 
 // ---- La tarjeta de un reciente ----
@@ -705,8 +747,9 @@ func (m *moldeTarjeta) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 // tarjetaPDF es un reciente: `rounded-lg border bg-surface hover:border-border-strong`,
 // la banda `h-24 bg-bg-subtle` —SIN el `border-b` de la tesela de Docs (Portada.tsx no
 // lo lleva): sus 84 son banda entera— con el glifo de 32 en el color del producto y,
-// debajo, `p-3 gap-0.5` con el nombre sin «.pdf» en `font-semibold` y «PDF · fecha» en
-// `text-sm text-text-muted`. Las medidas son las de la tesela de documentos
+// debajo, `p-3 gap-0.5` con el nombre sin «.pdf» en `font-semibold` —hasta dos líneas,
+// `line-clamp-2 break-words`, como la tesela de Docus— y «PDF · fecha» en `text-sm
+// text-text-muted`. Las medidas son las de la tesela de documentos
 // ([editor.AltoBandaTesela], [editor.RellenoTesela]…); a diferencia de aquella, esta no
 // lleva acciones y su nombre va en semibold.
 type tarjetaPDF struct {
@@ -732,6 +775,20 @@ func nuevaTarjetaPDF(f api.File, tipo string, loc i18n.Locale, alPulsar func()) 
 // AccessibilityRole es el `<a href>` de la web.
 func (c *tarjetaPDF) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleLink }
 
+// parrafoNombre es el nombre como lo reparte la tarjeta: la misma cuenta para medir y
+// para pintar.
+func parrafoNombre(nombre string, tinta color.NRGBA) *ui.Parrafo {
+	p := ui.NuevoParrafoConTinta(nombre, tema.TextoRaiz, ui.SemiNegrita, tinta).Recortado(editor.LineasTituloTesela)
+	p.PartirPalabras = true
+	return p
+}
+
+// altoSuelto es lo que mide la tarjeta sola en su fila (una columna): con las líneas
+// que su nombre ocupe a ese ancho.
+func (c *tarjetaPDF) altoSuelto(ancho float32) float32 {
+	return editor.MedidaTeselaDe(len(ui.LineasDe(parrafoNombre(c.nombre, color.NRGBA{}), editor.AnchoTextoTesela(ancho))))
+}
+
 func (c *tarjetaPDF) MinSize() fyne.Size {
 	c.ExtendBaseWidget(c)
 	return fyne.NewSize(editor.MinTesela, editor.MedidaTesela())
@@ -745,7 +802,7 @@ func (c *tarjetaPDF) CreateRenderer() fyne.WidgetRenderer {
 		caja:   ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioLG),
 		banda:  canvas.NewRectangle(tema.Color("bg-subtle", v)),
 		glifo:  iconos.TrazoDeCuerpo(GlifoPDF, editor.GlifoBandaTesela, tema.Color("product-pdf", v)),
-		nombre: ui.Texto(c.nombre, tema.TextoRaiz, ui.SemiNegrita, tema.Color("text", v)),
+		nombre: parrafoNombre(c.nombre, tema.Color("text", v)),
 		meta:   ui.Texto(c.meta, tema.TextoSM, ui.Normal, tema.Color("text-muted", v)),
 	}
 	r.banda.TopLeftCornerRadius = tema.RadioLG - tema.Borde
@@ -755,12 +812,13 @@ func (c *tarjetaPDF) CreateRenderer() fyne.WidgetRenderer {
 }
 
 type tarjetaPDFRenderer struct {
-	c            *tarjetaPDF
-	aro          *ui.Aro
-	caja         *ui.Caja
-	banda        *canvas.Rectangle
-	glifo        *iconos.Dibujo
-	nombre, meta *canvas.Text
+	c      *tarjetaPDF
+	aro    *ui.Aro
+	caja   *ui.Caja
+	banda  *canvas.Rectangle
+	glifo  *iconos.Dibujo
+	nombre *ui.Parrafo
+	meta   *canvas.Text
 }
 
 func (r *tarjetaPDFRenderer) MinSize() fyne.Size { return r.c.MinSize() }
@@ -781,10 +839,13 @@ func (r *tarjetaPDFRenderer) Layout(t fyne.Size) {
 	x := b + editor.RellenoTesela
 	y := b + banda + editor.RellenoTesela
 	cabe := max(t.Width-2*x, 0)
-	ui.Truncar(r.nombre, r.c.nombre, tema.TextoRaiz, ui.SemiNegrita, cabe)
-	ui.ColocarTexto(r.nombre, tema.TextoRaiz, x, y)
+	r.nombre.Texto = r.c.nombre
+	r.nombre.Move(fyne.NewPos(x, y))
+	r.nombre.Resize(ui.MedidaParrafo(r.nombre, cabe))
+	r.nombre.Refresh()
 	ui.Truncar(r.meta, r.c.meta, tema.TextoSM, ui.Normal, cabe)
-	ui.ColocarTexto(r.meta, tema.TextoSM, x, y+tema.TextoRaiz.Linea+editor.HuecoTesela)
+	// Al pie del cuerpo: en fila el nombre reserva sus dos líneas aunque ocupe una.
+	ui.ColocarTexto(r.meta, tema.TextoSM, x, t.Height-b-editor.RellenoTesela-tema.TextoSM.Linea)
 }
 
 func (r *tarjetaPDFRenderer) Refresh() {

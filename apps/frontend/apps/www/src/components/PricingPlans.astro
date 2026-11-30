@@ -13,6 +13,7 @@
  */
 import type { Locale } from '@sytue/i18n';
 import { appDomains } from '@sytue/config';
+import { Button } from '@sytue/ui';
 import { useT } from '../i18n';
 import { SEAT_PRICE_CENTS, formatPrice } from '../lib/pricing';
 
@@ -61,12 +62,9 @@ const paid = [
     <p class="text-text-muted mt-3 text-base text-pretty">{t('home.pricing.personal.freeBody')}</p>
     <p class="text-text-muted mt-3 text-sm text-pretty">{t('home.pricing.personal.note')}</p>
     <div class="mt-auto flex justify-center pt-6">
-      <a
-        href={`${appDomains.id}/signup`}
-        class="bg-primary sytue-focus-ring-inset inline-flex h-11 items-center justify-center rounded-control px-6 font-semibold text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] pointer-coarse:min-h-[max(44px,2.75rem)]"
-      >
+      <Button href={`${appDomains.id}/signup`} size="lg">
         {t('home.pricing.personal.cta')}
-      </a>
+      </Button>
     </div>
   </div>
   {paid.map((plan) => (
@@ -88,12 +86,9 @@ const paid = [
       <p class="text-text-muted mt-1 text-sm">{t('home.pricing.tax')}</p>
       <p class="text-text-muted mt-3 text-base text-pretty">{t('home.pricing.paidBody')}</p>
       <div class="mt-auto flex justify-center pt-6">
-        <a
-          href="mailto:ventas@sytue.eu"
-          class="bg-primary sytue-focus-ring-inset inline-flex h-11 items-center justify-center rounded-control px-6 font-semibold text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] pointer-coarse:min-h-[max(44px,2.75rem)]"
-        >
+        <Button href="mailto:ventas@sytue.eu" size="lg">
           {t('home.pricing.cta')}
-        </a>
+        </Button>
       </div>
     </div>
   ))}

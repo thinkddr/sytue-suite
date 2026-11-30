@@ -153,10 +153,14 @@ export default function DashboardPanel({
         subtitle={t('dashboard.subtitle', { realm: 'sytue' })}
       />
       <div class="px-4 py-4">
-        <div class="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {/* Tres cifras, tres columnas: en una rejilla de cuatro dejaban la última
+            vacía y el canto derecho no casaba con el de las tarjetas de debajo.
+            En el teléfono van de dos en dos y la impar ocupa la fila entera. */}
+        <div class="mb-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
           {metrics.map((m) => (
             <Stat
               key={m.labelKey}
+              class="min-w-0 max-sm:last:odd:col-span-2"
               label={t(m.labelKey as ConsoleMessageKey)}
               value={m.value}
               {...(m.hintKey ? { hint: t(m.hintKey as ConsoleMessageKey) } : {})}
@@ -172,18 +176,23 @@ export default function DashboardPanel({
         {setupSteps && <SetupGuideCard locale={locale} steps={setupSteps} />}
 
         {avisos.length > 0 && (
-          <Card class="mb-4">
+          // La lista va SUELTA en la tarjeta, sin `CardBody`. Llevaba
+          // `<CardBody class="p-0">`, y ese `p-0` no hacía nada: `cx` no fusiona
+          // clases y el `px-4 py-4` del componente va después en la hoja. Cada fila
+          // trae su propio `px-4`, así que salía con el relleno DOBLE —16 px más
+          // adentro que el título de su tarjeta— y con los filetes cortados antes
+          // de llegar al canto. `overflow-hidden` para que el velo del hover de la
+          // última fila no asome por la esquina redonda.
+          <Card class="mb-4 overflow-hidden">
             <CardHeader>
               <CardTitle>{t('dashboard.todo.title')}</CardTitle>
             </CardHeader>
-            <CardBody class="p-0">
-              <ul>{avisos}</ul>
-            </CardBody>
+            <ul>{avisos}</ul>
           </Card>
         )}
 
         <div class="grid gap-4 lg:grid-cols-2">
-          <Card>
+          <Card class="overflow-hidden">
             <CardHeader>
               <CardTitle>{t('dashboard.tenants.title')}</CardTitle>
               <a
@@ -193,8 +202,8 @@ export default function DashboardPanel({
                 {t('dashboard.tenants.viewAll')}
               </a>
             </CardHeader>
-            <CardBody class="p-0">
-              {tenants.length === 0 ? (
+            {tenants.length === 0 ? (
+              <CardBody>
                 <EmptyState
                   title={t('dashboard.tenants.emptyTitle')}
                   description={t('dashboard.tenants.emptyDescription')}
@@ -211,92 +220,92 @@ export default function DashboardPanel({
                     </a>
                   }
                 />
-              ) : (
-                <ul>
-                  {tenants.map((org) => (
-                    <li
-                      key={org.slug}
-                      class="border-border hover:bg-bg-subtle flex items-center gap-3 border-b px-4 py-2.5 transition-colors last:border-0"
-                    >
-                      {/* Icono suelto, sin tesela: el mismo dibujo se repetía
+              </CardBody>
+            ) : (
+              <ul>
+                {tenants.map((org) => (
+                  <li
+                    key={org.slug}
+                    class="border-border hover:bg-bg-subtle flex items-center gap-3 border-b px-4 py-2.5 transition-colors last:border-0"
+                  >
+                    {/* Icono suelto, sin tesela: el mismo dibujo se repetía
                           idéntico en todas las filas, así que no distinguía, no
                           agrupaba y no indicaba estado — y encima usaba un token
                           de estado (`info-bg`) para decorar. Mismo criterio que
                           EmptyState en @sytue/ui. */}
-                      <Icon name="building" size={16} class="text-text-subtle shrink-0" />
-                      <a
-                        href={r(`/tenants/${org.slug}`)}
-                        class="text-text min-w-0 flex-1 truncate font-medium hover:underline"
-                        title={org.name}
-                      >
-                        {org.name}
-                      </a>
-                      <Badge tone={planTone[org.plan]} class="shrink-0">
-                        {org.plan}
-                      </Badge>
-                      {/* El recuento de usuarios se retira en <640px: con el nombre
+                    <Icon name="building" size={16} class="text-text-subtle shrink-0" />
+                    <a
+                      href={r(`/tenants/${org.slug}`)}
+                      class="text-text min-w-0 flex-1 truncate font-medium hover:underline"
+                      title={org.name}
+                    >
+                      {org.name}
+                    </a>
+                    <Badge tone={planTone[org.plan]} class="shrink-0">
+                      {org.plan}
+                    </Badge>
+                    {/* El recuento de usuarios se retira en <640px: con el nombre
                           de la organización y el plan, la fila pedía más de 412px y
                           era ella la que estiraba la tarjeta. El dato completo está
                           a un toque, en la ficha de la organización. */}
-                      <span class="text-text-muted shrink-0 text-sm tabular-nums max-sm:hidden">
-                        {t('dashboard.tenants.userCount', { count: org.userCount })}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardBody>
+                    <span class="text-text-muted shrink-0 text-sm tabular-nums max-sm:hidden">
+                      {t('dashboard.tenants.userCount', { count: org.userCount })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
 
-          <Card>
+          <Card class="overflow-hidden">
             <CardHeader>
               <CardTitle>{t('dashboard.activity.title')}</CardTitle>
               <a href={r('/audit')} class="text-primary-text text-sm font-semibold hover:underline">
                 {t('dashboard.activity.viewAudit')}
               </a>
             </CardHeader>
-            <CardBody class="p-0">
-              {events.length === 0 ? (
+            {events.length === 0 ? (
+              <CardBody>
                 <EmptyState
                   title={t('dashboard.activity.emptyTitle')}
                   description={t('dashboard.activity.emptyDescription')}
                   icon="audit"
                 />
-              ) : (
-                <ul>
-                  {events.slice(0, 6).map((e) => (
-                    <li
-                      key={e.id}
-                      class="border-border hover:bg-bg-subtle flex items-center gap-3 border-b px-4 py-2.5 transition-colors last:border-0"
+              </CardBody>
+            ) : (
+              <ul>
+                {events.slice(0, 6).map((e) => (
+                  <li
+                    key={e.id}
+                    class="border-border hover:bg-bg-subtle flex items-center gap-3 border-b px-4 py-2.5 transition-colors last:border-0"
+                  >
+                    {/* Estado con icono además del color (WCAG 1.4.1: no solo-color). */}
+                    <Badge tone={e.ok ? 'success' : 'danger'}>
+                      <Icon
+                        name={e.ok ? 'check' : 'danger'}
+                        size={12}
+                        class="mr-1"
+                        aria-hidden="true"
+                      />
+                      {e.source}
+                      <span class="sr-only">
+                        {e.ok ? t('dashboard.activity.ok') : t('dashboard.activity.failed')}
+                      </span>
+                    </Badge>
+                    <span
+                      class="text-text min-w-0 flex-1 truncate text-base"
+                      title={e.target ? `${e.type} · ${e.target}` : e.type}
                     >
-                      {/* Estado con icono además del color (WCAG 1.4.1: no solo-color). */}
-                      <Badge tone={e.ok ? 'success' : 'danger'}>
-                        <Icon
-                          name={e.ok ? 'check' : 'danger'}
-                          size={12}
-                          class="mr-1"
-                          aria-hidden="true"
-                        />
-                        {e.source}
-                        <span class="sr-only">
-                          {e.ok ? t('dashboard.activity.ok') : t('dashboard.activity.failed')}
-                        </span>
-                      </Badge>
-                      <span
-                        class="text-text min-w-0 flex-1 truncate text-base"
-                        title={e.target ? `${e.type} · ${e.target}` : e.type}
-                      >
-                        <span class="font-mono text-sm">{e.type}</span>
-                        {e.target ? <span class="text-text-muted"> · {e.target}</span> : null}
-                      </span>
-                      <span class="text-text-muted shrink-0 text-sm tabular-nums">
-                        {formatDateTime(locale, e.at)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardBody>
+                      <span class="font-mono text-sm">{e.type}</span>
+                      {e.target ? <span class="text-text-muted"> · {e.target}</span> : null}
+                    </span>
+                    <span class="text-text-muted shrink-0 text-sm tabular-nums">
+                      {formatDateTime(locale, e.at)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
         </div>
       </div>

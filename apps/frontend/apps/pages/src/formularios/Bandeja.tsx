@@ -472,7 +472,7 @@ export function Bandeja({ siteId, locale }: BandejaProps): JSX.Element {
         <Input
           type="search"
           value={busqueda}
-          class="w-72 max-w-full"
+          class="w-full sm:w-72"
           leadingIcon={<Icon name="search" size={16} />}
           placeholder={t('forms.search')}
           aria-label={t('forms.search')}
@@ -594,11 +594,7 @@ export function Bandeja({ siteId, locale }: BandejaProps): JSX.Element {
         footer={
           abierta ? (
             <>
-              <Button
-                variant="ghost"
-                class="text-danger-text mr-auto"
-                onClick={() => setABorrar(abierta)}
-              >
+              <Button variant="danger-ghost" class="mr-auto" onClick={() => setABorrar(abierta)}>
                 {t('forms.delete')}
               </Button>
               <Button

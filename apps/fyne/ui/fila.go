@@ -76,6 +76,22 @@ func ColocarVeloFila(velo, barra *canvas.Rectangle, ancho, alto float32) {
 	barra.Hidden = BarraFila() <= 0
 }
 
+// TintaMeta es el token del dato accesorio de una fila (`.sytue-meta`: la hora, el tamaño,
+// la carpeta): `text-subtle`, y `text-muted` sobre una fila ELEGIDA, que es la regla
+// `.bg-selected .sytue-meta` de `packages/ui/src/styles.css`.
+//
+// `text-subtle` está calibrado contra la superficie y el lienzo, y el tinte de selección
+// le quita lo que le sobraba: 4,4:1 con petróleo claro sobre el lienzo, por debajo del
+// 4,5:1 de WCAG 1.4.3 en la fila que la persona acaba de elegir. Es pública para las filas
+// propias de una app que pintan su `sytue-meta` a mano: se pide aquí en vez de escribir
+// el token.
+func TintaMeta(elegida bool) string {
+	if elegida {
+		return "text-muted"
+	}
+	return "text-subtle"
+}
+
 // MedidaFilaLista es el alto que ocupa una fila de lista: `py-2` arriba y abajo más
 // el más alto de sus hijos, que es lo que hace un `flex items-center`.
 //
@@ -195,8 +211,8 @@ func (f *FilaLista) CreateRenderer() fyne.WidgetRenderer {
 		}
 	}
 	if f.Meta != "" {
-		// `.sytue-meta`: `text-xs` y el color fijado a `text-subtle`.
-		r.meta = Texto(f.Meta, tema.TextoXS, Normal, tema.Color("text-subtle", v))
+		// `.sytue-meta`: `text-xs` y el color del rol (TintaMeta), que pone Refresh.
+		r.meta = Texto(f.Meta, tema.TextoXS, Normal, tema.Color(TintaMeta(f.Seleccionada), v))
 		r.objetos = append(r.objetos, r.meta)
 	}
 	if f.ConGalon {
@@ -435,6 +451,9 @@ func (r *filaListaRenderer) Refresh() {
 	if r.subtitulo != nil {
 		r.subtitulo.Color = tintaSub
 		r.subtitulo.FontSource = r.pesoSubtitulo().cara()
+	}
+	if r.meta != nil {
+		r.meta.Color = tema.Color(TintaMeta(f.Seleccionada), v)
 	}
 	if r.casilla != nil {
 		r.casilla.Marcada = f.Seleccionada
@@ -838,8 +857,11 @@ func (r *filaDriveRenderer) Refresh() {
 		f.GlifoMas.Ver(f.verMas())
 	}
 	r.nombre.Text, r.tamano.Text, r.fecha.Text = f.Nombre, f.Tamano, f.Fecha
-	r.ubicacion.Color, r.meta.Color = tema.Color("text-subtle", v), tema.Color("text-subtle", v)
-	r.carpeta.Tenir("text-subtle", v)
+	// Las dos líneas de `sytue-meta` bajo el nombre, con la carpeta de la ubicación, que
+	// en la web va DENTRO del `<span class="sytue-meta">` y hereda su tinta.
+	meta := TintaMeta(f.Seleccionada || f.Destino)
+	r.ubicacion.Color, r.meta.Color = tema.Color(meta, v), tema.Color(meta, v)
+	r.carpeta.Tenir(meta, v)
 	r.tesela.Poner(f.Extension, f.Carpeta, v)
 	if r.casilla != nil {
 		r.casilla.Marcada = f.Seleccionada

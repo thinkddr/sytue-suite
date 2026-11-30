@@ -134,6 +134,12 @@ func AlineadoDerecha(tipo string) bool {
 	return tipo == api.ERPDinero || tipo == api.ERPEntero || tipo == api.ERPDecimal
 }
 
+// EnUnaLinea es `enUnaLinea` de formato.ts: las celdas que no se parten mientras la
+// tabla tenga sitio, que son las cifras y las fechas.
+func EnUnaLinea(tipo string) bool {
+	return AlineadoDerecha(tipo) || tipo == api.ERPFecha || tipo == api.ERPFechaHora
+}
+
 // SinValor es lo que la web escribe en una celda vacía: una raya larga, no un hueco.
 const SinValor = "—"
 

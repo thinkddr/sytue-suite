@@ -21,11 +21,16 @@ import (
 // en línea) y MessageMenu.tsx (el «…») dentro de la pantalla de canal declarada en
 // pantalla.go.
 //
-// La barra sale al pasar por encima del mensaje y, con el dedo, al tocarlo:
-// `absolute -top-3.5 right-2 flex items-center gap-0.5 rounded-md border p-0.5
-// shadow-sm sytue-popover-surface`, con las cuatro reacciones rápidas,
+// La barra sale al pasar por encima del mensaje: `absolute -top-3.5 right-2 flex
+// items-center gap-0.5 rounded-md border p-0.5 shadow-sm sytue-popover-surface`
+// (`BARRA_FLOTANTE` en AccionesDeMensaje.tsx), con las cuatro reacciones rápidas,
 // «Responder en un hilo» y el «…». Cada botón es `h-7 w-7 rounded` con
 // `hover:bg-bg-subtle`. HOJA.
+//
+// Con el dedo, al tocar el mensaje, NO flota: va EN LÍNEA bajo él (`BARRA_EN_LINEA`:
+// `order-last flex basis-full flex-wrap items-center pt-1` y `data-suelo-tactil`), una
+// tira sin caja con dianas de 44 que empuja lo de debajo. Flotando tapaba el nombre y
+// la hora del propio mensaje con unos botones de 28 (design.md §4, 2026-08-12).
 var (
 	// LadoBotonMensaje es el `h-7 w-7` de cada botón de la barra: 24,5.
 	LadoBotonMensaje = tema.Espacio(7)
@@ -94,6 +99,9 @@ type BarraMensaje struct {
 	AlFoco func(bool)
 	// Apagada es `opacity-0 pointer-events-none`: está, pero no se ve ni se pulsa.
 	Apagada bool
+	// EnLinea es la tira desplegada con el dedo bajo el mensaje: sin caja ni sombra,
+	// sin hueco entre botones y con cada uno al suelo táctil.
+	EnLinea bool
 
 	// enfocada e indice son la parada de tabulación y el botón activo dentro.
 	enfocada bool
@@ -195,11 +203,23 @@ func (b *BarraMensaje) AccessibilityLabel() string {
 // AccessibilityRole implementa fyne.Accessible.
 func (b *BarraMensaje) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleContainer }
 
-// MedidaBarraMensaje es lo que ocupa con `n` botones. Es la única cuenta.
+// MedidaBarraMensaje es lo que ocupa flotando con `n` botones. Es la única cuenta.
 func MedidaBarraMensaje(n int) fyne.Size {
 	lado := 2*tema.Borde + 2*RellenoBarraMensaje
 	return fyne.NewSize(lado+float32(n)*LadoBotonMensaje+float32(max(n-1, 0))*HuecoBarraMensaje,
 		lado+LadoBotonMensaje)
+}
+
+// MedidaBarraEnLinea es lo que ocupa la tira en línea con `n` botones en ese ancho: cada
+// uno al suelo táctil, sin hueco, y en los renglones que hagan falta (`flex-wrap`).
+func MedidaBarraEnLinea(n int, ancho float32) fyne.Size {
+	lado := ui.SueloTactil(LadoBotonMensaje)
+	porRenglon := n
+	if ancho > 0 {
+		porRenglon = max(min(n, int(ancho/lado)), 1)
+	}
+	renglones := max((n+porRenglon-1)/porRenglon, 1)
+	return fyne.NewSize(float32(porRenglon)*lado, float32(renglones)*lado)
 }
 
 // CreateRenderer monta la caja con su sombra y los botones.
@@ -282,6 +302,9 @@ func (b *BarraMensaje) MouseOut() {
 type barraMensajeRenderer struct{ b *BarraMensaje }
 
 func (r *barraMensajeRenderer) MinSize() fyne.Size {
+	if r.b.EnLinea {
+		return MedidaBarraEnLinea(len(r.b.botones), 0)
+	}
 	return MedidaBarraMensaje(len(r.b.botones))
 }
 func (r *barraMensajeRenderer) Objects() []fyne.CanvasObject { return r.b.objetos }
@@ -294,10 +317,21 @@ func (r *barraMensajeRenderer) Layout(t fyne.Size) {
 	// Apagada, la sombra también: Ajustar la vuelve a enseñar cuando la barra pasa de no
 	// tener tamaño a tenerlo, y quedaba una caja gris junto a cada mensaje (visto en una
 	// ventana real el 2026-09-27; el pintor de software no pinta sombras).
-	if b.Apagada && !b.enfocada {
+	if (b.Apagada && !b.enfocada) || b.EnLinea {
 		b.sombra.Objeto().Hide()
 	}
 	b.caja.Redimensionar(t)
+	if b.EnLinea {
+		// La tira: los botones al suelo táctil, uno tras otro, y al renglón siguiente
+		// el que no quepa.
+		lado := ui.SueloTactil(LadoBotonMensaje)
+		porRenglon := max(int(t.Width/lado), 1)
+		for i, x2 := range b.botones {
+			x2.Move(fyne.NewPos(float32(i%porRenglon)*lado, float32(i/porRenglon)*lado))
+			x2.Resize(fyne.NewSize(lado, lado))
+		}
+		return
+	}
 	x := tema.Borde + RellenoBarraMensaje
 	for _, x2 := range b.botones {
 		x2.Move(fyne.NewPos(x, tema.Borde+RellenoBarraMensaje))
@@ -315,6 +349,12 @@ func (r *barraMensajeRenderer) Refresh() {
 		if visible {
 			o.Show()
 		} else {
+			o.Hide()
+		}
+	}
+	if b.EnLinea {
+		// Sin caja: es una tira de la fila, no un panel que flota.
+		for _, o := range b.caja.Objetos() {
 			o.Hide()
 		}
 	}

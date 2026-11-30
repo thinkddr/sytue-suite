@@ -180,8 +180,8 @@ type FilasEsqueleto struct {
 	// Receta cambia la geometría de `SkeletonRows` por la de una lista propia; con ella,
 	// Lineas y Meta no se usan (ConReceta).
 	Receta *RecetaEsqueleto
-	// Tinte es el token de los bloques; vacío es `bg-subtle`. Sobre el cromo oscuro del
-	// menú es `sidebar-hover-bg` (SobreCromo), como el Esqueleto suelto.
+	// Tinte es el token de los bloques; vacío es `skeleton` (TokenEsqueleto). Sobre el
+	// cromo oscuro del menú es `sidebar-hover-bg` (SobreCromo), como el Esqueleto suelto.
 	Tinte string
 	// Cabecera es lo que va encima de las filas (ConCabecera); nil, nada.
 	Cabecera *CabeceraEsqueleto

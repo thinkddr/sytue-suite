@@ -171,7 +171,26 @@ function medidas(t: Paleta, lienzo: Color, masContraste = false): [string, numbe
     // en oscuro sobre el panel): el extracto de la página actual de Sytue PDF lo llevaba
     // y axe lo marcó en certipdf-dark-1280 (2026-11-25).
     ['Texto atenuado sobre fila seleccionada', 4.5, razon(t('text-muted'), elegido)],
+    // Y con la fila directamente sobre el LIENZO, sin tarjeta: es donde el sutil del
+    // dato accesorio (`.sytue-meta`) caía a 4,4:1 con petróleo claro. Por eso
+    // `.bg-selected .sytue-meta` lo sube a este atenuado (@sytue/ui, styles.css).
+    [
+      'Texto atenuado sobre fila seleccionada en el lienzo',
+      4.5,
+      razon(t('text-muted'), sobre(t('selected'), lienzo)),
+    ],
     ['Enlace sobre superficie', 4.5, razon(t('primary-text'), sup)],
+    // El botón de peligro SIN relleno (`variant="danger-ghost"` de Button.tsx, el
+    // `Destructivo` de `ui.Boton`): su tinta sobre la superficie y sobre el velo de
+    // peligro que le pone el puntero. Sobre el LIENZO a secas no se garantiza: en
+    // «traslúcido» `danger-text` se queda en 4,39:1 (4,01 con cobalto), como cualquier
+    // texto de error puesto ahí. Es un botón de fila, de tarjeta y de diálogo.
+    ['Peligro sin relleno sobre superficie', 4.5, razon(t('danger-text'), sup)],
+    [
+      'Peligro sin relleno, con el puntero',
+      4.5,
+      razon(t('danger-text'), sobre(t('danger-bg'), sup)),
+    ],
     ['Rótulo del botón principal', 4.5, razon(t('on-primary'), t('primary'))],
     ['Botón principal contra la superficie', 3, razon(t('primary'), sup)],
     // El CARRIL: lo que vive en el menú lateral usa sus propios valores (appearance.css).

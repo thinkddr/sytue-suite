@@ -30,11 +30,19 @@ func TestLasPiezasDeLaPortadaMidenLoQueLaHoja(t *testing.T) {
 		que         string
 		got, quiero float32
 	}{
-		// 1 + h-24 (96) + p-3·2 (24) + 22 (texto raíz) + gap-0.5 (2) + 18 (text-sm) + 1.
-		{"la tesela de documento", MedidaTesela(), 164},
+		// 1 + h-24 (96) + p-3·2 (24) + 2·22 (el título reserva sus dos líneas en fila:
+		// `line-clamp-2 min-h-[2lh]`) + gap-0.5 (2) + 18 (text-sm) + 1. Medida en Chromium
+		// a 1280 el 2026-11-29: 186.
+		{"la tesela de documento, en fila", MedidaTesela(), 186},
+		// La misma con el título en una línea, que es lo que mide suelta (a 360: 164).
+		{"la tesela de una línea, suelta", MedidaTeselaDe(1), 164},
+		{"el esqueleto en fila", AltoEsqueletoPortada(6), 186},
+		{"el esqueleto en la columna única", AltoEsqueletoPortada(1), 164},
 		// 1 + p-4·2 (32) + h-11 (44) + 1: la tesela de color manda sobre las dos líneas (35).
 		{"el acceso «Crear nuevo»", MedidaAccesoNuevo(), 78},
-		{"el filtro de destacados", MedidaFiltro("Destacados").Height, 32},
+		// `h-9`, el alto de los selectores y del buscador de su fila (antes `h-8`).
+		{"el filtro de destacados", AltoFiltroEnFila, 36},
+		{"la papelera de la cabecera", MedidaFiltro("Papelera").Height, 32},
 		{"el botón de la tesela", LadoBotonTesela, 28},
 		{"el margen de la portada", MargenPortada, 24},
 		{"el lema, como mucho", AnchoLema, 672},
@@ -262,8 +270,9 @@ func TestLaPortadaPideMiosCompartidosYPorTitulo(t *testing.T) {
 	}
 }
 
-// TestLosSelectoresDeRecientesNoSePisan: a 360 bajan a su propia fila; a 1280 van en
-// la de «Recientes», delante de «Destacados». En ningún ancho se pisan ni se salen.
+// TestLosSelectoresDeRecientesNoSePisan: a 360 bajan a su propia fila, entre el
+// encabezado y la de «Destacados» y el buscador; a 1280 van en la de «Recientes», delante
+// de «Destacados». En ningún ancho se pisan ni se salen.
 func TestLosSelectoresDeRecientesNoSePisan(t *testing.T) {
 	p := portadaDePrueba(t, &servicio{lista: dosDocs})
 	p.Cargar()
@@ -279,12 +288,20 @@ func TestLosSelectoresDeRecientesNoSePisan(t *testing.T) {
 		if o.Position().X+o.Size().Width > ancho {
 			t.Errorf("a %g «Ordenar por» se sale", ancho)
 		}
-		mismaFila := a.Position().Y < f.Position().Y+f.Size().Height
+		mismaFila := a.Position().Y < f.Position().Y+f.Size().Height && f.Position().Y < a.Position().Y+a.Size().Height
 		if ancho == 1280 && (!mismaFila || o.Position().X+o.Size().Width > f.Position().X) {
 			t.Errorf("a 1280 los selectores no van delante de «Destacados»: %v / %v", o.Position(), f.Position())
 		}
-		if ancho == 360 && mismaFila {
-			t.Error("a 360 los selectores no bajan a su fila")
+		if ancho == 360 {
+			if mismaFila || a.Position().Y != o.Position().Y {
+				t.Error("a 360 los selectores no bajan a su fila")
+			}
+			if a.Position().Y < v.insignia.Position().Y+v.insignia.Size().Height {
+				t.Error("a 360 los selectores pisan la fila del encabezado")
+			}
+			if f.Position().Y < a.Position().Y+a.Size().Height {
+				t.Error("a 360 «Destacados» no va bajo los selectores")
+			}
 		}
 	}
 }
@@ -379,10 +396,12 @@ func TestLaPortadaSePinta(t *testing.T) {
 	}
 }
 
-// TestA360RecientesNoQuedaTapado: a 360 el buscador de «Recientes» (`w-64 max-w-[60%]`)
-// encoge como el hijo flex que es, y «Destacados» se queda a la derecha del encabezado
-// y de su insignia. Antes medía el 60 % entero y «Destacados» caía encima de
-// «Recientes» (visto en una ventana real el 2026-09-27). VISTO EN ROJO con el 60 % fijo.
+// TestA360RecientesNoQuedaTapado: a 360 la fila de «Recientes» se parte en tres como en
+// la web —el encabezado con su insignia; los dos selectores; «Destacados» y el buscador,
+// que llena hasta el margen (`min-w-0 flex-1`)—. Antes el buscador encogía en la primera
+// fila hasta 76 px y su texto de ayuda se quedaba en «Filtrar p…», y antes aún medía el
+// 60 % entero y «Destacados» caía encima de «Recientes» (ventana real, 2026-09-27).
+// VISTO EN ROJO con el buscador encogido en la primera fila.
 func TestA360RecientesNoQuedaTapado(t *testing.T) {
 	for _, loc := range []i18n.Locale{"es", "en"} {
 		t.Run(string(loc), func(t *testing.T) {
@@ -401,21 +420,50 @@ func TestA360RecientesNoQuedaTapado(t *testing.T) {
 			ventana.SetPadded(false)
 			ventana.Resize(fyne.NewSize(360, 740))
 			w := p.vista
-			fin := w.insignia.Position().X + w.insignia.Size().Width
-			if x := w.filtro.Position().X; x < fin {
-				t.Errorf("%s empieza en %g y la insignia termina en %g", w.filtro.Rotulo, x, fin)
+			if y, fin := w.filtro.Position().Y, w.insignia.Position().Y+w.insignia.Size().Height; y < fin {
+				t.Errorf("%s empieza en y=%g y la fila del encabezado termina en %g", w.filtro.Rotulo, y, fin)
 			}
-			if b := w.buscador; b.Position().X+b.Size().Width > 360 {
-				t.Errorf("el buscador se sale: termina en %g", b.Position().X+b.Size().Width)
+			if b := w.buscador; abs32(b.Position().X+b.Size().Width-(360-MargenPortada)) > 0.1 {
+				t.Errorf("el buscador no acaba en el margen: termina en %g", b.Position().X+b.Size().Width)
 			}
-			// DocList ES real a360: px-6=24, filtro x141.32813 y buscador
-			// x260.14063/ancho75.85938. Conserva el margen de2 px de fuente.
-			q := map[i18n.Locale][3]float32{
-				"es": {141.32813, 260.14063, 75.85938},
-				"en": {121.375, 214.82813, 121.17188},
+			if b, minimo := w.buscador, MinimoBuscador(tr.T("list.filter.placeholder", nil)); b.Size().Width < minimo {
+				t.Errorf("el buscador mide %g y su texto de ayuda pide %g", b.Size().Width, minimo)
+			}
+			// DocList real a 360 (Chromium sin hinting, 2026-11-29), px-6 = 24: los
+			// selectores en x 24/190,219 con 158,219 y 145,781 de ancho (es) o en 44/200
+			// con 148 y 136 (en); «Destacados» en x 24 y el buscador en 142,813 con
+			// 193,188 (es) o 117,453 con 218,547 (en). En vertical, desde el encabezado:
+			// los selectores a +26, «Destacados» a +70 y la primera tesela a +118.
+			q := map[i18n.Locale][6]float32{
+				"es": {24, 158.219, 190.219, 145.781, 142.813, 193.188},
+				"en": {44, 148, 200, 136, 117.453, 218.547},
 			}[loc]
-			if abs32(w.filtro.Position().X-q[0]) > 2 || abs32(w.buscador.Position().X-q[1]) > 2 || abs32(w.buscador.Size().Width-q[2]) > 2 {
-				t.Errorf("portada %s: filtro %v, buscador %v/%v; difieren del DOM", loc, w.filtro.Position(), w.buscador.Position(), w.buscador.Size())
+			got := [6]float32{
+				w.alcance.Position().X, w.alcance.Size().Width, w.orden.Position().X, w.orden.Size().Width,
+				w.buscador.Position().X, w.buscador.Size().Width,
+			}
+			for i := range q {
+				if abs32(got[i]-q[i]) > 2 {
+					t.Errorf("portada %s: selectores y buscador %v; el DOM da %v", loc, got, q)
+					break
+				}
+			}
+			if x := w.filtro.Position().X; x != MargenPortada {
+				t.Errorf("portada %s: «Destacados» empieza en %g y el DOM en %g", loc, x, MargenPortada)
+			}
+			enc := w.r.reciente.Objetos()[0].Position().Y
+			for _, c := range []struct {
+				que    string
+				y, dom float32
+			}{
+				{"los selectores", w.alcance.Position().Y, 26},
+				{"«Destacados»", w.filtro.Position().Y, 70},
+				{"el buscador", w.buscador.Position().Y, 70},
+				{"la primera tesela", w.cuerpo.Position().Y, 118},
+			} {
+				if abs32(c.y-enc-c.dom) > 0.5 {
+					t.Errorf("portada %s: %s a %g del encabezado; en el DOM, a %g", loc, c.que, c.y-enc, c.dom)
+				}
 			}
 		})
 	}
@@ -434,8 +482,16 @@ func TestLaPortadaConservaElBuscadorAlGirar(t *testing.T) {
 		if buscador.Size().Width < min(AnchoBuscador/2, ancho-2*MargenPortada) || buscador.Texto() != "acta" {
 			t.Fatalf("a %g: el buscador perdió su área o consulta: %v/%q", ancho, buscador.Size(), buscador.Texto())
 		}
-		if ancho == 320 && buscador.Position().Y < filtro.Position().Y+filtro.Size().Height {
-			t.Fatal("en el teléfono el buscador no baja a su propia fila")
+		// En el teléfono baja a la última fila, bajo los selectores, y la llena junto a
+		// «Destacados» hasta el margen.
+		if ancho == 320 {
+			alcance := p.vista.alcance
+			if buscador.Position().Y < alcance.Position().Y+alcance.Size().Height || buscador.Position().Y > filtro.Position().Y+filtro.Size().Height {
+				t.Fatal("en el teléfono el buscador no baja a la fila de «Destacados»")
+			}
+			if fin := buscador.Position().X + buscador.Size().Width; abs32(fin-(ancho-MargenPortada)) > 0.1 {
+				t.Fatalf("en el teléfono el buscador acaba en %g y no en el margen", fin)
+			}
 		}
 	}
 }

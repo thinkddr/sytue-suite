@@ -183,7 +183,14 @@ function Rama({ nodo, nivel, ...p }: Props & { nodo: Nodo; nivel: number }): JSX
             <Icon name={n.collapsed ? 'chevronRight' : 'chevronDown'} size={14} />
           </IconButton>
         ) : (
-          <span class="inline-block w-7 shrink-0" aria-hidden="true" />
+          // El hueco mide lo que el botón de plegar (`IconButton size="sm"`: 24, y 44
+          // con el dedo): los títulos de un mismo nivel caen en la misma vertical.
+          // Con el `w-7` de antes, en el teléfono la nota con hijas iba 16 px más
+          // adentro que sus hermanas y a la altura de sus propias hijas.
+          <span
+            class="inline-block w-6 shrink-0 pointer-coarse:w-[max(44px,2.75rem)]"
+            aria-hidden="true"
+          />
         )}
         {renombrando ? (
           <input

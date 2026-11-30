@@ -23,19 +23,22 @@ import (
 
 // ---- Fila de evento ----
 
-// Medidas de la fila de evento (`flex items-baseline gap-3 px-4 py-2`):
+// Medidas de la fila de evento (`grid grid-cols-subgrid items-baseline gap-x-3 px-4 py-2`):
 //
-//	hora     42 de ancho (`w-12 shrink-0`), 10,5/14 `text-xs tabular-nums`
-//	resumen  11,375/15,75 `text-sm truncate`
-//	alto     29,75 = 14 de `py-2` + 15,75
+//	hora     `min-w-12 whitespace-nowrap`, `text-xs tabular-nums`
+//	resumen  `text-sm truncate`
+//	alto     `py-2` + una línea de `text-sm`
 //
-// La hora NO lleva `whitespace-nowrap`: lo que no cabe en su columna baja de línea, y
-// «Todo el día» son dos («Todo el» y «día»). El resumen se queda arriba, con la primera.
+// La hora es una COLUMNA de la lista (`grid-cols-[max-content_minmax(0,1fr)]` y
+// `subgrid` en cada fila): mide lo que su rótulo más ancho, con el suelo de `min-w-12`,
+// y la misma en todas las filas. Hasta el 2026-11-29 eran `w-12` fijos sin
+// `whitespace-nowrap` y «Todo el día» bajaba a dos renglones («Todo el» y «día»).
+// `AnchoColumnaHora` da esa medida y cada fila la recibe en `FilaEvento.AnchoHora`.
 //
 // Un evento ya terminado va al 60 % (`opacity-60`), aplanado contra la superficie por
 // lo mismo que el `disabled:opacity-50` del botón.
 const (
-	// AnchoHora es el `w-12` de la columna de la hora.
+	// AnchoHora es el `min-w-12` de la columna de la hora: su suelo.
 	AnchoHora float32 = 12 * 0.25 * tema.Rem
 	// MargenEvento es el `px-4` y AltoEvento el `py-2`.
 	MargenEvento float32 = 4 * 0.25 * tema.Rem
@@ -44,23 +47,23 @@ const (
 	HuecoEvento float32 = 3 * 0.25 * tema.Rem
 )
 
-// altoEvento es el `py-2` de la fila y, en la forma Marco, su `marco:py-1`: «Hoy» y
-// «Reciente» tienen que caber enteras a 1280×800.
-func altoEvento() float32 {
-	if tema.EsMarco() {
-		return 1 * 0.25 * tema.Rem
-	}
-	return AltoEvento
-}
-
 // sangriaHora es lo que baja la hora respecto al resumen para compartir línea de base
 // (ver `Layout`).
 func sangriaHora() float32 { return (tema.TextoSM.Linea - tema.TextoXS.Linea) / 2 }
 
-// MedidaEvento es el alto de una fila de evento cuya hora ocupa esas líneas: con una
-// manda el resumen; con dos, la hora (41 en Marco, medido en la web).
-func MedidaEvento(lineasHora int) float32 {
-	return 2*altoEvento() + max(tema.TextoSM.Linea, sangriaHora()+float32(lineasHora)*tema.TextoXS.Linea)
+// MedidaEvento es el alto de una fila de evento: su `py-2` y la línea del resumen. Es
+// el mismo en las dos formas: el `marco:py-1` de Marco compensaba el relleno del cuerpo
+// de la tarjeta, que ya no está (`piezas.go`), y la tarjeta mide lo mismo.
+func MedidaEvento() float32 { return 2*AltoEvento + tema.TextoSM.Linea }
+
+// AnchoColumnaHora es lo que mide la columna de la hora de una lista con esos rótulos:
+// el más ancho (`max-content`), sin bajar de `AnchoHora`.
+func AnchoColumnaHora(horas []string) float32 {
+	ancho := AnchoHora
+	for _, h := range horas {
+		ancho = max(ancho, ui.Medir(h, tema.TextoXS, ui.Normal).Width)
+	}
+	return ancho
 }
 
 // RutaDelEvento es el `rutaDelEvento` de `lib/hoy.ts`: la ruta, dentro de Calendar, que
@@ -93,15 +96,21 @@ type FilaEvento struct {
 	// Marca es la insignia del final de la fila: «Ahora» (tono primario) o «Siguiente»
 	// (neutro); api.EventoSinEstado, ninguna.
 	Marca api.EstadoDeEvento
+	// AnchoHora es la columna de la hora de la LISTA (`AnchoColumnaHora`); sin poner, la
+	// de esta fila sola.
+	AnchoHora float32
 
 	insignia *ui.Insignia
 }
 
 var _ fyne.Widget = (*FilaEvento)(nil)
 
-// lineasHora parte la hora en lo que cabe en su `w-12`.
-func (f *FilaEvento) lineasHora() []string {
-	return ui.Repartir(f.Hora, tema.TextoXS, ui.Normal, AnchoHora)
+// anchoHora es la columna de la hora: la de la lista o, suelta, la de su rótulo.
+func (f *FilaEvento) anchoHora() float32 {
+	if f.AnchoHora > 0 {
+		return f.AnchoHora
+	}
+	return AnchoColumnaHora([]string{f.Hora})
 }
 
 // nuevaFilaEvento construye la fila a partir del evento y de la hora actual.
@@ -157,11 +166,8 @@ func (f *FilaEvento) CreateRenderer() fyne.WidgetRenderer {
 	if f.insignia != nil {
 		r.objetos = append(r.objetos, f.insignia)
 	}
-	for _, l := range f.lineasHora() {
-		h := ui.Texto(l, tema.TextoXS, ui.Normal, f.tinta(v, "text-muted"))
-		r.hora = append(r.hora, h)
-		r.objetos = append(r.objetos, h)
-	}
+	r.hora = ui.Texto(f.Hora, tema.TextoXS, ui.Normal, f.tinta(v, "text-muted"))
+	r.objetos = append(r.objetos, r.hora)
 	return r
 }
 
@@ -187,14 +193,14 @@ type eventoRenderer struct {
 	f       *FilaEvento
 	fondo   *canvas.Rectangle
 	aro     *ui.Aro
-	hora    []*canvas.Text // una por línea
+	hora    *canvas.Text // en una línea (`whitespace-nowrap`)
 	resumen *canvas.Text
 	lugar   *canvas.Text // nil sin lugar
 	objetos []fyne.CanvasObject
 }
 
 func (r *eventoRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(0, MedidaEvento(len(r.hora)))
+	return fyne.NewSize(0, MedidaEvento())
 }
 func (r *eventoRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *eventoRenderer) Destroy()                     {}
@@ -208,11 +214,9 @@ func (r *eventoRenderer) Destroy()                     {}
 func (r *eventoRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.fondo.Resize(t)
-	y := altoEvento()
-	for i, h := range r.hora {
-		ui.ColocarTexto(h, tema.TextoXS, MargenEvento, y+sangriaHora()+float32(i)*tema.TextoXS.Linea)
-	}
-	x := MargenEvento + AnchoHora + HuecoEvento
+	y := AltoEvento
+	ui.ColocarTexto(r.hora, tema.TextoXS, MargenEvento, y+sangriaHora())
+	x := MargenEvento + r.f.anchoHora() + HuecoEvento
 	fin := t.Width - MargenEvento
 	// La insignia va al final (`ml-auto shrink-0 self-center`) y no cede.
 	if in := r.f.insignia; in != nil {
@@ -246,10 +250,8 @@ func (r *eventoRenderer) Refresh() {
 	r.fondo.Refresh()
 	r.aro.Pintar(v)
 	r.aro.Ver(r.f.Enfocado())
-	for _, h := range r.hora {
-		h.Color = r.f.tinta(v, "text-muted")
-		h.Refresh()
-	}
+	r.hora.Color = r.f.tinta(v, "text-muted")
+	r.hora.Refresh()
 	r.resumen.Color = r.f.tinta(v, "text")
 	r.resumen.Refresh()
 	if r.lugar != nil {
@@ -390,8 +392,9 @@ func enlace(texto string, p ui.Peso, alPulsar func()) *ui.Enlace {
 
 // ---- Aviso de agenda incompleta ----
 
-// MedidaAvisoHoy es el alto de la línea `border-b px-4 py-2 text-xs` que avisa de que
-// algún calendario no contestó: 7 + 14 + 7 y el filete.
-func MedidaAvisoHoy() float32 {
-	return 2*AltoEvento + tema.TextoXS.Linea + tema.Borde
+// MedidaAvisoHoy es el alto del párrafo `border-b px-4 py-2 text-xs` que avisa de que
+// algún calendario no contestó, repartido en esas líneas, con su filete. Va ENTERO y
+// no en una línea recortada (era `truncate`): un aviso que acaba en «…» no avisa.
+func MedidaAvisoHoy(lineas int) float32 {
+	return 2*AltoEvento + float32(max(lineas, 1))*tema.TextoXS.Linea + tema.Borde
 }

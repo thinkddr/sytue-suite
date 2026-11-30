@@ -136,24 +136,27 @@ function HomeAppBody({ locale, user, hubBaseUrl }: Props): JSX.Element {
 
   return (
     <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} activa="home" fab>
+      {/* La cabecera va A SANGRE, fuera de la caja centrada: de borde a borde de la hoja
+          y con su filete entero, como la de Mail o Drive y como la nativa. Dentro de la
+          caja era una franja con sangría propia —el título 16 px más adentro que las
+          secciones— y un filete que se quedaba corto por los dos lados. */}
+      <SectionHeader
+        level={1}
+        title={t('home.title')}
+        // «Subir» ya no va aquí: es el «+» flotante de `Marco`, en todos los anchos.
+        actions={
+          <div class="hidden gap-2 sm:flex">
+            <Button
+              variant="secondary"
+              href={ruta('/studio')}
+              leadingIcon={<Icon name="emitir" size={16} />}
+            >
+              {t('nav.studio')}
+            </Button>
+          </div>
+        }
+      />
       <div class="mx-auto flex w-full max-w-[1280px] flex-col gap-8 px-4 py-6 sm:px-6">
-        <SectionHeader
-          level={1}
-          title={t('home.title')}
-          // «Subir» ya no va aquí: es el «+» flotante de `Marco`, en todos los anchos.
-          actions={
-            <div class="hidden gap-2 sm:flex">
-              <Button
-                variant="secondary"
-                href={ruta('/studio')}
-                leadingIcon={<Icon name="emitir" size={16} />}
-              >
-                {t('nav.studio')}
-              </Button>
-            </div>
-          }
-        />
-
         {!enLinea && !datos ? (
           <Fallo t={t} tipo="offline" reintentar={() => void cargar()} />
         ) : fallo && !datos ? (

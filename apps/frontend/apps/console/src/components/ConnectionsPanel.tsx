@@ -31,6 +31,7 @@ import {
   EmptyState,
   Input,
   Modal,
+  Select,
   Switch,
   Table,
   ToastProvider,
@@ -443,17 +444,13 @@ function EditorCredencial({
         ) : (
           <label class="flex flex-col gap-1 text-sm">
             {t('conn.field.provider')}
-            <select
-              class="border-border bg-surface rounded-md border px-3 py-2"
-              value={key}
-              onChange={(e) => setKey((e.target as HTMLSelectElement).value)}
-            >
+            <Select value={key} onChange={(e) => setKey((e.target as HTMLSelectElement).value)}>
               {disponibles.map((tp) => (
                 <option key={tp.key} value={tp.key}>
                   {tp.name ?? tp.key}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         )}
         <Pasos t={t} proveedor={key} nombre={nombre} publicUrl={publicUrl} />

@@ -331,7 +331,7 @@ func (l *Lienzo) reparto(v tema.Variante) fyne.CanvasObject {
 			marca := canvas.NewRectangle(color.Transparent)
 			marca.StrokeWidth, marca.StrokeColor, marca.CornerRadius = tema.AnilloFoco, tema.Color("primary", v), tema.RadioMD
 			marca.Hide()
-			cols[i] = container.NewStack(columna, marca)
+			cols[i] = container.New(pilaColumna{}, columna, marca)
 			l.columnas = append(l.columnas, cols[i])
 			l.marcasColumnas = append(l.marcasColumnas, marca)
 		}

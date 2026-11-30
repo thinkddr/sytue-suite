@@ -16,14 +16,27 @@ import { VaultRecordMirror, type MirrorRawRecord, type MirrorStore } from './rec
 const scope = { tenant: 'acme', subject: 'ana', product: 'mail' as const };
 const vaultId = '!boveda:sytue-vault';
 
+/** Un registro de ÍNDICE: lo que el catálogo lee del historial. */
 function registro(seq: number): StorageRecord {
   return {
     v: 1,
     scope,
     object_id: `obj-${seq}`,
     revision_id: `rev-${seq}`,
-    role: seq % 3 === 0 ? 'content' : 'index',
+    role: 'index',
     payload: btoa(JSON.stringify({ n: seq })),
+  };
+}
+
+/** Un registro que NO es de índice (un documento, una miniatura), del tamaño que se diga. */
+function contenido(seq: number, bytes = 40): StorageRecord {
+  return {
+    v: 1,
+    scope,
+    object_id: `obj-${seq}`,
+    revision_id: `rev-${seq}`,
+    role: 'content',
+    payload: btoa(JSON.stringify({ n: seq, relleno: 'c'.repeat(bytes) })),
   };
 }
 
@@ -63,7 +76,9 @@ function servidor(cuantos: number) {
     },
     open: async (raw: MirrorRawRecord) => {
       abiertas.push(raw.seq);
-      if ((raw.payload as { fragmento?: boolean }).fragmento) return null;
+      const que = raw.payload as { fragmento?: boolean; contenido?: number };
+      if (que.fragmento) return null;
+      if (que.contenido !== undefined) return contenido(raw.seq, que.contenido);
       return registro(raw.seq);
     },
   };
@@ -458,4 +473,132 @@ test('lo que este equipo acaba de publicar y releer no se descifra otra vez al r
   const vistos = await recorrer(espejo);
   expect(vistos[0]).toBe(21);
   expect(s.abiertas).toEqual([]);
+});
+
+// EL ESPEJO NO ES UNA COPIA DE LA BÓVEDA. La primera versión guardaba todos los
+// registros —contenidos, manifiestos, miniaturas— en memoria y en el equipo, y el
+// catálogo solo lee del historial los de índice: la memoria crecía con la bóveda
+// entera (el gemelo nativo cerraba Drive en iOS, v4.0.12). Vistas en rojo guardándolo
+// todo.
+
+test('el recorrido entrega solo los índices; lo demás cuenta como recorrido', async () => {
+  const s = servidor(0);
+  for (let i = 0; i < 60; i++) s.publicar(i % 3 === 0 ? {} : { payload: { contenido: 40 } });
+  const espejo = new VaultRecordMirror({ vaultId, scope, fetchPage: s.fetchPage, open: s.open });
+  let entregados = 0;
+  let recorridos = 0;
+  let cursor: string | null = null;
+  for (;;) {
+    const pagina = await espejo.history(cursor, 25);
+    recorridos += pagina.scanned;
+    for (const e of pagina.entries) expect(e.record.role).toBe('index');
+    entregados += pagina.entries.length;
+    if (pagina.next === null) break;
+    cursor = pagina.next;
+  }
+  expect(entregados).toBe(20);
+  expect(recorridos).toBe(60);
+});
+
+test('lo grande que no es índice no se queda en memoria ni en el equipo, y no se abre otra vez', async () => {
+  const s = servidor(0);
+  // 30 índices y 30 «miniaturas» de 30 KiB.
+  for (let i = 0; i < 60; i++) s.publicar(i % 2 === 0 ? {} : { payload: { contenido: 30_000 } });
+  const disco = almacen();
+  const espejo = new VaultRecordMirror({
+    vaultId,
+    scope,
+    fetchPage: s.fetchPage,
+    open: s.open,
+    store: disco,
+  });
+  expect(await recorrer(espejo)).toHaveLength(30);
+  await espejo.flush();
+  // La miniatura no está: se pide al servidor cuando haga falta.
+  expect(espejo.get('$pqe_2')).toBeUndefined();
+  expect(espejo.get('$pqe_1')).toEqual(registro(1));
+  const guardado = [...disco.datos.values()].reduce((n, v) => n + v.byteLength, 0);
+  expect(guardado).toBeLessThan(30_000);
+  // Y al recorrer otra vez no se abre de nuevo, aunque no se guardara.
+  s.abiertas.length = 0;
+  s.pedidas.length = 0;
+  expect(await recorrer(espejo)).toHaveLength(30);
+  expect(s.abiertas).toHaveLength(0);
+  expect(s.pedidas).toEqual([null]);
+});
+
+test('lo pequeño que no es índice sí se lee sin red, también al volver a entrar', async () => {
+  const s = servidor(0);
+  for (let i = 0; i < 40; i++) s.publicar(i % 2 === 0 ? {} : { payload: { contenido: 200 } });
+  const disco = almacen();
+  const uno = new VaultRecordMirror({
+    vaultId,
+    scope,
+    fetchPage: s.fetchPage,
+    open: s.open,
+    store: disco,
+  });
+  expect(await recorrer(uno)).toHaveLength(20);
+  expect(uno.get('$pqe_2')).toEqual(contenido(2, 200));
+  await uno.flush();
+  s.abiertas.length = 0;
+  const dos = new VaultRecordMirror({
+    vaultId,
+    scope,
+    fetchPage: s.fetchPage,
+    open: s.open,
+    store: disco,
+  });
+  expect(await recorrer(dos)).toHaveLength(20);
+  expect(s.abiertas).toHaveLength(0);
+  expect(dos.get('$pqe_2')).toEqual(contenido(2, 200));
+});
+
+test('lo que guardó la primera versión se limpia al cargar: lo grande sale del equipo', async () => {
+  const s = servidor(0);
+  for (let i = 0; i < 20; i++) s.publicar(i % 2 === 0 ? {} : { payload: { contenido: 30_000 } });
+  // Como lo dejaba la primera versión: un trozo con TODOS los registros dentro.
+  const disco = almacen();
+  const codifica = new TextEncoder();
+  const entradas = [...s.filas]
+    .reverse()
+    .map((f) => [
+      f.seq,
+      f.event_id,
+      (f.payload as { contenido?: number }).contenido !== undefined
+        ? contenido(f.seq, 30_000)
+        : registro(f.seq),
+    ]);
+  await disco.write('c/viejo', codifica.encode(JSON.stringify({ v: 1, e: entradas })));
+  await disco.write(
+    'meta',
+    codifica.encode(JSON.stringify({ v: 1, complete: true, chunks: ['c/viejo'] })),
+  );
+  expect([...disco.datos.values()].reduce((n, v) => n + v.byteLength, 0)).toBeGreaterThan(300_000);
+  const espejo = new VaultRecordMirror({
+    vaultId,
+    scope,
+    fetchPage: s.fetchPage,
+    open: s.open,
+    store: disco,
+  });
+  expect(await recorrer(espejo)).toHaveLength(10);
+  expect(s.abiertas).toHaveLength(0);
+  expect(espejo.get('$pqe_2')).toBeUndefined();
+  await espejo.flush();
+  expect(disco.datos.has('c/viejo')).toBe(false);
+  expect([...disco.datos.values()].reduce((n, v) => n + v.byteLength, 0)).toBeLessThan(30_000);
+});
+
+test('lo leído suelto se recuerda con tope de bytes: sale lo más antiguo', () => {
+  const s = servidor(0);
+  const espejo = new VaultRecordMirror({ vaultId, scope, fetchPage: s.fetchPage, open: s.open });
+  // 400 «miniaturas» de 30 KiB son 16 MiB en base64: no caben en 8.
+  for (let i = 1; i <= 400; i++) espejo.remember(`$suelto_${i}`, contenido(i, 30_000));
+  expect(espejo.get('$suelto_400')).toEqual(contenido(400, 30_000));
+  expect(espejo.get('$suelto_1')).toBeUndefined();
+  let retenido = 0;
+  for (let i = 1; i <= 400; i++) retenido += espejo.get(`$suelto_${i}`)?.payload.length ?? 0;
+  // El número va escrito aquí: subir el tope tiene que fallar en esta prueba.
+  expect(retenido).toBeLessThanOrEqual(8 << 20);
 });

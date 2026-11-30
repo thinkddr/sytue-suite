@@ -385,9 +385,11 @@ func TestLaPantallaAbreYDibujaPorLotes(t *testing.T) {
 
 // TestLaCintaConservaLosGruposEnElMovil: Ribbon.tsx real en Chromium a 360×740,
 // CSS1Compat, Figtree cargada y raíz 16, medido de nuevo el 2026-10-16 con el
-// `RibbonGroup` de una fila: los grupos shrink-0 conservan 180 y 280,75 dentro del
+// `RibbonGroup` de una fila: los grupos shrink-0 conservan 180 y 304,75 dentro del
 // scroll horizontal, sin rótulo por debajo de md (52 de alto), y el quinto botón sigue
-// en 146,52, sin envolver. La cinta mide 97.
+// en 146,52, sin envolver. La cinta mide 97. El segundo medía 280,75 hasta el
+// 2026-11-29: son los 24 del aire de la paleta (`gap-1.5 px-0.5` en vez de los 2 px del
+// grupo entre muestra y muestra), medidos de nuevo ese día.
 func TestLaCintaConservaLosGruposEnElMovil(t *testing.T) {
 	tv := traductorES(t)
 	b := NuevaBarra(func(c string) string { return tv(c, nil) })
@@ -408,7 +410,7 @@ func TestLaCintaConservaLosGruposEnElMovil(t *testing.T) {
 	if len(grupos) != 2 {
 		t.Fatalf("hay %d grupos", len(grupos))
 	}
-	for i, quiero := range []float32{180, 280.75} {
+	for i, quiero := range []float32{180, 304.75} {
 		if got := grupos[i].Size().Width; math.Abs(float64(got-quiero)) > 0.05 {
 			t.Errorf("el grupo %d mide %g de ancho; la web, %g", i, got, quiero)
 		}
@@ -655,8 +657,9 @@ func esperarRed(t *testing.T, listo <-chan struct{}) {
 // TestElGrosorLlevaElPrimarioDeLaSuite: el deslizador del grosor es el de la suite, con
 // su primario, y no el `<input type="range">` sin estilo de Chromium, que era el único
 // azul de la cinta (auditoría del 2026-11-24; la web lo tiñe con `accent-primary`).
-// Conserva el sitio medido en Ribbon.tsx real a rem16: x 398,75, w-16 (64) y centrado en
-// la fila de 44 de su grupo, donde el de Chromium (16 de alto) caía en y = 62.
+// Conserva el sitio medido en Ribbon.tsx real a rem16: x 422,75 (398,75 antes de dar
+// su aire a la paleta, 2026-11-29), w-16 (64) y centrado en la fila de 44 de su grupo,
+// donde el de Chromium (16 de alto) caía en y = 62.
 func TestElGrosorLlevaElPrimarioDeLaSuite(t *testing.T) {
 	tv := traductorES(t)
 	b := NuevaBarra(func(c string) string { return tv(c, nil) })
@@ -673,7 +676,7 @@ func TestElGrosorLlevaElPrimarioDeLaSuite(t *testing.T) {
 		t.Fatal("el grosor tiene que ser el deslizador de la suite, no el rango de Chromium")
 	}
 	a := absoluta(d)
-	cerca(t, "el grosor x", a.X, 398.75)
+	cerca(t, "el grosor x", a.X, 422.75)
 	cerca(t, "el centro del grosor", a.Y+d.Size().Height/2, 62+8)
 	cerca(t, "el grosor ancho", d.Size().Width, 64)
 }

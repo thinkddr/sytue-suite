@@ -8,6 +8,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 )
@@ -103,6 +104,55 @@ func (cv *columnaVirtual) MinSize([]fyne.CanvasObject) fyne.Size {
 		alto = max(alto, tema.Espacio(16))
 	}
 	return fyne.NewSize(ancho, alto)
+}
+
+// AltoCon es el alto de la columna entera A ESE ANCHO, sin esperar a su Layout: lo que
+// pregunta quien la apila (`ui.AltoA`). Sin ancho, el mínimo de siempre.
+func (cv *columnaVirtual) AltoCon(_ []fyne.CanvasObject, ancho float32) float32 {
+	if ancho <= 0 {
+		return cv.MinSize(nil).Height
+	}
+	var alto float32
+	for i, t := range cv.todas {
+		_, w := anchoDe(t, ancho)
+		if i > 0 {
+			alto += cv.hueco
+		}
+		alto += altoDe(t, w)
+	}
+	if cv.destino {
+		alto = max(alto, tema.Espacio(16))
+	}
+	return alto
+}
+
+// pilaColumna es el `Stack` de una columna con su marca de destino, que además dice su
+// alto A UN ANCHO.
+//
+// La rejilla que apila las columnas en el teléfono y en la tableta pregunta el alto de
+// cada una al ancho que le va a dar (`ui.AltoA`). Con un `Stack` pelado la respuesta era
+// el mínimo de la columna, contado al ancho de la vez anterior —o sin repartir, la
+// primera—: en cuanto el texto de una tarjeta partía en más líneas de las contadas, la
+// columna de debajo se montaba encima de ella (a 360, «Cajas» sobre el estado de
+// «Presupuesto»).
+type pilaColumna struct{}
+
+var _ fyne.Layout = pilaColumna{}
+
+func (pilaColumna) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	return layout.NewStackLayout().MinSize(objs)
+}
+
+func (pilaColumna) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	layout.NewStackLayout().Layout(objs, t)
+}
+
+// AltoCon es el de la columna, que va la primera.
+func (pilaColumna) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	if len(objs) == 0 {
+		return 0
+	}
+	return altoDe(objs[0], ancho)
 }
 
 // Layout reparte todas las tarjetas a ese ancho y coloca las que se ven.

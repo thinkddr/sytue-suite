@@ -262,10 +262,13 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
       {/* `max-md:max-w-[40vw]`: el `size` del campo (hasta 44 caracteres) lo hacía
           más ancho que lo que le deja la cabecera de un móvil y el documento
           desbordaba 14-34px (barrido móvil del 2026-09-08, Pixel 5/7 y 14 Pro Max). */}
+      {/* `text-ellipsis`: un título que no cabe (en el teléfono le quedan ~40vw) acaba en
+          puntos suspensivos mientras no se edita, en vez de cortarse a media letra
+          («Propuesta de reforn»). Al enfocarlo el navegador vuelve a enseñarlo entero. */}
       <input
         id="editor-title-input"
         aria-label={t('header.title.label')}
-        class="text-text hover:bg-bg-subtle focus:bg-bg-subtle sytue-focus-ring field-sizing-content h-7 max-w-[360px] min-w-24 shrink rounded-sm bg-transparent px-1.5 text-sm font-semibold transition-colors duration-150 max-md:max-w-[40vw] max-md:min-w-16 max-md:flex-1"
+        class="text-text hover:bg-bg-subtle focus:bg-bg-subtle sytue-focus-ring field-sizing-content h-7 max-w-[360px] min-w-24 shrink rounded-sm bg-transparent px-1.5 text-sm font-semibold text-ellipsis transition-colors duration-150 max-md:max-w-[40vw] max-md:min-w-16 max-md:flex-1"
         value={ctx.title}
         size={Math.min(Math.max(ctx.title.length + 2, 10), 44)}
         onInput={(e) => ctx.setTitle(e.currentTarget.value)}

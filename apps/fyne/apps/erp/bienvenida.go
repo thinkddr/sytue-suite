@@ -72,6 +72,9 @@ const (
 	CuentaPY float32 = 0.5 * 0.25 * tema.Rem
 	// ProximaPY es el `py-2.5` de una próxima obligación.
 	ProximaPY float32 = 2.5 * 0.25 * tema.Rem
+	// ProximaHuecoMovil es el `max-sm:gap-1.5` de la fila apilada del teléfono, entre el
+	// nombre con su línea y la fecha con su insignia.
+	ProximaHuecoMovil float32 = 1.5 * 0.25 * tema.Rem
 	// RecientePX es el `p-3.5` de una tarjeta de reciente.
 	RecientePX float32 = 3.5 * 0.25 * tema.Rem
 	// PieTarjetaMT y PieTarjetaPT son el `mt-4` y el `pt-3` del pie de un área.
@@ -494,6 +497,11 @@ func (b *Bienvenida) proximas(v tema.Variante, ancho float32) (fyne.CanvasObject
 
 // proxima es una fila: nombre · periodo y lo que falta (o qué es), y a la derecha «tu
 // fecha» con su insignia.
+//
+// Por debajo de `sm` la fecha y su insignia bajan bajo el nombre (`max-sm:flex-col`): en
+// una fila no encogen y, con «pasada tu fecha: hoy es el último día», dejaban el nombre
+// de la obligación en «Cotizaciones sociale…» o en nada. Si ni así caben juntas, la
+// insignia baja otra línea (`flex-wrap gap-2`).
 func (b *Bienvenida) proxima(v tema.Variante, o api.ERPObligacion, ancho float32) (fyne.CanvasObject, float32) {
 	hoy := b.Hoy
 	if hoy.IsZero() {
@@ -523,7 +531,11 @@ func (b *Bienvenida) proxima(v tema.Variante, o api.ERPObligacion, ancho float32
 	wf := anchoTabular(fecha, tema.TextoXS, ui.Normal)
 	anchoDer := wf + HuecoDos + ins.ancho
 	dentro := ancho - 2*FilaOblPX
+	apilada := !b.sm()
 	cabe := max(dentro-anchoDer-HuecoTarjetas, 0)
+	if apilada {
+		cabe = max(dentro, 0)
+	}
 	nombre := o.Nombre + " · " + RotuloDePeriodo(o.Periodo, b.loc, b.tr)
 	n := ui.Texto(nombre, tema.TextoSM, ui.Medio, tema.Color("text", v))
 	ui.Truncar(n, nombre, tema.TextoSM, ui.Medio, cabe)
@@ -542,8 +554,23 @@ func (b *Bienvenida) proxima(v tema.Variante, o api.ERPObligacion, ancho float32
 	l := &lienzo{}
 	l.texto(n, FilaOblPX, ProximaPY)
 	l.texto(s, FilaOblPX, ProximaPY+tema.TextoSM.Linea)
-	x := FilaOblPX + dentro - anchoDer
 	tf, _ := textoTabular(fecha, tema.TextoXS, ui.Normal, tema.Color("text-muted", v))
+	if apilada {
+		y := ProximaPY + altoIzq + ProximaHuecoMovil
+		if anchoDer <= dentro {
+			fila := max(tema.TextoXS.Linea, ins.alto)
+			l.poner(tf, FilaOblPX, y+(fila-tema.TextoXS.Linea)/2, wf, tema.TextoXS.Linea)
+			l.pieza(ins, FilaOblPX+wf+HuecoDos, y+(fila-ins.alto)/2)
+			y += fila
+		} else {
+			l.poner(tf, FilaOblPX, y, wf, tema.TextoXS.Linea)
+			y += tema.TextoXS.Linea + HuecoDos
+			l.pieza(ins, FilaOblPX, y)
+			y += ins.alto
+		}
+		return l.objeto(y + ProximaPY)
+	}
+	x := FilaOblPX + dentro - anchoDer
 	l.poner(tf, x, (alto-tema.TextoXS.Linea)/2, wf, tema.TextoXS.Linea)
 	l.pieza(ins, x+wf+HuecoDos, (alto-ins.alto)/2)
 	return l.objeto(alto)

@@ -5,6 +5,7 @@ package contactos
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,6 +102,154 @@ func TestLaFichaDiceLoQueDiceLaWeb(t *testing.T) {
 	}
 	if got := correoPrincipal(c); got != "ada@casa.test" {
 		t.Errorf("«Enviar correo» iría a %q y el principal es ada@casa.test", got)
+	}
+}
+
+// TestUnValorLargoNoSacaLaFichaDeLaVentana: un correo que no cabe en su columna se parte
+// en líneas DENTRO de ella, la empresa se reparte, y ni la fila ni la ficha piden más
+// ancho que el que hay: el botón de copiar acaba en el borde de la columna, a la altura
+// del primer renglón. A 390 (el teléfono) y a 1280.
+//
+// VISTO EN ROJO devolviendo el ancho del valor al mínimo de `filaCampo` y el
+// `ui.Enlace` a la fila: la ficha pedía 600 px de ancho en una ventana de 390, con
+// «Editar» y la tarjeta cortados por el borde.
+func TestUnValorLargoNoSacaLaFichaDeLaVentana(t *testing.T) {
+	const correo = "maximiliano.fernandez.de.cordoba@departamento-internacional.ejemplo.test"
+	for _, ventana := range []float32{390, 1280} {
+		p := pantallaDeMuestra(t)
+		p.Ventana = ventana
+		c := api.Contact{
+			ID: "largo", UID: "largo", FormattedName: "Maximiliano Fernández de Córdoba y Álvarez de Toledo",
+			Emails:       []api.ContactEmail{{Email: correo, Type: "work"}},
+			Phones:       []api.ContactPhone{{Phone: "+34 600 11 22 33", Type: "cell"}},
+			Organization: "Consorcio Internacional de Cooperación Transfronteriza",
+		}
+		p.Seleccionado = &c
+		ancho := p.anchoValor()
+
+		columna, es := p.valoresTipados(correosTipados(c), "primary-text", "mailto:", "detail.emailCopied").(*fyne.Container)
+		if !es || len(columna.Objects) != 1 {
+			t.Fatalf("a %v la columna de correos no es una fila", ventana)
+		}
+		fila := columna.Objects[0].(*fyne.Container)
+		m := fila.MinSize()
+		if m.Width > ancho+0.01 {
+			t.Errorf("a %v la fila del correo pide %v de ancho y su columna mide %v", ventana, m.Width, ancho)
+		}
+		fila.Resize(fyne.NewSize(ancho, m.Height))
+		enlace, etiqueta, copiar := fila.Objects[0], fila.Objects[1], fila.Objects[2]
+		if _, partido := enlace.(*enlacePartido); !partido {
+			t.Fatalf("a %v el correo largo es un %T y debería partirse en líneas", ventana, enlace)
+		}
+		if lineas := enlace.Size().Height / tema.TextoBase.Linea; lineas < 2 {
+			t.Errorf("a %v el correo va en %v renglón(es) y no cabe en uno", ventana, lineas)
+		}
+		if fin := copiar.Position().X + copiar.Size().Width; fin > ancho+0.01 {
+			t.Errorf("a %v el botón de copiar acaba en x = %v y la columna mide %v", ventana, fin, ancho)
+		}
+		// `-my-px`: centrado en el primer renglón, no en el bloque de varias líneas.
+		if y, quiero := copiar.Position().Y, (tema.TextoBase.Linea-copiar.Size().Height)/2; y != quiero {
+			t.Errorf("a %v el botón de copiar va en y = %v y el primer renglón lo centra en %v", ventana, y, quiero)
+		}
+		// La etiqueta baja a su renglón, bajo el valor y sin pisarlo.
+		if y := etiqueta.Position().Y; y < enlace.Size().Height {
+			t.Errorf("a %v la etiqueta va en y = %v, encima del valor (que mide %v)", ventana, y, enlace.Size().Height)
+		}
+
+		// Un teléfono no se parte nunca, y con sitio todo va en un renglón, como antes.
+		tel := p.valoresTipados(telefonosTipados(c), "text", "tel:", "detail.phoneCopied").(*fyne.Container).Objects[0].(*fyne.Container)
+		if _, es := tel.Objects[0].(*ui.Enlace); !es {
+			t.Errorf("a %v el teléfono es un %T y va siempre en un renglón", ventana, tel.Objects[0])
+		}
+		if h := tel.MinSize().Height; h != tema.TextoBase.Linea {
+			t.Errorf("a %v la fila del teléfono mide %v de alto y es un renglón de %v", ventana, h, tema.TextoBase.Linea)
+		}
+
+		// La ficha entera no pide más ancho que su columna.
+		hueco := p.anchoTarjeta() + 2*RellenoFicha(ventana)
+		if w := p.ficha().(*container.Scroll).Content.MinSize().Width; w > hueco+0.01 {
+			t.Errorf("a %v la ficha pide %v de ancho y tiene %v", ventana, w, hueco)
+		}
+	}
+}
+
+// TestElRotuloComparteLineaBaseConSuValor: `items-baseline` en la fila del `<dl>`. El
+// rótulo (`text-sm`) baja hasta compartir línea base con el primer renglón de su valor
+// (`text-base`), y en «Etiquetas» con «Sin etiquetas», que va centrado en un renglón tan
+// alto como el botón «Añadir» (más alto aún con el dedo).
+//
+// VISTO EN ROJO con la `bajada` a cero (el `items-start` de antes): en «Etiquetas» el
+// rótulo quedaba varios píxeles por encima de lo que rotula, y el doble con el dedo.
+func TestElRotuloComparteLineaBaseConSuValor(t *testing.T) {
+	baseDe := func(fila fyne.CanvasObject) (rotulo, valor float32) {
+		c := fila.(*fyne.Container)
+		if _, es := c.Layout.(*filetArriba); es {
+			c = c.Objects[0].(*fyne.Container)
+		}
+		c.Resize(fyne.NewSize(672, c.MinSize().Height))
+		return c.Objects[0].Position().Y + lineaBase(tema.TextoSM), c.Objects[1].Position().Y
+	}
+	v := tema.Claro
+	p := pantallaDeMuestra(t)
+	rotulo, valor := baseDe(p.campo("Organización", textoORaya("Analytical Engines"), v, true))
+	if quiero := valor + lineaBase(tema.TextoBase); rotulo != quiero {
+		t.Errorf("la línea base del rótulo cae en %v y la del valor en %v", rotulo, quiero)
+	}
+
+	for _, tactil := range []bool{false, true} {
+		func() {
+			defer ui.TactilDePrueba(tactil)()
+			p := pantallaDeMuestra(t)
+			p.AlEtiquetar = func(api.ContactGroup, api.Contact) {}
+			f := fichaDeMuestra()
+			etiquetas := p.etiquetasDe(f)
+			hijos := etiquetas.(*fyne.Container).Objects
+			if len(hijos) != 2 {
+				t.Fatalf("sin etiquetas la fila lleva %d piezas y son «Sin etiquetas» y «Añadir»", len(hijos))
+			}
+			// El renglón mide lo que el botón, y «Sin etiquetas» va centrado en él.
+			renglon := hijos[1].MinSize().Height
+			if renglon <= tema.TextoBase.Linea {
+				t.Fatalf("táctil=%v: el botón mide %v y debería ser más alto que el renglón de texto", tactil, renglon)
+			}
+			rotulo, valor := baseDe(p.campoCon("Etiquetas", etiquetas, v, true, baseDeEtiquetas(etiquetas, p.anchoValor())))
+			quiero := valor + (renglon-tema.TextoBase.Linea)/2 + lineaBase(tema.TextoBase)
+			if d := rotulo - quiero; d > 0.01 || d < -0.01 {
+				t.Errorf("táctil=%v: la línea base de «Etiquetas» cae en %v y la de «Sin etiquetas» en %v", tactil, rotulo, quiero)
+			}
+		}()
+	}
+}
+
+// TestElNombreLargoOcupaDosRenglonesEnElTelefono: `max-sm:line-clamp-2`. En el teléfono
+// la cabecera va apilada y un nombre que no cabe en un renglón ocupa dos (y ahí sí
+// acaba en elipsis); en escritorio sigue en uno, truncado. Uno corto no cambia de alto.
+//
+// VISTO EN ROJO sin el párrafo: el nombre largo medía un renglón, cortado.
+func TestElNombreLargoOcupaDosRenglonesEnElTelefono(t *testing.T) {
+	const largo = "Maximiliano Fernández de Córdoba y Álvarez de Toledo"
+	renglon := ui.EscalonTitulo(2).Linea
+	nombreDe := func(ventana float32, nombre string) (alto float32, lineas []string) {
+		p := pantallaDeMuestra(t)
+		p.Ventana = ventana
+		c := api.Contact{ID: "x", UID: "x", FormattedName: nombre}
+		caja := p.identidad(c, tema.Claro).(*fyne.Container)
+		l := caja.Layout.(*identidad)
+		if l.partido == nil {
+			return renglon, []string{nombre}
+		}
+		return ui.AltoParrafo(l.partido, l.partido.Ancho), ui.LineasDe(l.partido, l.partido.Ancho)
+	}
+	if alto, lineas := nombreDe(390, largo); alto != 2*renglon || len(lineas) != 2 {
+		t.Errorf("a 390 el nombre largo mide %v (%d renglones) y son dos de %v", alto, len(lineas), renglon)
+	} else if u := lineas[1]; !strings.HasSuffix(u, "…") {
+		t.Errorf("el segundo renglón es %q y debería acabar en elipsis", u)
+	}
+	if alto, _ := nombreDe(390, "Ada Lovelace"); alto != renglon {
+		t.Errorf("a 390 un nombre corto mide %v y es un renglón de %v", alto, renglon)
+	}
+	if alto, _ := nombreDe(1280, largo); alto != renglon {
+		t.Errorf("a 1280 el nombre mide %v y va en un renglón de %v, truncado", alto, renglon)
 	}
 }
 

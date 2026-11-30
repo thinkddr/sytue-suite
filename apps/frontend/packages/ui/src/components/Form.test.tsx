@@ -168,3 +168,146 @@ test('en modales estrechos las etiquetas largas envuelven sin aplastar casillas 
   render(null, host);
   host.remove();
 });
+
+test('el control va con la PRIMERA línea de su etiqueta, y el conjunto centrado en su alto', () => {
+  // Con `items-center`, una etiqueta de tres líneas dejaba la casilla flotando frente a la
+  // segunda. happy-dom no maqueta: se fija de qué depende (medido a 375 px en el banco de
+  // estrés; con una línea no se mueve nada, comparada la geometría del muestrario entero).
+  const clases = (el: Element | null | undefined): string[] => (el?.className ?? '').split(/\s+/);
+  const host = montar(
+    <>
+      <Checkbox id="chk" label="Acepto las condiciones" />
+      <Radio id="rad" label="Solo este" name="r" />
+      <Switch id="sw" label="Avisarme" />
+    </>,
+  );
+  const [casilla, radio, conmutador] = [...host.querySelectorAll('label')];
+  for (const l of [casilla, radio, conmutador]) {
+    // Rejilla y no flex: `content-center` centra la única fila en el suelo de 44 del
+    // dedo, y `items-start` deja el control arriba, con su margen de medio renglón.
+    for (const c of ['inline-grid', 'grid-cols-[auto_minmax(0,1fr)]', 'content-center']) {
+      expect(clases(l)).toContain(c);
+    }
+    expect(clases(l)).toContain('items-start');
+    expect(clases(l)).not.toContain('items-center');
+    expect(clases(l)).not.toContain('inline-flex');
+  }
+  // El margen va en `lh`: vale con el cuerpo que ponga quien lo usa (`class="text-xs"`).
+  // Control de 1rem (casilla, radio) y de 1.25rem (el carril); cuando el control es más
+  // alto que el renglón, quien baja es el texto.
+  for (const l of [casilla, radio]) {
+    expect(clases(l?.firstElementChild)).toContain('mt-[max(0px,calc((1lh-1rem)/2))]');
+    expect(clases(l?.lastElementChild)).toContain('mt-[max(0px,calc((1rem-1lh)/2))]');
+  }
+  expect(clases(conmutador?.firstElementChild)).toContain('mt-[max(0px,calc((1lh-1.25rem)/2))]');
+  expect(clases(conmutador?.lastElementChild)).toContain('mt-[max(0px,calc((1.25rem-1lh)/2))]');
+  render(null, host);
+  host.remove();
+});
+
+test('el icono de un error de campo va con su primera línea', () => {
+  const host = montar(
+    <I18nProvider locale="es">
+      <FieldGroup label="Correo" htmlFor="c" error="Falta la arroba y el dominio del correo">
+        <Input id="c" invalid />
+      </FieldGroup>
+    </I18nProvider>,
+  );
+  const error = host.querySelector('[role="alert"]')!;
+  expect(error.className.split(/\s+/)).toContain('items-start');
+  expect(error.className.split(/\s+/)).not.toContain('items-center');
+  expect(error.querySelector('svg')?.getAttribute('class') ?? '').toContain(
+    'mt-[calc((1lh-14px)/2)]',
+  );
+  render(null, host);
+  host.remove();
+});
+
+// ---- El ancho que trae quien llama ----
+//
+// happy-dom no lee la hoja, así que se fija la CADENA: `w-full` no acompaña a un ancho
+// propio (en la hoja compilada va detrás de `w-52` y le ganaba: medido en un navegador,
+// un `<Input class="w-52">` medía 1256 px a 1280; después, 208).
+
+const trozos = (el: Element | null | undefined): string[] => (el?.className ?? '').split(/\s+/);
+
+test('un campo sin ancho propio ocupa todo el de su caja', () => {
+  const host = montar(
+    <div>
+      <Input />
+      <Textarea />
+      <Input class="font-mono" />
+      <Input class="sm:w-64" />
+    </div>,
+  );
+  for (const c of host.querySelectorAll('input, textarea')) {
+    expect(trozos(c)).toContain('w-full');
+  }
+  render(null, host);
+  host.remove();
+});
+
+test('el ancho propio de un campo a secas le quita el `w-full`', () => {
+  const host = montar(
+    <div>
+      <Input class="w-52" />
+      <Textarea class="w-64" />
+      <Input class="w-48 max-md:w-full" />
+    </div>,
+  );
+  const [campo, area, movil] = [...host.querySelectorAll('input, textarea')];
+  expect(trozos(campo)).toContain('w-52');
+  expect(trozos(campo)).not.toContain('w-full');
+  expect(trozos(area)).not.toContain('w-full');
+  // La variante se queda: en el teléfono el campo vuelve a ocupar la fila.
+  expect(trozos(movil)).not.toContain('w-full');
+  expect(trozos(movil)).toContain('max-md:w-full');
+  render(null, host);
+  host.remove();
+});
+
+test('con envoltorio, el ancho y el reparto son del envoltorio y el control lo llena', () => {
+  const host = montar(
+    <div>
+      <Select class="w-40 font-mono">
+        <option>a</option>
+      </Select>
+      <Input class="mt-2 min-w-0 flex-1 uppercase" leadingIcon={<svg />} />
+      <Select class="shrink-0 max-md:w-full">
+        <option>a</option>
+      </Select>
+    </div>,
+  );
+  const [lista, conIcono, otra] = [...host.firstElementChild!.children];
+  // El `<select>`: su envoltorio mide 10rem y el chevron cuelga de él.
+  expect(lista?.className).toBe('relative w-40');
+  expect(trozos(lista?.querySelector('select'))).toContain('w-full');
+  expect(trozos(lista?.querySelector('select'))).not.toContain('w-40');
+  // Lo que es del control —la letra— se queda en el control.
+  expect(trozos(lista?.querySelector('select'))).toContain('font-mono');
+  // El `<input>` con icono: quien reparte en la fila es el `<div>`, no el campo.
+  expect(conIcono?.className).toBe('relative min-w-0 mt-2 min-w-0 flex-1');
+  expect(trozos(conIcono?.querySelector('input'))).toContain('w-full');
+  expect(trozos(conIcono?.querySelector('input'))).toContain('uppercase');
+  expect(trozos(conIcono?.querySelector('input'))).not.toContain('flex-1');
+  // Con variante también: es de la caja.
+  expect(otra?.className).toBe('relative shrink-0 max-md:w-full');
+  render(null, host);
+  host.remove();
+});
+
+test('sin clase, `Select` e `Input` con icono quedan como estaban', () => {
+  const host = montar(
+    <div>
+      <Select>
+        <option>a</option>
+      </Select>
+      <Input leadingIcon={<svg />} />
+    </div>,
+  );
+  const [lista, conIcono] = [...host.firstElementChild!.children];
+  expect(lista?.className).toBe('relative');
+  expect(conIcono?.className).toBe('relative min-w-0');
+  render(null, host);
+  host.remove();
+});

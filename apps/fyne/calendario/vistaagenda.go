@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -30,12 +31,15 @@ import (
 //	día (li)          `flex gap-3 px-3 py-2.5`, `divide-y` entre días
 //	columna de fecha  `w-14 pt-0.5 text-center`: overline, `text-lg`, meta  56 de ancho
 //	fila              `px-2 py-1.5` con `border` transparente
-//	  punto 8 · hora `w-20 text-xs` · título `text-sm` · lugar `sytue-meta` (≥ sm)
+//	  punto 8 · hora `w-20 text-xs` (`w-11` si todas son «09:00») · título `text-sm` ·
+//	  lugar `sytue-meta` (≥ sm)
 const (
 	// AnchoColumnaDia es el `w-14` de la columna de fecha.
 	AnchoColumnaDia = 14 * 0.25 * tema.Rem
-	// AnchoHoraAgenda es el `w-20` de la hora de una fila.
-	AnchoHoraAgenda = 20 * 0.25 * tema.Rem
+	// AnchoHoraAgenda es el `w-20` de la hora de una fila, y AnchoHoraCortaAgenda el
+	// `w-11` de cuando todas las de la lista son de cinco letras («09:00»).
+	AnchoHoraAgenda      = 20 * 0.25 * tema.Rem
+	AnchoHoraCortaAgenda = 11 * 0.25 * tema.Rem
 	// MaxLugarAgenda es el `max-w-[38%]` del lugar.
 	MaxLugarAgenda = 0.38
 	// CorteSM es el `sm:` de la hoja: 40rem con el rem del NAVEGADOR (16), medido sobre
@@ -114,20 +118,18 @@ func (p *Pantalla) vistaAgenda() fyne.CanvasObject {
 // construirAgenda monta la agenda de cero, con el buscador de siempre.
 func (p *Pantalla) construirAgenda() fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	// El `<input>` de la web va escrito a mano: `h-9 rounded-md border border-border px-3
-	// text-sm`, no el `Input` de Form.tsx (`text-base`, `border-strong`). Es un
-	// `ui.CampoPropio`: el `py` sale de centrar la línea de `text-sm` (15,75) en los 31,5
-	// del `h-9` con su borde.
+	// El `Input` de Form.tsx con su lupa (`leadingIcon`), como el buscador de Mail y de
+	// Contactos: `h-9 text-base`, borde `border-strong`. Fue un `<input>` escrito a mano
+	// —sin lupa, en `text-sm` y con el borde decorativo, que no llega al 3:1 del
+	// contorno de un control—, y aquí un `ui.CampoPropio` que lo copiaba.
 	//
 	// El campo es el MISMO de un pintado a otro (con su foco y su cursor), como el filtro
 	// de Notepads: uno nuevo en cada pintado —la campana, una invitación— se llevaba el
 	// foco de quien escribía, y cada uno se quedaba vivo tras soltarse. Se rehace si
 	// cambia el idioma, por su marca de agua.
 	if p.buscadorAgenda == nil || p.buscadorAgendaEn != p.locale() {
-		b := ui.NuevaEntrada(p.t("search.events", nil)).ConPropia(ui.CampoPropio{
-			MargenX: tema.Espacio(3), MargenY: (tema.Espacio(9) - 2*tema.Borde - tema.TextoSM.Linea) / 2,
-			Texto: tema.TextoSM, Borde: "border",
-		})
+		b := ui.NuevaEntrada(p.t("search.events", nil))
+		b.Icono = iconos.Buscar
 		b.PonerTexto(p.consultaAgenda)
 		b.AlCambiar(func(s string) {
 			p.consultaAgenda = s
@@ -155,7 +157,7 @@ func (p *Pantalla) listaAgenda() fyne.CanvasObject {
 		options.Arriba = func() bool { return true }
 		return ui.RefrescarAlTirar(p.agendaVacia(strings.TrimSpace(p.consultaAgenda) != ""), &options)
 	}
-	a := &agendaVirtual{p: p, grupos: grupos, hechos: map[int]*grupoAgenda{}, desde: -1}
+	a := &agendaVirtual{p: p, grupos: grupos, hechos: map[int]*grupoAgenda{}, desde: -1, anchoHora: p.anchoHoraAgenda(grupos)}
 	a.c = container.New(a)
 	// Con el hueco del «+» flotante al final: el último día se baja por encima de él
 	// (`sytue-reserva-flotante` en la agenda de CalendarGrid.tsx).
@@ -179,6 +181,25 @@ type agendaVirtual struct {
 	c            *fyne.Container
 	hechos       map[int]*grupoAgenda
 	desde, hasta int
+	// anchoHora es el de la columna de la hora, el mismo en todas las filas.
+	anchoHora float32
+}
+
+// anchoHoraAgenda es lo que mide la columna de la hora de esa lista: si TODOS los
+// rótulos son de cinco letras («09:00») va estrecha, y basta uno largo —«Todo el día»,
+// «10:00 a. m.»— para que vuelva a los 80 en todas, que es lo que las mantiene
+// alineadas. Fija a 80, entre «09:00» y el título quedaba un hueco de medio centímetro,
+// y en el teléfono el título se cortaba con ese sitio sin usar.
+func (p *Pantalla) anchoHoraAgenda(grupos []grupoDia) float32 {
+	l, zona := p.locale(), p.zona()
+	for _, g := range grupos {
+		for _, o := range g.dentro {
+			if o.Event.AllDay || utf8.RuneCountInString(i18n.FormatTimeDigits(l, o.Start.In(zona))) > 5 {
+				return AnchoHoraAgenda
+			}
+		}
+	}
+	return AnchoHoraCortaAgenda
 }
 
 // DiasDeMas son los días que se montan fuera de la vista por cada lado.
@@ -259,6 +280,9 @@ func (a *agendaVirtual) ponerVentana() bool {
 		if !ok {
 			g = a.p.nuevoGrupoAgenda(a.grupos[i], i > 0)
 			for _, f := range g.filas {
+				f.anchoHora = a.anchoHora
+			}
+			for _, f := range g.filas {
 				f.alEnfocar = a.traerALaVista
 			}
 			a.hechos[i] = g
@@ -285,61 +309,29 @@ func (a *agendaVirtual) traerALaVista() {
 	}
 }
 
-// agendaVacia es el vacío de la agenda, que NO es `EmptyState`: un texto `text-sm
-// text-text-subtle` y, si no hay búsqueda en curso, el botón que la llena, en columna
-// centrada con `gap-3 p-8`. Un vacío que solo dice «no hay nada» deja sin salida.
+// agendaVacia es el vacío de la agenda: el `EmptyState` de la casa, con su ilustración
+// (`emptyCalendar`, o `emptySearch` si lo que no hay son coincidencias) y el título en
+// su jerarquía. Sin búsqueda en curso lleva el botón que la llena: un vacío que solo
+// dice «no hay nada» deja sin salida.
+//
+// Fue un renglón `text-sm text-text-subtle` suelto en mitad de la hoja, escrito a mano
+// en la web y copiado aquí.
 func (p *Pantalla) agendaVacia(buscando bool) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	clave := "cal.noUpcoming"
+	clave, spot := "cal.noUpcoming", iconos.VacioCalendario
 	if buscando {
-		clave = "agenda.noMatches"
+		clave, spot = "agenda.noMatches", iconos.VacioBusqueda
 	}
-	hijos := []fyne.CanvasObject{ui.Texto(p.t(clave, nil), tema.TextoSM, ui.Normal, tema.Color("text-subtle", v))}
+	x := ui.NuevoVacio(p.t(clave, nil), "")
+	x.Ilustracion = iconos.Pintar(spot, v).A(ui.LadoSpotVacio).Objeto() // `spot=`: a 120 de ancho
 	if !buscando {
 		b := ui.NuevoBoton(p.t("nav.createEvent", nil), p.crearHoy).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Mas, 16)
 		b.Inerte = p.SinConexion
-		hijos = append(hijos, b)
+		x.Accion = b
 	}
-	return container.New(&columnaCentrada{Hueco: espacio3}, hijos...)
-}
-
-// columnaCentrada es `flex flex-col items-center justify-center gap-3`: los hijos a su
-// medida, centrados en los dos ejes. Los textos se colocan por su caja de LÍNEA.
-type columnaCentrada struct{ Hueco float32 }
-
-func (c *columnaCentrada) medida(o fyne.CanvasObject) fyne.Size {
-	if t, ok := o.(*canvas.Text); ok {
-		return ui.Medir(t.Text, tema.TextoSM, ui.Normal)
-	}
-	return o.MinSize()
-}
-
-func (c *columnaCentrada) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	var ancho, alto float32
-	for i, o := range objs {
-		m := c.medida(o)
-		ancho = max(ancho, m.Width)
-		if i > 0 {
-			alto += c.Hueco
-		}
-		alto += m.Height
-	}
-	return fyne.NewSize(ancho, alto)
-}
-
-func (c *columnaCentrada) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	y := (t.Height - c.MinSize(objs).Height) / 2
-	for _, o := range objs {
-		m := c.medida(o)
-		x := (t.Width - m.Width) / 2
-		if tx, ok := o.(*canvas.Text); ok {
-			ui.ColocarTexto(tx, tema.TextoSM, x, y)
-		} else {
-			o.Move(fyne.NewPos(x, y))
-			o.Resize(m)
-		}
-		y += m.Height + c.Hueco
-	}
+	// El vacío a secas: se centra él solo en el hueco que le den. Dentro de una columna
+	// centrada se quedaba con su ancho mínimo y el título se partía en tres renglones.
+	return x
 }
 
 // conFilete es `p-2 border-b`: el PRIMER hijo es el filete, que va pegado abajo y
@@ -476,6 +468,17 @@ type filaAgenda struct {
 	encima, enfocada bool
 	// alEnfocar avisa a la agenda virtual de que la fila tiene el foco.
 	alEnfocar func()
+	// anchoHora es el de la columna de la hora; 0, el `w-20` de siempre (la lista de
+	// «+N más» del mes). Lo pone la agenda, igual para todas sus filas.
+	anchoHora float32
+}
+
+// columnaHora es el ancho de la columna de la hora de esta fila.
+func (f *filaAgenda) columnaHora() float32 {
+	if f.anchoHora > 0 {
+		return f.anchoHora
+	}
+	return AnchoHoraAgenda
 }
 
 var (
@@ -577,9 +580,9 @@ func (r *filaAgendaRenderer) Layout(t fyne.Size) {
 	r.punto.Move(fyne.NewPos(x, centro-LadoPunto/2))
 	r.punto.Resize(fyne.NewSize(LadoPunto, LadoPunto))
 	x += LadoPunto + HuecoFilaCalendario
-	ui.Truncar(r.hora, r.f.hora(), tema.TextoXS, ui.Medio, AnchoHoraAgenda)
+	ui.Truncar(r.hora, r.f.hora(), tema.TextoXS, ui.Medio, r.f.columnaHora())
 	ui.ColocarTexto(r.hora, tema.TextoXS, x, centro-tema.TextoXS.Linea/2)
-	x += AnchoHoraAgenda + HuecoFilaCalendario
+	x += r.f.columnaHora() + HuecoFilaCalendario
 
 	der := t.Width - tema.Borde - espacio2
 	util := max(t.Width-2*(tema.Borde+espacio2), 0)

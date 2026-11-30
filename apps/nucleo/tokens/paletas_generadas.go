@@ -6,7 +6,7 @@
 
 package tokens
 
-const huellaGenerada uint64 = 0x0f6d8e79d90ad0db
+const huellaGenerada uint64 = 0x545ce515a3d6da17
 
 var coloresGenerados = []string{"app", "cobalto"}
 
@@ -207,6 +207,7 @@ var tokensGenerados = [...]tokenGenerado{
 	{"sidebar-primary", [len(pedidosGenerados)][variantes]uint32{{0xffffffff, 0x3cc4ccff, 0xffffffff}, {0x0f7680ff, 0x3cc4ccff, 0x0f7680ff}}},
 	{"sidebar-primary-active", [len(pedidosGenerados)][variantes]uint32{{0xd9efefff, 0x1a9aa3ff, 0xd9efefff}, {0x0a4a50ff, 0x1a9aa3ff, 0x0a4a50ff}}},
 	{"sidebar-primary-hover", [len(pedidosGenerados)][variantes]uint32{{0xe9f6f6ff, 0x33b0b8ff, 0xe9f6f6ff}, {0x0c636bff, 0x33b0b8ff, 0x0c636bff}}},
+	{"skeleton", [len(pedidosGenerados)][variantes]uint32{{0x0f1d201f, 0xe7efef1c, 0x0f1d201f}, {0x0f1d201f, 0xe7efef1c, 0x0f1d201f}}},
 	{"success", [len(pedidosGenerados)][variantes]uint32{{0x1d7443ff, 0x1d7443ff, 0x1d7443ff}, {0x1d7443ff, 0x1d7443ff, 0x1d7443ff}}},
 	{"success-bg", [len(pedidosGenerados)][variantes]uint32{{0xe5f3ebff, 0x10301fff, 0xe5f3ebff}, {0xe5f3ebff, 0x10301fff, 0xe5f3ebff}}},
 	{"success-hover", [len(pedidosGenerados)][variantes]uint32{{0x175c35ff, 0x175c35ff, 0x175c35ff}, {0x175c35ff, 0x175c35ff, 0x175c35ff}}},

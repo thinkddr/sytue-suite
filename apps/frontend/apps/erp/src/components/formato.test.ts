@@ -3,7 +3,14 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  */
 import { describe, expect, it } from 'bun:test';
-import { aCentimos, deCentimos, desglosar, formatearDecimal, formatearDinero } from './formato.js';
+import {
+  aCentimos,
+  deCentimos,
+  desglosar,
+  enUnaLinea,
+  formatearDecimal,
+  formatearDinero,
+} from './formato.js';
 
 describe('aCentimos', () => {
   it('convierte sin pasar por coma flotante', () => {
@@ -93,5 +100,18 @@ describe('desglosar', () => {
     // 9,99 y el asiento no cuadraría con el banco; el IVA es lo que falta: 1,74.
     expect(desglosar(1000, 21)).toEqual({ base: 826, iva: 174 });
     expect(desglosar(5000, 0)).toEqual({ base: 5000, iva: 0 });
+  });
+});
+
+describe('enUnaLinea', () => {
+  // Lo que no se parte en la tabla mientras tenga sitio: cifras y fechas. El nombre (una
+  // relación o un texto) es lo único que puede repartirse, y por eso absorbe el ancho.
+  it('cifras y fechas sí; textos, relaciones y selecciones no', () => {
+    for (const tipo of ['dinero', 'entero', 'decimal', 'fecha', 'fechahora'] as const) {
+      expect(enUnaLinea(tipo)).toBe(true);
+    }
+    for (const tipo of ['texto', 'texto_largo', 'relacion', 'seleccion', 'correo'] as const) {
+      expect(enUnaLinea(tipo)).toBe(false);
+    }
   });
 });

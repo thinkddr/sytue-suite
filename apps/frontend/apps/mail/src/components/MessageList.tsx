@@ -367,19 +367,24 @@ export function MessageList({
           class="border-border flex items-center gap-2 border-b px-4 py-2.5"
           onSubmit={(e: Event) => e.preventDefault()}
         >
-          <Input
-            // Id estable: es el destino del atajo «/» (buscar), que se dispara
-            // desde cualquier parte de la app.
-            id={SEARCH_INPUT_ID}
-            type="search"
-            class="flex-1"
-            value={query}
-            onInput={(e) => onQueryChange(e.currentTarget.value)}
-            placeholder={t('list.searchPlaceholder')}
-            aria-label={t('list.searchLabel')}
-            title={t('list.searchHint')}
-            leadingIcon={<Icon name="search" size={16} />}
-          />
+          {/* El `flex-1` va en esta caja y no en el `Input`: con `leadingIcon` el campo
+              va envuelto y la clase caía en el `<input>` de dentro, así que en el
+              teléfono el buscador se quedaba a dos tercios del ancho, con un hueco
+              muerto a la derecha del embudo. */}
+          <div class="min-w-0 flex-1">
+            <Input
+              // Id estable: es el destino del atajo «/» (buscar), que se dispara
+              // desde cualquier parte de la app.
+              id={SEARCH_INPUT_ID}
+              type="search"
+              value={query}
+              onInput={(e) => onQueryChange(e.currentTarget.value)}
+              placeholder={t('list.searchPlaceholder')}
+              aria-label={t('list.searchLabel')}
+              title={t('list.searchHint')}
+              leadingIcon={<Icon name="search" size={16} />}
+            />
+          </div>
           {/* Los operadores en lenguaje llano. Antes de «Limpiar» para no cambiar de
               sitio cuando este aparece al escribir. */}
           <PanelOpcionesBusqueda locale={locale} query={query} onBuscar={onQueryChange} />
@@ -574,7 +579,12 @@ export function MessageList({
                     // Separador 1px entre filas: la vista Mail usa borde (§3.7/§5.1).
                     // `group` habilita las acciones de triaje al hover/foco.
                     class={cx(
-                      'group border-b-border border-b',
+                      // El filete es un `::after` RECTO a todo el ancho del panel y no el
+                      // `border-b` de la fila: en «Marco» la fila es un bloque redondeado
+                      // y entrado (`sytue-row`), y su borde de abajo se curvaba hacia
+                      // arriba en las dos esquinas de cada fila. El borde transparente
+                      // conserva el píxel de alto que ocupaba.
+                      "group after:bg-border relative border-b border-b-transparent after:pointer-events-none after:absolute after:inset-x-[calc(var(--sytue-row-inset)*-1)] after:-bottom-px after:h-px after:content-['']",
                       // Una fila MARCADA con la casilla se pinta como elegida, igual
                       // que la conversación abierta. Antes lo único que la señalaba
                       // era la propia casilla, de 16 px: con la selección repartida

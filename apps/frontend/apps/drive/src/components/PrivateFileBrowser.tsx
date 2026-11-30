@@ -4,12 +4,15 @@ import {
   BotonFlotante,
   Button,
   EmptyState,
+  Icon,
   Input,
   MenuItem,
   Migas,
   Modal,
+  SectionHeader,
   ShortcutsModal,
   Spinner,
+  cx,
   marcarAppLista,
   useToast,
 } from '@sytue/ui';
@@ -25,6 +28,7 @@ import { VersionsDialog } from './VersionsDialog.js';
 import {
   collectDropEntries,
   FileList,
+  FileListSkeleton,
   MoveDialog,
   previewKind,
   TrashView,
@@ -425,13 +429,33 @@ function PrivateFilesContent({
           .catch(() => toast.notify({ tone: 'danger', title: t('shared.uploadFailed') }));
       }}
     >
-      <div class="flex flex-wrap items-center justify-between gap-3 p-4">
-        {section === 'recent' || section === 'favorites' ? (
-          <h1 class="sytue-h3">{t(section === 'recent' ? 'recent.title' : 'favorites.title')}</h1>
-        ) : (
-          // La ruta entera con las migas de siempre (las de «Mi unidad» del Drive de
-          // servidor): antes era «←» y el nombre de la última carpeta, y volver tres
-          // niveles eran tres clics a ciegas.
+      {section === 'recent' || section === 'favorites' ? (
+        // La cabecera de sección de la casa, como la de la Papelera: su glifo, el título
+        // en `sytue-h4` y el renglón que dice qué hay aquí. Era un `<h1>` en `sytue-h3`
+        // suelto: más grande que el de las secciones de al lado y sin nada más.
+        <SectionHeader
+          level={1}
+          icon={<Glyph name={section === 'recent' ? 'clock' : 'star'} size={18} />}
+          title={t(section === 'recent' ? 'recent.title' : 'favorites.title')}
+          // El renglón de ayuda, desde `sm:`. En el teléfono su ancho natural no cabe
+          // junto al glifo: bajaba él solo a otra fila, dejaba el glifo suelto arriba
+          // y mandaba el botón a una tercera. Sin él, la cabecera es una sola fila.
+          subtitle={
+            <span class="max-sm:hidden">
+              {t(section === 'recent' ? 'recent.subtitle' : 'favorites.subtitle')}
+            </span>
+          }
+          actions={
+            <Button variant="secondary" size="sm" disabled={busy || !initialized} onClick={refresh}>
+              {t('files.retry')}
+            </Button>
+          }
+        />
+      ) : (
+        <div class="flex flex-wrap items-center justify-between gap-3 p-4">
+          {/* La ruta entera con las migas de siempre (las de «Mi unidad» del Drive de
+              servidor): antes era «←» y el nombre de la última carpeta, y volver tres
+              niveles eran tres clics a ciegas. */}
           <Migas
             label={t('files.breadcrumb')}
             class="min-w-0 grow"
@@ -444,59 +468,76 @@ function PrivateFilesContent({
               })),
             ]}
           />
-        )}
-        <div class="flex flex-wrap gap-2">
-          <Button variant="secondary" disabled={busy || !initialized} onClick={refresh}>
-            {t('files.retry')}
-          </Button>
+          <div class="flex flex-wrap gap-2">
+            <Button variant="secondary" disabled={busy || !initialized} onClick={refresh}>
+              {t('files.retry')}
+            </Button>
+          </div>
         </div>
-        {/* «Subir» y «Nueva carpeta» son el «+» flotante, abajo a la derecha y en todos
-            los anchos, como «Redactar» en Mail: estaban en esta fila y en el teléfono
-            quedaban arriba del todo. Solo en «Mi unidad», como estaban. */}
-        {section === 'my' ? (
-          <BotonFlotante
-            label={t('files.new')}
-            disabled={busy || !initialized}
-            menu={
-              <>
-                <MenuItem
-                  icon={<Glyph name="upload" size={16} />}
-                  onClick={() => inputRef.current?.click()}
-                >
-                  {t('files.upload')}
-                </MenuItem>
-                <MenuItem
-                  icon={<Glyph name="folder" size={16} />}
-                  onClick={() => {
-                    setName('');
-                    setEdit({ kind: 'create' });
-                  }}
-                >
-                  {t('files.newFolder.title')}
-                </MenuItem>
-              </>
-            }
-          />
-        ) : null}
-      </div>
+      )}
+      {/* «Subir» y «Nueva carpeta» son el «+» flotante, abajo a la derecha y en todos
+          los anchos, como «Redactar» en Mail: estaban en la fila de arriba y en el
+          teléfono quedaban arriba del todo. Solo en «Mi unidad», como estaban. */}
+      {section === 'my' ? (
+        <BotonFlotante
+          label={t('files.new')}
+          disabled={busy || !initialized}
+          menu={
+            <>
+              <MenuItem
+                icon={<Glyph name="upload" size={16} />}
+                onClick={() => inputRef.current?.click()}
+              >
+                {t('files.upload')}
+              </MenuItem>
+              <MenuItem
+                icon={<Glyph name="folder" size={16} />}
+                onClick={() => {
+                  setName('');
+                  setEdit({ kind: 'create' });
+                }}
+              >
+                {t('files.newFolder.title')}
+              </MenuItem>
+            </>
+          }
+        />
+      ) : null}
       {section === 'my' ? (
         <div class="px-4 pb-4">
+          {/* Con su lupa, como el buscador de Mail, de Contactos y el de la nativa: sin
+              ella era una caja vacía a lo ancho, y solo el rótulo decía que busca. */}
           <Input
             id="drive-private-search"
+            type="search"
             value={query}
             aria-label={t('files.searchAria')}
             placeholder={t('files.search')}
+            leadingIcon={<Icon name="search" size={16} />}
             onInput={(event) => setQuery(event.currentTarget.value)}
           />
         </div>
       ) : null}
       {items && (items.length > 0 || tipo !== 'todo') ? (
-        <div class="flex flex-wrap gap-1 px-4 pb-3" role="group" aria-label={t('files.type.label')}>
+        // En el teléfono, UNA fila que se desliza (`data-scroll-x`, el desplazamiento a
+        // propósito de design.md §3.3) y no dos: «Vídeo y audio» caía solo a un segundo
+        // renglón, otra barra más antes de la primera fila. Desde `sm:` envuelve como
+        // estaba, que ahí caben todos.
+        <div
+          class={cx(
+            'flex gap-1 px-4 pb-3 max-sm:overflow-x-auto sm:flex-wrap',
+            section !== 'my' && 'pt-3',
+          )}
+          role="group"
+          aria-label={t('files.type.label')}
+          data-scroll-x
+        >
           {FILTROS_TIPO.map((f) => (
             <Button
               key={f}
               variant={tipo === f ? 'secondary' : 'ghost'}
               size="xs"
+              class="shrink-0"
               aria-pressed={tipo === f}
               onClick={() => setTipo(f)}
             >
@@ -543,10 +584,11 @@ function PrivateFilesContent({
           }
         />
       ) : !items ? (
-        <p role="status" class="flex items-center gap-2 p-6">
-          <Spinner size={18} />
-          {t('files.loading')}
-        </p>
+        // El esqueleto de la lista —el mismo de la Papelera y el que deja la bóveda al
+        // abrir— y no un renglón con una rueda: así la lista no salta al llegar.
+        <div role="status" aria-label={t('files.loading')}>
+          <FileListSkeleton />
+        </div>
       ) : items.length === 0 && search.trim() ? (
         // Una búsqueda sin resultados no es una carpeta vacía: decía «Esta carpeta está
         // vacía» y no dejaba volver más que borrando a mano.
@@ -561,12 +603,16 @@ function PrivateFilesContent({
           }
         />
       ) : items.length === 0 ? (
+        // Con la ilustración de Drive, como la Papelera vacía y como la nativa: sin
+        // ella el vacío eran dos renglones pegados arriba de una hoja en blanco.
         <EmptyState
+          spot="emptyDrive"
           title={t(section === 'favorites' ? 'favorites.emptyTitle' : 'files.empty.title')}
           description={t(section === 'favorites' ? 'favorites.emptyBody' : 'files.empty.body')}
         />
       ) : visibles && visibles.length === 0 ? (
         <EmptyState
+          spot="emptySearch"
           title={t('files.type.empty')}
           action={
             <Button variant="secondary" size="sm" onClick={() => setTipo('todo')}>

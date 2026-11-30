@@ -31,12 +31,13 @@ if (canonica) return Astro.redirect(canonica);
 ---
 
 <DashboardLayout title={t('projects.new')} section="projects">
-  <SectionHeader
-    level={1}
-    icon={<Icon name="plus" size={20} />}
-    title={t('projects.new')}
-    subtitle={t('npw.subtitle')}
-  />
+  {/* El icono y el distintivo van en RANURAS con nombre, no como props con JSX:
+      en un `.astro` esa expresión no es un vnode de Preact, el componente recibía
+      algo que no sabe pintar y la cabecera salía sin icono (con su hueco) y sin
+      el distintivo del plan. Una ranura sí le llega como contenido. */}
+  <SectionHeader level={1} title={t('projects.new')} subtitle={t('npw.subtitle')}>
+    <Icon slot="icon" name="plus" size={20} />
+  </SectionHeader>
   <div class="cloud-content">
     <NewProjectWizard client:load locale={locale} />
   </div>

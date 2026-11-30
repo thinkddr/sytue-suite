@@ -16,10 +16,11 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, Card, EmptyState, Icon, IconButton, useConfirm } from '@sytue/ui';
+import { Button, Card, EmptyState, Icon, IconButton, cx, useConfirm } from '@sytue/ui';
 import type { T } from '../i18n/index.js';
 import { primeraLectura } from '../lib/primeraLectura.js';
 import { FilasCargando } from './FilasCargando.js';
+import { FILA, LISTA } from './filas.js';
 
 interface Dispositivo {
   id: string;
@@ -126,21 +127,27 @@ export function DispositivosCard({ t, locale }: { t: T; locale: string }): JSX.E
           </p>
         )}
 
-        <ul class="flex flex-col gap-3">
+        <ul class={LISTA}>
           {(equipos ?? []).map((d) => (
-            <li key={d.id} class="flex items-start justify-between gap-3">
+            <li key={d.id} class={cx(FILA, 'flex items-start justify-between gap-3')}>
               <div class="min-w-0">
-                <p class="truncate text-sm font-medium" title={d.user_agent}>
-                  {d.name}
+                {/* Como en las sesiones: el nombre cede y las marcas bajan enteras. */}
+                <p
+                  class="flex flex-wrap items-baseline gap-x-2 text-sm font-medium"
+                  title={d.user_agent}
+                >
+                  <span class="min-w-0 truncate">{d.name}</span>
                   {(d.current || d.id === actual) && (
-                    <span class="text-success-text ml-2 text-xs">{t('devices.current')}</span>
+                    <span class="text-success-text shrink-0 text-xs">{t('devices.current')}</span>
                   )}
                   {d.trusted && (
-                    <span class="text-text-muted ml-2 text-xs">{t('devices.trusted')}</span>
+                    <span class="text-text-muted shrink-0 text-xs">{t('devices.trusted')}</span>
                   )}
                 </p>
-                <p class="text-text-muted truncate text-xs">
-                  {[d.last_ip, fecha(d.last_seen)].filter(Boolean).join(' · ')}
+                <p class="text-text-muted text-xs break-words">
+                  {d.last_ip}
+                  {d.last_ip && fecha(d.last_seen) ? ' · ' : ''}
+                  <span class="whitespace-nowrap">{fecha(d.last_seen)}</span>
                 </p>
               </div>
               <div class="flex shrink-0 items-center gap-1">

@@ -4,6 +4,8 @@
 package mail
 
 import (
+	"image/color"
+	"math"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -13,6 +15,23 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
+
+// contrasteWCAG es la relación de contraste de WCAG 2 entre dos colores opacos.
+func contrasteWCAG(a, b color.NRGBA) float64 {
+	canal := func(v uint8) float64 {
+		c := float64(v) / 255
+		if c <= 0.04045 {
+			return c / 12.92
+		}
+		return math.Pow((c+0.055)/1.055, 2.4)
+	}
+	lum := func(c color.NRGBA) float64 { return 0.2126*canal(c.R) + 0.7152*canal(c.G) + 0.0722*canal(c.B) }
+	l1, l2 := lum(a), lum(b)
+	if l1 < l2 {
+		l1, l2 = l2, l1
+	}
+	return (l1 + 0.05) / (l2 + 0.05)
+}
 
 // sobrePapel pone el cromo «papel» en Marco y lo deshace al acabar.
 func sobrePapel(t *testing.T) {
@@ -92,11 +111,27 @@ func TestLosGlifosDeLosFantasmasVanEnLaTintaDelRotulo(t *testing.T) {
 	} {
 		glifoFantasma(t, "cabecera", botonCabecera(tr.T(c.clave, nil), c.d, ui.Fantasma, "", false, false, iconos.Ninguno, nil))
 	}
-	// Y el secundario (relleno de marca, rótulo `on-primary`): el glifo, igual que el rótulo.
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	// Y el secundario, que es de CONTORNO (`bg-surface text-text`): el glifo, igual que
+	// el rótulo, y nunca del color de su relleno.
+	//
+	// VISTO EN ROJO (2026-11-29): seguía en `on-primary`, de cuando el secundario era el
+	// relleno de marca. Sobre `surface` era blanco sobre blanco: «Responder a todos» y
+	// «Reenviar» salían sin glifo, y en el teléfono eran dos cajas vacías.
+	for _, modo := range []tema.Variante{tema.Claro, tema.Oscuro} {
+		for _, c := range []struct{ clave, d string }{{"reader.replyAll", ResponderTodosD}, {"reader.forward", ReenviarD}} {
+			tinta := tema.Color(tintaBoton(ui.Secundario), modo)
+			if want := tema.Color("text", modo); tinta != want {
+				t.Errorf("cabecera: el glifo de «%s» es %v y su rótulo %v", tr.T(c.clave, nil), tinta, want)
+			}
+			if fondo := tema.Color("surface", modo); contrasteWCAG(tinta, fondo) < 3 {
+				t.Errorf("cabecera: el glifo de «%s» (%v) no se ve sobre el relleno del botón (%v): %.2f:1",
+					tr.T(c.clave, nil), tinta, fondo, contrasteWCAG(tinta, fondo))
+			}
+		}
+	}
 	todos := botonCabecera(tr.T("reader.replyAll", nil), ResponderTodosD, ui.Secundario, "", false, false, iconos.Ninguno, nil)
-	if got, want := todos.Glifo.Tinta(), tema.Color("on-primary", v); got != want {
-		t.Errorf("cabecera: el glifo de «%s» es %v sobre el relleno de marca y su rótulo %v", todos.Rotulo, got, want)
+	if got, want := todos.Glifo.Tinta(), tema.Color("text", tema.De(fyne.CurrentApp().Settings().ThemeVariant())); got != want {
+		t.Errorf("cabecera: el glifo montado de «%s» es %v y su rótulo %v", todos.Rotulo, got, want)
 	}
 	// La estrella de la cabecera, sin destacar, sale de `grupoTriaje` con su token.
 	x := NuevoLector(tr, "es")

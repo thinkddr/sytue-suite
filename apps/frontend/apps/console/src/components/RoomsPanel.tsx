@@ -63,16 +63,18 @@ function Inner({ channels, stats, problema, locale, t }: Props & { t: T }) {
 
   if (problema !== undefined) {
     return (
-      <Card>
-        <CardBody>
-          <EmptyState
-            title={t(problema === 403 ? 'rooms.error.forbidden' : 'rooms.error.unavailable')}
-            description={t(
-              problema === 403 ? 'rooms.error.forbiddenBody' : 'rooms.error.unavailableBody',
-            )}
-          />
-        </CardBody>
-      </Card>
+      <div class="p-4">
+        <Card>
+          <CardBody>
+            <EmptyState
+              title={t(problema === 403 ? 'rooms.error.forbidden' : 'rooms.error.unavailable')}
+              description={t(
+                problema === 403 ? 'rooms.error.forbiddenBody' : 'rooms.error.unavailableBody',
+              )}
+            />
+          </CardBody>
+        </Card>
+      </div>
     );
   }
 
@@ -97,111 +99,134 @@ function Inner({ channels, stats, problema, locale, t }: Props & { t: T }) {
     });
   }
 
+  // La pantalla se arma como sus hermanas (Organizaciones, Personas, Grupos):
+  // cabecera de página a sangre, barra de filtros y contenido con su aire. Antes
+  // no tenía ninguno de los tres —las cifras y la tarjeta iban pegadas al canto
+  // del área de trabajo— y la cabecera vivía DENTRO de la tarjeta, 16 px hacia
+  // dentro y con el filete cortado: el patrón que design.md §4 ya señalaba en Cloud.
   return (
-    <div class="flex flex-col gap-6">
-      {stats && (
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat label={t('rooms.stat.channels')} value={stats.channels} />
-          <Stat label={t('rooms.stat.private')} value={stats.private} />
-          <Stat label={t('rooms.stat.archived')} value={stats.archived} />
-          <Stat label={t('rooms.stat.teams')} value={stats.teams} />
-        </div>
-      )}
-
-      <Card>
-        <CardBody>
-          <SectionHeader
-            icon={<Icon name="users" size={20} />}
-            title={t('rooms.channels.title')}
-            subtitle={t('rooms.channels.subtitle')}
+    <div>
+      <SectionHeader
+        level={1}
+        title={t('rooms.channels.title')}
+        subtitle={t('rooms.channels.subtitle')}
+      />
+      <div class="border-border bg-surface flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2.5">
+        {/* El ancho va en el envoltorio: `Input` es `w-full` y un `max-w-*` en el
+            mismo elemento depende del orden de la hoja. */}
+        <div class="w-full sm:w-72">
+          <Input
+            type="search"
+            value={filtro}
+            placeholder={t('rooms.filter.placeholder')}
+            aria-label={t('rooms.filter.placeholder')}
+            leadingIcon={<Icon name="search" size={16} />}
+            onInput={(e) => setFiltro((e.target as HTMLInputElement).value)}
           />
-          <div class="mt-4 mb-4 flex flex-wrap items-center gap-4">
-            <Input
-              value={filtro}
-              placeholder={t('rooms.filter.placeholder')}
-              aria-label={t('rooms.filter.placeholder')}
-              class="max-w-xs"
-              onInput={(e) => setFiltro((e.target as HTMLInputElement).value)}
-            />
-            <Switch
-              label={t('rooms.showArchived')}
-              checked={verArchivados}
-              onChange={() => setVerArchivados((v) => !v)}
-            />
-          </div>
+        </div>
+        <Switch
+          label={t('rooms.showArchived')}
+          checked={verArchivados}
+          onChange={() => setVerArchivados((v) => !v)}
+        />
+      </div>
 
-          {visibles.length === 0 ? (
-            <EmptyState title={t('rooms.empty')} description={t('rooms.emptyBody')} />
-          ) : (
-            <Table<AdminChannel>
-              rowKey={(c) => c.id}
-              rows={visibles}
-              caption={t('rooms.channels.title')}
-              columns={[
-                {
-                  key: 'name',
-                  header: t('rooms.col.channel'),
-                  cell: (c) => (
-                    <div class="flex flex-col">
-                      <span class="font-medium">
-                        {c.kind === 'private' ? '🔒 ' : '# '}
-                        {c.name}
-                      </span>
-                      <span class="text-text-muted text-xs">{c.team_name}</span>
-                    </div>
-                  ),
-                },
-                {
-                  key: 'kind',
-                  header: t('rooms.col.kind'),
-                  cell: (c) => (
-                    <Badge tone={c.kind === 'private' ? 'warning' : 'neutral'}>
-                      {t(c.kind === 'private' ? 'rooms.kind.private' : 'rooms.kind.public')}
-                    </Badge>
-                  ),
-                },
-                {
-                  key: 'members',
-                  header: t('rooms.col.members'),
-                  cell: (c) => <span class="tabular-nums">{c.members}</span>,
-                },
-                {
-                  key: 'activity',
-                  header: t('rooms.col.lastActivity'),
-                  cell: (c) => (
-                    <span class="text-text-muted text-sm">
-                      {formatWhen(locale, c.last_message_at)}
+      <div class="flex flex-col gap-4 p-4">
+        {stats && (
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Stat label={t('rooms.stat.channels')} value={stats.channels} />
+            <Stat label={t('rooms.stat.private')} value={stats.private} />
+            <Stat label={t('rooms.stat.archived')} value={stats.archived} />
+            <Stat label={t('rooms.stat.teams')} value={stats.teams} />
+          </div>
+        )}
+
+        {visibles.length === 0 ? (
+          <Card>
+            <CardBody>
+              <EmptyState title={t('rooms.empty')} description={t('rooms.emptyBody')} />
+            </CardBody>
+          </Card>
+        ) : (
+          <Table<AdminChannel>
+            rowKey={(c) => c.id}
+            rows={visibles}
+            caption={t('rooms.channels.title')}
+            columns={[
+              {
+                key: 'name',
+                header: t('rooms.col.channel'),
+                cell: (c) => (
+                  <div class="flex flex-col">
+                    {/* Candado del catálogo y no el emoji: el emoji lo pinta cada
+                        sistema con su dibujo y su color (amarillo en casi todos),
+                        y era el único del cromo de la consola. Sin salto entre la
+                        marca y el nombre: en un teléfono salía «#» en un renglón
+                        y «general» en el siguiente. */}
+                    <span class="inline-flex items-center gap-1 font-medium whitespace-nowrap">
+                      {c.kind === 'private' ? (
+                        <Icon name="lock" size={14} class="text-text-muted shrink-0" />
+                      ) : (
+                        <span class="text-text-muted" aria-hidden="true">
+                          #
+                        </span>
+                      )}
+                      {c.name}
                     </span>
+                    <span class="text-text-muted text-xs">{c.team_name}</span>
+                  </div>
+                ),
+              },
+              {
+                key: 'kind',
+                header: t('rooms.col.kind'),
+                cell: (c) => (
+                  <Badge tone={c.kind === 'private' ? 'warning' : 'neutral'}>
+                    {t(c.kind === 'private' ? 'rooms.kind.private' : 'rooms.kind.public')}
+                  </Badge>
+                ),
+              },
+              {
+                key: 'members',
+                header: t('rooms.col.members'),
+                cell: (c) => <span class="tabular-nums">{c.members}</span>,
+              },
+              {
+                key: 'activity',
+                header: t('rooms.col.lastActivity'),
+                cell: (c) => (
+                  <span class="text-text-muted text-sm">
+                    {formatWhen(locale, c.last_message_at)}
+                  </span>
+                ),
+              },
+              {
+                key: 'state',
+                header: t('rooms.col.state'),
+                cell: (c) =>
+                  c.archived ? (
+                    <Badge tone="neutral">{t('rooms.state.archived')}</Badge>
+                  ) : (
+                    <Badge tone="success">{t('rooms.state.active')}</Badge>
                   ),
-                },
-                {
-                  key: 'state',
-                  header: t('rooms.col.state'),
-                  cell: (c) =>
-                    c.archived ? (
-                      <Badge tone="neutral">{t('rooms.state.archived')}</Badge>
-                    ) : (
-                      <Badge tone="success">{t('rooms.state.active')}</Badge>
-                    ),
-                },
-                {
-                  key: 'actions',
-                  header: '',
-                  cell: (c) => (
-                    <Button
-                      variant="ghost"
-                      disabled={guardando === c.id}
-                      onClick={() => void alternarArchivado(c)}
-                    >
-                      {t(c.archived ? 'rooms.action.restore' : 'rooms.action.archive')}
-                    </Button>
-                  ),
-                },
-              ]}
-            />
-          )}
-        </CardBody>
-      </Card>
+              },
+              {
+                key: 'actions',
+                header: '',
+                cell: (c) => (
+                  <Button
+                    variant="ghost"
+                    disabled={guardando === c.id}
+                    onClick={() => void alternarArchivado(c)}
+                  >
+                    {t(c.archived ? 'rooms.action.restore' : 'rooms.action.archive')}
+                  </Button>
+                ),
+              },
+            ]}
+          />
+        )}
+      </div>
     </div>
   );
 }

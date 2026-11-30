@@ -932,68 +932,87 @@ function Inner({
         </InlineHelp>
       ) : null}
       <div class="border-border bg-surface flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2.5">
-        <Input
-          type="search"
-          value={query}
-          placeholder={t('users.searchPlaceholder')}
-          aria-label={t('users.searchLabel')}
-          leadingIcon={<Icon name="search" size={16} />}
-          class="w-60"
-          onInput={(e) => setQuery(e.currentTarget.value)}
-        />
-        <Select
-          aria-label={t('users.filterTenant')}
-          value={tenant}
-          class="w-48"
-          onChange={(e) => setTenant(e.currentTarget.value)}
-        >
-          <option value="all">{t('users.allTenants')}</option>
-          {tenants.map((org) => (
-            <option key={org.slug} value={org.slug}>
-              {org.name}
-            </option>
-          ))}
-        </Select>
-        <Select
-          aria-label={t('users.filterState')}
-          value={filtro}
-          class="w-56"
-          onChange={(e) => setFiltro(filtroDeParametro(e.currentTarget.value))}
-        >
-          <option value="">{t('users.state.all')}</option>
-          {FILTROS_USUARIOS.map((f) => (
-            <option key={f} value={f}>
-              {t(ROTULO_FILTRO[f])}
-            </option>
-          ))}
-        </Select>
+        {/*
+          Cada filtro mide lo que su ENVOLTORIO: `Input` y `Select` son `w-full`
+          y el `w-60` puesto en el propio campo no ganaba (lo decide el orden de
+          la hoja, no el de la cadena). El buscador se quedaba en su ancho
+          intrínseco —«Buscar persona o corr…», cortado— y en el teléfono cada
+          control salía de un ancho distinto. Ahora: a todo el ancho en el
+          teléfono, y el buscador se queda con lo que sobre desde `sm`.
+        */}
+        <div class="w-full sm:w-auto sm:min-w-60 sm:flex-1 lg:max-w-80">
+          <Input
+            type="search"
+            value={query}
+            placeholder={t('users.searchPlaceholder')}
+            aria-label={t('users.searchLabel')}
+            leadingIcon={<Icon name="search" size={16} />}
+            onInput={(e) => setQuery(e.currentTarget.value)}
+          />
+        </div>
+        {/* Con tope: mide por su opción más larga, y el nombre de una organización
+            puede ser una frase entera. */}
+        <div class="w-full min-w-0 sm:w-auto sm:max-w-60">
+          <Select
+            aria-label={t('users.filterTenant')}
+            value={tenant}
+            onChange={(e) => setTenant(e.currentTarget.value)}
+          >
+            <option value="all">{t('users.allTenants')}</option>
+            {tenants.map((org) => (
+              <option key={org.slug} value={org.slug}>
+                {org.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div class="w-full sm:w-auto">
+          <Select
+            aria-label={t('users.filterState')}
+            value={filtro}
+            onChange={(e) => setFiltro(filtroDeParametro(e.currentTarget.value))}
+          >
+            <option value="">{t('users.state.all')}</option>
+            {FILTROS_USUARIOS.map((f) => (
+              <option key={f} value={f}>
+                {t(ROTULO_FILTRO[f])}
+              </option>
+            ))}
+          </Select>
+        </div>
         {/* El directorio entero con la búsqueda y el filtro que se están viendo:
             lo que se pide en una auditoría de accesos. Lo arma el BFF recorriendo
             las páginas en el servidor; aquí es un enlace de descarga normal. */}
-        <Button
-          variant="secondary"
-          class="ml-auto"
-          disabled={!live}
-          href={withBase(
-            import.meta.env.BASE_URL,
-            `/api/admin/users/export.csv${(() => {
-              const p = new URLSearchParams();
-              if (query.trim()) p.set('q', query.trim());
-              if (filtro) p.set('filter', filtro);
-              const qs = p.toString();
-              return qs ? `?${qs}` : '';
-            })()}`,
-          )}
-        >
-          {tg('gestion.directorio.exportar')}
-        </Button>
-        <Button
-          variant="primary"
-          leadingIcon={<Icon name="plus" size={16} />}
-          onClick={() => setInviteOpen(true)}
-        >
-          {t('users.invite')}
-        </Button>
+        {/* Las dos acciones, juntas y a la derecha. En el teléfono ocupan su fila y
+            se reparten el ancho; si no caben a la par, cada una toma la suya
+            entera en vez de quedar una a la derecha y otra a la izquierda. */}
+        <div class="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+          <Button
+            variant="secondary"
+            class="grow sm:grow-0"
+            disabled={!live}
+            href={withBase(
+              import.meta.env.BASE_URL,
+              `/api/admin/users/export.csv${(() => {
+                const p = new URLSearchParams();
+                if (query.trim()) p.set('q', query.trim());
+                if (filtro) p.set('filter', filtro);
+                const qs = p.toString();
+                return qs ? `?${qs}` : '';
+              })()}`,
+            )}
+          >
+            {tg('gestion.directorio.exportar')}
+          </Button>
+          <Button
+            variant="primary"
+            class="grow sm:grow-0"
+            leadingIcon={<Icon name="plus" size={16} />}
+            onClick={() => setInviteOpen(true)}
+          >
+            {t('users.invite')}
+          </Button>
+        </div>
       </div>
 
       {/*
@@ -1610,9 +1629,8 @@ function Inner({
                   </div>
                 ) : (
                   <Button
-                    variant="ghost"
+                    variant="danger-ghost"
                     size="sm"
-                    class="text-danger-text"
                     id="remove-trigger"
                     aria-expanded={confirmingRemove}
                     onClick={() => {

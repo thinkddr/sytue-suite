@@ -236,9 +236,8 @@ export function CompartirConPersonas(p: CompartirConPersonasProps): JSX.Element 
                 </span>
               </span>
               <Button
-                variant="ghost"
+                variant="danger-ghost"
                 size="sm"
-                class="text-danger-text"
                 loading={quitando === x.subject}
                 disabled={quitando !== null && quitando !== x.subject}
                 onClick={() => void quitar(x)}

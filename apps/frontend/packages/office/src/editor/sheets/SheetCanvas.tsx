@@ -7661,16 +7661,21 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
               {...sheetOrder.itemProps(s.id ?? s.name)}
               class="flex h-full shrink-0 items-center"
             >
-              <button
-                type="button"
-                {...sheetOrder.handleProps(s.id ?? s.name)}
-                disabled={protectedWorkbook}
-                aria-label={t('sheet.tab.hint', { name: s.name })}
-                aria-keyshortcuts="ArrowLeft ArrowRight Home End"
-                class="sytue-focus-ring text-text-muted hover:text-text h-full w-6 shrink-0 cursor-grab touch-none rounded-sm select-none [-webkit-user-select:none] active:cursor-grabbing disabled:cursor-default disabled:opacity-40 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
-              >
-                <Icon name="grip" size={14} />
-              </button>
+              {/* El asa de reordenar solo con más de una hoja: con una no hay nada que
+                  mover, y era un control más —44 px en el teléfono— delante de la única
+                  pestaña del libro, que es el caso de casi todos. */}
+              {model.sheets.length > 1 && (
+                <button
+                  type="button"
+                  {...sheetOrder.handleProps(s.id ?? s.name)}
+                  disabled={protectedWorkbook}
+                  aria-label={t('sheet.tab.hint', { name: s.name })}
+                  aria-keyshortcuts="ArrowLeft ArrowRight Home End"
+                  class="sytue-focus-ring text-text-muted hover:text-text h-full w-6 shrink-0 cursor-grab touch-none rounded-sm select-none [-webkit-user-select:none] active:cursor-grabbing disabled:cursor-default disabled:opacity-40 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
+                >
+                  <Icon name="grip" size={14} />
+                </button>
+              )}
               <button
                 type="button"
                 // Se acota el ancho para que un nombre largo no se coma la tira entera;

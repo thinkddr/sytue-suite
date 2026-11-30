@@ -40,9 +40,12 @@ const (
 	colTesela    = 236.796875 // cinco columnas con gap-3
 	altoTesela   = 125.875    // descripción en una línea
 	colTarjeta   = 394.65625  // tres columnas con gap-6
-	altoAccesos  = 494        // ocho filas
-	altoRecient  = 471        // seis filas
-	altoHoyVacio = 165        // sin eventos y con pie de correo
+	// Las tres, medidas en la web el 2026-11-29 con el cuerpo de la tarjeta a sangre
+	// (`Launcher.tsx` sin `CardBody`): 16 menos «Accesos», que pasa de `p-4` a su `p-2`,
+	// y 32 menos las otras dos, que ya no llevan relleno. Eran 494, 471 y 165.
+	altoAccesos  = 478 // ocho filas
+	altoRecient  = 439 // seis filas
+	altoHoyVacio = 133 // sin eventos y con pie de correo
 )
 
 // cerca compara con la tolerancia de la cuantización a 1/64 del navegador.
@@ -415,9 +418,9 @@ func TestLaPortadaDeMarcoEsBienvenidaYTablero(t *testing.T) {
 		{web, `marco:grid-cols-[repeat(auto-fill,minmax(160px,1fr))] marco:gap-2.5 marco:lg:grid-cols-3`, "la rejilla de apps"},
 		{tesela, `rounded-card flex h-full flex-col items-start gap-3 border p-4 transition-colors`, "la tesela, con el radio de tarjeta"},
 		{tesela, `'marco:flex-row marco:items-center marco:px-3 marco:py-2.5 marco:[&>span:first-child]:scale-105',`, "la tesela compacta"},
-		{tesela, `marco:line-clamp-1 line-clamp-2 text-sm leading-snug`, "la descripción, a una línea"},
+		{tesela, `const DESCRIPCION = 'text-text-muted marco:sm:line-clamp-1 line-clamp-2 text-sm leading-snug';`, "la descripción, a una línea desde `sm` y hasta dos en el teléfono"},
 		{web, `'marco:gap-2.5 marco:lg:grid-cols-1 grid items-start gap-6 lg:grid-cols-3',`, "«Hoy» y «Reciente», apiladas a 10"},
-		{web, `hover:bg-bg-subtle focus-visible:bg-bg-subtle marco:py-1 flex items-baseline gap-3 px-4 py-2 transition-colors duration-150`, "el evento, a 4"},
+		{web, `hover:bg-bg-subtle focus-visible:bg-bg-subtle col-span-2 grid min-w-0 grid-cols-subgrid items-baseline gap-x-3 px-4 py-2 transition-colors duration-150`, "el evento, a 8 en las dos formas"},
 		{web, `marco:py-2 flex items-center gap-3 border-t px-4 py-2.5 text-sm`, "el pie de correo, a 8"},
 		{web, `{recientesVisibles(recent!, forma).map((item) => {`, "«Reciente» pinta solo las que tocan"},
 		{reciente, `export const RECIENTES_EN_MARCO = 3;`, "«Reciente» enseña tres"},
@@ -486,13 +489,13 @@ func TestLaPortadaDeMarcoEsBienvenidaYTablero(t *testing.T) {
 	if hueco := rec.Position().Y - hoy.Position().Y - hoy.Size().Height; !cerca(hueco, 10) {
 		t.Errorf("entre «Hoy» y «Reciente» hay %v y son 10", hueco)
 	}
-	// «Reciente» enseña tres de las seis, a 8 por arriba y por abajo; el evento va a 4 y
-	// el pie de correo a 8.
+	// «Reciente» enseña tres de las seis, a 8 por arriba y por abajo; el evento y el pie
+	// de correo van a 8 (el evento iba a 4 mientras el cuerpo de la tarjeta llevaba relleno).
 	if len(r.filas) != 3 || !cerca(MedidaReciente(true), 16+tema.TextoRaiz.Linea+tema.TextoSM.Linea) {
 		t.Errorf("«Reciente» enseña %d filas de %v; son tres, con 8 de margen", len(r.filas), MedidaReciente(true))
 	}
-	if !cerca(MedidaEvento(1), 8+tema.TextoSM.Linea) || !cerca(MedidaCorreo(), tema.Borde+16+max(iconos.MarcaXS, tema.TextoSM.Linea)) {
-		t.Errorf("el evento mide %v y el pie de correo %v; van a 4 y a 8 de margen", MedidaEvento(1), MedidaCorreo())
+	if !cerca(MedidaEvento(), 16+tema.TextoSM.Linea) || !cerca(MedidaCorreo(), tema.Borde+16+max(iconos.MarcaXS, tema.TextoSM.Linea)) {
+		t.Errorf("el evento mide %v y el pie de correo %v; van a 8 de margen", MedidaEvento(), MedidaCorreo())
 	}
 	if got, quiero := finDelCuerpo(r)+r.altoPie(), r.alto(hojaA(1280)); !cerca(got, quiero) {
 		t.Errorf("la portada acaba en %v y declara %v", got, quiero)
@@ -551,20 +554,28 @@ func TestLaPortadaDeMarcoEsBienvenidaYTablero(t *testing.T) {
 	}
 }
 
-// TestTodoElDiaOcupaDosLineas: la hora de un evento es un `w-12` sin `whitespace-nowrap`,
-// y «Todo el día» no cabe: «día» baja a una segunda línea y la fila crece —41 en Marco,
-// medido en la web— con el resumen arriba. Con un evento de día entero, cinco con hora y
-// el pie de correo, «Hoy» mide los 297 de la web a 1280. La cuenta de auditoría no tiene
-// eventos, así que esto solo se ve aquí.
+// TestTodoElDiaCabeEnUnaLinea: la hora de un evento es una COLUMNA de la lista
+// (`grid-cols-[max-content_minmax(0,1fr)]` y `subgrid` en cada fila), tan ancha como su
+// rótulo más largo, y no se parte (`whitespace-nowrap`). «Todo el día» va en una línea,
+// la fila mide lo que las demás y los resúmenes empiezan todos en la misma x. Con un
+// evento de día entero, cinco con hora y el pie de correo, «Hoy» mide los 297,6 de la
+// web a 1280 en Marco. La cuenta de auditoría no tiene eventos, así que esto solo se ve
+// aquí.
 //
-// VISTO EN ROJO con la hora en una sola línea: la fila mide 26 y «Hoy» 282.
-func TestTodoElDiaOcupaDosLineas(t *testing.T) {
+// Hasta el 2026-11-29 la columna eran `w-12` fijos sin `whitespace-nowrap`: «día»
+// bajaba a una segunda línea y esa fila medía 41 en vez de 26.
+//
+// VISTO EN ROJO sin repartir `AnchoColumnaHora` entre las filas: cada una usa la de su
+// rótulo y el resumen de «9:30» empieza 15 px antes que el de «Todo el día».
+func TestTodoElDiaCabeEnUnaLinea(t *testing.T) {
 	web := webref.Read(t, "apps/frontend/apps/portal/src/components/Launcher.tsx")
 	for _, trozo := range []string{
-		`<span class="text-text-muted w-12 shrink-0 text-xs tabular-nums">`,
+		`<ul class="divide-border grid grid-cols-[max-content_minmax(0,1fr)] divide-y">`,
+		`'col-span-2 grid min-w-0 grid-cols-subgrid',`,
+		`pasado && 'opacity-60',`,
+		`<span class="text-text-muted min-w-12 text-xs whitespace-nowrap tabular-nums">`,
 		`{e.allDay ? t('today.allDay') : formatTime(locale, e.start)}`,
-		"<li key={e.id} class={pasado ? 'opacity-60' : undefined}>",
-		`hover:bg-bg-subtle focus-visible:bg-bg-subtle marco:py-1 flex items-baseline gap-3 px-4 py-2 transition-colors duration-150`,
+		`hover:bg-bg-subtle focus-visible:bg-bg-subtle col-span-2 grid min-w-0 grid-cols-subgrid items-baseline gap-x-3 px-4 py-2 transition-colors duration-150`,
 	} {
 		if !strings.Contains(web, trozo) {
 			t.Errorf("la web ya no dice %q: la fila de evento de aquí ha dejado de ser la suya", trozo)
@@ -590,30 +601,96 @@ func TestTodoElDiaOcupaDosLineas(t *testing.T) {
 	}
 
 	enMarco(t)
-	_, r := pinta(t, conEventos(), hojaA(1280))
+	img, r := pinta(t, conEventos(), hojaA(1280))
+	guardar(t, img, "hoy-todo-el-dia-marco-1280")
 	entero, conHora := r.filasHoy[0].(*FilaEvento), r.filasHoy[1].(*FilaEvento)
 	er := test.WidgetRenderer(entero).(*eventoRenderer)
-	if len(er.hora) != 2 || er.hora[0].Text != "Todo el" || er.hora[1].Text != "día" {
-		t.Fatalf("la hora del evento de día entero ocupa %d líneas; son «Todo el» y «día»", len(er.hora))
+	if er.hora.Text != "Todo el día" {
+		t.Fatalf("la hora del evento de día entero dice %q y es «Todo el día», en una línea", er.hora.Text)
 	}
-	if salto := er.hora[1].Position().Y - er.hora[0].Position().Y; !cerca(salto, tema.TextoXS.Linea) {
-		t.Errorf("entre las dos líneas de la hora hay %v y es su interlineado, %v", salto, tema.TextoXS.Linea)
+	// La columna es la del rótulo más ancho: 57,9 medidos en la web.
+	columna := ui.Medir("Todo el día", tema.TextoXS, ui.Normal).Width
+	if columna < 57 || columna > 59 || !cerca(entero.AnchoHora, columna) || !cerca(conHora.AnchoHora, columna) {
+		t.Errorf("la columna de la hora mide %v en la fila de día entero y %v en la de «9:30»; es la de «Todo el día», %v (57,9 en la web)", entero.AnchoHora, conHora.AnchoHora, columna)
 	}
-	if got := entero.Size().Height; !cerca(got, 41) || !cerca(conHora.Size().Height, 26) {
-		t.Errorf("la fila de día entero mide %v y la de una hora %v; en la web son 41 y 26", got, conHora.Size().Height)
+	hr := test.WidgetRenderer(conHora).(*eventoRenderer)
+	if !cerca(er.resumen.Position().X, hr.resumen.Position().X) || !cerca(er.resumen.Position().X, MargenEvento+columna+HuecoEvento) {
+		t.Errorf("el resumen empieza en %v y en %v; van los dos tras la columna, en %v", er.resumen.Position().X, hr.resumen.Position().X, MargenEvento+columna+HuecoEvento)
 	}
-	if n := len(test.WidgetRenderer(conHora).(*eventoRenderer).hora); n != 1 {
-		t.Errorf("«9:30» ocupa %d líneas y cabe en una", n)
+	if got := entero.Size().Height; !cerca(got, 34) || !cerca(conHora.Size().Height, 34) {
+		t.Errorf("la fila de día entero mide %v y la de una hora %v; en la web son 34 las dos", got, conHora.Size().Height)
 	}
-	if got := r.hoy.Size().Height; got < 296 || got > 298 {
-		t.Errorf("«Hoy» mide %v con un evento de día entero, cinco con hora y el correo; en la web son 297", got)
+	if got := r.hoy.Size().Height; got < 297 || got > 298.2 {
+		t.Errorf("«Hoy» mide %v con un evento de día entero, cinco con hora y el correo; en la web son 297,6", got)
+	}
+	// Las filas van a sangre: empiezan tras el borde de la tarjeta y llegan al otro.
+	if x, w := entero.Position().X-r.hoy.Position().X, entero.Size().Width; !cerca(x, tema.Borde) || !cerca(w, r.hoy.Size().Width-2*tema.Borde) {
+		t.Errorf("la fila empieza a %v del borde de «Hoy» y mide %v; va a sangre: a %v y con %v", x, w, tema.Borde, r.hoy.Size().Width-2*tema.Borde)
 	}
 
-	// Es de la fila y no de la forma: en Carril parte igual, con su `py-2`.
+	// En el teléfono, lo mismo: la columna no depende del ancho de la tarjeta.
+	movil := conEventos()
+	movil.Agenda.Parcial, movil.Agenda.Total = true, 9
+	img, rm := pinta(t, movil, hojaA(390))
+	guardar(t, img, "hoy-todo-el-dia-marco-390")
+	if got := rm.filasHoy[0].(*FilaEvento).AnchoHora; !cerca(got, columna) {
+		t.Errorf("a 390 la columna de la hora mide %v y es %v", got, columna)
+	}
+
+	// Es de la fila y no de la forma: en Carril mide lo mismo.
 	tema.FormaDeLosGuardianes()
 	_, rc := pinta(t, conEventos(), ventana)
-	if got := rc.filasHoy[0].(*FilaEvento).Size().Height; !cerca(got, 16+33) {
-		t.Errorf("en Carril la fila de día entero mide %v y son 49", got)
+	if got := rc.filasHoy[0].(*FilaEvento).Size().Height; !cerca(got, 34) {
+		t.Errorf("en Carril la fila de día entero mide %v y son 34", got)
+	}
+	// Suelta, sin lista que le dé la columna, usa la de su rótulo, con el suelo de `min-w-12`.
+	if got := (&FilaEvento{Hora: "9:30"}).anchoHora(); !cerca(got, AnchoHora) {
+		t.Errorf("la columna de «9:30» sola mide %v y es el suelo de %v", got, AnchoHora)
+	}
+}
+
+// TestElAvisoDeAgendaIncompletaSeLeeEntero: el aviso de que algún calendario no contestó
+// va ENTERO (`border-b px-4 py-2 text-xs`, sin `truncate`): en la tarjeta de 394 de
+// Carril a 1280 son dos líneas y 49 de alto —medido en la web—, y a sangre, con su
+// filete de borde a borde.
+//
+// VISTO EN ROJO con el aviso en una línea recortada: mide 33 y acaba en «…».
+func TestElAvisoDeAgendaIncompletaSeLeeEntero(t *testing.T) {
+	web := webref.Read(t, "apps/frontend/apps/portal/src/components/Launcher.tsx")
+	if trozo := `class="border-border text-warning-text border-b px-4 py-2 text-xs"`; !strings.Contains(web, trozo) {
+		t.Errorf("la web ya no dice %q: el aviso de aquí ha dejado de ser el suyo", trozo)
+	}
+	es, err := i18n.New("es", i18n.Common(), catalogos.Portal())
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := lanzadorDePrueba(t)
+	l.T = es
+	l.Agenda = Agenda{Estado: Listo, Parcial: true, Total: 1, Eventos: []EventoDeHoy{
+		{ID: "1", Resumen: "Reunión de equipo", Inicio: time.Date(2026, 9, 21, 9, 30, 0, 0, time.UTC)},
+	}}
+	img, r := pinta(t, l, ventana)
+	guardar(t, img, "hoy-aviso-parcial-carril-1280")
+	if r.avisoHoy == nil {
+		t.Fatal("un calendario caído no pinta el aviso")
+	}
+	dentro := r.hoy.Size().Width - 2*tema.Borde
+	lineas := ui.LineasDe(r.avisoHoy, dentro-2*MargenEvento)
+	if len(lineas) != 2 || strings.Contains(strings.Join(lineas, ""), "…") || r.lineasAvisoHoy() != 2 {
+		t.Fatalf("el aviso sale en %q; a %v son dos líneas enteras", lineas, dentro)
+	}
+	if got := MedidaAvisoHoy(2); !cerca(got, 49) {
+		t.Errorf("el aviso mide %v y en la web 49", got)
+	}
+	if got := r.avisoHoy.Position().X - r.hoy.Position().X; !cerca(got, tema.Borde+MargenEvento) {
+		t.Errorf("el aviso empieza a %v del borde y es su `px-4`, %v", got, tema.Borde+MargenEvento)
+	}
+	if x, w := r.fileteAviso.Position().X-r.hoy.Position().X, r.fileteAviso.Size().Width; !cerca(x, tema.Borde) || !cerca(w, dentro) {
+		t.Errorf("el filete del aviso empieza a %v y mide %v; va de borde a borde: %v y %v", x, w, tema.Borde, dentro)
+	}
+	primera := r.filasHoy[0]
+	if got, quiero := primera.Position().Y-r.hoy.Position().Y, tema.Borde+r.hoy.altoCabecera()+49; !cerca(got, quiero) {
+		t.Errorf("la primera fila empieza en %v y va bajo el aviso, en %v", got, quiero)
 	}
 }
 
@@ -812,10 +889,10 @@ func TestLasTarjetasMovilesPintanPapelBajoTodoSuContenido(t *testing.T) {
 				}
 			}
 			ultima := r.filas[len(r.filas)-1]
-			if fin, borde := ultima.Position().Y+ultima.Size().Height, r.recientes.Position().Y+r.recientes.Size().Height; fin > borde-MargenTarjeta {
+			if fin, borde := ultima.Position().Y+ultima.Size().Height, r.recientes.Position().Y+r.recientes.Size().Height; fin > borde-tema.Borde+0.01 {
 				t.Errorf("%s a %g: Reciente acaba en%g pero la última fila llega a%g", forma, ancho, borde, fin)
 			}
-			// En el margen del cuerpo, fuera de texto, iconos y bordes redondeados.
+			// En el `px-4` de la fila, fuera de texto, iconos y bordes redondeados.
 			x := int(r.recientes.Position().X + 8)
 			y := int(ultima.Position().Y + ultima.Size().Height/2)
 			cr, cg, cb, ca := img.At(x, y).RGBA()

@@ -355,7 +355,7 @@ function Inner({ tenants, nextCursor = '', locale, t }: TenantsPanelProps & { t:
           placeholder={t('tenants.searchPlaceholder')}
           aria-label={t('tenants.searchPlaceholder')}
           leadingIcon={<Icon name="search" size={16} />}
-          class="w-60"
+          class="w-full sm:w-60"
           onInput={(e) => setQuery(e.currentTarget.value)}
         />
         <Button

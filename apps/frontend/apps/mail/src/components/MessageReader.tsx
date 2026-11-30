@@ -554,14 +554,21 @@ export function MessageReader({
           MessageList). Sin ella heredaba el papel del fondo de página, y la cabecera
           del asunto se leía como una franja distinta de la de arriba, aunque las dos
           son la cabecera de la misma vista. */}
-      <header class="bg-surface border-border shrink-0 border-b px-6 py-5">
-        <div class="flex items-baseline gap-2">
+      {/* En el teléfono (<640) el canalón es el `px-4` de la lista y no `px-6`: con 24
+          por lado a la barra no le cabían sus botones y se partía en cuatro filas —medio
+          teléfono— antes de ver el mensaje. */}
+      <header class="bg-surface border-border shrink-0 border-b px-4 py-4 sm:px-6 sm:py-5">
+        {/* Rejilla y no flex: en el teléfono la cuenta de mensajes baja BAJO el asunto
+            (misma columna), y el asunto se queda con todo el ancho que dejan las flechas.
+            En línea con él, lo partía en tres renglones de dos palabras. Desde `sm:`,
+            los tres en una fila, como estaban. */}
+        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-0.5 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
           {/* h2: el h1 de la pagina es la carpeta (SectionHeader de MessageList). */}
-          <h2 class="sytue-h3 text-text min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <h2 class="sytue-h3 text-text col-start-1 row-start-1 min-w-0 [overflow-wrap:anywhere]">
             {latest.subject || t('common.noSubject')}
           </h2>
           {count > 1 ? (
-            <span class="text-text-subtle shrink-0 text-sm tabular-nums">
+            <span class="text-text-subtle col-start-1 row-start-2 text-sm tabular-nums sm:col-start-2 sm:row-start-1">
               {t('reader.messageCount', { count })}
             </span>
           ) : null}
@@ -573,7 +580,7 @@ export function MessageReader({
               `self-start`: con `items-baseline` un botón sin texto se apoyaría por
               su borde de abajo en la línea base del asunto. */}
           {navegacion ? (
-            <span class="flex shrink-0 gap-1 self-start">
+            <span class="col-start-2 row-start-1 flex shrink-0 gap-1 self-start sm:col-start-3">
               <Button
                 size="sm"
                 variant="ghost"
@@ -655,10 +662,13 @@ export function MessageReader({
             </Button>
           ) : null}
 
-          {/* Triaje del hilo abierto, alineado a la derecha en pantallas anchas. */}
+          {/* Triaje del hilo abierto, alineado a la derecha en pantallas anchas. En el
+              teléfono va sin hueco —cada diana ya mide 44 y el glifo lleva su aire
+              dentro— y «Etiquetar» y «Mover a» sin galón: así los siete caben en UNA
+              fila de un teléfono de 360, en vez de dejar «Mover a» solo en otra. */}
           {!readOnly ? (
             <span
-              class="ms-auto flex flex-wrap items-center gap-1"
+              class="ms-auto flex flex-wrap items-center gap-0 sm:gap-1"
               role="group"
               aria-label={t('reader.triageGroup')}
             >
@@ -857,7 +867,7 @@ export function MessageReader({
                       size="sm"
                       variant="ghost"
                       leadingIcon={<Glyph name="tag" />}
-                      trailingIcon={<Icon name="chevronDown" size={16} />}
+                      trailingIcon={<Icon name="chevronDown" size={16} class="max-sm:hidden" />}
                       data-atajo={ATAJO_ETIQUETAR}
                       {...p}
                     >
@@ -907,7 +917,7 @@ export function MessageReader({
                       size="sm"
                       variant="ghost"
                       leadingIcon={<Glyph name="folder" />}
-                      trailingIcon={<Icon name="chevronDown" size={16} />}
+                      trailingIcon={<Icon name="chevronDown" size={16} class="max-sm:hidden" />}
                       data-atajo={ATAJO_MOVER}
                       {...p}
                     >
@@ -1021,7 +1031,7 @@ export function MessageReader({
           El fondo es el de la hoja: sobre papel, `bg-bg` es el gris del lienzo. */}
       {/* `sytue-reserva-flotante`: en escritorio el «+» de Redactar flota sobre el lector,
           y sin el hueco el final del último mensaje se quedaba debajo. */}
-      <div class="sytue-reserva-flotante @container min-h-0 flex-1 overflow-y-auto bg-[var(--sytue-sheet-bg)] px-6 py-6 xl:px-8 2xl:px-10">
+      <div class="sytue-reserva-flotante @container min-h-0 flex-1 overflow-y-auto bg-[var(--sytue-sheet-bg)] px-4 py-4 sm:px-6 sm:py-6 xl:px-8 2xl:px-10">
         <div class="mx-auto flex w-full max-w-[min(100%,clamp(44rem,92cqw,88rem))] flex-col gap-3">
           <ConfianzaImagenes.Provider value={confianza ?? SIN_CONFIANZA}>
             {ordered.map((msg) => (
@@ -1329,7 +1339,10 @@ function ThreadMessage({
               {visibles.length ? (
                 <ul class="flex flex-col gap-2">
                   {visibles.map(([a, i]) => (
-                    <li key={i} class="flex min-w-0 items-center gap-2">
+                    // `flex-wrap`: si el nombre y «Guardar en Drive» no caben en un
+                    // renglón, el botón baja y el nombre se queda con el ancho entero. En
+                    // línea, en el teléfono el nombre se quedaba en seis letras.
+                    <li key={i} class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                       <a
                         href={attachmentDownloadUrl(email.id, i)}
                         download={a.name}

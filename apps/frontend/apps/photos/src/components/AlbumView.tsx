@@ -37,7 +37,7 @@ import { esPortada, mandoPortada, tituloRenombrado } from '../lib/edicionAlbum.j
 import { RUTA } from '../lib/ruta.js';
 import { conAvisos, FalloDeCarga, useAvisoDeFallo } from './Fallo.js';
 import { textoDeFallo } from '../lib/fallo.js';
-import { Marco } from './Marco.js';
+import { Marco, PAGINA } from './Marco.js';
 import type { SytueUser } from '@sytue/auth';
 import { Filete, alTeclearEnGaleria, descargar, Miniatura, Visor } from './PhotosApp.js';
 import { nombreDeZip, planDeZip, prefijoDeAlbum } from '../lib/descargaZip.js';
@@ -251,7 +251,7 @@ function VistaDeAlbum({
 
   return (
     <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} title={al?.title ?? t('nav.albums')}>
-      <div class="mx-auto w-full max-w-7xl px-4 py-6">
+      <div class={PAGINA}>
         <Nav t={t} locale={locale} activa="albums" />
         <header class="mb-4 flex flex-wrap items-center gap-2">
           <Button

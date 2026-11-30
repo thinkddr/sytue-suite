@@ -260,11 +260,11 @@ type Boton struct {
 	// `text-muted`; con el puntero o apretado, en `text`. Solo cuenta en Fantasma. Como en
 	// la web el glifo es `currentColor`, aquí también se tiñe un `Glifo` puesto a mano.
 	Atenuado bool
-	// Destructivo es el fantasma de PELIGRO (`variant="ghost"` con `text-danger-text
-	// hover:bg-danger-bg`): rótulo y glifo en `danger-text`, sin caja en reposo y con el
-	// velo de peligro con el puntero o apretado. Solo cuenta en Fantasma. Es la acción
-	// destructiva que no debe ser lo primero que se ve —«Eliminar» en la hoja rápida de
-	// un evento—: el relleno rojo de Peligro se queda para la confirmación.
+	// Destructivo es el fantasma de PELIGRO (el `variant="danger-ghost"` de Button.tsx,
+	// `text-danger-text hover:bg-danger-bg`): rótulo y glifo en `danger-text`, sin caja en
+	// reposo y con el velo de peligro con el puntero o apretado. Solo cuenta en Fantasma.
+	// Es la acción destructiva que no debe ser lo primero que se ve —«Eliminar» en la hoja
+	// rápida de un evento—: el relleno rojo de Peligro se queda para la confirmación.
 	Destructivo bool
 	// Grupo es la opacidad del contenedor que lo envuelve (ver Grupo). Cero, ninguna.
 	Grupo Grupo
@@ -855,7 +855,7 @@ func (r *botonRenderer) Layout(t fyne.Size) {
 	if r.b.Hueco > 0 {
 		hueco = r.b.Hueco
 	}
-	ancho := Medir(r.b.Texto, e, pesoRotulo(r.b.Talla)).Width
+	ancho := r.rotular(t.Width)
 	// `justify-center`: el bloque entero (glifos + hueco + rótulo) va centrado, salvo
 	// con AlInicio.
 	bloque := bloqueBoton(ancho, glifos, lado, hueco)
@@ -884,6 +884,51 @@ func (r *botonRenderer) Layout(t fyne.Size) {
 	}
 }
 
+// HolguraRotulo es lo que un botón puede medir de menos sin que su rótulo se recorte: un
+// reparto que le da 141,99 donde pidió 142 no es una caja estrecha, es un redondeo.
+const HolguraRotulo float32 = 1
+
+// rotular escribe en el `canvas.Text` el rótulo que CABE en un botón de ancho `w` y
+// devuelve lo que ocupa.
+//
+// Es el `max-w-full` de Button.tsx con su rótulo en `truncate`: un botón no es más ancho
+// que la caja que lo contiene, y si el rótulo no cabe acaba en puntos suspensivos. Sin
+// esto el texto se pintaba entero, centrado, y se salía por los dos lados de su caja
+// —Fyne no recorta—: en un teléfono, la acción de un estado vacío con un rótulo alemán
+// largo perdía el principio y el final («…ngsbedingungen und Datenschutzerklärung der
+// Organisat…») sin decir que faltaba nada. El nombre accesible sigue siendo el rótulo
+// entero.
+//
+// El relleno, el borde del secundario, los glifos y sus huecos no encogen: lo que
+// encoge es el texto, como en la web (`shrink-0` en los glifos, `min-w-0` en el rótulo).
+func (r *botonRenderer) rotular(w float32) float32 {
+	b := r.b
+	e, peso := medidas[b.Talla].texto, pesoRotulo(b.Talla)
+	r.texto.Text = b.Texto
+	ancho := Medir(b.Texto, e, peso).Width
+	// Sin rótulo que pintar (`iconOnly` lo conserva entero como nombre accesible) o sin
+	// colocar todavía, no hay nada que recortar.
+	if b.Texto == "" || b.SoloIcono || w <= 0 {
+		return ancho
+	}
+	glifos, lado := b.delante()
+	hueco := huecoIcono[b.Talla]
+	if b.Hueco > 0 {
+		hueco = b.Hueco
+	}
+	fijo := bloqueBoton(ancho, glifos, lado, hueco) - ancho + 2*medidas[b.Talla].margen
+	if b.Variante == Secundario {
+		fijo += 2 * tema.Borde
+	}
+	if glifos > 0 {
+		fijo += b.MargenIcono
+	}
+	if cabe := w - fijo; ancho > cabe+HolguraRotulo {
+		ancho = Truncar(r.texto, b.Texto, e, peso, max(cabe, 0))
+	}
+	return ancho
+}
+
 // colocarRueda la pone donde iría el glifo de delante, que es a quien releva.
 func (r *botonRenderer) colocarRueda(x, y, lado float32) {
 	if r.rueda == nil {
@@ -905,9 +950,11 @@ func (r *botonRenderer) Refresh() {
 	r.aro.token = r.b.tokenAro() // el menú puede marcarlo después de montarlo
 	r.aro.Pintar(v)
 	r.aro.Ver(r.b.aroVisible())
-	r.texto.Text = r.b.Texto
-	r.texto.Color = tinta
+	// El rótulo, recortado si la caja es más estrecha que el botón (rotular): un repintado
+	// no puede devolverle el texto entero a un botón que no lo cabe.
 	r.texto.TextSize = medidas[r.b.Talla].texto.Tam
+	r.rotular(r.ultimo.Width)
+	r.texto.Color = tinta
 	r.texto.Refresh()
 	// El color del glifo va DENTRO de su SVG, así que cambiarlo es `TenirCon`: el
 	// `Dibujo` solo rehace su mapa de bits si el color ha cambiado de verdad.

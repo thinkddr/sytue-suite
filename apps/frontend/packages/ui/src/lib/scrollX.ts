@@ -38,7 +38,26 @@ export const MASCARA_SCROLL_X =
   '[mask-image:linear-gradient(to_right,#000_calc(100%-24px),transparent)]';
 
 /**
- * Observa la fila marcada con `ref` y dice si queda contenido a la derecha.
+ * El mismo difuminado por el lado de ENTRADA y por los dos. Una fila que se desliza
+ * esconde contenido también por la izquierda en cuanto se la corre, y sin aviso por ese
+ * lado lo primero —las pestañas del principio— parecía haberse ido. En Fyne es lo que
+ * `ui.TiraDeslizable` hace desde siempre: un fundido por cada lado que tenga algo detrás.
+ */
+export const MASCARA_SCROLL_X_INICIO =
+  '[mask-image:linear-gradient(to_right,transparent,#000_24px)]';
+export const MASCARA_SCROLL_X_AMBOS =
+  '[mask-image:linear-gradient(to_right,transparent,#000_24px,#000_calc(100%-24px),transparent)]';
+
+/** La máscara que toca según por dónde quede contenido escondido; ninguna si cabe todo. */
+export function mascaraScrollX(antes: boolean, queda: boolean): string | false {
+  if (antes && queda) return MASCARA_SCROLL_X_AMBOS;
+  if (antes) return MASCARA_SCROLL_X_INICIO;
+  return queda && MASCARA_SCROLL_X;
+}
+
+/**
+ * Observa la fila marcada con `ref` y dice si queda contenido a la derecha (`queda`) y si
+ * se ha corrido y lo hay también a la izquierda (`antes`).
  *
  * `depende` es para las barras que se montan CONDICIONALMENTE —la de lote solo
  * existe con selección, y su efecto a secas correría con el ref vacío y no se
@@ -51,13 +70,19 @@ export function useScrollRestante<T extends HTMLElement>(
 ): {
   ref: RefObject<T>;
   queda: boolean;
+  antes: boolean;
 } {
   const ref = useRef<T>(null);
   const [queda, setQueda] = useState(false);
+  const [antes, setAntes] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const medir = (): void => setQueda(Math.ceil(el.scrollLeft + el.clientWidth) < el.scrollWidth);
+    const medir = (): void => {
+      setQueda(Math.ceil(el.scrollLeft + el.clientWidth) < el.scrollWidth);
+      // Medio píxel de holgura: con zoom, el desplazamiento en reposo no siempre es 0 exacto.
+      setAntes(el.scrollLeft > 0.5);
+    };
     medir();
     el.addEventListener('scroll', medir, { passive: true });
     // Cambia con el ancho de la ventana y con el propio contenido (el número de
@@ -70,5 +95,5 @@ export function useScrollRestante<T extends HTMLElement>(
       ro.disconnect();
     };
   }, [depende]);
-  return { ref, queda };
+  return { ref, queda, antes };
 }

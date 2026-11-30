@@ -814,7 +814,7 @@ function EgressTab({
             placeholder={t('gov.filterHost')}
             aria-label={t('gov.filterHostAria')}
             leadingIcon={<Icon name="search" size={16} />}
-            class="w-52"
+            class="w-full sm:w-52"
             onInput={(e) => setHost(e.currentTarget.value)}
           />
           <Input
@@ -822,21 +822,21 @@ function EgressTab({
             value={status}
             placeholder={t('gov.col.response')}
             aria-label={t('gov.filterStatusAria')}
-            class="w-28"
+            class="w-full sm:w-28"
             onInput={(e) => setStatus(e.currentTarget.value)}
           />
           <Input
             type="date"
             value={since}
             aria-label={t('audit.since')}
-            class="w-40"
+            class="min-w-0 grow basis-32 sm:w-40 sm:flex-none"
             onInput={(e) => setSince(e.currentTarget.value)}
           />
           <Input
             type="date"
             value={until}
             aria-label={t('audit.until')}
-            class="w-40"
+            class="min-w-0 grow basis-32 sm:w-40 sm:flex-none"
             onInput={(e) => setUntil(e.currentTarget.value)}
           />
           <Button type="submit" variant="secondary" loading={loading}>

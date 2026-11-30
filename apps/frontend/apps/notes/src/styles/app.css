@@ -849,6 +849,12 @@
   .notes-stream-note:has(> header > button.cursor-grab) > .notes-stream-body {
     padding-left: 4rem;
   }
+  /* Y su pie —los estados de etiqueta— también: con el `pl-7` del ratón las fichas se
+     quedaban bajo el asa, 36 px a la izquierda del texto que califican. Los mismos 2 px
+     menos que el cuerpo que lleva con ratón (`pl-7` frente a `pl-[1.875rem]`). */
+  .notes-stream-note:has(> header > button.cursor-grab) > footer {
+    padding-left: 3.875rem;
+  }
   .notes-stream-note:not(:focus-within, .notes-stream-note--selected)
     > header
     [aria-haspopup='menu'] {

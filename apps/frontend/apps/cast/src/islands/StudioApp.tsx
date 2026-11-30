@@ -122,8 +122,9 @@ export function StudioApp({ locale, user, hubBaseUrl }: Props): JSX.Element {
 
   return (
     <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} activa="studio">
+      {/* A sangre, fuera de la caja centrada: ver HomeApp. */}
+      <SectionHeader level={1} title={t('studio.title')} />
       <div class="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 py-6 sm:px-6">
-        <SectionHeader level={1} title={t('studio.title')} />
         {fallo === 'sinPermiso' ? (
           <Fallo t={t} tipo="sinPermiso" />
         ) : (

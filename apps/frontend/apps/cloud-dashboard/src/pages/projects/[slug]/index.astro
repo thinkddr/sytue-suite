@@ -94,15 +94,20 @@ const hasCustomDomain = domains.some((d) => d.kind === 'custom');
     locale={locale}
     error={firstSourceError(projectSourced, deploymentsSourced, servicesSourced)}
   />
-  <MetricsCard client:load metrics={metrics} locale={locale} />
-  {sizing && (
-    <SizingCard
-      client:load
-      projectSlug={project.slug}
-      advice={sizing}
-      sizeLabels={sizeLabels}
-      live={sizingLive}
-      locale={locale}
-    />
-  )}
+  {/* Dentro del ancho de contenido, como todo lo demás de la página: sueltas, las
+      dos tarjetas iban pegadas al canto del área de trabajo, 24 px más anchas por
+      cada lado que las de arriba. */}
+  <div class="cloud-content cloud-content--continua">
+    <MetricsCard client:load metrics={metrics} locale={locale} />
+    {sizing && (
+      <SizingCard
+        client:load
+        projectSlug={project.slug}
+        advice={sizing}
+        sizeLabels={sizeLabels}
+        live={sizingLive}
+        locale={locale}
+      />
+    )}
+  </div>
 </DashboardLayout>

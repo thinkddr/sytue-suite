@@ -59,25 +59,29 @@ export default function ProductGrid({ locale, linkTo = 'detail' }: ProductGridPr
                   >
                     <ProductIcon appKey={key} size={24} />
                   </span>
-                  {/* El nombre del producto es marca: nunca pasa por el catálogo. */}
-                  <p class="text-text min-w-0 truncate font-semibold" title={nombreEnWeb(app)}>
-                    {nombreEnWeb(app)}
-                  </p>
-                  {/* Lo que una cuenta personal no tiene, dicho en la tarjeta y no en
-                      la letra pequeña: quien va a registrarse gratis lo ve antes de
-                      hacerse ilusiones. La lista vive en product-content. */}
-                  {/* El ESTADO manda sobre «solo organizaciones»: saber que algo aún no
-                      existe importa más que saber para quién será cuando exista, y dos
-                      distintivos en una tarjeta no caben sin partir el nombre. */}
-                  {estado ? (
-                    <Badge tone="warning" class="ml-auto shrink-0">
-                      {estado}
-                    </Badge>
-                  ) : soloOrganizaciones(key) ? (
-                    <Badge tone="primary" class="ml-auto shrink-0">
-                      {t('grid.orgOnly')}
-                    </Badge>
-                  ) : null}
+                  {/* Nombre y distintivo SALTAN de línea antes que recortarse: en un
+                      teléfono «Solo para organizaciones» se quedaba con el sitio y el
+                      nombre salía «Sytue Bas…». El nombre es lo único de la tarjeta
+                      que no puede faltar; el distintivo baja debajo de él. */}
+                  <div class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    {/* El nombre del producto es marca: nunca pasa por el catálogo. */}
+                    <p class="text-text font-semibold">{nombreEnWeb(app)}</p>
+                    {/* Lo que una cuenta personal no tiene, dicho en la tarjeta y no en
+                        la letra pequeña: quien va a registrarse gratis lo ve antes de
+                        hacerse ilusiones. La lista vive en product-content. */}
+                    {/* El ESTADO manda sobre «solo organizaciones»: saber que algo aún no
+                        existe importa más que saber para quién será cuando exista, y dos
+                        distintivos en una tarjeta no caben sin partir el nombre. */}
+                    {estado ? (
+                      <Badge tone="warning" class="shrink-0">
+                        {estado}
+                      </Badge>
+                    ) : soloOrganizaciones(key) ? (
+                      <Badge tone="primary" class="shrink-0">
+                        {t('grid.orgOnly')}
+                      </Badge>
+                    ) : null}
+                  </div>
                 </div>
                 <p class="text-text-muted text-base">{t(`product.${key}.blurb`)}</p>
                 <span class="text-primary-text mt-auto inline-flex items-center gap-1 text-sm font-semibold">

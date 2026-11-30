@@ -120,13 +120,20 @@ export default function HistorialLotes({
   return (
     <section
       aria-labelledby="lotes-titulo"
-      class="border-border bg-surface mx-4 mb-4 rounded-lg border"
+      // `mt-4` y no `mb-4`: con el margen abajo la tarjeta iba PEGADA a la barra
+      // de filtros y dejaba 32 px antes de la tabla (su margen más el de ella).
+      class="border-border bg-surface mx-4 mt-4 rounded-lg border"
     >
-      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5">
-        <h2 id="lotes-titulo" class="text-text text-sm font-semibold">
-          {tg('gestion.lotes.titulo')}
-        </h2>
-        <p class="text-text-muted min-w-0 flex-1 text-sm">{tg('gestion.lotes.ayuda')}</p>
+      {/* Título y ayuda APILADOS, con el botón a su derecha, como la tarjeta de
+          bajas de al lado. En una sola fila, en un teléfono la ayuda quedaba en
+          una columna de 110 px —cinco renglones— entre el título y el botón. */}
+      <div class="flex items-center gap-3 px-3 py-2.5">
+        <div class="min-w-0 flex-1">
+          <h2 id="lotes-titulo" class="text-text text-sm font-semibold">
+            {tg('gestion.lotes.titulo')}
+          </h2>
+          <p class="text-text-muted text-sm text-pretty">{tg('gestion.lotes.ayuda')}</p>
+        </div>
         {estado === 'cerrado' || estado === 'error' ? (
           <Button size="sm" variant="secondary" onClick={() => void cargar()}>
             {estado === 'error' ? t('common.tryAgain') : tg('gestion.lotes.ver')}

@@ -20,6 +20,7 @@ import {
   InlineHelp,
   Input,
   Modal,
+  Select,
   Table,
   type useToast,
   EmptyState,
@@ -423,7 +424,9 @@ function AccionDialog({
       {accion.tipo === 'invite' && <p class="sy-hint">{t('platform.members.inviteHelp')}</p>}
       {accion.tipo === 'password' && <p class="sy-hint">{t('platform.members.passwordHint')}</p>}
       {accion.tipo === 'block' && <p class="sy-hint">{t('platform.members.blockHint')}</p>}
-      {accion.tipo === 'delete' && <p class="sy-warning">{t('platform.members.deleteHint')}</p>}
+      {accion.tipo === 'delete' && (
+        <InlineHelp tone="warning">{t('platform.members.deleteHint')}</InlineHelp>
+      )}
 
       {(accion.tipo === 'assign' || accion.tipo === 'invite') && (
         <FieldGroup label={t('platform.col.email')} htmlFor="miembro-email" required>
@@ -446,15 +449,14 @@ function AccionDialog({
       )}
       {accion.tipo === 'password' && (
         <FieldGroup label={t('platform.members.passwordMode')} htmlFor="miembro-modo">
-          <select
+          <Select
             id="miembro-modo"
-            class="sy-select"
             value={modo}
             onChange={(e) => setModo((e.target as HTMLSelectElement).value as typeof modo)}
           >
             <option value="link">{t('platform.members.passwordLink')}</option>
             <option value="temporary">{t('platform.members.passwordTemporary')}</option>
-          </select>
+          </Select>
         </FieldGroup>
       )}
       {accion.tipo === 'delete' && (

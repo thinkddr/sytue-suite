@@ -142,9 +142,11 @@ interface Props {
 }
 
 /* Enlaces de la ficha (mailto/tel): subrayado en hover y anillo de foco visible
-   (AA), mismo patrón de anillo que los controles del design system. */
+   (AA), mismo patrón de anillo que los controles del design system. `min-w-0` porque van
+   dentro de un flex: sin él no bajan de su palabra más larga, y un correo largo se
+   salía de la tarjeta en el teléfono en vez de partirse. */
 const linkClass =
-  'break-words rounded-sm underline-offset-2 hover:underline focus-visible:outline-none ' +
+  'min-w-0 break-words rounded-sm underline-offset-2 hover:underline focus-visible:outline-none ' +
   'sytue-focus-ring-inset';
 
 export function ContactDetail({
@@ -249,7 +251,12 @@ export function ContactDetail({
         <ContactPhoto t={t} contact={contact} onChanged={onChanged} editable={!readOnly} />
         <div class="min-w-0 flex-1">
           {/* h2: el h1 de la pagina es la cabecera de la lista (ContactsApp). */}
-          <h2 class="sytue-h2 text-text truncate" title={contact.fullName}>
+          {/* En el teléfono la cabecera va apilada y el nombre tiene la fila entera:
+              hasta dos renglones en vez de cortarse en el primero. */}
+          <h2
+            class="sytue-h2 text-text max-sm:line-clamp-2 max-sm:break-words sm:truncate"
+            title={contact.fullName}
+          >
             {contact.fullName}
           </h2>
           {role ? (
@@ -406,7 +413,7 @@ export function ContactDetail({
             )}
           </Field>
           <Field label={t('field.organization')}>
-            <span class={contact.organization ? 'text-text' : 'text-text-subtle'}>
+            <span class={contact.organization ? 'text-text break-words' : 'text-text-subtle'}>
               {contact.organization ?? '—'}
             </span>
           </Field>
@@ -795,10 +802,23 @@ function TypedRow({
   children: JSX.Element;
 }): JSX.Element {
   return (
-    <span class="flex flex-wrap items-baseline gap-x-2">
-      {children}
-      <span class="sytue-meta">{typeLabel(t, value.type)}</span>
-      <CopyValue t={t} value={value.value} onCopy={onCopy} />
+    // El valor y su etiqueta envuelven JUNTOS, y el botón de copiar se queda a su lado,
+    // en la primera línea: con un correo largo bajaba a un renglón propio y quedaba
+    // suelto bajo la etiqueta.
+    <span class="flex items-start gap-x-2">
+      <span class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        {children}
+        <span class="sytue-meta">{typeLabel(t, value.type)}</span>
+      </span>
+      {/* Márgenes negativos: el botón (24, o 44 con el dedo) se centra en el PRIMER
+          renglón del valor sin engordarlo, y con el dedo la diana crece hacia fuera sin
+          quitarle sitio al valor, que en el teléfono va justo. */}
+      <CopyValue
+        t={t}
+        value={value.value}
+        onCopy={onCopy}
+        class="-my-px pointer-coarse:-mx-[10px] pointer-coarse:-my-[11px]"
+      />
     </span>
   );
 }
@@ -814,13 +834,23 @@ type CopiedKey =
  * puntero no existe para el teclado ni para el dedo. El nombre accesible lleva el
  * valor, porque una ficha tiene varios botones iguales.
  */
-function CopyValue({ t, value, onCopy }: { t: T; value: string; onCopy: () => void }): JSX.Element {
+function CopyValue({
+  t,
+  value,
+  onCopy,
+  class: clase = 'self-center',
+}: {
+  t: T;
+  value: string;
+  onCopy: () => void;
+  class?: string;
+}): JSX.Element {
   return (
     <IconButton
       size="sm"
       showTitle
       label={t('detail.copyValue', { value })}
-      class="text-text-muted! hover:text-text! self-center"
+      class={`text-text-muted! hover:text-text! ${clase}`}
       onClick={onCopy}
     >
       <Icon name="copies" size={14} />
@@ -836,7 +866,10 @@ function Field({
   children: JSX.Element | JSX.Element[];
 }): JSX.Element {
   return (
-    <div class="grid grid-cols-[6.5rem_1fr] items-start gap-4 px-4 py-3 sm:grid-cols-[8rem_1fr] sm:px-6">
+    // `items-baseline`: el rótulo comparte línea base con el primer renglón de su valor.
+    // Con `items-start` iba pegado arriba, y en «Etiquetas» —cuyo renglón mide lo que el
+    // botón «Añadir», 44 con el dedo— quedaba descolgado de lo que rotula.
+    <div class="grid grid-cols-[6.5rem_1fr] items-baseline gap-4 px-4 py-3 sm:grid-cols-[8rem_1fr] sm:px-6">
       <dt class="text-text-muted text-sm font-medium">{label}</dt>
       <dd class="min-w-0 text-base">{children}</dd>
     </div>

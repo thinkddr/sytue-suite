@@ -59,12 +59,29 @@ export function Badge({
               // rojo es el mismo en los tres temas (5,1:1).
               tone === 'danger' ? 'bg-danger text-white' : 'bg-primary text-on-primary',
             )
-          : cx('px-2 py-1 text-xs', pill ? 'rounded-pill' : 'rounded-sm', tones[tone]),
+          : cx(
+              // `max-w-full`: una insignia no es más ancha que su caja. Con un estado
+              // largo —un «Zugriff nur mit Bearbeitungsrechten» en la celda de una tabla
+              // o en la fila de un teléfono— se salía de ella, porque no parte línea ni
+              // tenía por dónde recortar; ahora su texto acaba en «…» (ver abajo). En
+              // Fyne, `ui.Insignia` ya recortaba así.
+              'max-w-full px-2 py-1 text-xs',
+              pill ? 'rounded-pill' : 'rounded-sm',
+              tones[tone],
+            ),
         cls,
       )}
       {...rest}
     >
-      {children}
+      {typeof children === 'string' && !count ? (
+        // El texto a secas va en su `<span>`: `text-overflow` no actúa sobre el texto
+        // suelto de un flex. `py-1 -my-1` le devuelve por arriba y por abajo el relleno
+        // de la insignia: con `leading-none` la caja del renglón mide lo que la letra, y
+        // el `overflow: hidden` del recorte se comería el rabo de la «g» y la «y».
+        <span class="-my-1 min-w-0 truncate py-1">{children}</span>
+      ) : (
+        children
+      )}
     </span>
   );
 }

@@ -187,9 +187,18 @@ func (p *Pantalla) identidad(c api.Contact, v tema.Variante) fyne.CanvasObject {
 		objs = append(objs, org)
 	}
 	estrecha := p.Ventana > 0 && p.Ventana < ui.CorteSM
-	return container.New(&identidad{
-		nombre: nombre, org: org, completo: c.DisplayName(), orgCompleta: linea, estrecha: estrecha,
-	}, objs...)
+	l := &identidad{nombre: nombre, org: org, completo: c.DisplayName(), orgCompleta: linea, estrecha: estrecha}
+	if estrecha {
+		// `max-sm:line-clamp-2`: en el teléfono la cabecera va apilada y el nombre tiene
+		// la fila entera, así que un nombre largo ocupa dos renglones en vez de cortarse
+		// en el primero. El `canvas.Text` de un renglón deja su sitio al párrafo.
+		l.partido = ui.NuevoParrafo(c.DisplayName(), ui.EscalonTitulo(2), ui.PesoTitulo(2), "text", v).
+			Recortado(2).A(p.anchoTarjeta())
+		l.partido.PartirPalabras = true
+		objs[1] = l.partido
+		p.alAnchoFicha = append(p.alAnchoFicha, func(float32) { l.partido.A(p.anchoTarjeta()).Refresh() })
+	}
+	return container.New(l, objs...)
 }
 
 // accionesFicha son las de la cabecera: dos frecuentes con nombre y el resto en «⋯».
@@ -277,13 +286,16 @@ func (p *Pantalla) tarjetaDatos(c api.Contact, v tema.Variante) fyne.CanvasObjec
 			p.valoresTipados(correosTipados(c), "primary-text", "mailto:", "detail.emailCopied"), v, true),
 		p.campo(p.t("field.phone", nil),
 			p.valoresTipados(telefonosTipados(c), "text", "tel:", "detail.phoneCopied"), v, false),
-		p.campo(p.t("field.organization", nil), textoORaya(c.Organization), v, false),
+		p.campo(p.t("field.organization", nil), p.textoPartidoORaya(c.Organization, v), v, false),
 	}
 	if apodo := strings.TrimSpace(c.Nickname); apodo != "" {
-		campos = append(campos, p.campo(p.t("field.nickname", nil), textoORaya(apodo), v, false))
+		campos = append(campos, p.campo(p.t("field.nickname", nil), p.textoPartidoORaya(apodo, v), v, false))
 	}
 	if len(c.Addresses) > 0 {
-		campos = append(campos, p.campo(p.t("field.address", nil), p.direcciones(c.Addresses), v, false))
+		// El primer renglón de una dirección es su etiqueta (`text-xs`), centrada con el
+		// botón de copiar.
+		base := (ui.LadoIconoSM-tema.TextoXS.Linea)/2 + lineaBase(tema.TextoXS)
+		campos = append(campos, p.campoCon(p.t("field.address", nil), p.direcciones(c.Addresses), v, false, base))
 	}
 	if webs := sitiosTipados(c); len(webs) > 0 {
 		campos = append(campos, p.campo(p.t("field.website", nil),
@@ -303,7 +315,8 @@ func (p *Pantalla) tarjetaDatos(c api.Contact, v tema.Variante) fyne.CanvasObjec
 	if strings.TrimSpace(c.Note) != "" {
 		campos = append(campos, p.campo(p.t("field.note", nil), p.nota(c.Note, v), v, false))
 	}
-	campos = append(campos, p.campo(p.t("field.labels", nil), p.etiquetasDe(c), v, false))
+	etiquetas := p.etiquetasDe(c)
+	campos = append(campos, p.campoCon(p.t("field.labels", nil), etiquetas, v, false, baseDeEtiquetas(etiquetas, p.anchoValor())))
 	t := ui.NuevaTarjeta(p.t("detail.infoTitle", nil), ui.EnColumna(0, campos...))
 	t.SinRelleno = true
 	return t
@@ -396,22 +409,41 @@ func (p *Pantalla) rotuloDeTipo(tipo string, direccion bool) string {
 // valoresTipados es la columna de correos o de teléfonos: cada uno como enlace
 // (`mailto:`/`tel:`, que abre el sistema, como el navegador) con su etiqueta y su botón
 // de copiar al lado. Sin valores, la raya.
+//
+// El valor que no cabe en la columna se PARTE en líneas dentro de ella (`enlacePartido`)
+// y el botón de copiar se queda arriba, a la derecha: antes cada fila pedía el ancho
+// entero de su valor y un correo largo sacaba la tarjeta de la ventana.
 func (p *Pantalla) valoresTipados(vs []valorTipado, token, esquema, copiado string) fyne.CanvasObject {
 	if len(vs) == 0 {
 		return textoORaya("")
 	}
+	ancho := p.anchoValor()
 	filas := make([]fyne.CanvasObject, 0, len(vs))
+	tipadas := make([]*fyne.Container, 0, len(vs))
 	for _, x := range vs {
 		destino := esquema + x.valor
-		enl := ui.NuevoEnlace(x.valor, tema.TextoBase, ui.Normal, token, func() {
+		abrir := func() {
 			if p.AlAbrirEnlace != nil {
 				p.AlAbrirEnlace(destino)
 			}
-		})
-		filas = append(filas, container.New(filaTipada{},
-			enl, ui.NuevoRotulo(p.rotuloDeTipo(x.tipo, false), tema.TextoXS, ui.Normal, "text-subtle"),
-			p.botonCopiar(x.valor, x.valor, copiado)))
+		}
+		etiqueta := ui.NuevoRotulo(p.rotuloDeTipo(x.tipo, false), tema.TextoXS, ui.Normal, "text-subtle")
+		copiar := p.botonCopiar(x.valor, x.valor, copiado)
+		var enl fyne.CanvasObject = ui.NuevoEnlace(x.valor, tema.TextoBase, ui.Normal, token, abrir)
+		// Solo el que no cabe en un renglón es `enlacePartido`; el teléfono, nunca
+		// (`whitespace-nowrap`: un número partido no se marca).
+		if cabe := ancho - HuecoTipo - min(copiar.MinSize().Width, ui.LadoIconoSM); esquema != "tel:" && enl.MinSize().Width > cabe {
+			enl = nuevoEnlacePartido(x.valor, token, abrir)
+		}
+		fila := container.New(&filaTipada{Ancho: ancho}, enl, etiqueta, copiar)
+		filas, tipadas = append(filas, fila), append(tipadas, fila)
 	}
+	p.alAnchoFicha = append(p.alAnchoFicha, func(ancho float32) {
+		for _, f := range tipadas {
+			f.Layout = &filaTipada{Ancho: ancho}
+			f.Refresh()
+		}
+	})
 	return ui.EnColumna(HuecoValores, filas...)
 }
 
@@ -442,7 +474,7 @@ func (p *Pantalla) relacionados(rs []api.ContactRelated) fyne.CanvasObject {
 			filas = append(filas, nombre)
 			continue
 		}
-		filas = append(filas, container.New(filaTipada{},
+		filas = append(filas, container.New(&filaTipada{},
 			nombre, ui.NuevoRotulo(rotulo, tema.TextoXS, ui.Normal, "text-subtle")))
 	}
 	return ui.EnColumna(HuecoValores, filas...)
@@ -587,6 +619,34 @@ func (p *Pantalla) etiquetasDe(c api.Contact) fyne.CanvasObject {
 	return flujo
 }
 
+// baseDeEtiquetas es la línea base del primer renglón de las etiquetas: la de su primer
+// hijo —«Sin etiquetas» (`text-base`) o una píldora (`text-sm` con su `py-0.5` y su
+// borde)—, que va centrado en un renglón tan alto como lo más alto que lleve (el botón
+// «Añadir»: 28 con ratón, 44 con el dedo).
+func baseDeEtiquetas(o fyne.CanvasObject, ancho float32) float32 {
+	caja, es := o.(*fyne.Container)
+	flujo, esFlujo := ui.Flujo{}, false
+	if es {
+		flujo, esFlujo = caja.Layout.(ui.Flujo)
+	}
+	if !esFlujo || len(caja.Objects) == 0 {
+		return lineaBase(tema.TextoBase)
+	}
+	cajas, tams, _ := flujo.Colocar(caja.Objects, ancho)
+	var renglon float32
+	for i := range caja.Objects {
+		if cajas[i].Y == 0 {
+			renglon = max(renglon, tams[i].Height)
+		}
+	}
+	base := lineaBase(tema.TextoBase)
+	if _, pildora := caja.Objects[0].(*ui.Etiqueta); pildora {
+		// El rótulo de la píldora va centrado en ella, mida lo que mida su aspa.
+		base = (tams[0].Height-tema.TextoSM.Linea)/2 + lineaBase(tema.TextoSM)
+	}
+	return (renglon-tams[0].Height)/2 + base
+}
+
 // ajustarAnchoFicha pone el ancho nuevo de la tarjeta en la ficha montada: la nota y las
 // etiquetas, que son lo único que lo toma al armarse (`alAnchoFicha`). Arrastrar el
 // borde de una ventana estrecha con un contacto abierto rehacía la ficha a cada píxel:
@@ -632,11 +692,31 @@ func textoORaya(s string) fyne.CanvasObject {
 	return ui.NuevoRotulo(s, tema.TextoBase, ui.Normal, "text")
 }
 
+// textoPartidoORaya es textoORaya para lo que escribe la persona (la empresa, el apodo):
+// se reparte al ancho de la columna y parte la palabra que no cabe (`break-words`), en
+// vez de seguir en un renglón hasta salirse de la tarjeta.
+func (p *Pantalla) textoPartidoORaya(s string, v tema.Variante) fyne.CanvasObject {
+	if s == "" {
+		return textoORaya("")
+	}
+	par := ui.NuevoParrafo(s, tema.TextoBase, ui.Normal, "text", v).A(p.anchoValor())
+	par.PartirPalabras = true
+	p.alAnchoFicha = append(p.alAnchoFicha, func(ancho float32) { par.A(ancho).Refresh() })
+	return par
+}
+
 // campo es una fila del `<dl>`: el rótulo en su columna fija y el valor en el resto,
-// con el filete de `divide-y` encima de todas menos de la primera.
+// con el filete de `divide-y` encima de todas menos de la primera. El valor empieza por
+// un renglón de `text-base`; el que no (la dirección, las etiquetas) usa campoCon.
 func (p *Pantalla) campo(rotulo string, valor fyne.CanvasObject, v tema.Variante, primero bool) fyne.CanvasObject {
+	return p.campoCon(rotulo, valor, v, primero, lineaBase(tema.TextoBase))
+}
+
+// campoCon es campo diciendo dónde cae la línea base del PRIMER renglón del valor,
+// medida desde su borde de arriba: el rótulo baja hasta compartirla (`items-baseline`).
+func (p *Pantalla) campoCon(rotulo string, valor fyne.CanvasObject, v tema.Variante, primero bool, base float32) fyne.CanvasObject {
 	fila := container.New(&filaCampo{
-		rotulo: ColumnaRotulo(p.Ventana), relleno: RellenoHCampo(p.Ventana),
+		rotulo: ColumnaRotulo(p.Ventana), relleno: RellenoHCampo(p.Ventana), bajada: base - lineaBase(tema.TextoSM),
 	}, ui.NuevoRotulo(rotulo, tema.TextoSM, ui.Medio, "text-muted"), valor)
 	if primero {
 		return fila
@@ -644,8 +724,17 @@ func (p *Pantalla) campo(rotulo string, valor fyne.CanvasObject, v tema.Variante
 	return container.New(&filetArriba{}, fila, canvas.NewRectangle(tema.Color("border", v)))
 }
 
-// filaCampo es el `grid grid-cols-[8rem_1fr] items-start gap-4 px-6 py-3`.
-type filaCampo struct{ rotulo, relleno float32 }
+// filaCampo es el `grid grid-cols-[8rem_1fr] items-baseline gap-4 px-6 py-3`: el rótulo
+// (`text-sm`) comparte línea base con el primer renglón de su valor.
+//
+// Era `items-start`: el rótulo iba pegado arriba, y en «Etiquetas» —cuyo renglón mide lo
+// que el botón «Añadir», 28 con ratón y 44 con el dedo— quedaba descolgado de lo que
+// rotula.
+type filaCampo struct {
+	rotulo, relleno float32
+	// bajada es cuánto baja el rótulo para compartir la línea base del valor.
+	bajada float32
+}
 
 var _ fyne.Layout = (*filaCampo)(nil)
 
@@ -654,27 +743,40 @@ func (f *filaCampo) MinSize(objs []fyne.CanvasObject) fyne.Size {
 		return fyne.Size{}
 	}
 	dt, dd := objs[0].MinSize(), objs[1].MinSize()
-	return fyne.NewSize(2*f.relleno+f.rotulo+HuecoCampo+dd.Width, 2*RellenoVCampo+max(dt.Height, dd.Height))
+	// La columna del valor es `1fr` con `min-w-0`: no pide ancho. Sumando el del valor,
+	// uno largo (un correo, una empresa) ensanchaba la fila, y con ella la tarjeta y la
+	// cabecera, hasta sacarlas de la ventana; ahora cada valor se parte en su columna.
+	return fyne.NewSize(2*f.relleno+f.rotulo+HuecoCampo, 2*RellenoVCampo+max(f.bajada+dt.Height, dd.Height))
 }
 
 func (f *filaCampo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	if len(objs) < 2 {
 		return
 	}
-	objs[0].Move(fyne.NewPos(f.relleno, RellenoVCampo))
+	objs[0].Move(fyne.NewPos(f.relleno, RellenoVCampo+f.bajada))
 	objs[0].Resize(fyne.NewSize(f.rotulo, objs[0].MinSize().Height))
 	x := f.relleno + f.rotulo + HuecoCampo
 	objs[1].Move(fyne.NewPos(x, RellenoVCampo))
 	objs[1].Resize(fyne.NewSize(max(t.Width-x-f.relleno, 0), objs[1].MinSize().Height))
 }
 
-// filaTipada es `TypedRow`: `flex items-baseline gap-x-2`, el valor y su etiqueta en
-// la MISMA línea base. Con Figtree (ascendente 0,95 em y caja de 1,2 em) la línea base
-// cae en `L/2 + 0,35 × tamaño` de cada caja de línea; la etiqueta, más pequeña, baja
-// lo que difieren.
-type filaTipada struct{}
+// filaTipada es `TypedRow`: el valor y su etiqueta en la MISMA línea base
+// (`flex flex-wrap items-baseline gap-x-2`) y, a su lado, el botón de copiar
+// (`flex items-start gap-x-2`, con `-my-px` para que sus 24 no engorden el renglón de
+// 22). Con Figtree (ascendente 0,95 em y caja de 1,2 em) la línea base cae en
+// `L/2 + 0,35 × tamaño` de cada caja de línea; la etiqueta, más pequeña, baja lo que
+// difieren.
+//
+// Si el valor y la etiqueta no caben en un renglón, la etiqueta baja al siguiente y el
+// botón se queda en el primero, pegado al borde de la columna: es lo que hace el
+// `flex-wrap` de la web.
+type filaTipada struct {
+	// Ancho es el de la columna `1fr`. Con 0 no se parte nada (las personas
+	// relacionadas, que no llevan botón).
+	Ancho float32
+}
 
-var _ fyne.Layout = filaTipada{}
+var _ fyne.Layout = (*filaTipada)(nil)
 
 // DesfaseTipo es cuánto baja la etiqueta (`text-xs`) para compartir línea base con el
 // valor (`text-base`): 3,24 px.
@@ -682,33 +784,86 @@ var DesfaseTipo = lineaBase(tema.TextoBase) - lineaBase(tema.TextoXS)
 
 func lineaBase(e tema.Escalon) float32 { return e.Linea/2 + 0.35*e.Tam }
 
-func (filaTipada) MinSize(objs []fyne.CanvasObject) fyne.Size {
+// repartoTipado es dónde cae cada pieza de una fila tipada.
+type repartoTipado struct {
+	valor, etiqueta, copiar fyne.Size
+	posEtiqueta, posCopiar  fyne.Position
+	medida                  fyne.Size
+}
+
+// reparto es la única cuenta de la fila: la usan el mínimo y la colocación.
+func (f *filaTipada) reparto(objs []fyne.CanvasObject) repartoTipado {
+	var r repartoTipado
+	r.etiqueta = objs[1].MinSize()
+	grupo := f.Ancho // lo que les queda al valor y a su etiqueta
+	// huella es lo que el botón de copiar ocupa EN LA FILA: sus 24, también con el dedo.
+	// La diana de 44 crece hacia fuera (`pointer-coarse:-mx-[10px] -my-[11px]`) sin
+	// quitarle sitio al valor, que en el teléfono va justo.
+	var huella float32
+	if len(objs) > 2 {
+		r.copiar = objs[2].MinSize()
+		huella = min(r.copiar.Width, ui.LadoIconoSM)
+		grupo -= HuecoTipo + huella
+	}
+	partido, _ := objs[0].(*enlacePartido)
+	switch {
+	case f.Ancho <= 0:
+		r.valor = objs[0].MinSize()
+	case partido != nil:
+		r.valor = medidaEnlacePartido(partido, max(grupo, 0))
+	default:
+		r.valor = objs[0].MinSize()
+		r.valor.Width = min(r.valor.Width, max(grupo, 0))
+	}
+	enLinea := f.Ancho <= 0 || (r.valor.Height <= tema.TextoBase.Linea && r.valor.Width+HuecoTipo+r.etiqueta.Width <= grupo)
+	ancho := grupo
+	switch {
+	case r.etiqueta.Width == 0:
+		// Sin etiqueta (un TYPE vacío) no hay renglón que bajar: la fila es su valor. El
+		// `<span>` vacío de la web sigue contando su `gap-x-2` en el renglón.
+		r.medida = r.valor
+		if enLinea {
+			ancho = r.valor.Width + HuecoTipo
+		}
+	case enLinea:
+		r.posEtiqueta = fyne.NewPos(r.valor.Width+HuecoTipo, DesfaseTipo)
+		ancho = r.valor.Width + HuecoTipo + r.etiqueta.Width
+		r.medida = fyne.NewSize(ancho, max(r.valor.Height, DesfaseTipo+r.etiqueta.Height))
+	default:
+		r.posEtiqueta = fyne.NewPos(0, r.valor.Height)
+		r.medida = fyne.NewSize(ancho, r.valor.Height+r.etiqueta.Height)
+	}
+	if len(objs) > 2 {
+		// `-my-px`: centrado en el PRIMER renglón del valor, del que sobresale un píxel.
+		r.posCopiar = fyne.NewPos(ancho+HuecoTipo-(r.copiar.Width-huella)/2, (tema.TextoBase.Linea-r.copiar.Height)/2)
+		r.medida.Width = ancho + HuecoTipo + huella
+	}
+	return r
+}
+
+func (f *filaTipada) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	if len(objs) < 2 {
 		return fyne.Size{}
 	}
-	a, b := objs[0].MinSize(), objs[1].MinSize()
-	m := fyne.NewSize(a.Width+HuecoTipo+b.Width, max(a.Height, DesfaseTipo+b.Height))
-	if len(objs) > 2 { // el botón de copiar, detrás de la etiqueta
-		c := objs[2].MinSize()
-		m = fyne.NewSize(m.Width+HuecoTipo+c.Width, max(m.Height, c.Height))
-	}
-	return m
+	return f.reparto(objs).medida
 }
 
-func (filaTipada) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+func (f *filaTipada) Layout(objs []fyne.CanvasObject, _ fyne.Size) {
 	if len(objs) < 2 {
 		return
 	}
-	a, b := objs[0].MinSize(), objs[1].MinSize()
-	ancho := min(a.Width, t.Width)
+	r := f.reparto(objs)
+	if e, es := objs[0].(*enlacePartido); es && e.Ancho != r.valor.Width {
+		e.Ancho = r.valor.Width
+		e.Refresh()
+	}
 	objs[0].Move(fyne.NewPos(0, 0))
-	objs[0].Resize(fyne.NewSize(ancho, a.Height))
-	objs[1].Move(fyne.NewPos(ancho+HuecoTipo, DesfaseTipo))
-	objs[1].Resize(b)
-	if len(objs) > 2 { // `self-center`: centrado en la línea del valor
-		c := objs[2].MinSize()
-		objs[2].Move(fyne.NewPos(ancho+HuecoTipo+b.Width+HuecoTipo, (a.Height-c.Height)/2))
-		objs[2].Resize(c)
+	objs[0].Resize(r.valor)
+	objs[1].Move(r.posEtiqueta)
+	objs[1].Resize(r.etiqueta)
+	if len(objs) > 2 {
+		objs[2].Move(r.posCopiar)
+		objs[2].Resize(r.copiar)
 	}
 }
 
@@ -775,12 +930,17 @@ type identidad struct {
 	nombre, org           *canvas.Text
 	completo, orgCompleta string // lo que se trunca: el `Text` ya puede llevar la elipsis
 	estrecha              bool
+	// partido es el nombre en el teléfono: hasta dos renglones (`line-clamp-2`).
+	partido *ui.Parrafo
 }
 
 var _ fyne.Layout = (*identidad)(nil)
 
 func (l *identidad) altoTextos() float32 {
 	alto := ui.EscalonTitulo(2).Linea
+	if l.partido != nil {
+		alto = ui.AltoParrafo(l.partido, l.partido.Ancho)
+	}
 	if l.org != nil {
 		alto += MargenOrganizacion + tema.TextoBase.Linea
 	}
@@ -805,11 +965,18 @@ func (l *identidad) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	av, acciones := objs[0], objs[2]
 	mAv, mAc := av.MinSize(), acciones.MinSize()
 	colocarTextos := func(x, y, cabe float32) {
-		ui.Truncar(l.nombre, l.completo, ui.EscalonTitulo(2), ui.PesoTitulo(2), cabe)
-		ui.ColocarTexto(l.nombre, ui.EscalonTitulo(2), x, y)
+		altoNombre := ui.EscalonTitulo(2).Linea
+		if l.partido != nil {
+			altoNombre = ui.AltoParrafo(l.partido, l.partido.Ancho)
+			l.partido.Move(fyne.NewPos(x, y))
+			l.partido.Resize(fyne.NewSize(cabe, altoNombre))
+		} else {
+			ui.Truncar(l.nombre, l.completo, ui.EscalonTitulo(2), ui.PesoTitulo(2), cabe)
+			ui.ColocarTexto(l.nombre, ui.EscalonTitulo(2), x, y)
+		}
 		if l.org != nil {
 			ui.Truncar(l.org, l.orgCompleta, tema.TextoBase, ui.Normal, cabe)
-			ui.ColocarTexto(l.org, tema.TextoBase, x, y+ui.EscalonTitulo(2).Linea+MargenOrganizacion)
+			ui.ColocarTexto(l.org, tema.TextoBase, x, y+altoNombre+MargenOrganizacion)
 		}
 	}
 	if l.estrecha {

@@ -21,7 +21,7 @@ import (
 // Paridad web: la `Rama` de NoteTree.tsx, una nota del árbol del panel de en medio.
 //
 //	fila      `flex items-center gap-1 rounded-md pr-1`, sangría `nivel × 14px`
-//	pliegue   `<IconButton size="sm">` (24) con el chevron de 14, o un hueco `w-7` (24,5)
+//	pliegue   `<IconButton size="sm">` (24) con el chevron de 14, o un hueco `w-6` (24)
 //	botón     `flex-1 items-center gap-1.5 py-1.5 text-base`: glifo de 14, título y meta
 //	          (`text-xs`), chincheta de 12 y un punto de 7 por estado
 //	«…»       `<IconButton size="sm">` con el `ellipsis` de 14, visible al pasar
@@ -33,8 +33,11 @@ const (
 	PRFilaArbol     = 1 * 0.25 * tema.Rem
 	HuecoBotonArbol = 1.5 * 0.25 * tema.Rem
 	PYBotonArbol    = 1.5 * 0.25 * tema.Rem
-	// HuecoSinPliegue es el `w-7` de la fila sin hijos; con hijos va el botón de 24.
-	HuecoSinPliegue = 7 * 0.25 * tema.Rem
+	// HuecoSinPliegue es el `w-6` de la fila sin hijas: lo que mide el botón de plegar
+	// de la que las tiene, para que los títulos de un mismo nivel caigan en la misma
+	// vertical. Fue `w-7` hasta el 2026-11-30 y la hoja iba 4 px más adentro que su
+	// hermana con hijas.
+	HuecoSinPliegue = 6 * 0.25 * tema.Rem
 	GlifoFilaArbol  = 14
 	GlifoPinArbol   = 12
 	PuntoArbol      = 2 * 0.25 * tema.Rem

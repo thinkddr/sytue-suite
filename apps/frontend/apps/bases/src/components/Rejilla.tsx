@@ -25,6 +25,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   Button,
   Checkbox,
+  cx,
   Dropdown,
   Icon,
   IconButton,
@@ -674,7 +675,13 @@ export function Rejilla(p: RejillaProps): JSX.Element {
 
   return (
     <div class="flex min-h-0 flex-col gap-2">
-      <p class="text-text-muted text-xs" id="ayuda-rejilla">
+      {/* La ayuda de teclado no dice nada en una pantalla táctil —ahí se toca la celda o
+          se abre la ficha de la fila— y se queda solo para el lector (`aria-describedby`),
+          como en la app nativa. Que no se pueda cambiar, en cambio, se dice siempre. */}
+      <p
+        class={cx('text-text-muted text-xs', puedeEditar && 'pointer-coarse:sr-only')}
+        id="ayuda-rejilla"
+      >
         {puedeEditar ? t('grid.help') : t('grid.readOnly')}
       </p>
       {p.hayAntes ? (

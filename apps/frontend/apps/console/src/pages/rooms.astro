@@ -53,7 +53,9 @@ const t = useT(locale);
     stats={stats.ok ? stats.data : null}
     problema={problema}
   />
-  <div class="mt-6">
+  {/* Con el aire del panel de arriba: sin él la sección iba pegada al canto del
+      área de trabajo. */}
+  <div class="px-4 pb-4">
     <RoomsContactoExterno client:load locale={locale} />
   </div>
 </ConsoleLayout>

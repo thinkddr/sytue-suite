@@ -10,6 +10,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Button, EmptyState, Icon, usePrompt } from '@sytue/ui';
+import { REJILLA_ALBUMES } from '../lib/rejilla.js';
 import type { Locale } from '@sytue/i18n';
 import type { SytueUser } from '@sytue/auth';
 import { useT } from '../i18n/index.js';
@@ -96,7 +97,7 @@ export function AlbumesCifrados({
       </div>
       <FotosCifradas locale={locale} cifrado={cifrado} viva={viva} />
       {viva.indice && albumes.length > 0 ? (
-        <ul class="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-6">
+        <ul class={REJILLA_ALBUMES}>
           {albumes.map((a) => {
             const p = portadas.get(a.id);
             const url = p?.portada ? viva.url(p.portada) : undefined;

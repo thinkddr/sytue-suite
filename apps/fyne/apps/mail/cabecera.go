@@ -81,7 +81,7 @@ func botonIconoCabecera(rotulo, d, token string, lleno bool, alPulsar func()) *u
 func (x *Lector) claveBarra(estrecha bool) string {
 	a, c := x.Acciones, x.Conversacion
 	var b strings.Builder
-	fmt.Fprintf(&b, "%v|%v|%v|%v|%v|%v|%v|%s|%v%v%v%v", x.SoloLectura, estrecha, x.Baja, x.DandoDeBaja,
+	fmt.Fprintf(&b, "%v|%v%v|%v|%v|%v|%v|%v|%s|%v%v%v%v", x.SoloLectura, estrecha, x.telefono, x.Baja, x.DandoDeBaja,
 		x.CreandoEvento, c.Destacada, c.SinLeer, c.HiloID,
 		x.AlNavegar != nil, x.HayAnterior, x.HaySiguiente, x.CargandoSiguiente)
 	fmt.Fprintf(&b, "|%v|%d", x.Silenciada, x.PospuestaHasta.Unix())
@@ -198,22 +198,29 @@ func (x *Lector) grupoTriaje(estrecha bool) *fyne.Container {
 	mas.AlPulsar = func() { x.menuMas().Mostrar(mas) }
 	objs = append(objs, mas)
 	x.botonEtiquetar, x.botonMover = nil, nil
+	// En el teléfono (`max-sm:`) el triaje va sin hueco —cada diana ya mide 44 y el
+	// glifo lleva su aire dentro— y «Etiquetar» y «Mover a» sin galón: así los siete
+	// caben en UNA fila de un teléfono de 360, en vez de dejar «Mover a» solo en otra.
+	galon, hueco := iconos.ChevronAbajo, HuecoTriajeLector
+	if x.telefono {
+		galon, hueco = iconos.Ninguno, 0
+	}
 	// Las etiquetas son de Sytue: uno de una cuenta externa no las lleva.
 	if a.Etiquetar != nil && !esExterno(c.Ultimo.ID) {
 		var etiquetar *ui.Boton
 		etiquetar = botonCabecera(t.T("action.label", nil), EtiquetaD, ui.Fantasma, "", false, estrecha,
-			iconos.ChevronAbajo, func() { x.menuEtiquetas().Mostrar(etiquetar) })
+			galon, func() { x.menuEtiquetas().Mostrar(etiquetar) })
 		objs = append(objs, etiquetar)
 		x.botonEtiquetar = etiquetar
 	}
 	if a.Mover != nil && len(a.Destinos) > 0 {
 		var mover *ui.Boton
 		mover = botonCabecera(t.T("action.moveTo", nil), CarpetaD, ui.Fantasma, "", false, estrecha,
-			iconos.ChevronAbajo, func() { x.menuMover().Mostrar(mover) })
+			galon, func() { x.menuMover().Mostrar(mover) })
 		objs = append(objs, mover)
 		x.botonMover = mover
 	}
-	return container.New(ui.Flujo{Hueco: HuecoTriajeLector}, objs...)
+	return container.New(ui.Flujo{Hueco: hueco}, objs...)
 }
 
 // AbrirEtiquetar y AbrirMover son los atajos «l» y «v»: pulsan el disparador del

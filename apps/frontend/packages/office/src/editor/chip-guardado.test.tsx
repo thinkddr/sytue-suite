@@ -137,3 +137,13 @@ test('en un teléfono el chip encoge con su desplegable', () => {
   }
   expect(desplegable.className.split(/\s+/)).toContain('max-md:shrink');
 });
+
+// Un título que no cabe (en el teléfono le quedan ~40vw) acaba en puntos suspensivos
+// mientras no se edita, en vez de cortarse a media letra. happy-dom no maqueta: se
+// comprueba la clase que lo hace.
+test('el título de la cabecera se corta con puntos suspensivos', () => {
+  montar('saved');
+  const titulo = document.getElementById('editor-title-input');
+  expect(titulo).not.toBeNull();
+  expect(titulo!.className).toContain('text-ellipsis');
+});

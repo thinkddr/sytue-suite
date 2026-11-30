@@ -287,11 +287,18 @@ func pantallasDePrueba(fotos []api.Photo, base Vista) map[string]func(Vista) fyn
 }
 
 // TestLaCuadriculaMideLoQueMideProduccion ata la galería a los números del volcado: la
-// caja de contenido de 1216 y el max-w-7xl de 1280, ambos con rem de 16.
+// caja de contenido de 1216, con rem de 16, y la MISMA en las otras nueve páginas.
 //
-// Chromium con la hoja real (2026-10-04): grid en x=32, contenido 1216;
-// en las otras páginas, px-4 deja contenido 1248 en x=16.
+// Chromium con la hoja real (2026-10-04): grid en x=32, contenido 1216. Las otras
+// páginas iban a `max-w-7xl px-4` (1248 en x=16) hasta el 2026-11-29, y la tira de
+// pestañas saltaba 16 de lado al cambiar de una a otra: ahora todas usan `PAGINA`.
+//
+// VISTO EN ROJO devolviendo a `CajaPagina` su `max-w-7xl px-4`: 1248 en 16.
 func TestLaCuadriculaMideLoQueMideProduccion(t *testing.T) {
+	web := webref.Read(t, "apps/frontend/apps/photos/src/components/Marco.tsx")
+	if trozo := `export const PAGINA = 'mx-auto w-full max-w-screen-2xl px-4 py-6 lg:px-8';`; !strings.Contains(web, trozo) {
+		t.Errorf("la web ya no dice %q: la caja de página de aquí ha dejado de ser la suya", trozo)
+	}
 	x, ancho := CajaGaleria(1280)
 	if x != 32 {
 		t.Errorf("la caja de la galería empieza en %v y Chromium la mide en 32", x)
@@ -299,10 +306,13 @@ func TestLaCuadriculaMideLoQueMideProduccion(t *testing.T) {
 	if ancho != 1216 {
 		t.Errorf("la caja mide %v y Chromium mide 1216", ancho)
 	}
-	// Y la de las otras nueve, con max-w-7xl y px-4.
-	x, ancho = CajaPagina(1280)
-	if x != 16 || ancho != 1248 {
-		t.Errorf("la caja de página mide %v en x=%v y Chromium mide 1248 en 16", ancho, x)
+	// Y la de las otras nueve es la misma, a cualquier ancho: la tira de pestañas no se
+	// mueve al pasar de «Fotos» a «Álbumes».
+	for _, ventana := range []float32{390, 1280, 1920} {
+		gx, ga := CajaGaleria(ventana)
+		if px, pa := CajaPagina(ventana); px != gx || pa != ga {
+			t.Errorf("a %v la caja de página mide %v en x=%v y la de la galería %v en %v", ventana, pa, px, ga, gx)
+		}
 	}
 }
 
@@ -708,36 +718,140 @@ func TestLaMuestraElegidaCreceUnDiezPorCiento(t *testing.T) {
 	}
 }
 
-// TestLaCabeceraDelMesSeParteEnUnTelefono: el mes y sus controles pueden partirse
-// para caber a 328; a 1216 conservan una sola línea.
-func TestLaCabeceraDelMesSeParteEnUnTelefono(t *testing.T) {
-	v := vistaDePrueba(t, nil)
+// TestLaCabeceraDelMesNoSeParteEnTresEnUnTelefono: seleccionando, en un teléfono, el mes
+// y «Seleccionar el mes» van en la primera línea —cada uno entero, en su extremo— y el
+// recuento baja a su renglón, a todo el ancho. Desde `sm` siguen los tres en una fila,
+// donde solo el recuento encoge. Es el `flex-wrap` del `<h2>` de PhotosApp.tsx con
+// `max-sm:order-last max-sm:basis-full` en el recuento y `max-sm:ml-auto` en el botón.
+//
+// VISTO EN ROJO con la fila única de antes en el teléfono: a 328 el mes mide dos
+// líneas («septiembre de» y «2026») y el botón otras dos.
+func TestLaCabeceraDelMesNoSeParteEnTresEnUnTelefono(t *testing.T) {
+	web := webref.Read(t, "apps/frontend/apps/photos/src/components/PhotosApp.tsx")
+	for _, trozo := range []string{
+		`sticky z-10 flex flex-wrap items-center gap-x-3 gap-y-0.5 bg-[var(--sytue-sheet-bg)] py-2 text-sm font-semibold',`,
+		`<span class="whitespace-nowrap">{grupo.titulo}</span>`,
+		`seleccion !== null && 'max-sm:order-last max-sm:basis-full',`,
+		`class="tracking-normal whitespace-nowrap normal-case max-sm:ml-auto"`,
+	} {
+		if !strings.Contains(web, trozo) {
+			t.Errorf("la web ya no dice %q: la cabecera del mes de aquí ha dejado de ser la suya", trozo)
+		}
+	}
 	g := GrupoMes{Titulo: "septiembre de 2026", Aproximadas: 4, Fotos: fotosDePrueba(2)}
-	cab := cabeceraMes(v, g, Galeria{EnSeleccion: true, Seleccion: map[string]bool{}})
-	fila, ok := cab.(*fyne.Container).Objects[1].(*fyne.Container)
+	seleccionando := Galeria{EnSeleccion: true, Seleccion: map[string]bool{}}
+	unaLinea := func(o fyne.CanvasObject, e tema.Escalon) bool { return o.Size().Height < 1.5*e.Linea }
+
+	// En el teléfono.
+	v := vistaDePrueba(t, nil)
+	v.Ventana = 360
+	cab := cabeceraMes(v, g, seleccionando)
+	pila, ok := cab.(*fyne.Container).Objects[1].(*fyne.Container)
 	if !ok {
 		t.Fatal("la cabecera ya no lleva la fila dentro de su fondo")
 	}
+	dos, ok := pila.Layout.(DosRenglones)
+	if !ok {
+		t.Fatalf("en el teléfono, seleccionando, la cabecera no va en dos renglones: %T", pila.Layout)
+	}
+	const ancho = 328
+	pila.Resize(fyne.NewSize(ancho, ui.AltoA(pila, ancho)))
+	pila.Layout.Layout(pila.Objects, pila.Size())
+	arriba, recuento := pila.Objects[0].(*fyne.Container), pila.Objects[1]
+	arriba.Layout.Layout(arriba.Objects, arriba.Size())
+	mes, boton := arriba.Objects[0], arriba.Objects[1]
+	if !unaLinea(mes, tema.TextoSM) || !unaLinea(boton, tema.TextoXS) || !unaLinea(recuento, tema.TextoXS) {
+		t.Errorf("el mes mide %v, el botón %v y el recuento %v de alto; van cada uno en una línea", mes.Size().Height, boton.Size().Height, recuento.Size().Height)
+	}
+	if mes.Position().X != 0 || boton.Position().X+boton.Size().Width < ancho-0.75 || boton.Position().X+boton.Size().Width > ancho+0.75 {
+		t.Errorf("el mes está en %v y el botón acaba en %v; van en los extremos de los %v", mes.Position().X, boton.Position().X+boton.Size().Width, float32(ancho))
+	}
+	if recuento.Position().X != 0 || recuento.Position().Y < arriba.Position().Y+arriba.Size().Height || recuento.Size().Width != ancho {
+		t.Errorf("el recuento está en %v con %v de ancho; va debajo, a todo el ancho", recuento.Position(), recuento.Size().Width)
+	}
+	if got, quiero := ui.AltoA(cab, ancho), 2*dos.RellenoY+arriba.Size().Height+dos.Hueco+tema.TextoXS.Linea; got < quiero-0.01 || got > quiero+0.01 {
+		t.Errorf("la cabecera mide %v y son %v: su `py-2`, la línea del mes, el hueco y la del recuento", got, quiero)
+	}
+	// Sin seleccionar no hay botón: una fila, como siempre.
+	if _, es := cabeceraMes(v, g, Galeria{}).(*fyne.Container).Objects[1].(*fyne.Container).Layout.(FilaEncoge); !es {
+		t.Error("sin seleccionar la cabecera del teléfono deja de ser una fila")
+	}
+
+	// Desde `sm`, una fila: el mes y el botón no encogen; el recuento, sí.
+	v.Ventana = ventanaAncho
+	fila := cabeceraMes(v, g, seleccionando).(*fyne.Container).Objects[1].(*fyne.Container)
 	f, ok := fila.Layout.(FilaEncoge)
 	if !ok {
-		t.Fatal("la cabecera del mes no encoge")
+		t.Fatal("desde `sm` la cabecera del mes no es una fila que encoge")
 	}
-	for _, ancho := range []float32{328, 1216} {
-		fila.Resize(fyne.NewSize(ancho, ui.AltoA(fila, ancho)))
-		for i, obj := range fila.Objects {
-			if obj.Position().X < 0 || obj.Position().X+obj.Size().Width > ancho+0.75 {
-				t.Errorf("a %.0f el hijo %d sale del encabezado: %v %v", ancho, i, obj.Position(), obj.Size())
-			}
-			if obj.Size().Height > fila.Size().Height {
-				t.Errorf("a %.0f el hijo %d queda recortado en alto", ancho, i)
-			}
+	if f.Piezas[0].Min != f.Piezas[0].Max || f.Piezas[2].Min != f.Piezas[2].Max || f.Piezas[1].Min >= f.Piezas[1].Max {
+		t.Errorf("el mes y el botón no se parten y el recuento sí: %+v", f.Piezas)
+	}
+	fila.Resize(fyne.NewSize(1216, ui.AltoA(fila, 1216)))
+	fila.Layout.Layout(fila.Objects, fila.Size())
+	for i, obj := range fila.Objects {
+		if obj.Position().X < 0 || obj.Position().X+obj.Size().Width > 1216+0.75 || obj.Size().Height > fila.Size().Height {
+			t.Errorf("a 1216 el hijo %d sale del encabezado: %v %v", i, obj.Position(), obj.Size())
 		}
 	}
-	if ui.AltoA(cab, 328) <= ui.AltoA(cab, 1216) {
-		t.Error("la cabecera estrecha debe dejar sitio a los textos partidos")
+}
+
+// TestLosAlbumesVanDeDosEnDosEnUnTelefono: la rejilla de tarjetas de álbum es
+// `grid-cols-2` por debajo de `sm` y el `auto-fill` de 11rem desde ahí (`lib/rejilla.ts`
+// en la web). A 390 quedan 358 de ancho: dos columnas de 171 con `gap-4`, y no una
+// portada de 358 × 268 por álbum.
+//
+// VISTO EN ROJO con `ui.RejillaAlbumes()` a secas en el teléfono: una columna de 358.
+func TestLosAlbumesVanDeDosEnDosEnUnTelefono(t *testing.T) {
+	web := webref.Read(t, "apps/frontend/apps/photos/src/lib/rejilla.ts")
+	for _, trozo := range []string{
+		`const COLUMNAS = 'grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]';`,
+		"export const REJILLA_ALBUMES = `${COLUMNAS} gap-4 sm:gap-6`;",
+		"export const REJILLA_COMPARTIDOS = `${COLUMNAS} gap-3`;",
+	} {
+		if !strings.Contains(web, trozo) {
+			t.Errorf("la web ya no dice %q: la rejilla de álbumes de aquí ha dejado de ser la suya", trozo)
+		}
 	}
-	if anchos := f.Anchos(328); anchos[0] < f.Piezas[0].Min {
-		t.Error("el mes se ha comprimido por debajo de su palabra más larga")
+	_, ancho := CajaPagina(390)
+	movil := rejillaDeAlbumes(390, HuecoAlbumes)
+	if movil.Columnas(ancho) != 2 || movil.Hueco != tema.Espacio(4) || movil.AnchoColumna(ancho) != 171 {
+		t.Errorf("a 390 salen %d columnas de %v con %v de hueco; son dos de 171 a 16", movil.Columnas(ancho), movil.AnchoColumna(ancho), movil.Hueco)
+	}
+	if c := rejillaDeAlbumes(390, HuecoCompartidos); c.Columnas(ancho) != 2 || c.Hueco != tema.Espacio(3) {
+		t.Errorf("«Compartido conmigo» a 390: %d columnas a %v; son dos a 12", c.Columnas(ancho), c.Hueco)
+	}
+	_, ancho = CajaPagina(1280)
+	if r := rejillaDeAlbumes(1280, HuecoAlbumes); r.Fijas != 0 || r.Hueco != tema.Espacio(6) || r.Min != 11*tema.Rem || r.Columnas(ancho) != 6 {
+		t.Errorf("a 1280 la rejilla es %+v con %d columnas; es el `auto-fill` de 11rem a 24, seis columnas", r, r.Columnas(ancho))
+	}
+	// Y en la pantalla: dos tarjetas por fila, la segunda a la derecha de la primera.
+	v := vistaDePrueba(t, nil)
+	v.Ventana = 390
+	lista := []api.Album{{ID: "a", Title: "Verano", Count: 3}, {ID: "b", Title: "Invierno", Count: 1}, {ID: "c", Title: "Otoño"}}
+	pantalla := PantallaAlbumes(v, Albumes{Lista: lista})
+	pintaPantallaA(t, nil, pantalla, 390, 844)
+	var tarjetas []fyne.CanvasObject
+	var buscar func(fyne.CanvasObject)
+	buscar = func(o fyne.CanvasObject) {
+		c, ok := o.(*fyne.Container)
+		if !ok {
+			return
+		}
+		if _, es := c.Layout.(ui.Rejilla); es && len(c.Objects) == len(lista) {
+			tarjetas = c.Objects
+			return
+		}
+		for _, h := range c.Objects {
+			buscar(h)
+		}
+	}
+	buscar(pantalla)
+	if len(tarjetas) != 3 {
+		t.Fatalf("no encuentro la rejilla con las tres tarjetas (%d)", len(tarjetas))
+	}
+	if a, b, c := tarjetas[0], tarjetas[1], tarjetas[2]; a.Position().Y != b.Position().Y || b.Position().X <= a.Position().X || c.Position().Y <= a.Position().Y || c.Position().X != a.Position().X {
+		t.Errorf("las tarjetas están en %v, %v y %v; van de dos en dos", a.Position(), b.Position(), c.Position())
 	}
 }
 
@@ -782,29 +896,47 @@ func buscarDesenfocado(x fyne.CanvasObject, base fyne.Position) (*fyne.Container
 	return nil, base
 }
 
-// TestElRotuloSeParteEnUnTelefono: Chromium con las clases reales de PhotosApp.tsx
-// y rem de 16 (2026-10-04): alto móvil 101; tamaño natural 291,594 × 63,875.
+// TestElRotuloDeLaDescripcionCabeEnUnTelefono: el rótulo mide lo que su contenido sin
+// pasar de `max-w-xl` ni de lo que deja el `inset-x-4` (`absolute inset-x-4 mx-auto
+// w-fit max-w-xl`). Chromium con las clases de PhotosApp.tsx (2026-11-29, «Una cala
+// con barcas al atardecer.»): 290,594 de ancho a 390 y a 1280, y 60,5 y 61,875 de alto
+// (el texto va en `text-xs` por debajo de `sm`).
 //
-// Esas medidas eran CON el borde de 1 px del rótulo y el icono de 15. El rótulo ya no
-// lleva borde y el icono mide 16: los altos de aquí —99 en el teléfono y 61,875 a su
-// ancho natural— son los que mide Chromium ahora (arnés de medidas, 2026-10-04, con otra
-// descripción: 99 y 61,88); el ancho natural de ESTA descripción es DERIVADO del de
-// entonces (−2 del borde, +1 del icono), no vuelto a medir.
-func TestElRotuloSeParteEnUnTelefono(t *testing.T) {
+// Hasta el 2026-11-29 iba centrado con `left-1/2 -translate-x-1/2`, que no deja pasar
+// de la MITAD del hueco: en un teléfono de 360 medía 180 × 99, con el título en dos
+// líneas y «Ver en la ficha» saliéndose de la caja.
+//
+// VISTO EN ROJO con el tope de `t.Width/2` de antes: a 390 el rótulo mide 195.
+func TestElRotuloDeLaDescripcionCabeEnUnTelefono(t *testing.T) {
+	web := webref.Read(t, "apps/frontend/apps/photos/src/components/PhotosApp.tsx")
+	if trozo := `class="pointer-events-auto absolute inset-x-4 bottom-4 z-10 mx-auto flex w-fit max-w-xl items-start gap-2.5 rounded-lg bg-black/85 px-4 py-2.5 text-white"`; !strings.Contains(web, trozo) {
+		t.Errorf("la web ya no dice %q: el rótulo de la descripción de aquí ha dejado de ser el suyo", trozo)
+	}
 	lejos := func(a, b float32) bool { return a-b > 0.75 || b-a > 0.75 }
 	v := vistaDePrueba(t, nil)
 	d := Visor{Foto: fotosDePrueba(1)[0], Descripcion: "Una cala con barcas al atardecer."}
-	v.Ventana = 360
-	r, _ := rotuloDescripcion(v, d)
-	if h := ui.AltoA(r, 180); lejos(h, 99) {
-		t.Errorf("a 360 el rótulo mide %.2f de alto y en la web 99", h)
+	v.Ventana = 390
+	r, natural := rotuloDescripcion(v, d)
+	ancho := AnchoDelRotulo(natural, 390)
+	if lejos(ancho, 290.59375) {
+		t.Errorf("a 390 el rótulo mide %.2f de ancho y en la web 290,594: lo que su contenido", ancho)
+	}
+	if h := ui.AltoA(r, ancho); lejos(h, 60.5) {
+		t.Errorf("a 390 el rótulo mide %.2f de alto y en la web 60,5", h)
+	}
+	// Con menos sitio que su contenido, lo que deja el `inset-x-4`; y nunca más de `max-w-xl`.
+	if got := AnchoDelRotulo(natural, 300); got != 300-2*tema.Espacio(4) {
+		t.Errorf("en un hueco de 300 el rótulo mide %v y son %v", got, 300-2*tema.Espacio(4))
+	}
+	if got := AnchoDelRotulo(2000, 1280); got != 36*tema.Rem {
+		t.Errorf("un rótulo largo mide %v a 1280 y su tope es `max-w-xl`, %v", got, float32(36*tema.Rem))
 	}
 	v.Ventana = 1280
-	r, natural := rotuloDescripcion(v, d)
+	r, natural = rotuloDescripcion(v, d)
 	if lejos(natural, 290.59375) {
 		t.Errorf("a 1280 el rótulo mide %.2f de ancho y en la web 290,594", natural)
 	}
-	if h := ui.AltoA(r, natural); lejos(h, 61.875) {
+	if h := ui.AltoA(r, AnchoDelRotulo(natural, 1280)); lejos(h, 61.875) {
 		t.Errorf("a 1280 el rótulo mide %.2f de alto y en la web 61,875", h)
 	}
 }

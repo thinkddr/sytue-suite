@@ -53,17 +53,20 @@ func portadaMontada(t *testing.T, tam fyne.Size) (*Pantalla, fyne.Window) {
 // TestLaPortadaSeColocaComoEnLaWeb: PortadaPdf y AbrirPdf reales, medidos en Chromium
 // con Figtree cargada, CSS1Compat y raíz de 16 px. A 1280, px-6 deja 1232 px y la
 // rejilla 1fr/2fr tiene un gap-3 de 12 px. A 360, el texto de soltar ocupa dos líneas
-// de 18 px y la zona de abrir mide 248 px; el filtro sigue max-w-[60%].
+// de 18 px y la zona de abrir mide 248 px; el filtro sigue max-w-[60%]. Las tarjetas,
+// medidas de nuevo el 2026-11-29 con el nombre en dos líneas (`line-clamp-2`): 186 en
+// fila a 1280 (`min-[424px]:min-h-[2lh]`) y 164 en la columna única a 360, donde cada
+// una mide lo que su nombre.
 func TestLaPortadaSeColocaComoEnLaWeb(t *testing.T) {
 	for _, c := range []struct {
 		ancho                       float32
 		acceso, abrir               [4]float32
 		recientes, filtroX, filtroW float32
 		tarjeta0, tarjeta1          [2]float32
-		anchoTarjeta                float32
+		anchoTarjeta, altoTarjeta   float32
 	}{
-		{1280, [4]float32{24, 154, 406.65625, 78}, [4]float32{442.65625, 154, 813.34375, 230}, 424, 1000, 256, [2]float32{24, 472}, [2]float32{232, 472}, 192},
-		{360, [4]float32{24, 176, 312, 78}, [4]float32{24, 266, 312, 248}, 554, 148.8125, 187.1875, [2]float32{24, 602}, [2]float32{24, 782}, 312},
+		{1280, [4]float32{24, 154, 406.65625, 78}, [4]float32{442.65625, 154, 813.34375, 230}, 424, 1000, 256, [2]float32{24, 472}, [2]float32{232, 472}, 192, 186},
+		{360, [4]float32{24, 176, 312, 78}, [4]float32{24, 266, 312, 248}, 554, 148.8125, 187.1875, [2]float32{24, 602}, [2]float32{24, 782}, 312, 164},
 	} {
 		p, w := portadaMontada(t, fyne.NewSize(c.ancho, 800))
 		m := p.Portada.marco
@@ -83,8 +86,8 @@ func TestLaPortadaSeColocaComoEnLaWeb(t *testing.T) {
 		if len(m.tarjetas) != 3 {
 			t.Fatalf("hay %d tarjetas", len(m.tarjetas))
 		}
-		caja("la primera tarjeta", m.tarjetas[0], [4]float32{c.tarjeta0[0], c.tarjeta0[1], c.anchoTarjeta, 164})
-		caja("la segunda tarjeta", m.tarjetas[1], [4]float32{c.tarjeta1[0], c.tarjeta1[1], c.anchoTarjeta, 164})
+		caja("la primera tarjeta", m.tarjetas[0], [4]float32{c.tarjeta0[0], c.tarjeta0[1], c.anchoTarjeta, c.altoTarjeta})
+		caja("la segunda tarjeta", m.tarjetas[1], [4]float32{c.tarjeta1[0], c.tarjeta1[1], c.anchoTarjeta, c.altoTarjeta})
 		if c.ancho == 1280 {
 			if x := absoluta(m.insignia).X; !cerca32b(x, 102.90625) {
 				t.Errorf("la insignia está en x=%g; la web, 102,90625", x)

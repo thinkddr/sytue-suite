@@ -158,24 +158,32 @@ export function SitiosApp({ locale, user, hubBaseUrl }: Props): JSX.Element {
                 </button>
               ))}
             </div>
-            <Input
-              type="search"
-              value={busqueda}
-              class="ml-auto w-60 max-w-full"
-              leadingIcon={<Icon name="search" size={16} />}
-              placeholder={t('sites.search')}
-              aria-label={t('sites.search')}
-              onInput={(e) => setBusqueda(e.currentTarget.value)}
-            />
-            <Select
-              value={orden}
-              class="w-44"
-              aria-label={t('sites.sort_label')}
-              onChange={(e) => setOrden(e.currentTarget.value as OrdenSitios)}
-            >
-              <option value="recent">{t('sites.sort_recent')}</option>
-              <option value="name">{t('sites.sort_name')}</option>
-            </Select>
+            {/* Ancho y `ml-auto` en un ENVOLTORIO. Puestos en el `Input` van al campo
+                de dentro, no a la caja que participa en la fila —con icono lleva
+                la suya—, así que el buscador no se iba a la derecha; y `Input` y
+                `Select` son `w-full`, con lo que el `w-60` tampoco ganaba. En el
+                teléfono, los dos a todo el ancho en vez de dos cajas de anchos
+                distintos. */}
+            <div class="w-full sm:ml-auto sm:w-60">
+              <Input
+                type="search"
+                value={busqueda}
+                leadingIcon={<Icon name="search" size={16} />}
+                placeholder={t('sites.search')}
+                aria-label={t('sites.search')}
+                onInput={(e) => setBusqueda(e.currentTarget.value)}
+              />
+            </div>
+            <div class="w-full sm:w-auto">
+              <Select
+                value={orden}
+                aria-label={t('sites.sort_label')}
+                onChange={(e) => setOrden(e.currentTarget.value as OrdenSitios)}
+              >
+                <option value="recent">{t('sites.sort_recent')}</option>
+                <option value="name">{t('sites.sort_name')}</option>
+              </Select>
+            </div>
           </div>
         ) : null}
 

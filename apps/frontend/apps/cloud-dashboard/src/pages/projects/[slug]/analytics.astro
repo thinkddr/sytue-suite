@@ -1,6 +1,7 @@
 ---
 import DashboardLayout from '../../../layouts/DashboardLayout.astro';
 import AnalyticsPanel from '../../../components/AnalyticsPanel';
+import { Icon, SectionHeader } from '@sytue/ui';
 import { requireSession } from '@sytue/auth/server';
 import { canonicaConOrg } from '@sytue/config';
 import { getBff, toBffContext } from '../../../server/bff.js';
@@ -44,5 +45,19 @@ const view = await loadAnalytics(session, host);
   section="analytics"
   hasDb={project.services.includes('postgres')}
 >
-  <AnalyticsPanel client:load projectSlug={project.slug} host={host} view={view} locale={locale} />
+  {/* Cabecera de página y ancho de contenido, como las otras catorce secciones
+      del proyecto. Esta era la única sin ninguno de los dos: la tarjeta iba
+      pegada al canto del área de trabajo y la página no tenía h1. */}
+  <SectionHeader level={1} title={t('nav.analytics')}>
+    <Icon slot="icon" name="chart" size={20} />
+  </SectionHeader>
+  <div class="cloud-content">
+    <AnalyticsPanel
+      client:load
+      projectSlug={project.slug}
+      host={host}
+      view={view}
+      locale={locale}
+    />
+  </div>
 </DashboardLayout>

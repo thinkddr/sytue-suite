@@ -170,13 +170,38 @@ export function CardTitle({
   return <Tag class="sytue-h4">{children}</Tag>;
 }
 
+/**
+ * El relleno del cuerpo (`px-4 py-4`) CEDE ante el que traiga quien llama.
+ *
+ * `<CardBody class="p-0">` es como se pide una lista A SANGRE —filas de canto a canto,
+ * con sus filetes enteros—, y no funcionaba: quién gana entre dos utilidades lo decide el
+ * orden de la HOJA, no el de la cadena, y Tailwind emite `padding` antes que
+ * `padding-inline` y `padding-block`. El `p-0` perdía siempre y el cuerpo conservaba sus
+ * 16 px: 38 listas y estados vacíos de la consola y del panel de Cloud salían 16 px más
+ * adentro que el título de su tarjeta, con los filetes cortados y, los vacíos, con doble
+ * relleno. Lo mismo un `p-2` (la rejilla del lanzador) o un `px-2`, que pierde ante
+ * `px-4` por ir antes en la hoja.
+ *
+ * Así que el relleno propio no se suma al de la casa: lo sustituye, eje a eje. Solo
+ * cuentan las utilidades SIN variante y de eje (`p-`, `px-`, `py-`); las de un lado
+ * (`pt-`, `pb-`…) y las que llevan variante (`sm:p-0`) ya ganaban por su sitio en la
+ * hoja. En Fyne es `ui.Tarjeta.SinRelleno`.
+ */
+function rellenoDelCuerpo(cls: unknown): string {
+  const propias = typeof cls === 'string' ? cls.split(/\s+/) : [];
+  const todo = propias.some((c) => c.startsWith('p-'));
+  const x = todo || propias.some((c) => c.startsWith('px-'));
+  const y = todo || propias.some((c) => c.startsWith('py-'));
+  return cx(!x && 'px-4', !y && 'py-4');
+}
+
 export function CardBody({
   class: cls,
   children,
   ...rest
 }: JSX.HTMLAttributes<HTMLDivElement>): JSX.Element {
   return (
-    <div class={cx('px-4 py-4', cls)} {...rest}>
+    <div class={cx(rellenoDelCuerpo(cls), cls)} {...rest}>
       {children}
     </div>
   );

@@ -9,7 +9,8 @@ import { OrgColorCard, OrgFormaCard } from '../components/OrgAppearanceCard';
 import { requireSession, permsFromAccessToken } from '@sytue/auth/server';
 import { esCuentaPersonal } from '@sytue/auth';
 import { DEFAULT_COLOR, DEFAULT_FORMA } from '@sytue/ui';
-import { buildSetupSteps, loadSetupSources } from '../lib/primeros-pasos.js';
+import { buildSetupSteps } from '../lib/primeros-pasos.js';
+import { loadSetupSources } from '../lib/primeros-pasos-fuentes.js';
 import { firstSectionPath } from '../lib/sections.js';
 import { getBff, isPlatformSurface, toBffContext } from '../server/bff.js';
 import {

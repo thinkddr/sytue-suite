@@ -525,9 +525,8 @@ function UptimeSection({
                       {t('common.edit')}
                     </Button>
                     <Button
-                      variant="ghost"
+                      variant="danger-ghost"
                       size="sm"
-                      class="text-danger-text"
                       onClick={() => setPendingDelete(c)}
                       aria-label={t('monitoring.deleteCheck', { name: c.name })}
                     >
@@ -769,9 +768,9 @@ function AlertsSection({ initial, t }: { initial: AlertPolicy[]; t: T }) {
                     </p>
                   </div>
                   <Button
-                    variant="ghost"
+                    variant="danger-ghost"
                     size="sm"
-                    class="text-danger-text ml-auto shrink-0"
+                    class="ml-auto shrink-0"
                     loading={removing === p.id}
                     disabled={removing !== null}
                     onClick={() => void remove(p.id)}

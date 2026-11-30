@@ -596,9 +596,12 @@ const verifiedBatch = 64
 
 func (r *Repository) importArchives(ctx context.Context, source Source, s storage.AtomicCatalogSnapshot, owner, key string, work *importIntent) (storage.AtomicCatalogSnapshot, error) {
 	unsaved := 0
+	// Las cabezas por objeto, de una vez: preguntar por cada fila recorriéndolas todas
+	// era cuadrático con el buzón. Solo cambian cuando esta importación publica.
+	cabezas := indexarCabezas(s)
 	for i := range work.Items {
 		item := &work.Items[i]
-		changed, err := r.reuseImportArchive(ctx, s, owner, item)
+		changed, err := r.reuseImportArchive(ctx, s, cabezas, owner, item)
 		if err != nil {
 			return s, err
 		}
@@ -618,6 +621,7 @@ func (r *Repository) importArchives(ctx context.Context, source Source, s storag
 		if s, err = r.importArchive(ctx, source, s, owner, key, work, item); err != nil {
 			return s, err
 		}
+		cabezas = indexarCabezas(s)
 		unsaved = 0 // finishImportArchive ya escribió el plan entero
 	}
 	if unsaved > 0 {
@@ -631,9 +635,9 @@ func (r *Repository) importArchives(ctx context.Context, source Source, s storag
 // diario, o de un diario de antes de `Verified`); si no, basta su compromiso. Uno sin
 // archivo en este diario puede haberlo publicado otro importador. Dice si cambió el
 // plan, que se apunta por tandas.
-func (r *Repository) reuseImportArchive(ctx context.Context, s storage.AtomicCatalogSnapshot, owner string, item *importItem) (bool, error) {
+func (r *Repository) reuseImportArchive(ctx context.Context, s storage.AtomicCatalogSnapshot, cabezas map[string][]storage.ObjectVersion, owner string, item *importItem) (bool, error) {
 	if item.Archive == nil {
-		adopted, err := r.adoptPublishedArchive(ctx, s, owner, item)
+		adopted, err := r.adoptPublishedArchive(ctx, s, cabezas, owner, item)
 		if err != nil {
 			return false, fallo.En("archivo_publicado", err)
 		}
@@ -647,7 +651,7 @@ func (r *Repository) reuseImportArchive(ctx context.Context, s storage.AtomicCat
 	// se unieron (unirDuplicados), o lo publicó después. El recibo solo admite
 	// cabezas, así que se adopta la que hay si es exactamente esta fila.
 	typ, id := sourceArchive(item.Source)
-	versions := heads(s, objectID(typ, id))
+	versions := cabezas[objectID(typ, id)]
 	if len(versions) > 1 {
 		return false, fallo.En("archivo_doble", ErrConflict)
 	}
@@ -683,9 +687,9 @@ func (r *Repository) reuseImportArchive(ctx context.Context, s storage.AtomicCat
 // Se adopta si es exactamente esta fila: su cabecera y, bajado entero, sus bytes
 // (tamaño y SHA-256 de la fuente). Lo que este diario hubiera preparado para ella se
 // descarta. Si ya lo había subido, esa subida queda sin indexar: nadie la usa.
-func (r *Repository) adoptPublishedArchive(ctx context.Context, s storage.AtomicCatalogSnapshot, owner string, item *importItem) (bool, error) {
+func (r *Repository) adoptPublishedArchive(ctx context.Context, s storage.AtomicCatalogSnapshot, cabezas map[string][]storage.ObjectVersion, owner string, item *importItem) (bool, error) {
 	typ, id := sourceArchive(item.Source)
-	versions := heads(s, objectID(typ, id))
+	versions := cabezas[objectID(typ, id)]
 	if len(versions) == 0 {
 		return false, nil
 	}

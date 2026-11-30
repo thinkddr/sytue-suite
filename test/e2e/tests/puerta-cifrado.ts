@@ -185,3 +185,58 @@ export function espejoDeLaBovedaGuardado(): Promise<number> {
     };
   });
 }
+
+/** Lo que se sabe del núcleo que sirve el despliegue (ver `nucleoDesplegado`). */
+export interface NucleoDesplegado {
+  /** SHA-256 del módulo, el que anuncia su manifiesto. */
+  sha256: string;
+  bytes: number;
+  /** El binario lleva la marca pedida. */
+  lleva: boolean;
+}
+
+/**
+ * Qué núcleo (Wasm) sirve el despliegue para `modulo`, y si lleva `marca`: un texto
+ * fijo que solo existe en el binario a partir de una versión (el nombre de un paso
+ * nuevo del motivo de fallo, por ejemplo). La web no dice qué versión sirve y un
+ * arreglo del núcleo no cambia nada de lo que se ve: esto es lo que dice si ya está
+ * desplegado. Baja el módulo entero, sin credenciales, por la misma ruta que el
+ * worker. `null` si no se pudo mirar.
+ *
+ * Va a `page.evaluate`: no puede tocar nada de fuera.
+ */
+export async function nucleoDesplegado(
+  args: [base: string, modulo: string, marca: string],
+): Promise<NucleoDesplegado | null> {
+  const [base, modulo, marca] = args;
+  try {
+    const raiz = `${location.origin}${base}/api/client-core/`;
+    const manifiesto = await fetch(
+      `${raiz}manifest.json?module=${encodeURIComponent(modulo)}`,
+      { credentials: "omit", cache: "no-store" },
+    );
+    if (!manifiesto.ok) return null;
+    const datos = (await manifiesto.json()) as { wasm_sha256?: unknown };
+    const sha256 = typeof datos.wasm_sha256 === "string" ? datos.wasm_sha256 : "";
+    if (!/^[0-9a-f]{64}$/.test(sha256)) return null;
+    const binario = await fetch(
+      `${raiz}core.wasm?module=${encodeURIComponent(modulo)}&sha256=${sha256}`,
+      { credentials: "omit" },
+    );
+    if (!binario.ok) return null;
+    const bytes = new Uint8Array(await binario.arrayBuffer());
+    const aguja = new TextEncoder().encode(marca);
+    let lleva = false;
+    buscar: for (let i = 0; i + aguja.length <= bytes.length; i++) {
+      if (bytes[i] !== aguja[0]) continue;
+      for (let j = 1; j < aguja.length; j++) {
+        if (bytes[i + j] !== aguja[j]) continue buscar;
+      }
+      lleva = true;
+      break;
+    }
+    return { sha256, bytes: bytes.length, lleva };
+  } catch {
+    return null;
+  }
+}

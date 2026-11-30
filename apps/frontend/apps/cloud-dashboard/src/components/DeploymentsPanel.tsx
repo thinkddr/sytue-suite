@@ -643,7 +643,7 @@ function DeploymentsInner({
           <Input
             type="search"
             value={q}
-            class="w-72 min-w-0"
+            class="w-full min-w-0 sm:w-72"
             leadingIcon={<Icon name="search" size={16} />}
             placeholder={t('deployments.filter.search')}
             aria-label={t('deployments.filter.search')}
@@ -651,7 +651,7 @@ function DeploymentsInner({
           />
           <Select
             value={estado}
-            class="w-48"
+            class="w-full sm:w-48"
             aria-label={t('deployments.filter.status')}
             onChange={(e) => setEstado(e.currentTarget.value as DeployStatus | '')}
           >

@@ -66,6 +66,10 @@ func TestCapturasDeLasVistas(t *testing.T) {
 		explorador.Elementos = append(explorador.Elementos, Elemento{ID: n, Nombre: n, Carpeta: true, Tamano: -1, Modificado: hoy})
 	}
 	explorador.Elementos = append(explorador.Elementos, recientes.Elementos...)
+	// La papelera, con lo mismo dentro, y su «Vaciar papelera» en la cabecera.
+	papelera := NuevaVistaPapelera(tr)
+	papelera.Fase, papelera.Ahora, papelera.AlVaciar = Exito, hoy, func() {}
+	papelera.Elementos = recientes.Elementos
 	// Como en la web fuera de una búsqueda: las columnas ordenan, y la del nombre lleva
 	// la flecha del orden de siempre.
 	explorador.AlOrdenar = func(CampoOrden) {}
@@ -76,8 +80,10 @@ func TestCapturasDeLasVistas(t *testing.T) {
 			alto = 740
 		}
 		recientes.Ventana, compartido.Ventana, equipos.Ventana, documentos.Ventana, explorador.Ventana = ancho, ancho, ancho, ancho, ancho
+		papelera.Ventana = ancho
 		for nombre, vista := range map[string]func() fyne.CanvasObject{
 			"recientes":  func() fyne.CanvasObject { return recientes.Objeto(tema.Claro) },
+			"papelera":   func() fyne.CanvasObject { return papelera.Objeto(tema.Claro) },
 			"compartido": func() fyne.CanvasObject { return compartido.Objeto(tema.Claro) },
 			"equipos":    func() fyne.CanvasObject { return equipos.Objeto(tema.Claro) },
 			"documentos": func() fyne.CanvasObject { return documentos.Objeto(tema.Claro) },

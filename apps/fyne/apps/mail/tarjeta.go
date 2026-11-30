@@ -298,7 +298,7 @@ func MedidaTarjeta(t *TarjetaMensaje, ancho float32) float32 {
 	alto := 2*tema.Borde + t.altoCabecera()
 	if t.Expandida {
 		_, _, _, _, c := t.medidaCuerpo(ancho)
-		alto += RellenoCuerpoArriba + c + t.altoAdjuntos() + t.altoPie(ancho) + RellenoCuerpoAbajo
+		alto += RellenoCuerpoArriba + c + t.altoAdjuntos(ancho) + t.altoPie(ancho) + RellenoCuerpoAbajo
 	}
 	return alto
 }
@@ -316,15 +316,36 @@ func (t *TarjetaMensaje) adjuntos() (vis []AdjuntoVisible, bloque bool) {
 }
 
 // altoAdjuntos es el bloque entero: `mt-6 border-t pt-4`, el rótulo con su `mb-2` y
-// las filas —o la caja de «trae adjuntos»— con su `gap-2`.
-func (t *TarjetaMensaje) altoAdjuntos() float32 {
+// las filas —o la caja de «trae adjuntos»— con su `gap-2`. Depende del ancho: una fila
+// cuyo «Guardar en Drive» no cabe junto al nombre lo baja de renglón (`flex-wrap`).
+func (t *TarjetaMensaje) altoAdjuntos(ancho float32) float32 {
 	vis, bloque := t.adjuntos()
 	if !bloque {
 		return 0
 	}
 	filas := max(len(vis), 1)
-	return aireAdjuntos + tema.Borde + rellenoAdjuntos + tema.TextoXS.Linea + bajoRotuloAdj +
+	alto := aireAdjuntos + tema.Borde + rellenoAdjuntos + tema.TextoXS.Linea + bajoRotuloAdj +
 		float32(filas)*AltoEnlaceAdjunto + float32(filas-1)*huecoAdjuntos
+	// Las filas en las que «Guardar en Drive» no cabe junto al nombre y baja de renglón.
+	if t.L.AlGuardarEnDrive != nil {
+		util, drive := t.anchoUtilCuerpo(ancho), t.medidaGuardarEnDrive()
+		for _, a := range vis {
+			if _, baja := repartoAdjunto(t.naturalAdjunto(a), drive.Width, util); baja {
+				alto += bajoEnlaceAdjunto + drive.Height
+			}
+		}
+	}
+	return alto
+}
+
+// naturalAdjunto es lo que mide el enlace de ese adjunto sin truncar.
+func (t *TarjetaMensaje) naturalAdjunto(a AdjuntoVisible) float32 {
+	return anchoNaturalAdjunto(nombreAdjunto(a.Adjunto), i18n.FormatBytes(t.L.Locale, float64(len(a.Datos))))
+}
+
+// medidaGuardarEnDrive es el fantasma `sm` de «Guardar en Drive».
+func (t *TarjetaMensaje) medidaGuardarEnDrive() fyne.Size {
+	return ui.MedidaBoton(t.L.T.T("reader.saveToDrive", nil), ui.TallaSM, 0)
 }
 
 // anchosPie son los tres del pie: Responder y Reenviar fantasma con su glifo, y el
@@ -562,21 +583,28 @@ func (r *tarjetaRenderer) colocarAdjuntos(x, y, util float32) float32 {
 		if i > 0 {
 			y += huecoAdjuntos
 		}
-		resto := util
+		// `flex flex-wrap items-center gap-x-2 gap-y-1`: el botón va al lado si cabe
+		// con el nombre entero; si no, baja de renglón y el nombre se queda con el ancho.
+		f.enlace.ancho = util
+		baja := false
+		var md fyne.Size
 		if f.drive != nil {
-			md := f.drive.MinSize()
-			resto -= md.Width + huecoAdjuntos
-			f.enlace.ancho = resto
+			md = f.drive.MinSize()
 			f.drive.Resize(md)
+			f.enlace.ancho, baja = repartoAdjunto(f.enlace.anchoNatural(), md.Width, util)
 		}
-		f.enlace.ancho = resto
 		me := f.enlace.MinSize()
 		f.enlace.Move(fyne.NewPos(x, y))
 		f.enlace.Resize(me)
-		if f.drive != nil {
-			f.drive.Move(fyne.NewPos(x+me.Width+huecoAdjuntos, y+(AltoEnlaceAdjunto-f.drive.MinSize().Height)/2))
-		}
 		y += AltoEnlaceAdjunto
+		switch {
+		case f.drive == nil:
+		case baja:
+			f.drive.Move(fyne.NewPos(x, y+bajoEnlaceAdjunto))
+			y += bajoEnlaceAdjunto + md.Height
+		default:
+			f.drive.Move(fyne.NewPos(x+me.Width+huecoAdjuntos, y-AltoEnlaceAdjunto+(AltoEnlaceAdjunto-md.Height)/2))
+		}
 	}
 	return y
 }

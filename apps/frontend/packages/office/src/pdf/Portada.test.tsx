@@ -151,3 +151,40 @@ test('con el Drive en el servidor (o sin saberlo), la portada de siempre', async
   await tick(50);
   expect(raiz.textContent).not.toContain(t('pdf.device.title'));
 });
+
+// Con la lista cargada y sin un solo PDF no hay nada que filtrar: el campo sobre el
+// vacío era cromo que no hacía nada. Cargando, con PDF o tras un fallo sí va.
+test('sin un solo PDF el filtro no se pinta; cargando y con PDF, sí', async () => {
+  const filtro = (h: HTMLElement) => h.querySelector('input[type="search"]');
+  recientes.push(() => Promise.resolve(Response.json({ items: [] })));
+  const vacia = montar();
+  expect(filtro(vacia)).not.toBeNull(); // cargando: aún no se sabe que no haya
+  await hasta(() => vacia.textContent?.includes(t('pdf.list.empty')) ?? false);
+  expect(filtro(vacia)).toBeNull();
+  render(null, vacia);
+
+  recientes.push(() =>
+    Promise.resolve(
+      Response.json({ items: [{ name: 'Contrato.pdf', path: '/PDF/Contrato.pdf' }] }),
+    ),
+  );
+  const con = montar();
+  await hasta(() => con.querySelectorAll('a').length > 0);
+  expect(filtro(con)).not.toBeNull();
+});
+
+// El nombre va hasta en dos líneas (todas las portadas son el mismo glifo y es lo único
+// que distingue un PDF de otro) y reserva las dos cuando la tarjeta comparte fila.
+test('el nombre de la tarjeta va en dos líneas, sin la extensión', async () => {
+  const largo = 'Factura 2026-0412 — Suministros Industriales del Norte, S. L. (rectificativa)';
+  recientes.push(() =>
+    Promise.resolve(Response.json({ items: [{ name: `${largo}.pdf`, path: '/PDF/f.pdf' }] })),
+  );
+  const raiz = montar();
+  await hasta(() => raiz.querySelectorAll('a').length > 0);
+  const nombre = raiz.querySelector('a span[title]');
+  expect(nombre?.textContent).toBe(largo);
+  expect(nombre?.className).toContain('line-clamp-2');
+  expect(nombre?.className).not.toContain('truncate');
+  expect(nombre?.className).toContain('min-[424px]:min-h-[2lh]');
+});

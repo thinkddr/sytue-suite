@@ -234,49 +234,64 @@ export default function UnifiedAuditPanel({
           void apply();
         }}
       >
-        <Select
-          value={service}
-          aria-label={t('audit.filterService')}
-          class="w-48"
-          onChange={(e) => setService(e.currentTarget.value as '' | AuditSource)}
-        >
-          {SOURCE_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {t(o.labelKey)}
-            </option>
-          ))}
-        </Select>
-        <Input
-          type="search"
-          value={action}
-          placeholder={t('audit.actionPlaceholder')}
-          aria-label={t('audit.filterAction')}
-          leadingIcon={<Icon name="search" size={16} />}
-          class="w-56"
-          onInput={(e) => setAction(e.currentTarget.value)}
-        />
-        <Input
-          type="search"
-          value={actor}
-          placeholder={t('audit.actorPlaceholder')}
-          aria-label={t('audit.filterActor')}
-          class="w-48"
-          onInput={(e) => setActor(e.currentTarget.value)}
-        />
-        <Input
-          type="date"
-          value={since}
-          aria-label={t('audit.since')}
-          class="w-40"
-          onInput={(e) => setSince(e.currentTarget.value)}
-        />
-        <Input
-          type="date"
-          value={until}
-          aria-label={t('audit.until')}
-          class="w-40"
-          onInput={(e) => setUntil(e.currentTarget.value)}
-        />
+        {/*
+          El ancho de cada filtro va en un ENVOLTORIO, no en el campo. `Input` y
+          `Select` llevan `w-full` de base, y dos utilidades de ancho en el mismo
+          elemento no las resuelve el orden de la cadena sino el de la hoja: el
+          `w-48` de aquí perdía, y «actor» y las dos fechas ocupaban cada uno una
+          fila entera — cinco filas de filtros antes de la primera línea del
+          registro. En el teléfono van a todo el ancho, con las dos fechas a la par.
+        */}
+        <div class="w-full sm:w-48">
+          <Select
+            value={service}
+            aria-label={t('audit.filterService')}
+            onChange={(e) => setService(e.currentTarget.value as '' | AuditSource)}
+          >
+            {SOURCE_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {t(o.labelKey)}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div class="w-full sm:w-56">
+          <Input
+            type="search"
+            value={action}
+            placeholder={t('audit.actionPlaceholder')}
+            aria-label={t('audit.filterAction')}
+            leadingIcon={<Icon name="search" size={16} />}
+            onInput={(e) => setAction(e.currentTarget.value)}
+          />
+        </div>
+        <div class="w-full sm:w-48">
+          <Input
+            type="search"
+            value={actor}
+            placeholder={t('audit.actorPlaceholder')}
+            aria-label={t('audit.filterActor')}
+            onInput={(e) => setActor(e.currentTarget.value)}
+          />
+        </div>
+        <div class="flex w-full gap-2 sm:w-auto">
+          <div class="min-w-0 flex-1 sm:w-40 sm:flex-none">
+            <Input
+              type="date"
+              value={since}
+              aria-label={t('audit.since')}
+              onInput={(e) => setSince(e.currentTarget.value)}
+            />
+          </div>
+          <div class="min-w-0 flex-1 sm:w-40 sm:flex-none">
+            <Input
+              type="date"
+              value={until}
+              aria-label={t('audit.until')}
+              onInput={(e) => setUntil(e.currentTarget.value)}
+            />
+          </div>
+        </div>
         <Button type="submit" variant="secondary" disabled={loading}>
           {loading ? t('audit.applying') : t('audit.apply')}
         </Button>

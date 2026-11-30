@@ -565,8 +565,7 @@ func SeccionAlbumesCifrados(v Vista, d DatosAlbumesCifrados) fyne.CanvasObject {
 				}
 			})
 		}
-		r := ui.RejillaAlbumes()
-		r.Hueco = tema.Espacio(6)
+		r := rejillaDeAlbumes(v.Ventana, HuecoAlbumes)
 		bloques[len(bloques)-1].Margen = tema.Espacio(4)
 		bloques = append(bloques, ui.Bloque{
 			Obj:  container.New(r, tarjetas...),

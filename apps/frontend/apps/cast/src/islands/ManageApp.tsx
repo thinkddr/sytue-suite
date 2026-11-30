@@ -56,6 +56,9 @@ interface Props {
 
 const MAX_POSTER = 5 * 1024 * 1024;
 
+/** La caja centrada de la página. La cabecera va FUERA de ella, a sangre: ver HomeApp. */
+const CAJA = 'mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 py-6 sm:px-6';
+
 export function ManageApp({ locale, user, hubBaseUrl, id }: Props): JSX.Element {
   const t = useT(locale);
   const enLinea = useEnLinea();
@@ -72,10 +75,12 @@ export function ManageApp({ locale, user, hubBaseUrl, id }: Props): JSX.Element 
 
   return (
     <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} activa={null}>
-      <div class="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 py-6 sm:px-6">
-        {fallo || (!enLinea && !v) ? (
+      {fallo || (!enLinea && !v) ? (
+        <div class={CAJA}>
           <Fallo t={t} tipo={!enLinea ? 'offline' : (fallo ?? 'error')} reintentar={cargar} />
-        ) : !v ? (
+        </div>
+      ) : !v ? (
+        <div class={CAJA}>
           <div
             class="flex flex-col gap-4"
             role="status"
@@ -88,10 +93,10 @@ export function ManageApp({ locale, user, hubBaseUrl, id }: Props): JSX.Element 
               <Skeleton class="aspect-video" />
             </div>
           </div>
-        ) : (
-          <Formulario t={t} locale={locale} inicial={v} />
-        )}
-      </div>
+        </div>
+      ) : (
+        <Formulario t={t} locale={locale} inicial={v} />
+      )}
     </Marco>
   );
 }
@@ -204,136 +209,138 @@ function Formulario({ t, locale, inicial }: { t: T; locale: Locale; inicial: Vid
           </Button>
         }
       />
-      {v.status === 'failed' && v.failure ? (
-        <InlineHelp tone="danger">{t('manage.failure', { reason: v.failure })}</InlineHelp>
-      ) : null}
-      <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
-        <div class="flex min-w-0 flex-col gap-6">
-          <Card class="p-5">
-            <form onSubmit={(e) => void guardar(e)} class="flex flex-col gap-4">
-              <h2 class="text-text text-base font-semibold">{t('manage.details')}</h2>
-              <FieldGroup label={t('manage.titleField')} htmlFor={`${id}-t`} required>
-                <Input
-                  id={`${id}-t`}
-                  value={titulo}
-                  maxLength={200}
-                  onInput={(e) => setTitulo(e.currentTarget.value)}
-                />
-              </FieldGroup>
-              <FieldGroup label={t('manage.descriptionField')} htmlFor={`${id}-d`}>
-                <Textarea
-                  id={`${id}-d`}
-                  rows={5}
-                  value={descripcion}
-                  maxLength={5000}
-                  onInput={(e) => setDescripcion(e.currentTarget.value)}
-                />
-              </FieldGroup>
-              <Button
-                type="submit"
-                variant="primary"
-                class="self-end"
-                loading={guardando}
-                disabled={!sucio || !titulo.trim()}
-              >
-                {translate(locale, 'ui.save')}
-              </Button>
-            </form>
-          </Card>
-          <Card class="flex flex-col gap-4 p-5">
-            <VisibilityPicker
-              t={t}
-              valor={v.visibility}
-              alCambiar={(vis: Visibilidad) => void cambiar({ visibility: vis })}
-            />
-            {v.visibility === 'people' ? <PeoplePicker t={t} videoId={v.id} /> : null}
-          </Card>
-        </div>
-        <div class="flex min-w-0 flex-col gap-6">
-          <Card class="flex flex-col gap-3 p-5">
-            <h2 class="text-text text-base font-semibold">{t('manage.poster')}</h2>
-            {play ? (
-              <Player
-                t={t}
-                hls={urlDeMedia(play.hls_url)}
-                webm={urlDeMedia(play.webm_url)}
-                poster={poster}
-                duracionMs={play.duration_ms ?? v.duration_ms}
-                titulo={v.title}
-                alVideo={(el) => {
-                  videoEl.current = el;
-                }}
-              />
-            ) : (
-              <div class="bg-surface-sunken aspect-video overflow-hidden rounded-md">
-                {poster ? <img src={poster} alt="" class="h-full w-full object-cover" /> : null}
-              </div>
-            )}
-            <p class="text-text-muted text-xs">{t('manage.posterHint')}</p>
-            <div class="flex flex-wrap gap-2">
-              {play ? (
+      <div class={CAJA}>
+        {v.status === 'failed' && v.failure ? (
+          <InlineHelp tone="danger">{t('manage.failure', { reason: v.failure })}</InlineHelp>
+        ) : null}
+        <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+          <div class="flex min-w-0 flex-col gap-6">
+            <Card class="p-5">
+              <form onSubmit={(e) => void guardar(e)} class="flex flex-col gap-4">
+                <h2 class="text-text text-base font-semibold">{t('manage.details')}</h2>
+                <FieldGroup label={t('manage.titleField')} htmlFor={`${id}-t`} required>
+                  <Input
+                    id={`${id}-t`}
+                    value={titulo}
+                    maxLength={200}
+                    onInput={(e) => setTitulo(e.currentTarget.value)}
+                  />
+                </FieldGroup>
+                <FieldGroup label={t('manage.descriptionField')} htmlFor={`${id}-d`}>
+                  <Textarea
+                    id={`${id}-d`}
+                    rows={5}
+                    value={descripcion}
+                    maxLength={5000}
+                    onInput={(e) => setDescripcion(e.currentTarget.value)}
+                  />
+                </FieldGroup>
                 <Button
-                  variant="secondary"
-                  loading={posterOcupado}
-                  onClick={() => void fotograma()}
+                  type="submit"
+                  variant="primary"
+                  class="self-end"
+                  loading={guardando}
+                  disabled={!sucio || !titulo.trim()}
                 >
-                  {t('manage.posterFrame')}
+                  {translate(locale, 'ui.save')}
                 </Button>
-              ) : null}
-              <Button
-                variant="ghost"
-                disabled={posterOcupado}
-                leadingIcon={<Icon name="image" size={16} />}
-                onClick={() => selector.current?.click()}
-              >
-                {t('manage.posterUpload')}
-              </Button>
-              <input
-                ref={selector}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                class="hidden"
-                aria-hidden="true"
-                tabIndex={-1}
-                onChange={(e) => {
-                  const f = e.currentTarget.files?.[0];
-                  if (f) void subir(f);
-                  e.currentTarget.value = '';
-                }}
+              </form>
+            </Card>
+            <Card class="flex flex-col gap-4 p-5">
+              <VisibilityPicker
+                t={t}
+                valor={v.visibility}
+                alCambiar={(vis: Visibilidad) => void cambiar({ visibility: vis })}
               />
-            </div>
-          </Card>
-          {v.status !== 'scheduled' && v.status !== 'live' ? (
-            <ManageQualities t={t} locale={locale} videoId={v.id} />
-          ) : null}
-          <Card class="flex flex-col gap-3 p-5">
-            <h2 class="text-text text-base font-semibold">{t('manage.options')}</h2>
-            <Switch
-              label={t('manage.comments')}
-              checked={v.comments_enabled}
-              onChange={(e) => void cambiar({ comments_enabled: e.currentTarget.checked })}
-            />
-            {v.kind === 'live' ? (
-              <Switch
-                label={t('manage.chat')}
-                checked={v.chat_enabled}
-                onChange={(e) => void cambiar({ chat_enabled: e.currentTarget.checked })}
-              />
+              {v.visibility === 'people' ? <PeoplePicker t={t} videoId={v.id} /> : null}
+            </Card>
+          </div>
+          <div class="flex min-w-0 flex-col gap-6">
+            <Card class="flex flex-col gap-3 p-5">
+              <h2 class="text-text text-base font-semibold">{t('manage.poster')}</h2>
+              {play ? (
+                <Player
+                  t={t}
+                  hls={urlDeMedia(play.hls_url)}
+                  webm={urlDeMedia(play.webm_url)}
+                  poster={poster}
+                  duracionMs={play.duration_ms ?? v.duration_ms}
+                  titulo={v.title}
+                  alVideo={(el) => {
+                    videoEl.current = el;
+                  }}
+                />
+              ) : (
+                <div class="bg-surface-sunken aspect-video overflow-hidden rounded-md">
+                  {poster ? <img src={poster} alt="" class="h-full w-full object-cover" /> : null}
+                </div>
+              )}
+              <p class="text-text-muted text-xs">{t('manage.posterHint')}</p>
+              <div class="flex flex-wrap gap-2">
+                {play ? (
+                  <Button
+                    variant="secondary"
+                    loading={posterOcupado}
+                    onClick={() => void fotograma()}
+                  >
+                    {t('manage.posterFrame')}
+                  </Button>
+                ) : null}
+                <Button
+                  variant="ghost"
+                  disabled={posterOcupado}
+                  leadingIcon={<Icon name="image" size={16} />}
+                  onClick={() => selector.current?.click()}
+                >
+                  {t('manage.posterUpload')}
+                </Button>
+                <input
+                  ref={selector}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  class="hidden"
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  onChange={(e) => {
+                    const f = e.currentTarget.files?.[0];
+                    if (f) void subir(f);
+                    e.currentTarget.value = '';
+                  }}
+                />
+              </div>
+            </Card>
+            {v.status !== 'scheduled' && v.status !== 'live' ? (
+              <ManageQualities t={t} locale={locale} videoId={v.id} />
             ) : null}
-            <Switch
-              label={t('manage.download')}
-              checked={v.download_enabled}
-              onChange={(e) => void cambiar({ download_enabled: e.currentTarget.checked })}
-            />
-          </Card>
-          <Button
-            variant="danger"
-            class="self-start"
-            leadingIcon={<Icon name="trash" size={16} />}
-            onClick={() => void eliminar()}
-          >
-            {t('manage.delete')}
-          </Button>
+            <Card class="flex flex-col gap-3 p-5">
+              <h2 class="text-text text-base font-semibold">{t('manage.options')}</h2>
+              <Switch
+                label={t('manage.comments')}
+                checked={v.comments_enabled}
+                onChange={(e) => void cambiar({ comments_enabled: e.currentTarget.checked })}
+              />
+              {v.kind === 'live' ? (
+                <Switch
+                  label={t('manage.chat')}
+                  checked={v.chat_enabled}
+                  onChange={(e) => void cambiar({ chat_enabled: e.currentTarget.checked })}
+                />
+              ) : null}
+              <Switch
+                label={t('manage.download')}
+                checked={v.download_enabled}
+                onChange={(e) => void cambiar({ download_enabled: e.currentTarget.checked })}
+              />
+            </Card>
+            <Button
+              variant="danger"
+              class="self-start"
+              leadingIcon={<Icon name="trash" size={16} />}
+              onClick={() => void eliminar()}
+            >
+              {t('manage.delete')}
+            </Button>
+          </div>
         </div>
       </div>
       {dialogo}

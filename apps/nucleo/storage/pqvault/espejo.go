@@ -15,45 +15,72 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqc"
 )
 
-// espejo guarda, mientras la bóveda está abierta, los registros que ya se leyeron del
-// servidor.
+// espejo guarda, mientras la bóveda está abierta, lo que el catálogo necesita de los
+// registros que ya se leyeron del servidor.
 //
 // Cada operación de un repositorio privado recorre el historial ENTERO de su bóveda
 // (storage.LoadAtomicCatalog). La bóveda lo pedía al servidor página a página y abría
-// cada registro en cada recorrido, y después leía cada documento con una petición
-// propia. En `services/drive` los registros de una bóveda no cambian nunca y solo se
-// añaden, en serie y con `seq` creciente, y el historial se pagina de más nuevo a más
-// viejo con ese `seq` como cursor: lo ya visto vale para siempre, y basta pedir la
-// cabeza para saber qué hay de nuevo.
+// cada registro en cada recorrido. En `services/drive` los registros de una bóveda no
+// cambian nunca y solo se añaden, en serie y con `seq` creciente, y el historial se
+// pagina de más nuevo a más viejo con ese `seq` como cursor: lo ya visto vale para
+// siempre, y basta pedir la cabeza para saber qué hay de nuevo.
+//
+// SE GUARDAN LOS ÍNDICES Y, CON TOPE, LO PEQUEÑO. El catálogo es lo único que recorre
+// el historial, y de cada página se queda con los registros de índice y tira el resto
+// (contenidos, manifiestos, miniaturas). La primera versión de este espejo lo guardaba
+// TODO, y además entregaba una copia de todo en cada recorrido: la memoria de la app
+// crecía con el tamaño de la bóveda entera, y en un teléfono el sistema la cerraba
+// (Drive en iOS, v4.0.12). Ahora:
+//
+//   - el recorrido entrega solo los índices, que es lo que se le pide;
+//   - de lo demás se recuerda lo pequeño (el documento de un mensaje, la ficha de un
+//     fichero), que es lo que la app lee justo después de recorrer, hasta un tope de
+//     bytes; lo grande, o lo que ya no cabe, queda apuntado solo como visto (su `seq` y
+//     su id), para no abrirlo otra vez al recorrer, y se pide al servidor si hace falta.
 //
 // Es el mismo espejo que el de la web (`record-mirror.ts`, ADR 0086), aquí solo en
-// memoria: Close lo borra. Sirve las mismas páginas que el servidor (mismo corte, mismo
-// cursor, mismos fragmentos saltados) y entrega siempre copias, porque quien lee un
-// registro lo borra al acabar.
+// memoria: Close lo borra. Sirve las mismas páginas que el servidor (mismo corte y
+// mismo cursor) y entrega siempre copias, porque quien lee un registro lo borra al
+// acabar.
 type espejo struct {
 	mu sync.Mutex
 	// tramo es lo conocido, de más nuevo a más viejo y sin huecos.
 	tramo []entradaEspejo
 	// completo: el tramo llega hasta el primer registro de la bóveda.
 	completo bool
-	porID    map[string]storage.Record
-	// sueltos son los leídos uno a uno (fuera del historial), con tope.
-	sueltos map[string]storage.Record
+	// porID son los índices del tramo.
+	porID map[string]storage.Record
+	// contenidos son registros del tramo que no son índice y son pequeños, con tope.
+	contenidos      map[string]storage.Record
+	bytesContenidos int
+	// sueltos son los leídos uno a uno (fuera del historial) y los recién publicados,
+	// de cualquier papel, con tope de registros y de bytes.
+	sueltos      map[string]storage.Record
+	bytesSueltos int
 }
 
 type entradaEspejo struct {
 	seq int64
 	id  string
-	// registro es nil en un fragmento de otro registro: cuenta como recorrido y no se
-	// entrega.
+	// registro es nil en lo que el catálogo no usa —un fragmento de otro registro o un
+	// registro que no es de índice—: cuenta como recorrido y no se entrega.
 	registro *storage.Record
 }
 
 const (
 	// paginaServidor es lo que el servidor admite por página.
 	paginaServidor = 100
-	// topeSueltos: registros leídos sueltos que se recuerdan.
-	topeSueltos = 20_000
+	// topeSueltos y topeBytesSueltos: lo leído suelto que se recuerda. Es una ayuda
+	// para no pedir dos veces seguidas lo mismo, no una copia de la bóveda.
+	topeSueltos      = 4096
+	topeBytesSueltos = 8 << 20
+	// topeContenido y topeBytesContenidos: lo que se recuerda del tramo sin ser índice.
+	// El documento de un mensaje o la ficha de un fichero rondan 1 KiB; una miniatura
+	// o un manifiesto grande no entran.
+	topeContenido       = 4 << 10
+	topeBytesContenidos = 16 << 20
+	// rolIndice es el único papel que el catálogo lee del historial.
+	rolIndice = "index"
 )
 
 func clonarRegistro(r storage.Record) storage.Record {
@@ -86,10 +113,34 @@ func (e *espejo) conocido(id string) (storage.Record, bool) {
 	if r, ok := e.porID[id]; ok {
 		return clonarRegistro(r), true
 	}
+	if r, ok := e.contenidos[id]; ok {
+		return clonarRegistro(r), true
+	}
 	if r, ok := e.sueltos[id]; ok {
 		return clonarRegistro(r), true
 	}
 	return storage.Record{}, false
+}
+
+// guardarContenido se queda con un registro del tramo que no es índice si es pequeño
+// y cabe; si no, lo borra. En los dos casos el registro deja de ser de quien llama.
+// Con el cerrojo.
+func (e *espejo) guardarContenido(id string, r storage.Record) {
+	largo := len(r.Payload)
+	if _, ya := e.contenidos[id]; ya || largo > topeContenido || e.bytesContenidos+largo > topeBytesContenidos {
+		clear(r.Payload)
+		return
+	}
+	if e.contenidos == nil {
+		e.contenidos = map[string]storage.Record{}
+	}
+	e.contenidos[id] = r
+	e.bytesContenidos += largo
+	if suelto, ok := e.sueltos[id]; ok {
+		e.bytesSueltos -= len(suelto.Payload)
+		clear(suelto.Payload)
+		delete(e.sueltos, id)
+	}
 }
 
 // recordar apunta un registro leído suelto del servidor, ya abierto y comprobado.
@@ -99,17 +150,27 @@ func (e *espejo) recordar(id string, r storage.Record) {
 	if _, ok := e.porID[id]; ok {
 		return
 	}
-	if e.sueltos == nil {
-		e.sueltos = map[string]storage.Record{}
+	if _, ok := e.contenidos[id]; ok {
+		return
 	}
-	if _, ok := e.sueltos[id]; !ok && len(e.sueltos) >= topeSueltos {
+	largo := len(r.Payload)
+	if largo > topeBytesSueltos {
+		return
+	}
+	if previo, ok := e.sueltos[id]; ok {
+		e.bytesSueltos -= len(previo.Payload)
+		clear(previo.Payload)
+		delete(e.sueltos, id)
+	}
+	if len(e.sueltos) >= topeSueltos || e.bytesSueltos+largo > topeBytesSueltos {
 		// Pasado el tope se empieza de nuevo: es una ayuda, no un registro de nada.
 		e.vaciarSueltos()
 	}
-	if previo, ok := e.sueltos[id]; ok {
-		clear(previo.Payload)
+	if e.sueltos == nil {
+		e.sueltos = map[string]storage.Record{}
 	}
 	e.sueltos[id] = clonarRegistro(r)
+	e.bytesSueltos += largo
 }
 
 func (e *espejo) vaciarSueltos() {
@@ -117,6 +178,7 @@ func (e *espejo) vaciarSueltos() {
 		clear(r.Payload)
 		delete(e.sueltos, id)
 	}
+	e.bytesSueltos = 0
 }
 
 // indexar apunta por id los registros de unas entradas nuevas del tramo. Con el cerrojo.
@@ -130,6 +192,7 @@ func (e *espejo) indexar(entradas []entradaEspejo) {
 		}
 		e.porID[entrada.id] = *entrada.registro
 		if suelto, ok := e.sueltos[entrada.id]; ok {
+			e.bytesSueltos -= len(suelto.Payload)
 			clear(suelto.Payload)
 			delete(e.sueltos, entrada.id)
 		}
@@ -145,6 +208,11 @@ func (e *espejo) olvidar() {
 	}
 	e.tramo, e.completo = nil, false
 	clear(e.porID)
+	for id, r := range e.contenidos {
+		clear(r.Payload)
+		delete(e.contenidos, id)
+	}
+	e.bytesContenidos = 0
 }
 
 // vaciar borra todo, bytes incluidos. Lo llama Close.
@@ -211,22 +279,42 @@ func (v *Vault) abrirPagina(ctx context.Context, crudas []paginaCruda) ([]entrad
 	for _, cruda := range crudas {
 		entrada := entradaEspejo{seq: cruda.seq, id: cruda.ref.EventID}
 		if cruda.wire.Kind != "fragment" {
-			// Lo que esta misma bóveda acaba de publicar ya se releyó del servidor: es
-			// el mismo registro, abierto y comprobado.
-			record, ok := v.espejo.sueltos[cruda.ref.EventID]
-			if ok {
-				record = clonarRegistro(record)
-			} else {
-				var err error
-				if record, err = v.open(ctx, cruda.ref, cruda.wire); err != nil {
-					return fallo(err)
-				}
+			registro, err := v.indiceDe(ctx, cruda)
+			if err != nil {
+				return fallo(err)
 			}
-			entrada.registro = &record
+			entrada.registro = registro
 		}
 		out = append(out, entrada)
 	}
 	return out, nil
+}
+
+// indiceDe abre una entrada del historial y devuelve su registro si es de índice; nil
+// si es de otro papel, que el catálogo no usa (lo pequeño se recuerda aparte, ver
+// guardarContenido). El papel va dentro del sobre cifrado, así que hay que abrirlo
+// una vez para saberlo; lo que esta misma bóveda acaba de publicar o de leer ya está
+// abierto y comprobado (sueltos). Con el cerrojo del espejo.
+func (v *Vault) indiceDe(ctx context.Context, cruda paginaCruda) (*storage.Record, error) {
+	e := &v.espejo
+	id := cruda.ref.EventID
+	if suelto, ok := e.sueltos[id]; ok {
+		if suelto.Role != rolIndice {
+			e.guardarContenido(id, clonarRegistro(suelto))
+			return nil, nil //nolint:nilnil // «No es un índice» no es un error: es lo normal.
+		}
+		record := clonarRegistro(suelto)
+		return &record, nil
+	}
+	record, err := v.open(ctx, cruda.ref, cruda.wire)
+	if err != nil {
+		return nil, err
+	}
+	if record.Role != rolIndice {
+		e.guardarContenido(id, record)
+		return nil, nil //nolint:nilnil // Ídem.
+	}
+	return &record, nil
 }
 
 // refrescarCabeza pregunta al servidor por la cabeza y enlaza lo nuevo con lo que ya

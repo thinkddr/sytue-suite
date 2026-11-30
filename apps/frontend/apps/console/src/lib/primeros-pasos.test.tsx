@@ -14,12 +14,16 @@ import type { SetupSources } from './primeros-pasos.js';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
 
-process.env.SYTUE_OIDC_ISSUER = 'https://id.ejemplo';
-process.env.SYTUE_OIDC_CLIENT_ID = 'sytue-console';
-process.env.SYTUE_OIDC_CLIENT_SECRET = 'secreto-de-prueba';
-process.env.SYTUE_OIDC_REDIRECT_URI = 'https://admin.ejemplo/auth/callback';
-process.env.SYTUE_OIDC_POST_LOGOUT_URI = 'https://www.ejemplo/';
-process.env.SYTUE_SESSION_SECRET = 'x'.repeat(32);
+// SIN las variables del BFF, a propósito: la tarjeta es una isla y lo que importa va
+// al navegador, donde no existen. Cuando la guía y la carga de sus fuentes vivían en el
+// mismo módulo, importar la tarjeta arrastraba el BFF y este fichero solo cargaba
+// porque ponía aquí `SYTUE_OIDC_ISSUER` y compañía; en producción, el trozo de cliente
+// de la portada lanzaba «falta la variable de entorno SYTUE_OIDC_ISSUER» y la isla no
+// se activaba. Si esto vuelve a necesitar esas variables para cargar, es que la isla
+// vuelve a arrastrar código de servidor.
+for (const nombre of Object.keys(process.env))
+  if (nombre.startsWith('SYTUE_OIDC_') || nombre === 'SYTUE_SESSION_SECRET')
+    delete process.env[nombre];
 // Vite lo sustituye al construir; en bun `import.meta.env` es `process.env`.
 process.env.BASE_URL = '/';
 

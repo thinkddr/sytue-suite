@@ -27,6 +27,7 @@ import {
 import type { T } from '../i18n/index.js';
 import { primeraLectura } from '../lib/primeraLectura.js';
 import { FilasCargando } from './FilasCargando.js';
+import { FILA_CON_ACCIONES, LISTA, TEXTO_DE_FILA } from './filas.js';
 
 interface AppPassword {
   id: string;
@@ -183,11 +184,11 @@ export function AppPasswordsCard({ t, locale }: { t: T; locale: string }): JSX.E
           </div>
         )}
 
-        <ul class="flex flex-col gap-2">
+        <ul class={LISTA}>
           {(lista ?? []).map((p) => (
-            <li key={p.id} class="flex items-center justify-between gap-3">
-              <div class="min-w-0">
-                <p class="truncate text-sm">{p.label || t('app_passwords.unnamed')}</p>
+            <li key={p.id} class={FILA_CON_ACCIONES}>
+              <div class={TEXTO_DE_FILA}>
+                <p class="truncate text-sm font-medium">{p.label || t('app_passwords.unnamed')}</p>
                 <p class="text-text-muted text-xs">
                   {p.last_used_at
                     ? t('app_passwords.last_used', { date: fecha(p.last_used_at) })
@@ -197,6 +198,7 @@ export function AppPasswordsCard({ t, locale }: { t: T; locale: string }): JSX.E
               {/* El texto visible es el verbo; el nombre accesible dice CUÁL. */}
               <Button
                 variant="ghost"
+                class="ml-auto"
                 aria-label={t('app_passwords.revoke_named', {
                   label: p.label || t('app_passwords.unnamed'),
                 })}

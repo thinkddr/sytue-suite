@@ -173,7 +173,7 @@ function Fila({ rotulo, children }: { rotulo: string; children: ComponentChildre
 
 // ---------------------------------------------------------------- Botones
 
-const VARIANTES: ButtonVariant[] = ['primary', 'secondary', 'ghost', 'danger'];
+const VARIANTES: ButtonVariant[] = ['primary', 'secondary', 'ghost', 'danger', 'danger-ghost'];
 const TAMANOS: ButtonSize[] = ['xs', 'sm', 'md', 'lg'];
 const TONOS_ICONO: IconButtonTone[] = ['default', 'subtle', 'danger', 'header', 'media'];
 

@@ -22,11 +22,12 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, Card, EmptyState, Icon, IconButton, useConfirm } from '@sytue/ui';
+import { Button, Card, EmptyState, Icon, IconButton, cx, useConfirm } from '@sytue/ui';
 import { formatTimeAgo, type Locale } from '@sytue/i18n';
 import type { T } from '../i18n/index.js';
 import { primeraLectura } from '../lib/primeraLectura.js';
 import { FilasCargando } from './FilasCargando.js';
+import { FILA, LISTA } from './filas.js';
 
 interface Sesion {
   id: string;
@@ -104,10 +105,12 @@ export function SesionesCard({ t, locale }: { t: T; locale: Locale }): JSX.Eleme
   return (
     <Card id="sesiones">
       <div class="flex flex-col gap-4 p-4 sm:p-5">
-        <div class="flex items-center justify-between gap-3">
+        {/* `flex-wrap`: en un teléfono el título y «Cerrar todas las sesiones» no caben
+            en una línea, y el título se partía en dos para hacerle sitio al botón. */}
+        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <h2 class="text-lg font-semibold">{t('sessions.title')}</h2>
           {otras > 0 && (
-            <Button variant="ghost" onClick={() => void cerrar()}>
+            <Button variant="ghost" class="ml-auto" onClick={() => void cerrar()}>
               {t('sessions.close_others')}
             </Button>
           )}
@@ -134,20 +137,26 @@ export function SesionesCard({ t, locale }: { t: T; locale: Locale }): JSX.Eleme
         {!error && sesiones === null && <FilasCargando etiqueta={t('common.loading')} />}
         {!error && sesiones?.length === 0 && <EmptyState title={t('sessions.empty')} />}
 
-        <ul class="flex flex-col gap-3">
+        <ul class={LISTA}>
           {(sesiones ?? []).map((s) => (
-            <li key={s.id} class="flex items-start justify-between gap-3">
+            <li key={s.id} class={cx(FILA, 'flex items-start justify-between gap-3')}>
               <div class="min-w-0">
-                <p class="truncate text-sm font-medium">
-                  {s.device}
+                {/* El nombre cede (`truncate`); la marca no: recortada con el nombre,
+                    «Este dispositivo» era lo primero que se perdía en un teléfono. */}
+                <p class="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">
+                  <span class="min-w-0 truncate">{s.device}</span>
                   {s.current && (
-                    <span class="text-success-text ml-2 text-xs">{t('sessions.current')}</span>
+                    <span class="text-success-text shrink-0 text-xs">{t('sessions.current')}</span>
                   )}
                 </p>
                 {/* El User-Agent completo en el title: el resumen legible basta
                     para reconocer el dispositivo, y el literal sirve cuando no. */}
-                <p class="text-text-muted truncate text-xs" title={s.user_agent}>
-                  {[s.ip, inicio(s.auth_time)].filter(Boolean).join(' · ')}
+                {/* Sin `truncate`: con una IPv6 delante, lo recortado era el cuándo. Si no
+                    caben los dos, baja el cuándo ENTERO a su renglón. */}
+                <p class="text-text-muted text-xs break-words" title={s.user_agent}>
+                  {s.ip}
+                  {s.ip && inicio(s.auth_time) ? ' · ' : ''}
+                  <span class="whitespace-nowrap">{inicio(s.auth_time)}</span>
                 </p>
               </div>
               {/* `IconButton` y no un `<button>` a pelo: trae el anillo de foco y la

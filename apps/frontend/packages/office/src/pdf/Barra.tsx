@@ -336,23 +336,35 @@ export function BarraHerramientas(p: Props) {
 
           {conTrazo && (
             <RibbonGroup label={t('pdf.ribbon.group.stroke')}>
-              {COLORES.map((c) => (
-                <button
-                  key={c.valor}
-                  type="button"
-                  title={t(c.clave)}
-                  aria-label={t(c.clave)}
-                  aria-pressed={p.color === c.valor}
-                  onClick={() => p.onColor(c.valor)}
-                  class={cx(
-                    // 24 px de caja (WCAG 2.5.8: eran 17,5, 1,25 rem con 1 rem en 14 px) y 44 con
-                    // el dedo, por el suelo táctil de la zona (`data-suelo-tactil`).
-                    'sytue-focus-ring h-[24px] w-[24px] rounded-full border transition',
-                    p.color === c.valor ? 'border-text scale-110' : 'border-border',
-                  )}
-                  style={{ backgroundColor: c.valor }}
-                />
-              ))}
+              {/* La paleta es UNA pieza del grupo, con su propio aire: a los 2 px del grupo
+                  las seis muestras se tocaban, y la elegida (un 10 % mayor) pisaba a la de al
+                  lado. Con el dedo el aire lo pone la diana de cada una. */}
+              <div class="flex items-center gap-1.5 px-0.5 pointer-coarse:gap-0 pointer-coarse:px-0">
+                {COLORES.map((c) => (
+                  <button
+                    key={c.valor}
+                    type="button"
+                    title={t(c.clave)}
+                    aria-label={t(c.clave)}
+                    aria-pressed={p.color === c.valor}
+                    onClick={() => p.onColor(c.valor)}
+                    // 24 px de caja (WCAG 2.5.8: eran 17,5, 1,25 rem con 1 rem en 14 px) y 44
+                    // con el dedo, por el suelo táctil de la zona (`data-suelo-tactil`). Lo que
+                    // crece hasta 44 es la DIANA: la muestra se queda en sus 24, centrada, en
+                    // vez de hincharse en un disco de 44 pegado al siguiente.
+                    class="sytue-focus-ring grid h-[24px] w-[24px] place-items-center rounded-full"
+                  >
+                    <span
+                      aria-hidden="true"
+                      class={cx(
+                        'block h-[24px] w-[24px] rounded-full border transition',
+                        p.color === c.valor ? 'border-text scale-110' : 'border-border',
+                      )}
+                      style={{ backgroundColor: c.valor }}
+                    />
+                  </button>
+                ))}
+              </div>
               <label class="text-text-muted ml-2 flex items-center gap-1 text-xs">
                 {t('pdf.thickness')}
                 <input

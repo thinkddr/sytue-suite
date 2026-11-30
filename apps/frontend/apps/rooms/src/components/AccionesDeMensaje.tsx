@@ -35,6 +35,25 @@ import type { MenuEntry } from './MessageMenu.js';
 import { EmojiToken } from './MessageBody.js';
 import { EmojiPickerButton } from './EmojiPicker.js';
 
+/**
+ * La barra de acciones de un mensaje tiene DOS sitios, según con qué se abra.
+ *
+ * Con el puntero o el teclado flota en la esquina de arriba de la fila (cada vista le
+ * pone su posición). Con el dedo no: flotando tapaba el nombre y la hora del propio
+ * mensaje —o el de encima— con unos botones de 28 px. Ahí va EN LÍNEA, bajo el
+ * mensaje: una tira sin caja, con dianas de 44 px (`data-suelo-tactil`), que empuja
+ * lo de debajo en vez de taparlo. La fila que la lleva necesita `flex-wrap` (la tira
+ * es `basis-full` y cae a su renglón).
+ */
+export const BARRA_FLOTANTE =
+  'sytue-popover-surface border-border pointer-events-none absolute z-10 flex items-center gap-0.5 rounded-md border p-0.5 opacity-0 shadow-[var(--shadow-sm)] transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100';
+/**
+ * Sin hueco entre botones y desde el borde de la fila, no desde el texto: siete dianas
+ * de 44 son 308 px, y sangradas bajo el texto la última caía a un segundo renglón en
+ * un teléfono de 390.
+ */
+export const BARRA_EN_LINEA = 'order-last flex basis-full flex-wrap items-center pt-1';
+
 /** Reacciones rápidas de la barra de acciones (paridad Mattermost). */
 export const QUICK_REACTIONS = ['👍', '❤️', '😄', '🎉'] as const;
 

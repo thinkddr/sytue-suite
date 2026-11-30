@@ -38,7 +38,6 @@ import {
   Dropdown,
   MenuItem,
   Card,
-  CardBody,
   CardIcon,
   type CardTone,
   cardTone,
@@ -649,7 +648,11 @@ export function Launcher({
                     </a>
                   }
                 />
-                <CardBody class="p-0">
+                {/* El cuerpo va A SANGRE y por eso no es un `CardBody`: su `px-4 py-4`
+                    gana a un `p-0` añadido (dos utilidades del mismo elemento las ordena
+                    la hoja, no la cadena), así que las filas iban 16 px hacia dentro del
+                    título, con los filetes y el fondo del puntero sin llegar al borde. */}
+                <div>
                   {hoy === undefined ? (
                     <div class="flex flex-col gap-2 p-4">
                       <Skeleton width="70%" height="0.875rem" />
@@ -659,13 +662,13 @@ export function Launcher({
                     <p class="text-text-muted px-4 py-3 text-sm">{t('today.unavailable')}</p>
                   ) : (
                     <>
-                      {/* Un calendario que no contestó deja la agenda a medias: se dice en
-                      una línea, encima, para que un día «tranquilo» no lo parezca. */}
+                      {/* Un calendario que no contestó deja la agenda a medias: se dice
+                      encima, para que un día «tranquilo» no lo parezca. Entero y no en
+                      una línea recortada: un aviso que acaba en «…» no avisa. */}
                       {hoy.parcial ? (
                         <p
                           role="status"
-                          class="border-border text-warning-text truncate border-b px-4 py-2 text-xs"
-                          title={t('today.partial')}
+                          class="border-border text-warning-text border-b px-4 py-2 text-xs"
                         >
                           {t('today.partial')}
                         </p>
@@ -673,7 +676,10 @@ export function Launcher({
                       {hoy.eventos.length === 0 ? (
                         <p class="text-text-muted px-4 py-3 text-sm">{t('today.noEvents')}</p>
                       ) : (
-                        <ul class="divide-border divide-y">
+                        // La hora es una COLUMNA de la lista (`subgrid`), tan ancha como
+                        // su rótulo más largo: en `w-12` fijos «Todo el día» no cabía y
+                        // bajaba a dos renglones, y en alemán o en francés, a tres.
+                        <ul class="divide-border grid grid-cols-[max-content_minmax(0,1fr)] divide-y">
                           {(() => {
                             const marcas = marcasDeLaAgenda(hoy.eventos, ahora);
                             return hoy.eventos.map((e, i) => {
@@ -686,38 +692,48 @@ export function Launcher({
                                 productMap['calendar']?.href ??
                                 appUrl('calendar', rutaDelEvento(e), orgTeselas ?? undefined);
                               return (
-                                <li key={e.id} class={pasado ? 'opacity-60' : undefined}>
+                                <li
+                                  key={e.id}
+                                  class={cx(
+                                    'col-span-2 grid min-w-0 grid-cols-subgrid',
+                                    pasado && 'opacity-60',
+                                  )}
+                                >
+                                  {/* `py-2` también en «Marco»: el `marco:py-1` compensaba el
+                                      relleno del cuerpo, que ya no está. La tarjeta mide lo mismo. */}
                                   <a
                                     href={href}
                                     aria-current={marca === 'ahora' ? 'time' : undefined}
-                                    class="hover:bg-bg-subtle focus-visible:bg-bg-subtle marco:py-1 flex items-baseline gap-3 px-4 py-2 transition-colors duration-150 focus-visible:outline-none"
+                                    class="hover:bg-bg-subtle focus-visible:bg-bg-subtle col-span-2 grid min-w-0 grid-cols-subgrid items-baseline gap-x-3 px-4 py-2 transition-colors duration-150 focus-visible:outline-none"
                                   >
-                                    <span class="text-text-muted w-12 shrink-0 text-xs tabular-nums">
+                                    <span class="text-text-muted min-w-12 text-xs whitespace-nowrap tabular-nums">
                                       {e.allDay ? t('today.allDay') : formatTime(locale, e.start)}
                                     </span>
-                                    <span
-                                      class="text-text min-w-0 truncate text-sm"
-                                      title={e.summary}
-                                    >
-                                      {e.summary || t('today.untitled')}
-                                    </span>
-                                    {/* El lugar, apagado y detrás: cede antes que el título. */}
-                                    {e.location ? (
+                                    <span class="flex min-w-0 items-baseline gap-3">
                                       <span
-                                        class="text-text-muted max-w-[40%] min-w-0 shrink-0 truncate text-xs"
-                                        title={e.location}
+                                        class="text-text min-w-0 truncate text-sm"
+                                        title={e.summary}
                                       >
-                                        {e.location}
+                                        {e.summary || t('today.untitled')}
                                       </span>
-                                    ) : null}
-                                    {marca ? (
-                                      <Badge
-                                        tone={marca === 'ahora' ? 'primary' : 'neutral'}
-                                        class="ml-auto shrink-0 self-center"
-                                      >
-                                        {marca === 'ahora' ? t('today.now') : t('today.next')}
-                                      </Badge>
-                                    ) : null}
+                                      {/* El lugar, apagado y detrás: cede antes que el título. */}
+                                      {e.location ? (
+                                        <span
+                                          class="text-text-muted max-w-[40%] min-w-0 shrink-0 truncate text-xs"
+                                          title={e.location}
+                                        >
+                                          {e.location}
+                                        </span>
+                                      ) : null}
+                                      {marca ? (
+                                        <Badge
+                                          tone={marca === 'ahora' ? 'primary' : 'neutral'}
+                                          class="ml-auto shrink-0 self-center"
+                                        >
+                                          {marca === 'ahora' ? t('today.now') : t('today.next')}
+                                        </Badge>
+                                      ) : null}
+                                    </span>
                                   </a>
                                 </li>
                               );
@@ -756,7 +772,7 @@ export function Launcher({
                       </span>
                     </a>
                   ) : null}
-                </CardBody>
+                </div>
               </Card>
             </section>
 
@@ -766,7 +782,9 @@ export function Launcher({
                 <SectionHeader title={t('launcher.quickActions')} />
                 {/* `sytue-tiles` y `cardTone`: filas con el color en el icono en la forma
                   «Carril»; en «Marco», teselas de color pleno (tokens/appearance.css). */}
-                <CardBody class="sytue-tiles flex flex-col gap-1 p-2">
+                {/* Un `div` y no `CardBody`, por lo mismo que «Hoy»: aquí el relleno
+                    es `p-2`, y con el `px-4 py-4` de `CardBody` no llegaba a aplicarse. */}
+                <div class="sytue-tiles flex flex-col gap-1 p-2">
                   {quickActions.map((qa, i) => (
                     <a
                       // Por rótulo y no por destino: si la organización sirve dos productos
@@ -785,7 +803,7 @@ export function Launcher({
                       <span class="min-w-0 truncate">{qa.label}</span>
                     </a>
                   ))}
-                </CardBody>
+                </div>
               </Card>
             </section>
           </div>
@@ -817,7 +835,8 @@ export function Launcher({
                   </a>
                 }
               />
-              <CardBody class="p-0">
+              {/* A sangre, como «Hoy»: sin `CardBody`. */}
+              <div>
                 {recent === null && !recentError ? (
                   /* Carga: filas Skeleton con la geometría real de la lista (sin salto de layout). */
                   <div class="divide-border divide-y" aria-busy="true">
@@ -914,7 +933,7 @@ export function Launcher({
                     })}
                   </ul>
                 )}
-              </CardBody>
+              </div>
             </Card>
           </section>
         </div>

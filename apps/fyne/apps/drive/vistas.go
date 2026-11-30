@@ -90,6 +90,17 @@ func cabeceraSeccion(tr *i18n.Translator, titulo, subtitulo string, glifo *icono
 	return cab
 }
 
+// subtituloDeSeccion es el renglón de ayuda de la cabecera de «Recientes», «Destacados»
+// y la Papelera, que va desde `sm:` (`<span class="max-sm:hidden">` en la web): en el
+// teléfono no cabe —se quedaba en «Los archivos que has subido o modificado hace p…»— y
+// la cabecera es una sola fila con el glifo y el título. `ventana` a 0 es el escritorio.
+func subtituloDeSeccion(ventana float32, texto string) string {
+	if ventana > 0 && ventana < ui.CorteSM {
+		return ""
+	}
+	return texto
+}
+
 // glifoSeccion pinta el glifo de la cabecera: 18 y `text-muted` (la caja del icono de
 // SectionHeader es `text-text-muted`).
 func glifoSeccion(cuerpo string, icono iconos.Icono, v tema.Variante) *iconos.Dibujo {
@@ -103,6 +114,7 @@ func glifoSeccion(cuerpo string, icono iconos.Icono, v tema.Variante) *iconos.Di
 func (p *VistaPlana) Objeto(v tema.Variante) fyne.CanvasObject {
 	m := metaSecciones[p.Seccion]
 	cab := cabeceraSeccion(p.tr, m.titulo, m.subtitulo, glifoSeccion(m.glifo, m.icono, v))
+	cab.Subtitulo = subtituloDeSeccion(p.Ventana, cab.Subtitulo)
 	return container.New(Pila{Elastico: 1}, cab, p.cuerpo(v, m))
 }
 

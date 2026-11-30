@@ -40,6 +40,7 @@ import {
   espejoDeLaBovedaGuardado,
   estadoDelCorreo,
   estadoPuertaCifrado,
+  nucleoDesplegado,
 } from './tests/puerta-cifrado.ts';
 
 const DOMINIO = process.env.SYTUE_BASE_DOMAIN || 'sytue.eu';
@@ -334,6 +335,24 @@ async function espejoGuardado() {
   return page.evaluate(espejoDeLaBovedaGuardado).catch(() => -1);
 }
 
+/**
+ * Qué núcleo de Mail sirve el despliegue y si lleva ya el arreglo de la importación
+ * (v4.0.13: une lo que dos importadores publicaron dos veces). La marca es el nombre
+ * de un paso del motivo de fallo que no existía antes: `archivo_unido`.
+ */
+async function decirNucleo() {
+  if (APP !== 'mail') return;
+  const nucleo = await page.evaluate(nucleoDesplegado, [BASE, 'mail', 'archivo_unido']).catch(() => null);
+  console.log(
+    nucleo
+      ? `   núcleo de Mail desplegado: sha256 ${nucleo.sha256.slice(0, 16)}…, ${(nucleo.bytes / (1 << 20)).toFixed(1)} MiB; ` +
+          (nucleo.lleva
+            ? 'LLEVA el arreglo de la importación (v4.0.13 o posterior)'
+            : 'NO lleva el arreglo de la importación: lo desplegado es anterior a v4.0.13')
+      : '   núcleo de Mail desplegado: no se pudo mirar',
+  );
+}
+
 function informar(etiqueta, r) {
   console.log(`\n── ${etiqueta}: ${r.estado} a los ${r.segundos} s · ${resumenDePasada()}`);
   if (r.codigo) console.log(`   código del fallo: ${r.codigo}`);
@@ -417,6 +436,7 @@ try {
     );
   } else if (tal.estado === 'abierta') {
     console.log(`\n✓ ${NOMBRE} abre sus datos cifrados en la bóveda (${tal.segundos} s en un navegador limpio).`);
+    await decirNucleo();
     const guardado = await espejoGuardado();
     console.log(
       guardado > 0

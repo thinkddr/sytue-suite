@@ -844,7 +844,11 @@ func (t *Tarjeta) cuerpo(v tema.Variante) fyne.CanvasObject {
 	if t.enLinea() {
 		return container.NewWithoutLayout()
 	}
-	if t.Diario && t.nota.Tipo == "todo" && t.nota.Doc.Vacio() && !t.Seleccionada && t.Editor == nil {
+	// Una tarea sin texto es su renglón y nada más, en la libreta Y en la tarjeta
+	// (`note.kind === 'todo' && !contenido && !seleccionada ? null` de NoteCard.tsx). Aquí
+	// solo se callaba en la libreta, y cada tarea suelta de un cuaderno en columnas
+	// llevaba debajo un «Escribe algo…» que doblaba su alto. Elegida, lo enseña.
+	if t.nota.Tipo == "todo" && t.nota.Doc.Vacio() && !t.Seleccionada && t.Editor == nil {
 		return container.NewWithoutLayout()
 	}
 	return t.cuerpoContenido(v)
@@ -998,6 +1002,9 @@ var escalonInsignia = tema.Escalon{Tam: tema.TextoXS.Tam, Linea: tema.TextoXS.Ta
 // insigniaEstado es un estado en el pie: `<Badge tone="neutral" class="gap-1">` con el
 // punto de SU color (`h-2 w-2`), el emoji si lo trae y el nombre. El color del estado es
 // un DATO y va en el punto; el texto se queda en el tono neutro, que es el que lee.
+//
+// El punto va CENTRADO con el nombre (`inline-flex items-center` de `Badge`): en una
+// `ui.Fila`, que alinea arriba, sus 8 px quedaban 2 por encima del centro de la letra.
 func insigniaEstado(e api.NoteState, v tema.Variante) fyne.CanvasObject {
 	rotulo := e.Name
 	if e.Emoji != "" {
@@ -1006,7 +1013,7 @@ func insigniaEstado(e api.NoteState, v tema.Variante) fyne.CanvasObject {
 	fondo := tema.Color("bg-subtle", v)
 	caja := ui.NuevaCaja(fondo, color.NRGBA{}, tema.RadioPill)
 	dentro := container.New(ui.Margen{Izq: ui.MargenInsignia, Der: ui.MargenInsignia, Arr: ui.AltoInsignia, Abj: ui.AltoInsignia},
-		container.New(ui.Fila{Hueco: 1 * 0.25 * tema.Rem},
+		container.New(filaCentro{hueco: 1 * 0.25 * tema.Rem},
 			punto(PuntoEstado, tonoO(e.Color, tema.Color("text-muted", v))),
 			linea(rotulo, escalonInsignia, ui.SemiNegrita, tema.Color("text-muted", v))))
 	return container.New(&enCaja{caja: caja}, append(caja.Objetos(), dentro)...)

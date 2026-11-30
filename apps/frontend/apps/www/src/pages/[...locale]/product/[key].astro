@@ -13,7 +13,7 @@
  * Son 5 idiomas × 14 productos = 70 páginas de una sola plantilla.
  */
 import { DEFAULT_LOCALE, LOCALES } from '@sytue/i18n';
-import { appForKey, Badge, Glifo, ProductIcon } from '@sytue/ui';
+import { appForKey, Badge, Button, Glifo, ProductIcon } from '@sytue/ui';
 import { appDomains } from '@sytue/config';
 import MarketingLayout from '../../../layouts/MarketingLayout.astro';
 import type { ImageMetadata } from 'astro';
@@ -136,7 +136,10 @@ const jsonLd = {
       {t('productPage.back')}
     </a>
 
-    <header class="mt-6 flex items-center gap-4">
+    {/* En el teléfono el icono va ENCIMA del titular y no al lado: a su lado le
+        quitaba 80 de los 342 px de la línea, y un titular de 36 px salía en cuatro
+        renglones de dos palabras con el icono flotando a media altura. */}
+    <header class="mt-6 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
       <span
         class="grid h-16 w-16 shrink-0 place-items-center rounded-2xl"
         style={`background:color-mix(in srgb, ${app.color} 10%, transparent)`}
@@ -235,22 +238,16 @@ const jsonLd = {
     )}
 
     <div class="mt-10 flex flex-wrap items-center gap-3">
-      <a
-        href={`${appDomains.one}/auth/login`}
-        class="bg-primary sytue-focus-ring-inset inline-flex h-11 items-center rounded-control px-6 font-semibold text-[var(--sytue-on-primary)] shadow-[var(--shadow-xs)] transition-colors hover:bg-[var(--sytue-primary-hover)] focus-visible:outline-none active:bg-[var(--sytue-primary-active)] pointer-coarse:min-h-[max(44px,2.75rem)]"
-      >
+      <Button href={`${appDomains.one}/auth/login`} size="lg">
         {t('cta.start')}
-      </a>
+      </Button>
       {
         /* Sin «Abrir» si el producto no está: el botón llevaría a un subdominio que hoy
           no responde, y un enlace roto es peor que un botón que no está. */
         abrible && (
-          <a
-            href={appUrl}
-            class="border-border-strong bg-surface text-text hover:bg-bg-subtle active:bg-surface-sunken inline-flex h-11 items-center rounded-control border px-6 font-semibold transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]"
-          >
+          <Button href={appUrl} variant="secondary" size="lg">
             {t('productPage.open', { name: short })}
-          </a>
+          </Button>
         )
       }
     </div>

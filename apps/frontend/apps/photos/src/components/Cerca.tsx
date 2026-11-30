@@ -20,7 +20,7 @@ import { useT } from '../i18n/index.js';
 import { posicionVisor } from '../lib/posicionVisor.js';
 import { RUTA } from '../lib/ruta.js';
 import { FalloDeCarga } from './Fallo.js';
-import { Marco } from './Marco.js';
+import { Marco, PAGINA } from './Marco.js';
 import { alTeclearEnGaleria, Miniatura, Visor } from './PhotosApp.js';
 import { Nav } from './Nav.js';
 import { EsqueletoFilas } from './Esqueletos.js';
@@ -56,7 +56,7 @@ export function Cerca({
 
   return (
     <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} title={t('nearby.title')}>
-      <div class="mx-auto w-full max-w-7xl px-4 py-6">
+      <div class={PAGINA}>
         <Nav t={t} locale={locale} activa="photos" />
         <header class="mb-4 flex flex-wrap items-center gap-3">
           <Button href={RUTA} variant="ghost" size="sm" leadingIcon={<Icon name="chevronLeft" />}>

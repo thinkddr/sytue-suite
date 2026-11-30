@@ -4243,9 +4243,8 @@ function ShareDialog({ item, onClose }: { item: DriveResource; onClose: () => vo
                 </span>
               </span>
               <Button
-                variant="ghost"
+                variant="danger-ghost"
                 size="sm"
-                class="text-danger-text"
                 loading={revoking === s.id}
                 disabled={revoking !== null && revoking !== s.id}
                 onClick={() => void onRevoke(s)}
@@ -5054,7 +5053,7 @@ function FileGridSkeleton() {
 }
 
 /** Placeholder de carga con la geometria de la lista (evita salto de layout). */
-function FileListSkeleton() {
+export function FileListSkeleton() {
   const { t } = useDriveT();
   return (
     <SkeletonRows
@@ -5409,13 +5408,15 @@ export function TrashView() {
         level={1}
         icon={<Glyph name="trash" size={18} />}
         title={t('trash.title')}
-        subtitle={t('trash.subtitle')}
+        // El renglón de ayuda, desde `sm:`. En el teléfono su ancho natural no cabe junto
+        // al glifo: bajaba él solo a otra fila, dejaba la papelera suelta arriba y
+        // mandaba «Vaciar papelera» a una tercera. Sin él, la cabecera es una sola fila.
+        subtitle={<span class="max-sm:hidden">{t('trash.subtitle')}</span>}
         actions={
           items && items.length > 0 ? (
             <Button
-              variant="ghost"
+              variant="danger-ghost"
               size="sm"
-              class="text-danger-text"
               disabled={busy || offline}
               leadingIcon={<Glyph name="trash" size={16} />}
               onClick={() => setEmptyAllOpen(true)}
@@ -5476,12 +5477,17 @@ export function TrashView() {
             {items!.map((item) => {
               const purge = privateData ? null : purgePhrase(t, locale, item);
               return (
+                // `flex-wrap` con el nombre en `basis-40`: si los botones no caben junto
+                // a 160 px de nombre, bajan a un segundo renglón (a la derecha) y el
+                // nombre se queda con el ancho entero. En línea siempre, en el teléfono
+                // «Restaurar» y «Eliminar definitivamente» se comían la fila y el nombre
+                // se quedaba en cero: no se sabía qué se estaba restaurando.
                 <li
                   key={item.id}
-                  class="border-border/60 flex items-center gap-3 border-b px-3 py-2"
+                  class="border-border/60 flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2"
                 >
                   <FileIcon resource={trashAsResource(item)} size={36} />
-                  <span class="min-w-0 flex-1">
+                  <span class="min-w-0 flex-1 basis-40">
                     <span class="text-text block truncate font-medium" title={item.name}>
                       {item.name}
                     </span>
@@ -5498,7 +5504,7 @@ export function TrashView() {
                       ) : null}
                     </span>
                   </span>
-                  <span class="flex shrink-0 items-center gap-2">
+                  <span class="ms-auto flex shrink-0 items-center gap-2">
                     <Button
                       variant="secondary"
                       size="sm"
@@ -5509,10 +5515,9 @@ export function TrashView() {
                     </Button>
                     {!privateData ? (
                       <Button
-                        variant="ghost"
+                        variant="danger-ghost"
                         size="sm"
                         disabled={busy || offline}
-                        class="text-danger-text"
                         onClick={() => setPendingPurge(item)}
                       >
                         {t('trash.purge')}

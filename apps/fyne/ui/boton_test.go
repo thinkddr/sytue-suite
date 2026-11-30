@@ -6,6 +6,7 @@ package ui
 import (
 	"image/color"
 	"slices"
+	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -14,6 +15,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/nucleo/webref"
 )
 
 // TestElBotonMideLoQueDiceMedir es EL guardián del patrón, y el que hay que copiar para
@@ -386,11 +388,19 @@ func TestElGalonDeDetrasCambiaDeDibujo(t *testing.T) {
 	}
 }
 
-// TestElFantasmaDestructivoVaEnLaTintaDePeligro: `variant="ghost"` con `text-danger-text
-// hover:bg-danger-bg`. Sin caja en reposo —no es el rojo macizo de Peligro—, con el velo
-// de peligro con el puntero, y el rótulo AA sobre la superficie y sobre ese velo en los
+// TestElFantasmaDestructivoVaEnLaTintaDePeligro: el `variant="danger-ghost"` de
+// Button.tsx. Sin caja en reposo —no es el rojo macizo de Peligro—, con el velo de
+// peligro con el puntero, y el rótulo AA sobre la superficie y sobre ese velo en los
 // dos temas (medido: 6,8 y 5,9:1 en claro; 7,4 y 6,7:1 en oscuro).
+//
+// La web lo escribía a mano (`variant="ghost"` con `text-danger-text` encima) y no
+// pintaba rojo: perdía ante el `text-primary-text` del fantasma. Ahora es una variante,
+// y aquí se ata su cadena: si cambia de tokens, este botón cambia con ella.
 func TestElFantasmaDestructivoVaEnLaTintaDePeligro(t *testing.T) {
+	web := webref.Read(t, "apps/frontend/packages/ui/src/components/Button.tsx")
+	if !strings.Contains(web, `'danger-ghost': 'bg-transparent text-danger-text hover:bg-danger-bg active:bg-danger-bg'`) {
+		t.Fatal("la variante `danger-ghost` de Button.tsx cambió: revisad `Boton.Destructivo`")
+	}
 	for _, v := range []tema.Variante{tema.Claro, tema.Oscuro} {
 		b := NuevoBoton("Eliminar", nil).Con(Fantasma, TallaMD)
 		b.Destructivo = true

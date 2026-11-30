@@ -7,7 +7,8 @@
  * abajo todo lo que venía detrás en la columna.
  */
 import type { JSX } from 'preact';
-import { Skeleton } from '@sytue/ui';
+import { Skeleton, cx } from '@sytue/ui';
+import { FILA, LISTA } from './filas.js';
 
 export function FilasCargando({
   etiqueta,
@@ -21,9 +22,9 @@ export function FilasCargando({
   accion?: 'icono' | 'boton';
 }): JSX.Element {
   return (
-    <ul class="flex flex-col gap-3" aria-busy="true" aria-label={etiqueta}>
+    <ul class={LISTA} aria-busy="true" aria-label={etiqueta}>
       {Array.from({ length: filas }, (_, i) => (
-        <li key={i} class="flex items-start justify-between gap-3" data-fila-cargando>
+        <li key={i} class={cx(FILA, 'flex items-start justify-between gap-3')} data-fila-cargando>
           <div class="flex min-w-0 flex-1 flex-col gap-1">
             {/* Las alturas son las de la interlínea de `text-sm` y `text-xs`. */}
             <Skeleton width={i % 2 ? '45%' : '60%'} height="1.25rem" />

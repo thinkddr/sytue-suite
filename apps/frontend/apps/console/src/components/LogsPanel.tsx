@@ -22,6 +22,7 @@ import {
   CardTitle,
   EmptyState,
   Input,
+  Select,
   useSondeo,
   Stat,
   type StatTone,
@@ -279,29 +280,33 @@ export default function LogsPanel({ locale, t }: { locale: Locale; t: T }) {
         <CardHeader>
           <CardTitle>{t('logs.list.title')}</CardTitle>
           <div class="flex flex-wrap gap-2">
-            <select
-              class="sy-select"
-              value={nivel}
-              aria-label={t('logs.filter.level')}
-              onChange={(e) => setNivel((e.target as HTMLSelectElement).value)}
-            >
-              <option value="">{t('logs.filter.allLevels')}</option>
-              <option value="error">{t('logs.level.error')}</option>
-              <option value="warn">{t('logs.level.warn')}</option>
-            </select>
-            <select
-              class="sy-select"
-              value={servicio}
-              aria-label={t('logs.filter.service')}
-              onChange={(e) => setServicio((e.target as HTMLSelectElement).value)}
-            >
-              <option value="">{t('logs.filter.allServices')}</option>
-              {servicios.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+            {/* Cada filtro en una caja encogible: un <select> mide por su opción
+                más larga y no debe ensanchar la cabecera en un teléfono. */}
+            <div class="max-w-full min-w-0">
+              <Select
+                value={nivel}
+                aria-label={t('logs.filter.level')}
+                onChange={(e) => setNivel((e.target as HTMLSelectElement).value)}
+              >
+                <option value="">{t('logs.filter.allLevels')}</option>
+                <option value="error">{t('logs.level.error')}</option>
+                <option value="warn">{t('logs.level.warn')}</option>
+              </Select>
+            </div>
+            <div class="max-w-full min-w-0">
+              <Select
+                value={servicio}
+                aria-label={t('logs.filter.service')}
+                onChange={(e) => setServicio((e.target as HTMLSelectElement).value)}
+              >
+                <option value="">{t('logs.filter.allServices')}</option>
+                {servicios.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </Select>
+            </div>
             <Input
               type="search"
               value={busqueda}

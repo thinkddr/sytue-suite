@@ -79,7 +79,14 @@ export {
 // La fila de barra que en móvil se desplaza en vez de envolver, y el aviso de
 // que queda contenido. Lo usan las barras de toda la suite; ver el módulo para
 // por qué va siempre acompañado de `data-scroll-x`.
-export { FILA_UNICA_EN_MOVIL, MASCARA_SCROLL_X, useScrollRestante } from './lib/scrollX.js';
+export {
+  FILA_UNICA_EN_MOVIL,
+  MASCARA_SCROLL_X,
+  MASCARA_SCROLL_X_AMBOS,
+  MASCARA_SCROLL_X_INICIO,
+  mascaraScrollX,
+  useScrollRestante,
+} from './lib/scrollX.js';
 // Acota un panel flotante a la ventana. Lo usan Dropdown y Popover; queda
 // exportado para el panel que aún no puede migrar a ellos (ReminderCenter de
 // Calendar), que si no se sale por la izquierda y no hay forma de alcanzarlo.

@@ -337,14 +337,26 @@ type Page struct {
 	Next    string
 }
 
-// History lee una página del historial antes de `cursor` y autentica cada registro.
-// Un registro que no abre o cuya prueba no verifica corta la lectura: nunca se
-// devuelve una página a medias como si fuera completa.
+// History lee una página del historial antes de `cursor` y autentica cada registro, de
+// cualquier papel. Un registro que no abre o cuya prueba no verifica corta la lectura:
+// nunca se devuelve una página a medias como si fuera completa. Va siempre al
+// servidor; el catálogo no pasa por aquí sino por indices.
+func (v *Vault) History(ctx context.Context, cursor string, limit int) (Page, error) {
+	_, owner, err := v.keys()
+	clear(owner)
+	if err != nil {
+		return Page{}, err
+	}
+	return v.historialDelServidor(ctx, cursor, limit)
+}
+
+// indices es History para el catálogo: la misma página (mismo corte, mismo cursor,
+// mismo Scanned), pero solo con los registros de índice, que es lo único que el
+// catálogo lee de ella.
 //
 // Sin cursor se pregunta al servidor qué hay de nuevo; el resto sale del espejo, que
-// solo pide por abajo lo que aún no tenga (espejo.go). Las páginas son las que daría
-// el servidor para ese cursor y ese límite.
-func (v *Vault) History(ctx context.Context, cursor string, limit int) (Page, error) {
+// solo pide por abajo lo que aún no tenga (espejo.go).
+func (v *Vault) indices(ctx context.Context, cursor string, limit int) (Page, error) {
 	_, owner, err := v.keys()
 	clear(owner)
 	if err != nil {
@@ -353,7 +365,20 @@ func (v *Vault) History(ctx context.Context, cursor string, limit int) (Page, er
 	antes, ok := cursorEspejo(cursor)
 	if !ok || limit < 1 || limit > paginaServidor {
 		// Lo que el espejo no entiende lo decide el servidor, como siempre.
-		return v.historialDelServidor(ctx, cursor, limit)
+		page, err := v.historialDelServidor(ctx, cursor, limit)
+		if err != nil {
+			return Page{}, err
+		}
+		soloIndices := page.Entries[:0]
+		for _, entry := range page.Entries {
+			if entry.Record.Role == rolIndice {
+				soloIndices = append(soloIndices, entry)
+			} else {
+				clear(entry.Record.Payload)
+			}
+		}
+		page.Entries = soloIndices
+		return page, nil
 	}
 	e := &v.espejo
 	e.mu.Lock()

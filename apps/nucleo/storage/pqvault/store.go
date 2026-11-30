@@ -104,13 +104,13 @@ func (v *Vault) StorageObjectHistory(ctx context.Context, room, cursor string, l
 	if room != v.vaultID {
 		return storage.ObjectPage{}, ErrIdentity
 	}
-	page, err := v.History(ctx, cursor, min(limit, 100))
+	page, err := v.indices(ctx, cursor, min(limit, 100))
 	if err != nil {
 		return storage.ObjectPage{}, err
 	}
 	out := storage.ObjectPage{Next: page.Next}
 	for _, entry := range page.Entries {
-		if entry.Record.Role != "index" {
+		if entry.Record.Role != rolIndice {
 			continue
 		}
 		if err := storage.ValidateCatalogEntry(entry, v.scope); err != nil {

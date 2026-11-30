@@ -91,7 +91,7 @@ func PantallaCompartidos(v Vista, d Compartidos) *fyne.Container {
 	for i, a := range d.Lista {
 		tarjetas[i] = TarjetaCompartida(v, a, porDe(v, d.Nombres[a.Por]), d.AlAbrir)
 	}
-	r := ui.RejillaAlbumes()
+	r := rejillaDeAlbumes(v.Ventana, HuecoCompartidos)
 	bloques = append(bloques, ui.Bloque{
 		Obj:  container.New(r, tarjetas...),
 		Alto: func(ancho float32) float32 { return r.MinSizeCon(tarjetas, ancho).Height },

@@ -17,9 +17,10 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Button, Input } from '@sytue/ui';
+import { Button, Input, cx } from '@sytue/ui';
 import { formatDate, formatTimeAgo, type Locale } from '@sytue/i18n';
 import type { T } from '../i18n/index.js';
+import { FILA, FILA_CON_ACCIONES, TEXTO_DE_FILA } from './filas.js';
 
 export interface Passkey {
   id: string;
@@ -123,7 +124,7 @@ export function FilaPasskey({
 
   if (editando) {
     return (
-      <li class="flex flex-col gap-2">
+      <li class={cx(FILA, 'flex flex-col gap-2')}>
         <form class="flex flex-wrap items-center gap-2" onSubmit={(e) => void guardar(e)}>
           <label class="sr-only" for={campoId}>
             {t('security.passkeys.rename_label')}
@@ -159,12 +160,15 @@ export function FilaPasskey({
   }
 
   return (
-    <li class="flex items-center justify-between gap-3">
-      <div class="min-w-0">
-        <p class="truncate text-sm">{nombre}</p>
+    <li class={FILA_CON_ACCIONES}>
+      <div class={TEXTO_DE_FILA}>
+        <p class="truncate text-sm font-medium" title={nombre}>
+          {nombre}
+        </p>
         <p class="text-text-muted text-xs">{detallePasskey(t, locale, llave)}</p>
       </div>
-      <div class="flex shrink-0 gap-1" ref={boton}>
+      {/* `ml-auto`: cuando bajan a su renglón siguen a la derecha, bajo su columna. */}
+      <div class="ml-auto flex shrink-0 gap-1" ref={boton}>
         {/* El texto visible es el verbo; el nombre accesible dice CUÁL. */}
         <Button
           variant="ghost"

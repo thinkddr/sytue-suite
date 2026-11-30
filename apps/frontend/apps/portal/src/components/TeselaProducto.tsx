@@ -49,10 +49,19 @@ export interface ProductoDeLaGaleria {
 /** La caja común: misma geometría activa o no, para que la rejilla no baile. */
 const CAJA = cx(
   // En «Marco», tesela compacta: el icono a la izquierda (42 px) y el
-  // nombre y la descripción, en una línea cada uno, a la derecha.
+  // nombre y la descripción a la derecha (ver `DESCRIPCION`).
   'hub-product-card group border-border-subtle rounded-card flex h-full flex-col items-start gap-3 border p-4 transition-colors',
   'marco:flex-row marco:items-center marco:px-3 marco:py-2.5 marco:[&>span:first-child]:scale-105',
 );
+
+/**
+ * La descripción de una tesela: hasta dos líneas y, en la compacta de «Marco», una…
+ * desde `sm`. En el teléfono las dos columnas dejan unos 90 px al texto y en una línea
+ * se leía «Correo…», «Archivos y…», «Hojas de…» en casi todas: ahí va en dos, como en
+ * «Carril», y la fila crece a lo que pida su tesela más alta. La app nativa ya lo hacía
+ * (`LineasCompacta` en `apps/fyne/apps/hub/teselas.go`).
+ */
+const DESCRIPCION = 'text-text-muted marco:sm:line-clamp-1 line-clamp-2 text-sm leading-snug';
 
 /** Las teclas que mueven el foco por la galería. */
 const TECLAS_GALERIA = 'ArrowLeft ArrowRight ArrowUp ArrowDown Home End';
@@ -184,9 +193,7 @@ export function TeselaProducto({
       <ProductIcon key={app.key} appKey={app.key} size={40} />
       <span class="flex w-full min-w-0 flex-col">
         <span class="text-text truncate font-semibold">{nombre}</span>
-        <span class="text-text-muted marco:line-clamp-1 line-clamp-2 text-sm leading-snug">
-          {app.description}
-        </span>
+        <span class={DESCRIPCION}>{app.description}</span>
       </span>
     </a>
   );
@@ -241,9 +248,7 @@ export function TeselaConectada({
       </span>
       <span class="flex w-full min-w-0 flex-col">
         <span class="text-text truncate font-semibold">{app.name}</span>
-        <span class="text-text-muted marco:line-clamp-1 line-clamp-2 text-sm leading-snug">
-          {app.description}
-        </span>
+        <span class={DESCRIPCION}>{app.description}</span>
       </span>
     </a>
   );

@@ -17,10 +17,11 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, Card, EmptyState } from '@sytue/ui';
+import { Button, Card, EmptyState, cx } from '@sytue/ui';
 import { formatDateTime, formatTimeAgo, type Locale } from '@sytue/i18n';
 import type { AccountMessageKey, T } from '../i18n/index.js';
 import { FilasCargando } from './FilasCargando.js';
+import { FILA, LISTA } from './filas.js';
 
 export interface Suceso {
   id: number;
@@ -105,17 +106,17 @@ export function ActividadCard({ t, locale }: { t: T; locale: Locale }): JSX.Elem
         )}
 
         {visibles.length > 0 && (
-          <ul class="flex flex-col gap-3">
+          <ul class={LISTA}>
             {visibles.map((s) => {
               const cuando = new Date(s.at);
               const valida = !Number.isNaN(cuando.getTime());
               return (
-                <li key={s.id} class="flex flex-col">
+                <li key={s.id} class={cx(FILA, 'flex flex-col')}>
                   <p class="text-sm font-medium">{t(rotuloDeSuceso(s.kind))}</p>
                   {/* La fecha exacta en el `title`: «hace 3 días» basta para
                       reconocerlo, y la exacta es la que se compara con un aviso. */}
                   <p
-                    class="text-text-muted text-xs"
+                    class="text-text-muted text-xs break-words"
                     title={
                       valida
                         ? formatDateTime(locale, cuando, { dateStyle: 'full', timeStyle: 'short' })

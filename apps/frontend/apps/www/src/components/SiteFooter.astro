@@ -61,12 +61,15 @@ const year = String(new Date().getFullYear());
       <img src={logos.suite} alt="Sytue One" height={26} />
       <p class="text-text-muted mt-3 max-w-xs text-sm">{t('footer.tagline')}</p>
     </div>
-    {/* Los quince productos en DOS columnas desde `sm`: en una sola, la lista
-        medía el triple que sus vecinas y empujaba el aviso legal fuera de la
-        primera pantalla del pie. */}
+    {/* Los productos en DOS columnas, también en el teléfono: en una sola, la
+        lista medía el triple que sus vecinas y empujaba el aviso legal fuera de la
+        primera pantalla del pie —en un móvil eran diecinueve filas, 600 px de
+        pie solo para esto—. El nombre más largo («Sytue CertiPDF») cabe en media
+        línea de un teléfono de 320. El hueco entre columnas es el de la rejilla
+        del pie (`gap-8`): así la segunda cae en la misma vertical que «Legal». */}
     <nav aria-label={t('footer.products')} class="col-span-2 min-w-0">
       <h2 class="text-text text-sm font-semibold">{t('footer.products')}</h2>
-      <ul class="mt-3 grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
+      <ul class="mt-3 grid grid-cols-2 gap-x-8 gap-y-2">
         {products.map((l) => (
           <li>
             <a href={l.href} class="text-text-muted hover:text-text text-sm transition-colors">
@@ -103,7 +106,11 @@ const year = String(new Date().getFullYear());
   </div>
   <div class="border-border border-t">
     <div class="text-text-muted mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-6 py-4 text-sm">
-      <p class="basis-full text-xs">{t('footer.privacyNotice')}</p>
+      {/* Con tope de medida: a todo el ancho del pie eran renglones de 190
+          caracteres a 12 px, que el ojo no sigue de un extremo al otro. */}
+      <div class="basis-full">
+        <p class="max-w-3xl text-xs text-pretty">{t('footer.privacyNotice')}</p>
+      </div>
       <p>{t('footer.copyright', { year })}</p>
     </div>
   </div>

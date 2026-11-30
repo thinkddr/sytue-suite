@@ -12,6 +12,7 @@ import {
   Avatar,
   Button,
   CardIcon,
+  cx,
   Dropdown,
   esAtajoDeApp,
   Icon,
@@ -1198,9 +1199,14 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
               content:
                 x.id === activa ? (
                   <div class="flex min-w-0 flex-col gap-3">
+                    {/* El selector de vista llena su hueco (hasta 288 en escritorio) y las
+                        acciones van al margen derecho, como en la app nativa. El `w-full`
+                        del botón no llegaba: `Dropdown` envuelve su disparador en una caja
+                        a la medida del contenido, así que el selector se quedaba en el
+                        ancho de su rótulo y «Añadir registro» flotaba en mitad de la fila. */}
                     <div class="flex min-w-0 items-center gap-2">
                       <Dropdown
-                        class="min-w-0 flex-1 sm:max-w-72"
+                        class="min-w-0 flex-1 sm:max-w-72 [&>div:first-child]:w-full"
                         align="start"
                         label={t('view.list')}
                         trigger={(props) => (
@@ -1214,7 +1220,11 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                             title={nombreVista}
                             trailingIcon={<Icon name="chevronDown" size={14} />}
                           >
-                            <span class="min-w-0 truncate">
+                            {/* `flex-1 text-left`: el rótulo a la izquierda y el galón al
+                                final, como un desplegable. El `justify-between` de arriba
+                                no llega: en la hoja generada gana el `justify-center` de
+                                `Button`, y rótulo y galón salían juntos en el centro. */}
+                            <span class="min-w-0 flex-1 truncate text-left">
                               {vista?.name || t('view.kind.grid')}
                             </span>
                           </Button>
@@ -1290,7 +1300,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                         <Button
                           variant="primary"
                           size="sm"
-                          class="max-w-[50%] min-w-0 shrink-0 sm:max-w-none"
+                          class="max-w-[50%] min-w-0 shrink-0 sm:ml-auto sm:max-w-none"
                           disabled={ocupado || sinAcceso}
                           aria-label={t('grid.addRecord')}
                           title={t('grid.addRecord')}
@@ -1301,7 +1311,10 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                         </Button>
                       ) : null}
                       <Dropdown
-                        class="shrink-0"
+                        class={cx(
+                          'shrink-0',
+                          !(puedeEditar && vista?.kind !== 'form') && 'sm:ml-auto',
+                        )}
                         label={accionesTabla}
                         trigger={(props) => (
                           <IconButton {...props} label={accionesTabla}>

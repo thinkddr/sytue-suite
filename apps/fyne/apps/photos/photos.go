@@ -131,8 +131,7 @@ func (v Vista) Traduce(clave string, vars ...i18n.Vars) string {
 // (el `lg:px-8`), y «Álbumes» en 1092 empezando en 94 (`max-w-7xl` son 1120 con el rem
 // de 14, centrados, más el `px-4`).
 const (
-	AnchoMaximoGaleria = 1536 // `max-w-screen-2xl`, en px literales
-	AnchoMaximoPagina  = 80 * tema.Rem
+	AnchoMaximoGaleria = 1536                // `max-w-screen-2xl`, en px literales
 	MargenPagina       = 4 * 0.25 * tema.Rem // px-4
 	MargenPaginaLG     = 8 * 0.25 * tema.Rem // lg:px-8
 	MargenPaginaY      = 6 * 0.25 * tema.Rem // py-6
@@ -153,12 +152,11 @@ func CajaGaleria(ventana float32) (x, ancho float32) {
 	return (ventana-util)/2 + margen, max(util-2*margen, 0)
 }
 
-// CajaPagina es la de las otras nueve, con `max-w-7xl`: a 1280 devuelve 94 y 1092, que
-// es lo que mide «Álbumes» en producción.
-func CajaPagina(ventana float32) (x, ancho float32) {
-	util := min(ventana, AnchoMaximoPagina)
-	return (ventana-util)/2 + MargenPagina, max(util-2*MargenPagina, 0)
-}
+// CajaPagina es la de las otras nueve, y es la MISMA que la de la galería (`PAGINA` en
+// `Marco.tsx`). Iban a `max-w-7xl px-4` y la tira de pestañas —que es la misma en
+// todas— saltaba 16 de lado al pasar de «Fotos» a «Álbumes» a 1280, y más en una
+// pantalla ancha, donde cada tope centra en un sitio distinto.
+func CajaPagina(ventana float32) (x, ancho float32) { return CajaGaleria(ventana) }
 
 // ---- Los seis estados ----
 

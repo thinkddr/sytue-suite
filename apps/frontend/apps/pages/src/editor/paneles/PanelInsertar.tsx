@@ -7,6 +7,7 @@
  */
 
 import type { JSX } from 'preact';
+import { Icon, type IconName } from '@sytue/ui';
 import type { Icono, Seccion, Sitio } from '@sytue/pages-render';
 import { nuevoId } from '@sytue/pages-render';
 import type { BloqueInsertable } from '../modelo/operaciones';
@@ -21,36 +22,58 @@ interface PanelInsertarProps {
   bases?: { titulo: string; desc: string; aviso: string; onInsertar: () => void };
 }
 
-const BLOQUES: Array<{ tipo: BloqueInsertable; titulo: string; desc: string; icono: string }> = [
-  { tipo: 'texto', titulo: 'Texto', desc: 'Párrafos, titulares y rótulos', icono: 'T' },
-  { tipo: 'imagen', titulo: 'Imagen', desc: 'Fotografía con texto alternativo', icono: '🖼' },
-  { tipo: 'boton', titulo: 'Botón', desc: 'Llamada a la acción con enlace', icono: '🔘' },
-  { tipo: 'marco', titulo: 'Contenedor', desc: 'Caja con auto-layout (fila/columna)', icono: '📦' },
-  { tipo: 'icono', titulo: 'Icono', desc: 'Símbolo vectorial del catálogo', icono: '⭐' },
+/*
+ * El icono de cada bloque es un glifo del catálogo de @sytue/ui, no un emoji.
+ * Eran catorce —🖼 🔘 📦 ⭐ 📝 📊 🗺 🛍 📄 💬 🌐…—, cada uno con el dibujo y los
+ * colores que le ponga el sistema de quien mira: en la misma rejilla convivían
+ * una caja marrón, una estrella amarilla y una «T» de texto, y ninguno seguía
+ * al tema. Eran además los únicos emojis del cromo de esta app.
+ */
+const BLOQUES: Array<{
+  tipo: BloqueInsertable;
+  titulo: string;
+  desc: string;
+  icono: IconName;
+}> = [
+  { tipo: 'texto', titulo: 'Texto', desc: 'Párrafos, titulares y rótulos', icono: 'text' },
+  { tipo: 'imagen', titulo: 'Imagen', desc: 'Fotografía con texto alternativo', icono: 'image' },
+  { tipo: 'boton', titulo: 'Botón', desc: 'Llamada a la acción con enlace', icono: 'square' },
+  {
+    tipo: 'marco',
+    titulo: 'Contenedor',
+    desc: 'Caja con auto-layout (fila/columna)',
+    icono: 'grid',
+  },
+  { tipo: 'icono', titulo: 'Icono', desc: 'Símbolo vectorial del catálogo', icono: 'corazon' },
   {
     tipo: 'formulario',
     titulo: 'Formulario',
     desc: 'Campos de contacto y consentimiento',
-    icono: '📝',
+    icono: 'formField',
   },
-  { tipo: 'tabla', titulo: 'Tabla', desc: 'Filas y columnas de datos', icono: '📊' },
-  { tipo: 'mapa', titulo: 'Mapa', desc: 'Ubicación interactiva OpenStreetMap', icono: '🗺' },
-  { tipo: 'video', titulo: 'Vídeo', desc: 'Reproductor YouTube o Cast', icono: '▶' },
+  { tipo: 'tabla', titulo: 'Tabla', desc: 'Filas y columnas de datos', icono: 'table' },
+  { tipo: 'mapa', titulo: 'Mapa', desc: 'Ubicación interactiva OpenStreetMap', icono: 'explorar' },
+  { tipo: 'video', titulo: 'Vídeo', desc: 'Reproductor YouTube o Cast', icono: 'play' },
   {
     tipo: 'rejilla_productos',
     titulo: 'Catálogo',
     desc: 'Rejilla de productos de la tienda',
-    icono: '🛍',
+    icono: 'tag',
   },
-  { tipo: 'menu', titulo: 'Menú', desc: 'Navegación entre páginas', icono: '☰' },
+  { tipo: 'menu', titulo: 'Menú', desc: 'Navegación entre páginas', icono: 'menu' },
   {
     tipo: 'pdf',
     titulo: 'Descarga PDF',
     desc: 'Enlace para ver o descargar documento',
-    icono: '📄',
+    icono: 'download',
   },
-  { tipo: 'whatsapp', titulo: 'WhatsApp', desc: 'Botón directo a chat de WhatsApp', icono: '💬' },
-  { tipo: 'redes', titulo: 'Redes', desc: 'Iconos sociales con enlaces', icono: '🌐' },
+  {
+    tipo: 'whatsapp',
+    titulo: 'WhatsApp',
+    desc: 'Botón directo a chat de WhatsApp',
+    icono: 'comment',
+  },
+  { tipo: 'redes', titulo: 'Redes', desc: 'Iconos sociales con enlaces', icono: 'globe' },
 ];
 
 export function PanelInsertar({
@@ -248,9 +271,7 @@ export function PanelInsertar({
               class="border-border hover:bg-bg-subtle hover:border-primary flex flex-col items-start rounded-lg border p-2.5 text-left transition-colors"
             >
               <div class="mb-1 flex items-center gap-1.5">
-                <span class="text-base" aria-hidden="true">
-                  {b.icono}
-                </span>
+                <Icon name={b.icono} size={16} class="text-text-muted shrink-0" />
                 <span class="text-text text-xs font-semibold">{b.titulo}</span>
               </div>
               <p class="text-text-muted line-clamp-2 text-[10px] leading-tight">{b.desc}</p>

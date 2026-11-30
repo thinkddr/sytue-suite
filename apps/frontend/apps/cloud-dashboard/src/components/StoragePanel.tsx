@@ -184,8 +184,8 @@ function Inner({ project, storage, live, locale, error }: Props) {
             {t('storage.download')}
           </Button>
           <Button
-            variant="ghost"
-            class="text-danger-text text-sm"
+            variant="danger-ghost"
+            class="text-sm"
             disabled={deleting}
             onClick={() => setPendingDelete(o)}
             aria-label={t('storage.delete.aria', { key: o.key })}

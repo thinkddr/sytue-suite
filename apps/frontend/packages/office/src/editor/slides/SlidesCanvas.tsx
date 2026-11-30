@@ -5259,15 +5259,24 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
             const oculta = s.hidden === true;
             return (
               <div key={s.id} {...slideOrder.itemProps(s.id)} class="group relative shrink-0">
-                <button
-                  type="button"
-                  {...slideOrder.handleProps(s.id)}
-                  aria-label={t('slides.aria.dragHint', { n: i + 1 })}
-                  aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home End"
-                  class="sytue-focus-ring bg-surface text-text-muted hover:text-text absolute top-1 left-1 z-10 grid min-h-8 w-6 cursor-grab touch-none place-items-center rounded-sm opacity-0 transition-opacity select-none [-webkit-user-select:none] group-focus-within:opacity-100 group-hover:opacity-100 active:cursor-grabbing motion-reduce:transition-none pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)] pointer-coarse:opacity-100"
-                >
-                  <Icon name="grip" size={14} />
-                </button>
+                {/* El asa de reordenar solo con más de una diapositiva: con una no hay nada
+                    que mover. Y con el dedo, lo que mide 44 es su DIANA: el fondo va en una
+                    pastilla de 24 en la esquina. Con el fondo en el botón entero era un
+                    bloque blanco de 44 × 44 sobre una miniatura de 128 × 72, que tapaba
+                    el título de cada diapositiva de la tira del teléfono. */}
+                {model.slides.length > 1 && (
+                  <button
+                    type="button"
+                    {...slideOrder.handleProps(s.id)}
+                    aria-label={t('slides.aria.dragHint', { n: i + 1 })}
+                    aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home End"
+                    class="sytue-focus-ring bg-surface text-text-muted hover:text-text absolute top-1 left-1 z-10 grid min-h-8 w-6 cursor-grab touch-none place-items-center rounded-sm opacity-0 transition-opacity select-none [-webkit-user-select:none] group-focus-within:opacity-100 group-hover:opacity-100 active:cursor-grabbing motion-reduce:transition-none pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)] pointer-coarse:place-items-start pointer-coarse:bg-transparent pointer-coarse:opacity-100"
+                  >
+                    <span class="pointer-coarse:bg-surface grid place-items-center rounded-sm pointer-coarse:h-6 pointer-coarse:w-6">
+                      <Icon name="grip" size={14} />
+                    </span>
+                  </button>
+                )}
                 {/* La miniatura representa el contenido, no el nombre del
                     control: el botón superpuesto se identifica por su número. */}
                 {/* Oculta: la miniatura se atenúa (sigue siendo editable) y su número sale

@@ -203,7 +203,7 @@ func TestElMenuDeCuentaEsElDeAccountMenuTsx(t *testing.T) {
 		{menu, "AccountMenu.tsx", `<SegmentedControl
         size="sm"`, "el grupo es el SegmentedControl pequeño de @sytue/ui"},
 		{seg, "SegmentedControl.tsx", `'bg-bg-subtle rounded-md p-0.5'`, "el carril del grupo"},
-		{seg, "SegmentedControl.tsx", `? 'flex flex-wrap'`, "en la talla pequeña el carril envuelve"},
+		{seg, "SegmentedControl.tsx", `? 'flex max-w-full flex-wrap'`, "en la talla pequeña el carril envuelve, sin pasar de su caja"},
 		{seg, "SegmentedControl.tsx", `boton: 'h-6 rounded-control',
     texto: 'text-xs font-medium',
     margen: 'px-2',`, "una opción pequeña: 24 de alto, `text-xs` medio y `px-2`"},

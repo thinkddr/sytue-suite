@@ -498,7 +498,7 @@ func (b *Barra) bandaDeGrupos() fyne.CanvasObject {
 		grupos = append(grupos, editor.NuevoGrupo(b.t("pdf.tools"), b.botonesDeHerramienta(hs)...))
 		if conTrazo(hs) {
 			grupos = append(grupos, editor.NuevoGrupo(b.t("pdf.ribbon.group.stroke"),
-				append(b.muestrasDeColor(), b.controlDeGrosor())...))
+				b.paleta(), b.controlDeGrosor()))
 		}
 	}
 
@@ -809,6 +809,24 @@ const (
 
 // AnchoDeslizadorGrosor es w-16 del input type=range: 64 px con raíz de 16.
 var AnchoDeslizadorGrosor = tema.Espacio(16)
+
+// La paleta es UNA pieza del grupo, con su propio aire (`flex items-center gap-1.5
+// px-0.5` en `Barra.tsx`): a los 2 px del grupo las seis muestras se tocaban y la elegida,
+// un 10 % mayor, pisaba a la de al lado.
+//
+// ponytail: con el dedo la web las separa lo que deja su diana de 44 (`pointer-coarse:`);
+// aquí la muestra no tiene suelo táctil (`ui.MuestraColor`, pendiente en design.md
+// §2.6.1) y abrirlas a 44 sin diana solo sacaba dos colores de la pantalla del teléfono.
+var (
+	HuecoPaleta  = tema.Espacio(1.5) // gap-1.5 → 6
+	MargenPaleta = tema.Espacio(0.5) // px-0.5 → 2
+)
+
+// paleta es la fila de las seis muestras.
+func (b *Barra) paleta() fyne.CanvasObject {
+	return container.New(ui.Margen{Izq: MargenPaleta, Der: MargenPaleta},
+		container.New(ui.Fila{Hueco: HuecoPaleta}, b.muestrasDeColor()...))
+}
 
 // muestrasDeColor son los seis botones redondos de la paleta.
 func (b *Barra) muestrasDeColor() []fyne.CanvasObject {

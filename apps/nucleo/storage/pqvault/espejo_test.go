@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -49,7 +50,10 @@ func publicar(t *testing.T, vault *Vault, desde, cuantos int) []storage.Referenc
 	t.Helper()
 	refs := make([]storage.Reference, 0, cuantos)
 	for i := desde; i < desde+cuantos; i++ {
-		ref, err := vault.Put(t.Context(), fmt.Sprintf("txn_%d", i), record(testScope, fmt.Sprintf("contact_%d", i), "rev_1", fmt.Appendf(nil, `{"n":%d}`, i)))
+		// De índice: es lo que el catálogo lee del historial y lo único que el espejo guarda.
+		indice := record(testScope, fmt.Sprintf("contact_%d", i), "rev_1", fmt.Appendf(nil, `{"n":%d}`, i))
+		indice.Role = "index"
+		ref, err := vault.Put(t.Context(), fmt.Sprintf("txn_%d", i), indice)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -64,7 +68,7 @@ func recorrer(t *testing.T, vault *Vault, limite int) []string {
 	var vistos []string
 	cursor := ""
 	for {
-		page, err := vault.History(t.Context(), cursor, limite)
+		page, err := vault.indices(t.Context(), cursor, limite)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -134,7 +138,7 @@ func TestElEspejoSirveLasMismasPaginasQueElServidor(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			servida, err := vault.History(t.Context(), cursor, limite)
+			servida, err := vault.indices(t.Context(), cursor, limite)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -203,7 +207,7 @@ func TestCerradaNoSirveNadaDelEspejo(t *testing.T) {
 	if _, err := vault.Read(t.Context(), refs[0]); !errors.Is(err, ErrClosed) {
 		t.Fatalf("leer con la bóveda cerrada: %v", err)
 	}
-	if _, err := vault.History(t.Context(), "", 100); !errors.Is(err, ErrClosed) {
+	if _, err := vault.indices(t.Context(), "", 100); !errors.Is(err, ErrClosed) {
 		t.Fatalf("recorrer con la bóveda cerrada: %v", err)
 	}
 	vault.espejo.mu.Lock()
@@ -218,11 +222,193 @@ func TestUnLimiteFueraDeRangoLoDecideElServidor(t *testing.T) {
 	vault, servidor, _ := abrirContada(t)
 	publicar(t, vault, 0, 3)
 	servidor.paginas = nil
-	if _, err := vault.History(t.Context(), "no-es-un-cursor", 100); err == nil {
+	if _, err := vault.indices(t.Context(), "no-es-un-cursor", 100); err == nil {
 		// El servidor de pruebas lo tolera; lo que importa es que se le preguntó.
 		_ = err
 	}
 	if !slices.Equal(servidor.paginas, []string{"no-es-un-cursor"}) {
 		t.Fatalf("el cursor raro no fue al servidor: %q", servidor.paginas)
+	}
+}
+
+// retenido son los bytes de registros que el espejo tiene en memoria: los de índice
+// y todo lo demás (contenidos pequeños y sueltos).
+func retenido(vault *Vault) (indices, sueltos int) {
+	e := &vault.espejo
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, entrada := range e.tramo {
+		if entrada.registro != nil {
+			indices += len(entrada.registro.Payload)
+		}
+	}
+	for _, r := range e.sueltos {
+		sueltos += len(r.Payload)
+	}
+	for _, r := range e.contenidos {
+		sueltos += len(r.Payload)
+	}
+	return indices, sueltos
+}
+
+// El espejo guarda SOLO los índices, que es lo único que el catálogo lee del
+// historial. La primera versión guardaba todos los registros de la bóveda —contenidos,
+// manifiestos, miniaturas— y entregaba una copia de todos en cada recorrido: la
+// memoria crecía con la bóveda entera y en un teléfono el sistema cerraba la app
+// (Drive en iOS, v4.0.12). Vista en rojo guardándolo todo: 1,2 MB retenidos donde
+// caben 2 KB de índices.
+func TestElEspejoSoloGuardaLosIndices(t *testing.T) {
+	_, cfg := newFake(t, testScope)
+	// Otra bóveda publica: la que recorre no tiene nada de esto recién leído.
+	escritora, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	grande := []byte(`{"miniatura":"` + strings.Repeat("x", 28<<10) + `"}`)
+	const pares = 40
+	for i := range pares {
+		contenido := record(testScope, fmt.Sprintf("fichero_%d", i), "rev_1", grande)
+		if _, err := escritora.Put(t.Context(), fmt.Sprintf("contenido_%d", i), contenido); err != nil {
+			t.Fatal(err)
+		}
+		indice := record(testScope, fmt.Sprintf("fichero_%d", i), "rev_1_index", fmt.Appendf(nil, `{"n":%d}`, i))
+		indice.Role = "index"
+		if _, err := escritora.Put(t.Context(), fmt.Sprintf("indice_%d", i), indice); err != nil {
+			t.Fatal(err)
+		}
+	}
+	escritora.Close()
+
+	contado := &servidorContado{Server: cfg.Server}
+	cfg.Server = contado
+	vault, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(vault.Close)
+
+	entregados, recorridos := 0, 0
+	cursor := ""
+	for {
+		page, err := vault.indices(t.Context(), cursor, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recorridos += page.Scanned
+		for _, entry := range page.Entries {
+			if entry.Record.Role != "index" {
+				t.Fatalf("el recorrido del catálogo entregó un registro de %q", entry.Record.Role)
+			}
+			entregados++
+		}
+		if page.Next == "" {
+			break
+		}
+		cursor = page.Next
+	}
+	if entregados != pares {
+		t.Fatalf("entregó %d índices de %d", entregados, pares)
+	}
+	// Lo que no es índice (y sus fragmentos) cuenta como recorrido: el corte de las
+	// páginas es el del servidor.
+	if recorridos <= 2*pares {
+		t.Fatalf("recorridos %d: los contenidos grandes debían ir en fragmentos", recorridos)
+	}
+	indices, sueltos := retenido(vault)
+	if sueltos != 0 || indices > pares*64 {
+		t.Fatalf("el espejo retiene %d bytes de índices y %d de sueltos: guarda lo que no es índice", indices, sueltos)
+	}
+	// Y lo ya recorrido no se vuelve a pedir ni a abrir, sea del papel que sea.
+	contado.paginas, contado.sueltos = nil, 0
+	if page, err := vault.indices(t.Context(), "", 100); err != nil || len(page.Entries) == 0 {
+		t.Fatal("el segundo recorrido no devuelve nada", err)
+	}
+	if !slices.Equal(contado.paginas, []string{""}) || contado.sueltos != 0 {
+		t.Fatalf("el segundo recorrido pidió %q y %d sueltos", contado.paginas, contado.sueltos)
+	}
+}
+
+// Lo leído suelto se recuerda con tope de BYTES: leer las miniaturas de una carpeta
+// grande no puede acabar con todas en memoria. Vista en rojo sin el tope de bytes.
+func TestLoLeidoSueltoTieneTopeDeBytes(t *testing.T) {
+	vault, _, _ := abrirContada(t)
+	grande := []byte(`{"miniatura":"` + strings.Repeat("x", 28<<10) + `"}`)
+	// Más de lo que cabe: 400 × 28 KiB son 11 MiB.
+	for i := range 400 {
+		contenido := record(testScope, fmt.Sprintf("foto_%d", i), "rev_1", grande)
+		ref, err := vault.Put(t.Context(), fmt.Sprintf("foto_%d", i), contenido)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := vault.Read(t.Context(), ref)
+		if err != nil || len(got.Payload) != len(grande) {
+			t.Fatalf("la foto %d no se lee: %v", i, err)
+		}
+		clear(got.Payload)
+	}
+	// El número va escrito aquí y no sale de la constante: subir el tope tiene que
+	// fallar en esta prueba, no pasar con ella.
+	if _, sueltos := retenido(vault); sueltos > 8<<20 {
+		t.Fatalf("lo leído suelto ocupa %d bytes, más de 8 MiB", sueltos)
+	}
+}
+
+// Lo pequeño que no es índice —el documento de un mensaje, la ficha de un fichero— sí
+// se recuerda: es lo que la app lee justo después de recorrer, y sin esto cada uno era
+// una petición. Con tope: pasado, lo siguiente se pide al servidor como siempre.
+func TestLoPequenoSeLeeSinRedYConTope(t *testing.T) {
+	_, cfg := newFake(t, testScope)
+	escritora, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := make([]storage.Reference, 0, 30)
+	for i := range 30 {
+		documento := record(testScope, fmt.Sprintf("mensaje_%d", i), "rev_1", fmt.Appendf(nil, `{"asunto":"Hola %d"}`, i))
+		ref, err := escritora.Put(t.Context(), fmt.Sprintf("documento_%d", i), documento)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refs = append(refs, ref)
+	}
+	escritora.Close()
+
+	contado := &servidorContado{Server: cfg.Server}
+	cfg.Server = contado
+	vault, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(vault.Close)
+	page, err := vault.indices(t.Context(), "", 100)
+	if err != nil || len(page.Entries) != 0 || page.Scanned != 30 {
+		t.Fatalf("el recorrido entregó %d de %d recorridos: %v", len(page.Entries), page.Scanned, err)
+	}
+	contado.paginas, contado.sueltos = nil, 0
+	for i, ref := range refs {
+		got, err := vault.Read(t.Context(), ref)
+		if err != nil || string(got.Payload) != fmt.Sprintf(`{"asunto":"Hola %d"}`, i) {
+			t.Fatalf("documento %d: %q %v", i, got.Payload, err)
+		}
+		clear(got.Payload)
+	}
+	if contado.sueltos != 0 {
+		t.Fatalf("leer los documentos ya recorridos pidió %d al servidor", contado.sueltos)
+	}
+	// El tope: nunca más de lo que cabe, entre lo que entre.
+	e := &vault.espejo
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	relleno := make([]byte, topeContenido)
+	for i := range 2 * topeBytesContenidos / topeContenido {
+		e.guardarContenido(fmt.Sprintf("$relleno_%d", i), storage.Record{Payload: slices.Clone(relleno)})
+	}
+	// El número va escrito aquí: subir el tope tiene que fallar en esta prueba.
+	if e.bytesContenidos > 16<<20 {
+		t.Fatalf("lo recordado sin ser índice ocupa %d bytes, más de 16 MiB", e.bytesContenidos)
+	}
+	e.guardarContenido("$grande", storage.Record{Payload: make([]byte, topeContenido+1)})
+	if _, ok := e.contenidos["$grande"]; ok {
+		t.Fatal("se recordó un registro grande que no es índice")
 	}
 }

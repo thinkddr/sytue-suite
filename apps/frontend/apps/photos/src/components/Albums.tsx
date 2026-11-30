@@ -14,6 +14,7 @@ import {
   marcarAppLista,
   Select,
   usePrompt,
+  cx,
 } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
 import {
@@ -40,10 +41,11 @@ import {
 import { RUTA } from '../lib/ruta.js';
 import { useT, type T } from '../i18n/index.js';
 import { conAvisos, FalloDeCarga, useAvisoDeFallo } from './Fallo.js';
-import { Marco } from './Marco.js';
+import { Marco, PAGINA } from './Marco.js';
 import type { SytueUser } from '@sytue/auth';
 import { Nav } from './Nav.js';
 import { CAMPO_TACTIL } from '../lib/tactil.js';
+import { REJILLA_ALBUMES } from '../lib/rejilla.js';
 import { EsqueletoAlbumes } from './Esqueletos.js';
 import { AlbumesCifrados } from './AlbumesCifrados.js';
 import { OrganizarConIA, servicioDeFotos } from './OrganizarConIA.js';
@@ -166,7 +168,7 @@ function Albumes({
 
   return (
     <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} title={t('nav.albums')}>
-      <div class="mx-auto flex min-h-full w-full max-w-7xl flex-col px-4 py-6">
+      <div class={cx(PAGINA, 'flex min-h-full flex-col')}>
         <Nav t={t} locale={locale} activa="albums" />
         <form onSubmit={(e) => void crear(e)} class="mb-6 flex gap-2">
           {/* El campo de la casa, del alto de su botón: el de antes medía 28 px
@@ -292,7 +294,7 @@ function Albumes({
                 <SelectorOrdenAlbumes t={t} orden={orden} alCambiar={ordenar} />
               </div>
             ) : null}
-            <ul class="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-6">
+            <ul class={REJILLA_ALBUMES}>
               {(ordenados ?? lista).map((al) => (
                 <li key={al.id}>
                   <TarjetaAlbum t={t} album={al} />

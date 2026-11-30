@@ -590,11 +590,15 @@ func (p *Pantalla) textosDeEstado() ui.TextosEstado {
 			Descripcion: p.t(p.claveFallo(), nil),
 		}
 	case ui.EstadoVacia:
+		// Sin descripción: `agenda.empty` dice lo MISMO que el título («No hay eventos
+		// próximos»), y salía la frase dos veces, una encima de otra. Con la
+		// ilustración del vacío de Calendar, como la agenda.
 		return ui.TextosEstado{
 			Titulo:       p.t("cal.noUpcoming", nil),
-			Descripcion:  p.t("agenda.empty", nil),
 			RotuloAccion: p.t("nav.createEvent", nil),
 			Accion:       p.crearHoy,
+			Ilustracion: iconos.Pintar(iconos.VacioCalendario, tema.De(fyne.CurrentApp().Settings().ThemeVariant())).
+				A(ui.LadoSpotVacio).Objeto(),
 		}
 	case ui.EstadoExito, ui.EstadoCargando:
 	}

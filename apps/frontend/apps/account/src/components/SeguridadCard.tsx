@@ -47,6 +47,7 @@ import { CodigosRecuperacion } from './CodigosRecuperacion.js';
 import { DosPasosWizard } from './DosPasosWizard.js';
 import { FilaPasskey, type Passkey } from './FilaPasskey.js';
 import { sugerirContrasena } from '../lib/contrasenaSegura.js';
+import { LISTA, SUBTITULO } from './filas.js';
 
 type Estado = 'quieto' | 'enviando' | 'error';
 
@@ -353,7 +354,7 @@ export function SeguridadCard({
             formulario se queda como si nada hubiera pasado—. Es el patrón que
             usa el resto de la suite. */}
         <form onSubmit={(e) => void cambiarPassword(e)} class="flex flex-col gap-4">
-          <h3 class="text-sm font-medium">{t('security.password.title')}</h3>
+          <h3 class={SUBTITULO}>{t('security.password.title')}</h3>
           <p class="text-text-muted text-xs">{t('security.password.warning')}</p>
           <FieldGroup label={t('security.password.current')} htmlFor="pwd-actual" required>
             <Input
@@ -429,7 +430,7 @@ export function SeguridadCard({
 
         {/* --- Verificación en dos pasos --- */}
         <div class="flex flex-col gap-4">
-          <h3 class="text-sm font-medium">{t('security.mfa.title')}</h3>
+          <h3 class={SUBTITULO}>{t('security.mfa.title')}</h3>
 
           {mfa === null && <p class="text-text-muted text-sm">{t('common.loading')}</p>}
 
@@ -505,9 +506,9 @@ export function SeguridadCard({
               exige un diálogo del navegador y va en su propia tanda. */}
           {llaves !== null && (
             <div class="flex flex-col gap-2">
-              <h3 class="text-sm font-medium">{t('security.passkeys.title')}</h3>
+              <h3 class={SUBTITULO}>{t('security.passkeys.title')}</h3>
               <p class="text-text-muted text-xs">{t('security.passkeys.hint')}</p>
-              <ul class="flex flex-col gap-2">
+              <ul class={LISTA}>
                 {llaves.map((k) => (
                   <FilaPasskey
                     key={k.id}
@@ -521,7 +522,7 @@ export function SeguridadCard({
               </ul>
 
               {hayWebAuthn ? (
-                <form onSubmit={(e) => void anadirLlave(e)} class="flex flex-col gap-3">
+                <form onSubmit={(e) => void anadirLlave(e)} class="mt-2 flex flex-col gap-3">
                   <FieldGroup
                     label={t('security.passkeys.name')}
                     htmlFor="pk-nombre"

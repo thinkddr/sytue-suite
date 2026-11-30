@@ -39,9 +39,18 @@ const (
 	altoVisto = 0.25 * tema.Rem
 )
 
-// AltoTarjeta es lo que mide una tarjeta de ese ancho.
-func AltoTarjeta(ancho float32) float32 {
-	return ancho*9/16 + HuecoPieTarjeta + 2*escalonTituloTarjeta().Linea + 2*tema.Espacio(1) + 2*tema.TextoXS.Linea
+// AltoTarjeta es lo que mide una tarjeta de ese ancho con el título en DOS renglones:
+// su tope (`line-clamp-2`), y lo que reservan los esqueletos.
+func AltoTarjeta(ancho float32) float32 { return altoTarjetaCon(ancho, 2) }
+
+// altoTarjetaCon es el de una tarjeta con el título en esos renglones.
+func altoTarjetaCon(ancho float32, renglones int) float32 {
+	return ancho*9/16 + HuecoPieTarjeta + float32(renglones)*escalonTituloTarjeta().Linea + 2*tema.Espacio(1) + 2*tema.TextoXS.Linea
+}
+
+// renglonesTitulo es en cuántos renglones cae el título a ese ancho: uno o dos.
+func renglonesTitulo(titulo string, ancho float32) int {
+	return min(max(len(ui.Repartir(titulo, escalonTituloTarjeta(), ui.PesoTitulo(4), ancho)), 1), 2)
 }
 
 // Tarjeta es un vídeo en una rejilla: póster, duración o «EN DIRECTO», título y datos.
@@ -248,10 +257,14 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 		lleno := max(ancho*float32(r.t.porcentaje())/100, ancho*0.02)
 		ui.MoverCaja(r.visto, fyne.NewPos(x0, y0), fyne.NewSize(lleno, altoVisto))
 	}
+	// El autor va PEGADO al título, tenga uno o dos renglones, como en VideoCard.tsx
+	// (`flex flex-col gap-1`). Reservando siempre dos, un título corto dejaba un renglón
+	// en blanco entre él y su autor, y parecían de tarjetas distintas.
 	y := alto + HuecoPieTarjeta
+	altoTitulo := float32(renglonesTitulo(r.t.Video.Title, t.Width)) * escalonTituloTarjeta().Linea
 	r.titulo.Move(fyne.NewPos(0, y))
-	r.titulo.Resize(fyne.NewSize(t.Width, 2*escalonTituloTarjeta().Linea))
-	y += 2*escalonTituloTarjeta().Linea + tema.Espacio(1)
+	r.titulo.Resize(fyne.NewSize(t.Width, altoTitulo))
+	y += altoTitulo + tema.Espacio(1)
 	ui.Truncar(r.autor, r.t.autor(), tema.TextoXS, ui.Normal, t.Width)
 	ui.ColocarTexto(r.autor, tema.TextoXS, 0, y)
 	y += tema.TextoXS.Linea + tema.Espacio(1)
@@ -271,11 +284,13 @@ func (r *tarjetaRenderer) Refresh() {
 
 // ---- La rejilla ----
 
-// ColumnasRejilla es `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4`,
-// contra el ancho de la VENTANA (son media queries).
+// ColumnasRejilla es `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4` (REJILLA
+// de Estados.tsx), contra el ancho de la VENTANA (son media queries). La cuarta columna
+// llega en `2xl:` (1536), no en `xl:`: a 1280, con el menú al lado, cuatro tarjetas se
+// quedaban en 231 px de póster y la web pinta tres de 300.
 func ColumnasRejilla(ventana float32) int {
 	switch {
-	case ventana >= ui.CorteXL:
+	case ventana >= ui.Corte2XL:
 		return 4
 	case ventana >= ui.CorteLG:
 		return 3
@@ -285,8 +300,12 @@ func ColumnasRejilla(ventana float32) int {
 	return 1
 }
 
-// Rejilla coloca tarjetas (o sus esqueletos) en columnas iguales con `gap-4`, cada
-// fila del alto de una tarjeta de ese ancho.
+// HuecoFilasRejilla es el `gap-y-6` entre filas de tarjetas: más que el `gap-x-4` de
+// entre columnas, para que el pie de una tarjeta no se lea como el de la de debajo.
+const HuecoFilasRejilla = 6 * 0.25 * tema.Rem
+
+// Rejilla coloca tarjetas (o sus esqueletos) en columnas iguales con `gap-x-4 gap-y-6`,
+// cada fila del alto de su tarjeta más alta, como las filas de `grid`.
 func Rejilla(v Vista, hijos ...fyne.CanvasObject) *fyne.Container {
 	return container.New(&rejilla{cols: ColumnasRejilla(v.Ventana)}, hijos...)
 }
@@ -301,22 +320,53 @@ func (r *rejilla) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(0, r.AltoCon(objs, float32(r.cols)*12*tema.Rem))
 }
 
+// altoDe es lo que pide un hijo a ese ancho: una tarjeta, lo suyo (el título en uno o
+// dos renglones); un esqueleto, el tope.
+func altoDe(o fyne.CanvasObject, ancho float32) float32 {
+	if t, es := o.(*Tarjeta); es {
+		return altoTarjetaCon(ancho, renglonesTitulo(t.Video.Title, ancho))
+	}
+	return AltoTarjeta(ancho)
+}
+
+// filas es el alto de cada fila a ese ancho de columna: el de su tarjeta más alta. Con
+// todas al tope, una fila de títulos cortos —y en el teléfono, CADA tarjeta de título
+// corto— arrastraba un renglón en blanco.
+func (r *rejilla) filas(objs []fyne.CanvasObject, columna float32) []float32 {
+	altos := make([]float32, 0, (len(objs)+r.cols-1)/r.cols)
+	for i, o := range objs {
+		if i%r.cols == 0 {
+			altos = append(altos, 0)
+		}
+		f := len(altos) - 1
+		altos[f] = max(altos[f], altoDe(o, columna))
+	}
+	return altos
+}
+
 // AltoCon es el de las filas que salen a ese ancho.
 func (r *rejilla) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
-	filas := (len(objs) + r.cols - 1) / r.cols
-	if filas == 0 {
-		return 0
+	var alto float32
+	for i, h := range r.filas(objs, r.columna(ancho)) {
+		if i > 0 {
+			alto += HuecoFilasRejilla
+		}
+		alto += h
 	}
-	return float32(filas)*AltoTarjeta(r.columna(ancho)) + float32(filas-1)*HuecoRejilla
+	return alto
 }
 
 func (r *rejilla) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	w := r.columna(t.Width)
-	h := AltoTarjeta(w)
+	altos := r.filas(objs, w)
+	var y float32
 	for i, o := range objs {
 		c, f := i%r.cols, i/r.cols
-		o.Move(fyne.NewPos(float32(c)*(w+HuecoRejilla), float32(f)*(h+HuecoRejilla)))
-		o.Resize(fyne.NewSize(w, h))
+		if c == 0 && f > 0 {
+			y += altos[f-1] + HuecoFilasRejilla
+		}
+		o.Move(fyne.NewPos(float32(c)*(w+HuecoRejilla), y))
+		o.Resize(fyne.NewSize(w, altos[f]))
 	}
 }
 

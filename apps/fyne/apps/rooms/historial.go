@@ -295,6 +295,7 @@ func (h *Historial) filas() []fyne.CanvasObject {
 			continue
 		}
 		f := NuevaFilaMensaje(h.T, h.Locale, m, Agrupado(h.Mensajes, i), h.AlReaccionar)
+		f.AlCambiarAlto = h.recolocar
 		f.AlAbrirHilo, f.Menu, f.AlEmojis, f.AlAcusar = h.AlAbrirHilo, h.Menu, h.AlEmojis, h.AlAcusar
 		f.AlVotar, f.AdjuntosDe, f.EnlacesDe = h.AlVotar, h.AdjuntosDe, h.EnlacesDe
 		f.Cifrado = h.Cifrado != nil && h.Cifrado()
@@ -306,6 +307,14 @@ func (h *Historial) filas() []fyne.CanvasObject {
 		filas = append(filas, f)
 	}
 	return filas
+}
+
+// recolocar vuelve a repartir las filas sin rehacerlas, dejando la vista donde estaba:
+// una ha cambiado de alto (la barra de acciones desplegada con el dedo).
+func (h *Historial) recolocar() {
+	if s, ok := h.cuerpo.(*container.Scroll); ok {
+		(&historialRenderer{h: h}).colocarMensajes(s, s.Size())
+	}
 }
 
 // alDesplazar es el `onScroll` de la lista.
@@ -828,7 +837,7 @@ func MedidaFilaMensaje(f *FilaMensaje, ancho float32) fyne.Size {
 	if t := f.altoTira(); t > 0 {
 		alto += AireReacciones + t
 	}
-	return fyne.NewSize(ancho, alto+f.altoAcuse())
+	return fyne.NewSize(ancho, alto+f.altoAcuse()+f.altoBarraEnLinea(ancho))
 }
 
 // FilaMensaje es una fila del historial. No es `ui.FilaLista`, y la diferencia es de
@@ -869,6 +878,9 @@ type FilaMensaje struct {
 	Editando          bool
 	AlGuardarEdicion  func(Mensaje, string)
 	AlCancelarEdicion func()
+	// AlCambiarAlto avisa a quien coloca las filas de que esta ha cambiado de alto sin
+	// rehacerse: la barra de acciones desplegada con el dedo va en línea y la estira.
+	AlCambiarAlto func()
 
 	// encima, barraEncima e hijos dicen si el puntero está sobre la fila, sobre su
 	// barra o sobre uno de sus controles; tocado es el toque del dedo (`tocado`).
@@ -935,12 +947,41 @@ func (f *FilaMensaje) MouseOut() { f.encima = false; f.pintarHover() }
 
 // Tapped es el sustituto TÁCTIL del `hover`: con el dedo, tocar el mensaje despliega
 // su barra y volver a tocarlo la recoge (`revelaPorToque`). Con ratón no hace nada.
+//
+// Desplegada así la barra va EN LÍNEA, bajo el mensaje (ver `BarraMensaje.EnLinea`): la
+// fila crece y quien la coloca tiene que volver a repartir (`AlCambiarAlto`).
 func (f *FilaMensaje) Tapped(*fyne.PointEvent) {
 	if !ui.EsTactil() || f.Editando {
 		return
 	}
 	f.tocado = !f.tocado
+	if f.barra != nil {
+		f.barra.EnLinea = f.tocado
+		f.barra.Refresh()
+	}
 	f.pintarHover()
+	f.Refresh()
+	if f.AlCambiarAlto != nil {
+		f.AlCambiarAlto()
+	}
+}
+
+// AireBarraEnLinea es el `pt-1` de la tira de acciones desplegada con el dedo.
+var AireBarraEnLinea = tema.Espacio(1)
+
+// barraEnLinea dice si la barra de acciones va en línea, bajo el mensaje.
+func (f *FilaMensaje) barraEnLinea() bool {
+	return f.tocado && f.barra != nil && f.barra.EnLinea && !f.Editando
+}
+
+// altoBarraEnLinea es lo que la tira añade a la fila a ese ancho, con su `pt-1`; cero
+// si no está desplegada. Va de canalón a canalón (`basis-full`).
+func (f *FilaMensaje) altoBarraEnLinea(ancho float32) float32 {
+	if !f.barraEnLinea() {
+		return 0
+	}
+	_, _, canalon := f.aires()
+	return AireBarraEnLinea + MedidaBarraEnLinea(len(f.barra.botones), max(ancho-2*canalon, 0)).Height
 }
 
 // hijoEncima lo llaman los controles de la fila —reacciones, «N respuestas»— al entrar
@@ -1278,7 +1319,13 @@ func (r *filaMensajeRenderer) Layout(t fyne.Size) {
 	f.fondo.Move(fyne.NewPos(0, margen))
 	f.fondo.Resize(fyne.NewSize(t.Width, max(t.Height-margen, 0)))
 	f.anillo.ColocarEn(fyne.NewPos(0, margen), fyne.NewSize(t.Width, max(t.Height-margen, 0)))
-	if f.barra != nil {
+	if f.barra != nil && f.barraEnLinea() {
+		// En línea: lo último de la fila, dentro de su relleno y de canalón a canalón.
+		_, abajo, lados := f.aires()
+		m := MedidaBarraEnLinea(len(f.barra.botones), max(t.Width-2*lados, 0))
+		f.barra.Move(fyne.NewPos(lados, t.Height-abajo-m.Height))
+		f.barra.Resize(m)
+	} else if f.barra != nil {
 		m := f.barra.MinSize()
 		arriba, derecha := ArribaBarraMensaje, DerechaBarraMensaje
 		if f.EnHilo {

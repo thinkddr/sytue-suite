@@ -9,7 +9,7 @@
  * y con `'es' | 'fr' | 'de' | 'it'` genera `/es`, `/fr`, `/de`, `/it`.
  */
 import { LOCALES } from '@sytue/i18n';
-import { Glifo } from '@sytue/ui';
+import { Button, Glifo } from '@sytue/ui';
 import { appDomains } from '@sytue/config';
 import MarketingLayout from '../../layouts/MarketingLayout.astro';
 import ProductGrid from '../../components/ProductGrid';
@@ -111,25 +111,27 @@ const sovereignty = [
       {/* El espacio va explícito: Astro no lo conserva entre una expresión y el
         elemento siguiente, y sin él «Produktivität,souverän» se vuelve una sola
         palabra que a 360 px no rompe y desborda la pantalla. */}
-      <h1 class="sytue-display text-text text-balance">
+      {/* En el teléfono, un escalón menos (36 px): a 48 «productividad» no cabía en
+        los 342 px de la línea y el titular salía partido con guion
+        («productivi-dad»). El guionado de `sytue-display` queda de red para la
+        palabra que ni así quepa. */}
+      <h1 class="sytue-display text-text text-balance max-sm:text-3xl">
         {t('home.hero.lead')} <span class="text-primary-text">{t('home.hero.accent')}</span>.
       </h1>
       <p class="text-text-muted mx-auto mt-5 max-w-2xl text-lg text-pretty">
         {t('home.hero.subtitle')}
       </p>
       <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
-        <a
-          href={`${appDomains.id}/signup`}
-          class="bg-primary sytue-focus-ring-inset inline-flex h-11 items-center rounded-control px-6 font-semibold text-[var(--sytue-on-primary)] shadow-[var(--shadow-xs)] transition-colors hover:bg-[var(--sytue-primary-hover)] active:bg-[var(--sytue-primary-active)] pointer-coarse:min-h-[max(44px,2.75rem)]"
-        >
+        {/* `Button` de @sytue/ui y no la cadena de clases: www tenía diez CTA con
+          cinco recetas distintas —con y sin sombra, con y sin transición, y el
+          secundario de aquí sin anillo de foco propio—. Copiar clases no copia lo
+          que se corrige después. */}
+        <Button href={`${appDomains.id}/signup`} size="lg">
           {t('cta.start')}
-        </a>
-        <a
-          href="#products"
-          class="border-border-strong bg-surface text-text hover:bg-bg-subtle active:bg-surface-sunken inline-flex h-11 items-center rounded-control border px-6 font-semibold transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]"
-        >
+        </Button>
+        <Button href="#products" variant="secondary" size="lg">
           {t('cta.seeSuite')}
-        </a>
+        </Button>
       </div>
       <p class="text-text-subtle mt-4 text-sm">{t('home.hero.note')}</p>
       <a
@@ -172,12 +174,9 @@ const sovereignty = [
         </h2>
         <p class="text-text-muted mt-3 text-base text-pretty">{t('home.privacy.body')}</p>
         <div class="mt-6 flex flex-wrap items-center gap-4">
-          <a
-            href={`${appDomains.id}/signup`}
-            class="bg-primary sytue-focus-ring-inset inline-flex min-h-11 items-center rounded-control px-6 py-2 font-semibold text-[var(--sytue-on-primary)] shadow-[var(--shadow-xs)] transition-colors hover:bg-[var(--sytue-primary-hover)] active:bg-[var(--sytue-primary-active)] pointer-coarse:min-h-[max(44px,2.75rem)]"
-          >
+          <Button href={`${appDomains.id}/signup`} size="lg">
             {t('cta.start')}
-          </a>
+          </Button>
           <a
             href={localePath(locale, '/privacy')}
             class="text-primary-text rounded-sm font-semibold hover:underline"
@@ -280,12 +279,9 @@ const sovereignty = [
         {t('home.standards.body')}
       </p>
       <div class="mt-8 flex justify-center">
-        <a
-          href="#products"
-          class="bg-primary inline-flex h-11 items-center rounded-control px-6 font-semibold text-[var(--sytue-on-primary)] shadow-[var(--shadow-xs)] transition-colors hover:bg-[var(--sytue-primary-hover)] sytue-focus-ring-inset active:bg-[var(--sytue-primary-active)] pointer-coarse:min-h-[max(44px,2.75rem)]"
-        >
+        <Button href="#products" size="lg">
           {t('cta.seeSuite')}
-        </a>
+        </Button>
       </div>
     </div>
   </section>
@@ -320,18 +316,12 @@ const sovereignty = [
         {t('home.cta.body')}
       </p>
       <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
-        <a
-          href={`${appDomains.id}/signup`}
-          class="bg-primary sytue-focus-ring-inset inline-flex h-11 items-center rounded-control px-6 font-semibold text-[var(--sytue-on-primary)] shadow-[var(--shadow-xs)] transition-colors hover:bg-[var(--sytue-primary-hover)] active:bg-[var(--sytue-primary-active)] pointer-coarse:min-h-[max(44px,2.75rem)]"
-        >
+        <Button href={`${appDomains.id}/signup`} size="lg">
           {t('home.cta.primary')}
-        </a>
-        <a
-          href="mailto:ventas@sytue.eu"
-          class="border-border-strong bg-surface text-text hover:bg-bg-subtle active:bg-surface-sunken sytue-focus-ring-inset inline-flex h-11 items-center rounded-control border px-6 font-semibold transition-colors focus-visible:outline-none pointer-coarse:min-h-[max(44px,2.75rem)]"
-        >
+        </Button>
+        <Button href="mailto:ventas@sytue.eu" variant="secondary" size="lg">
           {t('home.cta.secondary')}
-        </a>
+        </Button>
       </div>
     </div>
   </section>

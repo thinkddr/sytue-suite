@@ -290,6 +290,15 @@
   --sytue-border: rgba(15, 29, 32, 0.12);
   /* Contorno de control: ver la nota de LÍNEAS arriba. El tema oscuro lo reasigna. */
   --sytue-border-strong: rgba(15, 29, 32, 0.6);
+  /* Esqueleto de carga: TINTA translúcida, la del filete, y no un tono de superficie.
+     Fue `bg-subtle`, que es el hover de una fila: a 1,07:1 del lienzo en claro, 1,08:1
+     de una tarjeta en oscuro y 1,02:1 en traslúcido, y con el pulso bajándolo a la
+     mitad el bloque no se veía: la pantalla parecía vacía en vez de cargando. La tinta
+     se compone sobre lo que tenga debajo —lienzo, tarjeta, menú— y queda entre 1,26:1 y
+     1,34:1 en los tres modos y los dos colores. Como va con `var()`, conmuta sola con
+     el borde de cada modo. La leen `.sytue-skeleton` (@sytue/ui) y `ui.Esqueleto`
+     (apps/fyne). */
+  --sytue-skeleton: var(--sytue-border);
   /* Anillo de la tesela de producto: en claro el badge ya contrasta contra el papel;
      en oscuro se enciende para devolverle contorno sin tocar la paleta. */
   --sytue-product-tile-ring: transparent;

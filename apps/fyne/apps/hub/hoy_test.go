@@ -134,9 +134,10 @@ func TestHoyDiceQuePasaAhoraYCuantoQueda(t *testing.T) {
 	if producto != "calendar" {
 		t.Errorf("«+3» abre %q", producto)
 	}
-	if r.avisoHoy == nil || r.avisoHoy.Text == "" {
+	if r.avisoHoy == nil || r.avisoHoy.Texto == "" {
 		t.Fatal("un calendario caído no pinta el aviso")
 	}
+	lineasAviso := r.lineasAvisoHoy()
 	// El aviso y el pie de «+N» cuentan en el alto de la tarjeta. El pie lleva su
 	// `border-t` dentro de MedidaCorreo: no suma además el hueco del `divide-y`.
 	conTodo := r.altoCuerpoHoy()
@@ -145,7 +146,7 @@ func TestHoyDiceQuePasaAhoraYCuantoQueda(t *testing.T) {
 	if r.avisoHoy != nil {
 		t.Error("sin calendarios caídos sigue el aviso")
 	}
-	if dif := conTodo - r.altoCuerpoHoy(); !cerca(dif, MedidaAvisoHoy()+MedidaCorreo()) {
+	if dif := conTodo - r.altoCuerpoHoy(); !cerca(dif, MedidaAvisoHoy(lineasAviso)+MedidaCorreo()) {
 		t.Errorf("el aviso y el «+N» suman %v al alto", dif)
 	}
 }

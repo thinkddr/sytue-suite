@@ -117,3 +117,35 @@ test('un diálogo abierto se imprime ÉL, no la página de debajo', () => {
   expect(bloque).toContain('dialog[open]');
   expect(bloque).toContain(':has(dialog[open])');
 });
+
+test('el esqueleto se rellena con SU token de tinta, no con el hover de una fila', async () => {
+  // Fue `bg-subtle`: a 1,07:1 del lienzo (1,02:1 en traslúcido) el bloque no se veía y la
+  // pantalla parecía vacía en vez de cargando. El token es tinta translúcida, que se
+  // compone sobre lo que tenga debajo; el contraste lo mide, con píxeles, el guardián
+  // nativo (`TestElEsqueletoSeVeSobreElLienzoYLaTarjeta` en apps/fyne/ui), que lee la
+  // misma hoja.
+  expect(rule('.sytue-skeleton')).toContain('background-color: var(--sytue-skeleton)');
+  // Y el token EXISTE: un `var()` sin definir se descarta en silencio y el bloque
+  // quedaría transparente.
+  const paleta = await Bun.file(
+    new URL('../../config/src/tokens/colors.css', import.meta.url),
+  ).text();
+  expect(paleta).toMatch(/--sytue-skeleton:\s*var\(--sytue-border\);/);
+});
+
+test('sobre una fila elegida el dato accesorio sube de sutil a atenuado', () => {
+  // `text-subtle` sobre el tinte de selección cae a 4,4:1 con petróleo claro (WCAG 1.4.3
+  // pide 4,5:1); `text-muted` da 6,1:1 y es el que la paleta garantiza sobre una fila
+  // seleccionada (`contraste-paleta.test.ts`). La regla va DESPUÉS del rol y con un
+  // selector más, así que le gana dentro de la misma capa; una utilidad de color en el
+  // propio dato sigue ganando, porque `utilities` va detrás de `components`.
+  const i = css.indexOf('.bg-selected .sytue-meta,');
+  expect(i, 'falta la regla de la fila elegida').toBeGreaterThan(-1);
+  const regla = css.slice(i, css.indexOf('}', i)).replace(/\s+/g, ' ');
+  expect(regla).toContain('.bg-selected .sytue-meta-dense {');
+  expect(regla).toContain('color: var(--sytue-text-muted)');
+  expect(i).toBeGreaterThan(css.indexOf('.sytue-meta-dense {'));
+  // Dentro de `@layer components`: fuera de capa ganaría también a las utilidades.
+  expect(i).toBeGreaterThan(css.indexOf('@layer components {'));
+  expect(i).toBeLessThan(css.indexOf('@keyframes sytue-fade-in'));
+});

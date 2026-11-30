@@ -112,7 +112,7 @@ test('la acción secundaria va junto a la principal', () => {
   const botones = [...raiz.querySelectorAll('button')].map((b) => b.textContent);
   expect(botones).toEqual(['Nueva búsqueda', 'Quitar filtro']);
   expect(raiz.querySelector('button')?.parentElement?.className).toBe(
-    'mt-2 flex flex-wrap items-center justify-center gap-2',
+    'mt-2 flex max-w-full flex-wrap items-center justify-center gap-2',
   );
   // Sola, también se pinta.
   const sola = mount({ title: 'x', secondaryAction: boton('Quitar filtro') });

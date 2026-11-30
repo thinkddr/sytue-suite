@@ -138,9 +138,10 @@ func TestUnaFilaConEtiquetasCrece(t *testing.T) {
 }
 
 // TestLaCabeceraDelLectorSeQuedaEnGlifosEnElMovil: por debajo de 768 px de ventana,
-// «Responder a todos» es su glifo con `px-3` y su borde de secundario (39 de ancho) y
-// «Etiquetar», glifo y galón (60); en escritorio llevan el rótulo. MEDIDO en el arnés
-// sin sesión a 360 px (2026-09-22): 39,00 y 60,00.
+// «Responder a todos» es su glifo con `px-3` y su borde de secundario y «Etiquetar»,
+// glifo y galón; en escritorio llevan el rótulo. Y por debajo de `sm:` (640), el
+// teléfono, «Etiquetar» pierde también el galón (`max-sm:hidden`) y el triaje su hueco:
+// así los siete botones caben en una fila en vez de dejar «Mover a» solo en otra.
 func TestLaCabeceraDelLectorSeQuedaEnGlifosEnElMovil(t *testing.T) {
 	for _, c := range []struct {
 		ancho          float32
@@ -148,7 +149,8 @@ func TestLaCabeceraDelLectorSeQuedaEnGlifosEnElMovil(t *testing.T) {
 		conRotulo      bool
 		descripcionCas string
 	}{
-		{360, 42, 64, false, "móvil"},
+		{360, 42, 40, false, "teléfono"},
+		{700, 42, 64, false, "tableta"},
 		{1280, 0, 0, true, "escritorio"},
 	} {
 		x := NuevoLector(traductor(t), "es")
@@ -183,6 +185,12 @@ func TestLaCabeceraDelLectorSeQuedaEnGlifosEnElMovil(t *testing.T) {
 		} else if todos.MinSize().Width != c.todos || etiq.MinSize().Width != c.etiq {
 			t.Errorf("%s: «Responder a todos» mide %v (web %v) y «Etiquetar» %v (web %v)",
 				c.descripcionCas, todos.MinSize().Width, c.todos, etiq.MinSize().Width, c.etiq)
+		}
+		// El triaje: sin hueco en el teléfono (`gap-0 sm:gap-1`).
+		if hueco, quiero := grupo.Layout.(ui.Flujo).Hueco, float32(0); c.ancho < ui.CorteSM && hueco != quiero {
+			t.Errorf("%s: el triaje lleva %v de hueco y en el teléfono va sin él", c.descripcionCas, hueco)
+		} else if c.ancho >= ui.CorteSM && hueco != HuecoTriajeLector {
+			t.Errorf("%s: el triaje lleva %v de hueco y su `gap-1` son %v", c.descripcionCas, hueco, HuecoTriajeLector)
 		}
 		w.Close()
 	}

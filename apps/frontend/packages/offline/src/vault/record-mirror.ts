@@ -15,11 +15,22 @@
  * cursor. Así que lo ya visto vale para siempre: basta pedir la cabeza para saber qué
  * hay de nuevo.
  *
- * QUÉ GUARDA. Los registros ya abiertos y comprobados (su prueba de la bóveda se
- * verifica al entrar aquí, una vez), en memoria y, si hay almacén, en el almacén
- * cifrado del dispositivo: AES-256-GCM con una clave no exportable, atado a la cuenta
- * y a la bóveda, y borrado al cerrar sesión, como el resto de lo que la suite guarda
- * en el equipo. Al servidor no va nada nuevo.
+ * QUÉ GUARDA. Los registros de ÍNDICE ya abiertos y comprobados (su prueba de la
+ * bóveda se verifica al entrar aquí, una vez) y, con tope, los pequeños que no lo
+ * son; en memoria y, si hay almacén, en el almacén cifrado del dispositivo:
+ * AES-256-GCM con una clave no exportable, atado a la cuenta y a la bóveda, y borrado
+ * al cerrar sesión, como el resto de lo que la suite guarda en el equipo. Al servidor
+ * no va nada nuevo.
+ *
+ * POR QUÉ NO TODO. El catálogo es lo único que recorre el historial, y de cada página
+ * se queda con los índices. La primera versión guardaba todos los registros de la
+ * bóveda —contenidos, manifiestos, miniaturas—: la memoria de la pestaña (y lo
+ * guardado en el equipo) crecía con la bóveda entera, y el gemelo nativo cerraba Drive
+ * en iOS (v4.0.12). Ahora el recorrido entrega solo los índices; de lo demás se
+ * recuerda lo pequeño (el documento de un mensaje, la ficha de un fichero), que es lo
+ * que la app lee justo después de recorrer, hasta un tope; y lo grande, o lo que ya no
+ * cabe, queda apuntado solo como visto, para no abrirlo otra vez, y se pide al
+ * servidor si hace falta.
  *
  * QUÉ NO HACE. No decide nada del dominio: sirve las mismas páginas que serviría el
  * servidor (mismo corte, mismo cursor, mismos registros saltados). Si lo guardado no
@@ -97,8 +108,21 @@ const chunkPrefix = 'c/';
 const compactChunk = 100;
 /** Con más trozos pequeños que estos, se reescribe en trozos grandes al cargar. */
 const compactAbove = 64;
-/** Registros leídos sueltos (fuera del historial) que se recuerdan en memoria. */
-const maxLoose = 20_000;
+/**
+ * Registros leídos sueltos (fuera del historial) que se recuerdan en memoria, y cuánto
+ * ocupan como mucho. Es una ayuda para no pedir dos veces seguidas lo mismo, no una
+ * copia de la bóveda: con tope de registros pero no de tamaño, las miniaturas de una
+ * carpeta grande se quedaban todas en memoria.
+ */
+const maxLoose = 4096;
+const maxLooseBytes = 8 << 20;
+/**
+ * Lo que se recuerda del historial sin ser índice: cada uno, hasta este tamaño (el
+ * documento de un mensaje o la ficha de un fichero rondan 1 KiB; una miniatura o un
+ * manifiesto grande no entran), y entre todos, hasta este total.
+ */
+const maxContentRecordBytes = 4 << 10;
+const maxContentBytes = 32 << 20;
 /**
  * Lo que entra por arriba se guarda junto: con estos registros pendientes, o pasado
  * este rato sin más. Durante una importación cada publicación va seguida de un
@@ -132,6 +156,9 @@ export class VaultRecordMirror {
   private chunks: string[] = [];
   private readonly byId = new Map<string, StorageRecord>();
   private readonly loose = new Map<string, StorageRecord>();
+  private looseBytes = 0;
+  /** Lo que ocupan los registros del tramo que no son índice. */
+  private contentBytes = 0;
   private loaded: Promise<void> | null = null;
   private queue: Promise<void> = Promise.resolve();
   private counter = 0;
@@ -156,11 +183,37 @@ export class VaultRecordMirror {
   /** Apunta un registro leído suelto del servidor, ya abierto y comprobado. */
   remember(eventId: string, record: StorageRecord): void {
     if (this.byId.has(eventId)) return;
-    if (this.loose.size >= maxLoose) {
+    const size = record.payload.length;
+    if (size > maxLooseBytes) return;
+    this.dropLoose(eventId);
+    // Los más antiguos salen primero, hasta que quepa.
+    while (this.loose.size >= maxLoose || this.looseBytes + size > maxLooseBytes) {
       const oldest = this.loose.keys().next();
-      if (!oldest.done) this.loose.delete(oldest.value);
+      if (oldest.done) break;
+      this.dropLoose(oldest.value);
     }
     this.loose.set(eventId, copy(record));
+    this.looseBytes += size;
+  }
+
+  private dropLoose(eventId: string): void {
+    const found = this.loose.get(eventId);
+    if (!found) return;
+    this.looseBytes -= found.payload.length;
+    this.loose.delete(eventId);
+  }
+
+  /**
+   * Lo que se guarda de un registro del historial: él mismo si es de índice, o si no lo
+   * es pero es pequeño y aún cabe; si no, nada (queda como visto).
+   */
+  private retain(record: StorageRecord | null): StorageRecord | null {
+    if (!record) return null;
+    if (record.role === 'index') return copy(record);
+    const size = record.payload.length;
+    if (size > maxContentRecordBytes || this.contentBytes + size > maxContentBytes) return null;
+    this.contentBytes += size;
+    return copy(record);
   }
 
   /** Guarda lo pendiente y espera a que termine lo que esté en curso. */
@@ -197,7 +250,8 @@ export class VaultRecordMirror {
       const more = this.run.length > start + limit;
       const entries: StorageRecordEntry[] = [];
       for (const entry of slice) {
-        if (!entry.record) continue;
+        // Solo los índices: es lo único que el catálogo lee del historial.
+        if (entry.record?.role !== 'index') continue;
         const reference: MatrixReference = { room_id: this.vaultId, event_id: entry.id };
         entries.push({ reference, record: copy(entry.record) });
       }
@@ -241,7 +295,7 @@ export class VaultRecordMirror {
       // relectura tras escribir): es el mismo registro, abierto y comprobado.
       const record =
         this.loose.get(raw.event_id) ?? (await this.open(raw, (id) => siblings.get(id)));
-      out.push({ seq: raw.seq, id: raw.event_id, record: record ? copy(record) : null });
+      out.push({ seq: raw.seq, id: raw.event_id, record: this.retain(record) });
     }
     return out;
   }
@@ -358,7 +412,7 @@ export class VaultRecordMirror {
     for (const entry of entries) {
       if (!entry.record) continue;
       this.byId.set(entry.id, entry.record);
-      this.loose.delete(entry.id);
+      this.dropLoose(entry.id);
     }
   }
 
@@ -367,6 +421,7 @@ export class VaultRecordMirror {
     this.run = [];
     this.complete = false;
     this.byId.clear();
+    this.contentBytes = 0;
     this.chunks = [];
     this.pendingTop = [];
     this.cancelPending();
@@ -462,6 +517,9 @@ export class VaultRecordMirror {
       await this.wipe();
       return;
     }
+    // Lo guardado por la primera versión lleva todos los registros: al cargar se
+    // aplica la regla de ahora y, si sobra algo, se reescribe sin ello.
+    let sobra = false;
     try {
       const run: Entry[] = [];
       let previous = Infinity;
@@ -478,11 +536,10 @@ export class VaultRecordMirror {
           )
             throw new StorageRecordError('incomplete');
           previous = seq;
-          run.push({
-            seq,
-            id: eventId,
-            record: record === null ? null : decodeStorageRecord(record, this.scope),
-          });
+          const kept =
+            record === null ? null : this.retain(decodeStorageRecord(record, this.scope));
+          if (record !== null && kept === null) sobra = true;
+          run.push({ seq, id: eventId, record: kept });
         }
       }
       this.run = run;
@@ -493,11 +550,12 @@ export class VaultRecordMirror {
       this.run = [];
       this.complete = false;
       this.byId.clear();
+      this.contentBytes = 0;
       this.chunks = [];
       await this.wipe();
       return;
     }
-    if (this.chunks.length > compactAbove && this.run.length / this.chunks.length < 50)
+    if (sobra || (this.chunks.length > compactAbove && this.run.length / this.chunks.length < 50))
       await this.compact();
   }
 

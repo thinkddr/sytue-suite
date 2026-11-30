@@ -26,8 +26,11 @@ func TestElConmutadorReparteLaEtiquetaSinAlterarElCarril(t *testing.T) {
 		r := c.CreateRenderer().(*conmutadorRenderer)
 		c.Resize(m)
 		r.Layout(m)
-		if r.carril.Size() != fyne.NewSize(36, 20) || r.carril.Position().Y != (caso.alto-20)/2 {
-			t.Fatal("el carril mantiene36x20 y se centra en la etiqueta")
+		// El carril va con la PRIMERA línea (22 de caja, 20 de carril: un píxel de margen),
+		// también cuando la etiqueta se reparte en dos: hasta el 2026-11-29 iba centrado
+		// en el bloque, a y=12 en el caso de 44.
+		if r.carril.Size() != fyne.NewSize(36, 20) || r.carril.Position().Y != (22-20)/2 {
+			t.Fatalf("el carril mantiene 36x20 y va con la primera línea: %v en y=%v", r.carril.Size(), r.carril.Position().Y)
 		}
 		if caso.limite > 0 {
 			if !r.parrafo.Visible() || r.texto.Visible() || r.parrafo.Position().X != 46 || r.parrafo.Size().Height != caso.alto {

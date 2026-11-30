@@ -214,7 +214,71 @@ test('icono y muestra van delante del rótulo, sin nombre propio', () => {
   const muestra = a!.querySelector<HTMLElement>('span[aria-hidden="true"]')!;
   expect(muestra.style.background).toBe('var(--sytue-primary)');
   expect(a!.querySelector('svg')).not.toBeNull();
-  expect(b!.querySelector('span, svg')).toBeNull();
+  // La que no lleva ni muestra ni icono solo tiene el `<span>` de su rótulo.
+  expect(b!.querySelector('span[aria-hidden], svg')).toBeNull();
+  expect(b!.querySelectorAll('span').length).toBe(1);
+});
+
+test('en una fila el grupo no pasa de su caja: las opciones encogen y el rótulo acaba en «…»', () => {
+  // Cuatro vistas en alemán medían 441 px en un teléfono de 375: la última quedaba fuera
+  // de la pantalla y no había desplazamiento con que alcanzarla. happy-dom no maqueta: se
+  // fija de qué depende (medido a 375 px en el banco de estrés, y en Fyne con
+  // `TestElSegmentadoEncogeEnVezDeDesbordar`).
+  for (const size of ['sm', 'md'] as const) {
+    const host = mount(
+      <SegmentedControl opciones={VISTAS} valor="month" size={size} onChange={() => {}} />,
+    );
+    const grupo = host.querySelector<HTMLElement>('[role="radiogroup"]')!;
+    expect(grupo.className.split(/\s+/)).toContain('max-w-full');
+    for (const r of radios(host)) {
+      // La opción puede encoger, y quien se recorta es el `<span>` del rótulo: un
+      // `text-overflow` no actúa sobre el texto suelto de un flex.
+      expect(r.className.split(/\s+/)).toContain('min-w-0');
+      expect(r.querySelector('span:not([aria-hidden])')?.className).toBe('min-w-0 truncate');
+    }
+  }
+  // Las de solo icono son cuadrados y no ceden.
+  const iconos = mount(
+    <SegmentedControl
+      opciones={[
+        { valor: 'list', rotulo: 'Lista', icono: 'menu' },
+        { valor: 'grid', rotulo: 'Cuadrícula', icono: 'grid' },
+      ]}
+      valor="grid"
+      soloIcono
+      onChange={() => {}}
+    />,
+  );
+  for (const r of radios(iconos)) {
+    expect(r.className.split(/\s+/)).toContain('shrink-0');
+    expect(r.className.split(/\s+/)).not.toContain('min-w-0');
+  }
+});
+
+test('con el dedo cada opción mide 44 px, y la de solo icono también de ancho', () => {
+  // A 24 y 28 px eran el blanco más pequeño de la cabecera en la que van, al lado de
+  // botones que con el dedo ya miden 44. Por el PUNTERO, como `Button`.
+  const suelo = 'pointer-coarse:min-h-[max(44px,2.75rem)]';
+  const ancho = 'pointer-coarse:min-w-[max(44px,2.75rem)]';
+  for (const extra of [{}, { size: 'sm' as const }, { rejilla: 2 }]) {
+    const host = mount(
+      <SegmentedControl opciones={VISTAS} valor="month" onChange={() => {}} {...extra} />,
+    );
+    for (const r of radios(host)) {
+      expect(r.className.split(/\s+/)).toContain(suelo);
+      expect(r.className.split(/\s+/)).not.toContain(ancho);
+    }
+  }
+  const iconos = mount(
+    <SegmentedControl
+      opciones={[{ valor: 'list', rotulo: 'Lista', icono: 'menu' }]}
+      valor="list"
+      soloIcono
+      onChange={() => {}}
+    />,
+  );
+  expect(radios(iconos)[0]!.className.split(/\s+/)).toContain(suelo);
+  expect(radios(iconos)[0]!.className.split(/\s+/)).toContain(ancho);
 });
 
 test('la rejilla reparte en columnas iguales a todo el ancho y cada botón trunca', () => {
@@ -230,10 +294,11 @@ test('la rejilla reparte en columnas iguales a todo el ancho y cada botón trunc
     expect(r.className).toContain('min-w-0');
     expect(r.className).not.toContain('px-2.5');
   }
-  // Sin rejilla, una fila a su ancho natural y sin recortar.
+  // Sin rejilla, una fila a su ancho natural: el botón no es `truncate` (lo es el
+  // `<span>` de su rótulo, y solo recorta si la fila no cabe en su caja).
   const fila = mount(<SegmentedControl opciones={VISTAS} valor="month" onChange={() => {}} />);
   expect(fila.querySelector('[role="radiogroup"]')!.className).toContain('inline-flex');
-  expect(radios(fila)[0]!.className).not.toContain('truncate');
+  expect(radios(fila)[0]!.className.split(/\s+/)).not.toContain('truncate');
 });
 
 test('las teclas que usa no siguen hasta document: dentro de un menú no mueven su foco', () => {

@@ -20,8 +20,11 @@ import {
   CardTitle,
   EmptyState,
   FieldGroup,
+  Icon,
+  InlineHelp,
   Input,
   Modal,
+  Select,
   Table,
   Tabs,
   ToastProvider,
@@ -285,8 +288,7 @@ function ElevateModal({ t, onClose, toast }: { t: T; onClose: () => void; toast:
         </label>
         <label>
           {t('platform.pim.duration')}
-          <select
-            class="sy-select"
+          <Select
             value={String(minutos)}
             onChange={(e) => setMinutos(Number((e.target as HTMLSelectElement).value))}
           >
@@ -295,7 +297,7 @@ function ElevateModal({ t, onClose, toast }: { t: T; onClose: () => void; toast:
                 {ventanaLabel(m, t)}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <div class="sy-form__actions">
           <Button variant="ghost" onClick={onClose}>
@@ -803,22 +805,26 @@ function PlatformAudit({
     <Card>
       <CardHeader>
         <CardTitle>{t('platform.audit.title')}</CardTitle>
-        <select
-          class="sy-select"
-          aria-label={t('platform.audit.filter')}
-          value={familia}
-          onChange={(e) => {
-            const v = (e.target as HTMLSelectElement).value;
-            setFamilia(v);
-            void pedir(v, '');
-          }}
-        >
-          {FAMILIAS.map((f) => (
-            <option key={f} value={f}>
-              {t(`platform.audit.family.${f || 'all'}` as MessageKey)}
-            </option>
-          ))}
-        </select>
+        {/* Encogible en la fila: un <select> mide por su opción más larga, y en
+            alemán («Globaler Geltungsbereich») eso vale más que media pantalla de
+            un teléfono. Sin este tope el filtro empujaba main#contenido +59 px. */}
+        <div class="max-w-full min-w-0">
+          <Select
+            aria-label={t('platform.audit.filter')}
+            value={familia}
+            onChange={(e) => {
+              const v = (e.target as HTMLSelectElement).value;
+              setFamilia(v);
+              void pedir(v, '');
+            }}
+          >
+            {FAMILIAS.map((f) => (
+              <option key={f} value={f}>
+                {t(`platform.audit.family.${f || 'all'}` as MessageKey)}
+              </option>
+            ))}
+          </Select>
+        </div>
       </CardHeader>
       <CardBody>
         {items.length === 0 ? (
@@ -1061,13 +1067,22 @@ function Inner({
               <Card>
                 <CardHeader>
                   <CardTitle>{t('platform.orgs.title')}</CardTitle>
-                  <Input
-                    type="search"
-                    value={filtro}
-                    placeholder={t('platform.orgs.filter')}
-                    onInput={(e) => setFiltro((e.target as HTMLInputElement).value)}
-                  />
-                  <CrearOrganizacion t={t} activation={activation} />
+                  {/* Buscador y alta en UNA fila, a la derecha del título. El
+                      `Input` es `w-full`: suelto en la cabecera se quedaba con una
+                      fila entera y el botón bajaba a una tercera. */}
+                  <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                    <div class="w-full sm:w-72">
+                      <Input
+                        type="search"
+                        value={filtro}
+                        placeholder={t('platform.orgs.filter')}
+                        aria-label={t('platform.orgs.filter')}
+                        leadingIcon={<Icon name="search" size={16} />}
+                        onInput={(e) => setFiltro((e.target as HTMLInputElement).value)}
+                      />
+                    </div>
+                    <CrearOrganizacion t={t} activation={activation} />
+                  </div>
                 </CardHeader>
                 <CardBody>
                   {visibles.length === 0 ? (
@@ -1163,8 +1178,16 @@ function Inner({
                                     : t('platform.action.reactivate')}
                                 </Button>
                               )}
+                              {/* Peligro SIN relleno en la fila: con `danger` salían dos
+                                  botones rojos macizos por organización y la tabla
+                                  entera gritaba. El rojo macizo se queda para el
+                                  diálogo que confirma cada una. */}
                               {!o.is_platform && o.status === 'active' && (
-                                <Button size="sm" variant="danger" onClick={() => setMergeOrg(o)}>
+                                <Button
+                                  size="sm"
+                                  variant="danger-ghost"
+                                  onClick={() => setMergeOrg(o)}
+                                >
                                   {t('platform.action.merge')}
                                 </Button>
                               )}
@@ -1182,7 +1205,7 @@ function Inner({
                               {!o.is_platform && (
                                 <Button
                                   size="sm"
-                                  variant="danger"
+                                  variant="danger-ghost"
                                   onClick={() => setCambioEstado({ org: o, accion: 'delete' })}
                                 >
                                   {t('platform.action.delete')}
@@ -1684,8 +1707,7 @@ function SeatGrantModal({
         </label>
         <label>
           {t('platform.seats.kind')}
-          <select
-            class="sy-select"
+          <Select
             value={kind}
             onChange={(e) => setKind((e.target as HTMLSelectElement).value as typeof kind)}
           >
@@ -1693,7 +1715,7 @@ function SeatGrantModal({
             <option value="employee">{t('platform.seats.kind.employee')}</option>
             <option value="trial">{t('platform.seats.kind.trial')}</option>
             <option value="migration">{t('platform.seats.kind.migration')}</option>
-          </select>
+          </Select>
         </label>
         <label>
           {t('platform.seats.reason')}
@@ -1768,21 +1790,17 @@ function MergeModal({
   return (
     <Modal open title={`${t('platform.action.merge')} — ${org.name}`} onClose={onClose}>
       <div class="sy-form">
-        <p class="sy-warning">{t('platform.merge.warning')}</p>
+        <InlineHelp tone="warning">{t('platform.merge.warning')}</InlineHelp>
         <label>
           {t('platform.merge.target')}
-          <select
-            class="sy-select"
-            value={target}
-            onChange={(e) => setTarget((e.target as HTMLSelectElement).value)}
-          >
+          <Select value={target} onChange={(e) => setTarget((e.target as HTMLSelectElement).value)}>
             <option value="">—</option>
             {orgs.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.name} ({o.slug})
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
           {t('platform.merge.confirm').replace('{slug}', org.slug)}

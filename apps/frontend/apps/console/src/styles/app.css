@@ -61,25 +61,6 @@
   justify-content: flex-end;
   padding-top: 0.5rem;
 }
-.sy-select {
-  background: var(--color-bg);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md, 0.5rem);
-  color: inherit;
-  /* Encogible en flex: un <select> nativo mide por su opción más larga, y en
-     alemán eso («Globaler Geltungsbereich») vale más que la mitad de un móvil.
-     Sin max-width el filtro de la cabecera empujaba main#contenido +59px. */
-  max-width: 100%;
-  min-width: 0;
-  padding: 0.5rem 0.625rem;
-}
-.sy-warning {
-  background: var(--color-warning-bg);
-  border-radius: var(--radius-md, 0.5rem);
-  color: var(--color-warning-text);
-  font-size: 0.875rem;
-  padding: 0.625rem 0.75rem;
-}
 .sy-merge-progress {
   font-size: 0.8125rem;
 }

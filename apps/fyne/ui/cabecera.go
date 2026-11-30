@@ -171,6 +171,14 @@ func envolverAcciones(acciones []fyne.CanvasObject, ancho float32) []filaAccione
 	return filas
 }
 
+// techoSubtitulo es el `max-w-xs` (20rem) del subtítulo de SectionHeader.tsx: lo más que
+// PIDE el subtítulo al decidir si las acciones bajan de fila. Sin techo, uno de frase
+// entera —más ancho que la ventana— las mandaba abajo aunque el título cupiera de sobra,
+// y la cabecera salía en dos pisos también en escritorio. Lo que OCUPA no cambia: llena
+// el hueco hasta las acciones y ahí se recorta (ver Layout). En un teléfono, 20rem ya
+// no caben junto a un botón y las acciones siguen bajando, como antes.
+var techoSubtitulo = tema.Espacio(80)
+
 func repartir(c *CabeceraApp, ancho float32) repartoCabecera {
 	var r repartoCabecera
 	if c.RepiteLaBarra && c.tituloVisible() == "" && c.Subtitulo == "" && c.marca() == nil {
@@ -182,7 +190,7 @@ func repartir(c *CabeceraApp, ancho float32) repartoCabecera {
 	}
 	natural := Medir(c.tituloVisible(), EscalonTitulo(4), PesoTitulo(4)).Width
 	if c.Subtitulo != "" {
-		natural = max(natural, Medir(c.Subtitulo, tema.TextoSM, Normal).Width)
+		natural = max(natural, min(Medir(c.Subtitulo, tema.TextoSM, Normal).Width, techoSubtitulo))
 	}
 	if c.marca() != nil {
 		r.linea1 = max(r.linea1, CajaIcono)

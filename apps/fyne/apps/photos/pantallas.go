@@ -459,19 +459,25 @@ func centinela(v Vista, cargando bool) fyne.CanvasObject {
 // items-center gap-3 py-2`, el mes con su capitalización original, cuántas fotos van por fecha de
 // subida si las hay y, seleccionando, «Seleccionar el mes».
 //
-// Sus hijos ENCOGEN (FilaEncoge): en un teléfono los tres se parten en dos líneas en
-// vez de empujar el botón fuera de la pantalla, que es lo que hace la web.
+// El mes y «Seleccionar el mes» no se parten (`whitespace-nowrap`); lo que encoge y
+// cae en líneas es el recuento. Y seleccionando en un teléfono (por debajo de `sm`)
+// los tres no caben en una línea: el recuento baja entero a su renglón
+// (`max-sm:order-last max-sm:basis-full`) y el botón se queda arriba, al final de la
+// línea del mes (`max-sm:ml-auto`). Hasta el 2026-11-29 encogían los tres a la vez y
+// cada uno se partía en dos renglones.
 //
 // Es pegajosa (`sticky top-0`, bajo la barra de selección cuando está): la pega la app,
 // que es quien sabe cuánto se ha desplazado (ver pegar en app_pegar.go).
 func cabeceraMes(v Vista, g GrupoMes, d Galeria) fyne.CanvasObject {
 	titulo := ui.NuevoParrafo(g.Titulo, tema.TextoSM, ui.SemiNegrita, "text", v.Variante)
-	hijos, piezas := []fyne.CanvasObject{titulo}, []PiezaFlex{PiezaParrafo(titulo)}
+	hijos, piezas := []fyne.CanvasObject{titulo}, []PiezaFlex{sinPartir(PiezaParrafo(titulo))}
+	var recuento *ui.Parrafo
 	if g.Aproximadas > 0 {
-		p := ui.NuevoParrafo(v.T.T("gallery.approxCount", i18n.Vars{"count": g.Aproximadas}),
+		recuento = ui.NuevoParrafo(v.T.T("gallery.approxCount", i18n.Vars{"count": g.Aproximadas}),
 			tema.TextoXS, ui.Normal, "text-muted", v.Variante)
-		hijos, piezas = append(hijos, p), append(piezas, PiezaParrafo(p))
+		hijos, piezas = append(hijos, recuento), append(piezas, PiezaParrafo(recuento))
 	}
+	var fila fyne.CanvasObject
 	if d.EnSeleccion {
 		todas := true
 		for _, f := range sinCifradas(g.Fotos) {
@@ -490,9 +496,18 @@ func cabeceraMes(v Vista, g GrupoMes, d Galeria) fyne.CanvasObject {
 				d.AlAlternarMes(fotos)
 			}
 		})
-		hijos, piezas = append(hijos, b), append(piezas, b.Pieza())
+		hijos, piezas = append(hijos, b), append(piezas, sinPartir(b.Pieza()))
+		if recuento != nil && v.Ventana > 0 && v.Ventana < ui.CorteSM {
+			// En el teléfono: el mes y el botón arriba, cada uno en su extremo, y el
+			// recuento debajo, a todo el ancho.
+			extremos := FilaEncoge{Hueco: tema.Espacio(3), Separar: true, Piezas: []PiezaFlex{piezas[0], piezas[2]}}
+			arriba := container.New(extremos, titulo, b)
+			fila = container.New(DosRenglones{Hueco: tema.Espacio(0.5), RellenoY: tema.Espacio(2)}, arriba, recuento)
+		}
 	}
-	fila := container.New(FilaEncoge{Hueco: tema.Espacio(3), RellenoY: tema.Espacio(2), Piezas: piezas}, hijos...)
+	if fila == nil {
+		fila = container.New(FilaEncoge{Hueco: tema.Espacio(3), RellenoY: tema.Espacio(2), Piezas: piezas}, hijos...)
+	}
 	return container.New(conFondo{}, canvas.NewRectangle(tema.Color(fondoCabeceraMes(), v.Variante)), fila)
 }
 
@@ -897,13 +912,36 @@ func PantallaAlbumes(v Vista, d Albumes) *fyne.Container {
 	for i, a := range lista {
 		tarjetas[i] = TarjetaAlbum(v, a, d.AlAbrir)
 	}
-	r := ui.RejillaAlbumes()
-	r.Hueco = tema.Espacio(6)
+	r := rejillaDeAlbumes(v.Ventana, HuecoAlbumes)
 	bloques = append(bloques, ui.Bloque{
 		Obj:  container.New(r, tarjetas...),
 		Alto: func(ancho float32) float32 { return r.MinSizeCon(tarjetas, ancho).Height },
 	})
 	return Envolver(v, false, ui.PilaBloques(conCifrados(bloques, d.Cifrados)...))
+}
+
+// HuecoAlbumes es el `sm:gap-6` de la rejilla de «Álbumes» y de los álbumes cifrados, y
+// HuecoCompartidos el `gap-3` de la de «Compartido conmigo».
+const (
+	HuecoAlbumes     = 6 * 0.25 * tema.Rem
+	HuecoCompartidos = 3 * 0.25 * tema.Rem
+)
+
+// rejillaDeAlbumes es la rejilla de las tarjetas de álbum —«Álbumes», los cifrados,
+// «Compartido conmigo» y el esqueleto de las tres—, la de `lib/rejilla.ts` en la web:
+// desde `sm`, tantas columnas de 11rem como quepan, con su `hueco`; por debajo, DOS
+// (`grid-cols-2`), con `gap-4` como mucho.
+//
+// En un teléfono de 390 quedan 358 de ancho y dos columnas de 11rem con su hueco piden
+// 376: el `auto-fill` daba una sola, con una portada de 358 × 268 por álbum —uno por
+// pantalla—.
+func rejillaDeAlbumes(ventana, hueco float32) ui.Rejilla {
+	r := ui.RejillaAlbumes()
+	r.Hueco = hueco
+	if ventana > 0 && ventana < ui.CorteSM {
+		r.Fijas, r.Hueco = 2, min(hueco, tema.Espacio(4))
+	}
+	return r
 }
 
 // conCifrados pone la sección de los álbumes cifrados al final, separada como una

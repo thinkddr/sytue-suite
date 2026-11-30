@@ -521,6 +521,21 @@ dialog::backdrop {
     line-height: var(--text-2xs--line-height);
     color: var(--sytue-text-subtle);
   }
+  /* Sobre una fila ELEGIDA (`bg-selected`) el dato accesorio sube un escalón de tinta.
+     `text-subtle` está calibrado contra la superficie y el lienzo (5,7:1 y 5,2:1) y el
+     tinte de selección le quita justo lo que le sobraba: 4,4:1 con petróleo claro
+     sobre el lienzo —lo marcó axe en la fila elegida de `List`—, por debajo del 4,5:1
+     de WCAG 1.4.3 y en la fila que la persona acaba de elegir. La paleta ya lo decía:
+     sobre una fila seleccionada se garantiza el atenuado, no el sutil
+     (`contraste-paleta.test.ts`). Con `text-muted` queda en 6,1:1.
+
+     En la capa de componentes y con un selector más: gana al rol de arriba, y una
+     utilidad de color puesta a mano en el dato sigue ganándole a esta. Su espejo nativo
+     son `ui.FilaLista` y `ui.FilaDrive` (apps/fyne/ui/fila.go). */
+  .bg-selected .sytue-meta,
+  .bg-selected .sytue-meta-dense {
+    color: var(--sytue-text-muted);
+  }
 
   /* Microinteracciones discretas (150-200ms, easing estandar).
      prefers-reduced-motion se respeta globalmente en theme.css. */
@@ -559,9 +574,14 @@ dialog::backdrop {
      todo el sistema de diseño, y decoración pura: no comunicaba progreso, solo llamaba
      la atención sobre lo que aún no ha cargado—. Un pulso dice lo mismo (esto está
      llegando) sin introducir una técnica que no se usa en ningún otro sitio. Con
-     prefers-reduced-motion la animación global queda a 0 → bloque estático. */
+     prefers-reduced-motion la animación global queda a 0 → bloque estático.
+
+     El relleno es `--sytue-skeleton`, tinta translúcida, y no `bg-subtle`: aquel es el
+     hover de una fila y quedaba a 1,07:1 del lienzo (1,02:1 en traslúcido), así que el
+     bloque no se veía y la pantalla parecía vacía en vez de cargando. El mismo token lo
+     lee `ui.Esqueleto` en apps/fyne. */
   .sytue-skeleton {
-    background-color: var(--sytue-bg-subtle);
+    background-color: var(--sytue-skeleton);
     animation: sytue-skeleton-pulse 1600ms var(--ease-standard) infinite;
   }
 

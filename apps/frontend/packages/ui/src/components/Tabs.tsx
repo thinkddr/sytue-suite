@@ -3,8 +3,9 @@
  * flechas para moverse, aria-selected. docs/design.md §9.
  */
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useId, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { cx } from '../lib/cx.js';
+import { mascaraScrollX, useScrollRestante } from '../lib/scrollX.js';
 
 export interface TabItem {
   id: string;
@@ -45,19 +46,35 @@ export function Tabs({
     setInterna(id);
     onChange?.(id);
   };
+  // La tira avisa de lo que no cabe con el difuminado de la casa (`lib/scrollX`), por el
+  // lado que lo esconda. No lo llevaba: a 1280, ocho pestañas en una hoja de 640 acababan
+  // justo en el hueco entre dos y nada decía que seguían otras tres —sin barra a la vista
+  // (`data-scroll-x` no la pinta en reposo), «Registro» y «Ajustes» no existían—.
+  // `depende`: el número de pestañas cambia lo que mide la tira sin cambiar su caja.
+  const { ref: tiraRef, queda, antes } = useScrollRestante<HTMLDivElement>(items.length);
   // La pestaña activa, a la vista dentro de la tira que se desliza: en el teléfono, seis
   // pestañas miden 582 px en 342 y la elegida podía quedar fuera. Solo al CAMBIAR: al
-  // montar, desplazaría la página hasta unas pestañas que estuvieran más abajo.
-  const [montada, setMontada] = useState(false);
+  // montar, `scrollIntoView` desplazaría la PÁGINA hasta unas pestañas que estuvieran más
+  // abajo. Es un ref y no un estado: como estado, ponerlo a cierto repintaba, el efecto
+  // volvía a correr —ya «montado»— y desplazaba igual, nada más cargar.
+  const montadaRef = useRef(false);
   useEffect(() => {
-    if (!montada) {
-      setMontada(true);
+    const pestana = document.getElementById(`${baseId}-tab-${active}`);
+    if (montadaRef.current) {
+      pestana?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
       return;
     }
-    document
-      .getElementById(`${baseId}-tab-${active}`)
-      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-  }, [active, baseId, montada]);
+    montadaRef.current = true;
+    // Al montar se corre solo la TIRA, que no mueve la página: la pestaña que llega
+    // elegida —por `defaultTab` o por el `#hash`— no se queda escondida al otro lado.
+    const el = tiraRef.current;
+    if (!el || !pestana || el.scrollWidth <= el.clientWidth) return;
+    const caja = el.getBoundingClientRect();
+    const p = pestana.getBoundingClientRect();
+    if (p.left < caja.left || p.right > caja.right) {
+      el.scrollLeft += p.left - caja.left - (caja.width - p.width) / 2;
+    }
+  }, [active, baseId, tiraRef]);
 
   const onKeyDown = (e: KeyboardEvent, index: number) => {
     let nextIndex: number;
@@ -87,12 +104,20 @@ export function Tabs({
           dos líneas en vez de dejarse deslizar. Aquí es seguro dar overflow —a
           diferencia de la fila de grupos del ribbon de Docs— porque una pestaña
           no abre ningún popover que el `overflow-y:auto` de rebote pudiera
-          recortar. */}
+          recortar.
+
+          `scroll-px-8`: la pestaña que se elige no se queda pegada al canto, debajo
+          del difuminado (24 px), sino 32 px antes, y la siguiente asoma. Con ratón, la
+          tira entera se alcanza así, a clics, sin rueda horizontal. */}
       <div
+        ref={tiraRef}
         role="tablist"
         aria-label={label}
         data-scroll-x
-        class="border-border flex gap-1 overflow-x-auto border-b"
+        class={cx(
+          'border-border flex scroll-px-8 gap-1 overflow-x-auto border-b',
+          mascaraScrollX(antes, queda),
+        )}
         aria-orientation="horizontal"
       >
         {items.map((item, i) => {

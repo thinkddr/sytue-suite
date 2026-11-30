@@ -81,7 +81,8 @@ export default function BajasRecuperables({ locale }: Props) {
   return (
     <section
       aria-labelledby="bajas-titulo"
-      class="border-border bg-surface mx-4 mb-4 rounded-lg border"
+      // Margen ARRIBA, como la tarjeta de lotes: abajo ya separa el de la tabla.
+      class="border-border bg-surface mx-4 mt-4 rounded-lg border"
     >
       <div class="border-border flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b px-3 py-2.5">
         <h2 id="bajas-titulo" class="text-text text-sm font-semibold">

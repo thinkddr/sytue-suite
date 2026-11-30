@@ -9,7 +9,7 @@
 import type { JSX } from 'preact';
 import { useT } from '../i18n/index.js';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Button, Icon, Popover, cx, usePointerDrag, useToast } from '@sytue/ui';
+import { Button, EmptyState, Icon, Input, Popover, cx, usePointerDrag, useToast } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
 import type { CalendarEvent } from '../client/calendarApi.js';
 import {
@@ -907,39 +907,54 @@ function AgendaView({
     else groups.set(dayKey(day), [p]);
   }
   const days = [...groups.values()];
+  // La columna de la hora mide lo que piden sus rótulos: si TODOS son «09:00» va
+  // estrecha (`w-11`), y basta uno largo —«Todo el día», «10:00 a. m.»— para que vuelva
+  // a los 80 px en todas, que es lo que las mantiene alineadas. Fija a 80, entre «09:00»
+  // y el título quedaba un hueco de medio centímetro, y en el teléfono el título se
+  // cortaba con ese sitio sin usar.
+  const horaCorta = matched.every(
+    (p) => !/^\d{8}$/.test(p.event.start) && timeLabel(locale, p.date).length <= 5,
+  );
 
   return (
     <div class="bg-surface flex h-full flex-col">
       <div class="border-border border-b p-2">
-        <input
+        {/* El `Input` de la casa con su lupa, como el buscador de Mail y de Contactos.
+            Era un `<input>` escrito a mano: sin lupa, en `text-sm` y con el borde
+            decorativo (`border-border`), que no llega al 3:1 que pide el contorno de
+            un control (WCAG 1.4.11). */}
+        <Input
           type="search"
           value={query}
           onInput={(e) => setQuery(e.currentTarget.value)}
           placeholder={t('search.events')}
           aria-label={t('search.events')}
-          class={cx(
-            'border-border bg-surface text-text h-9 w-full rounded-md border px-3 text-sm',
-            'placeholder:text-text-subtle focus-visible:outline-none',
-            'sytue-focus-ring',
-          )}
+          leadingIcon={<Icon name="search" size={16} />}
         />
       </div>
       {days.length === 0 ? (
-        // Un vacío que solo dice «no hay nada» deja al usuario sin salida: sin
-        // búsqueda en curso, la agenda vacía ofrece la acción que la llena.
-        <div class="flex flex-1 flex-col items-center justify-center gap-3 p-8">
-          <span class="text-text-subtle text-sm">
-            {q ? t('agenda.noMatches') : t('cal.noUpcoming')}
-          </span>
-          {q ? null : (
-            <Button
-              variant="secondary"
-              size="sm"
-              leadingIcon={<Icon name="plus" size={16} />}
-              onClick={() => onCreateAt(cursor)}
-            >
-              {t('nav.createEvent')}
-            </Button>
+        // El vacío de la casa (`EmptyState`) y no un renglón gris suelto: con su
+        // ilustración y el título en su jerarquía, como el de las demás apps. Un vacío
+        // que solo dice «no hay nada» deja al usuario sin salida: sin búsqueda en curso,
+        // la agenda vacía ofrece la acción que la llena.
+        <div class="flex flex-1 flex-col items-center justify-center">
+          {q ? (
+            <EmptyState spot="emptySearch" title={t('agenda.noMatches')} />
+          ) : (
+            <EmptyState
+              spot="emptyCalendar"
+              title={t('cal.noUpcoming')}
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leadingIcon={<Icon name="plus" size={16} />}
+                  onClick={() => onCreateAt(cursor)}
+                >
+                  {t('nav.createEvent')}
+                </Button>
+              }
+            />
           )}
         </div>
       ) : (
@@ -972,6 +987,7 @@ function AgendaView({
                         event={p.event}
                         date={p.date}
                         color={color}
+                        horaCorta={horaCorta}
                         onClick={onSelectEvent}
                       />
                     </li>
@@ -991,12 +1007,15 @@ function AgendaRow({
   event,
   date,
   color,
+  horaCorta = false,
   onClick,
 }: {
   locale: Locale;
   event: GridEvent;
   date: Date;
   color: string;
+  /** Todas las horas de la lista son de cinco letras («09:00»): la columna va estrecha. */
+  horaCorta?: boolean;
   onClick: (e: GridEvent, anchor: DOMRect) => void;
 }): JSX.Element {
   const t = useT(locale);
@@ -1020,7 +1039,12 @@ function AgendaRow({
         style={{ backgroundColor: event.color ?? color }}
         aria-hidden="true"
       />
-      <span class="text-text-muted w-20 shrink-0 text-xs font-medium tabular-nums">
+      <span
+        class={cx(
+          'text-text-muted shrink-0 text-xs font-medium tabular-nums',
+          horaCorta ? 'w-11' : 'w-20',
+        )}
+      >
         {allDay ? t('event.allDay') : timeLabel(locale, date)}
       </span>
       <span class="text-text min-w-0 flex-1 truncate text-sm">

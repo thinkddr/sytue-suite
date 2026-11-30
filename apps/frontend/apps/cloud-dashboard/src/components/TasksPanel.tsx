@@ -789,8 +789,8 @@ function TaskList({
                   ) : null}
                   {s.id ? (
                     <Button
-                      variant="ghost"
-                      class="text-danger-text text-sm"
+                      variant="danger-ghost"
+                      class="text-sm"
                       disabled={deleting}
                       onClick={() => onDelete(s)}
                     >

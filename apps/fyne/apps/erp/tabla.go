@@ -72,6 +72,9 @@ type columnaERP struct {
 	clave   string
 	rotulo  string
 	derecha bool
+	// entera es la columna que no se parte en una tabla ancha: la referencia, las cifras
+	// y las fechas (`@3xl:whitespace-nowrap`). Ver TablaEntera.
+	entera bool
 	// fija es el ancho de las columnas que no entran en el reparto (casilla).
 	fija float32
 }
@@ -262,19 +265,27 @@ func (l *Lista) columnasERP() []columnaERP {
 		col := columnaERP{clave: clave}
 		switch clave {
 		case "ref":
-			col.rotulo = "#"
+			col.rotulo, col.entera = "#", true
 		case "estado":
 			col.rotulo = l.t("list.sortBy")
 		default:
 			col.rotulo = clave
 			if c, hay := porClave[clave]; hay {
-				col.rotulo, col.derecha = c.Etiqueta, AlineadoDerecha(c.Tipo)
+				col.rotulo, col.derecha, col.entera = c.Etiqueta, AlineadoDerecha(c.Tipo), EnUnaLinea(c.Tipo)
 			}
 		}
 		cols = append(cols, col)
 	}
 	return append(cols, columnaERP{clave: "·duplicar"})
 }
+
+// TablaEntera es el `@3xl` de la caja de la tabla (48 rem con la raíz de 16): desde ese
+// ancho de CAJA —no de ventana— la referencia, las cifras y las fechas no se parten.
+// Con `table-layout: auto` todas las columnas encogen a la vez, y un nombre largo en
+// una fila bastaba para partir «21 nov 2026» en dos líneas y «FV-2026-00008» en dos o
+// tres en TODAS, con la columna del nombre medio vacía. Por debajo —la ficha abierta al
+// lado deja unos 700— todo en una línea no cabe y se parte como siempre.
+const TablaEntera float32 = 48 * 16
 
 // resolver mide la tabla para `ancho` (el de la caja menos sus dos bordes).
 func (l *Lista) resolver(ancho float32) tablaResuelta {
@@ -304,6 +315,14 @@ func (l *Lista) resolver(ancho float32) tablaResuelta {
 			t.celdas[f][i] = cel
 			maxs[i] = max(maxs[i], anchoCelda(cel))
 			mins[i] = max(mins[i], minCelda(cel))
+		}
+	}
+	if ancho >= TablaEntera {
+		// `white-space: nowrap`: el mínimo de la columna es su contenido entero.
+		for i, c := range cols {
+			if c.entera {
+				mins[i] = maxs[i]
+			}
 		}
 	}
 	t.anchos = RepartoERP(ancho, maxs, mins, fijas)

@@ -606,7 +606,17 @@ func TestLaInsigniaMide20(t *testing.T) {
 
 // Una etiqueta de una celda no puede pintar sobre la columna siguiente; al
 // ensancharse recupera el texto entero y conserva su nombre accesible.
+//
+// Desde el 2026-11-29 es también lo que hace `Badge` en la web (`max-w-full` y el texto
+// en un `<span>` con `truncate`): hasta entonces la de aquí recortaba y la de allí se
+// salía de su caja. Si la web deja de hacerlo, este guardián lo dice.
 func TestLaInsigniaSeRecortaYRecuperaSuTexto(t *testing.T) {
+	web := webref.Read(t, "apps/frontend/packages/ui/src/components/Badge.tsx")
+	for _, trozo := range []string{"'max-w-full px-2 py-1 text-xs',", `<span class="-my-1 min-w-0 truncate py-1">{children}</span>`} {
+		if !strings.Contains(web, trozo) {
+			t.Errorf("Badge.tsx ya no dice %q: la insignia de la web ha dejado de recortar como la de aquí", trozo)
+		}
+	}
 	i := NuevaInsignia("Pendiente de aprobación", InsigniaAviso)
 	r := test.WidgetRenderer(i).(*insigniaRenderer)
 	i.Resize(fyne.NewSize(96, 20))

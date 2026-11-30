@@ -97,12 +97,20 @@ func (c *TarjetaLlamada) AccessibilityLabel() string {
 // AccessibilityRole implementa fyne.Accessible.
 func (c *TarjetaLlamada) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleText }
 
+// HuecoHoraLinea es el `gap-2` entre el texto de una línea de llamada y su hora.
+var HuecoHoraLinea = tema.Espacio(2)
+
 // MedidaTarjetaLlamada es lo que ocupa. Es la única cuenta.
+//
+// La destacada es una tarjeta con dos líneas: quién llama y, debajo, cuándo. Las demás
+// son UNA línea con la hora detrás (`flex items-baseline gap-2`): hasta el 2026-11-29
+// iban también en dos renglones, y un canal con una reunión al día era media pantalla
+// de avisos de sistema.
 func MedidaTarjetaLlamada(destacada bool) fyne.Size {
-	alto := AireTarjeta + 2*RellenoLinea + DiscoLinea
-	if destacada {
-		alto = AireTarjeta + 2*RellenoTarjeta + 2*tema.Borde + DiscoDestacado
+	if !destacada {
+		return fyne.NewSize(0, AireTarjeta+2*RellenoLinea+max(DiscoLinea, tema.TextoSM.Linea))
 	}
+	alto := AireTarjeta + 2*RellenoTarjeta + 2*tema.Borde + DiscoDestacado
 	// El bloque de texto son dos líneas —el qué y la hora— y puede pasar al disco.
 	alto = max(alto, AireTarjeta+2*RellenoLinea+tema.TextoSM.Linea+escalonMeta.Linea)
 	return fyne.NewSize(0, alto)
@@ -187,9 +195,20 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 		der -= HuecoTarjeta
 	}
 
+	cabe := max(der-x, 0)
+	if !c.Destacada {
+		// Una línea: el texto cede (`min-w-0 truncate`) y la hora no (`shrink-0`), a su
+		// `gap-2` y en su línea de base —aquí, centradas las dos cajas de línea—.
+		anchoHora := ui.Medir(c.hora.Text, escalonMeta, ui.Normal).Width
+		ancho := ui.Truncar(c.texto, RotuloLlamada(c.T, c.Mensaje), tema.TextoSM, ui.Normal,
+			max(cabe-HuecoHoraLinea-anchoHora, 0))
+		y := arriba + (alto-tema.TextoSM.Linea)/2
+		ui.ColocarTexto(c.texto, tema.TextoSM, x, y)
+		ui.ColocarTexto(c.hora, escalonMeta, x+ancho+HuecoHoraLinea, y+(tema.TextoSM.Linea-escalonMeta.Linea)/2)
+		return
+	}
 	bloque := tema.TextoSM.Linea + escalonMeta.Linea
 	y := arriba + (alto-bloque)/2
-	cabe := max(der-x, 0)
 	ui.Truncar(c.texto, RotuloLlamada(c.T, c.Mensaje), tema.TextoSM, ui.Normal, cabe)
 	ui.ColocarTexto(c.texto, tema.TextoSM, x, y)
 	ui.ColocarTexto(c.hora, escalonMeta, x, y+tema.TextoSM.Linea)

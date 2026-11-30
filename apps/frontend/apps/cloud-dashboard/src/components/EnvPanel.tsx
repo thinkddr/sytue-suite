@@ -360,9 +360,8 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
               {t('common.edit')}
             </Button>
             <Button
-              variant="ghost"
+              variant="danger-ghost"
               size="sm"
-              class="text-danger-text"
               onClick={() => setPendingDelete(v)}
               aria-label={t('env.deleteVar', { key: v.key })}
             >
@@ -420,7 +419,7 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
               <FieldGroup
                 label={t('env.field.key')}
                 htmlFor="env-key"
-                class="min-w-0 flex-1"
+                class="min-w-0 flex-1 max-sm:basis-full"
                 {...(errors.key ? { error: errors.key } : {})}
               >
                 <Input
@@ -437,7 +436,7 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
               <FieldGroup
                 label={t('env.field.value')}
                 htmlFor="env-value"
-                class="min-w-0 flex-1"
+                class="min-w-0 flex-1 max-sm:basis-full"
                 {...(errors.value ? { error: errors.value } : {})}
                 {...(editing && !errors.value ? { help: t('env.field.value.help') } : {})}
               >
@@ -459,7 +458,11 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
               {/* Poner una credencial distinta en preview es lo que hace segura la
                   preview de una rama sin revisar: si comparte la de producción,
                   cualquier cambio sin revisar corre con acceso a los datos reales. */}
-              <FieldGroup label={t('env.scopeField')} htmlFor="env-scope" class="min-w-0 basis-56">
+              <FieldGroup
+                label={t('env.scopeField')}
+                htmlFor="env-scope"
+                class="min-w-0 basis-56 max-sm:basis-full"
+              >
                 <Select
                   id="env-scope"
                   value={scope}
@@ -511,7 +514,7 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
             <Input
               type="search"
               value={q}
-              class="w-64 min-w-0 font-mono"
+              class="w-full min-w-0 font-mono sm:w-64"
               leadingIcon={<Icon name="search" size={16} />}
               placeholder={t('env.filter.search')}
               aria-label={t('env.filter.search')}
@@ -519,7 +522,7 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
             />
             <Select
               value={ambito}
-              class="w-52"
+              class="w-full sm:w-52"
               aria-label={t('env.filter.scope')}
               onChange={(e) => setAmbito(e.currentTarget.value as FiltroAmbito)}
             >

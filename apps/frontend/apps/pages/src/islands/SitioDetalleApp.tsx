@@ -487,10 +487,14 @@ function Versiones({
             {datos.map((v) => {
               const clave = TIPOS_VERSION[v.kind];
               return (
-                <li key={v.id} class="flex flex-wrap items-center justify-between gap-3 py-3">
-                  <div class="min-w-0">
-                    <p class="flex flex-wrap items-center gap-2">
-                      <span class="text-text font-semibold break-words">{nombreDe(v)}</span>
+                // Sin `flex-wrap`: el botón va SIEMPRE a la derecha y lo que se parte
+                // en renglones es el nombre. Con el salto, en un teléfono «Restaurar»
+                // caía a la derecha en unas filas y debajo, a la izquierda, en las de
+                // nombre largo: la misma acción en dos sitios de la misma lista.
+                <li key={v.id} class="flex items-center gap-3 py-3">
+                  <div class="min-w-0 flex-1">
+                    <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span class="text-text min-w-0 font-semibold break-words">{nombreDe(v)}</span>
                       <Badge tone="neutral">{clave ? t(clave) : v.kind}</Badge>
                     </p>
                     <p class="text-text-muted mt-0.5 text-xs">
@@ -500,6 +504,7 @@ function Versiones({
                   <Button
                     variant="secondary"
                     size="sm"
+                    class="shrink-0"
                     onClick={() => {
                       setARestaurar(v);
                     }}
@@ -1708,8 +1713,11 @@ export function SitioDetalleApp({ siteId, locale, user, hubBaseUrl }: Props): JS
   return (
     <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} activa="sites">
       <div class="mx-auto max-w-6xl p-4 sm:p-6">
-        <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
-          <div class="min-w-0 flex-1">
+        {/* En el teléfono, el título ARRIBA y las acciones debajo. En una sola fila
+            los dos botones apilados se quedaban con media pantalla y el nombre del
+            sitio y su línea de estado se apretaban en la otra media. */}
+        <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div class="min-w-0 sm:flex-1">
             {sitio ? (
               <>
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -1722,19 +1730,22 @@ export function SitioDetalleApp({ siteId, locale, user, hubBaseUrl }: Props): JS
                     <Badge tone="neutral">{t('sites.status.draft')}</Badge>
                   )}
                 </div>
-                <div class="text-text-muted mt-1 flex flex-wrap items-center gap-2 text-sm break-all">
+                {/* `break-all` solo en la DIRECCIÓN, que es lo que no tiene dónde
+                    partirse. Puesto en toda la línea partía también la frase del
+                    fallo por cualquier letra («direcció / n pública»). */}
+                <div class="text-text-muted mt-1 flex flex-wrap items-center gap-2 text-sm">
                   {direccion ? (
                     sitio.published_number != null ? (
                       <a
                         href={direccion}
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="sytue-focus-ring rounded-sm hover:underline"
+                        class="sytue-focus-ring rounded-sm break-all hover:underline"
                       >
                         {new URL(direccion).host}
                       </a>
                     ) : (
-                      new URL(direccion).host
+                      <span class="break-all">{new URL(direccion).host}</span>
                     )
                   ) : (
                     <>
@@ -1761,7 +1772,7 @@ export function SitioDetalleApp({ siteId, locale, user, hubBaseUrl }: Props): JS
               <h1 class="sytue-h2 text-text">{t('ficha.page_title')}</h1>
             )}
           </div>
-          <div class="flex flex-col gap-2 sm:flex-row">
+          <div class="flex flex-wrap gap-2">
             {volver}
             {sitio ? (
               <Button variant="primary" href={ruta(`/edit/${siteId}`)}>

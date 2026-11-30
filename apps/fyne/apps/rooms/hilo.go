@@ -232,6 +232,13 @@ func (p *PanelHilo) construirCuerpo(v tema.Variante) fyne.CanvasObject {
 func (p *PanelHilo) fila(m Mensaje) *FilaMensaje {
 	f := NuevaFilaMensaje(p.T, p.Locale, m, false, p.AlReaccionar)
 	f.EnHilo, f.Cifrado = true, p.Cifrado
+	// La barra desplegada con el dedo estira la fila: se vuelve a repartir la columna.
+	f.AlCambiarAlto = func() {
+		if s, ok := p.cuerpo.(*container.Scroll); ok {
+			s.Content.Refresh()
+			s.Refresh()
+		}
+	}
 	f.AlEmojis, f.Menu = p.AlEmojis, p.Menu
 	if m.ID != "" && m.ID == p.EditandoID {
 		f.Editando, f.AlGuardarEdicion, f.AlCancelarEdicion = true, p.AlGuardarEdicion, p.AlCancelarEdicion
@@ -769,8 +776,8 @@ func (r *avisoHiloRenderer) Layout(fyne.Size) {
 func (r *avisoHiloRenderer) Refresh() { r.Layout(r.a.Size()) }
 
 // NuevoEsqueletoHilo son las filas de «cargando» del hilo: `flex flex-col gap-3
-// px-4 py-2`, cuadro de `2rem` y barras de `6rem` y, sin partes, del 60 y 45 %. Los
-// paneles que cargan tres piden las suyas.
+// px-4 py-2`, el avatar redondo de `2rem` en su `w-9` y barras de `6rem` y, sin partes,
+// del 60 y 45 %. Los paneles que cargan tres piden las suyas.
 func NuevoEsqueletoHilo(nombre string, partes ...float32) *ui.FilasEsqueleto {
 	if len(partes) == 0 {
 		partes = []float32{0.60, 0.45}

@@ -294,11 +294,14 @@ type lanzadorRenderer struct {
 	tAccesos *tarjeta
 	filasHoy []fyne.CanvasObject // filas de evento y, al final, el pie («+N» y correo)
 	textoHoy *canvas.Text        // el párrafo de «no hay nada» / «no disponible»
-	// avisoHoy es la línea de «agenda incompleta» y fileteAviso su `border-b`.
-	avisoHoy    *canvas.Text
+	// avisoHoy es el párrafo de «agenda incompleta» y fileteAviso su `border-b`.
+	avisoHoy    *ui.Parrafo
 	fileteAviso *canvas.Rectangle
-	esqueleto   []fyne.CanvasObject
-	cargaHoy    *ui.BloquesEsqueleto // el grupo de `esqueleto`
+	// anchoAvisoHoy es lo que le queda al texto del aviso en la tarjeta: lo deja
+	// `medirCabecerasTarjetas`, antes de preguntar el alto.
+	anchoAvisoHoy float32
+	esqueleto     []fyne.CanvasObject
+	cargaHoy      *ui.BloquesEsqueleto // el grupo de `esqueleto`
 
 	recientes  *tarjeta
 	filas      []*FilaReciente
@@ -398,6 +401,7 @@ func (r *lanzadorRenderer) rehacer() {
 	} else {
 		r.accesos = r.accesosDe()
 		r.tAccesos = nuevaTarjeta(v, t.T("launcher.quickActions", nil), nil)
+		r.tAccesos.margen = MargenAccesos
 	}
 	r.hacerHoy(v)
 	r.hacerReciente(v)
@@ -700,10 +704,9 @@ func (r *lanzadorRenderer) hacerHoy(v tema.Variante) {
 	r.filasHoy, r.textoHoy, r.esqueleto, r.cargaHoy = nil, nil, nil, nil
 	r.avisoHoy, r.fileteAviso = nil, nil
 	if l.Agenda.Parcial && (l.Agenda.Estado == Listo || l.Agenda.Estado == SinNada) {
-		// Un calendario que no contestó deja la agenda a medias: se dice en una línea,
-		// encima, para que un día «tranquilo» no lo parezca (`text-warning-text text-xs`).
-		r.avisoHoy = ui.Texto(t.T("today.partial", nil), tema.TextoXS, ui.Normal,
-			tema.Color("warning-text", v))
+		// Un calendario que no contestó deja la agenda a medias: se dice encima, para
+		// que un día «tranquilo» no lo parezca (`text-warning-text text-xs`), entero.
+		r.avisoHoy = ui.NuevoParrafo(t.T("today.partial", nil), tema.TextoXS, ui.Normal, "warning-text", v)
 		r.fileteAviso = canvas.NewRectangle(tema.Color("border", v))
 	}
 
@@ -725,12 +728,20 @@ func (r *lanzadorRenderer) hacerHoy(v tema.Variante) {
 	case Listo:
 		eventos := OrdenarEventos(l.Agenda.Eventos)
 		marcas := api.MarcasDeLaAgenda(eventos, l.Ahora)
+		filas := make([]*FilaEvento, 0, len(eventos))
+		horas := make([]string, 0, len(eventos))
 		for i, e := range eventos {
 			// Cada evento abre ESE evento en Calendar (su día); con Calendar sustituido,
 			// la aplicación elegida, como «Ver el calendario».
 			ruta := RutaDelEvento(e)
-			r.filasHoy = append(r.filasHoy, nuevaFilaEvento(v, t, e, l.Ahora, marcas[i],
-				func() { l.abrirProducto("calendar", ruta) }))
+			f := nuevaFilaEvento(v, t, e, l.Ahora, marcas[i], func() { l.abrirProducto("calendar", ruta) })
+			filas, horas = append(filas, f), append(horas, f.Hora)
+			r.filasHoy = append(r.filasHoy, f)
+		}
+		// La hora es una columna de la lista: todas las filas, la del rótulo más ancho.
+		columna := AnchoColumnaHora(horas)
+		for _, f := range filas {
+			f.AnchoHora = columna
 		}
 	}
 	// El pie lleva su propio `border-t`, así que no cuenta para el `divide-y`.
@@ -899,6 +910,11 @@ func (r *lanzadorRenderer) medirCabecerasTarjetas(ventana, ancho float32) {
 			c.tarjeta.cabecera.Ancho = max(c.ancho-2*tema.Borde, 0)
 		}
 	}
+	// Y al aviso de «Hoy», el suyo: va entero, y sus líneas cuentan para el alto.
+	if r.hoy != nil {
+		_, _, dentro := r.hoy.dentro(0, 0, hoy)
+		r.anchoAvisoHoy = max(dentro-2*MargenEvento, 0)
+	}
 }
 
 // altoRejilla es lo que ocupa la rejilla de teselas: el alto de cada fila es el de su
@@ -985,11 +1001,12 @@ func (r *lanzadorRenderer) colocarConectadas(x, y, ventana, ancho float32) float
 func (r *lanzadorRenderer) altoCuerpoHoy() float32 {
 	var alto float32
 	if len(r.esqueleto) > 0 {
-		return float32(len(r.esqueleto))*tema.TextoRaiz.Tam +
+		// El `p-4` es del propio esqueleto (`flex flex-col gap-2 p-4`), no de la tarjeta.
+		return 2*MargenEvento + float32(len(r.esqueleto))*tema.TextoRaiz.Tam +
 			float32(len(r.esqueleto)-1)*HuecoEsqueleto
 	}
 	if r.avisoHoy != nil {
-		alto += MedidaAvisoHoy()
+		alto += MedidaAvisoHoy(r.lineasAvisoHoy())
 	}
 	if r.textoHoy != nil {
 		alto += tema.TextoSM.Linea + 2*AltoParrafoHoy // `px-4 py-3`
@@ -1001,6 +1018,15 @@ func (r *lanzadorRenderer) altoCuerpoHoy() float32 {
 		alto += f.MinSize().Height
 	}
 	return alto
+}
+
+// lineasAvisoHoy es en cuántas líneas cae el aviso de agenda incompleta en el ancho que
+// tiene la tarjeta (el de su último `colocar`; antes de colocarla, una).
+func (r *lanzadorRenderer) lineasAvisoHoy() int {
+	if r.avisoHoy == nil || r.anchoAvisoHoy <= 0 {
+		return 1
+	}
+	return max(len(ui.LineasDe(r.avisoHoy, r.anchoAvisoHoy)), 1)
 }
 
 // altoCuerpoAccesos son las ocho filas con su `gap-1`. Solo en Carril: en Marco los
@@ -1019,7 +1045,8 @@ func (r *lanzadorRenderer) altoCuerpoReciente(ancho float32) float32 {
 		filas := len(r.esqRec) / 4
 		return float32(filas)*MedidaReciente(true) + float32(filas-1)*tema.Borde
 	case r.avisoRec != nil:
-		return r.avisoRec.MedidaVacio(AnchoInterior(ancho))
+		_, _, iw := r.recientes.dentro(0, 0, ancho)
+		return r.avisoRec.MedidaVacio(iw)
 	}
 	var alto float32
 	for i, f := range r.filas {
@@ -1268,26 +1295,26 @@ func (r *lanzadorRenderer) colocarRejilla(x, y, ventana, ancho float32) float32 
 
 // colocarHoy pone el interior de la tarjeta «Hoy».
 func (r *lanzadorRenderer) colocarHoy(x, y, ancho float32) {
-	ix := x + tema.Borde + MargenTarjeta
-	iy := y + tema.Borde + r.hoy.altoCabecera() + MargenTarjeta
-	iw := AnchoInterior(ancho)
-	for _, e := range r.esqueleto {
-		e.Move(fyne.NewPos(ix, iy))
-		e.Resize(fyne.NewSize(iw*0.7, tema.TextoRaiz.Tam))
-		iy += tema.TextoRaiz.Tam + HuecoEsqueleto
+	ix, iy, iw := r.hoy.dentro(x, y, ancho)
+	// El esqueleto trae su `p-4`; las barras, al 70 % y al 55 % de lo que queda dentro.
+	barra := max(iw-2*MargenEvento, 0)
+	for i, e := range r.esqueleto {
+		e.Move(fyne.NewPos(ix+MargenEvento, iy+MargenEvento+float32(i)*(tema.TextoRaiz.Tam+HuecoEsqueleto)))
+		e.Resize(fyne.NewSize(barra*0.7, tema.TextoRaiz.Tam))
 	}
 	if len(r.esqueleto) == 2 {
-		r.esqueleto[1].Resize(fyne.NewSize(iw*0.55, tema.TextoRaiz.Tam))
+		r.esqueleto[1].Resize(fyne.NewSize(barra*0.55, tema.TextoRaiz.Tam))
 	}
 	if r.avisoHoy != nil {
-		ui.Truncar(r.avisoHoy, r.l.T.T("today.partial", nil), tema.TextoXS, ui.Normal, max(iw-2*MargenEvento, 0))
-		ui.ColocarTexto(r.avisoHoy, tema.TextoXS, ix+MargenEvento, iy+AltoEvento)
-		iy += MedidaAvisoHoy() - tema.Borde
+		cabe := max(iw-2*MargenEvento, 0)
+		r.avisoHoy.Move(fyne.NewPos(ix+MargenEvento, iy+AltoEvento))
+		r.avisoHoy.Resize(fyne.NewSize(cabe, float32(r.lineasAvisoHoy())*tema.TextoXS.Linea))
+		iy += MedidaAvisoHoy(r.lineasAvisoHoy()) - tema.Borde
 		ColocarDivisor(r.fileteAviso, ix, iy, iw)
 		iy += tema.Borde
 	}
 	if r.textoHoy != nil {
-		ui.ColocarTexto(r.textoHoy, tema.TextoSM, ix+MargenTarjeta, iy+AltoParrafoHoy)
+		ui.ColocarTexto(r.textoHoy, tema.TextoSM, ix+MargenEvento, iy+AltoParrafoHoy)
 		iy += tema.TextoSM.Linea + 2*AltoParrafoHoy
 	}
 	for i, f := range r.filasHoy {
@@ -1313,9 +1340,7 @@ func esPieHoy(f fyne.CanvasObject) bool {
 
 func (r *lanzadorRenderer) colocarAccesos(x, y, ancho, interior float32) {
 	r.tAccesos.colocar(x, y, ancho, interior)
-	ix := x + tema.Borde + MargenTarjeta
-	iy := y + tema.Borde + r.tAccesos.altoCabecera() + MargenTarjeta
-	iw := AnchoInterior(ancho)
+	ix, iy, iw := r.tAccesos.dentro(x, y, ancho)
 	for _, a := range r.accesos {
 		a.Move(fyne.NewPos(ix, iy))
 		a.Resize(fyne.NewSize(iw, MedidaAcceso()))
@@ -1326,9 +1351,7 @@ func (r *lanzadorRenderer) colocarAccesos(x, y, ancho, interior float32) {
 func (r *lanzadorRenderer) colocarReciente(x, y, ancho float32) float32 {
 	interior := r.altoCuerpoReciente(ancho)
 	r.recientes.colocar(x, y, ancho, interior)
-	ix := x + tema.Borde + MargenTarjeta
-	iy := y + tema.Borde + r.recientes.altoCabecera() + MargenTarjeta
-	iw := AnchoInterior(ancho)
+	ix, iy, iw := r.recientes.dentro(x, y, ancho)
 	if r.avisoRec != nil {
 		r.avisoRec.Move(fyne.NewPos(ix, iy))
 		r.avisoRec.Resize(fyne.NewSize(iw, interior))

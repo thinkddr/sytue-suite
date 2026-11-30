@@ -656,16 +656,7 @@ func (z zonaVisor) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 			p.Move(pos)
 			p.Resize(tam)
 		default:
-			// El rótulo de la descripción: `absolute left-1/2 -translate-x-1/2` con
-			// `max-w-[90vw] md:max-w-xl`, a `bottom-4`. Un absoluto con `left: 50%` mide
-			// lo que su contenido (shrink-to-fit) sin pasar de la MITAD del hueco, que
-			// es lo que le queda a la derecha de su `left`: medido contra la web, 275 a
-			// 1280 y 180 en un teléfono de 360.
-			tope := float32(36 * tema.Rem)
-			if z.ventana < ui.CorteMD {
-				tope = 0.9 * z.ventana
-			}
-			ancho := min(z.anchoRotulo, tope, t.Width/2)
+			ancho := AnchoDelRotulo(z.anchoRotulo, t.Width)
 			h := ui.AltoA(o, ancho)
 			pos := fyne.NewPos((t.Width-ancho)/2, t.Height-tema.Espacio(4)-h)
 			o.Move(pos)
@@ -675,6 +666,17 @@ func (z zonaVisor) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 			}
 		}
 	}
+}
+
+// AnchoDelRotulo es lo que mide el rótulo de la descripción en un hueco de ese ancho:
+// `absolute inset-x-4 mx-auto w-fit max-w-xl`, a `bottom-4`. Lo que su contenido
+// (`natural`), sin pasar de `max-w-xl` ni de lo que deja el `inset-x-4`.
+//
+// Hasta el 2026-11-29 iba centrado con `left-1/2 -translate-x-1/2`, y un absoluto con
+// `left: 50%` no pasa de la MITAD del hueco: en un teléfono de 360 medía 180, el título
+// se partía en dos y «Ver en la ficha» se salía de la caja.
+func AnchoDelRotulo(natural, hueco float32) float32 {
+	return max(min(natural, 36*tema.Rem, hueco-2*tema.Espacio(4)), 0)
 }
 
 // escenario pone las flechas sobre lo que enseña la foto. Van FUERA de lo que se

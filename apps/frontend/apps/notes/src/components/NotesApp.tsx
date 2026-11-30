@@ -53,6 +53,7 @@ import {
   esAtajoDeApp,
   enCampoDeTexto,
   haySuperposicionAbierta,
+  useBarraUnica,
   withBase,
   marcarAppLista,
 } from '@sytue/ui';
@@ -3469,6 +3470,12 @@ function BarraDeCuaderno({
    */
   variante?: 'barra' | 'dia';
 }): JSX.Element {
+  // En el teléfono, con la barra única, el nombre del cuaderno ya lo dice la barra de
+  // la app (el `title` del AppShell): repetido en la franja eran dos títulos iguales
+  // uno bajo otro, y las acciones caían a un segundo renglón. Por debajo de 768 el `h2`
+  // se queda para el lector de pantalla y las acciones van solas, a la derecha: lo que
+  // hace `repiteLaBarra` en `SectionHeader` y `RepiteLaBarra` en la franja nativa.
+  const repiteLaBarra = useBarraUnica();
   // El filtro permanece abierto al pasar a otra herramienta o nota. Colapsarlo
   // en blur mueve el destino entre pointerdown y click, especialmente en móvil.
   // El mismo botón lo cierra y limpia la consulta sin perder su propio foco.
@@ -3659,9 +3666,17 @@ function BarraDeCuaderno({
   return (
     <div
       data-notes-editor-tools
-      class="notes-notebook-toolbar border-border-subtle flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6"
+      class={cx(
+        'notes-notebook-toolbar border-border-subtle flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6',
+        repiteLaBarra && 'max-md:justify-end max-md:py-2',
+      )}
     >
-      <h2 class="text-text flex min-w-0 flex-1 basis-40 items-center gap-2 text-lg font-semibold">
+      <h2
+        class={cx(
+          'text-text flex min-w-0 flex-1 basis-40 items-center gap-2 text-lg font-semibold',
+          repiteLaBarra && 'max-md:sr-only',
+        )}
+      >
         {notebook.emoji ? <span aria-hidden="true">{notebook.emoji}</span> : null}
         <span class="truncate" title={notebook.title}>
           {notebook.title}

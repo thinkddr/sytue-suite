@@ -529,7 +529,7 @@ export default function LogsPanel({
             placeholder={t('logs.search')}
             aria-label={t('logs.search')}
             leadingIcon={<Icon name="search" size={16} />}
-            class="w-72"
+            class="w-full sm:w-72"
             onInput={(e) => setQuery(e.currentTarget.value)}
           />
           {/* Descarga lo MISMO que se está viendo (el filtro viaja en la URL), no

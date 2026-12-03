@@ -172,6 +172,8 @@ export const de: Catalog = {
     'Dieses Gerät kann nicht per Fingerabdruck, Gesicht oder Gerätepasswort bestätigen, dass du es bist. Um die App mit aktivierter Sperre zu öffnen, melde dich mit deinem Sytue-Konto an.',
   'shell.lock.rememberNotebook': 'Auf diesem Gerät mit {metodo} merken',
   'shell.documentsProvider.openApp': 'Öffne Sytue Drive, um deine Dateien hier zu sehen.',
+  'shell.crash.notice': 'Beim letzten Mal wurde {app} wegen eines Fehlers beendet.',
+  'shell.crash.copy': 'Bericht kopieren',
   'shell.graphics.unsupported':
     'Diese App benötigt OpenGL 2.1, und der Grafiktreiber dieses Computers bietet es nicht an ({detalle}). Installiere oder aktualisiere den Treiber der Grafikkarte. Ohne Grafikkarte (Remotedesktop oder virtuelle Maschine) lässt sie sich nicht öffnen.',
   'shell.lock.reasonNotebook': 'dein verschlüsseltes Notizbuch öffnen',

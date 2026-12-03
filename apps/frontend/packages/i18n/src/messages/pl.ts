@@ -162,6 +162,8 @@ export const pl: Catalog = {
     'To urządzenie nie może potwierdzić, że to ty, odciskiem palca, twarzą ani hasłem. Aby otworzyć aplikację z włączoną blokadą, zaloguj się kontem Sytue.',
   'shell.lock.rememberNotebook': 'Zapamiętaj za pomocą {metodo} na tym urządzeniu',
   'shell.documentsProvider.openApp': 'Otwórz Sytue Drive, aby zobaczyć tu swoje pliki.',
+  'shell.crash.notice': 'Ostatnim razem aplikacja {app} zamknęła się z powodu błędu.',
+  'shell.crash.copy': 'Skopiuj raport',
   'shell.graphics.unsupported':
     'Ta aplikacja potrzebuje OpenGL 2.1, a sterownik graficzny tego komputera go nie oferuje ({detalle}). Zainstaluj lub zaktualizuj sterownik karty graficznej. Bez karty graficznej (pulpit zdalny lub maszyna wirtualna) nie da się jej otworzyć.',
   'shell.lock.reasonNotebook': 'otworzyć Twój zaszyfrowany notatnik',

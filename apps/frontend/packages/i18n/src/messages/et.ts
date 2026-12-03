@@ -161,6 +161,8 @@ export const et: Catalog = {
     'See seade ei saa sõrmejälje, näo ega parooliga kinnitada, et see oled sina. Et avada rakendus sisselülitatud lukuga, logi sisse oma Sytue kontoga.',
   'shell.lock.rememberNotebook': 'Jäta meelde {metodo} abil selles seadmes',
   'shell.documentsProvider.openApp': 'Avage Sytue Drive, et näha siin oma faile.',
+  'shell.crash.notice': 'Eelmisel korral suleti {app} vea tõttu.',
+  'shell.crash.copy': 'Kopeeri raport',
   'shell.graphics.unsupported':
     'See rakendus vajab OpenGL 2.1-te, kuid selle arvuti graafikadraiver seda ei paku ({detalle}). Paigaldage või uuendage graafikakaardi draiverit. Ilma graafikakaardita (kaugtöölaud või virtuaalmasin) seda avada ei saa.',
   'shell.lock.reasonNotebook': 'avada oma krüpteeritud märkmik',

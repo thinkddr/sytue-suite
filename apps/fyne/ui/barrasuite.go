@@ -357,6 +357,9 @@ func (b *BarraSuite) Montar(contenido fyne.CanvasObject) fyne.CanvasObject {
 	// widget, la app no los pide (sesion.Suite.CuandoHayaEscena).
 	if b.s != nil {
 		b.s.CuandoHayaEscena(b.Arrancar)
+		// Si la vez anterior la app se cayó, lo dice encima del contenido, con el
+		// informe para copiarlo (sesion/fallos.go, franjafallo.go).
+		contenido = conFalloAnterior(b.t, fyne.CurrentApp().Metadata().Name, b.s.FalloAnterior(), b.s.OlvidarFallo, contenido)
 	} else {
 		b.Arrancar()
 	}

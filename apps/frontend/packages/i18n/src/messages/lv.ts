@@ -161,6 +161,8 @@ export const lv: Catalog = {
     'Šī ierīce nevar ar pirkstu nospiedumu, seju vai paroli apstiprināt, ka tas esi tu. Lai atvērtu lietotni ar ieslēgtu bloķēšanu, pieslēdzies ar savu Sytue kontu.',
   'shell.lock.rememberNotebook': 'Atcerēties ar {metodo} šajā ierīcē',
   'shell.documentsProvider.openApp': 'Atveriet Sytue Drive, lai šeit redzētu savus failus.',
+  'shell.crash.notice': 'Iepriekšējo reizi lietotne {app} aizvērās kļūdas dēļ.',
+  'shell.crash.copy': 'Kopēt ziņojumu',
   'shell.graphics.unsupported':
     'Šai lietotnei vajag OpenGL 2.1, bet šī datora grafikas draiveris to nepiedāvā ({detalle}). Instalējiet vai atjauniniet videokartes draiveri. Bez videokartes (attālā darbvirsma vai virtuālā mašīna) to nevar atvērt.',
   'shell.lock.reasonNotebook': 'atvērt jūsu šifrēto piezīmju grāmatiņu',

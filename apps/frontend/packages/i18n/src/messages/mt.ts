@@ -160,6 +160,8 @@ export const mt: Catalog = {
     "Dan l-apparat ma jistax jikkonferma li int b'marka tas-swaba', wiċċ jew password. Biex tiftaħ l-app bil-lokk mixgħul, idħol bil-kont Sytue tiegħek.",
   'shell.lock.rememberNotebook': 'Ftakar b’{metodo} fuq dan l-apparat',
   'shell.documentsProvider.openApp': 'Iftaħ Sytue Drive biex tara l-fajls tiegħek hawn.',
+  'shell.crash.notice': 'L-aħħar darba, l-app {app} ingħalqet minħabba żball.',
+  'shell.crash.copy': 'Ikkopja r-rapport',
   'shell.graphics.unsupported':
     'Din l-app teħtieġ OpenGL 2.1 u d-driver grafiku ta’ dan il-kompjuter ma joffrihx ({detalle}). Installa jew aġġorna d-driver tal-karta grafika. Mingħajr karta grafika (desktop remot jew magna virtwali) ma tistax tinfetaħ.',
   'shell.lock.reasonNotebook': 'tiftaħ in-notebook kriptat tiegħek',

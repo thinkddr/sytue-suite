@@ -334,6 +334,8 @@
   "shell.apps": "Aplikacije Sytue One",
   "shell.call.cameraUsage": "Sytue Rooms uporablja kamero samo med klicem in samo, ko jo vklopite.",
   "shell.call.microphoneUsage": "Sytue Rooms uporablja mikrofon samo med klicem in samo, ko ga vklopite.",
+  "shell.crash.copy": "Kopiraj poročilo",
+  "shell.crash.notice": "Zadnjič se je aplikacija {app} zaprla zaradi napake.",
   "shell.documentsProvider.openApp": "Odprite Sytue Drive, da boste tukaj videli svoje datoteke.",
   "shell.graphics.unsupported": "Ta aplikacija potrebuje OpenGL 2.1, grafični gonilnik tega računalnika pa ga ne ponuja ({detalle}). Namestite ali posodobite gonilnik grafične kartice. Brez grafične kartice (oddaljeno namizje ali navidezni stroj) je ni mogoče odpreti.",
   "shell.keyring.missing": "Ta računalnik nima obeska za ključe",

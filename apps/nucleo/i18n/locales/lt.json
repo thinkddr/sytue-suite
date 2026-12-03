@@ -334,6 +334,8 @@
   "shell.apps": "Sytue One programos",
   "shell.call.cameraUsage": "„Sytue Rooms“ kamerą naudoja tik skambučio metu ir tik tada, kai ją įjungiate.",
   "shell.call.microphoneUsage": "„Sytue Rooms“ mikrofoną naudoja tik skambučio metu ir tik tada, kai jį įjungiate.",
+  "shell.crash.copy": "Kopijuoti ataskaitą",
+  "shell.crash.notice": "Praėjusį kartą programa {app} užsidarė dėl klaidos.",
   "shell.documentsProvider.openApp": "Atidarykite Sytue Drive, kad matytumėte savo failus čia.",
   "shell.graphics.unsupported": "Šiai programai reikia OpenGL 2.1, o šio kompiuterio grafikos tvarkyklė jo nesiūlo ({detalle}). Įdiekite arba atnaujinkite vaizdo plokštės tvarkyklę. Be vaizdo plokštės (nuotolinis darbalaukis ar virtuali mašina) jos atverti negalima.",
   "shell.keyring.missing": "Šiame kompiuteryje nėra raktinės",

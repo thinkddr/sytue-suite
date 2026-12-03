@@ -330,6 +330,8 @@
   "shell.apps": "Aplicații Sytue One",
   "shell.call.cameraUsage": "Sytue Rooms folosește camera doar în timpul unui apel și doar dacă o activezi.",
   "shell.call.microphoneUsage": "Sytue Rooms folosește microfonul doar în timpul unui apel și doar dacă îl activezi.",
+  "shell.crash.copy": "Copiază raportul",
+  "shell.crash.notice": "Ultima dată, aplicația {app} s-a închis din cauza unei erori.",
   "shell.documentsProvider.openApp": "Deschide Sytue Drive pentru a-ți vedea fișierele aici.",
   "shell.graphics.unsupported": "Această aplicație are nevoie de OpenGL 2.1, iar driverul grafic al acestui computer nu îl oferă ({detalle}). Instalează sau actualizează driverul plăcii video. Fără placă video (desktop la distanță sau mașină virtuală) nu se poate deschide.",
   "shell.keyring.missing": "Acest computer nu are un inel de chei",

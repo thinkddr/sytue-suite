@@ -328,6 +328,8 @@
   "shell.apps": "L-apps ta' Sytue One",
   "shell.call.cameraUsage": "Sytue Rooms juża l-kamera biss waqt sejħa, u biss meta tixgħelha.",
   "shell.call.microphoneUsage": "Sytue Rooms juża l-mikrofonu biss waqt sejħa, u biss meta tixgħelu.",
+  "shell.crash.copy": "Ikkopja r-rapport",
+  "shell.crash.notice": "L-aħħar darba, l-app {app} ingħalqet minħabba żball.",
   "shell.documentsProvider.openApp": "Iftaħ Sytue Drive biex tara l-fajls tiegħek hawn.",
   "shell.graphics.unsupported": "Din l-app teħtieġ OpenGL 2.1 u d-driver grafiku ta’ dan il-kompjuter ma joffrihx ({detalle}). Installa jew aġġorna d-driver tal-karta grafika. Mingħajr karta grafika (desktop remot jew magna virtwali) ma tistax tinfetaħ.",
   "shell.keyring.missing": "Dan il-kompjuter m’għandux keyring",

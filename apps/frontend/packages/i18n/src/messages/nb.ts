@@ -161,6 +161,8 @@ export const nb: Catalog = {
     'Denne enheten kan ikke bekrefte at det er deg med fingeravtrykk, ansikt eller passord. Logg inn med Sytue-kontoen din for å åpne appen med låsen på.',
   'shell.lock.rememberNotebook': 'Husk med {metodo} på denne enheten',
   'shell.documentsProvider.openApp': 'Åpne Sytue Drive for å se filene dine her.',
+  'shell.crash.notice': 'Sist gang ble {app} lukket på grunn av en feil.',
+  'shell.crash.copy': 'Kopier rapporten',
   'shell.graphics.unsupported':
     'Denne appen trenger OpenGL 2.1, og grafikkdriveren på denne datamaskinen tilbyr det ikke ({detalle}). Installer eller oppdater driveren til grafikkortet. Uten grafikkort (eksternt skrivebord eller virtuell maskin) kan den ikke åpnes.',
   'shell.lock.reasonNotebook': 'åpne den krypterte notatboken din',

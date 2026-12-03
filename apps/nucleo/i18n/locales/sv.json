@@ -326,6 +326,8 @@
   "shell.apps": "Sytue One-appar",
   "shell.call.cameraUsage": "Sytue Rooms använder kameran bara under ett samtal, och bara när du slår på den.",
   "shell.call.microphoneUsage": "Sytue Rooms använder mikrofonen bara under ett samtal, och bara när du slår på den.",
+  "shell.crash.copy": "Kopiera rapporten",
+  "shell.crash.notice": "Förra gången stängdes {app} på grund av ett fel.",
   "shell.documentsProvider.openApp": "Öppna Sytue Drive för att se dina filer här.",
   "shell.graphics.unsupported": "Den här appen behöver OpenGL 2.1 och datorns grafikdrivrutin erbjuder det inte ({detalle}). Installera eller uppdatera grafikkortets drivrutin. Utan grafikkort (fjärrskrivbord eller virtuell dator) kan den inte öppnas.",
   "shell.keyring.missing": "Den här datorn har ingen nyckelring",

@@ -158,6 +158,8 @@ export const cs: Catalog = {
     'Toto zařízení nedokáže ověřit, že jsi to ty, otiskem prstu, obličejem ani heslem. Aby se aplikace se zapnutým zámkem otevřela, přihlas se účtem Sytue.',
   'shell.lock.rememberNotebook': 'Zapamatovat pomocí {metodo} v tomto zařízení',
   'shell.documentsProvider.openApp': 'Otevřete Sytue Drive a uvidíte tu své soubory.',
+  'shell.crash.notice': 'Minule se aplikace {app} zavřela kvůli chybě.',
+  'shell.crash.copy': 'Zkopírovat hlášení',
   'shell.graphics.unsupported':
     'Tato aplikace potřebuje OpenGL 2.1 a grafický ovladač tohoto počítače ho nenabízí ({detalle}). Nainstalujte nebo aktualizujte ovladač grafické karty. Bez grafické karty (vzdálená plocha nebo virtuální počítač) ji nelze otevřít.',
   'shell.lock.reasonNotebook': 'otevřít váš zašifrovaný sešit',

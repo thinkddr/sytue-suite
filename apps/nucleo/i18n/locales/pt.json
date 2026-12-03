@@ -326,6 +326,8 @@
   "shell.apps": "Aplicações do Sytue One",
   "shell.call.cameraUsage": "O Sytue Rooms só usa a câmara durante uma chamada e só se a ativar.",
   "shell.call.microphoneUsage": "O Sytue Rooms só usa o microfone durante uma chamada e só se o ativar.",
+  "shell.crash.copy": "Copiar o relatório",
+  "shell.crash.notice": "Da última vez, a aplicação {app} fechou devido a um erro.",
   "shell.documentsProvider.openApp": "Abra o Sytue Drive para ver aqui os seus ficheiros.",
   "shell.graphics.unsupported": "Esta aplicação precisa de OpenGL 2.1 e o controlador gráfico deste computador não o oferece ({detalle}). Instale ou atualize o controlador da placa gráfica. Sem placa gráfica (ambiente de trabalho remoto ou máquina virtual) não pode abrir.",
   "shell.keyring.missing": "Este computador não tem porta-chaves",

@@ -164,6 +164,8 @@ export const hu: Catalog = {
     'Ez az eszköz nem tudja ujjlenyomattal, arccal vagy jelszóval megerősíteni, hogy te vagy az. Az alkalmazás bekapcsolt zárral való megnyitásához jelentkezz be a Sytue-fiókoddal.',
   'shell.lock.rememberNotebook': 'Megjegyzés ezen az eszközön ezzel: {metodo}',
   'shell.documentsProvider.openApp': 'Nyisd meg a Sytue Drive-ot, hogy itt lásd a fájljaidat.',
+  'shell.crash.notice': 'Legutóbb a(z) {app} alkalmazás hiba miatt bezárult.',
+  'shell.crash.copy': 'Jelentés másolása',
   'shell.graphics.unsupported':
     'Ennek az alkalmazásnak OpenGL 2.1 kell, de a számítógép grafikus illesztőprogramja nem kínálja ({detalle}). Telepítsd vagy frissítsd a videokártya illesztőprogramját. Videokártya nélkül (távoli asztal vagy virtuális gép) nem nyitható meg.',
   'shell.lock.reasonNotebook': 'a titkosított jegyzetfüzeted megnyitása',

@@ -326,6 +326,8 @@
   "shell.apps": "App di Sytue One",
   "shell.call.cameraUsage": "Sytue Rooms usa la fotocamera solo durante una chiamata e solo se la attivi.",
   "shell.call.microphoneUsage": "Sytue Rooms usa il microfono solo durante una chiamata e solo se lo attivi.",
+  "shell.crash.copy": "Copia il rapporto",
+  "shell.crash.notice": "L’ultima volta l’app {app} si è chiusa per un errore.",
   "shell.documentsProvider.openApp": "Apri Sytue Drive per vedere qui i tuoi file.",
   "shell.graphics.unsupported": "Questa app ha bisogno di OpenGL 2.1 e il driver grafico di questo computer non lo offre ({detalle}). Installa o aggiorna il driver della scheda grafica. Senza scheda grafica (desktop remoto o macchina virtuale) non può aprirsi.",
   "shell.keyring.missing": "Questo computer non ha un portachiavi",

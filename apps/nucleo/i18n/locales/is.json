@@ -326,6 +326,8 @@
   "shell.apps": "Sytue One forrit",
   "shell.call.cameraUsage": "Sytue Rooms notar myndavélina aðeins í símtali og aðeins þegar þú kveikir á henni.",
   "shell.call.microphoneUsage": "Sytue Rooms notar hljóðnemann aðeins í símtali og aðeins þegar þú kveikir á honum.",
+  "shell.crash.copy": "Afrita skýrsluna",
+  "shell.crash.notice": "Síðast lokaðist {app} vegna villu.",
   "shell.documentsProvider.openApp": "Opnaðu Sytue Drive til að sjá skrárnar þínar hér.",
   "shell.graphics.unsupported": "Þetta forrit þarf OpenGL 2.1 og skjákortsrekill þessarar tölvu býður það ekki ({detalle}). Settu upp eða uppfærðu rekil skjákortsins. Án skjákorts (fjarskjáborð eða sýndarvél) er ekki hægt að opna það.",
   "shell.keyring.missing": "Þessi tölva er ekki með lyklakippu",

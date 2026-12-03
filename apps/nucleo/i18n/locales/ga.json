@@ -329,6 +329,8 @@
   "shell.apps": "Aipeanna Sytue One",
   "shell.call.cameraUsage": "Ní úsáideann Sytue Rooms an ceamara ach le linn glao, agus nuair a chasann tú air é.",
   "shell.call.microphoneUsage": "Ní úsáideann Sytue Rooms an micreafón ach le linn glao, agus nuair a chasann tú air é.",
+  "shell.crash.copy": "Cóipeáil an tuairisc",
+  "shell.crash.notice": "An uair dheireanach, dúnadh {app} de bharr earráide.",
   "shell.documentsProvider.openApp": "Oscail Sytue Drive chun do chomhaid a fheiceáil anseo.",
   "shell.graphics.unsupported": "Teastaíonn OpenGL 2.1 ón aip seo agus ní thairgeann tiománaí grafaice an ríomhaire seo é ({detalle}). Suiteáil nó nuashonraigh tiománaí an chárta grafaice. Gan chárta grafaice (deasc chianda nó meaisín fíorúil) ní féidir í a oscailt.",
   "shell.keyring.missing": "Níl fáinne eochrach ar an ríomhaire seo",

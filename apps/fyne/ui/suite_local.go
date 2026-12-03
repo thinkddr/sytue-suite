@@ -69,6 +69,8 @@ func (*suiteSesion) AlFondo(func())                                             
 func (*suiteSesion) AlVolver(func())                                              {}
 func (*suiteSesion) AlNoEncontrar(func())                                         {}
 func (*suiteSesion) CuandoHayaEscena(func())                                      {}
+func (*suiteSesion) FalloAnterior() string                                        { return "" }
+func (*suiteSesion) OlvidarFallo()                                                {}
 func (*suiteSesion) PausaEnFondo() bool                                           { return false }
 func (*suiteSesion) AvisoDelHub(string)                                           {}
 func (*suiteSesion) Apex() string                                                 { return "" }

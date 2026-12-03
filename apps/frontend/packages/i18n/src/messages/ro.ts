@@ -161,6 +161,8 @@ export const ro: Catalog = {
     'Acest dispozitiv nu poate confirma că ești tu prin amprentă, față sau parolă. Pentru a deschide aplicația cu blocarea activă, conectează-te cu contul tău Sytue.',
   'shell.lock.rememberNotebook': 'Ține minte cu {metodo} pe acest dispozitiv',
   'shell.documentsProvider.openApp': 'Deschide Sytue Drive pentru a-ți vedea fișierele aici.',
+  'shell.crash.notice': 'Ultima dată, aplicația {app} s-a închis din cauza unei erori.',
+  'shell.crash.copy': 'Copiază raportul',
   'shell.graphics.unsupported':
     'Această aplicație are nevoie de OpenGL 2.1, iar driverul grafic al acestui computer nu îl oferă ({detalle}). Instalează sau actualizează driverul plăcii video. Fără placă video (desktop la distanță sau mașină virtuală) nu se poate deschide.',
   'shell.lock.reasonNotebook': 'deschide caietul tău criptat',

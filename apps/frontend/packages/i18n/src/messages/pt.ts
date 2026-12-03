@@ -163,6 +163,8 @@ export const pt: Catalog = {
     'Este equipamento não consegue confirmar que és tu com impressão digital, rosto ou a sua palavra-passe. Para abrir a app com o bloqueio ativo, inicia sessão com a tua conta Sytue.',
   'shell.lock.rememberNotebook': 'Lembrar com {metodo} neste dispositivo',
   'shell.documentsProvider.openApp': 'Abra o Sytue Drive para ver aqui os seus ficheiros.',
+  'shell.crash.notice': 'Da última vez, a aplicação {app} fechou devido a um erro.',
+  'shell.crash.copy': 'Copiar o relatório',
   'shell.graphics.unsupported':
     'Esta aplicação precisa de OpenGL 2.1 e o controlador gráfico deste computador não o oferece ({detalle}). Instale ou atualize o controlador da placa gráfica. Sem placa gráfica (ambiente de trabalho remoto ou máquina virtual) não pode abrir.',
   'shell.lock.reasonNotebook': 'abrir o seu caderno cifrado',

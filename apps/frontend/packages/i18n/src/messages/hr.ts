@@ -161,6 +161,8 @@ export const hr: Catalog = {
     'Ovaj uređaj ne može otiskom prsta, licem ni lozinkom potvrditi da si to ti. Da bi otvorio aplikaciju s uključenim zaključavanjem, prijavi se svojim Sytue računom.',
   'shell.lock.rememberNotebook': 'Zapamti pomoću {metodo} na ovom uređaju',
   'shell.documentsProvider.openApp': 'Otvorite Sytue Drive da biste ovdje vidjeli svoje datoteke.',
+  'shell.crash.notice': 'Prošli put se aplikacija {app} zatvorila zbog pogreške.',
+  'shell.crash.copy': 'Kopiraj izvješće',
   'shell.graphics.unsupported':
     'Ova aplikacija treba OpenGL 2.1, a grafički upravljački program ovog računala ga ne nudi ({detalle}). Instalirajte ili ažurirajte upravljački program grafičke kartice. Bez grafičke kartice (udaljena radna površina ili virtualno računalo) ne može se otvoriti.',
   'shell.lock.reasonNotebook': 'otvoriti vašu šifriranu bilježnicu',

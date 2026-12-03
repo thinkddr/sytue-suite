@@ -185,6 +185,8 @@ export const en = {
     "This computer can't confirm it's you with a fingerprint, face or its password. To open the app with the lock on, sign in with your Sytue account.",
   'shell.lock.rememberNotebook': 'Remember with {metodo} on this device',
   'shell.documentsProvider.openApp': 'Open Sytue Drive to see your files here.',
+  'shell.crash.notice': 'Last time, {app} closed because of an error.',
+  'shell.crash.copy': 'Copy the report',
   'shell.graphics.unsupported':
     'This app needs OpenGL 2.1 and this computer’s graphics driver does not offer it ({detalle}). Install or update the graphics card driver. Without a graphics card (remote desktop or virtual machine) it cannot open.',
   'shell.lock.reasonNotebook': 'open your encrypted notebook',

@@ -163,6 +163,8 @@ export const ga: Catalog = {
     'Ní féidir leis an ngléas seo a dhearbhú gur tusa atá ann le méarlorg, aghaidh ná pasfhocal. Chun an aip a oscailt leis an nglas air, sínigh isteach le do chuntas Sytue.',
   'shell.lock.rememberNotebook': 'Cuimhnigh le {metodo} ar an ngléas seo',
   'shell.documentsProvider.openApp': 'Oscail Sytue Drive chun do chomhaid a fheiceáil anseo.',
+  'shell.crash.notice': 'An uair dheireanach, dúnadh {app} de bharr earráide.',
+  'shell.crash.copy': 'Cóipeáil an tuairisc',
   'shell.graphics.unsupported':
     'Teastaíonn OpenGL 2.1 ón aip seo agus ní thairgeann tiománaí grafaice an ríomhaire seo é ({detalle}). Suiteáil nó nuashonraigh tiománaí an chárta grafaice. Gan chárta grafaice (deasc chianda nó meaisín fíorúil) ní féidir í a oscailt.',
   'shell.lock.reasonNotebook': 'do leabhar nótaí criptithe a oscailt',

@@ -104,6 +104,8 @@ type Suite struct {
 	epocaSesion string
 	// widgets es lo de los widgets nativos de esta app (widgets.go).
 	widgets widgetsSuite
+	// fallos es el informe que dejó la última caída de esta app (fallos.go).
+	fallos fallos
 	// despertar es el registro de esta app en el Hub para el aviso silencioso de iOS
 	// (despertar.go).
 	despertar      despertarSuite
@@ -243,12 +245,14 @@ func Abrir(a fyne.App, apex string) *Suite {
 		apex = api.ApexProd
 	}
 	prepararCasa() // en Android, antes de leer nada de disco
+	// Lo primero después: si algo de lo que sigue se cae, que quede escrito (fallos.go).
+	caidas := prepararFallosDe(a)
 	ponerSoloLectura()
 	estado := ajustes.Leer()
 	sinGraficos(a, estado)
 	tema.Elegir(estado.Tema)
 
-	s := &Suite{app: a, apex: apex, visto: estado, abierta: make(chan struct{})}
+	s := &Suite{app: a, apex: apex, visto: estado, abierta: make(chan struct{}), fallos: caidas}
 	s.prepararFondo(conductorDe(a))
 	s.engancharVida(a)
 	s.oidc = oidcDe(apex, a.Driver().Device().IsMobile())

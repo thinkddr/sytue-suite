@@ -170,6 +170,8 @@ export const fr: Catalog = {
     "Cet appareil ne peut pas confirmer ton identité par empreinte, visage ou mot de passe. Pour ouvrir l'app avec le verrouillage activé, connecte-toi avec ton compte Sytue.",
   'shell.lock.rememberNotebook': 'Mémoriser avec {metodo} sur cet appareil',
   'shell.documentsProvider.openApp': 'Ouvrez Sytue Drive pour voir vos fichiers ici.',
+  'shell.crash.notice': 'La dernière fois, l’application {app} s’est fermée à cause d’une erreur.',
+  'shell.crash.copy': 'Copier le rapport',
   'shell.graphics.unsupported':
     'Cette application a besoin d’OpenGL 2.1 et le pilote graphique de cet ordinateur ne le propose pas ({detalle}). Installez ou mettez à jour le pilote de la carte graphique. Sans carte graphique (bureau à distance ou machine virtuelle), elle ne peut pas s’ouvrir.',
   'shell.lock.reasonNotebook': 'ouvrir votre carnet chiffré',

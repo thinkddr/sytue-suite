@@ -326,6 +326,8 @@
   "shell.apps": "Sytue One -sovellukset",
   "shell.call.cameraUsage": "Sytue Rooms käyttää kameraa vain puhelun aikana ja vain, kun kytket sen päälle.",
   "shell.call.microphoneUsage": "Sytue Rooms käyttää mikrofonia vain puhelun aikana ja vain, kun kytket sen päälle.",
+  "shell.crash.copy": "Kopioi raportti",
+  "shell.crash.notice": "{app} sulkeutui viime kerralla virheen vuoksi.",
   "shell.documentsProvider.openApp": "Avaa Sytue Drive, niin näet tiedostosi täällä.",
   "shell.graphics.unsupported": "Tämä sovellus tarvitsee OpenGL 2.1:n, eikä tämän tietokoneen näytönohjain tarjoa sitä ({detalle}). Asenna tai päivitä näytönohjaimen ajuri. Ilman näytönohjainta (etätyöpöytä tai virtuaalikone) sitä ei voi avata.",
   "shell.keyring.missing": "Tässä tietokoneessa ei ole avainnippua",

@@ -160,6 +160,8 @@ export const sl: Catalog = {
     'Ta naprava ne more s prstnim odtisom, obrazom ali geslom potrditi, da si ti. Da odpreš aplikacijo z vklopljenim zaklepanjem, se prijavi s svojim računom Sytue.',
   'shell.lock.rememberNotebook': 'Zapomni si z {metodo} v tej napravi',
   'shell.documentsProvider.openApp': 'Odprite Sytue Drive, da boste tukaj videli svoje datoteke.',
+  'shell.crash.notice': 'Zadnjič se je aplikacija {app} zaprla zaradi napake.',
+  'shell.crash.copy': 'Kopiraj poročilo',
   'shell.graphics.unsupported':
     'Ta aplikacija potrebuje OpenGL 2.1, grafični gonilnik tega računalnika pa ga ne ponuja ({detalle}). Namestite ali posodobite gonilnik grafične kartice. Brez grafične kartice (oddaljeno namizje ali navidezni stroj) je ni mogoče odpreti.',
   'shell.lock.reasonNotebook': 'odpreti vaš šifrirani zvezek',

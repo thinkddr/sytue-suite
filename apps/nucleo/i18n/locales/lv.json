@@ -330,6 +330,8 @@
   "shell.apps": "Sytue One lietotnes",
   "shell.call.cameraUsage": "Sytue Rooms izmanto kameru tikai zvana laikā un tikai tad, ja to ieslēdzat.",
   "shell.call.microphoneUsage": "Sytue Rooms izmanto mikrofonu tikai zvana laikā un tikai tad, ja to ieslēdzat.",
+  "shell.crash.copy": "Kopēt ziņojumu",
+  "shell.crash.notice": "Iepriekšējo reizi lietotne {app} aizvērās kļūdas dēļ.",
   "shell.documentsProvider.openApp": "Atveriet Sytue Drive, lai šeit redzētu savus failus.",
   "shell.graphics.unsupported": "Šai lietotnei vajag OpenGL 2.1, bet šī datora grafikas draiveris to nepiedāvā ({detalle}). Instalējiet vai atjauniniet videokartes draiveri. Bez videokartes (attālā darbvirsma vai virtuālā mašīna) to nevar atvērt.",
   "shell.keyring.missing": "Šajā datorā nav atslēgu saišķa",

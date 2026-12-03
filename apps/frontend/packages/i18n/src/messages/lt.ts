@@ -160,6 +160,8 @@ export const lt: Catalog = {
     'Šis įrenginys negali patvirtinti, kad tai tu, piršto atspaudu, veidu ar slaptažodžiu. Kad atidarytum programą su įjungtu užraktu, prisijunk su savo Sytue paskyra.',
   'shell.lock.rememberNotebook': 'Įsiminti naudojant {metodo} šiame įrenginyje',
   'shell.documentsProvider.openApp': 'Atidarykite Sytue Drive, kad matytumėte savo failus čia.',
+  'shell.crash.notice': 'Praėjusį kartą programa {app} užsidarė dėl klaidos.',
+  'shell.crash.copy': 'Kopijuoti ataskaitą',
   'shell.graphics.unsupported':
     'Šiai programai reikia OpenGL 2.1, o šio kompiuterio grafikos tvarkyklė jo nesiūlo ({detalle}). Įdiekite arba atnaujinkite vaizdo plokštės tvarkyklę. Be vaizdo plokštės (nuotolinis darbalaukis ar virtuali mašina) jos atverti negalima.',
   'shell.lock.reasonNotebook': 'atidaryti jūsų užšifruotą užrašų knygelę',

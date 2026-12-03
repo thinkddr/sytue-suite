@@ -326,6 +326,8 @@
   "shell.apps": "Sytue One rakendused",
   "shell.call.cameraUsage": "Sytue Rooms kasutab kaamerat ainult kõne ajal ja ainult siis, kui selle sisse lülitate.",
   "shell.call.microphoneUsage": "Sytue Rooms kasutab mikrofoni ainult kõne ajal ja ainult siis, kui selle sisse lülitate.",
+  "shell.crash.copy": "Kopeeri raport",
+  "shell.crash.notice": "Eelmisel korral suleti {app} vea tõttu.",
   "shell.documentsProvider.openApp": "Avage Sytue Drive, et näha siin oma faile.",
   "shell.graphics.unsupported": "See rakendus vajab OpenGL 2.1-te, kuid selle arvuti graafikadraiver seda ei paku ({detalle}). Paigaldage või uuendage graafikakaardi draiverit. Ilma graafikakaardita (kaugtöölaud või virtuaalmasin) seda avada ei saa.",
   "shell.keyring.missing": "Selles arvutis pole võtmehoidjat",

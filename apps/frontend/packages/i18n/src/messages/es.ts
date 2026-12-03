@@ -166,6 +166,8 @@ export const es: Catalog = {
     'Este equipo no puede comprobar que eres tú con la huella, la cara o su contraseña. Para abrir la app con el bloqueo puesto, inicia sesión con tu cuenta de Sytue.',
   'shell.lock.rememberNotebook': 'Recordar con {metodo} en este equipo',
   'shell.documentsProvider.openApp': 'Abre Sytue Drive para ver aquí tus ficheros.',
+  'shell.crash.notice': 'La última vez, {app} se cerró por un fallo.',
+  'shell.crash.copy': 'Copiar el informe',
   'shell.graphics.unsupported':
     'Esta aplicación necesita OpenGL 2.1 y el controlador gráfico de este equipo no lo ofrece ({detalle}). Instala o actualiza el controlador de la tarjeta gráfica. Sin tarjeta gráfica (escritorio remoto o máquina virtual) no puede abrirse.',
   'shell.lock.reasonNotebook': 'abrir tu cuaderno cifrado',

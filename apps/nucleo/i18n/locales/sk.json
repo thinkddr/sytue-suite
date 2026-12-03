@@ -334,6 +334,8 @@
   "shell.apps": "Aplikácie Sytue One",
   "shell.call.cameraUsage": "Sytue Rooms používa kameru len počas hovoru a len keď ju zapnete.",
   "shell.call.microphoneUsage": "Sytue Rooms používa mikrofón len počas hovoru a len keď ho zapnete.",
+  "shell.crash.copy": "Skopírovať hlásenie",
+  "shell.crash.notice": "Naposledy sa aplikácia {app} zatvorila pre chybu.",
   "shell.documentsProvider.openApp": "Otvorte Sytue Drive a uvidíte tu svoje súbory.",
   "shell.graphics.unsupported": "Táto aplikácia potrebuje OpenGL 2.1 a grafický ovládač tohto počítača ho neponúka ({detalle}). Nainštalujte alebo aktualizujte ovládač grafickej karty. Bez grafickej karty (vzdialená pracovná plocha alebo virtuálny počítač) sa nedá otvoriť.",
   "shell.keyring.missing": "Tento počítač nemá kľúčenku",

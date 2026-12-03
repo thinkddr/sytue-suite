@@ -165,6 +165,8 @@ export const nl: Catalog = {
     'Dit apparaat kan niet met vingerafdruk, gezicht of wachtwoord bevestigen dat jij het bent. Log in met je Sytue-account om de app met de vergrendeling aan te openen.',
   'shell.lock.rememberNotebook': 'Onthouden met {metodo} op dit apparaat',
   'shell.documentsProvider.openApp': 'Open Sytue Drive om je bestanden hier te zien.',
+  'shell.crash.notice': 'De vorige keer is {app} afgesloten door een fout.',
+  'shell.crash.copy': 'Rapport kopiëren',
   'shell.graphics.unsupported':
     'Deze app heeft OpenGL 2.1 nodig en het grafische stuurprogramma van deze computer biedt het niet ({detalle}). Installeer of werk het stuurprogramma van de videokaart bij. Zonder videokaart (extern bureaublad of virtuele machine) kan hij niet openen.',
   'shell.lock.reasonNotebook': 'je versleutelde notitieboek openen',

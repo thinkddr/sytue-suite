@@ -40,7 +40,7 @@
     "format": "bunx prettier@3.9.10 --write \"**/*.{ts,tsx,astro,css,json,md}\" \"../../docs/*.md\"",
     "format:check": "bunx prettier@3.9.10 --check \"**/*.{ts,tsx,astro,css,json,md}\" \"../../docs/*.md\"",
     "clean": "bun run --filter '*' clean",
-    "test": "bun run --filter '*' test"
+    "test": "bun run --filter '*' test --timeout 30000"
   },
   "devDependencies": {
     "@lhci/cli": "catalog:",

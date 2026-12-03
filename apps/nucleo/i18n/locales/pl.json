@@ -334,6 +334,8 @@
   "shell.apps": "Aplikacje Sytue One",
   "shell.call.cameraUsage": "Sytue Rooms używa kamery tylko podczas rozmowy i tylko wtedy, gdy ją włączysz.",
   "shell.call.microphoneUsage": "Sytue Rooms używa mikrofonu tylko podczas rozmowy i tylko wtedy, gdy go włączysz.",
+  "shell.crash.copy": "Skopiuj raport",
+  "shell.crash.notice": "Ostatnim razem aplikacja {app} zamknęła się z powodu błędu.",
   "shell.documentsProvider.openApp": "Otwórz Sytue Drive, aby zobaczyć tu swoje pliki.",
   "shell.graphics.unsupported": "Ta aplikacja potrzebuje OpenGL 2.1, a sterownik graficzny tego komputera go nie oferuje ({detalle}). Zainstaluj lub zaktualizuj sterownik karty graficznej. Bez karty graficznej (pulpit zdalny lub maszyna wirtualna) nie da się jej otworzyć.",
   "shell.keyring.missing": "Ten komputer nie ma pęku kluczy",

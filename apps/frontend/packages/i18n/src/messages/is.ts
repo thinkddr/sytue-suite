@@ -161,6 +161,8 @@ export const is: Catalog = {
     'Þetta tæki getur ekki staðfest að þetta sért þú með fingrafari, andliti eða lykilorði. Til að opna forritið með lásinn á skaltu skrá þig inn með Sytue-reikningnum þínum.',
   'shell.lock.rememberNotebook': 'Muna með {metodo} á þessu tæki',
   'shell.documentsProvider.openApp': 'Opnaðu Sytue Drive til að sjá skrárnar þínar hér.',
+  'shell.crash.notice': 'Síðast lokaðist {app} vegna villu.',
+  'shell.crash.copy': 'Afrita skýrsluna',
   'shell.graphics.unsupported':
     'Þetta forrit þarf OpenGL 2.1 og skjákortsrekill þessarar tölvu býður það ekki ({detalle}). Settu upp eða uppfærðu rekil skjákortsins. Án skjákorts (fjarskjáborð eða sýndarvél) er ekki hægt að opna það.',
   'shell.lock.reasonNotebook': 'opna dulkóðuðu minnisbókina þína',

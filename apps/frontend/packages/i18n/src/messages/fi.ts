@@ -161,6 +161,8 @@ export const fi: Catalog = {
     'Tämä laite ei voi varmistaa henkilöllisyyttäsi sormenjäljellä, kasvoilla tai salasanalla. Avaa sovellus lukitus päällä kirjautumalla Sytue-tililläsi.',
   'shell.lock.rememberNotebook': 'Muista {metodo}-toiminnolla tällä laitteella',
   'shell.documentsProvider.openApp': 'Avaa Sytue Drive, niin näet tiedostosi täällä.',
+  'shell.crash.notice': '{app} sulkeutui viime kerralla virheen vuoksi.',
+  'shell.crash.copy': 'Kopioi raportti',
   'shell.graphics.unsupported':
     'Tämä sovellus tarvitsee OpenGL 2.1:n, eikä tämän tietokoneen näytönohjain tarjoa sitä ({detalle}). Asenna tai päivitä näytönohjaimen ajuri. Ilman näytönohjainta (etätyöpöytä tai virtuaalikone) sitä ei voi avata.',
   'shell.lock.reasonNotebook': 'avata salatun muistikirjasi',

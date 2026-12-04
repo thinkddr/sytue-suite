@@ -132,6 +132,14 @@ func (f *falso) peticiones(prefijo string) []string {
 }
 
 func (f *falso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// El latido de presencia no es una escritura de datos y no se apunta. Sale solo, al
+	// elegir una tabla, y aquí lo corta el 404 del flujo solo si ese 404 llega antes: en
+	// un runner cargado llegaba después, el latido se contaba como un PUT y una prueba de
+	// «no se escribe nada» fallaba (TestQuienSoloLeeNoEdita, ci-desktop de la v4.0.18).
+	if r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/presence") {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	cuerpo, _ := io.ReadAll(r.Body)
 	ruta := strings.TrimPrefix(r.URL.Path, "/api/v1")
 	f.mu.Lock()

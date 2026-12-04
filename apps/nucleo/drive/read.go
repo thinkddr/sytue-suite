@@ -224,35 +224,68 @@ func (r *Repository) childVersions(ctx context.Context, id string) ([]storage.Ob
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	candidates := []storage.ObjectVersion{}
-	byObject := map[string][]storage.ObjectVersion{}
-	for _, version := range view.snapshot.Heads {
-		byObject[version.ObjectID] = append(byObject[version.ObjectID], version)
+	if view.hijos == nil {
+		view.hijos = indexarHijos(view.snapshot.Heads)
 	}
-	for _, heads := range byObject {
-		for _, head := range heads {
-			item, err := decodeSummary(head)
-			if err != nil || item.SourceKind != "folder" && item.SourceKind != "file" || item.ParentID != id || head.Commit.State != "live" {
-				continue
-			}
-			if len(heads) != 1 {
-				return nil, ErrConflict
-			}
-			candidates = append(candidates, head)
-		}
+	if view.hijos.conflicto[id] {
+		return nil, ErrConflict
 	}
-	slices.SortFunc(candidates, func(a, b storage.ObjectVersion) int {
-		x, _ := decodeSummary(a)
-		y, _ := decodeSummary(b)
-		if x.SourceKind != y.SourceKind {
-			if x.SourceKind == "folder" {
-				return -1
-			}
-			return 1
+	return append([]storage.ObjectVersion{}, view.hijos.porPadre[id]...), nil
+}
+
+// indiceHijos son los hijos vivos de cada carpeta de una observación, ya en el orden
+// del listado (carpetas primero, luego por childKey), y las carpetas con un hijo en
+// conflicto (un objeto con más de una cabeza).
+//
+// Listar una carpeta recorría y descodificaba TODAS las cabezas del Drive, y lo hacía
+// con el cerrojo del repositorio cogido. Recorrer el árbol entero —lo que hace la copia
+// a «En mi iPhone» de iOS (documentos.ServirIOS) y cualquier recorrido de carpetas— era
+// carpetas × ficheros descodificaciones, y en un Drive grande dejaba a la pantalla
+// esperando el cerrojo. La observación no cambia, así que el índice se hace una vez.
+type indiceHijos struct {
+	porPadre  map[string][]storage.ObjectVersion
+	conflicto map[string]bool
+}
+
+func indexarHijos(heads []storage.ObjectVersion) *indiceHijos {
+	indice := &indiceHijos{porPadre: map[string][]storage.ObjectVersion{}, conflicto: map[string]bool{}}
+	cabezas := map[string]int{}
+	for _, version := range heads {
+		cabezas[version.ObjectID]++
+	}
+	type hijo struct {
+		version storage.ObjectVersion
+		item    summary
+	}
+	porPadre := map[string][]hijo{}
+	for _, head := range heads {
+		item, err := decodeSummary(head)
+		if err != nil || item.SourceKind != "folder" && item.SourceKind != "file" || head.Commit.State != "live" {
+			continue
 		}
-		return strings.Compare(childKey(x), childKey(y))
-	})
-	return candidates, nil
+		if cabezas[head.ObjectID] != 1 {
+			indice.conflicto[item.ParentID] = true
+			continue
+		}
+		porPadre[item.ParentID] = append(porPadre[item.ParentID], hijo{version: head, item: item})
+	}
+	for padre, hijos := range porPadre {
+		slices.SortFunc(hijos, func(a, b hijo) int {
+			if a.item.SourceKind != b.item.SourceKind {
+				if a.item.SourceKind == "folder" {
+					return -1
+				}
+				return 1
+			}
+			return strings.Compare(childKey(a.item), childKey(b.item))
+		})
+		versiones := make([]storage.ObjectVersion, len(hijos))
+		for i, h := range hijos {
+			versiones[i] = h.version
+		}
+		indice.porPadre[padre] = versiones
+	}
+	return indice
 }
 
 func (r *Repository) readChildren(ctx context.Context, id, after string, candidates []storage.ObjectVersion) (api.Children, error) {

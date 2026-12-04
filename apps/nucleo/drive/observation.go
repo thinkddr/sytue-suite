@@ -14,6 +14,9 @@ type observation struct {
 	snapshot storage.AtomicCatalogSnapshot
 	refs     int
 	retired  bool
+	// hijos es el índice de hijos por carpeta de esta observación, hecho la primera vez
+	// que se lista una (childVersions). Con el cerrojo del repositorio.
+	hijos *indiceHijos
 }
 
 type observationKey struct{ repository *Repository }
@@ -123,6 +126,7 @@ func clearObservation(view *observation) {
 		clear(version.Commit.Metadata)
 	}
 	view.snapshot = storage.AtomicCatalogSnapshot{}
+	view.hijos = nil
 }
 
 func (r *Repository) currentObservation(ctx context.Context) (*observation, error) {

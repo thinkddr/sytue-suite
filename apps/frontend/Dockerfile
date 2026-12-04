@@ -15,6 +15,13 @@
 # docs/CONVENTIONS.md §3, §4.
 # ---- Base con Bun ----
 FROM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS base
+# El Alpine de la imagen de Bun trae busybox 1.37.0-r31 (CVE-2026-140044, también
+# en busybox-binsh y ssl_client) y libcrypto3/libssl3 3.5.9 (CVE-2026-107494,
+# CVE-2026-124709), ya arreglados en Alpine. Ni la 1.4.5-alpine los trae
+# (comprobado con trivy el 2026-12-03). Se suben SOLO esos cinco paquetes; el
+# resto de la base queda como la publica Bun. Cuando una imagen de Bun los traiga,
+# esta línea sobra.
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client libcrypto3 libssl3
 WORKDIR /app
 ENV ASTRO_TELEMETRY_DISABLED=1
 ENV DO_NOT_TRACK=1

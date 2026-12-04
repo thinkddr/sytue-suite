@@ -271,6 +271,11 @@ func descargarRemoto(ctx context.Context, f Fuente, dir, raizID string, estado *
 				relFic = actual.relDir + "/" + fic.Name
 			}
 			vistosFicheros[relFic] = true
+			// Lo grande no se copia (ver topeFicheroCopia). Sigue «visto»: una copia que
+			// ya estuviera no se borra por eso.
+			if fic.SizeBytes > topeFicheroCopia {
+				continue
+			}
 			sincronizarFicheroRemoto(ctx, f, dir, fic, relFic, estado)
 		}
 	}
@@ -323,24 +328,57 @@ func Sincronizar(ctx context.Context, f Fuente, dir string) error {
 	return guardarEstado(dir, estado)
 }
 
-// ServirIOS atiende la sincronización periódica de la carpeta ~/Documents de iOS.
+// LA COPIA A «EN MI IPHONE», LIGERA (2026-12-03).
+//
+// Sin la extensión File Provider en la app (las builds de TestFlight que salen de
+// `empaquetar.sh ios` no la llevan; la de Xcode Cloud sí), Drive en iOS copia el Drive
+// a ~/Documents para que se vea en «Archivos». Arrancaba al descifrar la bóveda y
+// repetía cada 10 s: la primera pasada bajaba y descifraba TODOS los ficheros, y cada
+// pasada listaba todas las carpetas mientras la pantalla de Drive cargaba lo suyo del
+// mismo repositorio. Es lo único que Drive hace al descifrar y las demás apps no, y
+// Drive se cerraba justo ahí en el iPhone. Ahora:
+//
+//   - no arranca al descifrar: espera esperaPrimeraCopia, con la app ya abierta;
+//   - pasa cada cadaCopia, no cada 10 s;
+//   - no copia lo que pasa de topeFicheroCopia (un vídeo de 2 GB no cabe en un
+//     teléfono por partida doble y se ve igual en la app).
+//
+// Listar una carpeta ya no recorre el Drive entero (drive.indiceHijos).
+const (
+	esperaPrimeraCopia = 2 * time.Minute
+	cadaCopia          = 10 * time.Minute
+	topeFicheroCopia   = 25 << 20
+)
+
+// ServirIOS atiende la copia periódica de Drive a la carpeta ~/Documents de iOS.
 func ServirIOS(ctx context.Context, f Fuente, _ Textos) error {
 	casa, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
 	dir := filepath.Join(casa, "Documents")
-	_ = Sincronizar(ctx, f, dir)
+	return servirCopia(ctx, esperaPrimeraCopia, cadaCopia, func() { _ = Sincronizar(ctx, f, dir) })
+}
 
-	reloj := time.NewTicker(10 * time.Second)
+// servirCopia espera `espera`, hace una pasada y luego una cada `cada`, hasta que se
+// cancele ctx.
+func servirCopia(ctx context.Context, espera, cada time.Duration, pasada func()) error {
+	primera := time.NewTimer(espera)
+	defer primera.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-primera.C:
+	}
+	pasada()
+	reloj := time.NewTicker(cada)
 	defer reloj.Stop()
-
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-reloj.C:
-			_ = Sincronizar(ctx, f, dir)
+			pasada()
 		}
 	}
 }

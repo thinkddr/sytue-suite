@@ -44,14 +44,18 @@ reason = "crewjam/saml sin arreglo: mitigado en services/id/internal/saml (páni
 # `NewDecryptionClient` de `service/s3/s3crypto`. Es lo que hace comprobable esta
 # exclusión sin depender de govulncheck: basta con que no aparezca un import de
 # `s3crypto`, y hoy no aparece en ningún `.go` del repositorio.
+#
+# Revisado el 2026-12-03, al caducar: sigue sin haber un import de `s3crypto` en
+# el repositorio, y `go mod why` en el provider la trae solo por
+# terraform-provider-scaleway → hashicorp/aws-sdk-go-base/tfawserr → aws/awserr.
 [[IgnoredVulns]]
 id = "GO-2022-0635"
-ignoreUntil = 2026-12-01
+ignoreUntil = 2027-01-15
 reason = "afecta a s3crypto, que no se importa en ningún sitio; entra como indirecta del provider de Crossplane y no hay versión corregida en aws-sdk-go v1"
 
 [[IgnoredVulns]]
 id = "GO-2022-0646"
-ignoreUntil = 2026-12-01
+ignoreUntil = 2027-01-15
 reason = "afecta a s3crypto, que no se importa en ningún sitio; entra como indirecta del provider de Crossplane y no hay versión corregida en aws-sdk-go v1"
 
 
@@ -70,30 +74,44 @@ reason = "afecta a s3crypto, que no se importa en ningún sitio; entra como indi
 # pero el SBOM CycloneDX de la release (syft sobre el directorio, que lee también los
 # go.sum del provider de Crossplane y de la raíz) SÍ trae docker/docker. Quitarlas
 # (#574) dejó `security` en rojo en la v3.12.0. Se quedan mientras el SBOM la vea.
+#
+# Revisado el 2026-12-03, al caducar: v28.5.2+incompatible sigue siendo la última
+# de `github.com/docker/docker` (lo que sigue es `github.com/moby/moby/v2`), ningún
+# go.mod del repositorio la pide, y en la raíz `go mod why` la trae solo por las
+# pruebas de golang-migrate (`github.com/dhui/dktest`), no por un binario nuestro.
+# Ese día entró un sexto aviso, GHSA-6m9p-4h64-m6vh (CVE-2026-92542, sin id GO
+# todavía): un usuario local sin privilegios inyecta tramas en una red overlay
+# cifrada de Swarm. Es del demonio y de Swarm, y tampoco tiene arreglo en la rama
+# 28.x; el de Docker Engine es la v29.8.2.
 [[IgnoredVulns]]
 id = "GO-2026-4883"
-ignoreUntil = 2026-12-01
+ignoreUntil = 2027-01-15
 reason = "docker/docker indirecta de los providers de Crossplane y sytuecloud; sin versión corregida publicada y sin uso de ningún demonio Docker"
 
 [[IgnoredVulns]]
 id = "GO-2026-4887"
-ignoreUntil = 2026-12-01
+ignoreUntil = 2027-01-15
 reason = "docker/docker indirecta de los providers de Crossplane y sytuecloud; sin versión corregida publicada y sin uso de ningún demonio Docker"
 
 [[IgnoredVulns]]
 id = "GO-2026-5617"
-ignoreUntil = 2026-12-01
+ignoreUntil = 2027-01-15
 reason = "docker/docker indirecta de los providers de Crossplane y sytuecloud; sin versión corregida publicada y sin uso de ningún demonio Docker"
 
 [[IgnoredVulns]]
 id = "GO-2026-5668"
-ignoreUntil = 2026-12-01
+ignoreUntil = 2027-01-15
 reason = "docker/docker indirecta de los providers de Crossplane y sytuecloud; sin versión corregida publicada y sin uso de ningún demonio Docker"
 
 [[IgnoredVulns]]
 id = "GO-2026-5746"
-ignoreUntil = 2026-12-01
+ignoreUntil = 2027-01-15
 reason = "docker/docker indirecta de los providers de Crossplane y sytuecloud; sin versión corregida publicada y sin uso de ningún demonio Docker"
+
+[[IgnoredVulns]]
+id = "GHSA-6m9p-4h64-m6vh"
+ignoreUntil = 2027-01-15
+reason = "docker/docker: inyección de tramas en redes overlay cifradas de Swarm (demonio); sin versión corregida en 28.x y sin uso de ningún demonio Docker ni de Swarm"
 
 # deepmerge 4.3.1 entra únicamente en el árbol de Renovate (tools/renovate/bun.lock), que
 # corre en .github/workflows/dependencias.yml sobre la configuración interna del propio

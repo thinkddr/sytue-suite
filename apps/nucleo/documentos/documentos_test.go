@@ -149,3 +149,85 @@ func TestSincronizarCarpeta(t *testing.T) {
 		t.Errorf("el fichero borrado localmente no se borró en remoto: %v", d.borrados)
 	}
 }
+
+// dobleConGrande es la doble con un vídeo de más del tope en la raíz.
+type dobleConGrande struct {
+	*doble
+	pedidos []string
+}
+
+func (d *dobleConGrande) Children(ctx context.Context, carpeta, cursor string) (api.Children, error) {
+	h, err := d.doble.Children(ctx, carpeta, cursor)
+	if err == nil && cursor != "" {
+		h.Files = append(h.Files, api.File{ID: "v1", FolderID: "r", Name: "viaje.mp4", SizeBytes: topeFicheroCopia + 1, ContentType: "video/mp4"})
+	}
+	return h, err
+}
+
+func (d *dobleConGrande) Download(ctx context.Context, id string) (io.ReadCloser, error) {
+	d.pedidos = append(d.pedidos, id)
+	return d.doble.Download(ctx, id)
+}
+
+// Lo que pasa del tope no se copia a «En mi iPhone»: ni se pide ni se escribe. Lo demás,
+// igual que siempre.
+func TestLaCopiaNoBajaLosFicherosGrandes(t *testing.T) {
+	d := &dobleConGrande{doble: nuevoDoble()}
+	dir := t.TempDir()
+	if err := Sincronizar(t.Context(), d, dir); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(d.pedidos, []string{"f1"}) {
+		t.Fatalf("se pidieron %v", d.pedidos)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "viaje.mp4")); !os.IsNotExist(err) {
+		t.Fatalf("el fichero grande está en la copia: %v", err)
+	}
+	// Y una segunda pasada no lo da por borrado en el Drive ni lo vuelve a intentar.
+	if err := Sincronizar(t.Context(), d, dir); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.borrados) != 0 || slices.Contains(d.pedidos[1:], "v1") {
+		t.Fatalf("segunda pasada: borrados %v, pedidos %v", d.borrados, d.pedidos)
+	}
+}
+
+// La copia no arranca al descifrar: espera, y luego va a su ritmo hasta que se cancela.
+func TestLaCopiaEsperaYLuegoVaASuRitmo(t *testing.T) {
+	ctx, cancelar := context.WithCancel(t.Context())
+	pasadas := make(chan time.Time, 16)
+	inicio := time.Now()
+	fin := make(chan error, 1)
+	go func() {
+		fin <- servirCopia(ctx, 150*time.Millisecond, 50*time.Millisecond, func() { pasadas <- time.Now() })
+	}()
+	primera := <-pasadas
+	if espera := primera.Sub(inicio); espera < 150*time.Millisecond {
+		t.Fatalf("la primera pasada llegó a los %v, antes de la espera", espera)
+	}
+	segunda := <-pasadas
+	if hueco := segunda.Sub(primera); hueco < 40*time.Millisecond {
+		t.Fatalf("la segunda pasada llegó a los %v de la primera", hueco)
+	}
+	cancelar()
+	if err := <-fin; !errors.Is(err, context.Canceled) {
+		t.Fatalf("al cancelar devuelve %v", err)
+	}
+}
+
+// Cancelada durante la espera, no hace ninguna pasada.
+func TestLaCopiaCanceladaAntesDeEmpezarNoHaceNada(t *testing.T) {
+	ctx, cancelar := context.WithCancel(t.Context())
+	cancelar()
+	hechas := 0
+	if err := servirCopia(ctx, time.Hour, time.Hour, func() { hechas++ }); !errors.Is(err, context.Canceled) || hechas != 0 {
+		t.Fatalf("devuelve %v tras %d pasadas", err, hechas)
+	}
+}
+
+// Los ritmos de verdad: que nadie los vuelva a poner a 10 s ni a cero.
+func TestLosRitmosDeLaCopiaSonLosAcordados(t *testing.T) {
+	if esperaPrimeraCopia < time.Minute || cadaCopia < 5*time.Minute || topeFicheroCopia > 100<<20 {
+		t.Fatalf("espera %v, cada %v, tope %d", esperaPrimeraCopia, cadaCopia, topeFicheroCopia)
+	}
+}

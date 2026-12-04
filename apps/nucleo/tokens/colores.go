@@ -175,8 +175,9 @@ var eleccion struct {
 func ElegirColor(nombre string) bool {
 	eleccion.Lock()
 	defer eleccion.Unlock()
+	antes := eleccion.pedido
 	eleccion.color = nombre
-	return ponerEnVigor()
+	return ponerEnVigor(antes)
 }
 
 // ElegirApp dice de qué producto es esta app, con su clave de catálogo ("mail",
@@ -185,8 +186,9 @@ func ElegirColor(nombre string) bool {
 func ElegirApp(clave string) bool {
 	eleccion.Lock()
 	defer eleccion.Unlock()
+	antes := eleccion.pedido
 	eleccion.app = clave
-	return ponerEnVigor()
+	return ponerEnVigor(antes)
 }
 
 // AppElegida devuelve el producto elegido, también cuando el color actual es fijo.
@@ -201,8 +203,9 @@ func AppElegida() string {
 func ElegirForma(nombre string) bool {
 	eleccion.Lock()
 	defer eleccion.Unlock()
+	antes := eleccion.pedido
 	eleccion.carril = nombre == FormaCarril
-	return ponerEnVigor()
+	return ponerEnVigor(antes)
 }
 
 // ElegirCromo fija el cromo: "papel", o cualquier otra cosa —"" incluido— para el de
@@ -211,8 +214,9 @@ func ElegirForma(nombre string) bool {
 func ElegirCromo(nombre string) bool {
 	eleccion.Lock()
 	defer eleccion.Unlock()
+	antes := eleccion.pedido
 	eleccion.papel = nombre == CromoPapel
-	return ponerEnVigor()
+	return ponerEnVigor(antes)
 }
 
 // ElegirMasContraste aplica, o quita, el bloque `@media (prefers-contrast: more)` de las
@@ -222,8 +226,9 @@ func ElegirCromo(nombre string) bool {
 func ElegirMasContraste(si bool) bool {
 	eleccion.Lock()
 	defer eleccion.Unlock()
+	antes := eleccion.pedido
 	eleccion.masContraste = si
-	return ponerEnVigor()
+	return ponerEnVigor(antes)
 }
 
 // EsMasContraste dice si está en vigor el bloque de «más contraste».
@@ -268,13 +273,14 @@ func enLaHoja(p pedido) pedido {
 	return p
 }
 
-// ponerEnVigor resuelve el juego de lo elegido. Va con el cerrojo cogido. Antes del
-// primer color no resuelve nada —lo hará vigente con lo elegido entonces—, y lo que había
-// «en vigor» era el de la casa.
-func ponerEnVigor() bool {
+// ponerEnVigor resuelve el juego de lo elegido; `antes` es lo elegido antes de este
+// cambio. Va con el cerrojo cogido. Antes del primer color no resuelve nada —lo hará
+// vigente con lo elegido entonces—, y lo que habría «en vigor» es lo de `antes`: elegir
+// dos veces lo mismo no cambia nada, también antes de pintar.
+func ponerEnVigor(antes pedido) bool {
 	p := enLaHoja(eleccion.pedido)
 	if enVigor.Load() == nil {
-		return p != pedido{}
+		return p != enLaHoja(antes)
 	}
 	j := juegoDel(p)
 	return enVigor.Swap(j) != j

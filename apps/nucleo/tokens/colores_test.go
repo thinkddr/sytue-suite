@@ -330,6 +330,50 @@ func TestElColorEsUnEjeAparteDelModo(t *testing.T) {
 	}
 }
 
+// TestElegirLoMismoAntesDelPrimerColorNoCambia: antes del primer color no hay juego en
+// vigor, y aun así elegir lo que ya está elegido no dice que cambia: quien llama no
+// repinta sin motivo. TestElColorEsUnEjeAparteDelModo solo lo ve si otra prueba ha
+// pintado antes, según el orden de -shuffle; esta lo mira desde el estado del arranque.
+//
+// VISTO EN ROJO con ponerEnVigor comparando con la casa antes del primer color: «el
+// cobalto otra vez dice que cambia», y el ci-desktop de la v4.0.16 con la semilla
+// 1796371939018829899.
+func TestElegirLoMismoAntesDelPrimerColorNoCambia(t *testing.T) {
+	eleccion.Lock()
+	pedidoAntes, vigor := eleccion.pedido, enVigor.Load()
+	enVigor.Store(nil)
+	eleccion.Unlock()
+	t.Cleanup(func() {
+		eleccion.Lock()
+		eleccion.pedido = pedidoAntes
+		enVigor.Store(vigor)
+		eleccion.Unlock()
+	})
+	ElegirColor("")
+	ElegirCromo("")
+	if !ElegirColor("cobalto") {
+		t.Error("elegir el cobalto antes del primer color no dice que cambia")
+	}
+	if ElegirColor("cobalto") {
+		t.Error("el cobalto otra vez dice que cambia")
+	}
+	if !ElegirCromo(CromoPapel) {
+		t.Error("elegir el papel no dice que cambia")
+	}
+	if ElegirCromo(CromoPapel) {
+		t.Error("el papel otra vez dice que cambia")
+	}
+	if !ElegirColor("") {
+		t.Error("volver a la casa desde el cobalto no dice que cambia")
+	}
+	if ElegirColor("fucsia") {
+		t.Error("un color que la hoja no declara es la casa, y estando en la casa dice que cambia")
+	}
+	if enVigor.Load() != nil {
+		t.Error("elegir ha resuelto un juego antes del primer color")
+	}
+}
+
 // TestElColorConTemaGanaATodoLoDeUnAtributo: `[data-color][data-theme]` lleva dos
 // atributos y gana a cualquier bloque de uno, esté en la hoja que esté; entre los de uno
 // manda el orden, hoja a hoja.

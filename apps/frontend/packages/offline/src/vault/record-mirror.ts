@@ -131,6 +131,12 @@ const maxContentBytes = 32 << 20;
  */
 const pendingTopLimit = 64;
 const pendingTopDelayMs = 1500;
+/**
+ * Registros de una página que se abren a la vez (`ingest`). El worker del núcleo
+ * atiende cada petición por su id, así que mientras uno espera su vuelta, el siguiente
+ * ya está en camino. Pocos: cada uno lleva su copia de la clave y su registro en claro.
+ */
+const openLanes = 8;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -285,19 +291,44 @@ export class VaultRecordMirror {
     return low;
   }
 
-  /** Abre una página entera; nada de ella se da por bueno hasta que abre toda. */
+  /**
+   * Abre una página entera; nada de ella se da por bueno hasta que abre toda.
+   *
+   * Hasta `openLanes` registros a la vez. Abrir uno son varias idas y vueltas al worker
+   * del núcleo y a WebCrypto, y el descifrado en sí es la parte pequeña (1,3 ms por
+   * registro en WASM, medido en v4.0.17); de uno en uno, una página de 100 costaba
+   * alrededor de 1,1 s en el navegador. Se empiezan en orden, se entregan en orden y lo
+   * que se recuerda (`retain`) se decide después, en orden, igual que antes. Si uno
+   * falla, no se empieza ninguno más, se espera a los que ya iban y se lanza el primer
+   * fallo.
+   */
   private async ingest(raws: MirrorRawRecord[], page: MirrorRawRecord[]): Promise<Entry[]> {
     const siblings = new Map<string, Record<string, unknown>>();
     for (const raw of page) siblings.set(raw.event_id, raw.payload);
-    const out: Entry[] = [];
-    for (const raw of raws) {
-      // Lo que este mismo equipo acaba de publicar ya se leyó suelto del servidor (la
-      // relectura tras escribir): es el mismo registro, abierto y comprobado.
-      const record =
-        this.loose.get(raw.event_id) ?? (await this.open(raw, (id) => siblings.get(id)));
-      out.push({ seq: raw.seq, id: raw.event_id, record: this.retain(record) });
-    }
-    return out;
+    const opened = new Array<StorageRecord | null>(raws.length);
+    let next = 0;
+    let failure: { error: unknown } | null = null;
+    const lane = async (): Promise<void> => {
+      while (failure === null && next < raws.length) {
+        const index = next++;
+        const raw = raws[index]!;
+        try {
+          // Lo que este mismo equipo acaba de publicar ya se leyó suelto del servidor
+          // (la relectura tras escribir): es el mismo registro, abierto y comprobado.
+          opened[index] =
+            this.loose.get(raw.event_id) ?? (await this.open(raw, (id) => siblings.get(id)));
+        } catch (error) {
+          failure ??= { error };
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(openLanes, raws.length) }, lane));
+    if (failure !== null) throw (failure as { error: unknown }).error;
+    return raws.map((raw, index) => ({
+      seq: raw.seq,
+      id: raw.event_id,
+      record: this.retain(opened[index] ?? null),
+    }));
   }
 
   /** Una página del servidor, comprobada: de esta bóveda y de más nuevo a más viejo. */

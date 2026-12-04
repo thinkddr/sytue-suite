@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/drive"
@@ -20,6 +21,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
@@ -302,5 +304,54 @@ func TestDriveConsentimientoRechazadoPermiteReintentarSinMontarRepositorio(t *te
 	uiPaso(t, queue)
 	if d.ciclo.ocupado || activated != 1 {
 		t.Fatal("accepted retry failed to open original storage lifetime")
+	}
+}
+
+// controladorDeBoveda es el controlador como lo deja main con el Drive en la bóveda:
+// sin panel de Matrix, sin instalar y sin despachar propio, así que lo que vuelve al
+// hilo de la interfaz va por el de Fyne. pasos lo hace correr desde la prueba.
+func controladorDeBoveda(t *testing.T) (*drivePrivado, *repoPantalla, *vistaDePrueba, func(func() bool)) {
+	t.Helper()
+	d, repo, _, _, vista := controladorEn(t)
+	d.panel, d.despachar = nil, nil
+	pasos := func(listo func() bool) {
+		t.Helper()
+		limite := time.Now().Add(5 * time.Second)
+		for !listo() {
+			if time.Now().After(limite) {
+				t.Fatal("el Drive de la bóveda no volvió al hilo de la interfaz")
+			}
+			fyne.DoAndWait(func() {})
+			time.Sleep(time.Millisecond)
+		}
+	}
+	return d, repo, vista, pasos
+}
+
+// v4.0.17 en iOS: con el Drive en la bóveda nadie ponía despachar (solo instalar, que
+// es del panel de Matrix) y la app se cerraba al terminar de abrir el repositorio.
+func TestDriveDeLaBovedaSeAbreSinPanelNiDespachador(t *testing.T) {
+	d, repo, vista, pasos := controladorDeBoveda(t)
+	d.preparar(d.ciclo.ctx)
+	pasos(func() bool { return d.pantalla != nil && repo.reanudados.Load() == 1 })
+	if vista.montajes != 1 {
+		t.Fatalf("montajes = %d, quería 1", vista.montajes)
+	}
+	// Recargar, al volver de reanudar, también refresca y se queda con el aviso de
+	// listo; basta con que el refresco termine y vuelva por el mismo hilo.
+	d.refrescar(d.ciclo, nil)
+	pasos(func() bool { return repo.refrescados.Load() > 0 && !d.ciclo.ocupado })
+}
+
+// Sin panel no hay recuperación de Matrix que abrir: se avisa, sin cerrarse.
+func TestDriveDeLaBovedaAvisaSiPideRecuperarSinPanel(t *testing.T) {
+	d, repo, vista, pasos := controladorDeBoveda(t)
+	repo.iniciar = func(context.Context) error { return mx.ErrRecoveryRequired }
+	var avisos []error
+	d.avisar = func(err error) { avisos = append(avisos, err) }
+	d.preparar(d.ciclo.ctx)
+	pasos(func() bool { return len(avisos) > 0 })
+	if !errors.Is(avisos[0], mx.ErrRecoveryRequired) || vista.montajes != 0 || d.ciclo.ocupado {
+		t.Fatalf("avisos = %v, montajes = %d, ocupado = %v", avisos, vista.montajes, d.ciclo.ocupado)
 	}
 }

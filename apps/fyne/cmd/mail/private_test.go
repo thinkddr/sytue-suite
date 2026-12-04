@@ -291,3 +291,50 @@ func TestElAltaConProveedorVuelveAEstaApp(t *testing.T) {
 		t.Fatalf("la vuelta no se canjeó en la pasarela con la sesión de la cuenta: %+v", canje)
 	}
 }
+
+// TestElBuzonMontadoLlevaLoDeLasOtrasApps: el buzón privado lleva lo que la web
+// ofrece con el correo en la bóveda —sugerir y elegir de Contactos, «Crear evento» y
+// «Compartir en Rooms», Sytue AI, «Clientes de correo» y «Trae tu correo»—, y lo pide
+// con la sesión de la cuenta. Drive no: «Guardar en Drive» subiría el adjunto
+// descifrado al Drive sin cifrar del servidor.
+func TestElBuzonMontadoLlevaLoDeLasOtrasApps(t *testing.T) {
+	m := montarBuzonDeAda(t)
+	b, l := m.buzon, m.pantalla.Lector
+	if b.Contactos == nil || b.Libreta == nil || b.URLContactos != api.ServiceURL(api.ApexProd, "contacts") {
+		t.Fatalf("sin Contactos: no sugiere direcciones ni deja elegirlas (libreta %q)", b.URLContactos)
+	}
+	if b.Hub == nil || l.AlCrearEvento == nil || l.AlCompartirEnRooms == nil {
+		t.Fatal("el lector no ofrece «Crear evento» ni «Compartir en Rooms»")
+	}
+	if b.Asistir == nil {
+		t.Fatal("el redactor no lleva el asistente de Sytue AI")
+	}
+	if b.URLCuenta != api.ServiceURL(api.ApexProd, "id") {
+		t.Fatalf("«Clientes de correo» apunta a %q", b.URLCuenta)
+	}
+	if m.pantalla.Menu.Importar == nil {
+		t.Fatal("el lateral no lleva «Trae tu correo»")
+	}
+	if b.Drive != nil || b.Explorador != nil || l.AlGuardarEnDrive != nil {
+		t.Fatal("el correo de la bóveda ofrece guardar o adjuntar en el Drive sin cifrar")
+	}
+
+	// Lo que sale a las otras apps sale con la sesión de la cuenta.
+	if _, err := b.Contactos.Search(t.Context(), "ada", 5); err != nil {
+		t.Fatalf("la búsqueda en Contactos falló: %v", err)
+	}
+	_, _ = b.Asistir(t.Context(), api.PeticionIA{})
+	for _, servicio := range []string{"contacts", "ai"} {
+		host := strings.TrimPrefix(api.ServiceURL(api.ApexProd, servicio), "https://")
+		m.red.mu.Lock()
+		i := slices.IndexFunc(m.red.pedidas, func(p peticion) bool { return p.host == host })
+		var p peticion
+		if i >= 0 {
+			p = m.red.pedidas[i]
+		}
+		m.red.mu.Unlock()
+		if i < 0 || p.token != tokenDeAda {
+			t.Fatalf("%s: la petición no salió con la sesión de la cuenta (%+v, encontrada %v)", servicio, p, i >= 0)
+		}
+	}
+}

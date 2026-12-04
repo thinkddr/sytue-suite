@@ -65,10 +65,19 @@ func (c *cicloDrive) repositorio() repositorioPrivado {
 	return c.repo
 }
 
-func (d *drivePrivado) instalar() {
-	if d.despachar == nil {
-		d.despachar = fyne.Do
+// alHilo pasa fn al hilo de la interfaz: con despachar si lo hay (las pruebas lo
+// ponen para llevar el paso), y si no con el de Fyne. No depende de instalar, que
+// es solo del panel de Matrix: con el Drive en la bóveda nadie lo llamaba, despachar
+// se quedaba sin poner y la app se cerraba nada más abrirse el Drive (v4.0.17, iOS).
+func (d *drivePrivado) alHilo(fn func()) {
+	if d.despachar != nil {
+		d.despachar(fn)
+		return
 	}
+	fyne.Do(fn)
+}
+
+func (d *drivePrivado) instalar() {
 	if d.panel == nil {
 		return
 	}
@@ -78,7 +87,7 @@ func (d *drivePrivado) instalar() {
 			return
 		}
 		c.timer = time.AfterFunc(150*time.Millisecond, func() {
-			d.despachar(func() {
+			d.alHilo(func() {
 				c.timer = nil
 				if d.vigente(c) && d.pantalla != nil {
 					d.pantalla.Recargar()
@@ -194,13 +203,14 @@ func (d *drivePrivado) preparar(ctx context.Context) {
 		defer c.jobs.Done()
 		repo := c.repositorio()
 		err := repo.Initialize(c.ctx)
-		d.despachar(func() {
+		d.alHilo(func() {
 			if !d.vigente(c) {
 				return
 			}
 			c.ocupado = false
 			if err != nil {
-				if errors.Is(err, mx.ErrRecoveryRequired) {
+				// Recuperar es del panel de Matrix; la bóveda no tiene panel.
+				if d.panel != nil && errors.Is(err, mx.ErrRecoveryRequired) {
 					d.panel.Recuperar()
 				} else {
 					d.avisar(err)
@@ -235,7 +245,7 @@ func (d *drivePrivado) activar(c *cicloDrive, repo repositorioPrivado, p *drive.
 	go func() {
 		defer c.jobs.Done()
 		_, err := repo.ResumeUploads(c.ctx)
-		d.despachar(func() {
+		d.alHilo(func() {
 			if !d.vigente(c) {
 				return
 			}
@@ -263,7 +273,7 @@ func (d *drivePrivado) refrescar(c *cicloDrive, listo func()) {
 	go func() {
 		defer c.jobs.Done()
 		err := c.repositorio().Refresh(c.ctx)
-		d.despachar(func() {
+		d.alHilo(func() {
 			if !d.vigente(c) {
 				return
 			}
@@ -326,7 +336,7 @@ func (d *drivePrivado) autorizarAlmacen(ctx context.Context, prepare func(contex
 	go func() {
 		defer c.jobs.Done()
 		err := prepare(ctx)
-		d.despachar(func() {
+		d.alHilo(func() {
 			if ctx.Err() != nil || !d.vigente(c) {
 				return
 			}

@@ -138,7 +138,7 @@ page.on('pageerror', (e) => avisos.push(`excepción en la página: ${String(e).s
  * objetos): si la puerta avanza o espera algo que no vuelve. Con el contexto entero,
  * para no perder lo que pidan los workers del núcleo.
  */
-const red = { hechas: new Map(), enCurso: new Map(), fallidas: [], pasada: new Map() };
+const red = { hechas: new Map(), enCurso: new Map(), fallidas: [], pasada: new Map(), linea: [] };
 function ruta(url) {
   const u = new URL(url);
   // Los registros de la bóveda, aparte: una página del historial (`records?…`) no es
@@ -167,13 +167,17 @@ function ruta(url) {
 }
 ctx.on('request', (req) => red.enCurso.set(req, Date.now()));
 ctx.on('requestfinished', (req) => {
+  const ini = red.enCurso.get(req);
   red.enCurso.delete(req);
   const k = ruta(req.url());
+  if (ini !== undefined) red.linea.push({ k, ini, fin: Date.now() });
   red.hechas.set(k, (red.hechas.get(k) ?? 0) + 1);
   red.pasada.set(k, (red.pasada.get(k) ?? 0) + 1);
 });
 ctx.on('requestfailed', (req) => {
+  const ini = red.enCurso.get(req);
   red.enCurso.delete(req);
+  if (ini !== undefined) red.linea.push({ k: ruta(req.url()), ini, fin: Date.now(), fallo: true });
   red.fallidas.push(`${ruta(req.url())} (${req.failure()?.errorText ?? 'sin motivo'})`);
 });
 
@@ -208,6 +212,33 @@ function resumenDePasada() {
     .map(([k, n]) => `${n}× ${k}`);
   red.pasada.clear();
   return `${total} peticiones: ${rutas.join(', ') || 'ninguna'}`;
+}
+
+/**
+ * LA LÍNEA DE TIEMPO de una pasada, hasta que la app abre: qué se pidió, cuándo y cuánto
+ * tardó, en orden de salida. Contar peticiones no decía cuál alarga la espera; esto
+ * enseña lo que va en serie (una sale cuando acaba la anterior) y lo que no vuelve.
+ * Sin identificadores, como el resto (`ruta`). Va después el resumen por ruta: cuántas,
+ * cuánto suman y la más lenta.
+ */
+function lineaDeTiempo(desde, hasta) {
+  const linea = red.linea.filter((p) => p.ini <= hasta).sort((a, b) => a.ini - b.ini);
+  red.linea.length = 0;
+  const s = (ms) => ((ms - desde) / 1000).toFixed(1).padStart(5);
+  console.log(`   línea de tiempo hasta abrir (${linea.length} peticiones; segundo de salida → de vuelta, duración):`);
+  for (const p of linea.slice(0, 160))
+    console.log(`   ${s(p.ini)} → ${s(p.fin)} ${String(p.fin - p.ini).padStart(6)} ms  ${p.k}${p.fallo ? ' (fallida)' : ''}`);
+  const porRuta = new Map();
+  for (const p of linea) {
+    const r = porRuta.get(p.k) ?? { n: 0, suma: 0, max: 0 };
+    r.n++;
+    r.suma += p.fin - p.ini;
+    r.max = Math.max(r.max, p.fin - p.ini);
+    porRuta.set(p.k, r);
+  }
+  console.log('   por ruta (las que más suman):');
+  for (const [k, r] of [...porRuta].sort((a, b) => b[1].suma - a[1].suma).slice(0, 12))
+    console.log(`   ${String(r.n).padStart(4)}× ${String(r.suma).padStart(7)} ms en total, la más lenta ${String(r.max).padStart(6)} ms  ${k}`);
 }
 
 /** Dónde está la página y qué dice, sin la query ni ninguna dirección de correo. */
@@ -276,6 +307,7 @@ async function abrirMail() {
 async function esperarPuerta() {
   avisos.length = 0;
   red.pasada.clear();
+  red.linea.length = 0;
   // El reloj arranca ANTES de ir a la app: lo que espera la persona desde que entra. La
   // primera tirada con dos pasadas (run 46292664234) lo arrancaba después del inicio de
   // sesión y daba «2 s» en el navegador limpio y 16 s al volver a entrar.
@@ -319,7 +351,7 @@ async function esperarPuerta() {
       abiertaDesde ||= Date.now();
       // Lo que tardó es hasta que dejó de haber puerta, no hasta darla por buena.
       if (Date.now() - abiertaDesde >= ABIERTA_MS)
-        return { estado: 'abierta', codigo: '', segundos: Math.round((abiertaDesde - desde) / 1000) };
+        return { estado: 'abierta', codigo: '', segundos: Math.round((abiertaDesde - desde) / 1000), desde, hasta: abiertaDesde };
     } else abiertaDesde = 0;
   }
   return { estado: 'agotado', codigo: '', segundos: Math.round((Date.now() - desde) / 1000) };
@@ -357,6 +389,7 @@ function informar(etiqueta, r) {
   console.log(`\n── ${etiqueta}: ${r.estado} a los ${r.segundos} s · ${resumenDePasada()}`);
   if (r.codigo) console.log(`   código del fallo: ${r.codigo}`);
   if (r.texto) console.log(`   la puerta dice: ${r.texto}`);
+  if (r.hasta) lineaDeTiempo(r.desde, r.hasta);
   for (const a of avisos) console.log(`   consola: ${a}`);
 }
 

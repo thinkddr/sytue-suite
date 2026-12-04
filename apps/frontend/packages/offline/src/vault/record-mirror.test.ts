@@ -366,6 +366,65 @@ test('un registro que no se puede abrir corta el recorrido y no se guarda a medi
   expect(await recorrer(espejo)).toHaveLength(150);
 });
 
+test('una página se abre de varios en varios, sin pasarse, y se entrega en orden', async () => {
+  const s = servidor(150);
+  let enCurso = 0;
+  let maximo = 0;
+  const empezados: number[] = [];
+  const espejo = new VaultRecordMirror({
+    vaultId,
+    scope,
+    fetchPage: s.fetchPage,
+    open: async (raw) => {
+      empezados.push(raw.seq);
+      enCurso++;
+      maximo = Math.max(maximo, enCurso);
+      // Lo que tarda la vuelta del worker: unos antes que otros.
+      await new Promise((r) => setTimeout(r, raw.seq % 3));
+      enCurso--;
+      return s.open(raw);
+    },
+  });
+  const vistos = await recorrer(espejo);
+  expect(vistos).toEqual(Array.from({ length: 150 }, (_, i) => 150 - i));
+  // De uno en uno, una página de 100 costaba ~1,1 s en el navegador (v4.0.17).
+  expect(maximo).toBeGreaterThan(1);
+  expect(maximo).toBeLessThanOrEqual(8);
+  // Se empiezan en el orden de la página.
+  expect(empezados).toEqual(Array.from({ length: 150 }, (_, i) => 150 - i));
+});
+
+test('si un registro no abre, no se empieza ninguno más y se espera a los que iban', async () => {
+  const s = servidor(100);
+  let enCurso = 0;
+  let empezadosTrasElFallo = 0;
+  let fallado = false;
+  const espejo = new VaultRecordMirror({
+    vaultId,
+    scope,
+    fetchPage: s.fetchPage,
+    open: async (raw) => {
+      if (fallado) empezadosTrasElFallo++;
+      enCurso++;
+      try {
+        await new Promise((r) => setTimeout(r, 1));
+        if (raw.seq === 90) {
+          fallado = true;
+          throw new Error('unverified');
+        }
+        return s.open(raw);
+      } finally {
+        enCurso--;
+      }
+    },
+  });
+  await expect(espejo.history(null, 100)).rejects.toThrow('unverified');
+  // Al rechazar, no queda ninguno abriéndose por detrás.
+  expect(enCurso).toBe(0);
+  expect(empezadosTrasElFallo).toBe(0);
+  expect(espejo.get('$pqe_100')).toBeUndefined();
+});
+
 test('una página del servidor que no va de más nuevo a más viejo se rechaza', async () => {
   const s = servidor(10);
   const espejo = new VaultRecordMirror({

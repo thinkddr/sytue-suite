@@ -11,6 +11,7 @@ import (
 	mailUI "git.sytue.eu/sytue/one/apps/fyne/apps/mail"
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/ingress"
@@ -149,12 +150,20 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 // sesión ligada a la cuenta (`cuenta`), la del resto del buzón: tras cambiar de
 // persona, una respuesta en camino no puede salir con el token de la otra.
 //
+// El mismo cambio dejó fuera lo que el buzón toma de las otras apps. Vuelve lo que la
+// web ofrece con el correo en la bóveda: sugerir y elegir direcciones de Contactos,
+// «Crear evento» y «Compartir en Rooms», el asistente de Sytue AI, «Clientes de
+// correo» y «Trae tu correo». Todo con la sesión de la cuenta, como la pasarela.
+//
+// Drive NO: «Guardar en Drive» subiría el adjunto, ya descifrado, al Drive del
+// servidor sin cifrar, donde el Drive de la bóveda no lo ve, y «Adjuntar de Drive»
+// navegaría ese mismo Drive. Vuelve cuando haya un Drive de la bóveda que enchufar.
+//
 // Va aparte de mount para que la prueba de cableado (private_test.go) lo recorra con
 // la sesión, la pasarela y la vuelta del proveedor de verdad, sin bóveda ni Matrix.
 func nuevoBuzon(s *sesion.Suite, application fyne.App, screen *mailUI.Pantalla, service mailUI.Servicio, cuenta api.Session) *mailUI.Buzon {
 	box := mailUI.NuevoBuzon(screen, service)
 	box.AlCambiarDatos = s.AvisarWidget
-	box.Abridor = application
 	box.Entrar = s.Entrar
 	// Incoming messages are processed by the authenticated private receiver,
 	// not by the legacy plaintext SSE endpoint.
@@ -165,6 +174,15 @@ func nuevoBuzon(s *sesion.Suite, application fyne.App, screen *mailUI.Pantalla, 
 		// (`sytue-mail://connect/callback`), que recoge la sesión de la suite.
 		return s.AutorizarCorreo(ctx, gateway, provider, instance, services...)
 	})
+	contactos := api.NewContacts(s.URL("contacts"), cuenta, nil)
+	box.ConContactos(contactos).
+		ConLibreta(contactos, s.URL("contacts")).
+		ConHub(api.NewHub(s.URL("hub"), cuenta, nil), application).
+		ConImportar(gateway, func() {
+			_ = api.AbrirFuera(application, ui.PoliticaDePrivacidad(s.Apex(), s.Idioma()))
+		})
+	box.Asistir = api.NewIA(s.URL("ai"), cuenta, nil).Asistir
+	box.URLCuenta = s.URL("id")
 	return box
 }
 

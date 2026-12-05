@@ -161,6 +161,11 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 //     Contactos». Solo viajan direcciones, que el servidor ya ve al enviar. Es el
 //     servicio de Contacts de siempre, como en la web: con la libreta de la persona ya
 //     en la bóveda contesta con la copia que quedó congelada y rechaza el alta.
+//   - El lector con formato (`ConFormato`): el HTML del correo se pinta con su maqueta,
+//     saneado (sin scripts ni formularios) y con las imágenes incrustadas (`cid:`) del
+//     propio mensaje, ya descifrado. Las remotas siguen bloqueadas, y sin «Mostrar
+//     imágenes»: falta un proxy nativo que las traiga sin dar la IP de quien lee. Sin
+//     esto, todo correo se leía en texto plano.
 //   - El asistente de Sytue AI del redactor (`Asistir`), como en la web. Ojo: manda lo
 //     escrito —en una respuesta, con la cita del correo recibido ya descifrado— al
 //     servicio de IA, que se lo pasa a un proveedor de modelos. Es la persona quien lo
@@ -189,7 +194,7 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 // Va aparte de mount para que la prueba de cableado (private_test.go) lo recorra con
 // la sesión y los clientes de verdad, sin bóveda ni Matrix.
 func nuevoBuzon(s *sesion.Suite, application fyne.App, screen *mailUI.Pantalla, service mailUI.Servicio, cuenta cifrado.Cuenta) *mailUI.Buzon {
-	box := mailUI.NuevoBuzon(screen, service)
+	box := mailUI.NuevoBuzon(screen, service).ConFormato()
 	sesionCuenta, org := cuenta.HTTP(), cuenta.PrivateStorageScope().Tenant
 	box.AlCambiarDatos = s.AvisarWidget
 	box.Entrar = s.Entrar

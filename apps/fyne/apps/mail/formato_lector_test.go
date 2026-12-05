@@ -68,6 +68,39 @@ func TestElLectorConFormatoBloqueaLasRemotas(t *testing.T) {
 	}
 }
 
+// TestSinServicioDeImagenesRemotasNoHayBoton: si el servicio no sabe traer imágenes
+// remotas (`ImagenesRemotas`), el lector con formato dice que están bloqueadas pero no
+// ofrece «Mostrar imágenes».
+//
+// VISTO EN ROJO (2026-12-05): ConFormato enganchaba siempre «Mostrar imágenes» y ningún
+// servicio implementa `ImagenesRemotas`. Pulsarlo quitaba el aviso y no llegaba ninguna
+// imagen. Y sin el botón, el aviso tampoco salía.
+func TestSinServicioDeImagenesRemotasNoHayBoton(t *testing.T) {
+	b, _ := buzonDePrueba(t, &servicioFalso{})
+	b.ConFormato()
+	l := b.P.Lector
+	if l.Imagen == nil {
+		t.Fatal("ConFormato no enciende el lector con formato")
+	}
+	if l.AlVerImagenes != nil || l.ImagenesVisibles != nil {
+		t.Fatal("sin un servicio que traiga imágenes remotas, «Mostrar imágenes» no haría nada")
+	}
+	m := MensajeDe(api.MailMessage{ID: "m1", From: "boletin@ejemplo.eu", To: []string{"yo@ejemplo.eu"}})
+	html := SanearHTML(`<p>Hola</p><img src="https://img.ejemplo.eu/a.png">`)
+	l.Cuerpo = func(string) (Cuerpo, bool) { return Cuerpo{Texto: "Hola", HTML: html, ConFormato: true}, true }
+	c := nuevaTarjetaMensaje(l, m, true)
+	f := c.conFormato()
+	if f == nil || f.prosa == nil {
+		t.Fatal("el cuerpo con HTML no se pinta con formato")
+	}
+	if f.ver != nil || f.siempre != nil || slices.Contains(f.objetos(), nil) {
+		t.Fatal("hay botones de «Mostrar imágenes» sin servicio que las traiga")
+	}
+	if aviso, _, _, _, _ := c.medidaCuerpo(600); !strings.Contains(strings.Join(aviso, " "), "imágenes remotas") {
+		t.Fatalf("sin el botón, el aviso de las imágenes bloqueadas también falta: %q", aviso)
+	}
+}
+
 // TestLaTarjetaDeInvitacion: con invitación, encima del cuerpo va su resumen y
 // Sí/Quizá/No; contestar llama con el PARTSTAT.
 func TestLaTarjetaDeInvitacion(t *testing.T) {

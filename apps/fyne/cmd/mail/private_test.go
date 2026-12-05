@@ -501,6 +501,23 @@ func TestElAsistenteDeSytueAIVaConLaSesionDeLaCuenta(t *testing.T) {
 	}
 }
 
+// TestElLectorPintaElHTMLDelCorreo: el buzón privado lee el correo con formato, como
+// la web: el HTML con su maqueta, saneado, y las imágenes incrustadas del mensaje.
+// «Mostrar imágenes» solo si el servicio sabe traer las remotas (`ImagenesRemotas`).
+//
+// VISTO EN ROJO (2026-12-05, «En fyne apps no se renderiza»): nuevoBuzon no llamaba a
+// ConFormato, y Sytue Mail enseñaba todo correo en texto plano.
+func TestElLectorPintaElHTMLDelCorreo(t *testing.T) {
+	m := montarBuzonDeAda(t)
+	l := m.pantalla.Lector
+	if l.Imagen == nil {
+		t.Fatal("el buzón privado lee el correo en texto plano: falta ConFormato en nuevoBuzon")
+	}
+	if _, trae := m.buzon.S.(mailUI.ImagenesRemotas); (l.AlVerImagenes != nil) != trae {
+		t.Fatalf("«Mostrar imágenes» (%v) no casa con que el servicio sepa traerlas (%v)", l.AlVerImagenes != nil, trae)
+	}
+}
+
 // TestLoQueSeQuedaFueraNoVuelveSinDecidirlo: Drive, «Trae tus datos» y «Clientes de
 // correo» se quedan fuera del buzón privado A PROPÓSITO, porque con el correo en la
 // bóveda no funcionan: el Drive del servidor está congelado (y guardar subiría el

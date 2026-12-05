@@ -676,7 +676,13 @@ func (b *Buzon) pedirCuerpoExterno(id string, o OrigenExterno) {
 	pedir(b, func(ctx context.Context) (api.ExternalMailMessage, error) {
 		return b.CorreoExterno.MailMessage(ctx, o.Cuenta, o.Carpeta, o.ID, dir)
 	}, func(m api.ExternalMailMessage, err error) {
-		b.cuerpos[id] = CuerpoExterno(m, err)
+		c := CuerpoExterno(m, err)
+		// Con formato, el HTML del proveedor se pinta como el de Sytue: sin esto, un
+		// correo de Gmail salía siempre en texto aunque el lector supiera pintarlo.
+		if b.fmto != nil {
+			c = b.conFormatoCuerpo(id, c, m.HTML)
+		}
+		b.cuerpos[id] = c
 		b.P.Lector.Refresh()
 	})
 }

@@ -6,7 +6,7 @@
  * (expandido); cada uno se expande/pliega y carga su cuerpo (extracto/HTML del
  * SDK) bajo demanda. Usa solo componentes de @sytue/ui. docs/CONVENTIONS.md §11.
  */
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { imagenesEnLinea, resolverCidsEnLinea } from '../lib/cid.js';
 import { neutralizarProxyEnCuerpo, reescribirImagenesRemotas } from '../lib/remoteImage.js';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -42,7 +42,6 @@ import {
   resolveIntent,
   getMessageBody,
   getUnsubscribe,
-  listAttachments,
   unsubscribe,
   senderLogoUrl,
   anadirAContactos,
@@ -82,6 +81,11 @@ import {
 } from './imprimirCorreo.js';
 import { atajoConMayus } from './hojaDeAtajos.js';
 import { origenExterno, type OrigenExterno } from './vistaExterna.js';
+import {
+  useCorreoEnBoveda,
+  usePrivateMailApi,
+  type PrivateMailApi,
+} from '../client/privateMailApi.js';
 import { PosponerMenu } from './PosponerMenu.js';
 import {
   ConfianzaImagenes,
@@ -319,19 +323,28 @@ export function MessageReader({
   useLayoutEffect(() => {
     cuerpoExternoRef.current = cuerpoExterno;
   });
+  const api = usePrivateMailApi();
   useEffect(() => {
     setLatestBody(null);
     if (!latestId) return;
     let vigente = true;
-    leerCuerpo(latestId, cuerpoExternoRef.current)
-      .then((b) => vigente && setLatestBody(b))
+    let leido: CuerpoLeido | null = null;
+    leerCuerpo(latestId, cuerpoExternoRef.current, api.getMessageBody)
+      .then((b) => {
+        if (vigente) {
+          leido = b;
+          setLatestBody(b);
+        } else b.release?.();
+      })
       .catch(() => {
         /* degrada al extracto */
       });
     return () => {
       vigente = false;
+      // Las imágenes que la bóveda descifró para este mensaje se sueltan al dejarlo.
+      leido?.release?.();
     };
-  }, [latestId]);
+  }, [latestId, api]);
 
   // ¿Ofrece el correo darse de baja? (List-Unsubscribe / RFC 8058). Solo booleanos:
   // la URL/dirección nunca llega al navegador; el POST la ejecuta por id en el server.
@@ -513,6 +526,7 @@ export function MessageReader({
   async function handlePrint(): Promise<void> {
     if (!latest || printing) return;
     setPrinting(true);
+    const soltar: (() => void)[] = [];
     try {
       const mensajes = await Promise.all(
         ordered.map((msg) =>
@@ -522,6 +536,8 @@ export function MessageReader({
             email: msg,
             cuerpo: msg.id === latest.id ? latestBody : null,
             cuerpoExterno: cuerpoExternoRef.current,
+            api,
+            alSoltar: (f) => soltar.push(f),
             confiados: (confianza ?? SIN_CONFIANZA).confiados,
             enSpam,
           }),
@@ -537,6 +553,8 @@ export function MessageReader({
     } catch {
       toast.notify({ tone: 'danger', title: t('reader.printFailed') });
     } finally {
+      // El documento de impresión ya cargó sus imágenes: lo descifrado para él sobra.
+      for (const f of soltar) f();
       setPrinting(false);
     }
   }
@@ -1087,13 +1105,18 @@ function ThreadMessage({
   useLayoutEffect(() => {
     cuerpoExternoRef.current = cuerpoExterno;
   });
+  const api = usePrivateMailApi();
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [body, setBody] = useState<CuerpoLeido | null>(prefetchedBody);
+  const [cuerpoFallido, setCuerpoFallido] = useState(false);
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([]);
   // Índice del adjunto que se está guardando en Drive (null = ninguno). El trasvase
   // lo hace el servidor y puede tardar con un adjunto grande: sin esto, la persona
   // vuelve a pulsar y lo guarda dos veces.
   const [savingTo, setSavingTo] = useState<number | null>(null);
+  // Con el buzón en la bóveda, el servidor no tiene el adjunto que guardar (y el Drive
+  // del servidor está congelado): «Guardar en Drive» fallaría siempre.
+  const sinDrive = useCorreoEnBoveda();
   const toast = useToast();
   const invitacion = useMemo(() => leerInvitacion(body?.calendar), [body?.calendar]);
   const { resolved } = useTheme();
@@ -1137,22 +1160,36 @@ function ThreadMessage({
   useEffect(() => {
     if (!expanded || body) return;
     let vigente = true;
-    leerCuerpo(email.id, cuerpoExternoRef.current)
-      .then((b) => vigente && setBody(b))
+    leerCuerpo(email.id, cuerpoExternoRef.current, api.getMessageBody)
+      .then((b) => {
+        if (vigente) setBody(b);
+        else b.release?.();
+      })
       .catch(() => {
         /* degrada al extracto */
+        if (vigente) setCuerpoFallido(true);
       });
     return () => {
       vigente = false;
     };
-  }, [expanded, body, email.id]);
+  }, [expanded, body, email.id, api]);
+  // Lo que ESTE mensaje pidió se suelta al irse (el del último lo suelta el lector).
+  useEffect(() => {
+    if (!body || body === prefetchedBody) return;
+    return () => body.release?.();
+  }, [body, prefetchedBody]);
 
   // Metadatos de adjuntos al expandir un mensaje que los tenga. Los de una cuenta
-  // externa llegan con el cuerpo, ya con sus bytes.
+  // externa llegan con el cuerpo, ya con sus bytes. Los de la bóveda también: su
+  // cuerpo trae las partes (y las imágenes en línea ya descifradas), y pedirlas
+  // aparte descifraría el mensaje otra vez. Por eso se espera a que el cuerpo
+  // llegue —o falle— antes de pedirlas.
   useEffect(() => {
     if (!expanded || !email.hasAttachment || externo) return;
+    if (body?.attachments || (!body && !cuerpoFallido)) return;
     let vigente = true;
-    listAttachments(email.id)
+    api
+      .listAttachments(email.id)
       .then((res) => vigente && setAttachments(res.attachments))
       .catch(() => {
         /* el bloque de adjuntos degrada a vacío */
@@ -1160,7 +1197,8 @@ function ThreadMessage({
     return () => {
       vigente = false;
     };
-  }, [expanded, email.hasAttachment, email.id, externo]);
+  }, [expanded, email.hasAttachment, email.id, externo, body, cuerpoFallido, api]);
+  const partes = body?.attachments ?? attachments;
 
   const unread = !email.keywords.$seen;
   const resumen = resumenRemitente(email.senderAuth);
@@ -1169,10 +1207,24 @@ function ThreadMessage({
   // mandar: ofrecer «signature.asc · 0,8 kB ⬇» invita a bajar algo que no se abre
   // con nada. Se conserva el índice ORIGINAL porque la descarga va por posición
   // dentro del mensaje, y renumerar aquí bajaría el adjunto equivocado.
-  const visibles = attachments.map((a, i) => [a, i] as const).filter(([a]) => !esFirmaDeSobre(a));
+  const visibles = partes.map((a, i) => [a, i] as const).filter(([a]) => !esFirmaDeSobre(a));
   // Firmado y sin nada más: no hay bloque de adjuntos que enseñar. Sin esto se
   // caería al aviso «este mensaje trae adjuntos», que sería mentira.
-  const soloFirmas = attachments.length > 0 && visibles.length === 0;
+  const soloFirmas = partes.length > 0 && visibles.length === 0;
+  // En la bóveda el adjunto y el .eml se descifran aquí y se guardan desde la
+  // página: un enlace al BFF daría el error del servicio, que no lee ese buzón.
+  // Fuera de ella (sin `PrivateMailProvider`) no existen y se queda el enlace.
+  const bajarAdjunto = (api as Partial<PrivateMailApi>).downloadAttachment;
+  const bajarOriginal = (api as Partial<PrivateMailApi>).downloadOriginal;
+  function guardar(bajar: () => Promise<void>, name: string): void {
+    bajar().catch(() =>
+      toast.notify({
+        tone: 'danger',
+        title: t('reader.downloadFailed'),
+        description: t('reader.downloadFailedDescription', { name }),
+      }),
+    );
+  }
 
   return (
     <Card
@@ -1296,7 +1348,7 @@ function ThreadMessage({
             body={body}
             preview={email.preview}
             emailId={email.id}
-            adjuntos={attachments}
+            adjuntos={partes}
             remitente={email.from[0]?.email}
             contexto={{ enSpam, autenticacion: resumen }}
             onWriteTo={onWriteTo}
@@ -1343,9 +1395,14 @@ function ThreadMessage({
                     // renglón, el botón baja y el nombre se queda con el ancho entero. En
                     // línea, en el teléfono el nombre se quedaba en seis letras.
                     <li key={i} class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                      <a
+                      <EnlaceDeDescarga
                         href={attachmentDownloadUrl(email.id, i)}
                         download={a.name}
+                        bajar={
+                          bajarAdjunto
+                            ? () => guardar(() => bajarAdjunto(email.id, i, a.name, a.type), a.name)
+                            : undefined
+                        }
                         title={t('reader.download', { name: a.name })}
                         class="border-border bg-bg-subtle text-text hover:border-border-strong hover:bg-bg sytue-focus-ring inline-flex max-w-full min-w-0 items-center gap-3 rounded-md border px-3 py-2 text-sm transition-colors duration-150"
                       >
@@ -1354,18 +1411,20 @@ function ThreadMessage({
                           {formatBytes(locale, a.size)}
                         </span>
                         <Glyph name="download" size={16} class="text-text-subtle shrink-0" />
-                      </a>
+                      </EnlaceDeDescarga>
                       {/* Archivar un adjunto obligaba a bajarlo y volver a subirlo a
                           mano: el correo y el disco están en la misma suite. */}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={savingTo === i}
-                        onClick={() => void guardarEnDrive(i, a.name)}
-                        title={t('reader.saveToDrive')}
-                      >
-                        {t('reader.saveToDrive')}
-                      </Button>
+                      {sinDrive ? null : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={savingTo === i}
+                          onClick={() => void guardarEnDrive(i, a.name)}
+                          title={t('reader.saveToDrive')}
+                        >
+                          {t('reader.saveToDrive')}
+                        </Button>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -1400,15 +1459,24 @@ function ThreadMessage({
                 botón porque la descarga la lleva el navegador: sin estado que
                 mantener aquí, y funciona con «guardar enlace como». */}
             {!externo ? (
-              <a
+              <EnlaceDeDescarga
                 href={rawDownloadUrl(email.id, email.subject)}
-                download
+                download=""
+                bajar={
+                  bajarOriginal
+                    ? () =>
+                        guardar(
+                          () => bajarOriginal(email.id, email.subject),
+                          t('reader.downloadOriginal'),
+                        )
+                    : undefined
+                }
                 class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control inline-flex items-center gap-2 px-3 py-1.5 text-sm transition-colors duration-150"
                 title={t('reader.downloadOriginalHint')}
               >
                 <Glyph name="download" size={16} />
                 {t('reader.downloadOriginal')}
-              </a>
+              </EnlaceDeDescarga>
             ) : null}
           </div>
         </div>
@@ -1421,14 +1489,28 @@ function ThreadMessage({
  * El cuerpo de un mensaje: del .eml de Sytue, o del proveedor si es de una cuenta
  * externa (con sus adjuntos). Sin lector externo, uno externo no se pide a Sytue
  * —su id no existe ahí—: se queda el extracto.
+ *
+ * El de Sytue lo lee `leerPropio`, que es el del buzón abierto (`usePrivateMailApi`):
+ * en la bóveda, `mime.view` descifra el .eml en el navegador. Aquí se llamaba a
+ * `/api/body` a pelo, y el servicio de correo no lee un buzón que ya está en la
+ * bóveda: fallaba siempre, y el lector caía al extracto sin el formato del correo.
  */
 function leerCuerpo(
   id: string,
   cuerpoExterno: ((origen: OrigenExterno) => Promise<CuerpoExterno>) | undefined,
+  leerPropio: (id: string) => Promise<MessageBody> = getMessageBody,
 ): Promise<CuerpoLeido> {
   const origen = origenExterno(id);
-  if (!origen) return getMessageBody(id);
+  if (!origen) return leerPropio(id);
   return cuerpoExterno ? cuerpoExterno(origen) : Promise.reject(new Error('sin lector externo'));
+}
+
+/**
+ * La URL de la parte `i` para PINTARLA. La bóveda la trae ya descifrada (`url`,
+ * un `blob:` de esta página); si no, la sirve el BFF.
+ */
+function urlDeParte(emailId: string, partes: readonly AttachmentMeta[], i: number): string {
+  return partes[i]?.url ?? attachmentDownloadUrl(emailId, i, true);
 }
 
 /**
@@ -1444,6 +1526,8 @@ async function mensajeParaImprimir({
   email,
   cuerpo,
   cuerpoExterno,
+  api,
+  alSoltar,
   confiados,
   enSpam,
 }: {
@@ -1453,18 +1537,27 @@ async function mensajeParaImprimir({
   /** El cuerpo que el lector ya tiene, si lo tiene: no se vuelve a pedir. */
   cuerpo: CuerpoLeido | null;
   cuerpoExterno: ((origen: OrigenExterno) => Promise<CuerpoExterno>) | undefined;
+  /** El del buzón abierto: en la bóveda, el cuerpo y sus partes se descifran aquí. */
+  api: Pick<PrivateMailApi, 'getMessageBody' | 'listAttachments'>;
+  /** Recibe cómo soltar lo que se descifró para imprimir, una vez impreso. */
+  alSoltar: (soltar: () => void) => void;
   confiados: ReadonlySet<string>;
   enSpam: boolean;
 }): Promise<MensajeParaImprimir> {
   const externo = origenExterno(email.id) !== null;
-  const [body, partes] = await Promise.all([
-    cuerpo ?? leerCuerpo(email.id, cuerpoExterno).catch(() => null),
-    !externo && email.hasAttachment
-      ? listAttachments(email.id)
+  const leido =
+    cuerpo ?? (await leerCuerpo(email.id, cuerpoExterno, api.getMessageBody).catch(() => null));
+  if (leido && leido !== cuerpo && leido.release) alSoltar(leido.release);
+  const body = leido;
+  // La bóveda trae las partes con el cuerpo; el BFF, aparte.
+  const partes: readonly AttachmentMeta[] =
+    body?.attachments ??
+    (!externo && email.hasAttachment
+      ? await api
+          .listAttachments(email.id)
           .then((r) => r.attachments)
           .catch(() => [] as AttachmentMeta[])
-      : Promise.resolve([] as AttachmentMeta[]),
-  ]);
+      : []);
   const remitente = email.from[0]?.email;
   const contexto: ContextoDelRemitente = {
     enSpam,
@@ -1474,7 +1567,7 @@ async function mensajeParaImprimir({
   let html: string | null = null;
   if (body?.html?.trim()) {
     html = neutralizarProxyEnCuerpo(
-      resolverCidsEnLinea(body.html, partes, (i) => attachmentDownloadUrl(email.id, i, true)),
+      resolverCidsEnLinea(body.html, partes, (i) => urlDeParte(email.id, partes, i)),
     );
     if (imagenesSinPreguntar(remitente, contexto, confiados)) {
       html = reescribirImagenesRemotas(html, remoteImageProxyUrl);
@@ -1483,7 +1576,7 @@ async function mensajeParaImprimir({
   const imagenes = html
     ? []
     : imagenesEnLinea(partes).map(([a, i]) => ({
-        src: attachmentDownloadUrl(email.id, i, true),
+        src: urlDeParte(email.id, partes, i),
         alt: a.name || t('reader.attachments'),
       }));
   const nombres = externo
@@ -1511,6 +1604,39 @@ async function mensajeParaImprimir({
       ? { titulo: t('reader.attachmentCount', { count: nombres.length }), nombres }
       : null,
   };
+}
+
+/**
+ * Lo que se descarga desde el lector: un enlace al BFF o, en la bóveda, un botón
+ * que lo descifra y lo guarda desde la página (`bajar`). Mismo aspecto en los dos.
+ */
+function EnlaceDeDescarga({
+  href,
+  download,
+  bajar,
+  title,
+  class: clase,
+  children,
+}: {
+  href: string;
+  download: string;
+  bajar: (() => void) | undefined;
+  title: string;
+  class: string;
+  children: ComponentChildren;
+}): JSX.Element {
+  if (bajar) {
+    return (
+      <button type="button" class={clase} title={title} onClick={bajar}>
+        {children}
+      </button>
+    );
+  }
+  return (
+    <a href={href} download={download} title={title} class={clase}>
+      {children}
+    </a>
+  );
 }
 
 /**
@@ -1553,9 +1679,7 @@ function MessageBodyView({
     // el cuerpo las cita con `<img src="cid:…">`; el navegador no sabe pedir un
     // `cid:`, así que se cambia por la URL de la parte. Sin esto la imagen sale
     // rota y el correo parece venir vacío.
-    const html = resolverCidsEnLinea(body.html, adjuntos, (i) =>
-      attachmentDownloadUrl(emailId, i, true),
-    );
+    const html = resolverCidsEnLinea(body.html, adjuntos, (i) => urlDeParte(emailId, adjuntos, i));
     return (
       <CuerpoConFormato
         key={emailId}
@@ -1680,7 +1804,7 @@ function ImagenesDelCuerpo({
       {imagenes.map(([a, i]) => (
         <img
           key={`${emailId}:${i}`}
-          src={attachmentDownloadUrl(emailId, i, true)}
+          src={urlDeParte(emailId, adjuntos, i)}
           alt={a.name || t('reader.attachments')}
           loading="lazy"
           class="border-border-subtle h-auto max-w-full rounded-md border"
@@ -1812,8 +1936,8 @@ export function HtmlBody({
   // bloqueado (el componente se reutiliza entre mensajes del hilo).
   useEffect(() => setPermitidoAqui(false), [html]);
 
-  // `img-src data: 'self'` deja pasar las imágenes incrustadas en el propio
-  // mensaje (`/api/attachments`) y, cuando la persona pulsa «Mostrar imágenes»,
+  // `img-src data: blob: 'self'` deja pasar las imágenes incrustadas en el propio
+  // mensaje (`/api/attachments`, o descifradas de la bóveda) y, cuando la persona pulsa «Mostrar imágenes»,
   // las remotas reescritas hacia nuestro proxy (`/api/remote-image`), sin abrir
   // nunca `https:` en la CSP ni exponer la IP del navegador al remitente.
   const csp = CSP_CUERPO_CORREO;

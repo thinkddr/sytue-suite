@@ -103,6 +103,26 @@ func TestUnaCarpetaExternaSeAbreConLaListaYElLector(t *testing.T) {
 	}
 }
 
+// TestElCuerpoExternoConHTMLSePintaConFormato: con el lector con formato, el HTML de un
+// mensaje de una cuenta externa llega saneado a la tarjeta, como el de Sytue.
+//
+// VISTO EN ROJO (2026-12-05): `pedirCuerpoExterno` guardaba `CuerpoExterno` sin pasar
+// por `conFormatoCuerpo`, y el correo de Gmail salía en texto con el aviso de «solo
+// texto» aunque el lector supiera pintar su formato.
+func TestElCuerpoExternoConHTMLSePintaConFormato(t *testing.T) {
+	b, s := buzonConGmail(t)
+	b.ConFormato()
+	s.leido = api.ExternalMailMessage{ID: "g1", HTML: `<p>Hola <b>Ana</b></p><script>x()</script>`}
+	b.ElegirExterna("nueva", "INBOX")
+	cs := b.P.Bandeja.Conversaciones
+	b.Abrir(cs[0])
+	fyne.DoAndWait(func() {})
+	c, ya := b.cuerpo(cs[0].Ultimo.ID)
+	if !ya || !c.ConFormato || !strings.Contains(c.HTML, "<b>Ana</b>") || strings.Contains(c.HTML, "script") {
+		t.Fatalf("el cuerpo externo no trae su HTML saneado: %+v", c)
+	}
+}
+
 // Fase B, punto 5: «Todos los buzones de entrada» mezcla por fecha la Entrada de Sytue
 // y la de cada cuenta, pide más donde hace falta y dice qué cuenta no contestó.
 //

@@ -84,10 +84,17 @@ type estadoFormato struct {
 }
 
 // ConFormato enciende el lector con formato. Sin él, la tarjeta es de texto.
+//
+// «Mostrar imágenes» solo se ofrece si el servicio sabe traerlas (`ImagenesRemotas`):
+// sin él, el botón quitaba el aviso y no llegaba ninguna. El aviso de que están
+// bloqueadas sale igual.
 func (b *Buzon) ConFormato() *Buzon {
 	b.formato()
 	l := b.P.Lector
-	l.Imagen, l.ImagenesVisibles, l.AlVerImagenes = b.imagenDe, b.imagenesVisibles, b.verImagenes
+	l.Imagen = b.imagenDe
+	if _, ok := b.S.(ImagenesRemotas); ok {
+		l.ImagenesVisibles, l.AlVerImagenes = b.imagenesVisibles, b.verImagenes
+	}
 	return b
 }
 
@@ -337,8 +344,8 @@ func (t *TarjetaMensaje) conFormato() *formatoTarjeta {
 				l.AlAbrirEnlace(h)
 			}
 		}
-		f.remotas = !visibles && len(RemotasDe(c.HTML)) > 0 && l.AlVerImagenes != nil
-		if f.remotas {
+		f.remotas = !visibles && len(RemotasDe(c.HTML)) > 0
+		if f.remotas && l.AlVerImagenes != nil {
 			f.ver = ui.NuevoBoton(l.T.T("reader.remoteContentShow", nil), func() { l.AlVerImagenes(m, false) }).Con(ui.Secundario, ui.TallaSM)
 			f.siempre = ui.NuevoBoton(l.T.T("reader.remoteContentAlways", nil), func() { l.AlVerImagenes(m, true) }).Con(ui.Fantasma, ui.TallaSM)
 		}
@@ -363,7 +370,7 @@ func (f *formatoTarjeta) altoProsa(ancho float32) float32 {
 
 // altoBotonesImagenes es la fila de «Mostrar imágenes» bajo el aviso.
 func (f *formatoTarjeta) altoBotonesImagenes() float32 {
-	if !f.remotas {
+	if f.ver == nil {
 		return 0
 	}
 	return altoBotonCita() + bajoAviso
@@ -398,7 +405,7 @@ func (t *TarjetaMensaje) medidaFormato(f *formatoTarjeta, util float32) (aviso [
 // colocarFormato pone, desde y, los botones de imágenes, la invitación y la prosa.
 // Devuelve dónde empiezan las líneas de texto (si no hay prosa).
 func (f *formatoTarjeta) colocar(x, y, util float32) float32 {
-	if f.remotas {
+	if f.ver != nil {
 		mv, ms := f.ver.MinSize(), f.siempre.MinSize()
 		f.ver.Move(fyne.NewPos(x, y))
 		f.ver.Resize(fyne.NewSize(mv.Width, altoBotonCita()))
@@ -422,7 +429,7 @@ func (f *formatoTarjeta) colocar(x, y, util float32) float32 {
 // objetos son los de la tarjeta con formato, en el orden en que se pintan.
 func (f *formatoTarjeta) objetos() []fyne.CanvasObject {
 	var out []fyne.CanvasObject
-	if f.remotas {
+	if f.ver != nil {
 		out = append(out, f.ver, f.siempre)
 	}
 	if f.invitacion != nil {

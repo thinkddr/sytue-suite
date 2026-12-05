@@ -124,6 +124,34 @@ async function arregloServido() {
   return rotos.length ? 'roto' : 'arreglado';
 }
 
+/**
+ * ¿Abre el espejo de la bóveda desplegado cada página del historial de varios en varios
+ * (v4.0.21, `ingest` de `record-mirror.ts`) o de uno en uno? Por la FORMA del JS
+ * minificado, como `arregloServido`: los dos piden `this.loose.get(….event_id) ?? await
+ * this.open(`, y solo el de varios en varios lo envuelve en un `try` que se queda con el
+ * primer fallo (`failure ??= { error }`).
+ *
+ * POR QUÉ. El 2026-12-05 esta sonda midió Mail con la v4.0.21 publicada y dio lo mismo que
+ * con la v4.0.17 (24 s limpio). Producción seguía sirviendo el JS de antes, el mismo
+ * `MailApp.*.js` que el día anterior, y nada en la salida lo decía. Medir una mejora
+ * contra un despliegue que no la lleva no mide nada.
+ */
+const INGEST = /this\.loose\.get\([\w$]+\.event_id\)\?\?\(?await this\.open\(/u;
+const INGEST_EN_PARALELO =
+  /this\.loose\.get\([\w$]+\.event_id\)\?\?\(?await this\.open\([^]{0,80}?\}catch\(([\w$]+)\)\{[\w$]+\?\?=\{error:\1\}/u;
+async function decirEspejo() {
+  const js = await Promise.all(jsMail);
+  const conIngest = js.filter((j) => INGEST.test(j.texto));
+  console.log(
+    !conIngest.length
+      ? `   espejo de la bóveda desplegado: no se vio su JS (${js.length} ficheros leídos); no se afirma nada`
+      : conIngest.some((j) => INGEST_EN_PARALELO.test(j.texto))
+        ? '   espejo de la bóveda desplegado: abre cada página del historial de ocho en ocho (v4.0.21 o posterior)'
+        : '   espejo de la bóveda desplegado: abre de UNO EN UNO. Lo desplegado es anterior a v4.0.21: ' +
+          'estos tiempos no miden la bóveda en paralelo',
+  );
+}
+
 // El código del fallo que deja la puerta en la consola (`PqVaultGate`), y las
 // excepciones sin capturar.
 const avisos = [];
@@ -470,6 +498,7 @@ try {
   } else if (tal.estado === 'abierta') {
     console.log(`\n✓ ${NOMBRE} abre sus datos cifrados en la bóveda (${tal.segundos} s en un navegador limpio).`);
     await decirNucleo();
+    await decirEspejo();
     const guardado = await espejoGuardado();
     console.log(
       guardado > 0

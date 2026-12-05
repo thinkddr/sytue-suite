@@ -970,8 +970,10 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // Drive del servidor, que con el Drive en la bóveda está congelado; «Trae tus datos»
     // importa con `Email/import` por el JMAP del buzón, que contesta «congelado»
     // (`guardLegacyPrivateMail`); y un cliente IMAP lee el buzón del servidor, al que ya no
-    // llega nada. No es código por portar: falta su versión privada. En la web, con la
-    // bóveda, «Trae tus datos» y «Clientes de correo» se ofrecen y tampoco funcionan.
+    // llega nada. No es código por portar: falta su versión privada. 2026-12-05: la web
+    // tampoco los ofrece ya con el buzón en la bóveda (`useCorreoEnBoveda`, vigilado por
+    // `boveda-sin-servidor.test.tsx` y `lector-boveda.test.tsx` de apps/mail); antes los
+    // ofrecía y fallaban siempre.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: 'escritorio y móvil — docs/roadmap.md § Mail, bóveda y cifrado',

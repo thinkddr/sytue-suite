@@ -14,6 +14,7 @@ import {
 import { PqVault, type PqVaultOpenOptions } from '@sytue/offline/vault';
 import { PrivateMailClient } from '../client/privateMail.js';
 import { createVaultMailGate } from '../client/privateMailVault.js';
+import { CorreoEnBovedaContext } from '../client/privateMailApi.js';
 import {
   almacenDelNavegador,
   almacenDePestana,
@@ -176,7 +177,14 @@ function VaultMailGate({
       {...(nueva ? { openVault: nueva, resetVault: nueva } : {})}
       {...(skeleton ? { skeleton: (franja: JSX.Element) => skeleton(franja) } : {})}
     >
-      {(vault) => children(gate.current(vault))}
+      {(vault) => (
+        // Lo que va por el servidor al lado del correo (Drive, «Trae tus datos»,
+        // «Clientes de correo») no funciona con el buzón en la bóveda, y la app no lo
+        // ofrece (`useCorreoEnBoveda`).
+        <CorreoEnBovedaContext.Provider value>
+          {children(gate.current(vault))}
+        </CorreoEnBovedaContext.Provider>
+      )}
     </PqVaultGate>
   );
 }

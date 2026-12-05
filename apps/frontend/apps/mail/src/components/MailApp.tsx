@@ -72,6 +72,7 @@ import type { PrivateMailClient } from '../client/privateMail.js';
 import {
   createPrivateMailApi,
   PrivateMailApiContext,
+  useCorreoEnBoveda,
   usePrivateMailApi,
 } from '../client/privateMailApi.js';
 import { PrivateMailGate } from './PrivateMailGate.js';
@@ -272,6 +273,7 @@ export function MailApp(props: Props): JSX.Element {
 
 function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Element {
   const t = useT(locale);
+  const enBoveda = useCorreoEnBoveda();
   const {
     listMailboxes,
     listEmails,
@@ -2970,7 +2972,16 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
               en la consola de administración. Quien abre el buzón vacío no va a pedirle
               a su administración que se lo migre. Se pinta solo si la organización tiene
               conectado un origen; al terminar, la lista se recarga sola. */}
-          <ImportData domains={['mail', 'contacts']} onFinished={() => setListTry((n) => n + 1)} />
+          {/* Con el buzón en la bóveda no se ofrece: la importación entra por el JMAP
+              del buzón del servidor, que contesta «congelado», y fallaría siempre (como
+              en la app de Fyne). Lo que había en el servidor ya entró en la bóveda al
+              prepararla. */}
+          {enBoveda ? null : (
+            <ImportData
+              domains={['mail', 'contacts']}
+              onFinished={() => setListTry((n) => n + 1)}
+            />
+          )}
           <StorageMeter locale={locale} refreshKey={listTry + cuotaTry} />
         </div>
       }

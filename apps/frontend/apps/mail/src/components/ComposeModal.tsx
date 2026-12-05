@@ -30,7 +30,7 @@ import {
   type ReplyTemplate,
   MailHttpError,
 } from '../client/mailApi.js';
-import { usePrivateMailApi } from '../client/privateMailApi.js';
+import { useCorreoEnBoveda, usePrivateMailApi } from '../client/privateMailApi.js';
 import { restaurarZoomDelViewport } from '@sytue/ui/browser/zoom';
 import type { Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
@@ -434,6 +434,10 @@ function Redactor({
   >([]);
   // Selector «Adjuntar desde Drive» abierto (modal sobre el compositor).
   const [drivePickerOpen, setDrivePickerOpen] = useState(false);
+  // Con el buzón en la bóveda no se ofrece: el selector lista el Drive del servidor, que
+  // con la bóveda es una copia congelada, con enlaces que el Drive de la persona ya no
+  // enseña (como en la app de Fyne).
+  const sinDrive = useCorreoEnBoveda();
   // El icono de Contactos de cada fila abre la libreta y añade lo elegido a ESE
   // campo, con el nombre delante del correo como hace el autocompletado.
   const [libretaPara, setLibretaPara] = useState<'to' | 'cc' | 'bcc' | null>(null);
@@ -1173,15 +1177,17 @@ function Redactor({
                     >
                       {t('compose.attachFromDevice')}
                     </MenuItem>
-                    <MenuItem
-                      icon={<Icon name="grid" size={16} />}
-                      onClick={() => {
-                        close();
-                        setDrivePickerOpen(true);
-                      }}
-                    >
-                      {t('compose.attachFromDrive')}
-                    </MenuItem>
+                    {sinDrive ? null : (
+                      <MenuItem
+                        icon={<Icon name="grid" size={16} />}
+                        onClick={() => {
+                          close();
+                          setDrivePickerOpen(true);
+                        }}
+                      >
+                        {t('compose.attachFromDrive')}
+                      </MenuItem>
+                    )}
                   </>
                 )}
               </Dropdown>

@@ -676,3 +676,16 @@ export function usePrivateMailApi(): PrivateMailApi {
   const value = useContext(PrivateMailApiContext);
   return value ?? (legacyMailApi as unknown as PrivateMailApi);
 }
+
+/**
+ * Si el buzón que se ve está en la bóveda. Lo pone la puerta de la bóveda
+ * (`VaultMailGate`), y no el API, porque lo que depende de ello no es el correo sino
+ * lo que va por el SERVIDOR al lado: con el correo en la bóveda, «Guardar en Drive»,
+ * «Adjuntar de Drive», «Trae tus datos» y «Clientes de correo» fallan siempre (deuda
+ * `mail-privado-drive-importar-imap`, `packages/config/src/paridad.ts`) y no se
+ * ofrecen, como en la app de Fyne.
+ */
+export const CorreoEnBovedaContext = createContext(false);
+export function useCorreoEnBoveda(): boolean {
+  return useContext(CorreoEnBovedaContext);
+}

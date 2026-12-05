@@ -90,7 +90,7 @@ config:
     # curl (licencia curl, permisiva): con esta imagen corre una tarea programada
     # que solo llama a una URL, sin obligar a nadie a empaquetar una imagen para
     # hacer un POST cada noche.
-    httpTask: alpine/curl:8.23.0@sha256:91a7824b64da1ce69c5461e1549fb3cbb04fba2e2367869114eca65ddc8c74ee
+    httpTask: alpine/curl:8.23.0@sha256:575221cab3b1e4d302ea9babca0424d9f4eefd5a72744e578c51eddc0a9a1f8f
   # Object Storage (S3 UE) para cache de builds/logs. endpoint/región overridable.
   s3:
     endpoint: https://s3.fr-par.scw.cloud

@@ -563,7 +563,7 @@ cloud-controller:
       postgres: rg.fr-par.scw.cloud/sytue-prod-platform/managed-postgres:18.7-sytue.1@sha256:0c83a9477bcff3ca6fbfd675393443936e7c4c4848d2476464b40806f5eb2570
       postgrest: rg.fr-par.scw.cloud/sytue-prod-platform/managed-postgrest:v14.18@sha256:c7cd7e265a85b05248abf53f4473fcec7e327c282d0bd0cf60f1551996d09fcf
       rclone: rg.fr-par.scw.cloud/sytue-prod-platform/managed-rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
-      httpTask: rg.fr-par.scw.cloud/sytue-prod-platform/managed-http-task:8.23.0@sha256:91a7824b64da1ce69c5461e1549fb3cbb04fba2e2367869114eca65ddc8c74ee
+      httpTask: rg.fr-par.scw.cloud/sytue-prod-platform/managed-http-task:8.23.0@sha256:575221cab3b1e4d302ea9babca0424d9f4eefd5a72744e578c51eddc0a9a1f8f
 
 # Sytue Analytics (ADR 0026). El COLECTOR es el endpoint de mas volumen de la
 # plataforma y el unico publico sin autenticar: suelo de 3 replicas para absorber

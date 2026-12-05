@@ -780,7 +780,10 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // trae «Deshacer». Web (`OrganizarConIA.tsx`, `lib/organizarIA.ts`, `/api/agrupar`) y
     // Fyne (`organizar.go`, `api.AgruparFotos`), con la misma instrucción y el mismo
     // lector (los casos de `apps/nucleo/api/testdata/agrupar.json`) y sus tests en las
-    // dos. Las cifradas no entran, como en describir. Sin ventana real.
+    // dos. Las cifradas no entran, como en describir. 2026-12-05, en ventana real (Fyne,
+    // Xvfb, producción; artefacto `ventana-real-8`): en «Álbumes» salen «Organizar en
+    // álbumes» y «Organizar con IA» con su explicación. Falta pulsarlo en ventana real:
+    // la tirada es de solo lectura y pedir la propuesta llama a la IA, que se cobra.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -973,7 +976,19 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // llega nada. No es código por portar: falta su versión privada. 2026-12-05: la web
     // tampoco los ofrece ya con el buzón en la bóveda (`useCorreoEnBoveda`, vigilado por
     // `boveda-sin-servidor.test.tsx` y `lector-boveda.test.tsx` de apps/mail); antes los
-    // ofrecía y fallaban siempre.
+    // ofrecía y fallaban siempre. 2026-12-05, más tarde: en la web, «Guardar en Drive» y
+    // «Adjuntar de Drive» FUNCIONAN con la bóveda: van contra el Drive de la bóveda, que la
+    // puerta del correo abre sola (`client/driveDeLaBoveda.ts`, `client/driveCifrado.ts`);
+    // guardar cifra aquí el adjunto descifrado y lo sube a «Attachments», y adjuntar baja
+    // el fichero cifrado, lo descifra aquí y lo adjunta como copia (con el Drive aún en el
+    // servidor, el selector de siempre, con enlaces). Vigilado por `drive-boveda.test.ts`,
+    // `drive-boveda-solo.test.tsx`, `lector-boveda.test.tsx` y `boveda-sin-servidor.test.tsx`.
+    // Quedan fuera, en las dos, «Trae tus datos» y «Clientes de correo». Y en Fyne,
+    // igual: los dos van contra el Drive de la bóveda (`cifrado.DriveOficina.Abierto`, la
+    // vía de la ofimática), que se abre solo al pulsar y la acción espera a que abra;
+    // adjuntar baja el fichero descifrado y lo adjunta con sus bytes (`ConDriveCifrado`
+    // en apps/fyne/apps/mail, con los mismos textos que la web). Lo que sigue
+    // 'planificado' en las dos es «Trae tus datos» y «Clientes de correo».
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: 'escritorio y móvil — docs/roadmap.md § Mail, bóveda y cifrado',

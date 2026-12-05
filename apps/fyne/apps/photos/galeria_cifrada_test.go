@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,9 +28,11 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/galeriacifrada"
 )
 
-// TestSeccionCifradas: «En tu Drive cifrado» dice lo que no incluye a esas fotos,
-// ofrece abrir el Drive cerrado sin abrirlo solo y, con el índice vacío, lo dice con el
-// vacío compacto. Las fotos van en la línea de tiempo, no en la sección.
+// TestSeccionCifradas: «En tu Drive cifrado» dice lo que no incluye a esas fotos;
+// mientras abre el Drive dice «Descifrando…» sin ningún botón (ya se pidió); tras un
+// fallo lo dice y ofrece «Reintentar»; cerrado sin haberlo pedido, «Mostrar»; y con el
+// índice vacío, lo dice con el vacío compacto. Las fotos van en la línea de tiempo, no
+// en la sección.
 func TestSeccionCifradas(t *testing.T) {
 	test.NewTempApp(t)
 	v := vistaDePrueba(t, nil)
@@ -37,9 +40,18 @@ func TestSeccionCifradas(t *testing.T) {
 	if nota == "gallery.encrypted.note" || !strings.Contains(nota, "Sytue AI") {
 		t.Fatalf("falta la nota en el catálogo nativo: %q", nota)
 	}
-	cerrada := rotulosDeBotones(SeccionCifradas(v, DatosCifradas{Cerrada: true, AlMostrar: func() {}}))
-	if !slices.Contains(cerrada, v.Traduce("gallery.encrypted.show")) {
-		t.Fatalf("sin «Mostrar»: %q", cerrada)
+	mostrar, reintentar := v.Traduce("gallery.encrypted.show"), v.Traduce("action.retry")
+	cerrada := rotulosDeBotones(SeccionCifradas(v, DatosCifradas{Cerrada: true, AlAbrir: func() {}}))
+	if !slices.Equal(cerrada, []string{mostrar}) {
+		t.Fatalf("cerrada sin pedirlo: %q", cerrada)
+	}
+	abriendo := SeccionCifradas(v, DatosCifradas{Cerrada: true, Cargando: true, AlAbrir: func() {}})
+	if b := rotulosDeBotones(abriendo); len(b) != 0 || !slices.Contains(textosDePantalla(abriendo), v.Traduce("gallery.encrypted.opening")) {
+		t.Fatalf("abriendo: %q, botones %q", textosDePantalla(abriendo), b)
+	}
+	fallo := SeccionCifradas(v, DatosCifradas{Cerrada: true, Fallo: "no abre", AlAbrir: func() {}})
+	if b := rotulosDeBotones(fallo); !slices.Equal(b, []string{reintentar}) || !slices.Contains(textosDePantalla(fallo), "no abre") {
+		t.Fatalf("tras un fallo: %q, botones %q", textosDePantalla(fallo), b)
 	}
 	vacia := SeccionCifradas(v, DatosCifradas{Vacia: true})
 	if !slices.Contains(textosDePantalla(vacia), v.Traduce("gallery.encrypted.empty")) {
@@ -66,6 +78,78 @@ func TestSeccionCifradas(t *testing.T) {
 	a.cif.enBoveda = false
 	if a.seccionCifradas() != nil {
 		t.Fatal("sin el Drive en la bóveda no hay sección")
+	}
+}
+
+// plazoDriveCifrado acorta lo que la app abierta espera a que abra el Drive de la bóveda.
+func plazoDriveCifrado(t *testing.T, d time.Duration) {
+	t.Helper()
+	antes := esperaDriveCifrado
+	esperaDriveCifrado = d
+	t.Cleanup(func() { esperaDriveCifrado = antes })
+}
+
+// TestSiElDriveCifradoNoAbreSeDiceYSeReintenta: sin la clave de desbloqueo en el
+// dispositivo, entrar no pide abrir el Drive de la bóveda (la puerta iría sola a Sytue ID
+// y abriría el navegador sin que nadie lo pidiera) y la sección ofrece «Mostrar». Pedido,
+// si no abre a tiempo, la sección dice que no se pudo y ofrece «Reintentar» —nunca
+// «Mostrar» después de pedirlo—, que lo pide una vez más; y si abre más tarde (la persona
+// lo desbloquea arriba), se lee sin pulsar nada.
+func TestSiElDriveCifradoNoAbreSeDiceYSeReintenta(t *testing.T) {
+	test.NewTempApp(t)
+	plazoDriveCifrado(t, 20*time.Millisecond)
+	almacen, _ := almacenConUnaFoto(t)
+	boveda, err := api.NewDrive("http://drive.invalid", nil, nil).WithPrivateData(bovedaEnMemoria{a: almacen})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := Nueva(nil, vistaDePrueba(t, NuevaFototeca()), nil)
+	var abierto atomic.Bool
+	var pedidas atomic.Int32
+	a.GaleriaCifrada = func(_ context.Context, abrir bool) (*api.Drive, error) {
+		if abierto.Load() {
+			return boveda, nil
+		}
+		if abrir {
+			pedidas.Add(1)
+		}
+		return nil, ErrDriveCifradoCerrado
+	}
+	a.ClaveEnDispositivo = func() bool { return false }
+	mostrar, reintentar := a.v.Traduce("gallery.encrypted.show"), a.v.Traduce("action.retry")
+	boton := func(rotulo string) *ui.Boton {
+		var b *ui.Boton
+		esperar(t, "la sección no ofrece «"+rotulo+"»", func() bool {
+			if s := a.seccionCifradas(); s != nil && !a.cif.cargando {
+				b = botonCon(s, rotulo)
+			}
+			return b != nil
+		})
+		return b
+	}
+
+	a.Ir(RutaFotos)
+	test.Tap(boton(mostrar))
+	if pedidas.Load() != 1 {
+		t.Fatalf("sin la clave, al entrar se pidió abrir (%d) o «Mostrar» no lo pidió", pedidas.Load())
+	}
+	b := boton(reintentar)
+	if a.cif.fallo != a.v.Traduce("gallery.encrypted.failed") || slices.Contains(rotulosDeBotones(a.seccionCifradas()), mostrar) {
+		t.Fatalf("sin abrir a tiempo: fallo %q, botones %q", a.cif.fallo, rotulosDeBotones(a.seccionCifradas()))
+	}
+	test.Tap(b)
+	boton(reintentar)
+	if pedidas.Load() != 2 {
+		t.Fatalf("«Reintentar» pidió abrir %d veces en total", pedidas.Load())
+	}
+
+	abierto.Store(true)
+	fyne.DoAndWait(a.DriveCifradoAbierto)
+	esperar(t, "abierto más tarde, no se leyó", func() bool {
+		return !a.cif.cargando && a.cif.fallo == "" && len(a.cif.indice.Fotos) == 1
+	})
+	if b := rotulosDeBotones(a.seccionCifradas()); len(b) != 0 || pedidas.Load() != 2 {
+		t.Fatalf("abierto: botones %q, pedidas %d", b, pedidas.Load())
 	}
 }
 
@@ -273,22 +357,8 @@ func jpegDePrueba(t *testing.T, w, h int) []byte {
 // galeriaDePrueba deja una foto indexada en «Fotos» y el índice leído en la app.
 func galeriaDePrueba(t *testing.T, a *App) (*almacenCifrado, *galeriacifrada.Galeria) {
 	t.Helper()
-	ctx := t.Context()
-	almacen := nuevoAlmacenCifrado()
-	g := galeriacifrada.Nueva(almacen, nil)
-	fotos, err := almacen.CreateFolder(ctx, "raiz", galeriacifrada.CarpetaFotos)
-	if err != nil {
-		t.Fatal(err)
-	}
-	datos := jpegDePrueba(t, 30, 20)
-	f, err := almacen.Upload(ctx, fotos.ID, "IMG_1.jpg", "image/jpeg", bytes.NewReader(datos), int64(len(datos)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := g.Indexar(ctx, f, datos); err != nil {
-		t.Fatal(err)
-	}
-	indice, err := g.Leer(ctx)
+	almacen, g := almacenConUnaFoto(t)
+	indice, err := g.Leer(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

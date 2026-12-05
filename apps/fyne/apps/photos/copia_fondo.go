@@ -150,8 +150,11 @@ func (a *App) driveCifradoEnFondo(ctx context.Context) *api.Drive {
 	if !errors.Is(err, ErrDriveCifradoCerrado) || a.ClaveEnDispositivo == nil || !a.ClaveEnDispositivo() {
 		return nil
 	}
-	// Pedirlo con `abrir` es lo mismo que «Mostrar» en la galería: la puerta de la
-	// bóveda de la App lo abre con la clave de la sesión, fuera de esta goroutine.
+	// Pedirlo con `abrir` es lo mismo que hace la galería al entrar
+	// ([App.entrarEnCifradas]): la puerta de la bóveda de la App lo abre con la clave de
+	// la sesión, fuera de esta goroutine. Aquí se mira cada poco sin depender de
+	// [App.DriveCifradoAbierto], que llega por el hilo de la interfaz (así espera la app
+	// abierta, [App.abrirDriveCifrado]): en segundo plano, mejor no contar con él.
 	if privado, err := a.GaleriaCifrada(ctx, true); err == nil && privado != nil {
 		return privado
 	} else if !errors.Is(err, ErrDriveCifradoCerrado) {

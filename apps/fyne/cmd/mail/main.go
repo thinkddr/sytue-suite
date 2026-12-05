@@ -81,7 +81,7 @@ func main() {
 		w.SetContent(ui.NuevoVacioError(t.T("matrix.failed", nil), ""))
 	} else {
 		w.SetContent(barra.Montar(host.application.Objeto()))
-		w.SetOnClosed(host.application.Close)
+		w.SetOnClosed(host.Close)
 		s.AlFondo(func() {
 			if box := host.Current(identidad); box != nil {
 				box.EnSegundoPlano()

@@ -19,6 +19,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/eml"
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -28,6 +29,9 @@ import (
 // Se navega Mi unidad con sus migas y se elige un fichero, que va al correo como
 // ENLACE (`{drive}/files/{id}`): el permiso lo sigue aplicando Drive a quien lo abra.
 // Las carpetas llegan enteras en la primera página y los ficheros, por páginas.
+//
+// En el buzón privado se navega el Drive de la bóveda y el fichero elegido va con sus
+// BYTES, descifrado (drivecifrado.go): un enlace a la bóveda no lo abre nadie más.
 
 // ExploradorDrive es lo que el selector le pide a Drive. Lo cumple *api.Drive.
 type ExploradorDrive interface {
@@ -92,6 +96,11 @@ type selectorDrive struct {
 	caja     *fyne.Container
 	ancho    float32
 	alElegir func(EnlaceDrive)
+	// alAdjuntar es el del Drive de la bóveda: recibe el fichero elegido ya bajado y
+	// descifrado, en vez de su enlace. bajando, que hay uno bajando: mientras, ni se
+	// navega ni se elige otro.
+	alAdjuntar func(eml.Adjunto)
+	bajando    bool
 
 	// ruta son las carpetas desde Mi unidad hasta la que se ve.
 	ruta        []api.Folder
@@ -101,11 +110,23 @@ type selectorDrive struct {
 	estado      Estado
 	sinSesion   bool
 	cargandoMas bool
+	// motivo es, en el Drive de la bóveda, la clave del texto que dice por qué no
+	// abrió; vacía, el «comprueba tu conexión» de siempre.
+	motivo string
 }
 
 // elegirDeDrive abre el selector sobre el redactor. Elegir añade el enlace (sin
-// repetirlo), cierra y lo dice.
+// repetirlo), cierra y lo dice. En el buzón privado, el fichero entero.
 func (b *Buzon) elegirDeDrive(rd *redaccion) *selectorDrive {
+	if b.driveCifrado != nil {
+		return b.mostrarSelectorDrive(&selectorDrive{alAdjuntar: func(a eml.Adjunto) {
+			if b.redaccion != rd {
+				return // el redactor se cerró mientras
+			}
+			rd.r.Adjuntar(a)
+			b.avisar(ui.AvisoExito, "compose.driveAttachmentAdded", nil)
+		}})
+	}
 	return b.verSelectorDrive(func(e EnlaceDrive) {
 		rd.r.AdjuntarDrive(e)
 		b.avisar(ui.AvisoExito, "compose.driveAttachmentAdded", nil)
@@ -113,12 +134,16 @@ func (b *Buzon) elegirDeDrive(rd *redaccion) *selectorDrive {
 }
 
 func (b *Buzon) verSelectorDrive(alElegir func(EnlaceDrive)) *selectorDrive {
+	return b.mostrarSelectorDrive(&selectorDrive{alElegir: alElegir})
+}
+
+func (b *Buzon) mostrarSelectorDrive(g *selectorDrive) *selectorDrive {
 	lienzo := b.P.Lienzo()
 	if lienzo == nil || b.Explorador == nil {
 		return nil
 	}
 	t := b.P.T
-	g := &selectorDrive{b: b, ancho: AnchoCuerpoDialogo(ui.DialogoMD, lienzo.Size().Width), alElegir: alElegir}
+	g.b, g.ancho = b, AnchoCuerpoDialogo(ui.DialogoMD, lienzo.Size().Width)
 	g.caja = container.New(ui.Columna{})
 	cancelar := ui.NuevoBoton(t.T("common.cancel", nil), nil).Con(ui.Fantasma, ui.TallaMD)
 	g.d = ui.NuevoDialogo(t.T("drive.title", nil), g.caja).Con(ui.DialogoMD, cancelar)
@@ -147,8 +172,11 @@ func (g *selectorDrive) reentrar() {
 
 // abrir enseña una carpeta: nil es Mi unidad, que primero hay que pedir.
 func (g *selectorDrive) abrir(hasta []api.Folder) {
+	if g.bajando {
+		return
+	}
 	g.ruta, g.carpetas, g.ficheros, g.cursor = hasta, nil, nil, ""
-	g.estado, g.sinSesion = Cargando, false
+	g.estado, g.sinSesion, g.motivo = Cargando, false, ""
 	g.pintar()
 	pedir(g.b, func(ctx context.Context) (paginaDrive, error) {
 		r := paginaDrive{ruta: hasta}
@@ -166,6 +194,7 @@ func (g *selectorDrive) abrir(hasta []api.Folder) {
 		if err != nil {
 			var e *api.Error
 			g.estado, g.sinSesion = Error, errors.As(err, &e) && e.Status == http.StatusUnauthorized
+			g.motivo = g.b.motivoDrive(err)
 			g.pintar()
 			return
 		}
@@ -205,11 +234,48 @@ func (g *selectorDrive) masFicheros() {
 }
 
 func (g *selectorDrive) elegir(f api.File) {
+	if g.alAdjuntar != nil {
+		g.bajar(f)
+		return
+	}
 	if g.b.URLDrive == "" {
 		return // sin la URL pública no hay enlace que poner (`disabled={!it.link}`)
 	}
 	g.d.Cerrar()
 	g.alElegir(EnlaceDrive{Nombre: f.Name, URL: EnlaceDeFichero(g.b.URLDrive, f.ID)})
+}
+
+// bajar es elegir en el Drive de la bóveda: el fichero baja entero, descifrado, y va al
+// borrador como uno del equipo. Mientras baja se ve la rueda; si falla, la lista sigue
+// y se dice por qué. Cancelar el selector antes de que llegue no adjunta nada.
+func (g *selectorDrive) bajar(f api.File) {
+	d := g.b.driveCifrado
+	if d == nil || g.bajando {
+		return
+	}
+	g.bajando, g.estado = true, Cargando
+	g.pintar()
+	pedir(g.b, func(ctx context.Context) (eml.Adjunto, error) {
+		return d.bajar(ctx, f)
+	}, func(a eml.Adjunto, err error) {
+		g.bajando = false
+		if !g.d.Abierto() {
+			return
+		}
+		if err != nil {
+			g.estado = Listo
+			g.pintar()
+			t := g.b.P.T
+			desc := ""
+			if m := g.b.motivoDrive(err); m != "" {
+				desc = t.T(m, nil)
+			}
+			g.b.P.Avisar(ui.AvisoPeligro, t.T("compose.attachFailed", nil), desc)
+			return
+		}
+		g.d.Cerrar()
+		g.alAdjuntar(a)
+	})
 }
 
 func (g *selectorDrive) pintar() {
@@ -242,8 +308,11 @@ func (g *selectorDrive) pintar() {
 		dentro = centrado(rueda)
 	case g.estado == Error:
 		titulo, desc := t.T("drive.errorTitle", nil), t.T("drive.errorDescription", nil)
-		if g.sinSesion {
+		switch {
+		case g.sinSesion:
 			titulo, desc = t.T("drive.sessionExpiredTitle", nil), t.T("drive.sessionExpiredDescription", nil)
+		case g.motivo != "":
+			desc = t.T(g.motivo, nil)
 		}
 		vacio := ui.NuevoVacio(titulo, desc)
 		vacio.Ilustracion = iconos.Trazo(iconos.Aviso, 36, "danger-text", v).Objeto()
@@ -268,8 +337,12 @@ func (g *selectorDrive) pintar() {
 		}
 		for _, f := range g.ficheros {
 			tam := ui.NuevoRotulo(i18n.FormatBytes(l, float64(f.SizeBytes)), tema.TextoXS, ui.Normal, "text-subtle")
-			filas = append(filas, nuevaFilaDrive(iconos.Trazo(iconos.Enlace, glifoFilaDrv, "text-muted", v), f.Name, ui.Normal,
-				tam, func() { g.elegir(f) }))
+			// El glifo dice cómo va al correo: enlace, o el fichero mismo (el clip).
+			glifo := iconos.Trazo(iconos.Enlace, glifoFilaDrv, "text-muted", v)
+			if g.alAdjuntar != nil {
+				glifo = Glifo(ClipD, glifoFilaDrv, "text-muted", v)
+			}
+			filas = append(filas, nuevaFilaDrive(glifo, f.Name, ui.Normal, tam, func() { g.elegir(f) }))
 		}
 		if g.cursor != "" {
 			mas := ui.NuevoBoton(t.T("common.loadMore", nil), g.masFicheros).Con(ui.Secundario, ui.TallaSM)
@@ -282,9 +355,15 @@ func (g *selectorDrive) pintar() {
 
 	g.caja.Objects = []fyne.CanvasObject{
 		container.New(ui.Columna{Hueco: aireMigas}, container.New(ui.Flujo{Hueco: huecoMigas, Ancho: g.ancho}, migas...), lista),
-		container.New(ui.Margen{Arr: airePieSelector},
-			ui.NuevoParrafo(t.T("drive.footer", nil), tema.TextoSM, ui.Normal, "text-subtle", v).A(g.ancho)),
 	}
+	// El pie dice cómo va el fichero: como enlace a Sytue Drive o, en el Drive de la
+	// bóveda, entero y descifrado en este dispositivo (los dos textos de la web).
+	pie := "drive.footer"
+	if g.alAdjuntar != nil {
+		pie = "drive.footerVault"
+	}
+	g.caja.Objects = append(g.caja.Objects, container.New(ui.Margen{Arr: airePieSelector},
+		ui.NuevoParrafo(t.T(pie, nil), tema.TextoSM, ui.Normal, "text-subtle", v).A(g.ancho)))
 	g.caja.Refresh()
 	if g.d != nil {
 		g.d.Recolocar() // el diálogo se vuelve a medir con su contenido nuevo

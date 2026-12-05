@@ -592,6 +592,10 @@ export const sv: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Den här mappen är tom.',
   'drive.loadMoreFailed': 'Fler filer kunde inte läsas in.',
   'drive.footer': 'Välj en fil för att bifoga den som en länk till Sytue Drive.',
+  'drive.footerVault': 'Välj en fil att bifoga. Den dekrypteras på den här enheten.',
+  'drive.vaultSignIn': 'Logga in i Sytue ID igen för att låsa upp din krypterade Drive.',
+  'drive.vaultPending':
+    'Din Drive håller fortfarande på att flytta till end-to-end-kryptering. Öppna den i Sytue Drive för att slutföra.',
   'scheduled.title': 'Schemalagda sändningar',
   'scheduled.loading': 'Läser in schemalagda sändningar',
   'scheduled.loadError': 'De schemalagda sändningarna kunde inte läsas in.',

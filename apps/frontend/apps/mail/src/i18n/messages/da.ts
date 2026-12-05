@@ -587,6 +587,10 @@ export const da: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Denne mappe er tom.',
   'drive.loadMoreFailed': 'Flere filer kunne ikke indlæses.',
   'drive.footer': 'Vælg en fil for at vedhæfte den som et link til Sytue Drive.',
+  'drive.footerVault': 'Vælg en fil for at vedhæfte den. Den dekrypteres på denne enhed.',
+  'drive.vaultSignIn': 'Log ind i Sytue ID igen for at låse dit krypterede Drive op.',
+  'drive.vaultPending':
+    'Dit Drive er stadig ved at gå over til end-to-end-kryptering. Åbn det i Sytue Drive for at gøre det færdigt.',
   'scheduled.title': 'Planlagte afsendelser',
   'scheduled.loading': 'Indlæser planlagte afsendelser',
   'scheduled.loadError': 'De planlagte afsendelser kunne ikke indlæses.',

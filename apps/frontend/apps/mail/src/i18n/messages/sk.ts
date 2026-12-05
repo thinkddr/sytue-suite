@@ -644,6 +644,10 @@ export const sk: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Tento priečinok je prázdny.',
   'drive.loadMoreFailed': 'Ďalšie súbory sa nepodarilo načítať.',
   'drive.footer': 'Vyberte súbor a priložte ho ako odkaz na Sytue Drive.',
+  'drive.footerVault': 'Vyberte súbor, ktorý chcete priložiť. Dešifruje sa v tomto zariadení.',
+  'drive.vaultSignIn': 'Znova sa prihláste do Sytue ID a odomknite svoj šifrovaný Drive.',
+  'drive.vaultPending':
+    'Váš Drive ešte prechádza na šifrovanie medzi koncovými bodmi. Dokončite to otvorením v Sytue Drive.',
   'scheduled.title': 'Naplánované odoslania',
   'scheduled.loading': 'Načítavajú sa naplánované odoslania',
   'scheduled.loadError': 'Naplánované odoslania sa nepodarilo načítať.',

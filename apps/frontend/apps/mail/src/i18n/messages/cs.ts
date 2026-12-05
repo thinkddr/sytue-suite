@@ -643,6 +643,10 @@ export const cs: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Tato složka je prázdná.',
   'drive.loadMoreFailed': 'Další soubory se nepodařilo načíst.',
   'drive.footer': 'Vyberte soubor a připojte ho jako odkaz na Sytue Drive.',
+  'drive.footerVault': 'Vyberte soubor, který chcete připojit. Dešifruje se v tomto zařízení.',
+  'drive.vaultSignIn': 'Znovu se přihlaste do Sytue ID a odemkněte svůj šifrovaný Drive.',
+  'drive.vaultPending':
+    'Váš Drive stále přechází na koncové šifrování. Dokončete to otevřením v Sytue Drive.',
   'scheduled.title': 'Naplánovaná odeslání',
   'scheduled.loading': 'Načítání naplánovaných odeslání',
   'scheduled.loadError': 'Naplánovaná odeslání se nepodařilo načíst.',

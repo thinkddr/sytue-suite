@@ -115,9 +115,10 @@ type App struct {
 	// [ErrDriveCifradoCerrado] si aún no lo está. nil: no hay galería cifrada.
 	GaleriaCifrada func(ctx context.Context, abrir bool) (*api.Drive, error)
 	// ClaveEnDispositivo dice si la clave de desbloqueo de Sytue ID está en este
-	// dispositivo (con la sesión, en el almacén seguro del sistema): con ella, la copia
-	// con la app cerrada puede pedir a la puerta de la bóveda que abra el Drive cifrado
-	// (copia_fondo.go). Solo pregunta; la clave no sale de la sesión. nil: no.
+	// dispositivo (con la sesión, en el almacén seguro del sistema): con ella, la puerta
+	// de la bóveda abre sola el Drive cifrado, así que la galería se lo pide al entrar
+	// (galeria_cifrada.go) y la copia con la app cerrada también (copia_fondo.go). Solo
+	// pregunta; la clave no sale de la sesión. nil: no.
 	ClaveEnDispositivo func() bool
 	// AlEntrar abre Sytue ID. Es lo que ofrece la pantalla cuando no hay sesión.
 	AlEntrar func()
@@ -236,6 +237,9 @@ type App struct {
 	cif          estadoCifradas
 	minisCif     *miniaturasCifradas
 	cifDesviadas bool
+	// aperturaCif despierta a quien espera a que se abra el Drive de la bóveda (la
+	// galería cifrada y las subidas, App.abrirDriveCifrado).
+	aperturaCif aperturaCifrada
 	// anyos son los años con fotos de la vista abierta: la barra para saltar a uno.
 	anyos []api.TimelineYear
 	pub   estadoPublico
@@ -457,17 +461,13 @@ func (a *App) Ir(r Ruta) {
 		a.cargarMas()
 		a.pedirRecuerdos()
 		a.pedirAnyos()
-		if !a.cif.pedida {
-			a.cargarCifradas(false)
-		}
+		a.entrarEnCifradas()
 	case RutaAlbumes:
 		a.alb = estadoAlbumes{estadoCarga: estadoCarga{cargando: true}}
 		a.pintar()
 		a.pedirAlbumes()
 		a.pedirAjustes()
-		if !a.cif.pedida {
-			a.cargarCifradas(false)
-		}
+		a.entrarEnCifradas()
 	case RutaRepetidas:
 		a.rep = estadoRepetidas{estadoCarga: estadoCarga{cargando: true}}
 		a.pintar()

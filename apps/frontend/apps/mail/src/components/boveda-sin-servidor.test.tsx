@@ -3,17 +3,20 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
  * Con el buzón en la bóveda, la web no ofrece lo que va por el servidor al lado del
- * correo y con la bóveda falla siempre (deuda `mail-privado-drive-importar-imap`,
- * `packages/config/src/paridad.ts`): «Trae tus datos», «Clientes de correo» y
- * «Adjuntar de Drive» («Guardar en Drive», en `lector-boveda.test.tsx`). La app de
- * Fyne ya los dejaba fuera.
+ * correo y con la bóveda falla siempre (deuda `mail-privado-importar-imap`,
+ * `packages/config/src/paridad.ts`): «Trae tus datos» y «Clientes de correo». La app
+ * de Fyne ya los dejaba fuera.
  *
  * VISTO EN ROJO (2026-12-05): la web los seguía ofreciendo con la bóveda. «Trae tus
- * datos» importa por el JMAP del buzón del servidor, que contesta «congelado»; un
- * cliente IMAP lee el buzón del servidor, al que ya no llega nada; y el selector de
- * Drive lista el Drive del servidor, una copia congelada. Y el distintivo de la
- * respuesta automática en Ajustes se le pedía al servidor: nunca salía.
- * Ejecutar: `bun test`.
+ * datos» importa por el JMAP del buzón del servidor, que contesta «congelado»; y un
+ * cliente IMAP lee el buzón del servidor, al que ya no llega nada. Y el distintivo de
+ * la respuesta automática en Ajustes se le pedía al servidor: nunca salía.
+ *
+ * «Adjuntar de Drive», en cambio, FUNCIONA con la bóveda (PEDIDO 2026-12-05, «Guardar
+ * en drive y adjuntar desde drive deben conseguirse hacer funcionar»): lista el Drive
+ * de la bóveda, que la puerta del correo abre sola, y adjunta una copia descifrada
+ * («Guardar en Drive», en `lector-boveda.test.tsx`). Antes listaba el Drive del
+ * servidor, una copia congelada, y se escondió. Ejecutar: `bun test`.
  */
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
@@ -38,6 +41,10 @@ const { ComposeModal } = await import('./ComposeModal.js');
 const { useT } = await import('../i18n/index.js');
 const { CorreoEnBovedaContext, PrivateMailApiContext } =
   await import('../client/privateMailApi.js');
+const { DriveDeLaBovedaContext } = await import('../client/driveDeLaBoveda.js');
+const { driveFalso, driveDeLaBovedaFalso } = await import('../client/drive-boveda-fixture.js');
+const { PqVaultError } = await import('@sytue/offline/vault');
+type DriveDeLaBoveda = NonNullable<Parameters<typeof DriveDeLaBovedaContext.Provider>[0]['value']>;
 type PrivateMailApi = NonNullable<Parameters<typeof PrivateMailApiContext.Provider>[0]['value']>;
 
 const fetchOriginal = globalThis.fetch;
@@ -57,6 +64,16 @@ beforeEach(() => {
       '/api/changes': { changed: [], destroyed: [], state: 's1', hasMore: false },
       '/api/import': { origins: [], jobs: [] },
       '/api/vacation': { enabled: false, subject: '', body: '' },
+      '/api/drive-files': {
+        items: [
+          {
+            name: 'del-servidor.pdf',
+            isDirectory: false,
+            path: '/del-servidor.pdf',
+            link: 'https://drive.example/s/1',
+          },
+        ],
+      },
     };
     const vacio = { items: [], labels: [], aliases: [], sharedMailboxes: [], primary: '' };
     return Response.json(cuerpo[ruta] ?? vacio);
@@ -165,15 +182,22 @@ test('en los ajustes con la bóveda: sin «Clientes de correo», y la autorespue
   expect(h.querySelector('[data-ajuste="mail-clients"]')).not.toBeNull();
 });
 
-test('con el buzón en la bóveda, «Adjuntar» no ofrece «Adjuntar de Drive»', async () => {
-  const opciones: Record<string, string[]> = {};
-  for (const enBoveda of [true, false]) {
-    const h = host();
-    await act(async () =>
-      render(
-        <I18nProvider locale="es">
-          <ToastProvider>
-            <CorreoEnBovedaContext.Provider value={enBoveda}>
+async function hastaQue(listo: () => boolean): Promise<void> {
+  for (let i = 0; i < 200 && !listo(); i++)
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 5));
+    });
+  if (!listo()) throw new Error('la condición no se cumplió a tiempo');
+}
+
+async function redactor(enBoveda: boolean, drive: DriveDeLaBoveda | null): Promise<HTMLElement> {
+  const h = host();
+  await act(async () =>
+    render(
+      <I18nProvider locale="es">
+        <ToastProvider>
+          <CorreoEnBovedaContext.Provider value={enBoveda}>
+            <DriveDeLaBovedaContext.Provider value={drive}>
               <ComposeModal
                 locale="es"
                 open
@@ -183,22 +207,89 @@ test('con el buzón en la bóveda, «Adjuntar» no ofrece «Adjuntar de Drive»'
                 fromOptions={['ana@sytue.eu']}
                 onClose={() => undefined}
               />
-            </CorreoEnBovedaContext.Provider>
-          </ToastProvider>
-        </I18nProvider>,
-        h,
-      ),
-    );
-    await asentar();
-    // El diálogo se pinta en una capa de `document.body`, fuera de `h`.
-    const adjuntar = document.querySelector<HTMLButtonElement>('button[aria-label="Adjuntar"]');
-    expect(adjuntar).not.toBeNull();
-    await act(async () => adjuntar?.click());
-    opciones[String(enBoveda)] = [...document.querySelectorAll('[role="menuitem"]')].map(
-      (el) => el.textContent?.trim() ?? '',
-    );
+            </DriveDeLaBovedaContext.Provider>
+          </CorreoEnBovedaContext.Provider>
+        </ToastProvider>
+      </I18nProvider>,
+      h,
+    ),
+  );
+  // El diálogo se pinta en una capa de `document.body` cuando ha cargado lo suyo.
+  await hastaQue(() => document.querySelector('button[aria-label="Adjuntar"]') !== null);
+  return h;
+}
+
+// El diálogo y el selector se pintan en capas de `document.body`, fuera del `host`.
+const opcionesDeAdjuntar = async (): Promise<string[]> => {
+  const adjuntar = document.querySelector<HTMLButtonElement>('button[aria-label="Adjuntar"]');
+  expect(adjuntar).not.toBeNull();
+  await act(async () => adjuntar?.click());
+  return [...document.querySelectorAll('[role="menuitem"]')].map(
+    (el) => el.textContent?.trim() ?? '',
+  );
+};
+
+async function abrirSelectorDeDrive(): Promise<void> {
+  const opcion = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (el) => el.textContent?.trim() === 'Adjuntar de Drive',
+  );
+  await act(async () => opcion?.click());
+  await asentar();
+}
+
+const filaDelSelector = (nombre: string): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] li button')].find((b) =>
+    b.textContent?.includes(nombre),
+  );
+
+test('con el buzón y el Drive en la bóveda, «Adjuntar de Drive» adjunta una copia del Drive de la bóveda', async () => {
+  const falso = driveFalso();
+  falso.carpeta('raiz', 'Contratos');
+  falso.fichero('raiz', 'presupuesto.pdf', '%PDF-presupuesto', 'application/pdf');
+  const drive = driveDeLaBovedaFalso(falso);
+  await redactor(true, drive);
+  expect(await opcionesDeAdjuntar()).toEqual(['Adjuntar del equipo', 'Adjuntar de Drive']);
+  await abrirSelectorDeDrive();
+  await hastaQue(() => filaDelSelector('presupuesto.pdf') !== undefined);
+  expect(document.body.textContent).toContain('Contratos');
+  expect(document.body.textContent).toContain('Se descifra en este dispositivo');
+
+  await act(async () => filaDelSelector('presupuesto.pdf')?.click());
+  // Entra como un adjunto más (con sus bytes), no como enlace, y el selector se cierra.
+  await hastaQue(() => document.querySelector('[aria-label="Quitar presupuesto.pdf"]') !== null);
+  await hastaQue(() => filaDelSelector('presupuesto.pdf') === undefined);
+  expect(document.body.textContent).toContain('Adjunto de Drive añadido');
+  expect(falso.pedidas.filter((p) => p.startsWith('download'))).toHaveLength(1);
+  expect(drive.aperturas()).toBe(1);
+  // Ni el Drive del servidor ni su enlace.
+  expect(pedidas.filter((r) => r.includes('drive-files'))).toEqual([]);
+  expect(document.body.textContent).not.toContain('del-servidor.pdf');
+});
+
+test('si el Drive de la bóveda pide volver a entrar, el selector lo dice', async () => {
+  const drive = driveDeLaBovedaFalso(driveFalso(), {
+    abrir: () => Promise.reject(new PqVaultError('signin')),
+  });
+  await redactor(true, drive);
+  await opcionesDeAdjuntar();
+  await abrirSelectorDeDrive();
+  await hastaQue(() => document.body.textContent?.includes('Vuelve a entrar en Sytue ID') ?? false);
+  expect(pedidas.filter((r) => r.includes('drive-files'))).toEqual([]);
+});
+
+test('con el Drive de la persona aún en el servidor, o sin bóveda, el selector de siempre', async () => {
+  for (const [enBoveda, drive] of [
+    [true, driveDeLaBovedaFalso(driveFalso(), { enBoveda: false })],
+    [false, null],
+  ] as const) {
+    pedidas = [];
+    const h = await redactor(enBoveda, drive);
+    expect(await opcionesDeAdjuntar()).toEqual(['Adjuntar del equipo', 'Adjuntar de Drive']);
+    await abrirSelectorDeDrive();
+    await hastaQue(() => filaDelSelector('del-servidor.pdf') !== undefined);
+    expect(pedidas.filter((r) => r.includes('drive-files'))).toHaveLength(1);
+    expect(drive?.aperturas() ?? 0).toBe(0);
     render(null, h);
+    document.body.innerHTML = '';
   }
-  expect(opciones['true']).toEqual(['Adjuntar del equipo']);
-  expect(opciones['false']).toEqual(['Adjuntar del equipo', 'Adjuntar de Drive']);
 });

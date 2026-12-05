@@ -647,6 +647,10 @@ export const sl: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Ta mapa je prazna.',
   'drive.loadMoreFailed': 'Dodatnih datotek ni bilo mogoče naložiti.',
   'drive.footer': 'Izberite datoteko, da jo priložite kot povezavo do Sytue Drive.',
+  'drive.footerVault': 'Izberite datoteko, ki jo želite priložiti. Dešifrira se v tej napravi.',
+  'drive.vaultSignIn': 'Znova se prijavite v Sytue ID, da odklenete svoj šifrirani Drive.',
+  'drive.vaultPending':
+    'Vaš Drive še prehaja na šifriranje od konca do konca. Odprite ga v Sytue Drive, da to dokončate.',
   'scheduled.title': 'Načrtovana pošiljanja',
   'scheduled.loading': 'Nalaganje načrtovanih pošiljanj',
   'scheduled.loadError': 'Načrtovanih pošiljanj ni bilo mogoče naložiti.',

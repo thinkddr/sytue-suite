@@ -5,12 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,11 +21,14 @@ import (
 	"github.com/zalando/go-keyring"
 
 	mailUI "git.sytue.eu/sytue/one/apps/fyne/apps/mail"
+	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/correo"
+	"git.sytue.eu/sytue/one/apps/nucleo/eml"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
@@ -201,6 +206,104 @@ func (a appDeMail) OpenURL(u *url.URL) error {
 // sistema cuando el navegador vuelve por `sytue-mail://`.
 func (a appDeMail) SetOnOpenURL(f func(*url.URL)) { *a.entregar = f }
 
+// bovedaDeAda es el Drive de la bóveda de Ada ya abierto: sus datos privados, en
+// memoria y en claro, como los ve este dispositivo tras descifrarlos.
+type bovedaDeAda struct {
+	api.DriveData
+	mu       sync.Mutex
+	carpetas []api.Folder
+	ficheros []api.File
+	datos    map[string][]byte
+}
+
+func (*bovedaDeAda) PrivateStorageScope() storage.Scope {
+	return storage.Scope{Tenant: orgDeAda, Subject: "ada", Product: "drive"}
+}
+
+func (*bovedaDeAda) Root(context.Context) (api.Folder, error) {
+	return api.Folder{ID: "raiz", Name: "Mi unidad", IsRoot: true}, nil
+}
+
+func (b *bovedaDeAda) Children(_ context.Context, carpeta, _ string) (api.Children, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var hijos api.Children
+	for _, c := range b.carpetas {
+		if c.ParentID != nil && *c.ParentID == carpeta {
+			hijos.Folders = append(hijos.Folders, c)
+		}
+	}
+	for _, f := range b.ficheros {
+		if f.FolderID == carpeta {
+			hijos.Files = append(hijos.Files, f)
+		}
+	}
+	return hijos, nil
+}
+
+func (b *bovedaDeAda) CreateFolder(_ context.Context, padre, nombre string) (api.Folder, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	c := api.Folder{ID: "carpeta-" + nombre, ParentID: &padre, Name: nombre}
+	b.carpetas = append(b.carpetas, c)
+	return c, nil
+}
+
+func (b *bovedaDeAda) Upload(_ context.Context, carpeta, nombre, tipo string, cuerpo io.Reader, _ int64) (api.File, error) {
+	datos, err := io.ReadAll(cuerpo)
+	if err != nil {
+		return api.File{}, err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	f := api.File{ID: "fichero-" + nombre, FolderID: carpeta, Name: nombre, ContentType: tipo, SizeBytes: int64(len(datos))}
+	b.ficheros = append(b.ficheros, f)
+	if b.datos == nil {
+		b.datos = map[string][]byte{}
+	}
+	b.datos[f.ID] = datos
+	return f, nil
+}
+
+// en es lo que hay en una carpeta de la raíz, por nombre de fichero.
+func (b *bovedaDeAda) en(carpeta string) map[string]string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := map[string]string{}
+	for _, c := range b.carpetas {
+		if c.Name != carpeta || c.ParentID == nil || *c.ParentID != "raiz" {
+			continue
+		}
+		for _, f := range b.ficheros {
+			if f.FolderID == c.ID {
+				out[f.Name] = string(b.datos[f.ID])
+			}
+		}
+	}
+	return out
+}
+
+// driveDeAda es el Drive de la bóveda que recibe `nuevoBuzon` (cifrado.DriveOficina
+// en la app): Abierto lo da sobre bovedaDeAda y, con `cerrado`, no lo da hasta que se
+// cierra ese canal, que es la puerta abriendo.
+type driveDeAda struct {
+	boveda  *bovedaDeAda
+	cerrado chan struct{}
+	pedidos atomic.Int32
+}
+
+func (d *driveDeAda) Abierto(ctx context.Context, cuenta cifrado.Cuenta) (*api.Drive, error) {
+	d.pedidos.Add(1)
+	if d.cerrado != nil {
+		select {
+		case <-d.cerrado:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return api.NewDrive(api.ServiceURL(apexDePrueba, "drive"), cuenta.HTTP(), nil).WithPrivateData(d.boveda)
+}
+
 // buzonMontado es el buzón de Ada tal como lo deja `mount`: cableado por `nuevoBuzon`
 // y arrancado con CambiarSesion.
 type buzonMontado struct {
@@ -209,6 +312,7 @@ type buzonMontado struct {
 	traductor *i18n.Translator
 	pantalla  *mailUI.Pantalla
 	buzon     *mailUI.Buzon
+	drive     *driveDeAda
 }
 
 func montarBuzonDeAda(t *testing.T) buzonMontado {
@@ -240,11 +344,43 @@ func montarBuzonDeAda(t *testing.T) buzonMontado {
 	w.Resize(fyne.NewSize(1280, 744))
 
 	cuenta := cuentaDeAda{}
-	buzon := nuevoBuzon(s, a, pantalla, api.NewMail(s.URL("mail"), cuenta.HTTP(), nil), cuenta)
+	drive := &driveDeAda{boveda: &bovedaDeAda{}}
+	buzon := nuevoBuzon(s, a, pantalla, api.NewMail(s.URL("mail"), cuenta.HTTP(), nil), cuenta, drive)
 	scope := cuenta.PrivateStorageScope()
 	buzon.CambiarSesion(t.Context(), sesion.IdentidadDeCuenta(s.URL("id"), scope.Subject, scope.Tenant))
 	t.Cleanup(func() { fyne.DoAndWait(buzon.Parar) })
-	return buzonMontado{red: red, app: a, traductor: traductor, pantalla: pantalla, buzon: buzon}
+	return buzonMontado{red: red, app: a, traductor: traductor, pantalla: pantalla, buzon: buzon, drive: drive}
+}
+
+// alServidor dice si salió alguna petición al servicio `clave`.
+func (r *redDeMentira) alServidor(clave string) bool {
+	host := servicio(clave)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.ContainsFunc(r.pedidas, func(p peticion) bool { return p.host == host })
+}
+
+// avisos son el título y la descripción de los avisos de la pantalla.
+func (m buzonMontado) avisos() []string {
+	var out []string
+	fyne.DoAndWait(func() {
+		for _, a := range append(m.pantalla.Avisos.Avisos(), m.pantalla.Avisos.EnCola()...) {
+			out = append(out, a.Titulo+" — "+a.Descripcion)
+		}
+	})
+	return out
+}
+
+// guardarEnDrive pulsa «Guardar en Drive» en un adjunto del correo abierto: los bytes
+// son los del mensaje ya descifrado.
+func (m buzonMontado) guardarEnDrive(t *testing.T, nombre, contenido string) {
+	t.Helper()
+	guardar := m.pantalla.Lector.AlGuardarEnDrive
+	if guardar == nil {
+		t.Fatal("el lector del buzón privado no ofrece «Guardar en Drive»")
+	}
+	adjunto := mailUI.AdjuntoVisible{Adjunto: eml.Adjunto{Nombre: nombre, Tipo: "application/pdf", Datos: []byte(contenido)}}
+	fyne.DoAndWait(func() { guardar(mailUI.Mensaje{ID: "correo-" + contenido}, adjunto) })
 }
 
 // hasta da vueltas al hilo de la interfaz —donde el conductor de pruebas ejecuta lo
@@ -518,19 +654,95 @@ func TestElLectorPintaElHTMLDelCorreo(t *testing.T) {
 	}
 }
 
-// TestLoQueSeQuedaFueraNoVuelveSinDecidirlo: Drive, «Trae tus datos» y «Clientes de
-// correo» se quedan fuera del buzón privado A PROPÓSITO, porque con el correo en la
-// bóveda no funcionan: el Drive del servidor está congelado (y guardar subiría el
-// adjunto en claro), la importación entra por un JMAP que contesta «congelado» y un
-// cliente IMAP lee un buzón al que ya no llega nada. Si alguno vuelve, que sea
-// cambiando también el porqué de `nuevoBuzon` y la deuda
-// `mail-privado-drive-importar-imap` de apps/frontend/packages/config/src/paridad.ts.
+// TestGuardarEnDriveVaAAttachmentsDeLaBoveda: «Guardar en Drive» del buzón privado deja
+// el adjunto, ya descifrado, en «Attachments» del Drive de la BÓVEDA —creando la
+// carpeta la primera vez— con un nombre libre, y el aviso dice el nombre con que quedó.
+// Nada sale al Drive del servidor, que lo guardaría en claro. «Adjuntar de Drive»
+// navega ese mismo Drive y no lleva enlace al del servidor.
+//
+// VISTO EN ROJO (2026-12-05): sin Drive en `nuevoBuzon`, «Adjuntar de Drive» no salía
+// («no va por el Drive de la bóveda (explorador false…)»); con el Drive del servidor
+// (`ConDrive(api.NewDrive(...))`), el adjunto salía en claro al servicio de Drive y a
+// la bóveda no llegaba nada («no ha pasado en 5 s: guardar el primer adjunto»).
+func TestGuardarEnDriveVaAAttachmentsDeLaBoveda(t *testing.T) {
+	m := montarBuzonDeAda(t)
+	if m.buzon.Explorador == nil || m.buzon.URLDrive != "" {
+		t.Fatalf("«Adjuntar de Drive» no va por el Drive de la bóveda (explorador %v, enlaces a %q)", m.buzon.Explorador != nil, m.buzon.URLDrive)
+	}
+	m.guardarEnDrive(t, "factura.pdf", "%PDF factura de marzo")
+	hasta(t, "guardar el primer adjunto", func() bool { return len(m.drive.boveda.en("Attachments")) == 1 })
+	m.guardarEnDrive(t, "factura.pdf", "%PDF factura de abril")
+	quiero := map[string]string{"factura.pdf": "%PDF factura de marzo", "factura (2).pdf": "%PDF factura de abril"}
+	hasta(t, "guardar el segundo con un nombre libre", func() bool { return len(m.drive.boveda.en("Attachments")) == 2 })
+	if got := m.drive.boveda.en("Attachments"); !maps.Equal(got, quiero) {
+		t.Fatalf("en Attachments de la bóveda hay %q, no %q", got, quiero)
+	}
+	dicho := m.traductor.T("reader.savedToDrive", nil) + " — " + m.traductor.T("reader.savedToDriveIn", i18n.Vars{"name": "factura (2).pdf"})
+	hasta(t, "decir con qué nombre quedó", func() bool { return slices.Contains(m.avisos(), dicho) })
+	if m.red.alServidor("drive") {
+		t.Fatal("el adjunto salió al Drive del servidor")
+	}
+}
+
+// TestGuardarEnDriveEsperaAQueAbraLaBoveda: con el Drive de la bóveda aún cerrado, la
+// persona pulsa una vez y ya está: el buzón espera a que la puerta abra (con la clave
+// de Sytue ID del dispositivo, sola) y entonces guarda. Mientras, el botón sigue
+// apagado y no se dice nada, ni «vuelve a pulsar».
+//
+// VISTO EN ROJO (2026-12-05): pidiendo el Drive sin esperar (un plazo de cero, que es
+// lo que hace la ofimática al decir «guarda otra vez»), el buzón avisaba enseguida
+// «No se ha podido guardar en Drive. — «contrato.pdf» sigue en el mensaje…» y el botón
+// volvía a encenderse sin haber guardado.
+func TestGuardarEnDriveEsperaAQueAbraLaBoveda(t *testing.T) {
+	m := montarBuzonDeAda(t)
+	m.drive.cerrado = make(chan struct{})
+	m.guardarEnDrive(t, "contrato.pdf", "%PDF contrato")
+	hasta(t, "pedir el Drive de la bóveda", func() bool { return m.drive.pedidos.Load() == 1 })
+	time.Sleep(20 * time.Millisecond)
+	var apagado bool
+	fyne.DoAndWait(func() { apagado = len(m.pantalla.Lector.Guardando) == 1 })
+	if avisos := m.avisos(); !apagado || len(avisos) != 0 {
+		t.Fatalf("con la bóveda abriendo: botón apagado %v, avisos %q", apagado, avisos)
+	}
+	close(m.drive.cerrado)
+	hasta(t, "guardar en cuanto abre", func() bool { return m.drive.boveda.en("Attachments")["contrato.pdf"] == "%PDF contrato" })
+	dicho := m.traductor.T("reader.savedToDrive", nil) + " — " + m.traductor.T("reader.savedToDriveIn", i18n.Vars{"name": "contrato.pdf"})
+	hasta(t, "decir dónde quedó", func() bool { return slices.Contains(m.avisos(), dicho) })
+	if m.drive.pedidos.Load() != 1 {
+		t.Fatalf("se pidió el Drive %d veces por una pulsación", m.drive.pedidos.Load())
+	}
+}
+
+// TestGuardarEnDriveDicePorQueNoAbre: si el Drive de la bóveda no puede abrir por algo
+// que reintentar no arregla, el aviso lo dice (aquí, que falta la clave de Sytue ID en
+// el dispositivo) en vez de «inténtalo de nuevo en un momento».
+//
+// VISTO EN ROJO (2026-12-05): sin poner el motivo en el aviso, decía ««factura.pdf»
+// sigue en el mensaje. Inténtalo de nuevo en un momento.»: «no ha pasado en 5 s: decir
+// que falta entrar en Sytue ID».
+func TestGuardarEnDriveDicePorQueNoAbre(t *testing.T) {
+	m := montarBuzonDeAda(t)
+	fyne.DoAndWait(func() {
+		m.buzon.ConDriveCifrado(func(context.Context) (*api.Drive, error) {
+			return nil, guardardrive.ErrBovedaSinClave
+		}, motivoDriveMail)
+	})
+	m.guardarEnDrive(t, "factura.pdf", "%PDF")
+	dicho := m.traductor.T("reader.saveToDriveFailed", nil) + " — " + m.traductor.T("drive.vaultSignIn", nil)
+	hasta(t, "decir que falta entrar en Sytue ID", func() bool { return slices.Contains(m.avisos(), dicho) })
+}
+
+// TestLoQueSeQuedaFueraNoVuelveSinDecidirlo: «Trae tus datos» y «Clientes de correo»
+// se quedan fuera del buzón privado A PROPÓSITO, porque con el correo en la bóveda no
+// funcionan: la importación entra por un JMAP que contesta «congelado» y un cliente
+// IMAP lee un buzón al que ya no llega nada. Si alguno vuelve, que sea cambiando
+// también el porqué de `nuevoBuzon` y la deuda `mail-privado-drive-importar-imap` de
+// apps/frontend/packages/config/src/paridad.ts. (Drive volvió, sobre el Drive de la
+// bóveda: TestGuardarEnDriveVaAAttachmentsDeLaBoveda.)
 func TestLoQueSeQuedaFueraNoVuelveSinDecidirlo(t *testing.T) {
 	m := montarBuzonDeAda(t)
 	b := m.buzon
 	fuera := map[string]bool{
-		"«Guardar en Drive» (ConDrive)":                             b.Drive != nil || m.pantalla.Lector.AlGuardarEnDrive != nil,
-		"«Adjuntar de Drive» (ConDrive, URLDrive)":                  b.Explorador != nil || b.URLDrive != "",
 		"«Trae tus datos» (ConImportar)":                            m.pantalla.Menu.Importar != nil,
 		"«Clientes de correo» (URLCuenta, contraseñas de Sytue ID)": b.URLCuenta != "",
 	}

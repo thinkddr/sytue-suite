@@ -590,6 +590,10 @@ export const hu: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Ez a mappa üres.',
   'drive.loadMoreFailed': 'Nem sikerült további fájlokat betölteni.',
   'drive.footer': 'Válasszon egy fájlt, hogy a Sytue Drive-ra mutató hivatkozásként csatolja.',
+  'drive.footerVault': 'Válasszon egy csatolandó fájlt. A visszafejtés ezen az eszközön történik.',
+  'drive.vaultSignIn': 'Jelentkezzen be újra a Sytue ID-ba a titkosított Drive feloldásához.',
+  'drive.vaultPending':
+    'A Drive-ja még átáll a végponttól végpontig tartó titkosításra. A befejezéshez nyissa meg a Sytue Drive-ban.',
   'scheduled.title': 'Ütemezett küldések',
   'scheduled.loading': 'Ütemezett küldések betöltése',
   'scheduled.loadError': 'Nem sikerült betölteni az ütemezett küldéseket.',

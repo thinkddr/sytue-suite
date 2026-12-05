@@ -149,6 +149,9 @@ type Buzon struct {
 	// pública, con la que se escribe el enlace. Llegan con ConDrive.
 	Explorador ExploradorDrive
 	URLDrive   string
+	// driveCifrado es el Drive de la bóveda del buzón privado (ConDriveCifrado), que es
+	// también Drive y Explorador; nil con el del servidor.
+	driveCifrado *driveCifrado
 	// Invitaciones lee y contesta las invitaciones de calendario del lector, y fmto es
 	// el estado del lector con formato (formato_lector.go). Nil: como siempre.
 	Invitaciones Invitaciones
@@ -396,7 +399,7 @@ func NuevoBuzon(p *Pantalla, s Servicio) *Buzon {
 //
 // Si además sabe navegar (*api.Drive sí), el redactor ofrece «Adjuntar de Drive».
 func (b *Buzon) ConDrive(d Guardador) *Buzon {
-	b.Drive, b.Explorador = d, nil
+	b.Drive, b.Explorador, b.driveCifrado = d, nil, nil
 	b.P.Lector.AlGuardarEnDrive = nil
 	if d != nil {
 		b.P.Lector.AlGuardarEnDrive = b.guardarEnDrive

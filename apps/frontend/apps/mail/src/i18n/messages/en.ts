@@ -703,6 +703,10 @@ export const en = {
   'drive.emptyFolder': 'This folder is empty.',
   'drive.loadMoreFailed': 'No more files could be loaded.',
   'drive.footer': 'Pick a file to attach it as a link to Sytue Drive.',
+  'drive.footerVault': 'Pick a file to attach it. It is decrypted on this device.',
+  'drive.vaultSignIn': 'Sign in to Sytue ID again to unlock your encrypted Drive.',
+  'drive.vaultPending':
+    'Your Drive is still moving to end-to-end encryption. Open it in Sytue Drive to finish.',
 
   // --- Envíos programados ---------------------------------------------------
   'scheduled.title': 'Scheduled sends',

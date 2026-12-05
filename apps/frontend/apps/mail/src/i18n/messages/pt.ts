@@ -594,6 +594,11 @@ export const pt: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Esta pasta está vazia.',
   'drive.loadMoreFailed': 'Não foi possível carregar mais ficheiros.',
   'drive.footer': 'Escolha um ficheiro para o anexar como ligação para o Sytue Drive.',
+  'drive.footerVault': 'Escolha um ficheiro para anexar. É desencriptado neste dispositivo.',
+  'drive.vaultSignIn':
+    'Volte a iniciar sessão no Sytue ID para desbloquear o seu Drive encriptado.',
+  'drive.vaultPending':
+    'O seu Drive ainda está a passar para encriptação ponto a ponto. Abra-o no Sytue Drive para concluir.',
   'scheduled.title': 'Envios agendados',
   'scheduled.loading': 'A carregar envios agendados',
   'scheduled.loadError': 'Não foi possível carregar os envios agendados.',

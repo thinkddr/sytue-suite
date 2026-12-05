@@ -633,6 +633,10 @@ export const it: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Questa cartella è vuota.',
   'drive.loadMoreFailed': 'Impossibile caricare altri file.',
   'drive.footer': 'Scegli un file per allegarlo come link a Sytue Drive.',
+  'drive.footerVault': 'Scegli un file da allegare. Viene decifrato su questo dispositivo.',
+  'drive.vaultSignIn': 'Accedi di nuovo a Sytue ID per sbloccare il tuo Drive cifrato.',
+  'drive.vaultPending':
+    'Il tuo Drive sta ancora passando alla crittografia end-to-end. Aprilo in Sytue Drive per completare.',
 
   // --- Envíos programados ---------------------------------------------------
   'scheduled.title': 'Invii programmati',

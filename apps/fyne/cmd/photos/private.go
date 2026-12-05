@@ -67,7 +67,8 @@ func newPhotosStorage(suite *sesion.Suite, application fyne.App, window fyne.Win
 			host.needed = false
 			host.render(text)
 		}
-		// La copia que esperaba por el Drive cifrado sigue ya (ADR 0086).
+		// Lo que esperaba por el Drive cifrado sigue ya: la galería cifrada que se
+		// estaba abriendo, «Añadir fotos» y la copia (ADR 0086).
 		if current := host.presenter.Load(); current != nil {
 			fyne.Do(current.app.DriveCifradoAbierto)
 		}
@@ -218,7 +219,9 @@ func (h *photosStorage) originalRepository(ctx context.Context, resources *cifra
 
 // drivePrivado es el Drive privado de la cuenta (la bóveda o Matrix, lo que elija
 // cifrado.AplicacionDrive). Si aún no está montado, lo pide —la galería enseña
-// arriba su panel para desbloquearlo— y devuelve ErrNotReady.
+// arriba su panel para desbloquearlo— y devuelve ErrNotReady al momento. Cada
+// petición es un Retry, que reinicia una puerta a medio abrir: quien espera a que
+// abra no lo vuelve a pedir, espera a mountDrive (photos.App.DriveCifradoAbierto).
 func (h *photosStorage) drivePrivado(ctx context.Context, cuenta cifrado.Cuenta, identity auth.IdentitySnapshot, text func(string) string) (*privateDrive.Repository, error) {
 	if err := cuenta.Check(ctx); err != nil {
 		return nil, err
@@ -250,8 +253,9 @@ func (h *photosStorage) drivePrivado(ctx context.Context, cuenta cifrado.Cuenta,
 // del servidor mientras su fuente siga en `legacy`, como la web; si no —la persona ya
 // tiene su Drive en la bóveda—, el Drive privado de la cuenta (vaultfiles.Store en
 // la bóveda, por cifrado.AplicacionDrive), al que se sube cifrado y que la galería del
-// servidor no indexa. Sin él abierto todavía, photoView.ErrDriveCifradoCerrado (y la
-// galería enseña arriba cómo desbloquearlo).
+// servidor no indexa. Sin él abierto todavía, pide abrirlo y devuelve
+// photoView.ErrDriveCifradoCerrado al momento: la galería espera a que abra antes de
+// subir, y solo si no abre a tiempo dice que se desbloquee arriba.
 func (h *photosStorage) driveDeSubida(cuenta cifrado.Cuenta, identity auth.IdentitySnapshot, driveURL string, text func(string) string) func(context.Context) (*api.Drive, error) {
 	drive := h.driveCifrado(cuenta, identity, driveURL, text)
 	return func(ctx context.Context) (*api.Drive, error) { return drive(ctx, true) }
@@ -259,7 +263,8 @@ func (h *photosStorage) driveDeSubida(cuenta cifrado.Cuenta, identity auth.Ident
 
 // galeriaCifrada es App.GaleriaCifrada (ADR 0086): el Drive privado de la cuenta si su
 // Drive está en la bóveda, para leer y escribir el índice de la galería cifrada;
-// (nil, nil) si sigue en el servidor. Sin `abrir`, no pide desbloquearlo.
+// (nil, nil) si sigue en el servidor. Sin `abrir`, no pide desbloquearlo; con él
+// (la galería al entrar, si la clave está en el dispositivo), como driveDeSubida.
 func (h *photosStorage) galeriaCifrada(cuenta cifrado.Cuenta, identity auth.IdentitySnapshot, driveURL string, text func(string) string) func(context.Context, bool) (*api.Drive, error) {
 	drive := h.driveCifrado(cuenta, identity, driveURL, text)
 	return func(ctx context.Context, abrir bool) (*api.Drive, error) {
@@ -290,7 +295,8 @@ func (h *photosStorage) driveCifrado(cuenta cifrado.Cuenta, identity auth.Identi
 			return servidor, nil
 		}
 		if !abrir && h.driveRepository.Load() == nil {
-			// Sin pedir desbloquearlo: la galería lo ofrece («Mostrar»).
+			// Sin pedir desbloquearlo: la galería lo pide sola al entrar si la clave
+			// está en el dispositivo, y si no lo ofrece («Mostrar»).
 			if h.driveFailure != nil {
 				return nil, photoView.ErrDriveCifradoNoDisponible
 			}

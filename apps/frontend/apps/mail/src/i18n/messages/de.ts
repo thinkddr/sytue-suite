@@ -652,6 +652,12 @@ export const de: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Dieser Ordner ist leer.',
   'drive.loadMoreFailed': 'Es konnten keine weiteren Dateien geladen werden.',
   'drive.footer': 'Wählen Sie eine Datei, um sie als Link zu Sytue Drive anzuhängen.',
+  'drive.footerVault':
+    'Wählen Sie eine Datei zum Anhängen. Sie wird auf diesem Gerät entschlüsselt.',
+  'drive.vaultSignIn':
+    'Melden Sie sich erneut bei Sytue ID an, um Ihr verschlüsseltes Drive zu entsperren.',
+  'drive.vaultPending':
+    'Ihr Drive wird noch auf Ende-zu-Ende-Verschlüsselung umgestellt. Öffnen Sie es in Sytue Drive, um den Vorgang abzuschließen.',
 
   // --- Envíos programados ---------------------------------------------------
   'scheduled.title': 'Geplanter Versand',

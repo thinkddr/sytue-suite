@@ -30,7 +30,9 @@ import {
   type ReplyTemplate,
   MailHttpError,
 } from '../client/mailApi.js';
-import { useCorreoEnBoveda, usePrivateMailApi } from '../client/privateMailApi.js';
+import { usePrivateMailApi } from '../client/privateMailApi.js';
+import { claveDelMotivo, motivoDe, useDriveDeLaBoveda } from '../client/driveDeLaBoveda.js';
+import type { PaginaDeFicheros, PickerItem } from '@sytue/shell';
 import { restaurarZoomDelViewport } from '@sytue/ui/browser/zoom';
 import type { Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
@@ -434,10 +436,33 @@ function Redactor({
   >([]);
   // Selector «Adjuntar desde Drive» abierto (modal sobre el compositor).
   const [drivePickerOpen, setDrivePickerOpen] = useState(false);
-  // Con el buzón en la bóveda no se ofrece: el selector lista el Drive del servidor, que
-  // con la bóveda es una copia congelada, con enlaces que el Drive de la persona ya no
-  // enseña (como en la app de Fyne).
-  const sinDrive = useCorreoEnBoveda();
+  // Con el buzón en la bóveda, el Drive de la bóveda, que la puerta del correo abre
+  // sola (`null` sin bóveda). Si el Drive de la persona también está en la bóveda, el
+  // selector lo lista descifrando aquí y adjunta una COPIA del fichero: el Drive del
+  // servidor es entonces una copia congelada, y un enlace a él no lleva a nada. Si no,
+  // el selector de siempre, con enlaces al Drive del servidor.
+  const driveBoveda = useDriveDeLaBoveda();
+  const [drivePickerBoveda, setDrivePickerBoveda] = useState(false);
+  const listarBoveda = useMemo(() => {
+    if (!driveBoveda) return undefined;
+    let listado: Promise<(ruta: string, cursor?: string) => Promise<PaginaDeFicheros>> | null =
+      null;
+    return async (ruta: string, cursor?: string): Promise<PaginaDeFicheros> => {
+      try {
+        listado ??= Promise.all([driveBoveda.usar(), import('../client/driveCifrado.js')]).then(
+          ([drive, cifrado]) => cifrado.listadoDeDrive(drive),
+        );
+        return await (
+          await listado
+        )(ruta, cursor);
+      } catch (error) {
+        // «Reintentar» vuelve a abrir el Drive si fue eso lo que falló.
+        listado = null;
+        const clave = claveDelMotivo(await motivoDe(error));
+        throw Object.assign(new Error('drive'), clave ? { description: t(clave) } : {});
+      }
+    };
+  }, [driveBoveda, t]);
   // El icono de Contactos de cada fila abre la libreta y añade lo elegido a ESE
   // campo, con el nombre delante del correo como hace el autocompletado.
   const [libretaPara, setLibretaPara] = useState<'to' | 'cc' | 'bcc' | null>(null);
@@ -723,22 +748,25 @@ function Redactor({
   ]);
 
   // Adjuntar ficheros del disco: los lee a base64 y los añade a la lista.
-  async function handleFilesChosen(list: FileList | null): Promise<void> {
-    if (!list || list.length === 0) return;
+  // Dice si se añadieron.
+  async function handleFilesChosen(list: FileList | readonly File[] | null): Promise<boolean> {
+    if (!list || list.length === 0) return false;
     for (const f of Array.from(list)) {
       if (f.size > MAX_ATTACHMENT_BYTES) {
         toast.notify({
           tone: 'danger',
           title: t('compose.imageTooLarge', { max: MAX_ATTACHMENT_MB }),
         });
-        return;
+        return false;
       }
     }
     try {
       const nuevos = await Promise.all(Array.from(list).map(fileToAttachment));
       setFiles((prev) => [...prev, ...nuevos]);
+      return true;
     } catch {
       toast.notify({ tone: 'danger', title: t('compose.attachFailed') });
+      return false;
     } finally {
       if (fileInput.current) fileInput.current.value = ''; // permite re-elegir el mismo fichero
     }
@@ -1094,6 +1122,41 @@ function Redactor({
     toast.notify({ tone: 'success', title: t('compose.driveAttachmentAdded') });
   }
 
+  async function abrirDrive(): Promise<void> {
+    setDrivePickerBoveda(driveBoveda ? await driveBoveda.enBoveda() : false);
+    setDrivePickerOpen(true);
+  }
+
+  // Con el Drive en la bóveda: el fichero se baja cifrado, se descifra aquí y entra
+  // como un adjunto más, igual que uno del equipo. El selector espera mientras tanto.
+  async function adjuntarDeBoveda(item: PickerItem): Promise<void> {
+    if (!driveBoveda || !item.id) return;
+    if (item.size !== undefined && item.size > MAX_ATTACHMENT_BYTES) {
+      toast.notify({
+        tone: 'danger',
+        title: t('compose.imageTooLarge', { max: MAX_ATTACHMENT_MB }),
+      });
+      return;
+    }
+    try {
+      const [drive, cifrado] = await Promise.all([
+        driveBoveda.usar(),
+        import('../client/driveCifrado.js'),
+      ]);
+      const fichero = await cifrado.bajarDeDrive(drive, item.id, MAX_ATTACHMENT_BYTES);
+      if (!(await handleFilesChosen([fichero]))) return;
+      setDrivePickerOpen(false);
+      toast.notify({ tone: 'success', title: t('compose.driveAttachmentAdded') });
+    } catch (error) {
+      const clave = claveDelMotivo(await motivoDe(error));
+      toast.notify({
+        tone: 'danger',
+        title: t('compose.attachFailed'),
+        ...(clave ? { description: t(clave) } : {}),
+      });
+    }
+  }
+
   return (
     <>
       <Modal
@@ -1177,17 +1240,15 @@ function Redactor({
                     >
                       {t('compose.attachFromDevice')}
                     </MenuItem>
-                    {sinDrive ? null : (
-                      <MenuItem
-                        icon={<Icon name="grid" size={16} />}
-                        onClick={() => {
-                          close();
-                          setDrivePickerOpen(true);
-                        }}
-                      >
-                        {t('compose.attachFromDrive')}
-                      </MenuItem>
-                    )}
+                    <MenuItem
+                      icon={<Icon name="grid" size={16} />}
+                      onClick={() => {
+                        close();
+                        void abrirDrive();
+                      }}
+                    >
+                      {t('compose.attachFromDrive')}
+                    </MenuItem>
                   </>
                 )}
               </Dropdown>
@@ -1645,6 +1706,11 @@ function Redactor({
           locale={locale}
           onClose={() => setDrivePickerOpen(false)}
           onPick={handleDrivePick}
+          boveda={
+            drivePickerBoveda && listarBoveda
+              ? { listar: listarBoveda, adjuntar: adjuntarDeBoveda }
+              : undefined
+          }
         />
       ) : null}
     </>

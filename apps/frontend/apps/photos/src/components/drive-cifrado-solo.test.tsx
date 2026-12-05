@@ -1,0 +1,98 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
+ *
+ * Con el Drive de la persona en la bóveda, la galería abre el Drive cifrado SOLA: la
+ * bóveda abre con la clave de Sytue ID, sin preguntar nada.
+ *
+ * VISTO EN ROJO (2026-12-05, «Debe desbloquearse la bóveda de Drive automáticamente
+ * en vez de tener el usuario que pulsar en Drive cifrado en Photos»): la tarjeta «En
+ * tu Drive cifrado» esperaba a que se pulsara «Mostrar», y hasta entonces las fotos
+ * cifradas no salían en la galería. Ejecutar: `bun test`.
+ */
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { afterAll, afterEach, expect, test } from 'bun:test';
+import type { JSX } from 'preact';
+import { render } from 'preact';
+import { act } from 'preact/test-utils';
+
+// El DOM falso solo mientras corre ESTE fichero (ver miniatura-seleccion.test.tsx): si
+// se queda, las pruebas que corren después sin él (`localStorage`, la URL) fallan.
+const registrado = typeof document === 'undefined';
+if (registrado) GlobalRegistrator.register();
+afterAll(async () => {
+  if (registrado) await GlobalRegistrator.unregister();
+});
+process.env.BASE_URL ??= '/photos/';
+
+const { FotosCifradas, useDriveCifrado } = await import('./FotosCifradas.js');
+type Galeria = Parameters<typeof FotosCifradas>[0]['viva'];
+type Deps = NonNullable<Parameters<typeof useDriveCifrado>[2]>;
+type Drive = Awaited<ReturnType<Deps['abrir']>>;
+
+const hosts: HTMLElement[] = [];
+afterEach(() => {
+  for (const h of hosts.splice(0)) {
+    render(null, h);
+    h.remove();
+  }
+});
+
+const galeria = { abierta: false, indice: null, fallo: false } as unknown as Galeria;
+
+function Tarjeta(props: { deps: Deps }): JSX.Element {
+  const cifrado = useDriveCifrado('ana', 'org', props.deps);
+  return <FotosCifradas locale="es" cifrado={cifrado} viva={galeria} />;
+}
+
+async function montar(deps: Deps): Promise<HTMLElement> {
+  const h = document.createElement('div');
+  document.body.appendChild(h);
+  hosts.push(h);
+  await act(async () => render(<Tarjeta deps={deps} />, h));
+  for (let i = 0; i < 5; i++) await act(async () => {});
+  return h;
+}
+
+const botones = (h: HTMLElement): string[] =>
+  [...h.querySelectorAll('button')].map((b) => b.textContent?.trim() ?? '');
+
+test('con el Drive en la bóveda, el Drive cifrado se abre solo, sin «Mostrar»', async () => {
+  let aperturas = 0;
+  const h = await montar({
+    enBoveda: async () => true,
+    abrir: async () => {
+      aperturas++;
+      return {
+        repositorio: {},
+        signal: new AbortController().signal,
+        cerrar: async () => {},
+      } as unknown as Drive;
+    },
+  });
+  expect(aperturas).toBe(1);
+  expect(h.textContent).toContain('En tu Drive cifrado');
+  expect(botones(h)).not.toContain('Mostrar');
+});
+
+test('mientras abre dice que se está abriendo, no que hay que pulsar nada', async () => {
+  const h = await montar({
+    enBoveda: async () => true,
+    abrir: () => new Promise<Drive>(() => {}),
+  });
+  expect(h.querySelector('[role="status"]')).not.toBeNull();
+  expect(botones(h)).not.toContain('Mostrar');
+});
+
+test('con el Drive en el servidor no se abre nada ni sale la tarjeta', async () => {
+  let aperturas = 0;
+  const h = await montar({
+    enBoveda: async () => false,
+    abrir: async () => {
+      aperturas++;
+      throw new Error('no debería abrirse');
+    },
+  });
+  expect(aperturas).toBe(0);
+  expect(h.textContent).toBe('');
+});

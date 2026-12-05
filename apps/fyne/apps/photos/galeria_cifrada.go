@@ -47,8 +47,14 @@ import (
 // precedido de [prefijoCifrada], que ninguna llamada al servidor recibe: las miniaturas
 // de esos ids las descifra [miniaturasCifradas], no la red.
 //
-// No se abre el Drive de la bóveda por su cuenta: si no está montado, la sección
-// ofrece «Mostrar», que es lo que pide desbloquearlo (como subir).
+// El Drive de la bóveda se abre solo al entrar en la galería (Fotos o Álbumes) si la
+// clave de desbloqueo de Sytue ID está en el dispositivo ([App.ClaveEnDispositivo]): se
+// le pide a su puerta una vez, la sección dice «Descifrando…» mientras abre y, abierto,
+// se lee ([App.abrirDriveCifrado]). Sin la clave no se pide solo: la puerta iría a Sytue
+// ID a por ella y abriría el navegador sin que nadie lo hubiera pedido; la sección ofrece
+// «Mostrar», que es lo que lo pide. Si no abre en [esperaDriveCifrado] o falla, la sección
+// dice por qué y ofrece «Reintentar»; y si abre después (la persona lo desbloquea arriba,
+// en el panel de la puerta), se lee igual ([App.DriveCifradoAbierto]).
 
 // prefijoCifrada marca en la línea de tiempo las fotos de la galería cifrada. Los ids
 // de Drive no llevan «:» (galeriacifrada solo admite letras, cifras, «-» y «_»), así
@@ -85,7 +91,10 @@ type estadoCifradas struct {
 	pedida bool
 	// enBoveda: el Drive de la persona está en la bóveda; sin ello no hay sección.
 	enBoveda bool
-	cerrada  bool
+	// cerrada: el Drive de la bóveda sigue sin abrir en este dispositivo (sin pedirlo,
+	// o pedido y sin abrir a tiempo); al abrirse se lee ([App.DriveCifradoAbierto]).
+	cerrada bool
+	// cargando: abriendo el Drive de la bóveda o leyendo su índice.
 	cargando bool
 	fallo    string
 	galeria  *galeriacifrada.Galeria
@@ -187,8 +196,94 @@ func (a *App) desviarCifradas() {
 	}
 }
 
-// cargarCifradas lee la galería cifrada. Con `abrir`, pide desbloquear el Drive de la
-// bóveda si aún no lo está.
+// esperaDriveCifrado es lo que se espera, con la app abierta, a que la puerta de la
+// bóveda abra el Drive cifrado que se le acaba de pedir: abrirlo con la clave del
+// dispositivo lleva unos segundos, y si hace falta la persona (volver a entrar en Sytue
+// ID), puede que algo más. Lo mismo que la copia en fondo (esperaBovedaFondo). Las
+// pruebas lo acortan.
+var esperaDriveCifrado = time.Minute
+
+// aperturaCifrada avisa a quien espera a que se abra el Drive de la bóveda: su canal se
+// cierra en [App.DriveCifradoAbierto] y se cambia por otro. Es de la App y se usa desde
+// las goroutines que esperan y desde el hilo de la interfaz, de ahí el cerrojo.
+type aperturaCifrada struct {
+	mu sync.Mutex
+	ch chan struct{}
+}
+
+// senal es el canal que se cerrará cuando abra. Se coge ANTES de pedir abrirlo: si abre
+// entre la petición y la espera, la espera lo ve igual.
+func (s *aperturaCifrada) senal() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ch == nil {
+		s.ch = make(chan struct{})
+	}
+	return s.ch
+}
+
+// abierto despierta a quien espera.
+func (s *aperturaCifrada) abierto() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ch != nil {
+		close(s.ch)
+		s.ch = nil
+	}
+}
+
+// abrirDriveCifrado pide el Drive de la bóveda con `pedir` (que pide abrirlo si aún no lo
+// está: [App.DriveDeSubida], o [App.GaleriaCifrada] con `abrir`) y, si se está abriendo
+// ([ErrDriveCifradoCerrado]), avisa con `alEsperar` (si no es nil), espera a que abra
+// hasta [esperaDriveCifrado] y lo pide otra vez: abierto, `pedir` lo devuelve sin tocar
+// la puerta. Si no abre a tiempo, [ErrDriveCifradoCerrado], como si no se hubiera
+// esperado. Corre FUERA del hilo de la interfaz, y `alEsperar` también.
+//
+// La espera es por [App.DriveCifradoAbierto] y no mirando cada poco, como la copia en
+// fondo ([App.driveCifradoEnFondo]): mirar sin pedir es una consulta al servidor cada
+// vez, y volver a pedirlo a medio abrir reinicia la puerta de la bóveda. Así se pide UNA
+// vez por llamada, nunca en bucle.
+func (a *App) abrirDriveCifrado(ctx context.Context, pedir func(context.Context) (*api.Drive, error), alEsperar func()) (*api.Drive, error) {
+	abierto := a.aperturaCif.senal()
+	drive, err := pedir(ctx)
+	if !errors.Is(err, ErrDriveCifradoCerrado) {
+		return drive, err
+	}
+	if alEsperar != nil {
+		alEsperar()
+	}
+	plazo := time.NewTimer(esperaDriveCifrado)
+	defer plazo.Stop()
+	select {
+	case <-abierto:
+		return pedir(ctx)
+	case <-plazo.C:
+		return nil, err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// claveEnDispositivo: la puerta de la bóveda puede abrir sola el Drive cifrado, con la
+// clave de desbloqueo de este dispositivo.
+func (a *App) claveEnDispositivo() bool {
+	return a.ClaveEnDispositivo != nil && a.ClaveEnDispositivo()
+}
+
+// entrarEnCifradas es la galería cifrada al entrar en Fotos o en Álbumes: la primera vez
+// en la sesión se lee y, si el Drive está en la bóveda y la clave en el dispositivo, se
+// pide abrirlo sin que la persona pulse nada. Una vez: después se queda con lo leído, y
+// lo que cambie lo traen [App.DriveCifradoAbierto], las subidas y «Reintentar». Con el
+// Drive en el servidor (`legacy`) no hay nada que abrir ni sección.
+func (a *App) entrarEnCifradas() {
+	if !a.cif.pedida {
+		a.cargarCifradas(a.claveEnDispositivo())
+	}
+}
+
+// cargarCifradas lee la galería cifrada. Con `abrir`, pide abrir el Drive de la bóveda si
+// aún no lo está y espera a que abra ([App.abrirDriveCifrado]); mientras, la sección dice
+// «Descifrando…». Sin `abrir`, si está cerrado se queda cerrado.
 func (a *App) cargarCifradas(abrir bool) {
 	if a.GaleriaCifrada == nil || a.cif.cargando {
 		return
@@ -199,7 +294,17 @@ func (a *App) cargarCifradas(abrir bool) {
 	a.enSesion(func(vida context.Context) {
 		c, fin := context.WithTimeout(vida, PlazoSubida(0))
 		defer fin()
-		drive, err := a.GaleriaCifrada(c, abrir)
+		drive, err := a.driveDeCifradas(c, abrir, func() {
+			// Está en la bóveda y abriéndose: la sección sale ya, con «Descifrando…».
+			fyne.Do(func() {
+				if vida.Err() == nil && a.cif.cargando && !a.cif.enBoveda {
+					a.cif.enBoveda = true
+					if gen == a.gen {
+						a.pintar()
+					}
+				}
+			})
+		})
 		if drive == nil && err == nil {
 			fyne.Do(func() { a.cif = estadoCifradas{pedida: true} })
 			return
@@ -212,32 +317,55 @@ func (a *App) cargarCifradas(abrir bool) {
 			if vida.Err() != nil {
 				return
 			}
-			a.cif = leido
-			a.cif.pedida, a.cif.enBoveda, a.cif.album = true, true, album
-			switch {
-			case errors.Is(err, ErrDriveCifradoCerrado):
-				a.cif.cerrada = true
-			case err != nil:
-				clave := motivoSubida(err)
-				if clave == "" {
-					clave = "gallery.encrypted.failed"
-				}
-				a.cif.fallo = a.v.Traduce(clave)
-			}
-			a.minisCif.poner(a.cif.galeria, a.cif.indice)
-			// La miniatura de lo que cambió (otra versión, una que faltaba) se vuelve a
-			// pedir; la de lo demás se queda en la caché.
-			for id, suma := range sumasCifradas(a.cif.indice) {
-				if previa, ok := antes[id]; ok && previa != suma && a.v.Teca != nil {
-					a.v.Teca.Tirar(idDeLinea(id))
-				}
-			}
-			if gen == a.gen {
-				//nolint:contextcheck // Sólo reconstruye UI.
-				a.pintar()
-			}
+			leido.album = album
+			a.recibirCifradas(leido, err, abrir, antes, gen)
 		})
 	})
+}
+
+// driveDeCifradas es el Drive de la bóveda para leer la galería cifrada: con `abrir`,
+// pidiendo abrirlo y esperando a que abra (`alEsperar` avisa de que se espera); sin él,
+// el que haya. Corre FUERA del hilo de la interfaz.
+func (a *App) driveDeCifradas(ctx context.Context, abrir bool, alEsperar func()) (*api.Drive, error) {
+	if !abrir {
+		return a.GaleriaCifrada(ctx, false)
+	}
+	pedir := func(c context.Context) (*api.Drive, error) { return a.GaleriaCifrada(c, true) }
+	return a.abrirDriveCifrado(ctx, pedir, alEsperar)
+}
+
+// recibirCifradas pone lo leído de la galería cifrada (o por qué no) en la app y repinta
+// si sigue en la misma pantalla. `antes` son las sumas de lo que había, para volver a
+// pedir solo las miniaturas que cambiaron. En el hilo de la interfaz.
+func (a *App) recibirCifradas(leido estadoCifradas, err error, abrir bool, antes map[string]string, gen int) {
+	a.cif = leido
+	a.cif.pedida, a.cif.enBoveda = true, true
+	switch {
+	case errors.Is(err, ErrDriveCifradoCerrado):
+		a.cif.cerrada = true
+		if abrir {
+			// Pedido y sin abrir a tiempo: la puerta, arriba, dice qué le falta; aquí,
+			// que no se pudo y «Reintentar». Si abre más tarde, se lee.
+			a.cif.fallo = a.v.Traduce("gallery.encrypted.failed")
+		}
+	case err != nil:
+		clave := motivoSubida(err)
+		if clave == "" {
+			clave = "gallery.encrypted.failed"
+		}
+		a.cif.fallo = a.v.Traduce(clave)
+	}
+	a.minisCif.poner(a.cif.galeria, a.cif.indice)
+	// La miniatura de lo que cambió (otra versión, una que faltaba) se vuelve a pedir; la
+	// de lo demás se queda en la caché.
+	for id, suma := range sumasCifradas(a.cif.indice) {
+		if previa, ok := antes[id]; ok && previa != suma && a.v.Teca != nil {
+			a.v.Teca.Tirar(idDeLinea(id))
+		}
+	}
+	if gen == a.gen {
+		a.pintar()
+	}
 }
 
 // sumasCifradas es, por foto, lo que identifica su miniatura: la suma del contenido
@@ -385,41 +513,54 @@ func (a *App) seccionCifradas() fyne.CanvasObject {
 
 func (a *App) datosCifradas() DatosCifradas {
 	return DatosCifradas{
-		Cerrada:   a.cif.cerrada,
-		Cargando:  a.cif.cargando,
-		Fallo:     a.cif.fallo,
-		Vacia:     a.cif.galeria != nil && len(a.cif.indice.Fotos) == 0,
-		AlMostrar: func() { a.cargarCifradas(true) },
+		Cerrada:  a.cif.cerrada,
+		Cargando: a.cif.cargando,
+		Fallo:    a.cif.fallo,
+		Vacia:    a.cif.galeria != nil && len(a.cif.indice.Fotos) == 0,
+		AlAbrir: func() {
+			// Ya pedido, el botón se va y la sección dice «Descifrando…» mientras abre.
+			a.cargarCifradas(true)
+			a.pintar()
+		},
 	}
 }
 
 // DatosCifradas es lo que pinta [SeccionCifradas].
 type DatosCifradas struct {
-	Cerrada, Cargando bool
-	Fallo             string
+	// Cerrada: el Drive de la bóveda sigue sin abrir en este dispositivo.
+	Cerrada bool
+	// Cargando: abriéndolo o leyendo el índice («Descifrando…»).
+	Cargando bool
+	// Fallo es por qué no se abrió o no se leyó.
+	Fallo string
 	// Vacia: el índice se leyó y no hay ninguna foto.
-	Vacia     bool
-	AlMostrar func()
+	Vacia bool
+	// AlAbrir pide abrir el Drive de la bóveda y leer la galería cifrada. Se ofrece
+	// cuando hace falta pedirlo: «Reintentar» tras un fallo, y «Mostrar» si sigue cerrada
+	// sin haberlo pedido (sin la clave en el dispositivo no se abre solo). Mientras abre,
+	// nada.
+	AlAbrir func()
 }
 
-// SeccionCifradas es «En tu Drive cifrado»: el estado de la galería cifrada (cerrada con
-// «Mostrar», descifrando, el fallo o vacía) y el aviso de lo que no incluye a esas
-// fotos (Sytue AI, parecidas, cerca, recuerdos). Las fotos van en la línea de tiempo.
+// SeccionCifradas es «En tu Drive cifrado»: el estado de la galería cifrada
+// (descifrando, el fallo con «Reintentar», cerrada con «Mostrar» o vacía) y el aviso de
+// lo que no incluye a esas fotos (Sytue AI, parecidas, cerca, recuerdos). Las fotos van
+// en la línea de tiempo.
 func SeccionCifradas(v Vista, d DatosCifradas) fyne.CanvasObject {
 	return recuadro(v, "", "border", tema.RadioMD,
 		ui.Margen{Izq: tema.Espacio(4), Der: tema.Espacio(4), Arr: tema.Espacio(3), Abj: tema.Espacio(3)},
 		ui.PilaBloques(bloquesCifradas(v, "gallery.encrypted.title", d, nil)...))
 }
 
-// bloquesCifradas son la cabecera (candado, título, «Mostrar» y `extra`), la nota y el
-// estado.
+// bloquesCifradas son la cabecera (candado, título, «Reintentar» o «Mostrar», y `extra`),
+// la nota y el estado.
 func bloquesCifradas(v Vista, titulo string, d DatosCifradas, extra fyne.CanvasObject) []ui.Bloque {
 	cabecera := []fyne.CanvasObject{
 		iconos.Trazo(iconos.Candado, iconos.TallaSM, "text", v.Variante).Objeto(),
 		ParrafoEn(v.Traduce(titulo), tema.TextoSM, ui.SemiNegrita, "text", v.Variante),
 	}
-	if d.Cerrada && d.AlMostrar != nil {
-		cabecera = append(cabecera, ui.NuevoBoton(v.Traduce("gallery.encrypted.show"), d.AlMostrar).Con(ui.Fantasma, ui.TallaXS))
+	if clave := claveAbrirCifradas(d); clave != "" {
+		cabecera = append(cabecera, ui.NuevoBoton(v.Traduce(clave), d.AlAbrir).Con(ui.Fantasma, ui.TallaXS))
 	} else if extra != nil {
 		cabecera = append(cabecera, extra)
 	}
@@ -444,6 +585,22 @@ func bloquesCifradas(v Vista, titulo string, d DatosCifradas, extra fyne.CanvasO
 		bloques = append(bloques, ui.Bloque{Obj: estado})
 	}
 	return bloques
+}
+
+// claveAbrirCifradas es el rótulo del botón que pide abrir el Drive de la bóveda, o "" si
+// no toca: mientras abre, nada (ya se pidió); tras un fallo, «Reintentar»; cerrada sin
+// haberlo pedido, «Mostrar». Abierta y leída, tampoco.
+func claveAbrirCifradas(d DatosCifradas) string {
+	switch {
+	case d.AlAbrir == nil || d.Cargando:
+		return ""
+	case d.Fallo != "":
+		return "action.retry"
+	case d.Cerrada:
+		return "gallery.encrypted.show"
+	default:
+		return ""
+	}
 }
 
 // escribirCifrada corre una escritura en la galería cifrada y, al volver, pone la foto

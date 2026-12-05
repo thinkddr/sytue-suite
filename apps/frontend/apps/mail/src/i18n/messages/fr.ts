@@ -644,6 +644,10 @@ export const fr: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Ce dossier est vide.',
   'drive.loadMoreFailed': 'Impossible de charger d’autres fichiers.',
   'drive.footer': 'Choisissez un fichier pour le joindre en tant que lien vers Sytue Drive.',
+  'drive.footerVault': 'Choisissez un fichier à joindre. Il est déchiffré sur cet appareil.',
+  'drive.vaultSignIn': 'Reconnectez-vous à Sytue ID pour déverrouiller votre Drive chiffré.',
+  'drive.vaultPending':
+    'Votre Drive passe encore au chiffrement de bout en bout. Ouvrez-le dans Sytue Drive pour terminer.',
 
   // --- Envíos programados ---------------------------------------------------
   'scheduled.title': 'Envois programmés',

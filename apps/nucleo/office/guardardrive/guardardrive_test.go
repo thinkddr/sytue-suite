@@ -434,6 +434,7 @@ func TestBovedaNoAbierta(t *testing.T) {
 	quiero := map[error]string{
 		ErrBovedaCerrada:      "doc.msg.saveToDriveVaultLocked",
 		ErrBovedaPendiente:    "doc.msg.saveToDriveVaultNotReady",
+		ErrBovedaSinClave:     "doc.msg.saveToDriveVaultSignIn",
 		ErrBovedaNoDisponible: "doc.msg.saveToDriveVault",
 		&api.Error{Status: http.StatusConflict, Body: `{"error":{"code":"private_storage_migration_required"}}`}: "doc.msg.saveToDriveVault",
 	}

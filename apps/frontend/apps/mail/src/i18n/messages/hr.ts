@@ -620,6 +620,10 @@ export const hr: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Ova je mapa prazna.',
   'drive.loadMoreFailed': 'Nije bilo moguće učitati još datoteka.',
   'drive.footer': 'Odaberite datoteku i priložite je kao poveznicu na Sytue Drive.',
+  'drive.footerVault': 'Odaberite datoteku za privitak. Dešifrira se na ovom uređaju.',
+  'drive.vaultSignIn': 'Ponovno se prijavite u Sytue ID da biste otključali svoj šifrirani Drive.',
+  'drive.vaultPending':
+    'Vaš Drive još prelazi na šifriranje s kraja na kraj. Otvorite ga u Sytue Driveu da biste to dovršili.',
   'scheduled.title': 'Zakazana slanja',
   'scheduled.loading': 'Učitavanje zakazanih slanja',
   'scheduled.loadError': 'Zakazana slanja nisu se mogla učitati.',

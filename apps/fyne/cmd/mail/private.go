@@ -15,6 +15,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/ingress"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
 )
 
 // mailStorage es el correo privado de la app: en la bóveda directa o en Matrix,
@@ -22,15 +23,18 @@ import (
 // 0087). La vista y el receptor son los mismos en los dos.
 type mailStorage struct {
 	application *cifrado.AplicacionCorreo
-	buzon       *mailUI.Buzon
-	identity    string
-	onMount     func(*mailUI.Buzon)
+	// drive es el Drive de la bóveda de «Guardar en Drive» y «Adjuntar de Drive»: no se
+	// abre hasta que se pulsa uno de los dos, y entonces su puerta va encima del buzón.
+	drive    *cifrado.DriveOficina
+	buzon    *mailUI.Buzon
+	identity string
+	onMount  func(*mailUI.Buzon)
 }
 
 func newMailStorage(s *sesion.Suite, application fyne.App, window fyne.Window, translator *i18n.Translator) (*mailStorage, error) {
-	host := &mailStorage{}
-	consent := cifrado.NewIngressConsent(s.URL("rooms"))
 	translate := func(key string) string { return translator.T(key, nil) }
+	host := &mailStorage{drive: cifrado.NuevoDriveOficina(s, application, window, translate)}
+	consent := cifrado.NewIngressConsent(s.URL("rooms"))
 	mount := func(ctx context.Context, resources cifrado.Cuenta, repository *cifrado.MailApplicationRepository) (cifrado.ApplicationView, error) {
 		return host.mount(ctx, s, application, translator, resources, repository)
 	}
@@ -88,7 +92,7 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 	//nolint:contextcheck // Construction installs UI callbacks; account IO is bound by CambiarSesion below before mounting.
 	screen := mailUI.NuevaPantalla(translator, s.Idioma())
 	//nolint:contextcheck // Constructors install deferred UI events; CambiarSesion owns their authenticated lifetime.
-	box := nuevoBuzon(s, application, screen, service, resources)
+	box := nuevoBuzon(s, application, screen, service, resources, h.drive)
 	scope := resources.PrivateStorageScope()
 	identity := sesion.IdentidadDeCuenta(s.URL("id"), scope.Subject, scope.Tenant)
 	box.CambiarSesion(ctx, identity)
@@ -117,7 +121,7 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 		}
 	}()
 	return cifrado.ApplicationView{
-		Object: screen.Objeto(),
+		Object: h.drive.Envolver(screen.Objeto()),
 		Detach: func() {
 			stopReceiver()
 			box.Parar()
@@ -172,16 +176,23 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 //     pide, texto a texto; nada sale si no lo usa.
 //   - La copia local del redactor, cifrada en el equipo: el redactor privado la escribe
 //     al autoguardar y la borra cuando el repositorio privado acepta el borrador.
+//   - Drive («Guardar en Drive» y «Adjuntar de Drive»), pero el de la BÓVEDA de la
+//     persona (`drive`, cifrado.DriveOficina, ADR 0086) y nunca el del servidor: guardar
+//     ahí subiría en claro un adjunto que llegó cifrado, y con el Drive de la persona en
+//     la bóveda ese Drive está congelado (rechaza la subida y lista una copia vieja).
+//     Guardar deja el adjunto, ya descifrado en el lector, en «Attachments» de la
+//     bóveda, con un nombre libre; adjuntar baja el fichero descifrado y lo adjunta con
+//     sus bytes, como uno del equipo: un enlace a la bóveda no lo abriría nadie más, así
+//     que no hay `URLDrive`. El Drive de la bóveda se abre SOLO al pulsar y la acción
+//     espera a que abra —con la clave de Sytue ID del dispositivo la puerta abre sin
+//     pedir nada— y se completa; volver a pulsar sería un paso de desbloqueo que no le
+//     toca dar a nadie. Solo cuando no puede abrir (sin esa clave en el dispositivo, el
+//     Drive aún sin pasar a la bóveda) dice por qué (motivoDriveMail).
 //
 // Se quedan fuera A PROPÓSITO aunque la web los ofrezca, porque con el correo en la
 // bóveda no funcionan (deuda `mail-privado-drive-importar-imap` en
 // apps/frontend/packages/config/src/paridad.ts):
 //
-//   - Drive («Guardar en Drive», «Adjuntar de Drive» y `URLDrive`): guardar subiría el
-//     adjunto descifrado al Drive del servidor, en claro; y con el Drive de la persona
-//     en la bóveda, ese Drive está congelado: rechaza la subida, y el selector listaría
-//     la copia vieja, con enlaces a ficheros que su Drive ya no enseña. La vía privada
-//     (cifrado.DriveOficina) es de la ofimática y aún no de Mail.
 //   - «Trae tus datos» (`ConImportar`): la pasarela importa con `Email/import` por el
 //     JMAP del buzón del servidor (services/integrations/internal/migrate/dest_mail.go),
 //     que con el correo privado responde «congelado» (guardLegacyPrivateMail, en
@@ -193,8 +204,27 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 //
 // Va aparte de mount para que la prueba de cableado (private_test.go) lo recorra con
 // la sesión y los clientes de verdad, sin bóveda ni Matrix.
-func nuevoBuzon(s *sesion.Suite, application fyne.App, screen *mailUI.Pantalla, service mailUI.Servicio, cuenta cifrado.Cuenta) *mailUI.Buzon {
+// motivoDriveMail es la clave del texto que dice por qué no abrió el Drive de la bóveda:
+// las mismas frases que la web (`claveDelMotivo`, apps/frontend/apps/mail/src/client/
+// driveDeLaBoveda.ts) para volver a entrar en Sytue ID y para el Drive que aún no ha
+// pasado a la bóveda; lo demás, el texto de la puerta (cifrado.MotivoDriveDePaso).
+func motivoDriveMail(err error) string {
+	switch {
+	case errors.Is(err, guardardrive.ErrBovedaSinClave):
+		return "drive.vaultSignIn"
+	case errors.Is(err, guardardrive.ErrBovedaPendiente):
+		return "drive.vaultPending"
+	}
+	return cifrado.MotivoDriveDePaso(err)
+}
+
+func nuevoBuzon(s *sesion.Suite, application fyne.App, screen *mailUI.Pantalla, service mailUI.Servicio, cuenta cifrado.Cuenta, drive driveDeLaBoveda) *mailUI.Buzon {
 	box := mailUI.NuevoBuzon(screen, service).ConFormato()
+	if drive != nil {
+		box.ConDriveCifrado(func(ctx context.Context) (*api.Drive, error) {
+			return drive.Abierto(ctx, cuenta)
+		}, motivoDriveMail)
+	}
 	sesionCuenta, org := cuenta.HTTP(), cuenta.PrivateStorageScope().Tenant
 	box.AlCambiarDatos = s.AvisarWidget
 	box.Entrar = s.Entrar
@@ -219,6 +249,19 @@ func nuevoBuzon(s *sesion.Suite, application fyne.App, screen *mailUI.Pantalla, 
 		return s.AutorizarCorreo(ctx, gateway, provider, instance, services...)
 	})
 	return box
+}
+
+// driveDeLaBoveda es lo que nuevoBuzon usa de cifrado.DriveOficina: el Drive de la
+// bóveda de la cuenta, abierto (esperando a que abra si hace falta). La prueba de
+// cableado pone uno en memoria.
+type driveDeLaBoveda interface {
+	Abierto(ctx context.Context, cuenta cifrado.Cuenta) (*api.Drive, error)
+}
+
+// Close desmonta el correo privado y el Drive de la bóveda: la ventana se cierra.
+func (h *mailStorage) Close() {
+	h.application.Close()
+	h.drive.Close()
 }
 
 func (h *mailStorage) Current(identity string) *mailUI.Buzon {

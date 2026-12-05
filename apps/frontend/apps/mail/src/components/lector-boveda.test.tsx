@@ -11,6 +11,10 @@
  * fallaba y el lector caía, sin decir nada, al extracto del sobre: ningún correo con
  * HTML se veía con su formato. Lo mismo con los adjuntos y el .eml. La bóveda ya
  * sabía leerlo todo (`mime.view`), pero nadie se lo pedía. Ejecutar: `bun test`.
+ *
+ * Y «Guardar en Drive» guarda en el Drive de la bóveda (PEDIDO 2026-12-05, «Guardar en
+ * drive y adjuntar desde drive deben conseguirse hacer funcionar»): antes le pedía al
+ * servidor un adjunto que el servidor no tiene, fallaba siempre y se escondía.
  */
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, expect, test } from 'bun:test';
@@ -26,7 +30,7 @@ process.env.BASE_URL ??= '/mail/';
 const pedidasAlServidor: string[] = [];
 globalThis.fetch = (async (entrada: RequestInfo | URL) => {
   const url = String(entrada instanceof Request ? entrada.url : entrada);
-  if (/\/api\/(body|attachments|raw)\b/.test(url)) {
+  if (/\/api\/(body|attachments|raw|attachment-to-drive)\b/.test(url)) {
     pedidasAlServidor.push(url);
     return Response.json({ error: 'jmap_error' }, { status: 502 });
   }
@@ -38,6 +42,10 @@ const { MessageReader } = await import('./MessageReader.js');
 const { groupByThread } = await import('./utils.js');
 const { CorreoEnBovedaContext, PrivateMailApiContext } =
   await import('../client/privateMailApi.js');
+const { DriveDeLaBovedaContext } = await import('../client/driveDeLaBoveda.js');
+const { driveFalso, driveDeLaBovedaFalso } = await import('../client/drive-boveda-fixture.js');
+const { PqVaultError } = await import('@sytue/offline/vault');
+type DriveDeLaBoveda = NonNullable<Parameters<typeof DriveDeLaBovedaContext.Provider>[0]['value']>;
 type PrivateMailApi = NonNullable<Parameters<typeof PrivateMailApiContext.Provider>[0]['value']>;
 
 afterEach(() => {
@@ -100,6 +108,10 @@ function bovedaFalsa(): Boveda {
     downloadAttachment: async (id: string, index: number, name: string) => {
       b.descargas.push(`${id}#${index}:${name}`);
     },
+    attachmentBlob: async (id: string, index: number, type: string) => {
+      b.descargas.push(`${id}#${index}:blob`);
+      return new Blob(['%PDF-factura'], { type });
+    },
     downloadOriginal: async (id: string, asunto: string) => {
       b.descargas.push(`${id}.eml:${asunto}`);
     },
@@ -108,7 +120,12 @@ function bovedaFalsa(): Boveda {
   return b;
 }
 
-async function montar(boveda: Boveda, conAdjuntos = true, enBoveda = true): Promise<HTMLElement> {
+async function montar(
+  boveda: Boveda,
+  conAdjuntos = true,
+  enBoveda = true,
+  drive: DriveDeLaBoveda | null = null,
+): Promise<HTMLElement> {
   const host = document.createElement('div');
   document.body.appendChild(host);
   await act(async () => {
@@ -117,27 +134,29 @@ async function montar(boveda: Boveda, conAdjuntos = true, enBoveda = true): Prom
         <ToastProvider>
           <CorreoEnBovedaContext.Provider value={enBoveda}>
             <PrivateMailApiContext.Provider value={boveda.api}>
-              <MessageReader
-                locale="es"
-                readOnly={false}
-                conversation={groupByThread([correo(conAdjuntos)])[0] ?? null}
-                onReply={nada}
-                onCompose={nada}
-                onToggleFlag={nada}
-                onMarkUnread={nada}
-                onBlock={nada}
-                onArchive={null}
-                onTrash={null}
-                onSpam={null}
-                onNotSpam={null}
-                enSpam={false}
-                onPurge={null}
-                onMove={nada}
-                moveTargets={[]}
-                labels={[]}
-                onToggleLabel={nada}
-                propias={['yo@sytue.eu']}
-              />
+              <DriveDeLaBovedaContext.Provider value={drive}>
+                <MessageReader
+                  locale="es"
+                  readOnly={false}
+                  conversation={groupByThread([correo(conAdjuntos)])[0] ?? null}
+                  onReply={nada}
+                  onCompose={nada}
+                  onToggleFlag={nada}
+                  onMarkUnread={nada}
+                  onBlock={nada}
+                  onArchive={null}
+                  onTrash={null}
+                  onSpam={null}
+                  onNotSpam={null}
+                  enSpam={false}
+                  onPurge={null}
+                  onMove={nada}
+                  moveTargets={[]}
+                  labels={[]}
+                  onToggleLabel={nada}
+                  propias={['yo@sytue.eu']}
+                />
+              </DriveDeLaBovedaContext.Provider>
             </PrivateMailApiContext.Provider>
           </CorreoEnBovedaContext.Provider>
         </ToastProvider>
@@ -198,18 +217,63 @@ test('al cerrar el mensaje se sueltan las imágenes descifradas', async () => {
   expect(boveda.soltadas).toBe(boveda.leidos);
 });
 
+// El «Guardar en Drive» de la fila de la factura (la `li` más interior que la nombra).
+const guardarEnDrive = (host: HTMLElement): HTMLElement | undefined =>
+  [
+    ...([...host.querySelectorAll<HTMLElement>('li')]
+      .filter((li) => li.textContent?.includes('factura.pdf'))
+      .at(-1)
+      ?.querySelectorAll<HTMLElement>('button') ?? []),
+  ].find((b) => b.textContent?.trim() === 'Guardar en Drive');
+
+async function hasta(listo: () => boolean): Promise<void> {
+  for (let i = 0; i < 200 && !listo(); i++)
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 5));
+    });
+  if (!listo()) throw new Error('la condición no se cumplió a tiempo');
+}
+
 // Con el buzón en la bóveda, «Guardar en Drive» le pedía al servidor un adjunto que el
-// servidor no tiene (y lo subiría al Drive del servidor, congelado): fallaba siempre.
-// No se ofrece, como en la app de Fyne. Sin la bóveda, sigue.
-test('con el buzón en la bóveda no se ofrece «Guardar en Drive»', async () => {
-  const guardarEnDrive = (host: HTMLElement): HTMLElement | undefined =>
-    [...host.querySelectorAll<HTMLElement>('button')].find(
-      (b) => b.textContent?.trim() === 'Guardar en Drive',
-    );
-  const enBoveda = await montar(bovedaFalsa());
-  expect(enBoveda.textContent).toContain('factura.pdf');
-  expect(guardarEnDrive(enBoveda)).toBeUndefined();
-  render(null, enBoveda);
+// servidor no tiene (y lo subía al Drive del servidor, congelado): fallaba siempre.
+// Ahora el adjunto descifrado se cifra para el Drive de la bóveda y se sube ahí.
+test('con el buzón en la bóveda, «Guardar en Drive» guarda en el Drive de la bóveda', async () => {
+  const falso = driveFalso();
+  const drive = driveDeLaBovedaFalso(falso);
+  const boveda = bovedaFalsa();
+  const host = await montar(boveda, true, true, drive);
+  const boton = guardarEnDrive(host);
+  expect(boton).toBeDefined();
+  await act(async () => boton?.click());
+  await hasta(() => document.body.textContent?.includes('como «factura.pdf»') ?? false);
+  const carpeta = [...falso.nodos.values()].find((x) => x.name === 'Attachments');
+  expect(carpeta).toBeDefined();
+  expect(falso.en(carpeta!.id)).toEqual(['factura.pdf']);
+  const guardado = [...falso.nodos.values()].find((x) => x.name === 'factura.pdf')!;
+  expect(new TextDecoder().decode(guardado.data)).toBe('%PDF-factura');
+  expect(boveda.descargas).toEqual(['pm1#1:blob']);
+  expect(pedidasAlServidor).toEqual([]);
+
+  // Otra vez: no pisa el primero, y dice con qué nombre quedó.
+  await act(async () => guardarEnDrive(host)?.click());
+  await hasta(() => falso.en(carpeta!.id).length === 2);
+  expect(falso.en(carpeta!.id)).toEqual(['factura.pdf', 'factura (2).pdf']);
+  await hasta(() => document.body.textContent?.includes('como «factura (2).pdf»') ?? false);
+  // El Drive se abrió una sola vez para los dos.
+  expect(drive.aperturas()).toBe(1);
+});
+
+test('si hay que volver a entrar para abrir el Drive de la bóveda, lo dice', async () => {
+  const drive = driveDeLaBovedaFalso(driveFalso(), {
+    abrir: () => Promise.reject(new PqVaultError('signin')),
+  });
+  const host = await montar(bovedaFalsa(), true, true, drive);
+  await act(async () => guardarEnDrive(host)?.click());
+  await hasta(() => document.body.textContent?.includes('Vuelve a entrar en Sytue ID') ?? false);
+  expect(pedidasAlServidor).toEqual([]);
+});
+
+test('sin el buzón en la bóveda, «Guardar en Drive» sigue yendo por el servidor', async () => {
   const sinBoveda = await montar(bovedaFalsa(), true, false);
   expect(guardarEnDrive(sinBoveda)).toBeDefined();
 });

@@ -649,6 +649,10 @@ export const mt: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Dan il-folder huwa vojt.',
   'drive.loadMoreFailed': 'Ma setgħux jiġu llowdjati aktar fajls.',
   'drive.footer': 'Agħżel fajl biex twaħħlu bħala link għal Sytue Drive.',
+  'drive.footerVault': "Agħżel fajl biex twaħħlu. Jiġi dekriptat f'dan l-apparat.",
+  'drive.vaultSignIn': "Erġa' idħol f'Sytue ID biex tiftaħ id-Drive ikkriptat tiegħek.",
+  'drive.vaultPending':
+    "Id-Drive tiegħek għadu qed jgħaddi għall-kriptaġġ minn tarf għal tarf. Iftħu f'Sytue Drive biex tlestih.",
   'scheduled.title': 'Bgħit skedat',
   'scheduled.loading': 'Qed jillowdja l-bgħit skedat',
   'scheduled.loadError': 'Il-bgħit skedat ma setax jiġi llowdjat.',

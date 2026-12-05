@@ -588,6 +588,10 @@ export const fi: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Tämä kansio on tyhjä.',
   'drive.loadMoreFailed': 'Lisää tiedostoja ei voitu ladata.',
   'drive.footer': 'Valitse tiedosto liittääksesi sen linkkinä Sytue Driveen.',
+  'drive.footerVault': 'Valitse liitettävä tiedosto. Sen salaus puretaan tällä laitteella.',
+  'drive.vaultSignIn': 'Kirjaudu uudelleen Sytue ID:hen, jotta salattu Drive avautuu.',
+  'drive.vaultPending':
+    'Drivesi siirtyy vielä päästä päähän -salaukseen. Viimeistele siirto avaamalla se Sytue Drivessa.',
   'scheduled.title': 'Ajastetut lähetykset',
   'scheduled.loading': 'Ladataan ajastettuja lähetyksiä',
   'scheduled.loadError': 'Ajastettuja lähetyksiä ei voitu ladata.',

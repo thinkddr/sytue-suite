@@ -6,6 +6,7 @@ package mail
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
 // driveNavegable es Drive con carpetas: guarda (como driveFalso) y navega.
@@ -200,5 +202,96 @@ func TestLaSesionCaducadaOfreceVolverAEntrar(t *testing.T) {
 	bt.AlPulsar()
 	if entradas != 1 || g.estado != Listo || len(g.carpetas) != 1 {
 		t.Errorf("tras volver a entrar: %d entradas, estado %v, %d carpetas", entradas, g.estado, len(g.carpetas))
+	}
+}
+
+// bovedaNavegable son los datos privados de un Drive de la bóveda: lo que baja llega en
+// claro, ya descifrado en el dispositivo.
+type bovedaNavegable struct {
+	api.DriveData
+	bajados []string
+}
+
+func (*bovedaNavegable) PrivateStorageScope() storage.Scope {
+	return storage.Scope{Tenant: "acme", Subject: "ada", Product: "drive"}
+}
+
+func (*bovedaNavegable) Root(context.Context) (api.Folder, error) {
+	return api.Folder{ID: "raiz", Name: "Mi unidad", IsRoot: true}, nil
+}
+
+func (*bovedaNavegable) Children(_ context.Context, carpeta, _ string) (api.Children, error) {
+	if carpeta != "raiz" {
+		return api.Children{}, nil
+	}
+	return api.Children{Files: []api.File{
+		{ID: "contrato", Name: "Contrato.pdf", SizeBytes: 9, ContentType: "application/pdf"},
+		{ID: "notas", Name: "notas.txt", SizeBytes: 5},
+	}}, nil
+}
+
+func (b *bovedaNavegable) Download(_ context.Context, id string) (io.ReadCloser, error) {
+	b.bajados = append(b.bajados, id)
+	contenido := map[string]string{"contrato": "%PDF-1.7", "notas": "hola"}[id]
+	return io.NopCloser(strings.NewReader(contenido)), nil
+}
+
+// TestAdjuntarDelDriveDeLaBovedaAdjuntaElFichero: en el buzón privado, «Adjuntar de
+// Drive» navega el Drive de la bóveda y el fichero elegido va al borrador ENTERO, con
+// sus bytes descifrados y su tipo, como uno del equipo: un enlace a la bóveda no lo
+// abriría nadie más. Si ese Drive no abre por algo que reintentar no arregla, el
+// selector dice el motivo.
+//
+// VISTO EN ROJO (2026-12-05): eligiendo como en el Drive del servidor (por enlace), sin
+// URLDrive no se adjuntaba nada: «adjuntos: []». Sin guardar el motivo, el selector se
+// quedaba en «Comprueba tu conexión»: «sin la clave: estado 3, motivo ""».
+func TestAdjuntarDelDriveDeLaBovedaAdjuntaElFichero(t *testing.T) {
+	b, w, _ := buzonConVentana(t, servicioConTodas(), fyne.NewSize(1280, 800))
+	datos := &bovedaNavegable{}
+	boveda, err := api.NewDrive("https://drive.example", nil, nil).WithPrivateData(datos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.URLDrive = "https://drive.example/"
+	b.ConDriveCifrado(func(context.Context) (*api.Drive, error) { return boveda, nil }, func(error) string { return "" })
+	if b.URLDrive != "" || b.Explorador == nil || b.P.Lector.AlGuardarEnDrive == nil {
+		t.Fatalf("el Drive de la bóveda no se enganchó: URLDrive %q, explorador %v", b.URLDrive, b.Explorador != nil)
+	}
+	b.abrirRedactor(Borrador{Para: "grace@example.org", Asunto: "Contrato"})
+	rd := b.redaccion
+	tr := traductor(t)
+
+	g := b.elegirDeDrive(rd)
+	if g.estado != Listo || len(g.ficheros) != 2 {
+		t.Fatalf("Mi unidad de la bóveda: %v, %d ficheros", g.estado, len(g.ficheros))
+	}
+	g.elegir(g.ficheros[0])
+	as := rd.r.B.Adjuntos
+	if len(as) != 1 || as[0].Nombre != "Contrato.pdf" || as[0].Tipo != "application/pdf" || string(as[0].Datos) != "%PDF-1.7" {
+		t.Fatalf("adjuntos: %+v", as)
+	}
+	if len(rd.r.B.Drive) != 0 || hayDialogo(w.Canvas(), tr.T("drive.title", nil)) {
+		t.Fatalf("se adjuntó un enlace (%+v) o el selector sigue abierto", rd.r.B.Drive)
+	}
+	if _, titulo := ultimoAviso(b); titulo != tr.T("compose.driveAttachmentAdded", nil) {
+		t.Errorf("aviso %q", titulo)
+	}
+	// Sin tipo en Drive, el de la extensión.
+	g = b.elegirDeDrive(rd)
+	g.elegir(g.ficheros[1])
+	if as := rd.r.B.Adjuntos; len(as) != 2 || !strings.HasPrefix(as[1].Tipo, "text/plain") || string(as[1].Datos) != "hola" {
+		t.Fatalf("adjuntos: %+v", as)
+	}
+
+	sinClave := errors.New("sin la clave de Sytue ID")
+	b.ConDriveCifrado(func(context.Context) (*api.Drive, error) { return nil, sinClave }, func(err error) string {
+		if errors.Is(err, sinClave) {
+			return "matrix.signInBody"
+		}
+		return ""
+	})
+	b.P.Lienzo().Overlays().Remove(b.P.Lienzo().Overlays().Top())
+	if g := b.elegirDeDrive(rd); g.estado != Error || g.motivo != "matrix.signInBody" {
+		t.Fatalf("sin la clave: estado %v, motivo %q", g.estado, g.motivo)
 	}
 }

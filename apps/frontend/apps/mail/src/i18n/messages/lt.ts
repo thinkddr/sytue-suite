@@ -649,6 +649,12 @@ export const lt: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Šis aplankas tuščias.',
   'drive.loadMoreFailed': 'Nepavyko įkelti daugiau failų.',
   'drive.footer': 'Pasirinkite failą, kad pridėtumėte jį kaip nuorodą į Sytue Drive.',
+  'drive.footerVault':
+    'Pasirinkite failą, kurį norite pridėti. Jis iššifruojamas šiame įrenginyje.',
+  'drive.vaultSignIn':
+    'Dar kartą prisijunkite prie Sytue ID, kad atrakintumėte savo šifruotą Drive.',
+  'drive.vaultPending':
+    'Jūsų Drive vis dar pereina prie visapusio šifravimo. Atidarykite jį Sytue Drive, kad užbaigtumėte.',
   'scheduled.title': 'Suplanuoti siuntimai',
   'scheduled.loading': 'Įkeliami suplanuoti siuntimai',
   'scheduled.loadError': 'Nepavyko įkelti suplanuotų siuntimų.',

@@ -583,6 +583,10 @@ export const et: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'See kaust on tühi.',
   'drive.loadMoreFailed': 'Rohkem faile ei õnnestunud laadida.',
   'drive.footer': "Valige fail, et see Sytue Drive'i lingina manustada.",
+  'drive.footerVault': 'Valige manustamiseks fail. See dekrüpteeritakse selles seadmes.',
+  'drive.vaultSignIn': 'Logige uuesti Sytue ID-sse, et oma krüpteeritud Drive avada.',
+  'drive.vaultPending':
+    "Teie Drive läheb alles üle otspunktkrüpteerimisele. Lõpetamiseks avage see Sytue Drive'is.",
   'scheduled.title': 'Ajastatud saatmised',
   'scheduled.loading': 'Ajastatud saatmiste laadimine',
   'scheduled.loadError': 'Ajastatud saatmisi ei õnnestunud laadida.',

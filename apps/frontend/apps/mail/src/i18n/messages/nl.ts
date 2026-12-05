@@ -604,6 +604,10 @@ export const nl: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Deze map is leeg.',
   'drive.loadMoreFailed': 'Er konden geen bestanden meer worden geladen.',
   'drive.footer': 'Kies een bestand om het als link naar Sytue Drive bij te voegen.',
+  'drive.footerVault': 'Kies een bestand om bij te voegen. Het wordt op dit apparaat ontsleuteld.',
+  'drive.vaultSignIn': 'Meld je opnieuw aan bij Sytue ID om je versleutelde Drive te ontgrendelen.',
+  'drive.vaultPending':
+    'Je Drive stapt nog over op end-to-end-versleuteling. Open hem in Sytue Drive om dat af te ronden.',
   'scheduled.title': 'Geplande verzendingen',
   'scheduled.loading': 'Geplande verzendingen laden',
   'scheduled.loadError': 'De geplande verzendingen konden niet worden geladen.',

@@ -510,6 +510,9 @@ export function createPrivateMailApi(client: PrivateMailClient) {
     downloadAttachment: async (id: string, index: number, name: string, type: string) => {
       download(await client.attachment(id, index), name, type);
     },
+    /** Los bytes del adjunto, descifrados aquí: «Guardar en Drive» los cifra para Drive. */
+    attachmentBlob: async (id: string, index: number, type: string): Promise<Blob> =>
+      new Blob([await client.attachment(id, index)], { type: type || 'application/octet-stream' }),
     downloadOriginal: async (id: string, subject: string) => {
       download(await client.raw(id), subject + '.eml', 'message/rfc822');
     },
@@ -680,10 +683,10 @@ export function usePrivateMailApi(): PrivateMailApi {
 /**
  * Si el buzón que se ve está en la bóveda. Lo pone la puerta de la bóveda
  * (`VaultMailGate`), y no el API, porque lo que depende de ello no es el correo sino
- * lo que va por el SERVIDOR al lado: con el correo en la bóveda, «Guardar en Drive»,
- * «Adjuntar de Drive», «Trae tus datos» y «Clientes de correo» fallan siempre (deuda
- * `mail-privado-drive-importar-imap`, `packages/config/src/paridad.ts`) y no se
- * ofrecen, como en la app de Fyne.
+ * lo que va por el SERVIDOR al lado: con el correo en la bóveda, «Trae tus datos» y
+ * «Clientes de correo» fallan siempre (deuda `mail-privado-drive-importar-imap`,
+ * `packages/config/src/paridad.ts`) y no se ofrecen, como en la app de Fyne. Drive sí:
+ * va contra el Drive de la bóveda (`DriveDeLaBovedaContext`, en `driveDeLaBoveda.ts`).
  */
 export const CorreoEnBovedaContext = createContext(false);
 export function useCorreoEnBoveda(): boolean {

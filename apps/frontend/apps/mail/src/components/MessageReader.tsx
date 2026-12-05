@@ -81,11 +81,8 @@ import {
 } from './imprimirCorreo.js';
 import { atajoConMayus } from './hojaDeAtajos.js';
 import { origenExterno, type OrigenExterno } from './vistaExterna.js';
-import {
-  useCorreoEnBoveda,
-  usePrivateMailApi,
-  type PrivateMailApi,
-} from '../client/privateMailApi.js';
+import { usePrivateMailApi, type PrivateMailApi } from '../client/privateMailApi.js';
+import { claveDelMotivo, motivoDe, useDriveDeLaBoveda } from '../client/driveDeLaBoveda.js';
 import { PosponerMenu } from './PosponerMenu.js';
 import {
   ConfianzaImagenes,
@@ -1115,37 +1112,52 @@ function ThreadMessage({
   // vuelve a pulsar y lo guarda dos veces.
   const [savingTo, setSavingTo] = useState<number | null>(null);
   // Con el buzón en la bóveda, el servidor no tiene el adjunto que guardar (y el Drive
-  // del servidor está congelado): «Guardar en Drive» fallaría siempre.
-  const sinDrive = useCorreoEnBoveda();
+  // del servidor está congelado): se guarda en el Drive de la bóveda desde aquí, con el
+  // adjunto descifrado de la bóveda del correo (`client/driveCifrado.ts`).
+  const driveBoveda = useDriveDeLaBoveda();
+  const adjuntoDeBoveda = (api as Partial<PrivateMailApi>).attachmentBlob;
   const toast = useToast();
   const invitacion = useMemo(() => leerInvitacion(body?.calendar), [body?.calendar]);
   const { resolved } = useTheme();
 
-  async function guardarEnDrive(index: number, name: string): Promise<void> {
+  async function guardarEnDrive(index: number, a: AttachmentMeta): Promise<void> {
     if (savingTo !== null) return;
     setSavingTo(index);
+    const enBoveda = !!driveBoveda && !!adjuntoDeBoveda && !origenExterno(email.id);
     try {
-      const res = await fetch('/api/attachment-to-drive', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ emailId: email.id, index }),
-      });
-      if (!res.ok) throw new Error(String(res.status));
-      const saved = (await res.json()) as { name: string };
+      let guardado: string;
+      if (enBoveda) {
+        // El Drive ya suele estar abierto (la puerta lo abre sola); si no, se espera.
+        const [datos, drive, cifrado] = await Promise.all([
+          adjuntoDeBoveda(email.id, index, a.type),
+          driveBoveda.usar(),
+          import('../client/driveCifrado.js'),
+        ]);
+        guardado = await cifrado.guardarAdjuntoEnDrive(drive, datos, a.name, a.type);
+      } else {
+        const res = await fetch('/api/attachment-to-drive', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ emailId: email.id, index }),
+        });
+        if (!res.ok) throw new Error(String(res.status));
+        guardado = ((await res.json()) as { name: string }).name;
+      }
       toast.notify({
         tone: 'success',
         title: t('reader.savedToDrive'),
         // El nombre GUARDADO, que no siempre es el del adjunto: si ya había otro
         // igual se guarda como «informe (2).pdf» y hay que decirlo, o la persona
         // lo busca por el nombre que vio en el correo y no lo encuentra.
-        description: t('reader.savedToDriveIn', { name: saved.name }),
+        description: t('reader.savedToDriveIn', { name: guardado }),
       });
-    } catch {
+    } catch (error) {
+      const clave = enBoveda ? claveDelMotivo(await motivoDe(error)) : null;
       toast.notify({
         tone: 'danger',
         title: t('reader.saveToDriveFailed'),
-        description: t('reader.saveToDriveFailedDescription', { name }),
+        description: clave ? t(clave) : t('reader.saveToDriveFailedDescription', { name: a.name }),
       });
     } finally {
       setSavingTo(null);
@@ -1414,17 +1426,16 @@ function ThreadMessage({
                       </EnlaceDeDescarga>
                       {/* Archivar un adjunto obligaba a bajarlo y volver a subirlo a
                           mano: el correo y el disco están en la misma suite. */}
-                      {sinDrive ? null : (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={savingTo === i}
-                          onClick={() => void guardarEnDrive(i, a.name)}
-                          title={t('reader.saveToDrive')}
-                        >
-                          {t('reader.saveToDrive')}
-                        </Button>
-                      )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={savingTo === i}
+                        loading={savingTo === i}
+                        onClick={() => void guardarEnDrive(i, a)}
+                        title={t('reader.saveToDrive')}
+                      >
+                        {t('reader.saveToDrive')}
+                      </Button>
                     </li>
                   ))}
                 </ul>

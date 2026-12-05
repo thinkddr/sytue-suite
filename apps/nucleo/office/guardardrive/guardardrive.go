@@ -164,6 +164,10 @@ var (
 	ErrBovedaPendiente = errors.New("guardardrive: el Drive aún está pasando a la bóveda")
 	// ErrBovedaNoDisponible: este dispositivo no puede abrir el Drive de la bóveda.
 	ErrBovedaNoDisponible = errors.New("guardardrive: este dispositivo no puede abrir el Drive de la bóveda")
+	// ErrBovedaSinClave: este dispositivo no tiene la clave de desbloqueo de Sytue ID
+	// con que se abre la bóveda. Se trae volviendo a entrar en Sytue ID; quien abre el
+	// Drive de paso (Mail) lo dice en vez de mandar a la persona al navegador.
+	ErrBovedaSinClave = errors.New("guardardrive: este dispositivo no tiene la clave de Sytue ID para abrir el Drive de la bóveda")
 )
 
 // Repositorio es lo que guardar usa de un Drive: el de la bóveda (drive.Repository)
@@ -447,6 +451,8 @@ func Motivo(err error) string {
 		return "doc.msg.saveToDriveVaultLocked"
 	case errors.Is(err, ErrBovedaPendiente):
 		return "doc.msg.saveToDriveVaultNotReady"
+	case errors.Is(err, ErrBovedaSinClave):
+		return "doc.msg.saveToDriveVaultSignIn"
 	case errors.Is(err, ErrFormatoSinVuelta):
 		return "doc.msg.saveToDriveUnsupported"
 	case errors.Is(err, ErrBovedaNoDisponible), api.EsUnidadCifrada(err):

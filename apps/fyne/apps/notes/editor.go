@@ -1182,7 +1182,7 @@ func (e *EditorNota) AltoPara(ancho float32) float32 {
 	if e.estado != nil {
 		alto += altoPie
 	}
-	return alto + e.zona.altoPara(ancho)
+	return alto + e.zona.altoPara(ancho) + e.tapadoAbajo()
 }
 
 // CreateRenderer: la barra arriba y el cuerpo debajo.
@@ -1220,8 +1220,11 @@ func (r *editorRenderer) Layout(t fyne.Size) {
 	if r.e.estado != nil {
 		pie = altoPie
 	}
+	// Escribiendo en el teléfono, lo que tapan la barra pegada al teclado y el teclado se
+	// queda libre al final, debajo del pie (barra_teclado.go).
+	libre := r.e.tapadoAbajo()
 	r.e.zona.Move(fyne.NewPos(0, alto))
-	r.e.zona.Resize(fyne.NewSize(t.Width, max(t.Height-alto-pie, r.e.zona.altoPara(t.Width))))
+	r.e.zona.Resize(fyne.NewSize(t.Width, max(t.Height-alto-pie-libre, r.e.zona.altoPara(t.Width))))
 	if r.e.estado != nil {
 		r.e.estado.Move(fyne.NewPos(0, alto+r.e.zona.Size().Height))
 		r.e.estado.Resize(fyne.NewSize(t.Width, pie))

@@ -646,6 +646,10 @@ export const pl: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Ten folder jest pusty.',
   'drive.loadMoreFailed': 'Nie udało się wczytać kolejnych plików.',
   'drive.footer': 'Wybierz plik, aby załączyć go jako link do Sytue Drive.',
+  'drive.footerVault': 'Wybierz plik do załączenia. Jest odszyfrowywany na tym urządzeniu.',
+  'drive.vaultSignIn': 'Zaloguj się ponownie do Sytue ID, aby odblokować zaszyfrowany Drive.',
+  'drive.vaultPending':
+    'Twój Drive wciąż przechodzi na szyfrowanie end-to-end. Otwórz go w Sytue Drive, aby to dokończyć.',
   'scheduled.title': 'Zaplanowane wysyłki',
   'scheduled.loading': 'Wczytywanie zaplanowanych wysyłek',
   'scheduled.loadError': 'Nie udało się wczytać zaplanowanych wysyłek.',

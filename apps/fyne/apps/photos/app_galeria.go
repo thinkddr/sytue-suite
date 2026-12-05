@@ -528,7 +528,8 @@ func (a *App) avisarSubida(total int, r resultadoSubida) int {
 // almacenamiento privado, o "" si es un fallo cualquiera:
 //
 //   - este dispositivo no puede abrir el Drive privado (que se suba desde la web);
-//   - el Drive privado no está abierto todavía (hay que desbloquearlo arriba);
+//   - el Drive privado no se abrió en lo que se espera a que abra (hay que
+//     desbloquearlo arriba: la puerta de la bóveda dice qué le falta);
 //   - el del servidor contestó que ya no admite escrituras (pasó a la bóveda con la
 //     galería abierta, o no se pudo saber antes): al volver a añadirlas irán cifradas.
 func motivoSubida(err error) string {
@@ -543,8 +544,10 @@ func motivoSubida(err error) string {
 }
 
 // ErrDriveCifradoCerrado: el Drive de la persona está en almacenamiento privado y
-// este dispositivo aún no lo ha abierto (falta desbloquearlo). Lo devuelve
-// [App.DriveDeSubida]; la galería lo cuenta con su propio mensaje.
+// este dispositivo aún no lo ha abierto (falta desbloquearlo). Lo devuelven
+// [App.DriveDeSubida] y [App.GaleriaCifrada] al pedirlo, mientras se abre; la galería
+// espera a que abra ([App.abrirDriveCifrado]) y solo si no abre a tiempo lo cuenta con
+// su propio mensaje.
 var ErrDriveCifradoCerrado = errors.New("photos: el Drive privado no está abierto")
 
 // ErrDriveCifradoNoDisponible: el Drive de la persona está en almacenamiento privado

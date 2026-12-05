@@ -674,6 +674,10 @@ export const ga: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Tá an fillteán seo folamh.',
   'drive.loadMoreFailed': 'Níorbh fhéidir tuilleadh comhad a lódáil.',
   'drive.footer': 'Roghnaigh comhad chun é a cheangal mar nasc chuig Sytue Drive.',
+  'drive.footerVault': 'Roghnaigh comhad le ceangal. Díchriptítear é ar an ngléas seo.',
+  'drive.vaultSignIn': 'Sínigh isteach in Sytue ID arís chun do Drive criptithe a dhíghlasáil.',
+  'drive.vaultPending':
+    'Tá do Drive fós ag aistriú go criptiú ó cheann ceann. Oscail é in Sytue Drive chun é a chríochnú.',
   'scheduled.title': 'Seoltaí sceidealta',
   'scheduled.loading': 'Seoltaí sceidealta á lódáil',
   'scheduled.loadError': 'Níorbh fhéidir na seoltaí sceidealta a lódáil.',

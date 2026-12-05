@@ -331,7 +331,8 @@ func (b *Buzon) abrirRedactor(br Borrador) {
 
 // menuAdjuntar son las dos vías de adjuntar: del equipo y de Drive.
 //
-// ponytail: «Adjuntar de Drive» se ofrece solo si la app tiene Drive (`ConDrive`).
+// ponytail: «Adjuntar de Drive» se ofrece solo si la app tiene Drive (`ConDrive`, o
+// `ConDriveCifrado` en el buzón privado).
 func (b *Buzon) menuAdjuntar(rd *redaccion) *ui.Menu {
 	t := b.P.T
 	elementos := []fyne.CanvasObject{
@@ -429,13 +430,18 @@ func leerAdjuntosConLimite(rutas []string, limite int64) ([]eml.Adjunto, error) 
 		if err != nil {
 			return nil, err
 		}
-		tipo := mime.TypeByExtension(filepath.Ext(r))
-		if tipo == "" {
-			tipo = "application/octet-stream"
-		}
-		as = append(as, eml.Adjunto{Nombre: filepath.Base(r), Tipo: tipo, Datos: datos})
+		as = append(as, eml.Adjunto{Nombre: filepath.Base(r), Tipo: tipoPorExtension(r), Datos: datos})
 	}
 	return as, nil
+}
+
+// tipoPorExtension es el tipo de un fichero por su extensión; si no se sabe,
+// `application/octet-stream`.
+func tipoPorExtension(nombre string) string {
+	if tipo := mime.TypeByExtension(filepath.Ext(nombre)); tipo != "" {
+		return tipo
+	}
+	return "application/octet-stream"
 }
 
 // cerrar retira el redactor sin más.

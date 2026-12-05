@@ -3,25 +3,34 @@
 
 package cifrado
 
-// El Drive de la bóveda para «Guardar en Drive» de Docus, Calcus y Diapos nativos
-// (ADR 0086). Es lo que hacen Photos y PDF (AplicacionDrive), con dos diferencias:
+// El Drive de la bóveda para las apps que lo usan DE PASO (ADR 0086): «Guardar en
+// Drive» de Docus, Calcus y Diapos nativos, y «Guardar en Drive» y «Adjuntar de Drive»
+// del buzón privado de Mail. Es lo que hacen Photos y PDF (AplicacionDrive), con tres
+// diferencias:
 //
-//   - No se abre hasta que la persona pulsa «Guardar en Drive». Entonces, si este
-//     dispositivo aún no tiene el Drive de la bóveda abierto, se enseña ENCIMA del
-//     editor la puerta de la bóveda (PuertaBoveda: abrir con la clave de Sytue ID del
-//     dispositivo, volver a entrar si no abre) y se dice que se guarde otra vez. Nunca
-//     se abre por su cuenta al arrancar ni al abrir un documento.
-//   - Si la cuenta va por Matrix (su Drive aún no ha pasado a la bóveda), la
-//     ofimática no abre el Drive de Matrix: un «vault:» apuntaría a un fichero que
-//     la web no ve. Se dice que termine de pasarlo desde Sytue Drive.
+//   - No se abre hasta que la persona pulsa una de esas acciones: nunca por su cuenta
+//     al arrancar, al abrir un documento ni al leer un correo. Entonces, si este
+//     dispositivo aún no tiene el Drive de la bóveda abierto, se enseña ENCIMA de la
+//     app la puerta de la bóveda (PuertaBoveda: abrir con la clave de Sytue ID del
+//     dispositivo, volver a entrar si no abre).
+//   - La ofimática (Destinos) no espera a la puerta: dice que se guarde otra vez. Mail
+//     (Abierto) SÍ espera y termina lo que la persona pulsó: con la clave en el
+//     dispositivo la puerta abre sola, y pedirle que vuelva a pulsar era un paso de
+//     desbloqueo que no le tocaba dar.
+//   - Si la cuenta va por Matrix (su Drive aún no ha pasado a la bóveda), no se abre el
+//     Drive de Matrix: un «vault:» apuntaría a un fichero que la web no ve, y un
+//     adjunto guardado allí no estaría en el Drive que ve en los demás sitios. Se dice
+//     que termine de pasarlo desde Sytue Drive.
 //
-// Con la cuenta mandada a Matrix, la app de Matrix nunca arranca (CanStart): la
-// ofimática no prepara el dispositivo para Matrix por guardar un documento.
+// Con la cuenta mandada a Matrix, la app de Matrix nunca arranca (CanStart): ni la
+// ofimática ni Mail preparan el dispositivo para Matrix por guardar un fichero.
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -36,8 +45,8 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
-// DriveOficina es el Drive de la bóveda de una app de la ofimática. Sus métodos, salvo
-// los de Destinos, se llaman desde el hilo de la interfaz.
+// DriveOficina es el Drive de la bóveda de una app que lo usa de paso (la ofimática y
+// Mail). Sus métodos, salvo Destinos y Abierto, se llaman desde el hilo de la interfaz.
 type DriveOficina struct {
 	app      *AplicacionDrive
 	fallo    error
@@ -47,21 +56,35 @@ type DriveOficina struct {
 	// identidad es quien tiene la sesión ahora.
 	identidad func() auth.IdentitySnapshot
 	dispatch  func(func())
+	// enBoveda dice, sin claves, si el Drive de una cuenta ya está en la bóveda (su
+	// fuente del servidor no sigue en `legacy`), y clave, si la clave de desbloqueo de
+	// Sytue ID está en este dispositivo. Los usa Abierto; las pruebas los cambian.
+	enBoveda func(context.Context, Cuenta) (bool, error)
+	clave    func() bool
 
 	mu        sync.Mutex
 	pedido    bool
 	pedidoPor auth.IdentitySnapshot
+	// esperando son los Abierto que esperan a que abra. cambio se cierra (y se cambia
+	// por otro) cuando abre, cuando se decide que la cuenta va por Matrix y cuando
+	// falla; fallado es ese fallo.
+	esperando int
+	cambio    chan struct{}
+	fallado   error
 }
 
-// accesoOficina es el repositorio de la bóveda montado y la cuenta que lo abrió.
+// accesoOficina es el repositorio de la bóveda montado y la cuenta que lo abrió: repo
+// para guardar un documento (guardardrive) y datos, el mismo repositorio, para usarlo
+// como un Drive más (Abierto).
 type accesoOficina struct {
 	repo   guardardrive.Repositorio
+	datos  api.DriveData
 	cuenta Cuenta
 }
 
-// NuevoDriveOficina prepara el Drive de la bóveda de una app de la ofimática. No abre
+// NuevoDriveOficina prepara el Drive de la bóveda de una app que lo usa de paso. No abre
 // nada. Si este dispositivo no puede tener Drive de la bóveda (sin almacén de claves,
-// por ejemplo), lo recuerda: «Guardar en Drive» con el Drive en la bóveda lo dice.
+// por ejemplo), lo recuerda: pedirlo con el Drive en la bóveda lo dice.
 func NuevoDriveOficina(suite *sesion.Suite, application fyne.App, window fyne.Window, translate func(string) string) *DriveOficina {
 	d := &DriveOficina{slot: container.NewStack(), dispatch: fyne.Do}
 	if suite == nil || suite.Sesion == nil {
@@ -70,6 +93,10 @@ func NuevoDriveOficina(suite *sesion.Suite, application fyne.App, window fyne.Wi
 	}
 	d.driveURL = suite.URL("drive")
 	d.identidad = suite.Sesion.SnapshotIdentity
+	d.enBoveda = func(ctx context.Context, cuenta Cuenta) (bool, error) {
+		return driveEnBoveda(ctx, api.NewDrive(d.driveURL, cuenta.HTTP(), nil), cuenta)
+	}
+	d.clave = func() bool { return claveEnDispositivo(suite.Sesion) }
 	d.app, d.fallo = NuevaAplicacionDrive(AplicacionDriveConfig{
 		Matrix: PrivateApplicationConfig[*privateDrive.Repository]{
 			Suite: suite, Application: application, Window: window, Product: "drive", Translate: translate,
@@ -81,27 +108,22 @@ func NuevoDriveOficina(suite *sesion.Suite, application fyne.App, window fyne.Wi
 			Mount: func(context.Context, *Resources[*mx.Client], *privateDrive.Repository) (ApplicationView, error) {
 				return ApplicationView{}, ErrPrivateResources
 			},
+			State: d.alEstado,
 		},
 		MontarBoveda: func(_ context.Context, cuenta Cuenta, repo *privateDrive.Repository) (ApplicationView, error) {
-			acceso := &accesoOficina{repo: repo, cuenta: cuenta}
-			d.acceso.Store(acceso)
-			d.soltarPedido()
-			return ApplicationView{Object: ui.NuevoVacio(translate("matrix.title"), ""), Detach: func() { d.acceso.CompareAndSwap(acceso, nil) }}, nil
+			soltar := d.abierto(&accesoOficina{repo: repo, datos: repo, cuenta: cuenta})
+			return ApplicationView{Object: ui.NuevoVacio(translate("matrix.title"), ""), Detach: soltar}, nil
 		},
-		AlDecidir: func(almacen AlmacenDrive) {
-			if almacen == DriveEnMatrix {
-				d.soltarPedido() // nada que desbloquear aquí: se dice al guardar
-			}
-		},
+		AlDecidir: d.alDecidir,
 	})
 	return d
 }
 
-// Objeto es la franja que va encima del editor: vacía hasta que hace falta
+// Objeto es la franja que va encima de la app: vacía hasta que hace falta
 // desbloquear el Drive de la bóveda.
 func (d *DriveOficina) Objeto() fyne.CanvasObject { return d.slot }
 
-// Envolver pone la franja encima de `editor`.
+// Envolver pone la franja encima de `editor` (el editor de la ofimática, o el buzón).
 func (d *DriveOficina) Envolver(editor fyne.CanvasObject) fyne.CanvasObject {
 	return container.NewBorder(d.slot, nil, nil, nil, editor)
 }
@@ -113,8 +135,8 @@ func (d *DriveOficina) Close() {
 	}
 }
 
-// puedeEmpezar es el CanStart de la app: solo tras pulsar «Guardar en Drive», para
-// quien lo pulsó, y nunca con la cuenta en Matrix.
+// puedeEmpezar es el CanStart de la app: solo tras pedirlo («Guardar en Drive»,
+// «Adjuntar de Drive»), para quien lo pidió, y nunca con la cuenta en Matrix.
 func (d *DriveOficina) puedeEmpezar() bool {
 	d.mu.Lock()
 	pedido, por := d.pedido, d.pedidoPor
@@ -123,6 +145,62 @@ func (d *DriveOficina) puedeEmpezar() bool {
 		return false
 	}
 	return d.app == nil || !d.app.EnMatrix()
+}
+
+// abierto guarda el Drive de la bóveda recién montado, quita la puerta y despierta a
+// quien espera en Abierto. Devuelve lo que lo suelta al desmontarlo.
+func (d *DriveOficina) abierto(acceso *accesoOficina) func() {
+	d.acceso.Store(acceso)
+	d.soltarPedido()
+	d.avisarCambio(nil)
+	return func() { d.acceso.CompareAndSwap(acceso, nil) }
+}
+
+// alDecidir es el AlDecidir de la app: con la cuenta en Matrix no hay nada que
+// desbloquear aquí (se dice al pedirlo), y quien espera deja de esperar.
+func (d *DriveOficina) alDecidir(almacen AlmacenDrive) {
+	if almacen == DriveEnMatrix {
+		d.soltarPedido()
+		d.avisarCambio(nil)
+	}
+}
+
+// alEstado es el State de la app: un fallo al abrir el Drive de la bóveda (no se pudo
+// decidir, o la bóveda abrió y su Drive no cargó) despierta a quien espera. La puerta
+// sigue arriba con el motivo y «Reintentar».
+func (d *DriveOficina) alEstado(estado ApplicationState, err error) {
+	if estado != ApplicationFailed {
+		return
+	}
+	if err == nil {
+		err = ErrPrivateResources
+	}
+	d.avisarCambio(err)
+}
+
+// avisarCambio despierta a los Abierto que esperan; con `fallo`, abrir falló.
+func (d *DriveOficina) avisarCambio(fallo error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if fallo != nil {
+		d.fallado = fallo
+	}
+	if d.cambio != nil {
+		close(d.cambio)
+		d.cambio = nil
+	}
+}
+
+// vigilar es lo que Abierto mira en cada vuelta: el canal que se cerrará con el
+// próximo cambio y el último fallo. Se toma ANTES de mirar si ya abrió, para no
+// perderse un cambio que llegue entre medias.
+func (d *DriveOficina) vigilar() (<-chan struct{}, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.cambio == nil {
+		d.cambio = make(chan struct{})
+	}
+	return d.cambio, d.fallado
 }
 
 func (d *DriveOficina) soltarPedido() {
@@ -161,16 +239,24 @@ func mismaPersona(a, b storage.Scope) bool {
 	return a.Tenant == b.Tenant && a.Subject == b.Subject
 }
 
+// abiertoPara es el Drive de la bóveda montado, si es de la persona de `cuenta` y su
+// cuenta sigue vigente.
+func (d *DriveOficina) abiertoPara(ctx context.Context, cuenta Cuenta) *accesoOficina {
+	a := d.acceso.Load()
+	if a == nil || !mismaPersona(a.cuenta.PrivateStorageScope(), cuenta.PrivateStorageScope()) || a.cuenta.Check(ctx) != nil {
+		return nil
+	}
+	return a
+}
+
 // boveda es Destinos.Boveda para `cuenta`.
 func (d *DriveOficina) boveda(cuenta Cuenta) func(context.Context) (guardardrive.Repositorio, error) {
 	return func(ctx context.Context) (guardardrive.Repositorio, error) {
 		if err := cuenta.Check(ctx); err != nil {
 			return nil, err
 		}
-		if a := d.acceso.Load(); a != nil && mismaPersona(a.cuenta.PrivateStorageScope(), cuenta.PrivateStorageScope()) {
-			if err := a.cuenta.Check(ctx); err == nil {
-				return a.repo, nil
-			}
+		if a := d.abiertoPara(ctx, cuenta); a != nil {
+			return a.repo, nil
 		}
 		if d.fallo != nil || d.app == nil {
 			return nil, guardardrive.ErrBovedaNoDisponible
@@ -188,6 +274,187 @@ func (d *DriveOficina) boveda(cuenta Cuenta) func(context.Context) (guardardrive
 	}
 }
 
+// esperaDriveBoveda es lo más que Abierto espera a que el Drive de la bóveda abra. Con
+// la clave en el dispositivo la puerta abre sola en segundos; el resto del plazo es
+// para cuando no abre y la persona responde a la puerta (volver a entrar en Sytue ID
+// es ir al navegador y volver). Las pruebas lo acortan.
+var esperaDriveBoveda = 2 * time.Minute
+
+// Abierto es el Drive de la bóveda de `cuenta` ABIERTO, como un Drive más: un api.Drive
+// sobre sus datos privados, así que lo que sube queda cifrado en este dispositivo y lo
+// que baja llega descifrado. Es el de «Guardar en Drive» y «Adjuntar de Drive» del
+// buzón privado de Mail.
+//
+// Si aún no está abierto, lo abre —la puerta, encima de la app, con la clave de Sytue
+// ID del dispositivo— y ESPERA a que abra (como mucho esperaDriveBoveda): la acción que
+// pulsó la persona se completa sola. Solo no lo intenta cuando de verdad no se puede, y
+// el error dice por qué:
+//
+//   - ErrBovedaNoDisponible: este dispositivo no puede tener el Drive de la bóveda.
+//   - ErrBovedaPendiente: el Drive de la persona aún no ha pasado a la bóveda: sigue en
+//     el servidor (`legacy`) o en Matrix. Con la fuente en `legacy` NO se abre: la
+//     bóveda la importaría y dejaría congelado el Drive del servidor, y pasar el Drive a
+//     la bóveda es cosa de Sytue Drive, no de guardar un adjunto.
+//   - ErrBovedaSinClave: la clave de Sytue ID no está en este dispositivo. La puerta iría
+//     sola al navegador a por ella; por un adjunto no se manda a nadie a entrar.
+//   - ErrBovedaCerrada: no abrió a tiempo, o falló al abrir. La puerta sigue arriba con
+//     el motivo y lo que se puede hacer (reintentar, volver a entrar).
+//
+// Se llama fuera del hilo de la interfaz: bloquea mientras espera.
+func (d *DriveOficina) Abierto(ctx context.Context, cuenta Cuenta) (*api.Drive, error) {
+	if d == nil || cuenta == nil {
+		return nil, guardardrive.ErrBovedaNoDisponible
+	}
+	if err := cuenta.Check(ctx); err != nil {
+		return nil, err
+	}
+	if a := d.abiertoPara(ctx, cuenta); a != nil {
+		return d.comoDrive(cuenta, a)
+	}
+	if err := d.sePuedeAbrir(ctx, cuenta); err != nil {
+		return nil, err
+	}
+	defer d.apuntarEspera(cuenta)() //nolint:contextcheck // La puerta vive lo que la cuenta, no lo que esta petición.
+	return d.esperarAbierto(ctx, cuenta)
+}
+
+// sePuedeAbrir dice, ANTES de enseñar ninguna puerta, si abrir el Drive de la bóveda de
+// `cuenta` tiene sentido, y si no, por qué (los errores de Abierto).
+func (d *DriveOficina) sePuedeAbrir(ctx context.Context, cuenta Cuenta) error {
+	if d.fallo != nil || d.app == nil || d.enBoveda == nil {
+		return guardardrive.ErrBovedaNoDisponible
+	}
+	enBoveda, err := d.enBoveda(ctx, cuenta)
+	switch {
+	case err != nil:
+		return err
+	case !enBoveda || d.app.EnMatrix():
+		return guardardrive.ErrBovedaPendiente
+	case d.clave == nil || !d.clave():
+		return guardardrive.ErrBovedaSinClave
+	}
+	return nil
+}
+
+// apuntarEspera cuenta a quien va a esperar y, si es el primero, pide la puerta.
+// Devuelve lo que lo descuenta.
+func (d *DriveOficina) apuntarEspera(cuenta Cuenta) func() {
+	d.mu.Lock()
+	// Si ya hay quien espera, se espera con él: pedirlo otra vez cerraría la puerta que
+	// está abriendo para empezar otra.
+	primero := d.esperando == 0
+	if primero {
+		d.fallado = nil
+	}
+	d.esperando++
+	d.mu.Unlock()
+	if primero {
+		//nolint:contextcheck // La puerta vive lo que la cuenta, no lo que esta petición.
+		d.dispatch(func() {
+			if cuenta.Check(cuenta.Context()) == nil {
+				d.pedir()
+			}
+		})
+	}
+	return func() {
+		d.mu.Lock()
+		d.esperando--
+		d.mu.Unlock()
+	}
+}
+
+// esperarAbierto espera a que el Drive de la bóveda de `cuenta` abra, como mucho
+// esperaDriveBoveda, y lo da; o dice por qué dejó de esperar.
+func (d *DriveOficina) esperarAbierto(ctx context.Context, cuenta Cuenta) (*api.Drive, error) {
+	plazo := time.NewTimer(esperaDriveBoveda)
+	defer plazo.Stop()
+	for {
+		cambio, fallado := d.vigilar()
+		if err := cuenta.Check(ctx); err != nil {
+			return nil, err
+		}
+		if a := d.abiertoPara(ctx, cuenta); a != nil {
+			return d.comoDrive(cuenta, a)
+		}
+		switch {
+		case d.app.EnMatrix():
+			return nil, guardardrive.ErrBovedaPendiente
+		case fallado != nil:
+			return nil, errors.Join(guardardrive.ErrBovedaCerrada, fallado)
+		}
+		select {
+		case <-cambio:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-plazo.C:
+			return nil, guardardrive.ErrBovedaCerrada
+		}
+	}
+}
+
+// MotivoDriveDePaso es, de un error de Abierto, la clave del catálogo común que dice
+// por qué no abrió, para contárselo a la persona en vez de un «inténtalo de nuevo» que
+// no lo arregla; "" si no es suyo (sin red, la sesión cambió…).
+//
+// ponytail: son textos que la web ya tiene, no unos de Mail: «vault.moveOffer» habla
+// del «cifrado anterior» y también sale con el Drive aún en el servidor, sin cifrar.
+func MotivoDriveDePaso(err error) string {
+	switch {
+	case errors.Is(err, guardardrive.ErrBovedaSinClave):
+		return "matrix.signInBody"
+	case errors.Is(err, guardardrive.ErrBovedaPendiente):
+		return "vault.moveOffer"
+	case errors.Is(err, guardardrive.ErrBovedaNoDisponible):
+		return "matrix.failed"
+	case errors.Is(err, guardardrive.ErrBovedaCerrada):
+		return "vault.failed"
+	}
+	return ""
+}
+
+// comoDrive es el Drive de la bóveda montado como un api.Drive sobre sus datos
+// privados: todo lo que no son sus datos falla cerrado, sin tocar el Drive del servidor.
+func (d *DriveOficina) comoDrive(cuenta Cuenta, a *accesoOficina) (*api.Drive, error) {
+	if a.datos == nil {
+		return nil, guardardrive.ErrBovedaNoDisponible
+	}
+	return api.NewDrive(d.driveURL, cuenta.HTTP(), nil).WithPrivateData(a.datos)
+}
+
+// driveEnBoveda dice, SIN claves, si el Drive del servidor de `cuenta` ya no admite
+// escrituras: su fuente no está en `legacy`, así que su Drive está (o está pasando) en
+// la bóveda.
+func driveEnBoveda(ctx context.Context, servidor *api.Drive, cuenta Cuenta) (bool, error) {
+	if err := cuenta.Check(ctx); err != nil {
+		return false, err
+	}
+	scope := cuenta.PrivateStorageScope()
+	scope.Product = "drive"
+	state, err := servidor.PrivateStorageState(ctx, scope)
+	if err != nil {
+		return false, err
+	}
+	if state.Validate(scope) != nil {
+		return false, privateDrive.ErrSource
+	}
+	return state.Mode != "legacy", nil
+}
+
+// claveEnDispositivo dice si la sesión tiene la clave de desbloqueo de Sytue ID en este
+// dispositivo. Las copias que devuelve la sesión se borran enseguida: aquí solo se
+// pregunta, y abrir la bóveda sigue siendo cosa de su puerta.
+func claveEnDispositivo(s *auth.Session) bool {
+	clave, legado := s.Desbloqueo()
+	defer func() {
+		clear(clave)
+		for _, l := range legado {
+			clear(l.Salt)
+			clear(l.IKM)
+		}
+	}()
+	return len(clave) > 0
+}
+
 // Destinos son los dos Drive de `cuenta` (la de la API del servicio de Docs) para
 // «Guardar en Drive». Preguntar si el Drive está en la bóveda no pide ninguna clave.
 func (d *DriveOficina) Destinos(cuenta Cuenta) *guardardrive.Destinos {
@@ -195,23 +462,9 @@ func (d *DriveOficina) Destinos(cuenta Cuenta) *guardardrive.Destinos {
 		return nil
 	}
 	servidor := api.NewDrive(d.driveURL, cuenta.HTTP(), nil)
-	scope := cuenta.PrivateStorageScope()
-	scope.Product = "drive"
 	return &guardardrive.Destinos{
-		DriveEnBoveda: func(ctx context.Context) (bool, error) {
-			if err := cuenta.Check(ctx); err != nil {
-				return false, err
-			}
-			state, err := servidor.PrivateStorageState(ctx, scope)
-			if err != nil {
-				return false, err
-			}
-			if state.Validate(scope) != nil {
-				return false, privateDrive.ErrSource
-			}
-			return state.Mode != "legacy", nil
-		},
-		Servidor: servidor,
-		Boveda:   d.boveda(cuenta),
+		DriveEnBoveda: func(ctx context.Context) (bool, error) { return driveEnBoveda(ctx, servidor, cuenta) },
+		Servidor:      servidor,
+		Boveda:        d.boveda(cuenta),
 	}
 }

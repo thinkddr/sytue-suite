@@ -41,12 +41,29 @@ export interface SelectorDeFicherosTextos {
   checkConnection: string;
 }
 
+/** Una página de una carpeta: lo que contesta el BFF o la fuente propia (`listar`). */
+export interface PaginaDeFicheros {
+  items: PickerItem[];
+  nextCursor?: string | undefined;
+}
+
 export interface SelectorDeFicherosProps {
   onClose: () => void;
-  onPick: (item: PickerItem) => void;
+  /**
+   * El fichero elegido. Si devuelve una promesa (bajar y descifrar el fichero, en Mail
+   * con la bóveda), el fichero muestra que se está trayendo y no se puede elegir otro
+   * hasta que acabe; quien elige cierra el selector si le ha ido bien.
+   */
+  onPick: (item: PickerItem) => void | Promise<void>;
   textos: SelectorDeFicherosTextos;
   locale: Locale;
   apiEndpoint?: string;
+  /**
+   * Otra fuente que el BFF: el Drive de la bóveda, que se lista descifrando en el
+   * navegador (Mail). Lo que lance con `status: 401` cuenta como sesión caducada; con
+   * `description`, esa frase sustituye a la de revisar la conexión.
+   */
+  listar?: ((path: string, cursor?: string) => Promise<PaginaDeFicheros>) | undefined;
 }
 
 function FolderGlyph({ size = 16, class: cls }: { size?: number; class?: string }): JSX.Element {
@@ -84,6 +101,7 @@ export function SelectorDeFicheros({
   textos,
   locale,
   apiEndpoint = '/api/drive-files',
+  listar,
 }: SelectorDeFicherosProps): JSX.Element {
   const toast = useToast();
   const [path, setPath] = useState('/');
@@ -91,9 +109,26 @@ export function SelectorDeFicheros({
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<'session' | 'network' | null>(null);
+  const [errorDescription, setErrorDescription] = useState<string | null>(null);
+  const [eligiendo, setEligiendo] = useState<string | null>(null);
+
+  const elegir = async (it: PickerItem): Promise<void> => {
+    if (eligiendo !== null) return;
+    const trayendo = onPick(it);
+    if (!trayendo) return;
+    setEligiendo(it.path);
+    try {
+      await trayendo;
+    } catch {
+      // Quien elige ya ha dicho qué ha fallado; aquí solo se suelta la fila.
+    } finally {
+      setEligiendo(null);
+    }
+  };
 
   const fetchPage = useCallback(
-    async (target: string, cursor?: string) => {
+    async (target: string, cursor?: string): Promise<PaginaDeFicheros> => {
+      if (listar) return listar(target, cursor);
       const q = `path=${encodeURIComponent(target)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
       const res = await fetch(`${apiEndpoint}?${q}`, {
         credentials: 'include',
@@ -104,9 +139,9 @@ export function SelectorDeFicheros({
         err.status = res.status;
         throw err;
       }
-      return (await res.json()) as { items: PickerItem[]; nextCursor?: string };
+      return (await res.json()) as PaginaDeFicheros;
     },
-    [apiEndpoint],
+    [apiEndpoint, listar],
   );
 
   const load = useCallback(
@@ -114,12 +149,15 @@ export function SelectorDeFicheros({
       setItems(null);
       setNextCursor(null);
       setError(null);
+      setErrorDescription(null);
       try {
         const page = await fetchPage(target);
         setItems(page.items);
         setNextCursor(page.nextCursor ?? null);
       } catch (e) {
-        setError((e as { status?: number }).status === 401 ? 'session' : 'network');
+        const fallo = e as { status?: number; description?: unknown };
+        setError(fallo.status === 401 ? 'session' : 'network');
+        setErrorDescription(typeof fallo.description === 'string' ? fallo.description : null);
       }
     },
     [fetchPage],
@@ -195,7 +233,10 @@ export function SelectorDeFicheros({
           <div class="grid h-full place-items-center p-4 text-center">
             <EmptyState
               title={error === 'session' ? textos.sessionExpired : textos.loadFailed}
-              description={error === 'session' ? textos.sessionExpiredHelp : textos.checkConnection}
+              description={
+                errorDescription ??
+                (error === 'session' ? textos.sessionExpiredHelp : textos.checkConnection)
+              }
               tone="error"
               action={
                 error === 'session' ? (
@@ -236,17 +277,22 @@ export function SelectorDeFicheros({
                   <li key={it.path}>
                     <button
                       type="button"
-                      disabled={!it.id && !it.link}
-                      onClick={() => onPick(it)}
+                      disabled={(!it.id && !it.link) || eligiendo !== null}
+                      aria-busy={eligiendo === it.path ? 'true' : undefined}
+                      onClick={() => void elegir(it)}
                       class="border-border-subtle hover:bg-bg-subtle focus-visible:bg-bg-subtle text-text-muted flex w-full items-center gap-2.5 border-b px-3 py-2 text-left transition-colors duration-150 focus-visible:outline-none disabled:opacity-50"
                     >
                       <FileGlyph size={16} class="shrink-0" />
                       <span class="text-text min-w-0 flex-1 truncate" title={it.name}>
                         {it.name}
                       </span>
-                      <span class="sytue-meta shrink-0 tabular-nums">
-                        {it.size ? formatBytes(locale, it.size) : ''}
-                      </span>
+                      {eligiendo === it.path ? (
+                        <Spinner size={14} class="shrink-0" />
+                      ) : (
+                        <span class="sytue-meta shrink-0 tabular-nums">
+                          {it.size ? formatBytes(locale, it.size) : ''}
+                        </span>
+                      )}
                     </button>
                   </li>
                 ),

@@ -36,7 +36,8 @@ import (
 // «Guardar en Drive» es un acto EXPLÍCITO y AVISADO, a propósito: en Drive «Mi unidad»
 // es hoy de toda la organización, así que un adjunto que solo veía el buzón pasa a
 // verlo el tenant entero (`api.Drive.GuardarAdjunto`, que lo explica medido). No pasa
-// nunca solo, y al terminar se dice DÓNDE ha quedado y con qué nombre.
+// nunca solo, y al terminar se dice DÓNDE ha quedado y con qué nombre. En el buzón
+// privado va al Drive de la bóveda de la persona, cifrado (drivecifrado.go).
 
 // Guardador es lo que Sytue Mail le pide a Drive. Lo cumple *api.Drive.
 type Guardador interface {
@@ -176,8 +177,13 @@ func (b *Buzon) guardarEnDrive(m Mensaje, a AdjuntoVisible) {
 		l.Refresh()
 		t := b.P.T
 		if err != nil {
-			b.P.Avisar(ui.AvisoPeligro, t.T("reader.saveToDriveFailed", nil),
-				t.T("reader.saveToDriveFailedDescription", i18n.Vars{"name": nombre}))
+			desc := t.T("reader.saveToDriveFailedDescription", i18n.Vars{"name": nombre})
+			// Si el Drive de la bóveda no abrió por algo que reintentar no arregla (sin la
+			// clave en el dispositivo, el Drive aún sin pasar a la bóveda), se dice eso.
+			if m := b.motivoDrive(err); m != "" {
+				desc = t.T(m, nil)
+			}
+			b.P.Avisar(ui.AvisoPeligro, t.T("reader.saveToDriveFailed", nil), desc)
 			return
 		}
 		b.P.Avisar(ui.AvisoExito, t.T("reader.savedToDrive", nil),

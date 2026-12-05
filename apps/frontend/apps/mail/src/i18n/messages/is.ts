@@ -589,6 +589,10 @@ export const is: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Þessi mappa er tóm.',
   'drive.loadMoreFailed': 'Ekki tókst að hlaða fleiri skrám.',
   'drive.footer': 'Veldu skrá til að hengja hana við sem tengil í Sytue Drive.',
+  'drive.footerVault': 'Veldu skrá til að hengja við. Hún er afkóðuð í þessu tæki.',
+  'drive.vaultSignIn': 'Skráðu þig aftur inn í Sytue ID til að opna dulkóðaða Drive-ið þitt.',
+  'drive.vaultPending':
+    'Drive-ið þitt er enn að færast yfir í dulkóðun frá enda til enda. Opnaðu það í Sytue Drive til að ljúka því.',
   'scheduled.title': 'Tímasettar sendingar',
   'scheduled.loading': 'Hleður tímasettum sendingum',
   'scheduled.loadError': 'Ekki tókst að hlaða tímasettum sendingum.',

@@ -630,6 +630,10 @@ export const lv: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Šī mape ir tukša.',
   'drive.loadMoreFailed': 'Vairāk failu neizdevās ielādēt.',
   'drive.footer': 'Izvēlieties failu, lai pievienotu to kā saiti uz Sytue Drive.',
+  'drive.footerVault': 'Izvēlieties failu, ko pievienot. Tas tiek atšifrēts šajā ierīcē.',
+  'drive.vaultSignIn': 'Vēlreiz pierakstieties Sytue ID, lai atbloķētu savu šifrēto Drive.',
+  'drive.vaultPending':
+    'Jūsu Drive vēl pāriet uz pilnīgu šifrēšanu. Atveriet to Sytue Drive, lai to pabeigtu.',
   'scheduled.title': 'Ieplānotās sūtīšanas',
   'scheduled.loading': 'Ielādē ieplānotās sūtīšanas',
   'scheduled.loadError': 'Ieplānotās sūtīšanas neizdevās ielādēt.',

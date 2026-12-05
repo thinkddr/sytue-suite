@@ -584,6 +584,10 @@ export const nb: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Denne mappen er tom.',
   'drive.loadMoreFailed': 'Flere filer kunne ikke lastes inn.',
   'drive.footer': 'Velg en fil for å legge den ved som en lenke til Sytue Drive.',
+  'drive.footerVault': 'Velg en fil å legge ved. Den dekrypteres på denne enheten.',
+  'drive.vaultSignIn': 'Logg inn i Sytue ID på nytt for å låse opp den krypterte Driven din.',
+  'drive.vaultPending':
+    'Driven din går fortsatt over til ende-til-ende-kryptering. Åpne den i Sytue Drive for å fullføre.',
   'scheduled.title': 'Planlagte sendinger',
   'scheduled.loading': 'Laster inn planlagte sendinger',
   'scheduled.loadError': 'De planlagte sendingene kunne ikke lastes inn.',

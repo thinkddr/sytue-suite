@@ -603,6 +603,10 @@ export const bg: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Тази папка е празна.',
   'drive.loadMoreFailed': 'Не можаха да се заредят още файлове.',
   'drive.footer': 'Изберете файл, за да го прикачите като връзка към Sytue Drive.',
+  'drive.footerVault': 'Изберете файл, за да го прикачите. Дешифрира се на това устройство.',
+  'drive.vaultSignIn': 'Влезте отново в Sytue ID, за да отключите шифрования си Drive.',
+  'drive.vaultPending':
+    'Вашият Drive все още преминава към шифроване от край до край. Отворете го в Sytue Drive, за да приключите.',
   'scheduled.title': 'Насрочени изпращания',
   'scheduled.loading': 'Зареждане на насрочените изпращания',
   'scheduled.loadError': 'Насрочените изпращания не можаха да се заредят.',

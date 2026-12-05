@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -112,10 +113,12 @@ func TestConElDriveEnLaBovedaSeSubeCifradoSinIndexar(t *testing.T) {
 	}
 }
 
-// TestConElDriveEnLaBovedaSinAbrirSeDiceQueHacer: si el Drive privado aún no está
-// abierto en este dispositivo, no se sube nada y el aviso dice que hay que
-// desbloquearlo, no un «no se pudo subir» a secas.
+// TestConElDriveEnLaBovedaSinAbrirSeDiceQueHacer: si el Drive privado no llega a abrirse
+// en este dispositivo en lo que se espera a que abra, no se sube nada y el aviso dice que
+// hay que desbloquearlo, no un «no se pudo subir» a secas. (Si abre a tiempo, se sube:
+// TestAnyadirFotosEsperaAQueAbraElDriveCifrado.)
 func TestConElDriveEnLaBovedaSinAbrirSeDiceQueHacer(t *testing.T) {
+	plazoDriveCifrado(t, 10*time.Millisecond)
 	g, servidor := nuevaGaleria(t), &driveFalso{}
 	a := appConCopia(t, g, servidor)
 	a.DriveDeSubida = func(context.Context) (*api.Drive, error) { return nil, ErrDriveCifradoCerrado }

@@ -15,6 +15,7 @@ import { PqVault, type PqVaultOpenOptions } from '@sytue/offline/vault';
 import { PrivateMailClient } from '../client/privateMail.js';
 import { createVaultMailGate } from '../client/privateMailVault.js';
 import { CorreoEnBovedaContext } from '../client/privateMailApi.js';
+import { DriveDeLaBoveda, DriveDeLaBovedaContext } from '../client/driveDeLaBoveda.js';
 import {
   almacenDelNavegador,
   almacenDePestana,
@@ -148,6 +149,9 @@ function VaultMailGate({
     if (!basePath) throw new MatrixSecurityError('unsupported');
     return createVaultMailGate({ actor, tenant, basePath });
   }, [actor, tenant]);
+  // El Drive de la bóveda de esta cuenta: uno por cuenta, cerrado al salir o cambiarla.
+  const drive = useMemo(() => new DriveDeLaBoveda(actor, tenant), [actor, tenant]);
+  useEffect(() => () => void drive.cerrar(), [drive]);
   const nueva = useMemo(
     () =>
       traspaso
@@ -178,15 +182,43 @@ function VaultMailGate({
       {...(skeleton ? { skeleton: (franja: JSX.Element) => skeleton(franja) } : {})}
     >
       {(vault) => (
-        // Lo que va por el servidor al lado del correo (Drive, «Trae tus datos»,
-        // «Clientes de correo») no funciona con el buzón en la bóveda, y la app no lo
-        // ofrece (`useCorreoEnBoveda`).
+        // Lo que va por el servidor al lado del correo («Trae tus datos», «Clientes de
+        // correo») no funciona con el buzón en la bóveda, y la app no lo ofrece
+        // (`useCorreoEnBoveda`). Drive sí: va contra el Drive de la bóveda, que se abre
+        // solo en cuanto el correo está abierto (`CalentarDrive`).
         <CorreoEnBovedaContext.Provider value>
-          {children(gate.current(vault))}
+          <DriveDeLaBovedaContext.Provider value={drive}>
+            <CalentarDrive drive={drive} />
+            {children(gate.current(vault))}
+          </DriveDeLaBovedaContext.Provider>
         </CorreoEnBovedaContext.Provider>
       )}
     </PqVaultGate>
   );
+}
+
+/**
+ * Pide el Drive de la bóveda en segundo plano cuando el correo ya está abierto y el
+ * navegador está libre: así «Guardar en Drive» y «Adjuntar de Drive» lo encuentran
+ * abierto, sin que la persona desbloquee nada. No pinta nada.
+ */
+export function CalentarDrive({ drive }: { drive: DriveDeLaBoveda }): null {
+  useEffect(() => {
+    const ocioso = (
+      globalThis as {
+        requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number;
+        cancelIdleCallback?: (id: number) => void;
+      }
+    ).requestIdleCallback;
+    if (ocioso) {
+      const id = ocioso(() => drive.calentar(), { timeout: 5000 });
+      return () =>
+        (globalThis as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(id);
+    }
+    const id = setTimeout(() => drive.calentar(), 2000);
+    return () => clearTimeout(id);
+  }, [drive]);
+  return null;
 }
 
 /** Presenters belong to the captured application, never a mutable global account. */

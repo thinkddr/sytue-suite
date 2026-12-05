@@ -636,6 +636,10 @@ export const ro: AppCatalog<typeof en> = {
   'drive.emptyFolder': 'Acest dosar este gol.',
   'drive.loadMoreFailed': 'Nu s-au putut încărca mai multe fișiere.',
   'drive.footer': 'Alegeți un fișier pentru a-l atașa ca link către Sytue Drive.',
+  'drive.footerVault': 'Alegeți un fișier de atașat. Este decriptat pe acest dispozitiv.',
+  'drive.vaultSignIn': 'Conectați-vă din nou la Sytue ID pentru a debloca Drive-ul criptat.',
+  'drive.vaultPending':
+    'Drive-ul dvs. încă trece la criptarea integrală. Deschideți-l în Sytue Drive pentru a finaliza.',
   'scheduled.title': 'Trimiteri programate',
   'scheduled.loading': 'Se încarcă trimiterile programate',
   'scheduled.loadError': 'Trimiterile programate nu au putut fi încărcate.',

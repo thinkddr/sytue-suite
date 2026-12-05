@@ -33,7 +33,7 @@
     "typescript": "6.0.3"
   },
   "overrides": {
-    "cross-spawn": "7.1.0",
+    "cross-spawn": "7.1.2",
     "@capacitor/assets": {
       "@capacitor/cli": "8.5.2",
       "@trapezedev/project": "7.1.10",

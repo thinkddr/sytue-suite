@@ -275,7 +275,11 @@ export interface FuncionParidad {
 // 2026-11-26: +1 en las dos por «photos-organizar-ia» («Organizar en álbumes con IA»): web
 // y Fyne a la vez, con la misma instrucción y el mismo lector y sus tests en las dos;
 // falta verlo en una ventana real.
-export const TOPE_DEUDA = { escritorio: 81, movil: 106 } as const;
+// 2026-12-04: +1 en las dos por «mail-privado-drive-importar-imap»: con el correo privado,
+// la app de Fyne deja fuera a propósito Drive, «Trae tus datos» y «Clientes de correo»,
+// que la web sigue ofreciendo y que con la bóveda no funcionan (el porqué, en `nuevoBuzon`
+// de `apps/fyne/cmd/mail/private.go`). No es código por portar: falta su versión privada.
+export const TOPE_DEUDA = { escritorio: 82, movil: 107 } as const;
 
 /**
  * DÓNDE SE CIERRA LA DEUDA. Una sola sección y no tres cadenas: las tres que
@@ -952,6 +956,25 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'mail-privado-drive-importar-imap',
+    nombre:
+      'Con el correo privado: Guardar y Adjuntar de Drive, «Trae tus datos» y «Clientes de correo»',
+    producto: 'mail',
+    web: true,
+    // 2026-12-04: la web los ofrece también con el correo en la bóveda; la app de Fyne los
+    // deja fuera A PROPÓSITO al montar el buzón privado (`nuevoBuzon`, vigilado por
+    // `TestLoQueSeQuedaFueraNoVuelveSinDecidirlo` en `apps/fyne/cmd/mail/private_test.go`)
+    // porque con la bóveda no funcionan. «Guardar en Drive» sube el adjunto descifrado al
+    // Drive del servidor, que con el Drive en la bóveda está congelado; «Trae tus datos»
+    // importa con `Email/import` por el JMAP del buzón, que contesta «congelado»
+    // (`guardLegacyPrivateMail`); y un cliente IMAP lee el buzón del servidor, al que ya no
+    // llega nada. No es código por portar: falta su versión privada. En la web, con la
+    // bóveda, «Trae tus datos» y «Clientes de correo» se ofrecen y tampoco funcionan.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: 'escritorio y móvil — docs/roadmap.md § Mail, bóveda y cifrado',
   },
 
   // --- Drive ---------------------------------------------------------------

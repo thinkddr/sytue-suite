@@ -11,7 +11,6 @@ import (
 	mailUI "git.sytue.eu/sytue/one/apps/fyne/apps/mail"
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
-	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/ingress"
@@ -89,9 +88,9 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 	//nolint:contextcheck // Construction installs UI callbacks; account IO is bound by CambiarSesion below before mounting.
 	screen := mailUI.NuevaPantalla(translator, s.Idioma())
 	//nolint:contextcheck // Constructors install deferred UI events; CambiarSesion owns their authenticated lifetime.
-	box := nuevoBuzon(s, application, screen, service, resources.HTTP())
+	box := nuevoBuzon(s, application, screen, service, resources)
 	scope := resources.PrivateStorageScope()
-	identity := s.URL("id") + "\x00" + scope.Subject + "\x00" + scope.Tenant
+	identity := sesion.IdentidadDeCuenta(s.URL("id"), scope.Subject, scope.Tenant)
 	box.CambiarSesion(ctx, identity)
 	h.buzon, h.identity = box, identity
 	if h.onMount != nil {
@@ -142,47 +141,78 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 // tiene que estar puesto antes, porque el arranque pide el resumen de las cuentas
 // externas una sola vez.
 //
-// Las cuentas externas (Gmail, Outlook, Yahoo, iCloud, IMAP y POP3) no viven en el
-// correo privado: las sirve la pasarela de integraciones, igual que a la web con el
-// correo en la bóveda. Al montar el buzón privado se dejaron de enchufar, y sin
-// pasarela el buzón calla: no pedía el resumen, así que las cuentas conectadas desde
-// la web no salían en el lateral, y «Añadir cuenta de correo» no abría nada. Va con la
-// sesión ligada a la cuenta (`cuenta`), la del resto del buzón: tras cambiar de
-// persona, una respuesta en camino no puede salir con el token de la otra.
+// Al montar el buzón privado se dejó de enchufar casi todo lo que no sale del propio
+// correo, y el buzón calla sin ello: no ofrece la función y no avisa. Vuelve lo que la
+// web de Mail ofrece con el correo en la bóveda (MailApp.tsx, ComposeModal.tsx) y
+// FUNCIONA con él. Todo con la sesión ligada a la cuenta (`cuenta.HTTP()`), la del
+// resto del buzón: tras cambiar de persona, una respuesta en camino no puede salir con
+// el token de la otra. Y los enlaces, con la organización de la cuenta, no con la que
+// tenga la suite en ese momento.
 //
-// El mismo cambio dejó fuera lo que el buzón toma de las otras apps. Vuelve lo que la
-// web ofrece con el correo en la bóveda: sugerir y elegir direcciones de Contactos,
-// «Crear evento» y «Compartir en Rooms», el asistente de Sytue AI, «Clientes de
-// correo» y «Trae tu correo». Todo con la sesión de la cuenta, como la pasarela.
+//   - Las cuentas externas (Gmail, Outlook, Yahoo, iCloud, IMAP y POP3): no viven en el
+//     correo privado, las sirve la pasarela de integraciones, como a la web.
+//   - «Crear evento» y «Compartir en Rooms», con el apex y la organización de sus
+//     enlaces (sin apex, el de Rooms saldría con el dominio de producción). El Hub solo
+//     compone el enlace a Calendar con el asunto, el extracto y los participantes —lo
+//     mismo que le manda la web— y no guarda nada (services/hub/internal/intents); el
+//     evento lo crea Calendar en su almacén. Compartir se compone aquí: asunto y
+//     enlace, nunca el cuerpo.
+//   - Contactos: las sugerencias de Para, CC y CCO, «Elegir de Contactos» y «Añadir a
+//     Contactos». Solo viajan direcciones, que el servidor ya ve al enviar. Es el
+//     servicio de Contacts de siempre, como en la web: con la libreta de la persona ya
+//     en la bóveda contesta con la copia que quedó congelada y rechaza el alta.
+//   - El asistente de Sytue AI del redactor (`Asistir`), como en la web. Ojo: manda lo
+//     escrito —en una respuesta, con la cita del correo recibido ya descifrado— al
+//     servicio de IA, que se lo pasa a un proveedor de modelos. Es la persona quien lo
+//     pide, texto a texto; nada sale si no lo usa.
+//   - La copia local del redactor, cifrada en el equipo: el redactor privado la escribe
+//     al autoguardar y la borra cuando el repositorio privado acepta el borrador.
 //
-// Drive NO: «Guardar en Drive» subiría el adjunto, ya descifrado, al Drive del
-// servidor sin cifrar, donde el Drive de la bóveda no lo ve, y «Adjuntar de Drive»
-// navegaría ese mismo Drive. Vuelve cuando haya un Drive de la bóveda que enchufar.
+// Se quedan fuera A PROPÓSITO aunque la web los ofrezca, porque con el correo en la
+// bóveda no funcionan (deuda `mail-privado-drive-importar-imap` en
+// apps/frontend/packages/config/src/paridad.ts):
+//
+//   - Drive («Guardar en Drive», «Adjuntar de Drive» y `URLDrive`): guardar subiría el
+//     adjunto descifrado al Drive del servidor, en claro; y con el Drive de la persona
+//     en la bóveda, ese Drive está congelado: rechaza la subida, y el selector listaría
+//     la copia vieja, con enlaces a ficheros que su Drive ya no enseña. La vía privada
+//     (cifrado.DriveOficina) es de la ofimática y aún no de Mail.
+//   - «Trae tus datos» (`ConImportar`): la pasarela importa con `Email/import` por el
+//     JMAP del buzón del servidor (services/integrations/internal/migrate/dest_mail.go),
+//     que con el correo privado responde «congelado» (guardLegacyPrivateMail, en
+//     services/mail): la importación fallaría siempre. Lo que había en el servidor entró
+//     directo en la bóveda al prepararla (mail.ImportDirectSource).
+//   - «Clientes de correo» (`URLCuenta`, las contraseñas de aplicación de Sytue ID): un
+//     cliente IMAP lee el buzón del servidor, y con el correo privado lo que llega va a
+//     la cola cifrada de esta cuenta, no a él: el cliente no vería ningún correo nuevo.
 //
 // Va aparte de mount para que la prueba de cableado (private_test.go) lo recorra con
-// la sesión, la pasarela y la vuelta del proveedor de verdad, sin bóveda ni Matrix.
-func nuevoBuzon(s *sesion.Suite, application fyne.App, screen *mailUI.Pantalla, service mailUI.Servicio, cuenta api.Session) *mailUI.Buzon {
+// la sesión y los clientes de verdad, sin bóveda ni Matrix.
+func nuevoBuzon(s *sesion.Suite, application fyne.App, screen *mailUI.Pantalla, service mailUI.Servicio, cuenta cifrado.Cuenta) *mailUI.Buzon {
 	box := mailUI.NuevoBuzon(screen, service)
+	sesionCuenta, org := cuenta.HTTP(), cuenta.PrivateStorageScope().Tenant
 	box.AlCambiarDatos = s.AvisarWidget
 	box.Entrar = s.Entrar
 	// Incoming messages are processed by the authenticated private receiver,
 	// not by the legacy plaintext SSE endpoint.
 	box.Fondo = func(func()) {}
-	gateway := api.NewIntegraciones(s.URL("integrations"), cuenta, nil)
+	box.Apex, box.Org = s.Apex(), func() string { return org }
+	box.ConHub(api.NewHub(s.URL("hub"), sesionCuenta, nil), application)
+	contactos := api.NewContacts(s.URL("contacts"), sesionCuenta, nil)
+	box.ConContactos(contactos).ConLibreta(contactos, s.URL("contacts"))
+	box.Asistir = api.NewIA(s.URL("ai"), sesionCuenta, nil).Asistir
+	// El mismo almacén cifrado de la suite donde cerrar sesión busca lo que no se subió.
+	if almacen, err := sesion.Almacen(); err == nil {
+		box.Almacen = almacen
+	} else {
+		slog.Warn("mail: sin almacén para la copia local del redactor", "error", err)
+	}
+	gateway := api.NewIntegraciones(s.URL("integrations"), sesionCuenta, nil)
 	box.ConCorreoExterno(gateway, func(ctx context.Context, provider, instance string, services ...string) (string, error) {
 		// El inicio de sesión en el proveedor vuelve a ESTA app por su esquema
 		// (`sytue-mail://connect/callback`), que recoge la sesión de la suite.
 		return s.AutorizarCorreo(ctx, gateway, provider, instance, services...)
 	})
-	contactos := api.NewContacts(s.URL("contacts"), cuenta, nil)
-	box.ConContactos(contactos).
-		ConLibreta(contactos, s.URL("contacts")).
-		ConHub(api.NewHub(s.URL("hub"), cuenta, nil), application).
-		ConImportar(gateway, func() {
-			_ = api.AbrirFuera(application, ui.PoliticaDePrivacidad(s.Apex(), s.Idioma()))
-		})
-	box.Asistir = api.NewIA(s.URL("ai"), cuenta, nil).Asistir
-	box.URLCuenta = s.URL("id")
 	return box
 }
 

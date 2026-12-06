@@ -287,6 +287,14 @@ export const hu: AppCatalog<typeof en> = {
   'list.emptySearchDescription': 'Próbáljon más szavakat, vagy keressen feladóra vagy tárgyra.',
   'list.emptyTitle': '{folder}: nincs üzenet',
   'list.emptyDescription': 'A kapott üzenetek itt jelennek meg. Addig is megírhatja az elsőt.',
+  'list.inboxEmptyTitle': 'Minden el van intézve',
+  'list.inboxEmptyDescription':
+    'A Beérkezett üzenetek mappában nem maradt semmi. Az új üzenetek itt jelennek meg.',
+  'list.junkEmptyTitle': 'Nincs spam',
+  'list.junkEmptyDescription':
+    'A spamnek tűnő üzenetek ide kerülnek, távol a beérkezett üzenetektől.',
+  'list.trashEmptyTitle': 'A kuka üres',
+  'list.trashEmptyDescription': 'A törölt üzenetek itt maradnak, amíg ki nem üríti a kukát.',
   'list.selectConversation': 'Beszélgetés kijelölése: {subject}',
   'list.unreadPrefix': 'Olvasatlan. ',
   'list.messagesInThread': { one: '{count} üzenet a szálban', other: '{count} üzenet a szálban' },
@@ -409,6 +417,8 @@ export const hu: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{name} ezt írta ({date}):',
   'reader.showQuoted': 'Idézett szöveg megjelenítése',
   'reader.hideQuoted': 'Idézett szöveg elrejtése',
+  'reader.expandAll': 'Összes kibontása',
+  'reader.collapseAll': 'Összes összecsukása',
   'reader.unknownSender': 'Ismeretlen feladó',
   'batch.toolbar': 'Csoportos műveletek',
   'batch.selected': { one: '{count} kijelölve', other: '{count} kijelölve' },
@@ -478,6 +488,9 @@ export const hu: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Az üzenet mellékletet említ, de nincs csatolva semmi. Mégis elküldi?',
   'compose.noAttachmentSend': 'Küldés mégis',
+  'compose.noSubjectTitle': 'Küldés tárgy nélkül',
+  'compose.noSubjectBody': 'Az üzenetnek nincs tárgya. Mégis elküldi?',
+  'compose.noSubjectSend': 'Küldés mégis',
   'compose.sendFailed': 'Nem sikerült elküldeni az üzenetet',
   'compose.sendForbidden': 'A postafiókja nem küldhet erről a címről. Ellenőrizze a Feladó mezőt.',
   'compose.sendInvalid':

@@ -94,6 +94,11 @@ type Ocurrencia struct {
 	CalendarioID string
 	// SoloLectura es una suscripción ICS o un calendario compartido para ver.
 	SoloLectura bool
+	// Pasada: ya terminó (`conPasadas`), y se pinta en tenue (`apagados.go`).
+	Pasada bool
+	// Rechazada: la he rechazado yo y «Mostrar los eventos que he rechazado» la deja a
+	// la vista; va tachada.
+	Rechazada bool
 }
 
 // Mes es la vista de mes: la fila de nombres de día y las seis semanas.
@@ -122,8 +127,15 @@ type Mes struct {
 	DesdeAntes string
 	// SinTitulo es `event.untitled`, para un evento sin resumen.
 	SinTitulo string
+	// Rechazado es `guests.status.declined`, lo que se añade al nombre accesible de lo
+	// que he rechazado (va tachado: `apagados.go`).
+	Rechazado string
 	// AlCrear abre el modal de creación en ese día.
 	AlCrear func(dia time.Time)
+	// AlAbrirDia abre ese día en la vista de día al pulsar su NÚMERO (`NumeroDia` de la
+	// web), con RotuloAbrirDia como nombre accesible. nil: el número no se pulsa.
+	AlAbrirDia     func(dia time.Time)
+	RotuloAbrirDia func(dia time.Time) string
 	// AlAbrir abre la vista rápida del evento junto a lo pulsado.
 	AlAbrir func(o Ocurrencia, ancla fyne.CanvasObject)
 	// NumeroSemana, si no es nil, pone el número de semana ISO en la esquina del lunes
@@ -160,11 +172,11 @@ type claveDisposicion struct {
 // que el anterior, las celdas de antes valen tal cual (ver mesRenderer.Refresh).
 type claveMes struct {
 	claveDisposicion
-	locale                i18n.Locale
-	v                     tema.Variante
-	hoy                   time.Time
-	semana, mas           bool
-	sinTitulo, desdeAntes string
+	locale                           i18n.Locale
+	v                                tema.Variante
+	hoy                              time.Time
+	semana, mas                      bool
+	sinTitulo, desdeAntes, rechazado string
 }
 
 func (m *Mes) claveDisposicion() claveDisposicion {
@@ -180,7 +192,7 @@ func (m *Mes) claveDisposicion() claveDisposicion {
 func (m *Mes) clave(v tema.Variante) claveMes {
 	return claveMes{
 		claveDisposicion: m.claveDisposicion(), locale: m.Locale, v: v, hoy: inicioDelDia(time.Now(), m.zona()),
-		semana: m.NumeroSemana != nil, mas: m.MasRotulo != nil, sinTitulo: m.SinTitulo, desdeAntes: m.DesdeAntes,
+		semana: m.NumeroSemana != nil, mas: m.MasRotulo != nil, sinTitulo: m.SinTitulo, desdeAntes: m.DesdeAntes, rechazado: m.Rechazado,
 	}
 }
 
@@ -554,7 +566,7 @@ func (m *Mes) nombreBarra(t Tramo[Ocurrencia]) string {
 	if t.SigueIzq {
 		n += m.DesdeAntes
 	}
-	return n
+	return conRechazo(n, t.Item, m.Rechazado)
 }
 
 func (r *mesRenderer) MinSize() fyne.Size           { return r.m.MinSize() }

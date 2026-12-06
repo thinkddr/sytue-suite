@@ -590,4 +590,11 @@ export const sl: AppCatalog<typeof en> = {
   'availability.copyFailed': 'Kopiranje ni uspelo. Izberite besedilo in ga kopirajte ročno.',
   'availability.textHeader': 'Moja razpoložljivost ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Prikaži samo ta koledar',
+  'nav.showAll': 'Prikaži vse koledarje',
+  'popover.repeatsCustom': 'Ponavlja se po prilagojenem urniku',
+  'popover.copyDetails': 'Kopiraj podrobnosti',
+  'popover.detailsCopied': 'Podrobnosti kopirane',
+  'popover.copyFailed': 'Podrobnosti ni bilo mogoče kopirati.',
+  'popover.emailGuests': 'Piši povabljenim osebam',
 };

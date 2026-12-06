@@ -358,7 +358,9 @@
   "preview.pdf.more": "A mostrar as primeiras páginas.",
   "preview.pdf.open": "Abrir no Sytue PDF",
   "preview.pdf.page": "Página {n} de {name}",
+  "preview.position": "{current} de {total}",
   "preview.prev": "Anterior",
+  "preview.unsupported": "Não há pré-visualização para este tipo de ficheiro.",
   "purge.days": {
     "one": "Eliminado definitivamente daqui a {count} dia ({date})",
     "other": "Eliminado definitivamente daqui a {count} dias ({date})"

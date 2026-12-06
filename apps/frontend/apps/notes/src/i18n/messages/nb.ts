@@ -612,4 +612,19 @@ export const nb: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Gjenstår',
   'noteInfo.task.done': 'Ferdig',
   'noteInfo.task.cancelled': 'Avlyst',
+  'pinned.emptyHint': 'Fest et notat fra menyen, så dukker det opp her, uansett notatbok.',
+  'archive.emptyHint':
+    'Arkiver en notatbok fra menyen for å fjerne den fra sidepanelet uten å slette den.',
+  'trash.emptyHint':
+    'Slettede notater venter her: Du kan gjenopprette dem eller slette dem for godt.',
+  'tasks.emptyHint': 'Oppgaver du skriver i en notatbok eller på en dag, dukker opp her.',
+  'tasks.overdue': 'Forfalt',
+  'tasks.filter': 'Filtrer oppgaver',
+  'tasks.noMatches': 'Ingen oppgaver samsvarer med filteret',
+  'task.toToday': 'Flytt til i dag',
+  'task.movedToday': 'Flyttet til i dag',
+  'shortcuts.moveNote': 'Flytt det valgte notatet',
+  'shortcuts.deselect': 'Fjern markeringen',
+  'shortcuts.group.notes': 'Notater',
+  'shortcuts.group.daily': 'Dagbok',
 };

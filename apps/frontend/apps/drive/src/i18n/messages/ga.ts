@@ -812,4 +812,6 @@ export const ga: AppCatalog<typeof en> = {
   'files.type.empty': 'Níl aon rud den chineál seo san fhillteán seo',
   'preview.prev': 'Roimhe seo',
   'preview.next': 'Ar aghaidh',
+  'preview.position': '{current} as {total}',
+  'preview.unsupported': 'Níl réamhamharc ar fáil don chineál comhaid seo.',
 };

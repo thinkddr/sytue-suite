@@ -773,4 +773,6 @@ export const lt: AppCatalog<typeof en> = {
   'files.type.empty': 'Šiame aplanke nieko tokio tipo nėra',
   'preview.prev': 'Ankstesnis',
   'preview.next': 'Kitas',
+  'preview.position': '{current} iš {total}',
+  'preview.unsupported': 'Šio tipo failų peržiūra negalima.',
 };

@@ -760,4 +760,6 @@ export const ro: AppCatalog<typeof en> = {
   'files.type.empty': 'Nimic de acest tip în acest dosar',
   'preview.prev': 'Anterior',
   'preview.next': 'Următor',
+  'preview.position': '{current} din {total}',
+  'preview.unsupported': 'Nu există previzualizare pentru acest tip de fișier.',
 };

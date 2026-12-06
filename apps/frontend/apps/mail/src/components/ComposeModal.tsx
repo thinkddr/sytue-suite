@@ -468,6 +468,9 @@ function Redactor({
   const [libretaPara, setLibretaPara] = useState<'to' | 'cc' | 'bcc' | null>(null);
   // «Te adjunto…» sin adjunto: se pregunta una vez antes de enviar (client/adjuntos.ts).
   const [sinAdjuntos, setSinAdjuntos] = useState(false);
+  // Sin asunto: también se pregunta una vez, ANTES que lo de los adjuntos. Un correo
+  // sin asunto casi siempre es un olvido, y llega al otro lado como «(Sin asunto)».
+  const [sinAsunto, setSinAsunto] = useState(false);
   const anyadirDeLibreta = (elegidos: Destinatario[]) => {
     const texto = elegidos.map((d) => (d.name ? `${d.name} <${d.email}>` : d.email)).join(', ');
     const juntar = (prev: string) => {
@@ -962,7 +965,10 @@ function Redactor({
     if (draftId) await deleteDraft(draftId).catch(() => undefined);
   }
 
-  async function handleSend(sinAdjuntosConfirmado = false): Promise<void> {
+  async function handleSend(
+    sinAdjuntosConfirmado = false,
+    sinAsuntoConfirmado = false,
+  ): Promise<void> {
     if (!navigator.onLine) {
       await persistLocalDraft().catch(() => undefined);
       toast.notify({ tone: 'info', title: t('compose.sendOffline') });
@@ -971,6 +977,10 @@ function Redactor({
     // Por una cuenta externa no hace falta la carpeta Borradores de Sytue: basta «Para».
     const input = cuentaDe ? undefined : buildSendInput();
     if (input === null || (cuentaDe && !destinatarios())) return;
+    if (!sinAsuntoConfirmado && !subject.trim()) {
+      setSinAsunto(true);
+      return;
+    }
     if (
       !sinAdjuntosConfirmado &&
       attachments.length + files.length === 0 &&
@@ -1677,12 +1687,25 @@ function Redactor({
         onClose={() => setSinAdjuntos(false)}
         onConfirm={() => {
           setSinAdjuntos(false);
-          void handleSend(true);
+          // Si se llegó a preguntar por los adjuntos, el asunto ya estaba o se confirmó.
+          void handleSend(true, true);
         }}
         title={t('compose.noAttachmentTitle')}
         confirmLabel={t('compose.noAttachmentSend')}
       >
         <p class="text-text text-sm leading-relaxed">{t('compose.noAttachmentBody')}</p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={sinAsunto}
+        onClose={() => setSinAsunto(false)}
+        onConfirm={() => {
+          setSinAsunto(false);
+          void handleSend(false, true);
+        }}
+        title={t('compose.noSubjectTitle')}
+        confirmLabel={t('compose.noSubjectSend')}
+      >
+        <p class="text-text text-sm leading-relaxed">{t('compose.noSubjectBody')}</p>
       </ConfirmDialog>
       <ConfirmDialog
         open={confirmDiscard}

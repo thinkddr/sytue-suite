@@ -288,6 +288,14 @@ export const sv: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Inga meddelanden i {folder}',
   'list.emptyDescription':
     'Meddelanden du tar emot visas här. Under tiden kan du skriva det första själv.',
+  'list.inboxEmptyTitle': 'Du är i fatt',
+  'list.inboxEmptyDescription': 'Det finns inget kvar i inkorgen. Nya meddelanden visas här.',
+  'list.junkEmptyTitle': 'Ingen skräppost',
+  'list.junkEmptyDescription':
+    'Meddelanden som ser ut som skräppost hamnar här, borta från inkorgen.',
+  'list.trashEmptyTitle': 'Papperskorgen är tom',
+  'list.trashEmptyDescription':
+    'Meddelanden du tar bort ligger kvar här tills du tömmer papperskorgen.',
   'list.selectConversation': 'Markera konversation: {subject}',
   'list.unreadPrefix': 'Oläst. ',
   'list.messagesInThread': {
@@ -413,6 +421,8 @@ export const sv: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{date} skrev {name}:',
   'reader.showQuoted': 'Visa citerad text',
   'reader.hideQuoted': 'Dölj citerad text',
+  'reader.expandAll': 'Expandera alla',
+  'reader.collapseAll': 'Fäll ihop alla',
   'reader.unknownSender': 'Okänd',
   'batch.toolbar': 'Massåtgärder',
   'batch.selected': { one: '{count} markerad', other: '{count} markerade' },
@@ -481,6 +491,9 @@ export const sv: AppCatalog<typeof en> = {
   'compose.noAttachmentTitle': 'Skicka utan bilagor',
   'compose.noAttachmentBody': 'Meddelandet nämner en bilaga, men ingen är bifogad. Skicka ändå?',
   'compose.noAttachmentSend': 'Skicka ändå',
+  'compose.noSubjectTitle': 'Skicka utan ämne',
+  'compose.noSubjectBody': 'Meddelandet har inget ämne. Skicka ändå?',
+  'compose.noSubjectSend': 'Skicka ändå',
   'compose.sendFailed': 'Meddelandet kunde inte skickas',
   'compose.sendForbidden':
     'Din brevlåda kan inte skicka från den adressen. Kontrollera fältet Från.',

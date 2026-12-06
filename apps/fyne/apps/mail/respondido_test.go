@@ -79,7 +79,7 @@ func responderYEnviar(t *testing.T, modo Respuesta) (*Buzon, *servicioFalso, *[]
 	if b.redaccion == nil || b.redaccion.r.B.Responde != "m2" {
 		t.Fatalf("el borrador de la respuesta no sabe a qué contesta: %+v", b.redaccion)
 	}
-	b.enviar(b.redaccion, false)
+	b.enviar(b.redaccion, avisosVistos{})
 	if s.pidio("Send") != 1 {
 		t.Fatalf("no se ha enviado: %v", s.llamadas)
 	}

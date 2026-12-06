@@ -626,4 +626,18 @@ export const it: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Da fare',
   'noteInfo.task.done': 'Fatta',
   'noteInfo.task.cancelled': 'Annullata',
+  'pinned.emptyHint': 'Fissa una nota dal suo menu e comparirà qui, qualunque sia il suo taccuino.',
+  'archive.emptyHint':
+    'Archivia un taccuino dal suo menu per toglierlo dalla barra laterale senza eliminarlo.',
+  'trash.emptyHint': 'Le note eliminate restano qui: puoi ripristinarle o eliminarle per sempre.',
+  'tasks.emptyHint': 'Le attività che scrivi in un taccuino o in un giorno compaiono qui.',
+  'tasks.overdue': 'In ritardo',
+  'tasks.filter': 'Filtra attività',
+  'tasks.noMatches': 'Nessuna attività corrisponde al filtro',
+  'task.toToday': 'Sposta a oggi',
+  'task.movedToday': 'Spostata a oggi',
+  'shortcuts.moveNote': 'Sposta la nota selezionata',
+  'shortcuts.deselect': 'Deseleziona la nota',
+  'shortcuts.group.notes': 'Note',
+  'shortcuts.group.daily': 'Diario',
 };

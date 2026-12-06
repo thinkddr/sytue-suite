@@ -358,7 +358,9 @@
   "preview.pdf.more": "De första sidorna visas.",
   "preview.pdf.open": "Öppna i Sytue PDF",
   "preview.pdf.page": "Sida {n} av {name}",
+  "preview.position": "{current} av {total}",
   "preview.prev": "Föregående",
+  "preview.unsupported": "Det finns ingen förhandsvisning för den här filtypen.",
   "purge.days": {
     "one": "Raderas permanent om 1 dag ({date})",
     "other": "Raderas permanent om {count} dagar ({date})"

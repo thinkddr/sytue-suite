@@ -220,6 +220,8 @@ type Pantalla struct {
 	comp estadoCompartidas
 	// tareas es la vista «Tareas» (tareas.go).
 	tareas estadoTareas
+	// filtroTareas es lo escrito en su filtro, que sobrevive al cambio de pestaña.
+	filtroTareas filtroDeTareas
 	// ocultarTerminadas quita del cuaderno las tareas hechas o canceladas.
 	ocultarTerminadas bool
 	// Asistir es Sytue AI (`api.IA.Asistir`): con él, el editor lleva el asistente al
@@ -1105,6 +1107,7 @@ func (p *Pantalla) enganchar() {
 	b.AlMenu = p.abrirMenu
 	b.AlNuevaNota = p.nuevaNota
 	b.AlAjustes = func() { c := p.activo; p.dialogoAjustes(&c, "") }
+	b.AlAtajos = p.verAtajos
 	b.AlDeshacer = func() { p.iniciar(p.deshacer) }
 	b.AlRehacer = func() { p.iniciar(p.rehacer) }
 	b.AlDesbloquear = p.desbloquear
@@ -1167,6 +1170,8 @@ func (p *Pantalla) enganchar() {
 	p.busqueda.AlAbrir = p.abrirResultado
 
 	p.fijadas.AlAbrir = p.abrirResultado
+	p.fijadas.ColorDe, p.busqueda.ColorDe = p.colorDeCuaderno, p.colorDeCuaderno
+	p.fijadas.AlReintentar = func() { p.iniciar(p.cargarFijadas) }
 	p.archivo.AlAbrir, p.archivo.EsMio = p.abrirCuaderno, p.esMio
 	p.archivo.AlDesarchivar = func(c Cuaderno) {
 		{
@@ -1185,6 +1190,7 @@ func (p *Pantalla) enganchar() {
 	}
 	p.papelera.AlPurgar = p.purgar
 	p.papelera.AlVaciar = p.vaciarPapelera
+	p.papelera.AlReintentar = func() { p.iniciar(p.cargarPapelera) }
 }
 
 // nuevaNota es «Nueva nota», venga de la barra, del estado vacío, del árbol o de la
@@ -1317,6 +1323,11 @@ func (p *Pantalla) tecla(r rune) {
 	if r == 'n' && p.vista == VistaCuaderno && !p.bloqueado && p.hayRed() {
 		p.nuevaNota()
 	}
+	// «?» abre la hoja de atajos (atajos_app.go). Esta ranura pisa la de la barra de la
+	// suite, que es la que la abría en las demás apps.
+	if r == '?' {
+		p.verAtajos()
+	}
 }
 
 // atajoDeEstado es la etiqueta y el estado cuyo atajo es esa tecla, si hay una nota
@@ -1337,6 +1348,13 @@ func (p *Pantalla) atajoDeEstado(r rune) (tag, estado string, ok bool) {
 
 func (p *Pantalla) irA(v Vista) {
 	if v == VistaTareas {
+		// Entrar desde otra vista es empezar de cero, como montar `PanelTareas` en la web.
+		if p.vista != VistaTareas {
+			p.filtroTareas.texto = ""
+			if c := p.filtroTareas.campo; c != nil {
+				c.PonerTexto("")
+			}
+		}
 		p.verTareas(api.TareaAbierta)
 		return
 	}
@@ -1353,9 +1371,7 @@ func (p *Pantalla) irA(v Vista) {
 		p.iniciar(p.cargarFijadas)
 	}
 	if v == VistaCompartidas {
-		p.comp.abierta, p.comp.fase = "", Cargando
-		p.Repintar()
-		p.iniciar(p.cargarCompartidas)
+		p.recargarCompartidas()
 	}
 	if v == VistaBusqueda {
 		{

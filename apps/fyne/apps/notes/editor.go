@@ -226,6 +226,12 @@ type EditorNota struct {
 	// AlIrA abre «Ir a» (Ctrl/⌘+P o +O): con el cuerpo enfocado, el atajo llega aquí y no
 	// al lienzo de la ventana.
 	AlIrA func()
+	// AlAncho cambia la hoja del árbol entre todo el panel y el ancho de lectura, y
+	// AnchoCompleto dice cuál tiene ahora: con AlAncho, las herramientas ofrecen «Ancho
+	// completo», encendido o no, como el `onAncho` de RichText.tsx. Sin él (una tarjeta,
+	// una línea del diario, el redactor de Mail) no se ofrece.
+	AlAncho       func()
+	AnchoCompleto func() bool
 
 	// menu es el de «/», «[[» o «@» abierto (comandos.go) y descartada, el disparador al
 	// que se dijo que no con Escape; burbuja, la de formato (burbuja.go); buscador,
@@ -1084,6 +1090,7 @@ func (e *EditorNota) refrescarBarra() {
 		"lineas":       bl.Tipo == Codigo && bl.Lineas,
 		"ajuste":       bl.Tipo == Codigo && bl.Ajuste,
 		"left":         bl.Alineacion == "left", "center": bl.Alineacion == "center", "right": bl.Alineacion == "right",
+		"anchoCompleto": e.AnchoCompleto != nil && e.AnchoCompleto(),
 	}
 	for clave, b := range e.botones {
 		activo, conEstado := estados[clave]

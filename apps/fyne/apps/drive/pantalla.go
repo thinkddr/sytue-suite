@@ -818,6 +818,7 @@ func (p *Pantalla) enganchar() {
 		p.Repintar()
 	}
 	e.AlOrdenar = p.ordenarPor
+	e.AlFiltrar = p.filtrarPorTipo
 	e.AlBuscar = p.buscar
 	e.AlSeleccionar = p.marcar
 	e.AlSeleccionarTodo = p.marcarTodo
@@ -1111,7 +1112,7 @@ func (p *Pantalla) marcarTodo() {
 	todo := p.explor.TodoMarcado()
 	clear(p.explor.Seleccion)
 	if !todo {
-		for _, el := range p.explor.Elementos {
+		for _, el := range p.explor.Visibles() {
 			p.explor.Seleccion[el.ID] = true
 		}
 	}
@@ -1121,7 +1122,7 @@ func (p *Pantalla) marcarTodo() {
 // seleccionados devuelve los elementos marcados, en el orden de la lista.
 func (p *Pantalla) seleccionados() []Elemento {
 	var out []Elemento
-	for _, el := range p.explor.Elementos {
+	for _, el := range p.explor.Visibles() {
 		if p.explor.Seleccion[el.ID] {
 			out = append(out, el)
 		}

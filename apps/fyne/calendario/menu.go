@@ -106,6 +106,8 @@ func (p *Pantalla) menu() fyne.CanvasObject { return p.lateral() }
 func (p *Pantalla) lateral() *ui.Lateral {
 	mini := NuevoMiniMes(p.locale(), p.Cursor)
 	mini.Zona = p.zona()
+	mini.Semana = p.Vista == VistaSemana
+	mini.SinFinesDeSemana = !p.ajustes().FinesDeSemana
 	mini.RotuloAnterior = p.t("nav.prevMonth", nil)
 	mini.RotuloSiguiente = p.t("nav.nextMonth", nil)
 	mini.AlElegir = func(d time.Time) {

@@ -358,7 +358,9 @@
   "preview.pdf.more": "De første sidene vises.",
   "preview.pdf.open": "Åpne i Sytue PDF",
   "preview.pdf.page": "Side {n} av {name}",
+  "preview.position": "{current} av {total}",
   "preview.prev": "Forrige",
+  "preview.unsupported": "Det finnes ingen forhåndsvisning for denne filtypen.",
   "purge.days": {
     "one": "Slettes permanent om 1 dag ({date})",
     "other": "Slettes permanent om {count} dager ({date})"

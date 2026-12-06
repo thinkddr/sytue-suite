@@ -517,4 +517,11 @@ export const bg: AppCatalog<typeof en> = {
   'availability.copyFailed': 'Копирането не бе успешно. Изберете текста и го копирайте ръчно.',
   'availability.textHeader': 'Моята наличност ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Показване само на този календар',
+  'nav.showAll': 'Показване на всички календари',
+  'popover.repeatsCustom': 'Повтаря се по персонализиран график',
+  'popover.copyDetails': 'Копиране на подробностите',
+  'popover.detailsCopied': 'Подробностите са копирани',
+  'popover.copyFailed': 'Подробностите не можаха да бъдат копирани.',
+  'popover.emailGuests': 'Писане до поканените',
 };

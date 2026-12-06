@@ -757,4 +757,6 @@ export const hr: AppCatalog<typeof en> = {
   'files.type.empty': 'U ovoj mapi nema ničeg te vrste',
   'preview.prev': 'Prethodna',
   'preview.next': 'Sljedeća',
+  'preview.position': '{current} od {total}',
+  'preview.unsupported': 'Za ovu vrstu datoteke nema pregleda.',
 };

@@ -374,7 +374,9 @@
   "preview.pdf.more": "Prikazuju se prve stranice.",
   "preview.pdf.open": "Otvori u Sytue PDF-u",
   "preview.pdf.page": "Stranica {n} od {name}",
+  "preview.position": "{current} od {total}",
   "preview.prev": "Prethodna",
+  "preview.unsupported": "Za ovu vrstu datoteke nema pregleda.",
   "purge.days": {
     "one": "Trajno brisanje za {count} dan ({date})",
     "few": "Trajno brisanje za {count} dana ({date})",

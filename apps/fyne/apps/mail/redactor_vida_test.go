@@ -79,7 +79,7 @@ func TestConfirmacionesRetiradasNoEscribenConOtraSesion(t *testing.T) {
 			var encolado func()
 			switch accion {
 			case "enviar":
-				b.enviar(rd, false)
+				b.enviar(rd, avisosVistos{})
 				encolado = confirmarEncolado(t, w.Canvas(), b.P.T.T("compose.noAttachmentSend", nil))
 			case "descartar":
 				b.aspaRedactor(rd)
@@ -111,7 +111,7 @@ func TestConfirmacionesVigentesSiguenEnviandoYDescartando(t *testing.T) {
 	s := servicioConTodas()
 	b, w, _ := buzonConVentana(t, s, fyne.NewSize(1280, 744))
 	b.abrirRedactor(Borrador{Para: "grace@example.org", Cuerpo: "Te adjunto el presupuesto."})
-	b.enviar(b.redaccion, false)
+	b.enviar(b.redaccion, avisosVistos{asunto: true})
 	confirmarEncolado(t, w.Canvas(), b.P.T.T("compose.noAttachmentSend", nil))()
 	if s.pidio("Send") != 1 {
 		t.Fatal("la confirmación vigente no envió")

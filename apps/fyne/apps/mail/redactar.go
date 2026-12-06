@@ -226,12 +226,12 @@ func (b *Buzon) abrirRedactor(br Borrador) {
 		Con(ui.Fantasma, ui.TallaMD)
 	rd.guardar.Rotulo, rd.guardar.SoloIcono, rd.guardar.Icono, rd.guardar.TamIcono =
 		rd.guardar.Texto, true, iconos.Guardar, TallaGlifoLector
-	rd.enviar = ui.NuevoBoton(t.T("compose.send", nil), func() { rd.archivar = false; b.enviar(rd, false) }).Con(ui.Primario, ui.TallaMD)
+	rd.enviar = ui.NuevoBoton(t.T("compose.send", nil), func() { rd.archivar = false; b.enviar(rd, avisosVistos{}) }).Con(ui.Primario, ui.TallaMD)
 	// «Enviar y archivar» al contestar, como en la web: secundario, junto a «Enviar».
 	if br.Responde != "" && b.P.Acciones.Archivar != nil && br.Cuenta == "" {
 		rd.enviarArchivar = ui.NuevoBoton(t.T("compose.sendAndArchive", nil), func() {
 			rd.archivar = true
-			b.enviar(rd, false)
+			b.enviar(rd, avisosVistos{})
 		}).Con(ui.Secundario, ui.TallaMD)
 	}
 	// El reloj es un conmutador (`aria-expanded`, y `bg-selected` mientras el panel está
@@ -303,7 +303,7 @@ func (b *Buzon) abrirRedactor(br Borrador) {
 		b.programarAutoguardado(rd)
 	}
 	// ⌘/Ctrl+Intro es «Enviar» a secas, aunque antes se probara «Enviar y archivar».
-	rd.r.AlEnviar = func() { rd.archivar = false; b.enviar(rd, false) }
+	rd.r.AlEnviar = func() { rd.archivar = false; b.enviar(rd, avisosVistos{}) }
 	rd.r.AlPegar = func(texto string) { b.pegar(rd, texto) }
 	if b.ElegirImagenes != nil {
 		rd.r.AlImagenDelEquipo = func() { b.imagenDelEquipo(rd) }
@@ -708,11 +708,16 @@ func (b *Buzon) pintarBotonesRedactor(rd *redaccion) {
 	}
 }
 
-// enviar es `handleSend`: valida «Para» en línea, pregunta si se menciona un adjunto
-// que no va, y envía con la ventana de deshacer.
+// avisosVistos son las preguntas de antes de enviar que ya tienen respuesta («Enviar
+// igual»): primero el asunto vacío, después el adjunto anunciado que no va. Cada una se
+// hace una vez por intento, y en ese orden, como en la web.
+type avisosVistos struct{ asunto, adjunto bool }
+
+// enviar es `handleSend`: valida «Para» en línea, pregunta si falta el asunto o si se
+// menciona un adjunto que no va, y envía con la ventana de deshacer.
 //
 //nolint:gocyclo // es `handleSend`: una validación por campo antes de enviar, como en la web.
-func (b *Buzon) enviar(rd *redaccion, sinAdjuntoConfirmado bool) {
+func (b *Buzon) enviar(rd *redaccion, vistos avisosVistos) {
 	if rd != nil && rd.privado != nil && rd.privado.outgoing != nil {
 		b.reintentarEnvioPrivado(rd)
 		return
@@ -734,9 +739,7 @@ func (b *Buzon) enviar(rd *redaccion, sinAdjuntoConfirmado bool) {
 		}
 		return
 	}
-	// Los de Drive también cuentan (`attachments.length + files.length` en la web).
-	if !sinAdjuntoConfirmado && len(br.Adjuntos)+len(br.Drive) == 0 && MencionaAdjunto(br.Cuerpo) {
-		b.preguntarSinAdjunto(rd)
+	if b.preguntoAntesDeEnviar(rd, br, vistos) {
 		return
 	}
 	if br.Cuenta != "" {
@@ -897,16 +900,36 @@ func (b *Buzon) avisarEnvio(err error) {
 	b.P.Avisar(ui.AvisoPeligro, t.T("compose.sendFailed", nil), desc)
 }
 
-// preguntarSinAdjunto es la confirmación de «Te adjunto…» sin adjunto.
-func (b *Buzon) preguntarSinAdjunto(rd *redaccion) {
+// preguntoAntesDeEnviar hace la primera pregunta de antes de enviar que siga sin
+// respuesta, y dice si la ha hecho.
+func (b *Buzon) preguntoAntesDeEnviar(rd *redaccion, br Borrador, vistos avisosVistos) bool {
+	switch {
+	// Un correo sin asunto casi siempre es un olvido, y llega como «(Sin asunto)».
+	case !vistos.asunto && strings.TrimSpace(br.Asunto) == "":
+		b.preguntarAntesDeEnviar(rd, "compose.noSubjectTitle", "compose.noSubjectBody", "compose.noSubjectSend",
+			avisosVistos{asunto: true})
+	// Los de Drive también cuentan (`attachments.length + files.length` en la web).
+	case !vistos.adjunto && len(br.Adjuntos)+len(br.Drive) == 0 && MencionaAdjunto(br.Cuerpo):
+		b.preguntarAntesDeEnviar(rd, "compose.noAttachmentTitle", "compose.noAttachmentBody", "compose.noAttachmentSend",
+			avisosVistos{asunto: true, adjunto: true})
+	default:
+		return false
+	}
+	return true
+}
+
+// preguntarAntesDeEnviar es una confirmación de antes de enviar: el asunto vacío o
+// «Te adjunto…» sin adjunto. «Enviar igual» vuelve a `enviar` con esa pregunta (y las
+// de antes) ya contestada.
+func (b *Buzon) preguntarAntesDeEnviar(rd *redaccion, titulo, texto, boton string, vistos avisosVistos) {
 	t := b.P.T
 	lienzo := b.P.Lienzo()
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	cuerpo := ui.NuevoParrafo(t.T("compose.noAttachmentBody", nil), tema.TextoSM, ui.Normal, "text", v).
+	cuerpo := ui.NuevoParrafo(t.T(texto, nil), tema.TextoSM, ui.Normal, "text", v).
 		A(AnchoCuerpoDialogo(ui.DialogoSM, lienzo.Size().Width))
 	var d *ui.Dialogo
-	d = ui.Confirmacion(t.T("compose.noAttachmentTitle", nil), t.T("common.cancel", nil), t.T("compose.noAttachmentSend", nil), false,
-		cuerpo, func() { d.Cerrar() }, func() { d.Cerrar(); b.enviar(rd, true) })
+	d = ui.Confirmacion(t.T(titulo, nil), t.T("common.cancel", nil), t.T(boton, nil), false,
+		cuerpo, func() { d.Cerrar() }, func() { d.Cerrar(); b.enviar(rd, vistos) })
 	d.RotuloCerrar = t.T("ui.close", nil)
 	d.Mostrar(lienzo)
 }

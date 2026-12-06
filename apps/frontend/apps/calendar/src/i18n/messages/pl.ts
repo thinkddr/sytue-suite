@@ -593,4 +593,11 @@ export const pl: AppCatalog<typeof en> = {
   'availability.copyFailed': 'Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie.',
   'availability.textHeader': 'Moja dostępność ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Pokaż tylko ten kalendarz',
+  'nav.showAll': 'Pokaż wszystkie kalendarze',
+  'popover.repeatsCustom': 'Powtarza się według niestandardowego harmonogramu',
+  'popover.copyDetails': 'Kopiuj szczegóły',
+  'popover.detailsCopied': 'Skopiowano szczegóły',
+  'popover.copyFailed': 'Nie udało się skopiować szczegółów.',
+  'popover.emailGuests': 'Napisz do zaproszonych osób',
 };

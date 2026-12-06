@@ -714,4 +714,6 @@ export const sv: AppCatalog<typeof en> = {
   'files.type.empty': 'Inget av den här typen i mappen',
   'preview.prev': 'Föregående',
   'preview.next': 'Nästa',
+  'preview.position': '{current} av {total}',
+  'preview.unsupported': 'Det finns ingen förhandsvisning för den här filtypen.',
 };

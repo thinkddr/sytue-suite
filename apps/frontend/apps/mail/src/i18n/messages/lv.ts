@@ -307,6 +307,13 @@ export const lv: AppCatalog<typeof en> = {
   'list.emptySearchDescription': 'Izmēģiniet citus vārdus vai meklējiet pēc adreses vai temata.',
   'list.emptyTitle': '{folder}: nav ziņojumu',
   'list.emptyDescription': 'Šeit parādīsies saņemtie ziņojumi. Pa to laiku varat uzrakstīt pirmo.',
+  'list.inboxEmptyTitle': 'Viss izdarīts',
+  'list.inboxEmptyDescription': 'Iesūtnē nekas nav palicis. Jaunie ziņojumi parādīsies šeit.',
+  'list.junkEmptyTitle': 'Nav surogātpasta',
+  'list.junkEmptyDescription':
+    'Ziņojumi, kas izskatās pēc surogātpasta, nonāk šeit, prom no iesūtnes.',
+  'list.trashEmptyTitle': 'Atkritne ir tukša',
+  'list.trashEmptyDescription': 'Izdzēstie ziņojumi paliek šeit, līdz iztukšosiet atkritni.',
   'list.selectConversation': 'Atlasīt sarunu: {subject}',
   'list.unreadPrefix': 'Nelasīts. ',
   'list.messagesInThread': {
@@ -439,6 +446,8 @@ export const lv: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{date} {name} rakstīja:',
   'reader.showQuoted': 'Rādīt citēto tekstu',
   'reader.hideQuoted': 'Slēpt citēto tekstu',
+  'reader.expandAll': 'Izvērst visu',
+  'reader.collapseAll': 'Sakļaut visu',
   'reader.unknownSender': 'Nezināma adrese',
   'batch.toolbar': 'Grupveida darbības',
   'batch.selected': {
@@ -519,6 +528,9 @@ export const lv: AppCatalog<typeof en> = {
   'compose.noAttachmentTitle': 'Sūtīt bez pielikumiem',
   'compose.noAttachmentBody': 'Ziņojumā minēts pielikums, bet neviens nav pievienots. Tomēr sūtīt?',
   'compose.noAttachmentSend': 'Tomēr sūtīt',
+  'compose.noSubjectTitle': 'Sūtīt bez temata',
+  'compose.noSubjectBody': 'Ziņojumam nav temata. Tomēr sūtīt?',
+  'compose.noSubjectSend': 'Tomēr sūtīt',
   'compose.sendFailed': 'Ziņojumu neizdevās nosūtīt',
   'compose.sendForbidden': 'Jūsu pastkaste nevar sūtīt no šīs adreses. Pārbaudiet lauku “No”.',
   'compose.sendInvalid': 'Ziņojums tika noraidīts: pārbaudiet adreses un sūtīšanas datumu.',

@@ -284,8 +284,15 @@ func TestLosAjustesConservanElCifrado(t *testing.T) {
 	}
 }
 
-// TestElMenuDeLaNotaEsElDeLaWeb: las entradas y su orden son los de NoteCard.tsx, con
-// la que aquí falta («Compartir en Rooms») dicha en `menuNota`.
+// TestElMenuDeLaNotaEsElDeLaWeb: las entradas, su orden y sus secciones son los de
+// NoteCard.tsx, con la que aquí falta («Compartir en Rooms») dicha en `menuNota`.
+//
+// PEDIDO (2026-12-05, «Aplica 20 mejoras visuales y de funcionalidades en notepads,
+// calendar, drive y en mail»): el «…» va por secciones con su raya —lo de cada día,
+// organizar, lo que sale de la nota y el borrado—, como el de NoteCard.tsx y ahora
+// también el de NoteTree.tsx. Antes era una lista seguida con una sola raya.
+// VISTO EN ROJO (2026-12-05): con el menú de antes las dos listas fallan (orden distinto
+// y sin las tres rayas).
 func TestElMenuDeLaNotaEsElDeLaWeb(t *testing.T) {
 	p, _ := pantallaConServicio(t, nil, api.Note{ID: "a", NotebookID: "c1"})
 	n, _ := p.nota("a")
@@ -302,19 +309,20 @@ func TestElMenuDeLaNotaEsElDeLaWeb(t *testing.T) {
 	}
 	tr := p.tr.T
 	quiero := []string{
-		tr("note.setIcon", nil),
-		tr("tags.apply", nil), tr("reminder.set", nil), tr("note.pin", nil), tr("note.rename", nil), tr("note.duplicate", nil),
-		tr("tree.newInside", nil), tr("note.moveTo", nil), tr("note.export", nil), tr("note.info", nil),
+		tr("note.pin", nil), tr("reminder.set", nil), tr("tags.apply", nil), "---",
+		tr("note.rename", nil), tr("note.duplicate", nil), tr("tree.newInside", nil), tr("note.moveTo", nil),
+		tr("note.setIcon", nil), "---",
+		tr("note.export", nil), tr("note.attach", nil), tr("note.info", nil),
 		// «Copiar enlace» sale con la dirección de la web (AppURL), que esta pantalla no tiene.
-		tr("note.copyText", nil),
-		tr("backlinks.title", nil), tr("note.attach", nil), "---", tr("note.delete", nil),
+		tr("note.copyText", nil), tr("backlinks.title", nil), "---",
+		tr("note.delete", nil),
 	}
 	if got := claves(p.menuNota(n, false)); strings.Join(got, "|") != strings.Join(quiero, "|") {
 		t.Errorf("el menú es\n%v\ny en la web\n%v", got, quiero)
 	}
 	// El del árbol es el mismo con «Renombrar» en su clave y sin adjuntar (NoteTree.tsx).
 	quiero[4] = tr("tree.rename", nil)
-	quiero = slices.Delete(quiero, 12, 13)
+	quiero = slices.Delete(quiero, 11, 12)
 	if got := claves(p.menuNota(n, true)); strings.Join(got, "|") != strings.Join(quiero, "|") {
 		t.Errorf("el menú del árbol es\n%v\ny en la web\n%v", got, quiero)
 	}

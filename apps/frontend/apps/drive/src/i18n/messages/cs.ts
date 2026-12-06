@@ -765,4 +765,6 @@ export const cs: AppCatalog<typeof en> = {
   'files.type.empty': 'V této složce nic takového není',
   'preview.prev': 'Předchozí',
   'preview.next': 'Další',
+  'preview.position': '{current} z {total}',
+  'preview.unsupported': 'Pro tento typ souboru není náhled k dispozici.',
 };

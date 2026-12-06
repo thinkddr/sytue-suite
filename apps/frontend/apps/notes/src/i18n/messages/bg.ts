@@ -615,4 +615,20 @@ export const bg: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Предстои',
   'noteInfo.task.done': 'Изпълнена',
   'noteInfo.task.cancelled': 'Отменена',
+  'pinned.emptyHint':
+    'Закачете бележка от нейното меню и тя ще се появи тук, независимо в коя тетрадка е.',
+  'archive.emptyHint':
+    'Архивирайте тетрадка от нейното меню, за да я махнете от страничната лента, без да я изтривате.',
+  'trash.emptyHint':
+    'Изтритите бележки чакат тук: можете да ги възстановите или да ги изтриете завинаги.',
+  'tasks.emptyHint': 'Задачите, които пишете във всяка тетрадка или ден, се появяват тук.',
+  'tasks.overdue': 'Просрочени',
+  'tasks.filter': 'Филтриране на задачите',
+  'tasks.noMatches': 'Нито една задача не отговаря на филтъра',
+  'task.toToday': 'Премести за днес',
+  'task.movedToday': 'Преместена за днес',
+  'shortcuts.moveNote': 'Преместване на избраната бележка',
+  'shortcuts.deselect': 'Премахване на избора',
+  'shortcuts.group.notes': 'Бележки',
+  'shortcuts.group.daily': 'Дневник',
 };

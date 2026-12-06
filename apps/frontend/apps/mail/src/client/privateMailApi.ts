@@ -370,6 +370,31 @@ export function createPrivateMailApi(client: PrivateMailClient) {
       await call('messages.flag', { ids, flag: FLAG_IMAP[keyword], add });
       return { updated: ids.length };
     },
+    // «Marcar todo como leído» de una carpeta. El servicio lo hace de una vez
+    // (`readAllIn`), pero esa orden va en claro y no conoce los mensajes de la
+    // bóveda; el núcleo no la tiene y solo acepta UN mensaje por cambio
+    // (`changeMessage` rechaza los lotes). Se recorre la carpeta página a página y
+    // cada no leído se marca por su lado. Lo ya marcado se queda si algo falla a
+    // medias: poner leído dos veces no cambia nada.
+    markMailboxRead: async (mailboxId: string): Promise<{ updated: number }> => {
+      let cursor = '';
+      let updated = 0;
+      for (let vuelta = 0; vuelta < 1000; vuelta++) {
+        const v = await call<{ messages: RawMessage[] | null; cursor: string }>('messages', {
+          id: mailboxId,
+          cursor,
+          limit: 50,
+        });
+        for (const m of (v.messages ?? []).map(toEmailSummary)) {
+          if (m.keywords.$seen) continue;
+          await call('messages.flag', { ids: [m.id], flag: FLAG_IMAP.$seen, add: true });
+          updated++;
+        }
+        if (!v.cursor || v.cursor === cursor) break;
+        cursor = v.cursor;
+      }
+      return { updated };
+    },
     purgeEmails: async (ids: string[]) => {
       if (ids.length !== 1) return unavailable();
       await call('message.delete', { id: ids[0] });

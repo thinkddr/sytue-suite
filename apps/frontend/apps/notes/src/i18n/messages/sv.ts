@@ -616,4 +616,20 @@ export const sv: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Att göra',
   'noteInfo.task.done': 'Klar',
   'noteInfo.task.cancelled': 'Avbruten',
+  'pinned.emptyHint':
+    'Fäst en anteckning från dess meny så dyker den upp här, oavsett anteckningsbok.',
+  'archive.emptyHint':
+    'Arkivera en anteckningsbok från dess meny för att ta bort den från sidopanelen utan att radera den.',
+  'trash.emptyHint':
+    'Borttagna anteckningar väntar här: du kan återställa dem eller radera dem för gott.',
+  'tasks.emptyHint': 'Uppgifter som du skriver i en anteckningsbok eller på en dag visas här.',
+  'tasks.overdue': 'Försenade',
+  'tasks.filter': 'Filtrera uppgifter',
+  'tasks.noMatches': 'Inga uppgifter matchar filtret',
+  'task.toToday': 'Flytta till i dag',
+  'task.movedToday': 'Flyttad till i dag',
+  'shortcuts.moveNote': 'Flytta den markerade anteckningen',
+  'shortcuts.deselect': 'Avmarkera anteckningen',
+  'shortcuts.group.notes': 'Anteckningar',
+  'shortcuts.group.daily': 'Dagbok',
 };

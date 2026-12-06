@@ -295,6 +295,15 @@ export const nl: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Geen berichten in {folder}',
   'list.emptyDescription':
     'Berichten die je ontvangt, verschijnen hier. Schrijf intussen zelf het eerste.',
+  'list.inboxEmptyTitle': 'Je bent helemaal bij',
+  'list.inboxEmptyDescription':
+    'Er staat niets meer in je inbox. Nieuwe berichten verschijnen hier.',
+  'list.junkEmptyTitle': 'Geen spam',
+  'list.junkEmptyDescription':
+    'Berichten die op spam lijken, komen hier terecht, weg van je inbox.',
+  'list.trashEmptyTitle': 'De prullenbak is leeg',
+  'list.trashEmptyDescription':
+    'Berichten die je verwijdert, blijven hier tot je de prullenbak leegt.',
   'list.selectConversation': 'Gesprek selecteren: {subject}',
   'list.unreadPrefix': 'Ongelezen. ',
   'list.messagesInThread': {
@@ -421,6 +430,8 @@ export const nl: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Op {date} schreef {name}:',
   'reader.showQuoted': 'Geciteerde tekst tonen',
   'reader.hideQuoted': 'Geciteerde tekst verbergen',
+  'reader.expandAll': 'Alles uitvouwen',
+  'reader.collapseAll': 'Alles samenvouwen',
   'reader.unknownSender': 'Onbekend',
   'batch.toolbar': 'Bulkacties',
   'batch.selected': { one: '{count} geselecteerd', other: '{count} geselecteerd' },
@@ -491,6 +502,9 @@ export const nl: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Het bericht noemt een bijlage, maar er is er geen toegevoegd. Toch verzenden?',
   'compose.noAttachmentSend': 'Toch verzenden',
+  'compose.noSubjectTitle': 'Verzenden zonder onderwerp',
+  'compose.noSubjectBody': 'Het bericht heeft geen onderwerp. Toch verzenden?',
+  'compose.noSubjectSend': 'Toch verzenden',
   'compose.sendFailed': 'Het bericht kon niet worden verzonden',
   'compose.sendForbidden':
     'Je mailbox kan niet verzenden vanaf dat adres. Controleer het veld Van.',

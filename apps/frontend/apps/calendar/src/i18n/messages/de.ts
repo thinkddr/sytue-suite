@@ -578,4 +578,11 @@ export const de: AppCatalog<typeof en> = {
     'Kopieren nicht möglich. Markieren Sie den Text und kopieren Sie ihn von Hand.',
   'availability.textHeader': 'Meine Verfügbarkeit ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Nur diesen Kalender anzeigen',
+  'nav.showAll': 'Alle Kalender anzeigen',
+  'popover.repeatsCustom': 'Wiederholt sich nach einem benutzerdefinierten Muster',
+  'popover.copyDetails': 'Details kopieren',
+  'popover.detailsCopied': 'Details kopiert',
+  'popover.copyFailed': 'Die Details konnten nicht kopiert werden.',
+  'popover.emailGuests': 'Den Eingeladenen schreiben',
 };

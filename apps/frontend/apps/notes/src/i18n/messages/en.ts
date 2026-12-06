@@ -636,4 +636,19 @@ export const en = {
   'noteInfo.task.open': 'To do',
   'noteInfo.task.done': 'Done',
   'noteInfo.task.cancelled': 'Cancelled',
+  'pinned.emptyHint':
+    'Pin a note from its menu and it will show up here, whatever notebook it is in.',
+  'archive.emptyHint':
+    'Archive a notebook from its menu to take it out of the sidebar without deleting it.',
+  'trash.emptyHint': 'Notes you delete wait here: you can restore them or delete them for good.',
+  'tasks.emptyHint': 'Tasks you write in any notebook or day show up here.',
+  'tasks.overdue': 'Overdue',
+  'tasks.filter': 'Filter tasks',
+  'tasks.noMatches': 'No tasks match the filter',
+  'task.toToday': 'Move to today',
+  'task.movedToday': 'Moved to today',
+  'shortcuts.moveNote': 'Move the selected note',
+  'shortcuts.deselect': 'Deselect the note',
+  'shortcuts.group.notes': 'Notes',
+  'shortcuts.group.daily': 'Daily notes',
 };

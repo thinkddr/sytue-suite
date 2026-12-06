@@ -714,4 +714,6 @@ export const nb: AppCatalog<typeof en> = {
   'files.type.empty': 'Ingenting av denne typen i mappen',
   'preview.prev': 'Forrige',
   'preview.next': 'Neste',
+  'preview.position': '{current} av {total}',
+  'preview.unsupported': 'Det finnes ingen forhåndsvisning for denne filtypen.',
 };

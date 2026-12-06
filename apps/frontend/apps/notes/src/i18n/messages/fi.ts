@@ -611,4 +611,21 @@ export const fi: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Kesken',
   'noteInfo.task.done': 'Tehty',
   'noteInfo.task.cancelled': 'Peruttu',
+  'pinned.emptyHint':
+    'Kiinnitä muistiinpano sen valikosta, niin se näkyy täällä muistikirjasta riippumatta.',
+  'archive.emptyHint':
+    'Arkistoi muistikirja sen valikosta, niin se poistuu sivupalkista poistamatta sitä.',
+  'trash.emptyHint':
+    'Poistetut muistiinpanot odottavat täällä: voit palauttaa ne tai poistaa ne lopullisesti.',
+  'tasks.emptyHint':
+    'Tehtävät, jotka kirjoitat mihin tahansa muistikirjaan tai päivään, näkyvät täällä.',
+  'tasks.overdue': 'Myöhässä',
+  'tasks.filter': 'Suodata tehtäviä',
+  'tasks.noMatches': 'Yksikään tehtävä ei vastaa suodatinta',
+  'task.toToday': 'Siirrä tälle päivälle',
+  'task.movedToday': 'Siirretty tälle päivälle',
+  'shortcuts.moveNote': 'Siirrä valittu muistiinpano',
+  'shortcuts.deselect': 'Poista valinta',
+  'shortcuts.group.notes': 'Muistiinpanot',
+  'shortcuts.group.daily': 'Päiväkirja',
 };

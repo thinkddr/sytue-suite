@@ -558,4 +558,11 @@ export const hr: AppCatalog<typeof en> = {
   'availability.copyFailed': 'Kopiranje nije uspjelo. Označite tekst i kopirajte ga ručno.',
   'availability.textHeader': 'Moja dostupnost ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Prikaži samo ovaj kalendar',
+  'nav.showAll': 'Prikaži sve kalendare',
+  'popover.repeatsCustom': 'Ponavlja se prema prilagođenom rasporedu',
+  'popover.copyDetails': 'Kopiraj pojedinosti',
+  'popover.detailsCopied': 'Pojedinosti kopirane',
+  'popover.copyFailed': 'Pojedinosti nije bilo moguće kopirati.',
+  'popover.emailGuests': 'Piši pozvanim osobama',
 };

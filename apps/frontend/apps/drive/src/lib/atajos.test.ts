@@ -8,7 +8,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { accionDeEvento, gruposDeAtajos, teclaDeEvento } from './atajos';
+import { accionDeEvento, gruposDeAtajos, teclaDeEvento, type AccionAtajo } from './atajos';
 import { useT } from '../i18n/index.js';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
@@ -134,15 +134,32 @@ describe('atajos de Drive', () => {
     );
   });
 
+  /**
+   * PEDIDO (2026-12-05, «Aplica 20 mejoras…»): desde que la bóveda selecciona y cambia
+   * de vista, su hoja enseña también Supr, F2, ⌘A, Esc y «v» (antes solo u, n, / y ?),
+   * y sigue sin enseñar lo que no atiende (descargar en lote, compartir).
+   */
   test('la hoja del Drive de la bóveda enseña solo lo que atiende', () => {
     const t = useT('es');
-    const grupos = gruposDeAtajos(t, false, ['search', 'upload', 'newFolder', 'help']);
-    expect(grupos.map((g) => g.titulo)).toEqual(['Acciones', 'Vista']);
-    expect(grupos.flatMap((g) => g.atajos.flatMap((a) => a.teclas))).toEqual(['u', 'n', '/', '?']);
     const fuente = readFileSync(
       new URL('../components/PrivateFileBrowser.tsx', import.meta.url),
       'utf8',
     );
+    const lista = /const ACCIONES_BOVEDA: readonly AccionAtajo\[\] = \[([^\]]*)\]/.exec(fuente);
+    const acciones = [...(lista?.[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1] as AccionAtajo);
+    const grupos = gruposDeAtajos(t, false, acciones);
+    expect(grupos.map((g) => g.titulo)).toEqual(['Acciones', 'Selección', 'Vista']);
+    expect(grupos.flatMap((g) => g.atajos.flatMap((a) => a.teclas))).toEqual([
+      'u',
+      'n',
+      'Supr',
+      'F2',
+      'Ctrl+A',
+      'Esc',
+      '/',
+      'v',
+      '?',
+    ]);
     expect(fuente).toContain('accionDeEvento(e, { offline: false })');
     expect(fuente).toContain('gruposDeAtajos(t, undefined, ACCIONES_BOVEDA)');
   });

@@ -390,7 +390,9 @@
   "preview.pdf.more": "Qed jintwerew l-ewwel paġni.",
   "preview.pdf.open": "Iftaħ f'Sytue PDF",
   "preview.pdf.page": "Paġna {n} ta' {name}",
+  "preview.position": "{current} minn {total}",
   "preview.prev": "Ta’ qabel",
+  "preview.unsupported": "M’hemmx preview għal dan it-tip ta’ fajl.",
   "purge.days": {
     "one": "Jitħassar għal kollox f'ġurnata waħda ({date})",
     "few": "Jitħassar għal kollox f'{count} ijiem ({date})",

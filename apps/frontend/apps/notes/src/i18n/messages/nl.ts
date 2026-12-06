@@ -614,4 +614,20 @@ export const nl: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Te doen',
   'noteInfo.task.done': 'Klaar',
   'noteInfo.task.cancelled': 'Geannuleerd',
+  'pinned.emptyHint':
+    'Zet een notitie vast via haar menu en ze verschijnt hier, uit welk notitieboek ook.',
+  'archive.emptyHint':
+    'Archiveer een notitieboek via zijn menu om het uit de zijbalk te halen zonder het te verwijderen.',
+  'trash.emptyHint':
+    'Verwijderde notities wachten hier: je kunt ze terugzetten of definitief verwijderen.',
+  'tasks.emptyHint': 'Taken die je in een notitieboek of op een dag schrijft, verschijnen hier.',
+  'tasks.overdue': 'Achterstallig',
+  'tasks.filter': 'Taken filteren',
+  'tasks.noMatches': 'Geen taken voldoen aan het filter',
+  'task.toToday': 'Naar vandaag',
+  'task.movedToday': 'Naar vandaag verplaatst',
+  'shortcuts.moveNote': 'Geselecteerde notitie verplaatsen',
+  'shortcuts.deselect': 'Selectie opheffen',
+  'shortcuts.group.notes': 'Notities',
+  'shortcuts.group.daily': 'Dagboek',
 };

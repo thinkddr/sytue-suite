@@ -89,6 +89,14 @@ func (p *Pantalla) compartida(id string) (api.NotaCompartida, bool) {
 	return api.NotaCompartida{}, false
 }
 
+// recargarCompartidas vuelve a pedir la lista desde cero: al entrar en la vista y en el
+// «Reintentar» de su fallo.
+func (p *Pantalla) recargarCompartidas() {
+	p.comp.abierta, p.comp.fase = "", Cargando
+	p.Repintar()
+	p.iniciar(p.cargarCompartidas)
+}
+
 // vistaCompartidas es la página: la lista, o la nota abierta.
 func (p *Pantalla) vistaCompartidas(v tema.Variante) fyne.CanvasObject {
 	t := p.tr.T
@@ -97,7 +105,8 @@ func (p *Pantalla) vistaCompartidas(v tema.Variante) fyne.CanvasObject {
 		// de cada fila (título y quién la compartió), no una rueda en medio de la nada.
 		return paginaDe(t("sharedWithMe.title", nil), nil, filasDeCarga(FilasEsqueletoCompartidas, 2), v)
 	}
-	if o, ok := estadoDeFase(p.tr, p.comp.fase, "sharedWithMe.title", "sharedWithMe.empty", v); ok {
+	vacio := vacioPagina{glifo: iconos.Trazo(iconos.Usuarios, ui.LadoGlifoVacio, "text-subtle", v), frase: "sharedWithMe.empty"}
+	if o, ok := estadoDeFase(p.tr, p.comp.fase, "sharedWithMe.title", vacio, p.recargarCompartidas, v); ok {
 		return o
 	}
 	if n, ok := p.compartida(p.comp.abierta); ok {

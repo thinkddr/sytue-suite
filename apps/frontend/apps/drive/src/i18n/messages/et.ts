@@ -716,4 +716,6 @@ export const et: AppCatalog<typeof en> = {
   'files.type.empty': 'Selles kaustas pole midagi seda tüüpi',
   'preview.prev': 'Eelmine',
   'preview.next': 'Järgmine',
+  'preview.position': '{current} / {total}',
+  'preview.unsupported': 'Selle failitüübi jaoks eelvaade puudub.',
 };

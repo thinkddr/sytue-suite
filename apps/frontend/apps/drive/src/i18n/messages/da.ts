@@ -715,4 +715,6 @@ export const da: AppCatalog<typeof en> = {
   'files.type.empty': 'Intet af denne type i mappen',
   'preview.prev': 'Forrige',
   'preview.next': 'Næste',
+  'preview.position': '{current} af {total}',
+  'preview.unsupported': 'Der er ingen forhåndsvisning af denne filtype.',
 };

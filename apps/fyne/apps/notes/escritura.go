@@ -130,6 +130,21 @@ func (p *Pantalla) abrirEditor(n Nota) {
 	}
 	ed.AlCrecer = p.recolocarLienzo
 	ed.AlIrA = p.abrirIrA
+	// En la hoja del árbol, «Ancho completo» en las herramientas: lo mismo que el «…»
+	// (ancho_lectura.go), encendido mientras la hoja va a todo el panel.
+	if p.lienzo.Llenar {
+		ed.AnchoCompleto = func() bool {
+			actual, _ := p.nota(n.ID)
+			return !anchoLectura(actual.Datos)
+		}
+		ed.AlAncho = func() {
+			p.lanzar(func() error {
+				err := p.alternarAnchoLectura(n.ID)
+				p.enHilo(ed.refrescarBarra)
+				return err
+			})
+		}
+	}
 	ed.portal = p.portal
 	if p.vida().work == nil && p.Asistir != nil {
 		ed.ConAsistente(p.Asistir, string(p.loc))

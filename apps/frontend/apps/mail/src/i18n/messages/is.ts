@@ -289,6 +289,13 @@ export const is: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Engin skilaboð í {folder}',
   'list.emptyDescription':
     'Skilaboð sem þú færð birtast hér. Á meðan geturðu skrifað fyrstu skilaboðin.',
+  'list.inboxEmptyTitle': 'Allt er klárt',
+  'list.inboxEmptyDescription': 'Ekkert er eftir í innhólfinu. Ný skilaboð birtast hér.',
+  'list.junkEmptyTitle': 'Enginn ruslpóstur',
+  'list.junkEmptyDescription':
+    'Skilaboð sem líta út fyrir að vera ruslpóstur lenda hér, fjarri innhólfinu.',
+  'list.trashEmptyTitle': 'Ruslið er tómt',
+  'list.trashEmptyDescription': 'Skilaboð sem þú eyðir eru hér þar til þú tæmir ruslið.',
   'list.selectConversation': 'Velja samtal: {subject}',
   'list.unreadPrefix': 'Ólesið. ',
   'list.messagesInThread': {
@@ -411,6 +418,8 @@ export const is: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{date} skrifaði {name}:',
   'reader.showQuoted': 'Sýna tilvitnaðan texta',
   'reader.hideQuoted': 'Fela tilvitnaðan texta',
+  'reader.expandAll': 'Opna allt',
+  'reader.collapseAll': 'Fella allt saman',
   'reader.unknownSender': 'Óþekkt',
   'batch.toolbar': 'Magnaðgerðir',
   'batch.selected': { one: '{count} valið', other: '{count} valin' },
@@ -479,6 +488,9 @@ export const is: AppCatalog<typeof en> = {
   'compose.noAttachmentTitle': 'Senda án viðhengja',
   'compose.noAttachmentBody': 'Skilaboðin minnast á viðhengi en ekkert er viðhengt. Senda samt?',
   'compose.noAttachmentSend': 'Senda samt',
+  'compose.noSubjectTitle': 'Senda án efnis',
+  'compose.noSubjectBody': 'Skilaboðin hafa ekkert efni. Senda samt?',
+  'compose.noSubjectSend': 'Senda samt',
   'compose.sendFailed': 'Ekki tókst að senda skilaboðin',
   'compose.sendForbidden':
     'Pósthólfið þitt getur ekki sent frá þessu netfangi. Athugaðu reitinn Frá.',

@@ -25,7 +25,9 @@ import {
   FranjaPeticion,
   LinkedServices,
   SytueShell,
+  abrirHojaDeAtajos,
   genteDeLaOrganizacion,
+  useAtajosDeApp,
   type NivelCompartido,
 } from '@sytue/shell';
 import { useConnectivity } from '@sytue/offline/preact';
@@ -54,6 +56,7 @@ import {
   enCampoDeTexto,
   haySuperposicionAbierta,
   useBarraUnica,
+  useDedo,
   withBase,
   marcarAppLista,
 } from '@sytue/ui';
@@ -123,6 +126,7 @@ import { Glyph, type GlyphName } from './glyphs.js';
 import { IconPickerModal } from './IconPickerModal.js';
 import { NotebookDashboard } from './NotebookDashboard.js';
 import { PanelTareas, PosponerModal } from './Tareas.js';
+import { atajosDeNotepads } from './atajos-app.js';
 import { DiasVista, EsteDia, type VistaDiario } from './DiasVista.js';
 import {
   atajoDiario,
@@ -225,6 +229,8 @@ const TIPO_POR_DESTINO: Record<string, NoteKind> = {
 };
 
 type Vista = 'notebook' | 'search' | 'trash' | 'shared' | 'tasks' | 'pinned' | 'archive';
+/** Las páginas que se piden al entrar y pueden no llegar. */
+type PaginaQueCarga = Extract<Vista, 'pinned' | 'trash' | 'tasks' | 'shared'>;
 /** Dónde está la búsqueda: la que se pinta depende de esto, no de si hay resultados. */
 type EstadoBusqueda = 'buscando' | 'listo' | 'fallo';
 
@@ -349,8 +355,12 @@ function NotesView({
   const [estadoBusqueda, setEstadoBusqueda] = useState<EstadoBusqueda>('listo');
   // La respuesta de una búsqueda vieja no pisa la de la última.
   const ultimaBusqueda = useRef(0);
-  const [papelera, setPapelera] = useState<TrashedNote[]>([]);
+  // null mientras llegan: la página pinta sus filas en gris, no «está vacía».
+  const [papelera, setPapelera] = useState<TrashedNote[] | null>(null);
   const [fijadas, setFijadas] = useState<api.NoteHit[] | null>(null);
+  // La página que no ha podido cargar (Fijadas, Papelera, Tareas o «Compartido
+  // conmigo»): pinta el fallo con «Reintentar» en vez de decir que no hay nada.
+  const [falloPagina, setFalloPagina] = useState<PaginaQueCarga | null>(null);
   // Los #hashtags de las notas, y la consulta con la que se abre «Buscar notas»
   // (vacía desde la barra lateral, `#plan` al pulsar un hashtag).
   const [hashtags, setHashtags] = useState<api.Hashtag[]>([]);
@@ -1679,6 +1689,10 @@ function NotesView({
     return () => document.removeEventListener('keydown', onKey);
   }, [activo, bloqueado, offline, crearNota]);
 
+  // La hoja de «?» de la suite enseña también los de Notepads (atajos-app.ts): los de
+  // arriba y abajo, y las teclas de los estados de etiqueta de quien la abre.
+  useAtajosDeApp(atajosDeNotepads(t, tags));
+
   // Ctrl/⌘+P o Ctrl/⌘+O abren «Ir a», también desde dentro de una nota: es el
   // atajo que espera quien viene de otra app de notas o de un editor de código. Ganarle al
   // «imprimir» y al «abrir» del navegador es lo que hacen las apps de notas.
@@ -1760,10 +1774,14 @@ function NotesView({
   const verCompartidas = useCallback(() => {
     setVista('shared');
     setCompartidas(null);
+    setFalloPagina(null);
     void api
       .listShared()
       .then(setCompartidas)
-      .catch(() => setCompartidas([]));
+      .catch(() => {
+        setCompartidas([]);
+        setFalloPagina('shared');
+      });
   }, []);
   useEffect(() => {
     if (compartidaInicial) verCompartidas();
@@ -1939,10 +1957,42 @@ function NotesView({
     setVista('tasks');
     setEstadoTareas(estado);
     setTareas(null);
+    setFalloPagina(null);
     void api
       .listTasks(estado)
       .then(setTareas)
-      .catch(() => setTareas([]));
+      .catch(() => {
+        setTareas([]);
+        setFalloPagina('tasks');
+      });
+  }, []);
+
+  /** «Fijadas»: las de todos los cuadernos, pedidas cada vez que se entra. */
+  const verFijadas = useCallback(() => {
+    setVista('pinned');
+    setFijadas(null);
+    setFalloPagina(null);
+    void api
+      .pinnedNotes()
+      .then(setFijadas)
+      .catch(() => {
+        setFijadas([]);
+        setFalloPagina('pinned');
+      });
+  }, []);
+
+  /** «Papelera»: pedida cada vez que se entra, con sus filas en gris mientras llega. */
+  const verPapelera = useCallback(() => {
+    setVista('trash');
+    setPapelera(null);
+    setFalloPagina(null);
+    void api
+      .listTrash()
+      .then(setPapelera)
+      .catch(() => {
+        setPapelera([]);
+        setFalloPagina('trash');
+      });
   }, []);
 
   /** Marcar, cancelar o reactivar desde «Tareas»: la nota entera, como en su cuaderno. */
@@ -1993,11 +2043,26 @@ function NotesView({
 
   const posponer = async (nota: Note, date: string) => {
     setAPosponer(null);
+    // «Hoy» de una tarea atrasada: sigue pendiente y a la vista, solo cambia de sitio.
+    const aHoy = date === diaLocal();
     try {
-      await api.postponeTask(nota.id, date, tituloDia(date));
+      const dia = await api.postponeTask(nota.id, date, tituloDia(date));
       setNotes((prev) => prev.filter((n) => n.id !== nota.id));
-      setTareas((ls) => ls && ls.filter((n) => n.id !== nota.id));
-      toast.notify({ tone: 'success', title: t('task.postponed', { date: tituloDia(date) }) });
+      setTareas(
+        (ls) =>
+          ls &&
+          (aHoy
+            ? ls.map((n) =>
+                n.id === nota.id
+                  ? { ...n, daily_date: date, notebook_id: dia.id, notebook: dia.title }
+                  : n,
+              )
+            : ls.filter((n) => n.id !== nota.id)),
+      );
+      toast.notify({
+        tone: 'success',
+        title: aHoy ? t('task.movedToday') : t('task.postponed', { date: tituloDia(date) }),
+      });
       // Lo que colgaba de ella se fue con ella.
       if (activo)
         void api.listNotes(activo.id).then((ns) => activeId.current === activo.id && setNotes(ns));
@@ -2005,6 +2070,15 @@ function NotesView({
     } catch {
       toast.notify({ tone: 'danger', title: t('task.postponeFailed') });
     }
+  };
+
+  /**
+   * El color con el que el lateral pinta un cuaderno, para el punto de las filas de
+   * otras vistas (Tareas, Fijadas, la búsqueda): así se reconoce de dónde es cada cosa.
+   */
+  const colorDeCuaderno = (id: string): string | undefined => {
+    const nb = notebooks.find((n) => n.id === id);
+    return nb && (colorDeUsuario(nb.color) ?? nb.color);
   };
 
   const abrirTarea = (x: api.Task) => {
@@ -2305,14 +2379,7 @@ function NotesView({
           icon={<Glyph name="pin" size={16} />}
           label={t('focus.pinned')}
           active={vista === 'pinned'}
-          onClick={() => {
-            setVista('pinned');
-            setFijadas(null);
-            void api
-              .pinnedNotes()
-              .then(setFijadas)
-              .catch(() => setFijadas([]));
-          }}
+          onClick={verFijadas}
         />
         <SidebarItem
           icon={<Icon name="search" size={16} />}
@@ -2440,13 +2507,7 @@ function NotesView({
           icon={<Glyph name="trash" size={16} />}
           label={t('sidebar.trash')}
           active={vista === 'trash'}
-          onClick={() => {
-            setVista('trash');
-            void api
-              .listTrash()
-              .then(setPapelera)
-              .catch(() => setPapelera([]));
-          }}
+          onClick={verPapelera}
         />
       </SidebarSection>
     </Sidebar>
@@ -2988,10 +3049,18 @@ function NotesView({
               resultados={resultados}
               estado={estadoBusqueda}
               onBuscar={(q, archivados) => void buscar(q, archivados)}
+              colorDe={colorDeCuaderno}
               onAbrir={abrirHit}
             />
           ) : vista === 'pinned' ? (
-            <PanelFijadas t={t} hits={fijadas} onAbrir={abrirHit} />
+            <PanelFijadas
+              t={t}
+              hits={fijadas}
+              fallo={falloPagina === 'pinned'}
+              onReintentar={verFijadas}
+              colorDe={colorDeCuaderno}
+              onAbrir={abrirHit}
+            />
           ) : vista === 'archive' ? (
             <PanelArchivo
               t={t}
@@ -3007,7 +3076,10 @@ function NotesView({
             <PanelPapelera
               t={t}
               notes={papelera}
+              fallo={falloPagina === 'trash'}
+              onReintentar={verPapelera}
               onVaciar={() => {
+                if (!papelera) return;
                 void confirmar({
                   titulo: t('trash.emptyAll'),
                   mensaje: t('trash.emptyAllConfirm', { count: papelera.length }),
@@ -3018,7 +3090,7 @@ function NotesView({
                   const ids = papelera.map((n) => n.id);
                   const hechas = await Promise.allSettled(ids.map((id) => api.purgeNote(id)));
                   const fallidas = new Set(ids.filter((_, i) => hechas[i]?.status === 'rejected'));
-                  setPapelera((p) => p.filter((n) => fallidas.has(n.id)));
+                  setPapelera((p) => (p ?? []).filter((n) => fallidas.has(n.id)));
                   toast.notify(
                     fallidas.size === 0
                       ? { tone: 'success', title: t('trash.emptied', { count: ids.length }) }
@@ -3028,7 +3100,7 @@ function NotesView({
               }}
               onRestore={(id) => {
                 void api.restoreNote(id).then(() => {
-                  setPapelera((p) => p.filter((n) => n.id !== id));
+                  setPapelera((p) => (p ?? []).filter((n) => n.id !== id));
                   if (activo) void api.listNotes(activo.id).then(setNotes);
                 });
               }}
@@ -3042,7 +3114,7 @@ function NotesView({
                   if (ok)
                     void api
                       .purgeNote(id)
-                      .then(() => setPapelera((p) => p.filter((n) => n.id !== id)));
+                      .then(() => setPapelera((p) => (p ?? []).filter((n) => n.id !== id)));
                 });
               }}
             />
@@ -3052,17 +3124,23 @@ function NotesView({
               locale={locale}
               estado={estadoTareas}
               tareas={tareas}
+              fallo={falloPagina === 'tasks'}
+              onReintentar={() => verTareas(estadoTareas)}
               onEstado={verTareas}
               onAbrir={abrirTarea}
               onCambio={(x, patch) => void cambiarTarea(x, patch)}
               onPosponer={setAPosponer}
               onManana={(x) => void posponer(x, desplazarDia(diaLocal(), 1))}
+              onHoy={(x) => void posponer(x, diaLocal())}
+              colorDe={colorDeCuaderno}
             />
           ) : vista === 'shared' ? (
             <PanelCompartidas
               t={t}
               locale={locale}
               notas={compartidas}
+              fallo={falloPagina === 'shared'}
+              onReintentar={verCompartidas}
               abierta={compartidaAbierta}
               onAbrir={setCompartidaAbierta}
               onCambio={(n, patch) => void editarCompartida(n, patch)}
@@ -3476,6 +3554,7 @@ function BarraDeCuaderno({
   // se queda para el lector de pantalla y las acciones van solas, a la derecha: lo que
   // hace `repiteLaBarra` en `SectionHeader` y `RepiteLaBarra` en la franja nativa.
   const repiteLaBarra = useBarraUnica();
+  const dedo = useDedo();
   // El filtro permanece abierto al pasar a otra herramienta o nota. Colapsarlo
   // en blur mueve el destino entre pointerdown y click, especialmente en móvil.
   // El mismo botón lo cierra y limpia la consulta sin perder su propio foco.
@@ -3615,6 +3694,21 @@ function BarraDeCuaderno({
       >
         {t('notebook.settings')}
       </MenuItem>
+      {/* La hoja de «?» (atajos-app.ts), también a la vista: quien no sabe que «?» la abre
+          no la encuentra. Con el dedo no hay teclado al que enseñársela. */}
+      {dedo ? null : (
+        <>
+          <MenuSeparator />
+          <MenuItem
+            onClick={() => {
+              cerrar();
+              abrirHojaDeAtajos();
+            }}
+          >
+            {t('editor.shortcuts')}
+          </MenuItem>
+        </>
+      )}
     </>
   );
   /* EXPORTAR ES UN DERECHO, no una opción escondida en los ajustes: el artículo 20 del
@@ -3729,6 +3823,7 @@ function PanelBusqueda({
   resultados,
   estado,
   onBuscar,
+  colorDe,
   onAbrir,
 }: {
   t: ReturnType<typeof useT>;
@@ -3737,6 +3832,7 @@ function PanelBusqueda({
   resultados: api.NoteHit[];
   estado: EstadoBusqueda;
   onBuscar: (q: string, archivados: boolean) => void;
+  colorDe: (notebookId: string) => string | undefined;
   onAbrir: (h: api.NoteHit) => boolean;
 }): JSX.Element {
   const [q, setQ] = useState(inicial);
@@ -3836,7 +3932,7 @@ function PanelBusqueda({
           </Button>
         </div>
       ) : estado === 'listo' && resultados.length > 0 ? (
-        <ListaDeHits hits={resultados} consulta={buscada} onAbrir={onAbrir} />
+        <ListaDeHits hits={resultados} consulta={buscada} colorDe={colorDe} onAbrir={onAbrir} />
       ) : null}
     </div>
   );

@@ -325,6 +325,14 @@ export const de: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Keine Nachrichten in {folder}',
   'list.emptyDescription':
     'Nachrichten, die Sie erhalten, erscheinen hier. Schreiben Sie in der Zwischenzeit selbst die erste.',
+  'list.inboxEmptyTitle': 'Alles erledigt',
+  'list.inboxEmptyDescription': 'Ihr Posteingang ist leer. Neue Nachrichten erscheinen hier.',
+  'list.junkEmptyTitle': 'Kein Spam',
+  'list.junkEmptyDescription':
+    'Nachrichten, die nach Spam aussehen, landen hier – fern von Ihrem Posteingang.',
+  'list.trashEmptyTitle': 'Der Papierkorb ist leer',
+  'list.trashEmptyDescription':
+    'Gelöschte Nachrichten bleiben hier, bis Sie den Papierkorb leeren.',
   'list.selectConversation': 'Konversation auswählen: {subject}',
   'list.unreadPrefix': 'Ungelesen. ',
   'list.messagesInThread': {
@@ -454,6 +462,8 @@ export const de: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Am {date} schrieb {name}:',
   'reader.showQuoted': 'Zitierten Text anzeigen',
   'reader.hideQuoted': 'Zitierten Text ausblenden',
+  'reader.expandAll': 'Alle aufklappen',
+  'reader.collapseAll': 'Alle zuklappen',
   'reader.unknownSender': 'Unbekannt',
 
   // --- Acciones en lote ----------------------------------------------------
@@ -529,6 +539,9 @@ export const de: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Die Nachricht erwähnt einen Anhang, aber es ist keiner dabei. Trotzdem senden?',
   'compose.noAttachmentSend': 'Trotzdem senden',
+  'compose.noSubjectTitle': 'Ohne Betreff senden',
+  'compose.noSubjectBody': 'Die Nachricht hat keinen Betreff. Trotzdem senden?',
+  'compose.noSubjectSend': 'Trotzdem senden',
   'compose.sendFailed': 'Die Nachricht konnte nicht gesendet werden',
   'compose.sendForbidden':
     'Ihr Postfach kann nicht von dieser Adresse senden. Prüfen Sie das Feld Von.',

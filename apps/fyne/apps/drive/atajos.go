@@ -238,10 +238,11 @@ func (p *Pantalla) papeleraPorTecla() bool {
 // marcado en ningún explorador de archivos.
 func (p *Pantalla) marcarTodoPorTecla() bool {
 	e := p.explor
-	if len(e.Elementos) == 0 {
+	visibles := e.Visibles()
+	if len(visibles) == 0 {
 		return false
 	}
-	for _, el := range e.Elementos {
+	for _, el := range visibles {
 		e.Seleccion[el.ID] = true
 	}
 	p.ancla = -1

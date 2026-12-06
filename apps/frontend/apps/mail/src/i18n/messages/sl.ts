@@ -318,6 +318,14 @@ export const sl: AppCatalog<typeof en> = {
     'Poskusite z drugimi besedami ali iščite po polju »Od« ali zadevi.',
   'list.emptyTitle': '{folder}: ni sporočil',
   'list.emptyDescription': 'Prejeta sporočila bodo prikazana tukaj. Medtem lahko napišete prvo.',
+  'list.inboxEmptyTitle': 'Vse je urejeno',
+  'list.inboxEmptyDescription':
+    'V mapi Prejeto ni ostalo nič. Nova sporočila bodo prikazana tukaj.',
+  'list.junkEmptyTitle': 'Ni vsiljene pošte',
+  'list.junkEmptyDescription':
+    'Sporočila, ki so videti kot vsiljena pošta, pristanejo tukaj, stran od mape Prejeto.',
+  'list.trashEmptyTitle': 'Koš je prazen',
+  'list.trashEmptyDescription': 'Izbrisana sporočila ostanejo tukaj, dokler ne izpraznite koša.',
   'list.selectConversation': 'Izberi pogovor: {subject}',
   'list.unreadPrefix': 'Neprebrano. ',
   'list.messagesInThread': {
@@ -453,6 +461,8 @@ export const sl: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{date}, {name} piše:',
   'reader.showQuoted': 'Prikaži citirano besedilo',
   'reader.hideQuoted': 'Skrij citirano besedilo',
+  'reader.expandAll': 'Razširi vse',
+  'reader.collapseAll': 'Strni vse',
   'reader.unknownSender': 'Neznan naslov',
   'batch.toolbar': 'Skupinska dejanja',
   'batch.selected': {
@@ -537,6 +547,9 @@ export const sl: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Sporočilo omenja prilogo, vendar ni priložena nobena. Ga vseeno pošljem?',
   'compose.noAttachmentSend': 'Vseeno pošlji',
+  'compose.noSubjectTitle': 'Pošiljanje brez zadeve',
+  'compose.noSubjectBody': 'Sporočilo nima zadeve. Ga vseeno pošljem?',
+  'compose.noSubjectSend': 'Vseeno pošlji',
   'compose.sendFailed': 'Sporočila ni bilo mogoče poslati',
   'compose.sendForbidden': 'Vaš predal ne more pošiljati s tega naslova. Preverite polje Od.',
   'compose.sendInvalid': 'Sporočilo je bilo zavrnjeno: preverite naslove in datum pošiljanja.',

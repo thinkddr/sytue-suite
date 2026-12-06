@@ -659,4 +659,19 @@ export const lt: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Laukia',
   'noteInfo.task.done': 'Atlikta',
   'noteInfo.task.cancelled': 'Atšaukta',
+  'pinned.emptyHint':
+    'Prisekite užrašą iš jo meniu ir jis atsiras čia, nesvarbu, kurioje užrašinėje.',
+  'archive.emptyHint':
+    'Archyvuokite užrašinę iš jos meniu, kad ji dingtų iš šoninės juostos jos neištrynus.',
+  'trash.emptyHint': 'Ištrinti užrašai laukia čia: galite juos atkurti arba ištrinti visam laikui.',
+  'tasks.emptyHint': 'Užduotys, kurias rašote bet kurioje užrašinėje ar dieną, rodomos čia.',
+  'tasks.overdue': 'Pavėluotos',
+  'tasks.filter': 'Filtruoti užduotis',
+  'tasks.noMatches': 'Nė viena užduotis neatitinka filtro',
+  'task.toToday': 'Perkelti į šiandien',
+  'task.movedToday': 'Perkelta į šiandien',
+  'shortcuts.moveNote': 'Perkelti pasirinktą užrašą',
+  'shortcuts.deselect': 'Atšaukti užrašo pasirinkimą',
+  'shortcuts.group.notes': 'Užrašai',
+  'shortcuts.group.daily': 'Dienoraštis',
 };

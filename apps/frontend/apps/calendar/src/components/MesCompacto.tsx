@@ -568,15 +568,27 @@ export function MesCompacto({
                     >
                       <span
                         aria-hidden="true"
-                        class="mt-[5px] h-2.5 w-2.5 shrink-0 rounded-full"
+                        class={cx(
+                          'mt-[5px] h-2.5 w-2.5 shrink-0 rounded-full',
+                          f.event.pasado && 'opacity-50',
+                        )}
                         style={{ backgroundColor: f.event.color ?? accent }}
                       />
                       <span class="min-w-0 flex-1">
                         <span class="text-text-muted block text-sm tabular-nums">
                           {cuando(t, locale, f)}
                         </span>
-                        <span class="text-text text-md block truncate">
+                        <span
+                          class={cx(
+                            'text-md block truncate',
+                            f.event.pasado ? 'text-text-muted' : 'text-text',
+                            f.event.rechazado && 'line-through',
+                          )}
+                        >
                           {f.event.summary || t('event.untitled')}
+                          {f.event.rechazado ? (
+                            <span class="sr-only">{` · ${t('guests.status.declined')}`}</span>
+                          ) : null}
                         </span>
                       </span>
                     </button>

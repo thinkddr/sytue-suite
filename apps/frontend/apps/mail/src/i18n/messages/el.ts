@@ -294,6 +294,15 @@ export const el: AppCatalog<typeof en> = {
   'list.emptyTitle': '{folder}: κανένα μήνυμα',
   'list.emptyDescription':
     'Τα μηνύματα που λαμβάνετε θα εμφανίζονται εδώ. Στο μεταξύ, μπορείτε να γράψετε το πρώτο.',
+  'list.inboxEmptyTitle': 'Όλα τακτοποιημένα',
+  'list.inboxEmptyDescription':
+    'Δεν έχει μείνει τίποτα στα Εισερχόμενα. Τα νέα μηνύματα θα εμφανίζονται εδώ.',
+  'list.junkEmptyTitle': 'Κανένα ανεπιθύμητο',
+  'list.junkEmptyDescription':
+    'Τα μηνύματα που μοιάζουν ανεπιθύμητα καταλήγουν εδώ, μακριά από τα Εισερχόμενα.',
+  'list.trashEmptyTitle': 'Ο κάδος είναι άδειος',
+  'list.trashEmptyDescription':
+    'Τα μηνύματα που διαγράφετε μένουν εδώ μέχρι να αδειάσετε τον κάδο.',
   'list.selectConversation': 'Επιλογή συζήτησης: {subject}',
   'list.unreadPrefix': 'Μη αναγνωσμένο. ',
   'list.messagesInThread': { one: '{count} μήνυμα στο νήμα', other: '{count} μηνύματα στο νήμα' },
@@ -416,6 +425,8 @@ export const el: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Στις {date}, {name} έγραψε:',
   'reader.showQuoted': 'Εμφάνιση κειμένου παράθεσης',
   'reader.hideQuoted': 'Απόκρυψη κειμένου παράθεσης',
+  'reader.expandAll': 'Ανάπτυξη όλων',
+  'reader.collapseAll': 'Σύμπτυξη όλων',
   'reader.unknownSender': 'Άγνωστη διεύθυνση',
   'batch.toolbar': 'Μαζικές ενέργειες',
   'batch.selected': { one: '{count} επιλεγμένη', other: '{count} επιλεγμένες' },
@@ -485,6 +496,9 @@ export const el: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Το μήνυμα αναφέρει συνημμένο, αλλά δεν έχει επισυναφθεί κανένα. Να σταλεί παρ’ όλα αυτά;',
   'compose.noAttachmentSend': 'Αποστολή παρ’ όλα αυτά',
+  'compose.noSubjectTitle': 'Αποστολή χωρίς θέμα',
+  'compose.noSubjectBody': 'Το μήνυμα δεν έχει θέμα. Να σταλεί παρ’ όλα αυτά;',
+  'compose.noSubjectSend': 'Αποστολή παρ’ όλα αυτά',
   'compose.sendFailed': 'Δεν ήταν δυνατή η αποστολή του μηνύματος',
   'compose.sendForbidden':
     'Το γραμματοκιβώτιό σας δεν μπορεί να στείλει από αυτή τη διεύθυνση. Ελέγξτε το πεδίο «Από».',

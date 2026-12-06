@@ -385,6 +385,13 @@ export const es: AppCatalog<typeof en> = {
   'list.emptyTitle': 'No hay correos en {folder}',
   'list.emptyDescription':
     'Cuando recibas mensajes aparecerán aquí. Mientras tanto, escribe tú el primero.',
+  'list.inboxEmptyTitle': 'Estás al día',
+  'list.inboxEmptyDescription':
+    'No te queda nada en Recibidos. Los mensajes nuevos aparecerán aquí.',
+  'list.junkEmptyTitle': 'No hay spam',
+  'list.junkEmptyDescription': 'Lo que parezca correo no deseado llega aquí, lejos de Recibidos.',
+  'list.trashEmptyTitle': 'La papelera está vacía',
+  'list.trashEmptyDescription': 'Lo que borres se queda aquí hasta que vacíes la papelera.',
   'list.selectConversation': 'Seleccionar conversación: {subject}',
   'list.unreadPrefix': 'No leído. ',
   'list.messagesInThread': {
@@ -511,6 +518,8 @@ export const es: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'El {date}, {name} escribió:',
   'reader.showQuoted': 'Mostrar texto citado',
   'reader.hideQuoted': 'Ocultar texto citado',
+  'reader.expandAll': 'Expandir todo',
+  'reader.collapseAll': 'Plegar todo',
   'reader.unknownSender': 'Desconocido',
 
   // --- Acciones en lote ----------------------------------------------------
@@ -584,6 +593,9 @@ export const es: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'El mensaje habla de un adjunto, pero no lleva ninguno. ¿Lo envías igual?',
   'compose.noAttachmentSend': 'Enviar igual',
+  'compose.noSubjectTitle': 'Enviar sin asunto',
+  'compose.noSubjectBody': 'El mensaje no tiene asunto. ¿Lo envías igual?',
+  'compose.noSubjectSend': 'Enviar igual',
   'compose.sendFailed': 'No se pudo enviar el correo',
   'compose.sendForbidden': 'Tu buzón no puede enviar desde esa dirección. Revisa el campo De.',
   'compose.sendInvalid': 'El mensaje se ha rechazado: revisa las direcciones y la fecha de envío.',

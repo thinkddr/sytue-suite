@@ -782,4 +782,6 @@ export const en = {
   'files.type.empty': 'Nothing of this type in this folder',
   'preview.prev': 'Previous',
   'preview.next': 'Next',
+  'preview.position': '{current} of {total}',
+  'preview.unsupported': 'There’s no preview for this type of file.',
 };

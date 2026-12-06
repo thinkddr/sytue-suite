@@ -715,4 +715,6 @@ export const is: AppCatalog<typeof en> = {
   'files.type.empty': 'Ekkert af þessari tegund í möppunni',
   'preview.prev': 'Fyrri',
   'preview.next': 'Næsta',
+  'preview.position': '{current} af {total}',
+  'preview.unsupported': 'Engin forskoðun er í boði fyrir þessa skráartegund.',
 };

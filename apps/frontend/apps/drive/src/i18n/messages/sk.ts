@@ -768,4 +768,6 @@ export const sk: AppCatalog<typeof en> = {
   'files.type.empty': 'V tomto priečinku nič také nie je',
   'preview.prev': 'Predchádzajúci',
   'preview.next': 'Ďalší',
+  'preview.position': '{current} z {total}',
+  'preview.unsupported': 'Pre tento typ súboru nie je k dispozícii náhľad.',
 };

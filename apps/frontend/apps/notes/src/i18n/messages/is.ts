@@ -619,4 +619,20 @@ export const is: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Ólokið',
   'noteInfo.task.done': 'Lokið',
   'noteInfo.task.cancelled': 'Hætt við',
+  'pinned.emptyHint':
+    'Festu minnispunkt úr valmynd hans og hann birtist hér, sama í hvaða minnisbók hann er.',
+  'archive.emptyHint':
+    'Settu minnisbók í safn úr valmynd hennar til að taka hana af hliðarstikunni án þess að eyða henni.',
+  'trash.emptyHint':
+    'Eyddir minnispunktar bíða hér: þú getur endurheimt þá eða eytt þeim fyrir fullt og allt.',
+  'tasks.emptyHint': 'Verkefni sem þú skrifar í hvaða minnisbók eða dag sem er birtast hér.',
+  'tasks.overdue': 'Komin fram yfir',
+  'tasks.filter': 'Sía verkefni',
+  'tasks.noMatches': 'Ekkert verkefni passar við síuna',
+  'task.toToday': 'Færa á daginn í dag',
+  'task.movedToday': 'Fært á daginn í dag',
+  'shortcuts.moveNote': 'Færa valinn minnispunkt',
+  'shortcuts.deselect': 'Afvelja minnispunktinn',
+  'shortcuts.group.notes': 'Minnismiðar',
+  'shortcuts.group.daily': 'Dagbók',
 };

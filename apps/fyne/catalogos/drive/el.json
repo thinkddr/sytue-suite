@@ -358,7 +358,9 @@
   "preview.pdf.more": "Εμφανίζονται οι πρώτες σελίδες.",
   "preview.pdf.open": "Άνοιγμα στο Sytue PDF",
   "preview.pdf.page": "Σελίδα {n} του {name}",
+  "preview.position": "{current} από {total}",
   "preview.prev": "Προηγούμενο",
+  "preview.unsupported": "Δεν υπάρχει προεπισκόπηση για αυτόν τον τύπο αρχείου.",
   "purge.days": {
     "one": "Οριστική διαγραφή σε 1 ημέρα ({date})",
     "other": "Οριστική διαγραφή σε {count} ημέρες ({date})"

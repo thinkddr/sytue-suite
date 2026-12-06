@@ -656,4 +656,19 @@ export const sk: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Na vybavenie',
   'noteInfo.task.done': 'Hotovo',
   'noteInfo.task.cancelled': 'Zrušené',
+  'pinned.emptyHint':
+    'Pripnite poznámku z jej ponuky a zobrazí sa tu, nech je v akomkoľvek zápisníku.',
+  'archive.emptyHint':
+    'Archivujte zápisník z jeho ponuky, aby ste ho bez vymazania odstránili z bočného panela.',
+  'trash.emptyHint': 'Odstránené poznámky čakajú tu: môžete ich obnoviť alebo natrvalo odstrániť.',
+  'tasks.emptyHint': 'Úlohy, ktoré napíšete v ľubovoľnom zápisníku alebo dni, sa zobrazia tu.',
+  'tasks.overdue': 'Po termíne',
+  'tasks.filter': 'Filtrovať úlohy',
+  'tasks.noMatches': 'Filtru nezodpovedá žiadna úloha',
+  'task.toToday': 'Presunúť na dnes',
+  'task.movedToday': 'Presunuté na dnes',
+  'shortcuts.moveNote': 'Presunúť vybranú poznámku',
+  'shortcuts.deselect': 'Zrušiť výber poznámky',
+  'shortcuts.group.notes': 'Poznámky',
+  'shortcuts.group.daily': 'Denník',
 };

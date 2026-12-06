@@ -608,4 +608,19 @@ export const et: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Pooleli',
   'noteInfo.task.done': 'Tehtud',
   'noteInfo.task.cancelled': 'Tühistatud',
+  'pinned.emptyHint': 'Kinnitage märge selle menüüst ja see ilmub siia, olenemata märkmikust.',
+  'archive.emptyHint':
+    'Arhiveerige märkmik selle menüüst, et see külgribalt kustutamata eemaldada.',
+  'trash.emptyHint':
+    'Kustutatud märkmed ootavad siin: saate need taastada või jäädavalt kustutada.',
+  'tasks.emptyHint': 'Ülesanded, mille kirjutate mis tahes märkmikku või päeva, ilmuvad siia.',
+  'tasks.overdue': 'Hilinenud',
+  'tasks.filter': 'Filtreeri ülesandeid',
+  'tasks.noMatches': 'Ükski ülesanne ei vasta filtrile',
+  'task.toToday': 'Tõsta tänasesse',
+  'task.movedToday': 'Tõstetud tänasesse',
+  'shortcuts.moveNote': 'Teisalda valitud märge',
+  'shortcuts.deselect': 'Tühista märkme valik',
+  'shortcuts.group.notes': 'Märkmed',
+  'shortcuts.group.daily': 'Päevik',
 };

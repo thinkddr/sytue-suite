@@ -358,7 +358,9 @@
   "preview.pdf.more": "Az első oldalak láthatók.",
   "preview.pdf.open": "Megnyitás a Sytue PDF-ben",
   "preview.pdf.page": "{name}, {n}. oldal",
+  "preview.position": "{current} / {total}",
   "preview.prev": "Előző",
+  "preview.unsupported": "Ehhez a fájltípushoz nincs előnézet.",
   "purge.days": {
     "one": "1 nap múlva véglegesen törlődik ({date})",
     "other": "{count} nap múlva véglegesen törlődik ({date})"

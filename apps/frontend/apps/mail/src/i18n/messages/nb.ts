@@ -287,6 +287,13 @@ export const nb: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Ingen meldinger i {folder}',
   'list.emptyDescription':
     'Meldingene du mottar, vises her. I mellomtiden kan du skrive den første selv.',
+  'list.inboxEmptyTitle': 'Du er à jour',
+  'list.inboxEmptyDescription': 'Det er ingenting igjen i innboksen. Nye meldinger vises her.',
+  'list.junkEmptyTitle': 'Ingen søppelpost',
+  'list.junkEmptyDescription': 'Meldinger som ser ut som søppelpost, havner her, unna innboksen.',
+  'list.trashEmptyTitle': 'Papirkurven er tom',
+  'list.trashEmptyDescription':
+    'Meldinger du sletter, blir liggende her til du tømmer papirkurven.',
   'list.selectConversation': 'Velg samtale: {subject}',
   'list.unreadPrefix': 'Ulest. ',
   'list.messagesInThread': { one: '{count} melding i tråden', other: '{count} meldinger i tråden' },
@@ -406,6 +413,8 @@ export const nb: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{date} skrev {name}:',
   'reader.showQuoted': 'Vis sitert tekst',
   'reader.hideQuoted': 'Skjul sitert tekst',
+  'reader.expandAll': 'Utvid alle',
+  'reader.collapseAll': 'Fold sammen alle',
   'reader.unknownSender': 'Ukjent',
   'batch.toolbar': 'Handlinger for flere',
   'batch.selected': { one: '{count} valgt', other: '{count} valgt' },
@@ -475,6 +484,9 @@ export const nb: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Meldingen nevner et vedlegg, men ingen er lagt ved. Vil du sende den likevel?',
   'compose.noAttachmentSend': 'Send likevel',
+  'compose.noSubjectTitle': 'Send uten emne',
+  'compose.noSubjectBody': 'Meldingen har ikke noe emne. Vil du sende den likevel?',
+  'compose.noSubjectSend': 'Send likevel',
   'compose.sendFailed': 'Meldingen kunne ikke sendes',
   'compose.sendForbidden': 'Postkassen din kan ikke sende fra den adressen. Sjekk Fra-feltet.',
   'compose.sendInvalid': 'Meldingen ble avvist: sjekk mottakerne og den planlagte datoen.',

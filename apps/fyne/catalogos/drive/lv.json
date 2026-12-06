@@ -374,7 +374,9 @@
   "preview.pdf.more": "Redzamas pirmās lapas.",
   "preview.pdf.open": "Atvērt Sytue PDF",
   "preview.pdf.page": "{name}: {n}. lapa",
+  "preview.position": "{current} no {total}",
   "preview.prev": "Iepriekšējais",
+  "preview.unsupported": "Šim faila tipam priekšskatījums nav pieejams.",
   "purge.days": {
     "zero": "Neatgriezeniska dzēšana pēc {count} dienām ({date})",
     "one": "Neatgriezeniska dzēšana pēc {count} dienas ({date})",

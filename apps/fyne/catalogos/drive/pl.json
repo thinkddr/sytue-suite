@@ -390,7 +390,9 @@
   "preview.pdf.more": "Wyświetlono pierwsze strony.",
   "preview.pdf.open": "Otwórz w Sytue PDF",
   "preview.pdf.page": "Strona {n} z {name}",
+  "preview.position": "{current} z {total}",
   "preview.prev": "Poprzedni",
+  "preview.unsupported": "Brak podglądu dla tego typu pliku.",
   "purge.days": {
     "one": "Usunięcie na stałe za 1 dzień ({date})",
     "few": "Usunięcie na stałe za {count} dni ({date})",

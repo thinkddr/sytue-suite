@@ -718,4 +718,6 @@ export const pt: AppCatalog<typeof en> = {
   'files.type.empty': 'Nada deste tipo nesta pasta',
   'preview.prev': 'Anterior',
   'preview.next': 'Seguinte',
+  'preview.position': '{current} de {total}',
+  'preview.unsupported': 'Não há pré-visualização para este tipo de ficheiro.',
 };

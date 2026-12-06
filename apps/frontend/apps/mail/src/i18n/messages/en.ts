@@ -388,6 +388,13 @@ export const en = {
   'list.emptyTitle': 'No messages in {folder}',
   'list.emptyDescription':
     'Messages you receive will show up here. In the meantime, write the first one yourself.',
+  'list.inboxEmptyTitle': 'You’re all caught up',
+  'list.inboxEmptyDescription':
+    'There’s nothing left in your inbox. New messages will show up here.',
+  'list.junkEmptyTitle': 'No spam',
+  'list.junkEmptyDescription': 'Messages that look like spam land here, away from your inbox.',
+  'list.trashEmptyTitle': 'The trash is empty',
+  'list.trashEmptyDescription': 'Messages you delete stay here until you empty the trash.',
   'list.selectConversation': 'Select conversation: {subject}',
   'list.unreadPrefix': 'Unread. ',
   'list.messagesInThread': {
@@ -512,6 +519,8 @@ export const en = {
   'reader.quoteHeader': 'On {date}, {name} wrote:',
   'reader.showQuoted': 'Show quoted text',
   'reader.hideQuoted': 'Hide quoted text',
+  'reader.expandAll': 'Expand all',
+  'reader.collapseAll': 'Collapse all',
   'reader.unknownSender': 'Unknown',
 
   // --- Acciones en lote ----------------------------------------------------
@@ -585,6 +594,9 @@ export const en = {
   'compose.noAttachmentBody':
     'The message mentions an attachment, but none is attached. Send it anyway?',
   'compose.noAttachmentSend': 'Send anyway',
+  'compose.noSubjectTitle': 'Send without a subject',
+  'compose.noSubjectBody': 'The message has no subject. Send it anyway?',
+  'compose.noSubjectSend': 'Send anyway',
   'compose.sendFailed': 'The message could not be sent',
   'compose.sendForbidden': 'Your mailbox cannot send from that address. Check the From field.',
   'compose.sendInvalid': 'The message was rejected: check the recipients and the schedule date.',

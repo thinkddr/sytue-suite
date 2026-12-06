@@ -122,12 +122,13 @@ func TestMarcarActualizaEnSuSitio(t *testing.T) {
 	if p.arm.Menu != menu || e.franjas.cuerpo != cuerpo || e.vista != vista || tarjeta("f0013") != antes {
 		t.Fatal("marcar ha rehecho la pantalla")
 	}
-	if !antes.Seleccionada || !tarjeta("f0014").SeleccionActiva || len(vista.Objects) != 3 {
-		t.Errorf("marcada %v, la vecina con casilla %v y %d franjas (cabecera, lote y cuerpo)",
+	// Cuatro franjas: cabecera, filtros por tipo (desde el 2026-12-05), lote y cuerpo.
+	if !antes.Seleccionada || !tarjeta("f0014").SeleccionActiva || len(vista.Objects) != 4 {
+		t.Errorf("marcada %v, la vecina con casilla %v y %d franjas (cabecera, filtros, lote y cuerpo)",
 			antes.Seleccionada, tarjeta("f0014").SeleccionActiva, len(vista.Objects))
 	}
 	p.marcar("f0013")
-	if antes.Seleccionada || tarjeta("f0014").SeleccionActiva || len(vista.Objects) != 2 {
+	if antes.Seleccionada || tarjeta("f0014").SeleccionActiva || len(vista.Objects) != 3 {
 		t.Errorf("desmarcada: %v, la vecina con casilla %v y %d franjas", antes.Seleccionada,
 			tarjeta("f0014").SeleccionActiva, len(vista.Objects))
 	}

@@ -5,6 +5,7 @@ package mail
 
 import (
 	"image"
+	"image/color"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -232,6 +233,9 @@ func (x *Lector) CreateRenderer() fyne.WidgetRenderer {
 
 	r.hilo = &hiloLayout{}
 	r.pila = container.New(r.hilo)
+	// «Expandir todo / Plegar todo»: `flex justify-end` encima de las tarjetas.
+	r.plegar = ui.NuevoBoton("", r.alternarTodas).Con(ui.Fantasma, ui.TallaSM)
+	r.filaPlegar = container.New(extremos{}, canvas.NewRectangle(color.NRGBA{}), r.plegar)
 	// Con el hueco del «+» de Redactar al final: en escritorio flota sobre el lector, y sin
 	// él el final del último mensaje se quedaba debajo (`sytue-reserva-flotante` en
 	// MessageReader.tsx).
@@ -261,10 +265,14 @@ type lectorRenderer struct {
 	franjas []*fyne.Container
 	// nav son los botones «Más reciente»/«Más antigua» de la fila del asunto; nil
 	// sin `AlNavegar`. Se rehacen con la barra (su estado va en `claveBarra`).
-	nav        *fyne.Container
-	clave      string
-	hilo       *hiloLayout
-	pila       *fyne.Container
+	nav   *fyne.Container
+	clave string
+	hilo  *hiloLayout
+	pila  *fyne.Container
+	// plegar es «Expandir todo / Plegar todo», en su fila (filaPlegar) encima de las
+	// tarjetas de un hilo de más de un mensaje.
+	plegar     *ui.Boton
+	filaPlegar *fyne.Container
 	desplaza   *container.Scroll
 	vacio      *ui.Vacio
 	marcaVacio marcaVacio // con qué se pintó `vacio`
@@ -553,19 +561,70 @@ func (r *lectorRenderer) Refresh() {
 func (r *lectorRenderer) rehacerHilo() {
 	c := r.x.Conversacion
 	if r.hiloID == c.HiloID && r.nHilo == len(c.Mensajes) {
-		for i, o := range r.pila.Objects {
-			if t, ok := o.(*TarjetaMensaje); ok {
-				t.Mensaje = c.Mensajes[len(c.Mensajes)-1-i] // el triaje optimista cambia el sobre
-			}
+		for i, t := range r.tarjetas() {
+			t.Mensaje = c.Mensajes[len(c.Mensajes)-1-i] // el triaje optimista cambia el sobre
 		}
+		r.rotularPlegar()
 		return
 	}
 	r.hiloID, r.nHilo = c.HiloID, len(c.Mensajes)
 	r.pila.Objects = nil
+	if len(c.Mensajes) > 1 {
+		r.pila.Add(r.filaPlegar)
+	}
 	for i := len(c.Mensajes) - 1; i >= 0; i-- {
 		r.pila.Add(nuevaTarjetaMensaje(r.x, c.Mensajes[i], i == 0))
 	}
+	r.rotularPlegar()
 	r.desplaza.ScrollToTop()
+}
+
+// tarjetas son las del hilo montado, en orden de lectura.
+func (r *lectorRenderer) tarjetas() []*TarjetaMensaje {
+	out := make([]*TarjetaMensaje, 0, len(r.pila.Objects))
+	for _, o := range r.pila.Objects {
+		if t, ok := o.(*TarjetaMensaje); ok {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func (r *lectorRenderer) todasAbiertas() bool {
+	for _, t := range r.tarjetas() {
+		if !t.Expandida {
+			return false
+		}
+	}
+	return true
+}
+
+// rotularPlegar pone el rótulo de lo que hará el botón: con todas abiertas, plegarlas;
+// si no, abrirlas. Plegar una a mano lo devuelve a «Expandir todo».
+func (r *lectorRenderer) rotularPlegar() {
+	clave := "reader.expandAll"
+	if r.todasAbiertas() {
+		clave = "reader.collapseAll"
+	}
+	r.plegar.Texto = r.x.T.T(clave, nil)
+}
+
+// alternarTodas es «Expandir todo / Plegar todo» (MessageReader.tsx). En un hilo largo
+// solo se abre el último mensaje, y leerlo entero era desplegar los demás uno a uno.
+// Las que se abren piden su cuerpo, como al desplegarlas a mano.
+func (r *lectorRenderer) alternarTodas() {
+	abrir := !r.todasAbiertas()
+	for _, t := range r.tarjetas() {
+		if t.Expandida == abrir {
+			continue
+		}
+		t.Expandida = abrir
+		if abrir && r.x.AlDesplegar != nil {
+			r.x.AlDesplegar(t.Mensaje.ID)
+		}
+		t.Refresh()
+	}
+	r.x.Refresh() // el alto del hilo cambia: se recoloca
 }
 
 func (r *lectorRenderer) ponerVacio() {

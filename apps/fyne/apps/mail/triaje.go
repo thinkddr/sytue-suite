@@ -67,6 +67,8 @@ func (b *Buzon) ponerAcciones() {
 	*a = Acciones{Etiquetas: a.Etiquetas}
 	defer b.ponerLote()
 	b.P.Bandeja.ConVaciar = b.consultaVacia() && b.botonVaciarVisible()
+	b.P.Bandeja.ConLeerTodo = b.consultaVacia() && b.leerTodoVisible()
+	b.P.Bandeja.Rol = b.rolDeLaVista()
 	if b.P.Bandeja.SoloLectura {
 		return // un buzón compartido o sin red: nada que confirmar en el servidor
 	}
@@ -114,6 +116,18 @@ func (b *Buzon) ponerAcciones() {
 		}
 	}
 	b.ponerPosponer(a)
+}
+
+// rolDeLaVista es el rol de la carpeta a la vista, propia o de una cuenta externa;
+// vacío en una búsqueda o una etiqueta.
+func (b *Buzon) rolDeLaVista() string {
+	if !b.consultaVacia() {
+		return ""
+	}
+	if b.externa != nil {
+		return b.rolExterno()
+	}
+	return b.rolVista()
 }
 
 // consultaVacia dice que se mira una carpeta y no resultados de búsqueda.
@@ -204,6 +218,51 @@ func (b *Buzon) quitarDeLaVista(cs []Conversacion) (antes, antesR []api.MailMess
 	return antes, antesR
 }
 
+// siguienteTrasQuitar es `conversacionTrasQuitar` de la web en su modo por defecto,
+// «la más antigua»: si la abierta se va, la que queda debajo de ella en la lista que se
+// ve, saltando las que se van a la vez. Vacío si la abierta se queda o si no queda
+// ninguna debajo: entonces se vuelve a la lista, no a la de arriba, que sería saltar a
+// un correo que no se pidió. Fyne no tiene «Ajustes → Lectura» para elegir otro modo:
+// esas preferencias son del servicio, que las congela con el correo en la bóveda.
+func siguienteTrasQuitar(lista []Conversacion, abierta string, quitadas map[string]bool) string {
+	if abierta == "" || !quitadas[abierta] {
+		return ""
+	}
+	i := slices.IndexFunc(lista, func(c Conversacion) bool { return c.HiloID == abierta })
+	if i < 0 {
+		return ""
+	}
+	for _, c := range lista[i+1:] {
+		if !quitadas[c.HiloID] {
+			return c.HiloID
+		}
+	}
+	return ""
+}
+
+// quitarYAvanzar es quitarDeLaVista con el auto-avance (`avanzarTrasQuitar` de la
+// web): archivar, tirar, mover, marcar como spam, bloquear o borrar la conversación que
+// se está leyendo abre la siguiente, en vez de devolver a la lista y obligar a elegirla
+// a mano. Un borrador no se abre así: abriría el redactor sin pedirlo.
+func (b *Buzon) quitarYAvanzar(cs []Conversacion) (antes, antesR []api.MailMessage) {
+	quitadas := make(map[string]bool, len(cs))
+	for _, c := range cs {
+		quitadas[c.HiloID] = true
+	}
+	siguiente := siguienteTrasQuitar(b.P.Bandeja.Conversaciones, b.hiloID, quitadas)
+	antes, antesR = b.quitarDeLaVista(cs)
+	if siguiente == "" {
+		return antes, antesR
+	}
+	b.pintarLista()
+	lista := b.P.Bandeja.Conversaciones
+	if i := slices.IndexFunc(lista, func(c Conversacion) bool { return c.HiloID == siguiente }); i >= 0 &&
+		!abreRedactor(b.externa, b.rolVista(), lista[i].Ultimo.ID, b.consulta != "") {
+		b.Abrir(lista[i])
+	}
+	return antes, antesR
+}
+
 // moverConvs es `batchMoveConvs`: saca los hilos de la vista, los mueve en UNA llamada
 // y refresca los números del lateral. Si falla, vuelven y se avisa con el nombre de la
 // carpeta, que es lo que dice qué no ha pasado.
@@ -215,7 +274,7 @@ func (b *Buzon) moverConvs(cs []Conversacion, dest Carpeta) {
 	vista := b.vista
 	// El origen se calcula ANTES de mover: después, el mensaje ya dice el destino.
 	origenes := origenesDeMovimiento(cs, b.carpetaVista(), dest.ID)
-	antes, antesR := b.quitarDeLaVista(cs)
+	antes, antesR := b.quitarYAvanzar(cs)
 	b.pintarLista()
 	carpeta := RotuloCarpeta(b.P.T, dest.Nombre, dest.Rol)
 	pedir(b, func(ctx context.Context) (struct{}, error) {
@@ -357,7 +416,7 @@ func (b *Buzon) bloquear(c Conversacion, spam Carpeta) {
 	}
 	vista := b.vista
 	origenes := origenesDeMovimiento(cs, b.carpetaVista(), spam.ID)
-	antes, antesR := b.quitarDeLaVista(cs)
+	antes, antesR := b.quitarYAvanzar(cs)
 	b.pintarLista()
 	regla := ReglaDeBloqueo(b.P.T, remitente, spam.ID)
 	pedir(b, func(ctx context.Context) (string, error) {
@@ -486,10 +545,12 @@ func (b *Buzon) purgar(cs []Conversacion, d *ui.Dialogo, boton *ui.Boton) {
 			b.cargarLista() // lo que sí cayó ya no está: se vuelve a pedir la verdad
 			return
 		}
-		b.quitarDeLaVista(cs)
+		b.quitarYAvanzar(cs)
 		b.avisar(ui.AvisoExito, "purge.done", i18n.Vars{"count": hechos})
 		// Y se recarga: es lo que refresca el medidor de espacio, que es por lo que
-		// casi todo el mundo llega hasta aquí.
+		// casi todo el mundo llega hasta aquí. Recargar suelta la conversación abierta:
+		// la que acaba de abrir el auto-avance vuelve en cuanto llega la lista.
+		b.hiloPedido = b.hiloID
 		b.cargarLista()
 		b.refrescarContadores()
 		b.cargarCuota()

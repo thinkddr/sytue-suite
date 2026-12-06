@@ -81,6 +81,7 @@ import {
   monthGrid,
   weekGrid,
   startOfDay,
+  startOfWeek,
   titleFor,
   toIcalUtc,
   toDatetimeLocal,
@@ -132,11 +133,13 @@ import {
   visiblesTrasCarga,
   type AjustesCalendario,
 } from '../lib/preferencias.js';
+import { msHastaElProximoFin, yaTermino } from '../lib/apagados.js';
+import { destinatariosDe, enlaceEscribir } from '../lib/escribirInvitados.js';
 import { CalendarSettings } from './CalendarSettings.js';
 import { Disponibilidad } from './Disponibilidad.js';
-import { useT } from '../i18n/index.js';
+import { useT, type T } from '../i18n/index.js';
 import { I18nProvider } from '@sytue/i18n/preact';
-import { colorDeUsuario } from '@sytue/config';
+import { appUrl, colorDeUsuario } from '@sytue/config';
 
 interface Props {
   /** Idioma ya negociado en el servidor (middleware): baja a las vistas. */
@@ -547,8 +550,13 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
   // Fusion de los eventos visibles, cada uno etiquetado con el color y la URL de
   // su calendario. Ya llegan expandidos: una entrada por ocurrencia, con las fechas
   // del motor del servicio (el de Fyne) y el href/iCal de su maestro.
+  //
+  // Lo que ya terminó va en tenue (`lib/apagados.ts`). `finVisto` cambia cuando termina
+  // el próximo evento de la vista, no cada minuto: solo entonces se vuelve a marcar.
+  const [finVisto, setFinVisto] = useState(0);
   const shownEvents = useMemo<GridEvent[]>(() => {
     const byCal = eventsByCal.range === rangeKey ? eventsByCal.byCal : {};
+    const ahora = new Date();
     const merged: GridEvent[] = [];
     for (const c of allCalendars) {
       if (!visible.has(c.url)) continue;
@@ -567,13 +575,25 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
             colorDeUsuario(ev.ical ? parseColor(ev.ical) : undefined) ?? colorDeUsuario(c.color),
           calendarUrl: c.url,
           readOnly: c.readOnly || offline,
+          pasado: yaTermino(ev, ahora),
+          // Solo llega aquí con «Mostrar los eventos que he rechazado»: se ve, tachado.
+          rechazado: miRespuesta(ev.ical, user.email) === 'declined',
         });
       }
     }
     return merged;
     // `visible` se relee vía `visibleKey` (recomputa al cambiar la selección).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eventsByCal, visibleKey, allCalendars, rangeKey, offline, ajustes.rechazados]);
+  }, [eventsByCal, visibleKey, allCalendars, rangeKey, offline, ajustes.rechazados, finVisto]);
+
+  // Vuelve a marcar cuando termina el próximo evento de la vista. `setTimeout` no pasa de
+  // 2^31 − 1 ms (24,8 días): más allá, se mira entonces y se vuelve a programar.
+  useEffect(() => {
+    const ms = msHastaElProximoFin(shownEvents, new Date());
+    if (ms === null) return;
+    const id = setTimeout(() => setFinVisto((n) => n + 1), Math.min(ms + 250, 2_147_483_647));
+    return () => clearTimeout(id);
+  }, [shownEvents]);
 
   /** Invalida la cache y relanza la carga (tras guardar/borrar un evento). */
   function reload(): void {
@@ -589,6 +609,18 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
       guardarOcultos(user.id, knownUrls.current, next);
       return next;
     });
+  }
+
+  /**
+   * «Mostrar solo este calendario» (con `url`) y «Mostrar todos los calendarios» (sin
+   * él), del menú «⋮» de cada calendario: con seis calendarios, aislar uno eran cinco
+   * casillas que desmarcar y otras cinco que volver a marcar. Se recuerda como
+   * cualquier casilla (`guardarOcultos`). Fyne: `App.mostrarSolo`.
+   */
+  function mostrarSolo(url?: string): void {
+    const next = new Set(url ? [url] : knownUrls.current);
+    guardarOcultos(user.id, knownUrls.current, next);
+    setVisible(next);
   }
 
   // En el mes del teléfono es el mismo paso que deslizar: en la semana (el mes plegado)
@@ -889,6 +921,20 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
    * exactamente lo que no se hace. null: no me han invitado.
    */
   const respuestaVista = miRespuesta(quickView?.event.ical, user.email);
+  // De qué calendario es el evento abierto, para la vista rápida. Con uno solo no se
+  // dice: sería decir siempre lo mismo.
+  const calendarioVista =
+    quickView && allCalendars.length > 1
+      ? allCalendars.find((c) => c.url === quickView.event.calendarUrl)?.displayName
+      : undefined;
+  // «Escribir a las personas invitadas»: el redactor de Mail (con la org de la sesión,
+  // ADR 0056) con el organizador y los invitados, sin mí, y el título de asunto. Sin
+  // nadie más que yo, no hay botón.
+  const destinatariosVista = destinatariosDe(quickView?.event.ical, user.email);
+  const escribirVista =
+    quickView && destinatariosVista.length > 0
+      ? enlaceEscribir(appUrl('mail', '', user.tenant), destinatariosVista, quickView.event.summary)
+      : undefined;
 
   function editFromQuickView(event: GridEvent): void {
     setQuickView(null);
@@ -1022,6 +1068,8 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
         cursor={cursor}
         onPick={(day) => setCursor(day)}
         onShift={(delta) => setCursor((c) => addMonthsClamped(c, delta))}
+        semana={mode === 'week'}
+        finesDeSemana={ajustes.finesDeSemana}
       />
       <div class="mb-4">
         <div class="flex items-center justify-between pt-1 pr-1 pb-1.5 pl-2.5">
@@ -1135,6 +1183,13 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                       </button>
                     )}
                   >
+                    <VerCalendarios
+                      t={t}
+                      url={c.url}
+                      visibles={visible}
+                      conocidos={knownUrls.current}
+                      onMostrar={mostrarSolo}
+                    />
                     {c.readOnly ? (
                       <>
                         <MenuItem onClick={() => refreshNow(c)}>{t('cal.refresh')}</MenuItem>
@@ -1487,7 +1542,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 onSelectEvent={openQuickView}
               />
             ) : loadingCals || (loadingEvents && shownEvents.length === 0) ? (
-              <GridSkeleton locale={locale} mode={mode} />
+              <GridSkeleton locale={locale} mode={mode} finesDeSemana={ajustes.finesDeSemana} />
             ) : error ? (
               <div class="flex h-full items-center justify-center p-6">
                 <EmptyState
@@ -1653,6 +1708,8 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
         onEdit={editFromQuickView}
         onDelete={deleteFromQuickView}
         onDuplicate={duplicateFromQuickView}
+        calendario={calendarioVista}
+        escribir={escribirVista}
         // Solo donde HAY invitación que contestar: si el evento no tiene
         // asistentes, ofrecer «¿vas a ir?» sobre una cita propia no significa nada.
         {...(respuestaVista !== null
@@ -1664,24 +1721,67 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
 }
 
 /**
+ * «Mostrar solo este calendario» y «Mostrar todos los calendarios», arriba del menú «⋮»
+ * de cada calendario, con su separador. «Solo este» no sale si ya es el único a la
+ * vista, ni «Todos» si no falta ninguno; sin ninguna de las dos, nada. `onMostrar` con
+ * la URL deja solo ese; sin ella, todos.
+ */
+export function VerCalendarios({
+  t,
+  url,
+  visibles,
+  conocidos,
+  onMostrar,
+}: {
+  t: T;
+  url: string;
+  visibles: ReadonlySet<string>;
+  conocidos: Iterable<string>;
+  onMostrar: (url?: string) => void;
+}): JSX.Element | null {
+  const unico = visibles.size === 1 && visibles.has(url);
+  const falta = [...conocidos].some((u) => !visibles.has(u));
+  if (unico && !falta) return null;
+  return (
+    <>
+      {!unico ? <MenuItem onClick={() => onMostrar(url)}>{t('nav.showOnly')}</MenuItem> : null}
+      {falta ? <MenuItem onClick={() => onMostrar()}>{t('nav.showAll')}</MenuItem> : null}
+      <MenuSeparator />
+    </>
+  );
+}
+
+/**
  * MiniMonth — mini-calendario mensual de la barra lateral (sobre el fondo de
  * marca oscuro). Navega el cursor: elegir un dia lo fija, las flechas cambian de
  * mes. "Hoy" en primario, el dia seleccionado con realce sutil. Reutiliza las
  * utilidades de `dates.js`; no mantiene estado propio.
+ *
+ * Con `semana` (la vista de semana) une con una banda los días que enseña la rejilla —de
+ * lunes a viernes sin fines de semana—, para ver de un vistazo qué semana del mes se mira.
+ * La banda es UNA pieza detrás de los días, como en Fyne (`MiniMes.Semana`).
  */
-function MiniMonth({
+export function MiniMonth({
   locale,
   cursor,
   onPick,
   onShift,
+  semana = false,
+  finesDeSemana = true,
 }: {
   locale: Locale;
   cursor: Date;
   onPick: (day: Date) => void;
   onShift: (delta: number) => void;
+  semana?: boolean;
+  finesDeSemana?: boolean;
 }): JSX.Element {
   const t = useT(locale);
   const days = monthGrid(cursor);
+  const lunes = startOfWeek(cursor);
+  const desde = semana ? days.findIndex((d) => isSameDay(d, lunes)) : -1;
+  const largo = finesDeSemana ? 7 : 5;
+  const enFranja = (i: number): boolean => desde >= 0 && i >= desde && i < desde + largo;
   // El SSR calcula «hoy» con el reloj del servidor (UTC): si el día local del
   // navegador difiere (00:00–02:00 CEST), la hidratación de Preact no repara
   // clases/atributos y el resaltado quedaría pegado al día equivocado. El
@@ -1719,8 +1819,22 @@ function MiniMonth({
           </span>
         ))}
       </div>
-      <div class="grid grid-cols-7" key={hydrated ? 'local' : 'ssr'}>
-        {days.map((day) => {
+      <div class="relative grid grid-cols-7" key={hydrated ? 'local' : 'ssr'}>
+        {/* La banda va fuera de la rejilla (absoluta) y antes que los días: los botones,
+            `relative`, se pintan encima. Las columnas son `1fr`, así que cinco días son
+            5/7 del ancho; y las filas, `h-7`. */}
+        {desde >= 0 ? (
+          <span
+            aria-hidden="true"
+            data-franja-semana=""
+            class="bg-sidebar-hover rounded-control absolute left-0 h-7"
+            style={{
+              top: `${Math.floor(desde / 7) * 1.75}rem`,
+              width: `${(largo / 7) * 100}%`,
+            }}
+          />
+        ) : null}
+        {days.map((day, i) => {
           const inMonth = day.getMonth() === cursor.getMonth();
           const today = isToday(day);
           const selected = isSameDay(day, cursor);
@@ -1732,15 +1846,18 @@ function MiniMonth({
               aria-current={today ? 'date' : undefined}
               onClick={() => onPick(day)}
               class={cx(
-                'rounded-control grid h-7 place-items-center text-xs tabular-nums transition-colors',
+                'rounded-control relative grid h-7 place-items-center text-xs tabular-nums transition-colors',
                 'sytue-focus-ring-chrome focus-visible:outline-none',
                 today
                   ? 'bg-primary font-semibold text-[var(--sytue-on-primary)]'
-                  : selected
-                    ? 'bg-sidebar-hover text-sidebar-fg font-medium'
-                    : inMonth
-                      ? 'text-sidebar-fg hover:bg-sidebar-hover'
-                      : 'text-sidebar-fg-muted hover:bg-sidebar-hover',
+                  : enFranja(i)
+                    ? // Dentro de la banda, otro fondo encima la doblaría.
+                      cx('text-sidebar-fg', selected && 'font-medium')
+                    : selected
+                      ? 'bg-sidebar-hover text-sidebar-fg font-medium'
+                      : inMonth
+                        ? 'text-sidebar-fg hover:bg-sidebar-hover'
+                        : 'text-sidebar-fg-muted hover:bg-sidebar-hover',
               )}
             >
               {day.getDate()}
@@ -1752,13 +1869,72 @@ function MiniMonth({
   );
 }
 
+/** Horas desde arriba del primer bloque de carga de cada columna de la semana: escalonados,
+ * como una semana de verdad, y no siete pares en fila. Fyne usa los mismos
+ * (`DesfaseCargaHoraria` en `calendario/cargavista.go`). */
+const DESFASE_CARGA = [1, 3, 2, 4, 1, 3, 2];
+/** Eventos por día de la agenda que carga, y el ancho de cada título. */
+const FILAS_AGENDA_CARGA = [3, 2, 2, 1];
+const ANCHOS_AGENDA_CARGA = ['45%', '60%', '35%', '50%'];
+/** Alto de una hora de la rejilla horaria (`HOUR_PX` de TimeGrid). */
+const HORA_PX = 48;
+
 /**
- * GridSkeleton — carga de la rejilla replicando su geometría (cabecera de días +
- * celdas/columnas), sin salto de layout. Un solo role="status" anuncia la carga;
- * los bloques Skeleton son decorativos (aria-hidden).
+ * GridSkeleton — carga de la rejilla replicando la geometría DE LA VISTA, sin salto de
+ * layout: el mes, sus seis semanas; la semana y el día, el eje de horas y sus columnas
+ * (cinco sin fines de semana); la agenda, el buscador y la lista por días. Hasta el
+ * 2026-12-05 la agenda cargaba con una columna de la semana y la semana sin fines de
+ * semana con siete columnas, y todo saltaba al llegar los eventos. Un solo role="status"
+ * anuncia la carga; los bloques Skeleton son decorativos (aria-hidden).
  */
-function GridSkeleton({ mode, locale }: { mode: ViewMode; locale: Locale }): JSX.Element {
+export function GridSkeleton({
+  mode,
+  locale,
+  finesDeSemana = true,
+}: {
+  mode: ViewMode;
+  locale: Locale;
+  /** El ajuste de la semana: sin fines de semana, cinco columnas como la de verdad. */
+  finesDeSemana?: boolean;
+}): JSX.Element {
   const t = useT(locale);
+  if (mode === 'agenda') {
+    return (
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label={t('loading.calendar')}
+        data-esqueleto="agenda"
+        class="bg-surface flex h-full flex-col overflow-hidden"
+      >
+        <div class="border-border border-b p-2">
+          <Skeleton height="2.25rem" />
+        </div>
+        <div class="divide-border flex flex-col divide-y">
+          {FILAS_AGENDA_CARGA.map((n, g) => (
+            <div key={g} data-dia-carga="" class="flex gap-3 px-3 py-2.5">
+              <div class="flex w-14 shrink-0 flex-col items-center gap-1 pt-0.5">
+                <Skeleton width="1.75rem" height="0.625rem" />
+                <Skeleton width="1.5rem" height="1.25rem" />
+              </div>
+              <div class="flex min-w-0 flex-1 flex-col gap-1">
+                {Array.from({ length: n }, (_, i) => (
+                  <div key={i} data-fila-carga="" class="flex items-center gap-2.5 px-2 py-2">
+                    <Skeleton width="0.5rem" height="0.5rem" circle />
+                    <Skeleton width="2.75rem" height="0.75rem" />
+                    <Skeleton
+                      width={ANCHOS_AGENDA_CARGA[(g + i) % ANCHOS_AGENDA_CARGA.length]!}
+                      height="0.875rem"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
   if (mode === 'month') {
     return (
       <div
@@ -1787,25 +1963,56 @@ function GridSkeleton({ mode, locale }: { mode: ViewMode; locale: Locale }): JSX
       </div>
     );
   }
-  const cols = mode === 'week' ? 7 : 1;
+  const cols = mode === 'week' ? (finesDeSemana ? 7 : 5) : 1;
+  const columnas = { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` };
   return (
     <div
       role="status"
       aria-busy="true"
       aria-label={t('loading.calendar')}
-      class={cx('bg-surface grid h-full', cols === 7 ? 'grid-cols-7' : 'grid-cols-1')}
+      data-esqueleto="horario"
+      class="bg-surface flex h-full flex-col overflow-hidden"
     >
-      {Array.from({ length: cols }, (_, i) => (
-        <div key={i} class="border-border flex flex-col border-r last:border-r-0">
-          <div class="border-border border-b px-3 py-2.5">
-            <Skeleton width="3rem" height="0.875rem" />
-          </div>
-          <div class="flex flex-col gap-1.5 p-2">
-            <Skeleton height="1.75rem" />
-            <Skeleton height="1.75rem" width="80%" />
-          </div>
+      {/* La cabecera de días, detrás del hueco del eje de horas (`w-14`) como en TimeGrid. */}
+      <div class="border-border flex border-b">
+        <div class="w-14 shrink-0" />
+        <div class="grid flex-1" style={columnas}>
+          {Array.from({ length: cols }, (_, i) => (
+            <div
+              key={i}
+              data-columna-carga=""
+              class="border-border border-l px-3 py-2.5 first:border-l-0"
+            >
+              <Skeleton width="3rem" height="0.875rem" />
+            </div>
+          ))}
         </div>
-      ))}
+      </div>
+      <div class="flex min-h-0 flex-1">
+        <div class="relative w-14 shrink-0">
+          {Array.from({ length: 12 }, (_, h) => (
+            <div
+              key={h}
+              class="absolute right-1.5"
+              style={{ top: `calc(${(h + 1) * HORA_PX}px - 0.3125rem)` }}
+            >
+              <Skeleton width="2rem" height="0.625rem" />
+            </div>
+          ))}
+        </div>
+        <div class="grid flex-1" style={columnas}>
+          {Array.from({ length: cols }, (_, i) => (
+            <div
+              key={i}
+              class="border-border flex flex-col gap-1.5 border-l px-2 first:border-l-0"
+              style={{ paddingTop: `${DESFASE_CARGA[i % DESFASE_CARGA.length]! * HORA_PX + 8}px` }}
+            >
+              <Skeleton height="1.75rem" />
+              <Skeleton height="1.75rem" width="80%" />
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

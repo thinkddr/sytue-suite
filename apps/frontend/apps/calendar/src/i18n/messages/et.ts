@@ -510,4 +510,11 @@ export const et: AppCatalog<typeof en> = {
   'availability.copyFailed': 'Kopeerimine ebaõnnestus. Valige tekst ja kopeerige see käsitsi.',
   'availability.textHeader': 'Minu saadavus ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Näita ainult seda kalendrit',
+  'nav.showAll': 'Näita kõiki kalendreid',
+  'popover.repeatsCustom': 'Kordub kohandatud ajakava järgi',
+  'popover.copyDetails': 'Kopeeri üksikasjad',
+  'popover.detailsCopied': 'Üksikasjad kopeeritud',
+  'popover.copyFailed': 'Üksikasju ei õnnestunud kopeerida.',
+  'popover.emailGuests': 'Kirjuta külalistele',
 };

@@ -246,6 +246,9 @@ type Buzon struct {
 	hilo    []api.MailMessage
 	cuerpos map[string]Cuerpo
 
+	// leyendoTodo es «Marcar todo como leído» en camino (leertodo.go).
+	leyendoTodo bool
+
 	// cursorAtajo es la fila donde se quedó j/k: tras archivar, la siguiente ocupa su
 	// sitio y j/k sigue desde ahí.
 	cursorAtajo int
@@ -312,6 +315,10 @@ type Cuerpo struct {
 	// ConFormato dice que el correo traía HTML: lo que se ve es texto y no su maqueta,
 	// y el lector lo avisa con `reader.plainTextOnly`.
 	ConFormato bool
+	// TextoPropio dice que Texto es la parte de texto que el propio correo trae, y no el
+	// HTML pasado a texto: solo entonces el lector con formato ofrece «Ver como texto sin
+	// formato», como la web (`CuerpoConFormato`), que no se la inventa desde el HTML.
+	TextoPropio bool
 	// Fallo dice que el .eml no se pudo bajar: se queda el extracto del sobre.
 	Fallo bool
 	// HTML es el cuerpo con formato ya saneado (`SanearHTML`), solo cuando el lector
@@ -377,6 +384,7 @@ func NuevoBuzon(p *Pantalla, s Servicio) *Buzon {
 	p.Bandeja.AlFinal = b.MasPagina
 	p.Bandeja.AlMarcar = b.marcarFila
 	p.Bandeja.AlVaciar = b.pedirVaciado
+	p.Bandeja.AlLeerTodo = b.leerTodo
 	p.Lector.AlDesplegar = b.pedirCuerpo
 	p.Lector.Cuerpo = b.cuerpo
 	p.Lector.AlDarseDeBaja = b.darseDeBaja
@@ -1193,7 +1201,7 @@ func (b *Buzon) pedirCuerpo(id string) {
 func CuerpoDe(m eml.Mensaje, err error) Cuerpo {
 	conFormato := strings.TrimSpace(m.HTML) != ""
 	if texto := strings.TrimSpace(m.Texto); texto != "" {
-		return Cuerpo{Texto: strings.ReplaceAll(texto, "\r\n", "\n"), ConFormato: conFormato, Adjuntos: m.Adjuntos}
+		return Cuerpo{Texto: strings.ReplaceAll(texto, "\r\n", "\n"), ConFormato: conFormato, TextoPropio: true, Adjuntos: m.Adjuntos}
 	}
 	if conFormato {
 		// Con sus destinos: sin ellos, «Restablece tu contraseña» no llevaba a ningún sitio.

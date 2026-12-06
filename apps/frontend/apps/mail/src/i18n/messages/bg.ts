@@ -290,6 +290,14 @@ export const bg: AppCatalog<typeof en> = {
   'list.emptyTitle': '{folder}: няма съобщения',
   'list.emptyDescription':
     'Получените съобщения ще се появяват тук. Междувременно можете да напишете първото.',
+  'list.inboxEmptyTitle': 'Всичко е отметнато',
+  'list.inboxEmptyDescription':
+    'Във „Входящи“ не е останало нищо. Новите съобщения ще се появяват тук.',
+  'list.junkEmptyTitle': 'Няма спам',
+  'list.junkEmptyDescription':
+    'Съобщенията, които приличат на спам, попадат тук, далеч от „Входящи“.',
+  'list.trashEmptyTitle': 'Кошчето е празно',
+  'list.trashEmptyDescription': 'Изтритите съобщения остават тук, докато не изпразните кошчето.',
   'list.selectConversation': 'Избиране на разговор: {subject}',
   'list.unreadPrefix': 'Непрочетено. ',
   'list.messagesInThread': {
@@ -419,6 +427,8 @@ export const bg: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'На {date} {name} написа:',
   'reader.showQuoted': 'Покажи цитирания текст',
   'reader.hideQuoted': 'Скрий цитирания текст',
+  'reader.expandAll': 'Разгъване на всички',
+  'reader.collapseAll': 'Свиване на всички',
   'reader.unknownSender': 'Неизвестен адрес',
   'batch.toolbar': 'Групови действия',
   'batch.selected': { one: 'Избрани: {count}', other: 'Избрани: {count}' },
@@ -492,6 +502,9 @@ export const bg: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Съобщението споменава прикачен файл, но няма такъв. Да се изпрати ли все пак?',
   'compose.noAttachmentSend': 'Изпращане въпреки това',
+  'compose.noSubjectTitle': 'Изпращане без тема',
+  'compose.noSubjectBody': 'Съобщението няма тема. Да се изпрати ли все пак?',
+  'compose.noSubjectSend': 'Изпращане въпреки това',
   'compose.sendFailed': 'Съобщението не можа да се изпрати',
   'compose.sendForbidden':
     'Пощенската ви кутия не може да изпраща от този адрес. Проверете полето „От“.',

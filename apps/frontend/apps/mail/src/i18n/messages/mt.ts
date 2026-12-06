@@ -319,6 +319,12 @@ export const mt: AppCatalog<typeof en> = {
   'list.emptyTitle': "L-ebda messaġġ f'{folder}",
   'list.emptyDescription':
     'Il-messaġġi li tirċievi jidhru hawn. Sadanittant, ikteb l-ewwel wieħed int.',
+  'list.inboxEmptyTitle': 'Xejn pendenti',
+  'list.inboxEmptyDescription': 'Ma fadal xejn fl-Inbox. Il-messaġġi ġodda jidhru hawn.',
+  'list.junkEmptyTitle': 'L-ebda spam',
+  'list.junkEmptyDescription': 'Il-messaġġi li jidhru spam jaslu hawn, bogħod mill-Inbox.',
+  'list.trashEmptyTitle': 'Il-barmil huwa vojt',
+  'list.trashEmptyDescription': 'Il-messaġġi li tħassar jibqgħu hawn sakemm tbattal il-barmil.',
   'list.selectConversation': 'Agħżel il-konverżazzjoni: {subject}',
   'list.unreadPrefix': 'Mhux moqri. ',
   'list.messagesInThread': {
@@ -455,6 +461,8 @@ export const mt: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Fl-{date}, messaġġ minn {name}:',
   'reader.showQuoted': 'Uri t-test ikkwotat',
   'reader.hideQuoted': 'Aħbi t-test ikkwotat',
+  'reader.expandAll': 'Iftaħ kollox',
+  'reader.collapseAll': 'Agħlaq kollox',
   'reader.unknownSender': 'Mhux magħruf',
   'batch.toolbar': "Azzjonijiet f'daqqa",
   'batch.selected': {
@@ -539,6 +547,9 @@ export const mt: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Il-messaġġ isemmi attachment, iżda ma hemm l-ebda wieħed imwaħħal. Tibagħtu xorta?',
   'compose.noAttachmentSend': 'Ibgħat xorta',
+  'compose.noSubjectTitle': 'Ibgħat mingħajr suġġett',
+  'compose.noSubjectBody': 'Il-messaġġ m’għandux suġġett. Tibagħtu xorta?',
+  'compose.noSubjectSend': 'Ibgħat xorta',
   'compose.sendFailed': 'Il-messaġġ ma setax jintbagħat',
   'compose.sendForbidden':
     'Il-mailbox tiegħek ma tistax tibgħat minn dak l-indirizz. Iċċekkja l-kaxxa Minn.',

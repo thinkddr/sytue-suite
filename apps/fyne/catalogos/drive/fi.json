@@ -358,7 +358,9 @@
   "preview.pdf.more": "Näytetään ensimmäiset sivut.",
   "preview.pdf.open": "Avaa Sytue PDF:ssä",
   "preview.pdf.page": "Sivu {n} tiedostosta {name}",
+  "preview.position": "{current} / {total}",
   "preview.prev": "Edellinen",
+  "preview.unsupported": "Tälle tiedostotyypille ei ole esikatselua.",
   "purge.days": {
     "one": "Poistetaan pysyvästi 1 päivän kuluttua ({date})",
     "other": "Poistetaan pysyvästi {count} päivän kuluttua ({date})"

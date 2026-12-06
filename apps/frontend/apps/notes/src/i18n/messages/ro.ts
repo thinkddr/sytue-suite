@@ -638,4 +638,18 @@ export const ro: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'De făcut',
   'noteInfo.task.done': 'Gata',
   'noteInfo.task.cancelled': 'Anulată',
+  'pinned.emptyHint': 'Fixați o notiță din meniul ei și va apărea aici, indiferent de carnet.',
+  'archive.emptyHint':
+    'Arhivați un carnet din meniul lui pentru a-l scoate din bara laterală fără a-l șterge.',
+  'trash.emptyHint': 'Notițele șterse așteaptă aici: le puteți restaura sau șterge definitiv.',
+  'tasks.emptyHint': 'Sarcinile pe care le scrieți în orice carnet sau zi apar aici.',
+  'tasks.overdue': 'Restante',
+  'tasks.filter': 'Filtrează sarcinile',
+  'tasks.noMatches': 'Nicio sarcină nu se potrivește cu filtrul',
+  'task.toToday': 'Mută pe azi',
+  'task.movedToday': 'Mutată pe azi',
+  'shortcuts.moveNote': 'Mută notița selectată',
+  'shortcuts.deselect': 'Deselectează notița',
+  'shortcuts.group.notes': 'Notițe',
+  'shortcuts.group.daily': 'Jurnal',
 };

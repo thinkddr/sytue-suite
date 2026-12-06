@@ -566,4 +566,11 @@ export const ro: AppCatalog<typeof en> = {
   'availability.copyFailed': 'Nu s-a putut copia. Selectați textul și copiați-l manual.',
   'availability.textHeader': 'Disponibilitatea mea ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Afișează doar acest calendar',
+  'nav.showAll': 'Afișează toate calendarele',
+  'popover.repeatsCustom': 'Se repetă după un program personalizat',
+  'popover.copyDetails': 'Copiați detaliile',
+  'popover.detailsCopied': 'Detalii copiate',
+  'popover.copyFailed': 'Detaliile nu au putut fi copiate.',
+  'popover.emailGuests': 'Scrie persoanelor invitate',
 };

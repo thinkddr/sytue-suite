@@ -658,4 +658,20 @@ export const sl: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Odprto',
   'noteInfo.task.done': 'Opravljeno',
   'noteInfo.task.cancelled': 'Preklicano',
+  'pinned.emptyHint':
+    'Pripnite zapisek iz njegovega menija in prikazal se bo tukaj, ne glede na beležnico.',
+  'archive.emptyHint':
+    'Arhivirajte beležnico iz njenega menija, da jo umaknete iz stranske vrstice, ne da bi jo izbrisali.',
+  'trash.emptyHint': 'Izbrisani zapiski čakajo tukaj: lahko jih obnovite ali trajno izbrišete.',
+  'tasks.emptyHint':
+    'Opravila, ki jih zapišete v katero koli beležnico ali dan, se prikažejo tukaj.',
+  'tasks.overdue': 'Zamujena',
+  'tasks.filter': 'Filtriraj opravila',
+  'tasks.noMatches': 'Nobeno opravilo ne ustreza filtru',
+  'task.toToday': 'Premakni na danes',
+  'task.movedToday': 'Premaknjeno na danes',
+  'shortcuts.moveNote': 'Premakni izbrani zapisek',
+  'shortcuts.deselect': 'Prekliči izbiro zapiska',
+  'shortcuts.group.notes': 'Zapiski',
+  'shortcuts.group.daily': 'Dnevnik',
 };

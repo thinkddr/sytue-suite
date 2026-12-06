@@ -390,7 +390,9 @@
   "preview.pdf.more": "Zobrazeny první stránky.",
   "preview.pdf.open": "Otevřít v Sytue PDF",
   "preview.pdf.page": "Strana {n} z {name}",
+  "preview.position": "{current} z {total}",
   "preview.prev": "Předchozí",
+  "preview.unsupported": "Pro tento typ souboru není náhled k dispozici.",
   "purge.days": {
     "one": "Trvalé smazání za 1 den ({date})",
     "few": "Trvalé smazání za {count} dny ({date})",

@@ -611,4 +611,20 @@ export const hu: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Teendő',
   'noteInfo.task.done': 'Kész',
   'noteInfo.task.cancelled': 'Visszavonva',
+  'pinned.emptyHint':
+    'Rögzítsen egy jegyzetet a menüjéből, és itt fog megjelenni, bármelyik jegyzetfüzetben is van.',
+  'archive.emptyHint':
+    'Archiváljon egy jegyzetfüzetet a menüjéből, hogy törlés nélkül eltűnjön az oldalsávról.',
+  'trash.emptyHint':
+    'A törölt jegyzetek itt várnak: visszaállíthatja vagy véglegesen törölheti őket.',
+  'tasks.emptyHint': 'A bármelyik jegyzetfüzetbe vagy napba írt feladatok itt jelennek meg.',
+  'tasks.overdue': 'Lejárt',
+  'tasks.filter': 'Feladatok szűrése',
+  'tasks.noMatches': 'Egyetlen feladat sem felel meg a szűrőnek',
+  'task.toToday': 'Áthelyezés mára',
+  'task.movedToday': 'Áthelyezve mára',
+  'shortcuts.moveNote': 'A kijelölt jegyzet áthelyezése',
+  'shortcuts.deselect': 'Kijelölés megszüntetése',
+  'shortcuts.group.notes': 'Jegyzetek',
+  'shortcuts.group.daily': 'Napló',
 };

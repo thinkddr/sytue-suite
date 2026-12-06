@@ -514,4 +514,11 @@ export const fi: AppCatalog<typeof en> = {
   'availability.copyFailed': 'Kopiointi epäonnistui. Valitse teksti ja kopioi se itse.',
   'availability.textHeader': 'Saatavuuteni ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Näytä vain tämä kalenteri',
+  'nav.showAll': 'Näytä kaikki kalenterit',
+  'popover.repeatsCustom': 'Toistuu mukautetun aikataulun mukaan',
+  'popover.copyDetails': 'Kopioi tiedot',
+  'popover.detailsCopied': 'Tiedot kopioitu',
+  'popover.copyFailed': 'Tietoja ei voitu kopioida.',
+  'popover.emailGuests': 'Kirjoita vieraille',
 };

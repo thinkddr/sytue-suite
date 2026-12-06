@@ -307,6 +307,13 @@ export const hr: AppCatalog<typeof en> = {
   'list.emptyTitle': '{folder}: nema poruka',
   'list.emptyDescription':
     'Primljene poruke pojavit će se ovdje. U međuvremenu možete napisati prvu.',
+  'list.inboxEmptyTitle': 'Sve je riješeno',
+  'list.inboxEmptyDescription': 'U pristigloj pošti nema ničega. Nove poruke pojavit će se ovdje.',
+  'list.junkEmptyTitle': 'Nema neželjene pošte',
+  'list.junkEmptyDescription':
+    'Poruke koje izgledaju kao neželjena pošta stižu ovamo, daleko od pristigle pošte.',
+  'list.trashEmptyTitle': 'Smeće je prazno',
+  'list.trashEmptyDescription': 'Izbrisane poruke ostaju ovdje dok ne ispraznite smeće.',
   'list.selectConversation': 'Odaberi razgovor: {subject}',
   'list.unreadPrefix': 'Nepročitano. ',
   'list.messagesInThread': {
@@ -434,6 +441,8 @@ export const hr: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{date}, {name} piše:',
   'reader.showQuoted': 'Prikaži citirani tekst',
   'reader.hideQuoted': 'Sakrij citirani tekst',
+  'reader.expandAll': 'Proširi sve',
+  'reader.collapseAll': 'Sažmi sve',
   'reader.unknownSender': 'Nepoznata adresa',
   'batch.toolbar': 'Skupne radnje',
   'batch.selected': {
@@ -510,6 +519,9 @@ export const hr: AppCatalog<typeof en> = {
   'compose.noAttachmentTitle': 'Slanje bez privitaka',
   'compose.noAttachmentBody': 'Poruka spominje privitak, ali nijedan nije priložen. Ipak poslati?',
   'compose.noAttachmentSend': 'Ipak pošalji',
+  'compose.noSubjectTitle': 'Slanje bez predmeta',
+  'compose.noSubjectBody': 'Poruka nema predmet. Ipak poslati?',
+  'compose.noSubjectSend': 'Ipak pošalji',
   'compose.sendFailed': 'Poruka se nije mogla poslati',
   'compose.sendForbidden': 'Vaš sandučić ne može slati s te adrese. Provjerite polje Šalje.',
   'compose.sendInvalid': 'Poruka je odbijena: provjerite adrese i datum slanja.',

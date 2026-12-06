@@ -390,7 +390,9 @@
   "preview.pdf.more": "Rodomi pirmieji puslapiai.",
   "preview.pdf.open": "Atidaryti Sytue PDF",
   "preview.pdf.page": "{name}: {n} puslapis",
+  "preview.position": "{current} iš {total}",
   "preview.prev": "Ankstesnis",
+  "preview.unsupported": "Šio tipo failų peržiūra negalima.",
   "purge.days": {
     "one": "Ištrynimas visam laikui po {count} dienos ({date})",
     "few": "Ištrynimas visam laikui po {count} dienų ({date})",

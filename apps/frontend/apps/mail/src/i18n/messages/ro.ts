@@ -312,6 +312,13 @@ export const ro: AppCatalog<typeof en> = {
   'list.emptyTitle': '{folder}: niciun mesaj',
   'list.emptyDescription':
     'Mesajele primite vor apărea aici. Între timp, puteți scrie primul mesaj.',
+  'list.inboxEmptyTitle': 'Totul este la zi',
+  'list.inboxEmptyDescription':
+    'Nu a mai rămas nimic în Mesaje primite. Mesajele noi vor apărea aici.',
+  'list.junkEmptyTitle': 'Niciun spam',
+  'list.junkEmptyDescription': 'Mesajele care par spam ajung aici, departe de Mesaje primite.',
+  'list.trashEmptyTitle': 'Coșul de gunoi este gol',
+  'list.trashEmptyDescription': 'Mesajele pe care le ștergeți rămân aici până când goliți coșul.',
   'list.selectConversation': 'Selectează conversația: {subject}',
   'list.unreadPrefix': 'Necitit. ',
   'list.messagesInThread': {
@@ -446,6 +453,8 @@ export const ro: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Pe {date}, {name} a scris:',
   'reader.showQuoted': 'Afișează textul citat',
   'reader.hideQuoted': 'Ascunde textul citat',
+  'reader.expandAll': 'Extinde tot',
+  'reader.collapseAll': 'Restrânge tot',
   'reader.unknownSender': 'Expeditor necunoscut',
   'batch.toolbar': 'Acțiuni în bloc',
   'batch.selected': {
@@ -524,6 +533,9 @@ export const ro: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Mesajul menționează un atașament, dar nu are niciunul. Îl trimiteți oricum?',
   'compose.noAttachmentSend': 'Trimite oricum',
+  'compose.noSubjectTitle': 'Trimiteți fără subiect',
+  'compose.noSubjectBody': 'Mesajul nu are subiect. Îl trimiteți oricum?',
+  'compose.noSubjectSend': 'Trimite oricum',
   'compose.sendFailed': 'Mesajul nu a putut fi trimis',
   'compose.sendForbidden':
     'Căsuța dumneavoastră nu poate trimite de la această adresă. Verificați câmpul De la.',

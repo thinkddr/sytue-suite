@@ -629,4 +629,20 @@ export const fr: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'À faire',
   'noteInfo.task.done': 'Terminée',
   'noteInfo.task.cancelled': 'Annulée',
+  'pinned.emptyHint':
+    'Épinglez une note depuis son menu : elle apparaîtra ici, quel que soit son carnet.',
+  'archive.emptyHint':
+    'Archivez un carnet depuis son menu pour le retirer du panneau latéral sans le supprimer.',
+  'trash.emptyHint':
+    'Les notes supprimées attendent ici : vous pouvez les restaurer ou les supprimer définitivement.',
+  'tasks.emptyHint': 'Les tâches que vous écrivez dans un carnet ou une journée apparaissent ici.',
+  'tasks.overdue': 'En retard',
+  'tasks.filter': 'Filtrer les tâches',
+  'tasks.noMatches': 'Aucune tâche ne correspond au filtre',
+  'task.toToday': 'Ramener à aujourd’hui',
+  'task.movedToday': 'Ramenée à aujourd’hui',
+  'shortcuts.moveNote': 'Déplacer la note sélectionnée',
+  'shortcuts.deselect': 'Désélectionner la note',
+  'shortcuts.group.notes': 'Notes',
+  'shortcuts.group.daily': 'Journal',
 };

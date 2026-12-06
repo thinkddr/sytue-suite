@@ -720,4 +720,6 @@ export const nl: AppCatalog<typeof en> = {
   'files.type.empty': 'Niets van dit type in deze map',
   'preview.prev': 'Vorige',
   'preview.next': 'Volgende',
+  'preview.position': '{current} van {total}',
+  'preview.unsupported': 'Er is geen voorbeeld voor dit bestandstype.',
 };

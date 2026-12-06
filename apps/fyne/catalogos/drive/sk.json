@@ -390,7 +390,9 @@
   "preview.pdf.more": "Zobrazujú sa prvé strany.",
   "preview.pdf.open": "Otvoriť v Sytue PDF",
   "preview.pdf.page": "Strana {n} z {name}",
+  "preview.position": "{current} z {total}",
   "preview.prev": "Predchádzajúci",
+  "preview.unsupported": "Pre tento typ súboru nie je k dispozícii náhľad.",
   "purge.days": {
     "one": "Trvalé odstránenie o 1 deň ({date})",
     "few": "Trvalé odstránenie o {count} dni ({date})",

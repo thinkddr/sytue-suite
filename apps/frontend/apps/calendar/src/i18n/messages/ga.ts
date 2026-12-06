@@ -615,4 +615,11 @@ export const ga: AppCatalog<typeof en> = {
     'Níorbh fhéidir é a chóipeáil. Roghnaigh an téacs agus cóipeáil de láimh é.',
   'availability.textHeader': 'M’infhaighteacht ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Taispeáin an féilire seo amháin',
+  'nav.showAll': 'Taispeáin gach féilire',
+  'popover.repeatsCustom': 'Athdhéantar é de réir sceideal saincheaptha',
+  'popover.copyDetails': 'Cóipeáil na sonraí',
+  'popover.detailsCopied': 'Cóipeáladh na sonraí',
+  'popover.copyFailed': 'Níorbh fhéidir na sonraí a chóipeáil.',
+  'popover.emailGuests': 'Scríobh chuig na haíonna',
 };

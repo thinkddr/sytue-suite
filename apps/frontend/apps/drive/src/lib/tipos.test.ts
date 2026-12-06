@@ -43,6 +43,25 @@ describe('tipoDe', () => {
     expect(filtrarPorTipo(items, 'media')).toEqual([]);
     expect(FILTROS_TIPO[0]).toBe('todo');
   });
+
+  // PEDIDO (2026-12-05, «Aplica 20 mejoras visuales y de funcionalidades en notepads,
+  // calendar, drive y en mail»): la app nativa también filtra por tipo, y un fichero
+  // tiene que caer en el MISMO filtro en las dos. Los casos son los de
+  // `testdata/tipos.json`, que lee igual `tipos_test.go` (`drive.FiltroDe`).
+  test('cae en el mismo filtro que en la app nativa (testdata/tipos.json)', async () => {
+    const CASOS = new URL('../../../../../fyne/apps/drive/testdata/tipos.json', import.meta.url);
+    const { casos } = (await Bun.file(CASOS).json()) as {
+      casos: { name: string; isDirectory: boolean; contentType: string; tipo: string }[];
+    };
+    expect(casos.length).toBeGreaterThan(10);
+    for (const c of casos) {
+      const item = el(c.name, {
+        isDirectory: c.isDirectory,
+        ...(c.contentType ? { contentType: c.contentType } : {}),
+      });
+      expect([c.name, c.contentType, tipoDe(item)]).toEqual([c.name, c.contentType, c.tipo]);
+    }
+  });
 });
 
 test('vecinoDe salta las carpetas y se para en los extremos', () => {

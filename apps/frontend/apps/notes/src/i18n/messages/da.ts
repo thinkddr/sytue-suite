@@ -609,4 +609,18 @@ export const da: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Mangler',
   'noteInfo.task.done': 'Udført',
   'noteInfo.task.cancelled': 'Annulleret',
+  'pinned.emptyHint': 'Fastgør en note fra dens menu, så dukker den op her, uanset notesbog.',
+  'archive.emptyHint':
+    'Arkivér en notesbog fra dens menu for at fjerne den fra sidepanelet uden at slette den.',
+  'trash.emptyHint': 'Slettede noter venter her: Du kan gendanne dem eller slette dem for altid.',
+  'tasks.emptyHint': 'Opgaver, du skriver i en notesbog eller på en dag, dukker op her.',
+  'tasks.overdue': 'Forsinkede',
+  'tasks.filter': 'Filtrér opgaver',
+  'tasks.noMatches': 'Ingen opgaver matcher filteret',
+  'task.toToday': 'Flyt til i dag',
+  'task.movedToday': 'Flyttet til i dag',
+  'shortcuts.moveNote': 'Flyt den valgte note',
+  'shortcuts.deselect': 'Fjern markeringen',
+  'shortcuts.group.notes': 'Noter',
+  'shortcuts.group.daily': 'Dagbog',
 };

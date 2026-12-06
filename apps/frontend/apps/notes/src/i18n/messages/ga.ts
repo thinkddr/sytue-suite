@@ -636,4 +636,20 @@ export const ga: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Le déanamh',
   'noteInfo.task.done': 'Déanta',
   'noteInfo.task.cancelled': 'Curtha ar ceal',
+  'pinned.emptyHint':
+    'Pionáil nóta óna roghchlár agus taispeánfar anseo é, is cuma cén leabhar nótaí ina bhfuil sé.',
+  'archive.emptyHint':
+    'Cartlannaigh leabhar nótaí óna roghchlár chun é a bhaint den bharra taoibh gan é a scriosadh.',
+  'trash.emptyHint':
+    'Fanann nótaí scriosta anseo: is féidir leat iad a athchóiriú nó iad a scriosadh go buan.',
+  'tasks.emptyHint': 'Taispeántar anseo na tascanna a scríobhann tú in aon leabhar nótaí nó lá.',
+  'tasks.overdue': 'Thar téarma',
+  'tasks.filter': 'Scag tascanna',
+  'tasks.noMatches': 'Níl aon tasc ag teacht leis an scagaire',
+  'task.toToday': 'Bog go dtí inniu',
+  'task.movedToday': 'Bogtha go dtí inniu',
+  'shortcuts.moveNote': 'Bog an nóta roghnaithe',
+  'shortcuts.deselect': 'Díroghnaigh an nóta',
+  'shortcuts.group.notes': 'Nótaí',
+  'shortcuts.group.daily': 'Dialann',
 };

@@ -791,4 +791,6 @@ export const de: AppCatalog<typeof en> = {
   'files.type.empty': 'Nichts dieses Typs in diesem Ordner',
   'preview.prev': 'Zurück',
   'preview.next': 'Weiter',
+  'preview.position': '{current} von {total}',
+  'preview.unsupported': 'Für diesen Dateityp gibt es keine Vorschau.',
 };

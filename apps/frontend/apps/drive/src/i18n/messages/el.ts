@@ -735,4 +735,6 @@ export const el: AppCatalog<typeof en> = {
   'files.type.empty': 'Τίποτα αυτού του τύπου σε αυτόν τον φάκελο',
   'preview.prev': 'Προηγούμενο',
   'preview.next': 'Επόμενο',
+  'preview.position': '{current} από {total}',
+  'preview.unsupported': 'Δεν υπάρχει προεπισκόπηση για αυτόν τον τύπο αρχείου.',
 };

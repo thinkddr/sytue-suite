@@ -712,4 +712,6 @@ export const fi: AppCatalog<typeof en> = {
   'files.type.empty': 'Tässä kansiossa ei ole tämän tyyppisiä',
   'preview.prev': 'Edellinen',
   'preview.next': 'Seuraava',
+  'preview.position': '{current} / {total}',
+  'preview.unsupported': 'Tälle tiedostotyypille ei ole esikatselua.',
 };

@@ -189,9 +189,12 @@ type Pantalla struct {
 	AlNavegar func(delta int)
 	// AlDesplazarMes son las flechas del mini-mes, que cambian de MES sea cual sea la
 	// vista: `onShift` de la web es `addMonths`, no `navigate`.
-	AlDesplazarMes    func(delta int)
-	AlCambiarVista    func(Vista)
-	AlElegirDia       func(time.Time)
+	AlDesplazarMes func(delta int)
+	AlCambiarVista func(Vista)
+	AlElegirDia    func(time.Time)
+	// AlAbrirDia abre ese día en la vista de día: la cabecera de cada columna de la
+	// semana y el número del día en el mes (`onOpenDay` de la web).
+	AlAbrirDia        func(time.Time)
 	AlBuscar          func()
 	AlVerInvitaciones func()
 	// AlVerRecordatorios despliega el panel de la campana, que es lo que recibe.
@@ -487,7 +490,7 @@ func (p *Pantalla) cuerpo() fyne.CanvasObject {
 		// sus aros en cada repintado, para tirarlos sin pintarlos.
 		var esqueleto fyne.CanvasObject
 		if p.Estado == ui.EstadoCargando {
-			esqueleto = p.esqueleto()
+			esqueleto = p.esqueletoVista()
 		}
 		if panel := ui.PanelEstado(p.Estado, p.textosDeEstado(), esqueleto); panel != nil {
 			return panel
@@ -537,11 +540,13 @@ func (p *Pantalla) vistaMes() fyne.CanvasObject {
 		return p.t("nav.createEventOn", i18n.Vars{"date": i18n.FormatDayMonthLong(p.locale(), d)})
 	}
 	m.DesdeAntes = p.t("cal.fromEarlier", nil)
+	m.Rechazado = p.t("guests.status.declined", nil)
 	m.NumeroSemana = nil
 	if p.ajustes().NumeroSemana {
 		m.NumeroSemana = func(n int) string { return p.t("grid.weekNumber", i18n.Vars{"week": n}) }
 	}
 	m.AlCrear = p.AlCrearEvento
+	m.AlAbrirDia, m.RotuloAbrirDia = p.AlAbrirDia, p.rotuloAbrirDia
 	m.AlAbrir = p.AlAbrirEvento
 	m.AlMas = func(d time.Time, ancla fyne.CanvasObject) { p.mostrarDiaMes(d, ancla) }
 	// Arrastrar a otro día guarda por el mismo camino que la rejilla horaria.

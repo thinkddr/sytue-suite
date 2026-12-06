@@ -640,4 +640,19 @@ export const lv: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Jāizdara',
   'noteInfo.task.done': 'Izdarīts',
   'noteInfo.task.cancelled': 'Atcelts',
+  'pinned.emptyHint':
+    'Piespraudiet piezīmi no tās izvēlnes, un tā parādīsies šeit neatkarīgi no piezīmju grāmatas.',
+  'archive.emptyHint':
+    'Arhivējiet piezīmju grāmatu no tās izvēlnes, lai to bez dzēšanas izņemtu no sānjoslas.',
+  'trash.emptyHint': 'Dzēstās piezīmes gaida šeit: varat tās atjaunot vai neatgriezeniski dzēst.',
+  'tasks.emptyHint': 'Uzdevumi, ko rakstāt jebkurā piezīmju grāmatā vai dienā, parādās šeit.',
+  'tasks.overdue': 'Nokavētie',
+  'tasks.filter': 'Filtrēt uzdevumus',
+  'tasks.noMatches': 'Neviens uzdevums neatbilst filtram',
+  'task.toToday': 'Pārcelt uz šodienu',
+  'task.movedToday': 'Pārcelts uz šodienu',
+  'shortcuts.moveNote': 'Pārvietot atlasīto piezīmi',
+  'shortcuts.deselect': 'Noņemt piezīmes atlasi',
+  'shortcuts.group.notes': 'Piezīmes',
+  'shortcuts.group.daily': 'Dienasgrāmata',
 };

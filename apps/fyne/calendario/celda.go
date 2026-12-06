@@ -105,7 +105,17 @@ func (c *celdaMes) CreateRenderer() fyne.WidgetRenderer {
 		numero:  ui.Texto(strconv.Itoa(c.dia.Day()), tema.TextoSM, peso, tema.Color("text-muted", v)),
 	}
 	r.circulo.CornerRadius = LadoNumeroDia / 2
-	r.objetos = []fyne.CanvasObject{r.fondo, r.der, r.abajo, r.circulo, r.numero}
+	r.objetos = []fyne.CanvasObject{r.fondo, r.der, r.abajo, r.circulo}
+	// El número abre el día (`NumeroDia`): un botón redondo bajo la cifra, con el
+	// `hover:bg-surface-sunken` y, el de hoy, `hover:brightness-95` sobre el primario.
+	if m := c.m; m.AlAbrirDia != nil && m.RotuloAbrirDia != nil {
+		r.abre = nuevoAbreDia(m.RotuloAbrirDia(c.dia), LadoNumeroDia/2, c.dia, m.AlAbrirDia)
+		if c.hoy {
+			r.abre.encima = func(v tema.Variante) color.NRGBA { return oscurecer(tema.Color("primary", v), 0.95) }
+		}
+		r.objetos = append(r.objetos, r.abre)
+	}
+	r.objetos = append(r.objetos, r.numero)
 	for _, o := range c.visibles {
 		p, obj := nuevaPildoraMes(c.m, o, v)
 		p.dosLineas = c.dosLineas
@@ -125,6 +135,7 @@ type celdaRenderer struct {
 	peso              ui.Peso
 	fondo, der, abajo *canvas.Rectangle
 	circulo           *canvas.Rectangle
+	abre              *abreDia // el número como botón; nil si el mes no abre días
 	numero            *canvas.Text
 	pildoras          []*pildora
 	mas               *masDia
@@ -190,6 +201,10 @@ func (r *celdaRenderer) Layout(t fyne.Size) {
 	// El círculo del día: 24×24 pegado a la esquina del relleno.
 	r.circulo.Move(fyne.NewPos(RellenoCelda, RellenoCelda))
 	r.circulo.Resize(fyne.NewSize(LadoNumeroDia, LadoNumeroDia))
+	if r.abre != nil {
+		r.abre.Move(r.circulo.Position())
+		r.abre.Resize(r.circulo.Size())
+	}
 	n := ui.Medir(r.numero.Text, tema.TextoSM, r.peso)
 	ui.ColocarTexto(r.numero, tema.TextoSM,
 		RellenoCelda+(LadoNumeroDia-n.Width)/2,

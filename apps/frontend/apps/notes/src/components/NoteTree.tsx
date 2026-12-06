@@ -148,6 +148,11 @@ function Rama({ nodo, nivel, ...p }: Props & { nodo: Nodo; nivel: number }): JSX
   const [renombrando, setRenombrando] = useState(false);
   const campo = useRef<HTMLInputElement>(null);
   const puedeRenombrar = !p.soloLectura && !p.bloqueado;
+  // Lo que sale de la nota (la última sección del «…»): con algo, lleva su raya delante.
+  const compartir = p.compartir?.(n);
+  const versiones = !!p.onVersions && !p.soloLectura;
+  const sale =
+    !!compartir || !!p.onShare || !!p.onExport || !!p.onInfo || versiones || !!p.onBacklinks;
 
   // Al abrir, el texto entero seleccionado: renombrar suele ser sustituir, no
   // añadir al final.
@@ -268,20 +273,20 @@ function Rama({ nodo, nivel, ...p }: Props & { nodo: Nodo; nivel: number }): JSX
               </IconButton>
             )}
           >
-            {p.onIcon ? (
-              <MenuItem onClick={() => p.onIcon?.(n)}>{p.t('note.setIcon')}</MenuItem>
-            ) : null}
-            {p.onTags ? (
-              <MenuItem onClick={() => p.onTags?.(n)}>{p.t('tags.apply')}</MenuItem>
-            ) : null}
-            {p.onReminder ? (
-              <MenuItem onClick={() => p.onReminder?.(n)}>{p.t('reminder.set')}</MenuItem>
-            ) : null}
+            {/* Por secciones, como el «…» de la tarjeta (NoteCard.tsx): lo de cada día,
+                organizar y lo que sale de la nota, con una raya entre ellas. */}
             {p.onTogglePin ? (
               <MenuItem onClick={() => p.onTogglePin?.(n)}>
                 {n.pinned ? p.t('note.unpin') : p.t('note.pin')}
               </MenuItem>
             ) : null}
+            {p.onReminder ? (
+              <MenuItem onClick={() => p.onReminder?.(n)}>{p.t('reminder.set')}</MenuItem>
+            ) : null}
+            {p.onTags ? (
+              <MenuItem onClick={() => p.onTags?.(n)}>{p.t('tags.apply')}</MenuItem>
+            ) : null}
+            {p.onTogglePin || p.onReminder || p.onTags ? <MenuSeparator /> : null}
             <MenuItem onClick={() => setRenombrando(true)}>{p.t('tree.rename')}</MenuItem>
             {p.onDuplicate ? (
               <MenuItem onClick={() => p.onDuplicate?.(n)}>{p.t('note.duplicate')}</MenuItem>
@@ -293,21 +298,23 @@ function Rama({ nodo, nivel, ...p }: Props & { nodo: Nodo; nivel: number }): JSX
             {p.onMoveTo ? (
               <MenuItem onClick={() => p.onMoveTo?.(n)}>{p.t('note.moveTo')}</MenuItem>
             ) : null}
-            {p.onExport ? (
-              <MenuItem onClick={() => p.onExport?.(n)}>{p.t('note.export')}</MenuItem>
+            {p.onIcon ? (
+              <MenuItem onClick={() => p.onIcon?.(n)}>{p.t('note.setIcon')}</MenuItem>
             ) : null}
-            {p.compartir?.(n) ? (
-              <MenuItem onClick={() => p.compartir?.(n)?.onClick()}>
-                {p.compartir(n)?.rotulo}
-              </MenuItem>
+            {sale ? <MenuSeparator /> : null}
+            {compartir ? (
+              <MenuItem onClick={() => compartir.onClick()}>{compartir.rotulo}</MenuItem>
             ) : null}
             {p.onShare ? (
               <MenuItem onClick={() => p.onShare?.(n)}>{p.t('share.toRoom')}</MenuItem>
             ) : null}
+            {p.onExport ? (
+              <MenuItem onClick={() => p.onExport?.(n)}>{p.t('note.export')}</MenuItem>
+            ) : null}
             {p.onInfo ? (
               <MenuItem onClick={() => p.onInfo?.(n)}>{p.t('note.info')}</MenuItem>
             ) : null}
-            {p.onVersions && !p.soloLectura ? (
+            {versiones ? (
               <MenuItem onClick={() => p.onVersions?.(n)}>{p.t('note.versions')}</MenuItem>
             ) : null}
             {p.onBacklinks ? (

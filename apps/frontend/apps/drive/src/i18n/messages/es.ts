@@ -766,4 +766,6 @@ export const es: AppCatalog<typeof en> = {
   'files.type.empty': 'Nada de este tipo en esta carpeta',
   'preview.prev': 'Anterior',
   'preview.next': 'Siguiente',
+  'preview.position': '{current} de {total}',
+  'preview.unsupported': 'No hay vista previa para este tipo de archivo.',
 };

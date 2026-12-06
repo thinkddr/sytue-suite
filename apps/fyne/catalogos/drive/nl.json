@@ -358,7 +358,9 @@
   "preview.pdf.more": "De eerste pagina's worden getoond.",
   "preview.pdf.open": "Openen in Sytue PDF",
   "preview.pdf.page": "Pagina {n} van {name}",
+  "preview.position": "{current} van {total}",
   "preview.prev": "Vorige",
+  "preview.unsupported": "Er is geen voorbeeld voor dit bestandstype.",
   "purge.days": {
     "one": "Wordt over 1 dag definitief verwijderd ({date})",
     "other": "Wordt over {count} dagen definitief verwijderd ({date})"

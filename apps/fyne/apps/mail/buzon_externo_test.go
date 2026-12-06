@@ -215,7 +215,7 @@ func TestResponderAUnExternoSaleDeSuCuenta(t *testing.T) {
 	if rd == nil || rd.r.B.Cuenta != "nueva" || rd.r.B.De != "ana@example.eu" || rd.r.B.Para != "Ana <ana@proveedor.eu>" && rd.r.B.Para != "ana@proveedor.eu" || !strings.HasPrefix(rd.r.B.Asunto, "Re:") {
 		t.Fatalf("el redactor de la respuesta: %+v", rd)
 	}
-	b.enviar(rd, false)
+	b.enviar(rd, avisosVistos{})
 	if s.sends != 1 || s.out.ExpectedAddress != "ana@example.eu" || s.out.To[0].Email != "ana@proveedor.eu" || b.redaccion != nil {
 		t.Fatalf("enviar: %d envíos, %+v", s.sends, s.out)
 	}

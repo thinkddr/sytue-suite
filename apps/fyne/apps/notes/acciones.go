@@ -728,33 +728,50 @@ func (p *Pantalla) sacar(n Nota) error {
 	return p.colocar(n.ID, pos, true)
 }
 
-// menuNota es el «…» de una nota, con las entradas y el orden de NoteCard.tsx; con
-// `enArbol`, el de la fila de NoteTree.tsx, que es el mismo con «Renombrar» en su clave
-// del árbol.
+// menuNota es el «…» de una nota, con las entradas, el orden y las secciones de
+// NoteCard.tsx; con `enArbol`, el de la fila de NoteTree.tsx, que es el mismo con
+// «Renombrar» en su clave del árbol, sin convertir y sin adjuntar.
 //
-// «Compartir en Rooms» va entre «Exportar» e «Información», como en NoteCard.tsx y
-// NoteTree.tsx, si hay con qué (suite.go); «Información» va justo antes de «Qué apunta
-// aquí», como en las dos de la web.
+// Tres secciones separadas por una raya y el borrado aparte: lo de cada día arriba
+// (fijar, recordar, la tarea y las etiquetas), organizar en medio (renombrar, duplicar,
+// colgar, mover y el icono) y lo que sale de la nota al final (calendario, compartir,
+// exportar, adjuntar, información y copiar). Veinte entradas seguidas no se leían.
 //
 //nolint:gocyclo // Las entradas del menú en el orden de NoteCard.tsx y NoteTree.tsx, cada una con su condición.
 func (p *Pantalla) menuNota(n Nota, enArbol bool) *ui.Menu {
 	t := p.tr.T
 	var el []fyne.CanvasObject
-	entrada := func(clave string, f func()) *ui.ElementoMenu {
-		e := ui.NuevoElementoMenu(t(clave, nil), iconos.Ninguno, f)
+	enSeccion := 0
+	poner := func(e *ui.ElementoMenu) *ui.ElementoMenu {
 		el = append(el, e)
+		enSeccion++
 		return e
 	}
-	entrada("note.setIcon", func() { p.dialogoIcono(n) })
-	entrada("tags.apply", func() { p.aplicarEtiquetas(n) })
-	if p.hayRed() && p.svc != nil {
-		entrada("reminder.set", func() { p.dialogoRecordatorio(n) })
+	entrada := func(clave string, f func()) *ui.ElementoMenu {
+		return poner(ui.NuevoElementoMenu(t(clave, nil), iconos.Ninguno, f))
 	}
+	// cortar cierra la sección con su raya; una sección sin nada no deja dos seguidas.
+	cortar := func() {
+		if enSeccion > 0 {
+			el = append(el, ui.NuevoSeparadorMenu())
+		}
+		enSeccion = 0
+	}
+
+	// Lo de cada día.
 	fijar := "note.pin"
 	if n.Fijada {
 		fijar = "note.unpin"
 	}
 	entrada(fijar, func() { p.lanzar(func() error { return p.editar(n.ID, Parche{Fijada: ptr(!n.Fijada)}, true) }) })
+	if p.hayRed() && p.svc != nil {
+		entrada("reminder.set", func() { p.dialogoRecordatorio(n) })
+	}
+	p.entradasDeTarea(n, enArbol, func(clave string, f func()) { entrada(clave, f) })
+	entrada("tags.apply", func() { p.aplicarEtiquetas(n) })
+	cortar()
+
+	// Organizar.
 	if enArbol {
 		entrada("tree.rename", func() { p.renombrarEnArbol(n) })
 	} else {
@@ -772,29 +789,44 @@ func (p *Pantalla) menuNota(n Nota, enArbol bool) *ui.Menu {
 	if !p.activo.Cifrado && len(p.cuadernos) > 1 {
 		entrada("note.moveTo", func() { p.dialogoMover(n) })
 	}
-	// «Añadir al calendario», como NoteCard.tsx: fuera de un cifrado, con escritura y
-	// con Calendar a mano.
+	entrada("note.setIcon", func() { p.dialogoIcono(n) })
+	// El ancho de lectura, solo en la HOJA del árbol (`hoja` de NoteCard.tsx): una tarjeta
+	// o una línea del diario ya tienen su ancho. Va en `data`, y una nota cerrada no se
+	// puede reescribir sin la clave.
+	if !enArbol && p.lienzo.Llenar {
+		ancho := "note.readingWidth"
+		if anchoLectura(n.Datos) {
+			ancho = "note.fullWidth"
+		}
+		entrada(ancho, func() { p.lanzar(func() error { return p.alternarAnchoLectura(n.ID) }) }).Inerte = p.bloqueado || n.Cifrada
+	}
+	cortar()
+
+	// Lo que sale de la nota. «Añadir al calendario», como NoteCard.tsx: fuera de un
+	// cifrado, con escritura y con Calendar a mano.
 	if p.permiteEnviarContenidoExterno(p.activo.ID, n) && p.puedeEscribir() && p.Suite != nil && p.Suite.Calendar != nil {
 		entrada("event.create", func() { p.crearEvento(n) })
 	} else if p.CrearEventoFuera != nil && p.permiteEnviarContenidoExterno(p.activo.ID, n) {
 		entrada("event.create", func() { p.crearEventoFuera(n) })
 	}
-	if !p.activo.Cifrado {
-		entrada("note.export", func() { p.dialogoExportarNota(n) })
-	}
-	p.entradasDeTarea(n, enArbol, func(clave string, f func()) { entrada(clave, f) })
-	// «Volver a cargar la imagen» (Sytue Office, imagen_url.go): la de una dirección que
-	// ya está dentro, por si ha cambiado en su sitio. Mientras baja, no se repite.
-	if p.puedeRecargarImagen(n) {
-		e := ui.NuevoElementoMenu(textoImagenURL(p.tr.Locale(), "recargar"), iconos.Ninguno, func() { p.recargarImagenRemota(n) })
-		e.Inerte = p.bajandoImagen[n.ID]
-		el = append(el, e)
-	}
 	if p.puedeCompartirNota(n) {
 		entrada("sharePeople.open", func() { p.compartirNota(n) })
 	}
+	// «Compartir en Rooms», tras compartir con personas y antes de exportar, si hay con
+	// qué (suite.go).
 	if p.permiteEnviarContenidoExterno(p.activo.ID, n) && p.ofreceCompartir() {
 		entrada("share.toRoom", func() { p.compartirEnSala(n) })
+	}
+	if !p.activo.Cifrado {
+		entrada("note.export", func() { p.dialogoExportarNota(n) })
+	}
+	if !enArbol {
+		entrada("note.attach", func() { p.adjuntar(n) })
+	}
+	// «Volver a cargar la imagen» (Sytue Office, imagen_url.go): la de una dirección que
+	// ya está dentro, por si ha cambiado en su sitio. Mientras baja, no se repite.
+	if p.puedeRecargarImagen(n) {
+		poner(ui.NuevoElementoMenu(textoImagenURL(p.tr.Locale(), "recargar"), iconos.Ninguno, func() { p.recargarImagenRemota(n) })).Inerte = p.bajandoImagen[n.ID]
 	}
 	entrada("note.info", func() { p.dialogoInformacion(n) })
 	// Copiar sin abrir nada, tras «Información» como en NoteCard.tsx: el ENLACE a la
@@ -807,10 +839,8 @@ func (p *Pantalla) menuNota(n Nota, enArbol bool) *ui.Menu {
 		entrada("note.copyText", func() { p.copiarNota(TextoParaCopiar(n), "note.textCopied") })
 	}
 	entrada("backlinks.title", func() { p.dialogoRetroenlaces(n) })
-	if !enArbol {
-		entrada("note.attach", func() { p.adjuntar(n) })
-	}
-	el = append(el, ui.NuevoSeparadorMenu())
+	cortar()
+
 	entrada("note.delete", func() { p.lanzar(func() error { return p.borrar(n.ID, true) }) }).Peligro = true
 
 	m := ui.NuevoMenu(el...)

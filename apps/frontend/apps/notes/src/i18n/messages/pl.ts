@@ -658,4 +658,18 @@ export const pl: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Do zrobienia',
   'noteInfo.task.done': 'Zrobione',
   'noteInfo.task.cancelled': 'Anulowane',
+  'pinned.emptyHint': 'Przypnij notatkę z jej menu, a pojawi się tutaj, niezależnie od notatnika.',
+  'archive.emptyHint':
+    'Zarchiwizuj notatnik z jego menu, aby usunąć go z panelu bocznego bez kasowania.',
+  'trash.emptyHint': 'Usunięte notatki czekają tutaj: możesz je przywrócić albo usunąć na zawsze.',
+  'tasks.emptyHint': 'Zadania zapisane w dowolnym notatniku lub dniu pojawiają się tutaj.',
+  'tasks.overdue': 'Zaległe',
+  'tasks.filter': 'Filtruj zadania',
+  'tasks.noMatches': 'Żadne zadanie nie pasuje do filtra',
+  'task.toToday': 'Przenieś na dziś',
+  'task.movedToday': 'Przeniesiono na dziś',
+  'shortcuts.moveNote': 'Przenieś zaznaczoną notatkę',
+  'shortcuts.deselect': 'Odznacz notatkę',
+  'shortcuts.group.notes': 'Notatki',
+  'shortcuts.group.daily': 'Dziennik',
 };

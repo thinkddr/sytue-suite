@@ -524,8 +524,11 @@ func (f *filaAgenda) TypedKey(e *fyne.KeyEvent) {
 	}
 }
 
-// AccessibilityLabel es el `title` de la web: el resumen.
-func (f *filaAgenda) AccessibilityLabel() string { return f.titulo() }
+// AccessibilityLabel es el `title` de la web: el resumen, con «· No asistirá» si lo he
+// rechazado (va tachado).
+func (f *filaAgenda) AccessibilityLabel() string {
+	return conRechazo(f.titulo(), f.o, f.p.t("guests.status.declined", nil))
+}
 
 // AccessibilityRole: `role="button"`.
 func (f *filaAgenda) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
@@ -614,9 +617,16 @@ func (r *filaAgendaRenderer) Refresh() {
 	} else {
 		r.caja.Pintar(color.NRGBA{}, color.NRGBA{})
 	}
-	r.punto.FillColor = r.f.o.Color
+	// Lo que ya pasó, en tenue, y lo rechazado, tachado (`apagados.go`). La fila es
+	// transparente: el punto se aplana sobre la superficie de debajo.
+	fondo := tema.Color("surface", v)
+	if r.f.encima {
+		fondo = tema.Color("bg-subtle", v)
+	}
+	r.punto.FillColor = tintaPunto(r.f.o, fondo)
 	r.hora.Color = tema.Color("text-muted", v)
-	r.titulo.Color = tema.Color("text", v)
+	r.titulo.Color = tintaTitulo(r.f.o, v)
+	tachar(r.titulo, r.f.o)
 	r.lugar.Color = tema.Color("text-subtle", v)
 	r.aro.Ver(r.f.enfocada)
 	for _, o := range []fyne.CanvasObject{r.punto, r.hora, r.titulo, r.lugar} {

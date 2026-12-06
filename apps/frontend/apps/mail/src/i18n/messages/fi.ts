@@ -289,6 +289,13 @@ export const fi: AppCatalog<typeof en> = {
   'list.emptyTitle': '{folder}: ei viestejä',
   'list.emptyDescription':
     'Saamasi viestit näkyvät täällä. Sillä välin voit kirjoittaa ensimmäisen itse.',
+  'list.inboxEmptyTitle': 'Kaikki hoidettu',
+  'list.inboxEmptyDescription': 'Saapuneissa ei ole enää mitään. Uudet viestit näkyvät täällä.',
+  'list.junkEmptyTitle': 'Ei roskapostia',
+  'list.junkEmptyDescription':
+    'Roskapostilta näyttävät viestit päätyvät tänne, erilleen saapuneista.',
+  'list.trashEmptyTitle': 'Roskakori on tyhjä',
+  'list.trashEmptyDescription': 'Poistamasi viestit pysyvät täällä, kunnes tyhjennät roskakorin.',
   'list.selectConversation': 'Valitse keskustelu: {subject}',
   'list.unreadPrefix': 'Lukematon. ',
   'list.messagesInThread': { one: 'Ketjussa {count} viesti', other: 'Ketjussa {count} viestiä' },
@@ -409,6 +416,8 @@ export const fi: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{name} kirjoitti {date}:',
   'reader.showQuoted': 'Näytä lainattu teksti',
   'reader.hideQuoted': 'Piilota lainattu teksti',
+  'reader.expandAll': 'Laajenna kaikki',
+  'reader.collapseAll': 'Tiivistä kaikki',
   'reader.unknownSender': 'Tuntematon lähettäjä',
   'batch.toolbar': 'Joukkotoiminnot',
   'batch.selected': { one: '{count} valittu', other: '{count} valittu' },
@@ -478,6 +487,9 @@ export const fi: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Viestissä mainitaan liite, mutta yhtään liitettä ei ole lisätty. Lähetetäänkö silti?',
   'compose.noAttachmentSend': 'Lähetä silti',
+  'compose.noSubjectTitle': 'Lähetä ilman aihetta',
+  'compose.noSubjectBody': 'Viestillä ei ole aihetta. Lähetetäänkö silti?',
+  'compose.noSubjectSend': 'Lähetä silti',
   'compose.sendFailed': 'Viestiä ei voitu lähettää',
   'compose.sendForbidden':
     'Postilaatikkosi ei voi lähettää tästä osoitteesta. Tarkista Lähettäjä-kenttä.',

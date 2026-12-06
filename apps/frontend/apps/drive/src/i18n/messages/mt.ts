@@ -779,4 +779,6 @@ export const mt: AppCatalog<typeof en> = {
   'files.type.empty': "M'hemm xejn minn dan it-tip f'dan il-folder",
   'preview.prev': 'Ta’ qabel',
   'preview.next': 'Li jmiss',
+  'preview.position': '{current} minn {total}',
+  'preview.unsupported': 'M’hemmx preview għal dan it-tip ta’ fajl.',
 };

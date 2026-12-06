@@ -55,29 +55,12 @@ func (a *App) abrirVistaRapidaHoja(c fyne.Canvas, o Ocurrencia) {
 	}
 	d = ui.NuevoDialogo(resumenDe(o, p.t("event.untitled", nil)), nil).Con(ui.DialogoSM, pie)
 	ancho := ui.AnchoCuerpoDialogo(d, c.Size())
-	parrafo := func(s, token string) fyne.CanvasObject {
-		return ui.NuevoParrafo(s, tema.TextoSM, ui.Normal, token, v).A(ancho)
-	}
-	var detalle []fyne.CanvasObject
-	if cuando := p.cuandoDe(o); cuando != "" {
-		// El punto del color del calendario delante del «cuándo»: en la hoja no hay
-		// cabecera propia donde ponerlo.
-		punto := puntoDe(o.Color, ladoPuntoRapida)
-		detalle = append(detalle, container.NewBorder(nil, nil, container.NewCenter(punto), nil,
-			ui.NuevoParrafo(cuando, tema.TextoSM, ui.Normal, "text-muted", v).A(ancho-ladoPuntoRapida-espacio2)))
-	}
-	if Disponible(o) {
-		detalle = append(detalle, parrafo(p.t("popover.showsAsFree", nil), "text-muted"))
-	}
-	if o.Event.Location != "" {
-		detalle = append(detalle, parrafo(o.Event.Location, "text-muted"))
-	}
-	if o.Event.Description != "" {
-		detalle = append(detalle, parrafo(o.Event.Description, "text"))
-	}
-	hijos := []fyne.CanvasObject{container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, detalle...)}
+	hijos := []fyne.CanvasObject{container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, p.detalleHoja(o, ancho, v)...)}
 	if inv := p.seccionInvitados(o.Event, ancho, tema.TextoSM); inv != nil {
 		hijos = append(hijos, inv)
+		if escribir := a.escribirInvitados(o); escribir != nil {
+			hijos = append(hijos, container.NewHBox(p.botonEscribir(ui.TallaMD, cerrar(escribir))))
+		}
 	}
 	if o.Event.ConferenceURL != "" && a.AbrirEnlace != nil {
 		url := o.Event.ConferenceURL
@@ -119,9 +102,11 @@ func (a *App) abrirVistaRapidaHoja(c fyne.Canvas, o Ocurrencia) {
 	if solo {
 		hijos = append(hijos, ui.NuevoParrafo(p.t("popover.readOnly", nil), tema.TextoXS, ui.Normal, "text-subtle", v).A(ancho))
 	}
-	// «Descargar .ics» y «Eliminar», al final del cuerpo y a su ancho: se encuentran sin
-	// ser lo primero que se ve.
-	var finales []fyne.CanvasObject
+	// «Copiar detalles», «Descargar .ics» y «Eliminar», al final del cuerpo y a su ancho:
+	// se encuentran sin ser lo primero que se ve. Copiar no cierra la hoja. Van en un
+	// flujo que parte la línea si los tres no caben en el ancho del teléfono.
+	finales := []fyne.CanvasObject{ui.NuevoBoton(p.t("popover.copyDetails", nil), func() { a.copiarDetalles(o) }).
+		Con(ui.Fantasma, ui.TallaMD).ConIcono(iconos.Copias, 16)}
 	if a.Cal != nil && o.Event.ID != "" {
 		finales = append(finales, ui.NuevoBoton(p.t("popover.downloadIcs", nil), cerrar(func() { a.descargarEventoICS(o) })).
 			Con(ui.Fantasma, ui.TallaMD).ConIcono(iconos.Descargar, 16))
@@ -129,11 +114,47 @@ func (a *App) abrirVistaRapidaHoja(c fyne.Canvas, o Ocurrencia) {
 	if eliminar != nil {
 		finales = append(finales, eliminar)
 	}
-	if len(finales) > 0 {
-		hijos = append(hijos, container.NewHBox(finales...))
-	}
+	hijos = append(hijos, container.New(ui.Flujo{Hueco: espacio2, Ancho: ancho}, finales...))
 	d.CambiarCuerpo(container.New(ui.Columna{Hueco: tema.Espacio(3)}, hijos...))
 	a.mostrarDialogo(d, c)
+}
+
+// detalleHoja es el `<dl>` de la hoja, en `text-sm`: cuándo con el punto, repetición,
+// «Disponible», lugar, calendario y descripción.
+func (p *Pantalla) detalleHoja(o Ocurrencia, ancho float32, v tema.Variante) []fyne.CanvasObject {
+	parrafo := func(s, token string) *ui.Parrafo {
+		return ui.NuevoParrafo(s, tema.TextoSM, ui.Normal, token, v).A(ancho)
+	}
+	// Lo que lleva algo en la columna del punto —el punto o un glifo— empieza su texto
+	// en el mismo sitio: tras los 10 de la columna y su `gap-2`.
+	columna := ancho - ladoPuntoRapida - espacio2
+	conGlifo := func(i iconos.Icono, s string) fyne.CanvasObject {
+		return lineaConGlifo(i, 14, parrafo(s, "text-muted").A(columna).Recortado(1), false)
+	}
+	var detalle []fyne.CanvasObject
+	if cuando := p.cuandoDe(o); cuando != "" {
+		// El punto del color del calendario delante del «cuándo»: en la hoja no hay
+		// cabecera propia donde ponerlo. Va en la fila de los glifos, y no en un
+		// `container.NewBorder`, cuyo hueco es el `Padding` del tema y no el `gap-2`.
+		detalle = append(detalle, container.New(&filaGlifo{Lado: ladoPuntoRapida},
+			puntoDe(o.Color, ladoPuntoRapida), parrafo(cuando, "text-muted").A(columna)))
+	}
+	if rep := p.repeticionDe(o); rep != "" {
+		detalle = append(detalle, conGlifo(iconos.Rotar, rep))
+	}
+	if Disponible(o) {
+		detalle = append(detalle, parrafo(p.t("popover.showsAsFree", nil), "text-muted"))
+	}
+	if o.Event.Location != "" {
+		detalle = append(detalle, parrafo(o.Event.Location, "text-muted"))
+	}
+	if cal := p.nombreCalendarioDe(o); cal != "" {
+		detalle = append(detalle, conGlifo(iconos.Calendario, cal))
+	}
+	if o.Event.Description != "" {
+		detalle = append(detalle, parrafo(o.Event.Description, "text"))
+	}
+	return detalle
 }
 
 // notasDe pide a Notepads las notas de un evento, con el mismo plazo que el panel.

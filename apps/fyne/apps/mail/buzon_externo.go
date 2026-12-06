@@ -538,7 +538,7 @@ func (b *Buzon) moverExternos(cs []Conversacion, destino func(cuenta string) (ap
 	if len(llamadas) == 0 {
 		return
 	}
-	b.quitarDeLaVista(mover)
+	b.quitarYAvanzar(mover)
 	b.pintarLista()
 	dirs := b.direccionesDeCuentas()
 	pedir(b, func(ctx context.Context) (struct{}, error) {
@@ -701,7 +701,7 @@ func CuerpoExterno(m api.ExternalMailMessage, err error) Cuerpo {
 	}
 	conFormato := strings.TrimSpace(m.HTML) != ""
 	if texto := strings.TrimSpace(m.Text); texto != "" {
-		return Cuerpo{Texto: strings.ReplaceAll(texto, "\r\n", "\n"), ConFormato: conFormato, Adjuntos: adjuntos}
+		return Cuerpo{Texto: strings.ReplaceAll(texto, "\r\n", "\n"), ConFormato: conFormato, TextoPropio: true, Adjuntos: adjuntos}
 	}
 	if conFormato {
 		return Cuerpo{Texto: htmltext.TextoConEnlaces(m.HTML), ConFormato: true, Adjuntos: adjuntos}

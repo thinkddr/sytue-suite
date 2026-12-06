@@ -510,4 +510,11 @@ export const sv: AppCatalog<typeof en> = {
   'availability.copyFailed': 'Det gick inte att kopiera. Markera texten och kopiera den själv.',
   'availability.textHeader': 'Min tillgänglighet ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Visa bara den här kalendern',
+  'nav.showAll': 'Visa alla kalendrar',
+  'popover.repeatsCustom': 'Upprepas enligt ett anpassat schema',
+  'popover.copyDetails': 'Kopiera detaljer',
+  'popover.detailsCopied': 'Detaljerna kopierades',
+  'popover.copyFailed': 'Detaljerna kunde inte kopieras.',
+  'popover.emailGuests': 'Mejla gästerna',
 };

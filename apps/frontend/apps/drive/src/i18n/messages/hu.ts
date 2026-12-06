@@ -715,4 +715,6 @@ export const hu: AppCatalog<typeof en> = {
   'files.type.empty': 'Ebben a mappában nincs ilyen típusú elem',
   'preview.prev': 'Előző',
   'preview.next': 'Következő',
+  'preview.position': '{current} / {total}',
+  'preview.unsupported': 'Ehhez a fájltípushoz nincs előnézet.',
 };

@@ -6,6 +6,7 @@ package mail
 import (
 	"image"
 	"image/color"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -15,6 +16,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
@@ -233,6 +235,14 @@ type FilaConversacion struct {
 	Chips []Etiqueta
 	// Logo es el de la web del remitente (Buzon.LogoDe); nil, las iniciales.
 	Logo image.Image
+	// Avatar es el nombre de las iniciales; vacío, el de Remitente. En lo que sale
+	// Remitente dice «Para: …», y las iniciales son las del primer destinatario.
+	Avatar string
+	// Resalte es lo buscado, en los resultados de una búsqueda: sus términos se marcan
+	// en el remitente, el asunto y el extracto con el fondo del `<mark>` de la web
+	// (`Resaltado` en MessageList.tsx) y la regla de búsqueda de la suite
+	// (`buscar.RangosDeConsulta`). Vacío fuera de una búsqueda.
+	Resalte string
 
 	AlAbrir  func()
 	AlMarcar func()
@@ -451,18 +461,30 @@ type filaRenderer struct {
 	triaje                    []*botonTriaje
 	tira                      *ui.TiraDeslizable
 	chips                     []chipFila
+	marcas                    []marcaFila
 	objetos                   []fyne.CanvasObject
 }
 
+// marcaFila es el fondo de un término buscado en una línea de la fila: bajo qué texto y
+// entre qué runas del texto ENTERO, antes de truncarlo.
+type marcaFila struct {
+	r     *canvas.Rectangle
+	texto *canvas.Text
+	a, b  int
+}
+
 // montar arma la lista de objetos en el orden en que se pintan. Se rehace cuando
-// cambia el número de chips, que es lo único variable de la fila.
+// cambia el número de chips o de marcas de lo buscado, que es lo variable de la fila.
 func (r *filaRenderer) montar() {
-	r.objetos = []fyne.CanvasObject{
-		r.base, r.velo, r.galon, r.casilla, r.punto, r.avatar,
-		r.nombre, r.cuantos, r.respondida.Objeto(), r.estrella.Objeto(), r.asunto, r.extracto,
-		r.fecha, r.reloj.Objeto(), r.clip.Objeto(), r.filete,
+	r.objetos = []fyne.CanvasObject{r.base, r.velo, r.galon, r.casilla, r.punto, r.avatar}
+	// Los fondos de lo buscado, detrás del texto.
+	for _, m := range r.marcas {
+		r.objetos = append(r.objetos, m.r)
 	}
-	r.objetos = append(r.objetos, r.tira)
+	r.objetos = append(r.objetos,
+		r.nombre, r.cuantos, r.respondida.Objeto(), r.estrella.Objeto(), r.asunto, r.extracto,
+		r.fecha, r.reloj.Objeto(), r.clip.Objeto(), r.filete, r.tira,
+	)
 	for _, c := range r.chips {
 		r.objetos = append(r.objetos, c.caja.Objetos()...)
 		r.objetos = append(r.objetos, c.punto, c.nombre)
@@ -543,6 +565,7 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 	}
 	anchoNombre := ui.Truncar(r.nombre, f.Remitente, tema.TextoBase, r.peso(), disponible-reservado)
 	ui.ColocarTexto(r.nombre, tema.TextoBase, x, y)
+	r.colocarMarcas(r.nombre, tema.TextoBase, r.peso(), x, y)
 	nx := x + anchoNombre + tema.Espacio(1) // `gap-1` de la línea del remitente
 	if f.Conv.Total > 1 {
 		ui.ColocarTexto(r.cuantos, tema.TextoXS, nx, y+(tema.TextoBase.Linea-tema.TextoXS.Linea)/2)
@@ -572,18 +595,76 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 	}
 	ui.Truncar(r.asunto, f.Asunto, tema.TextoSM, r.peso(), max(anchoAsunto, 0))
 	ui.ColocarTexto(r.asunto, tema.TextoSM, x, y)
+	r.colocarMarcas(r.asunto, tema.TextoSM, r.peso(), x, y)
 	y += tema.TextoSM.Linea + HuecoLineas
 
 	// El extracto va CENTRADO en la tira de 24, que es donde se releva con los botones
 	// de triaje al pasar por encima.
 	ui.Truncar(r.extracto, f.extracto(), tema.TextoSM, ui.Normal, disponible)
 	ui.ColocarTexto(r.extracto, tema.TextoSM, x, y+(TiraAcciones-tema.TextoSM.Linea)/2)
+	r.colocarMarcas(r.extracto, tema.TextoSM, ui.Normal, x, y+(TiraAcciones-tema.TextoSM.Linea)/2)
 	r.colocarTriaje(x, y, disponible)
 	y += TiraAcciones
 
 	if len(f.Chips) > 0 {
 		r.colocarChips(x, y+altoTiraConChips, disponible)
 	}
+}
+
+// colocarMarcas pone los fondos de lo buscado bajo `t`, ya truncado y colocado en (x, y)
+// con su escalón y su peso: cada uno bajo su trozo de la línea. Lo que se queda detrás de
+// los puntos suspensivos no se ve, y su fondo tampoco; uno partido por el corte se marca
+// hasta él. El extracto se aparta al pasar por encima, y sus fondos con él.
+func (r *filaRenderer) colocarMarcas(t *canvas.Text, e tema.Escalon, p ui.Peso, x, y float32) {
+	visible := []rune(strings.TrimSuffix(t.Text, "…"))
+	for _, m := range r.marcas {
+		if m.texto != t {
+			continue
+		}
+		b := min(m.b, len(visible))
+		if m.a >= b || !t.Visible() {
+			m.r.Hide()
+			continue
+		}
+		m.r.Show()
+		m.r.Move(fyne.NewPos(x+ui.Medir(string(visible[:m.a]), e, p).Width, y))
+		m.r.Resize(fyne.NewSize(ui.Medir(string(visible[m.a:b]), e, p).Width, e.Linea))
+	}
+}
+
+// marcar rehace los fondos de lo buscado con los textos ENTEROS de la fila y dice si ha
+// cambiado cuántos hay, que es cuando hay que volver a montar la lista de objetos.
+func (r *filaRenderer) marcar(v tema.Variante) bool {
+	antes, n := len(r.marcas), 0
+	if q := r.f.Resalte; strings.TrimSpace(q) != "" {
+		for _, l := range []struct {
+			t        *canvas.Text
+			completo string
+		}{{r.nombre, r.f.Remitente}, {r.asunto, r.f.Asunto}, {r.extracto, r.f.extracto()}} {
+			for _, rg := range buscar.RangosDeConsulta([]rune(l.completo), q) {
+				if n == len(r.marcas) {
+					fondo := canvas.NewRectangle(color.NRGBA{})
+					fondo.CornerRadius = tema.RadioSM // `border-radius: 0.125rem`
+					r.marcas = append(r.marcas, marcaFila{r: fondo})
+				}
+				m := &r.marcas[n]
+				m.texto, m.a, m.b = l.t, rg[0], rg[1]
+				m.r.FillColor = colorResalte(v)
+				n++
+			}
+		}
+	}
+	r.marcas = r.marcas[:n]
+	return n != antes
+}
+
+// colorResalte es el fondo de lo buscado: el de `.sytue-resalte` en la web (#fff3a3, y
+// #6b5d00 en oscuro), el mismo de los resultados de Notes.
+func colorResalte(v tema.Variante) color.NRGBA {
+	if v == tema.Oscuro {
+		return color.NRGBA{R: 0x6b, G: 0x5d, A: 0xff}
+	}
+	return color.NRGBA{R: 0xff, G: 0xf3, B: 0xa3, A: 0xff}
 }
 
 // colocarTriaje pone la tira de triaje: sus botones, de izquierda a derecha con su
@@ -690,6 +771,9 @@ func (r *filaRenderer) Refresh() {
 		r.punto.FillColor = tema.Color("primary-600", v)
 	}
 	r.avatar.Nombre = f.Remitente
+	if f.Avatar != "" {
+		r.avatar.Nombre = f.Avatar
+	}
 	r.avatar.Foto, r.avatar.Logo = f.Logo, true
 	r.casilla.Marcada = f.Marcada
 	// La casilla es `opacity-0` en reposo: se ve marcada, con una selección en curso,
@@ -704,7 +788,8 @@ func (r *filaRenderer) Refresh() {
 	// compartido.
 	verlo(r.extracto, !f.encima())
 	r.pintarTriaje(v)
-	if r.pintarChips(v) {
+	otrosChips := r.pintarChips(v)
+	if otrasMarcas := r.marcar(v); otrosChips || otrasMarcas {
 		r.montar()
 	}
 

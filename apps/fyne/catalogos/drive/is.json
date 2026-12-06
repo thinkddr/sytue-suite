@@ -358,7 +358,9 @@
   "preview.pdf.more": "Fyrstu síðurnar eru sýndar.",
   "preview.pdf.open": "Opna í Sytue PDF",
   "preview.pdf.page": "Síða {n} í {name}",
+  "preview.position": "{current} af {total}",
   "preview.prev": "Fyrri",
+  "preview.unsupported": "Engin forskoðun er í boði fyrir þessa skráartegund.",
   "purge.days": {
     "one": "Eytt endanlega eftir {count} dag ({date})",
     "other": "Eytt endanlega eftir {count} daga ({date})"

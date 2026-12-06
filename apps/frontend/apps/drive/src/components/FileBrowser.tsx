@@ -485,12 +485,12 @@ function sharedContentHref(rootId: string, subpath: string, inline = false): str
  * `formatNumber`) en vez de un `toFixed` fijo. Las unidades (B, KB, MB…) son
  * símbolos y NO se traducen.
  */
-function formatSize(locale: Locale, bytes?: number): string {
+export function formatSize(locale: Locale, bytes?: number): string {
   return bytes === undefined ? '—' : formatBytes(locale, bytes);
 }
 
 /** Fecha corta de modificación, en el formato del idioma activo. */
-function formatDate(locale: Locale, iso?: string): string {
+export function formatDate(locale: Locale, iso?: string): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
@@ -2693,7 +2693,7 @@ interface RowActions {
   onToggleSelect?: ((item: DriveResource, index: number, shift: boolean) => void) | undefined;
 }
 
-function FileIcon({ resource, size = 36 }: { resource: DriveResource; size?: number }) {
+export function FileIcon({ resource, size = 36 }: { resource: DriveResource; size?: number }) {
   // Tile cuadrado por tipo (estilo Drive/Dropbox), todo por roles de tema —nunca
   // HEX crudos—: carpeta con tinte de marca; archivo con distintivo de extension
   // (o glyph de lineas si no tiene) sobre tile neutro. El tamaño escala el glyph.
@@ -2743,7 +2743,10 @@ function FileIcon({ resource, size = 36 }: { resource: DriveResource; size?: num
  */
 function GridPreview({ item, t }: { item: DriveResource; t: T }) {
   const [failed, setFailed] = useState(false);
-  if (item.id && thumbable(item) && !failed) {
+  // En la bóveda (ADR 0086) el servicio no tiene los ficheros: no hay miniatura que
+  // pedirle, y pedirla filtraría el id de una foto privada en un 404. Su tesela de tipo.
+  const privado = useOptionalPrivateDrive();
+  if (!privado && item.id && thumbable(item) && !failed) {
     return (
       <div class="bg-surface-sunken aspect-[4/3] w-full overflow-hidden">
         <img
@@ -3165,13 +3168,18 @@ function ActionsMenu({
  */
 export function MoveDialog({
   item,
+  items,
   onClose,
   onMoved,
 }: {
   item: DriveResource;
+  /** Varios a la vez (la selección del Drive de la bóveda, que no tiene el lote del
+   *  servicio): se mueven de uno en uno y se cuenta lo que no pudo. `item` es el primero. */
+  items?: readonly DriveResource[] | undefined;
   onClose: () => void;
   onMoved: () => void;
 }) {
+  const varios = items && items.length > 1 ? items : null;
   const privateData = useOptionalPrivateDrive();
   const service = privateData?.api ?? drive;
   const toast = useToast();
@@ -3181,6 +3189,8 @@ export function MoveDialog({
   const [loadError, setLoadError] = useState(false);
   const [moving, setMoving] = useState(false);
 
+  // Lo que se mueve no puede ser su propio destino.
+  const movidos = useMemo(() => new Set((varios ?? [item]).map((it) => it.path)), [varios, item]);
   const loadDest = useCallback(
     async (target: string) => {
       setFolders(null);
@@ -3191,7 +3201,7 @@ export function MoveDialog({
         const res = await service.list(target);
         setFolders(
           res.items
-            .filter((it) => it.isDirectory && it.path !== item.path)
+            .filter((it) => it.isDirectory && !movidos.has(it.path))
             // Se ordena con el idioma del usuario, no con uno fijo: la ñ, los
             // acentos y la ö no se colocan igual en las cinco lenguas.
             .sort((a, b) => a.name.localeCompare(b.name, intlTag(locale))),
@@ -3200,25 +3210,41 @@ export function MoveDialog({
         setLoadError(true);
       }
     },
-    [service, item.path, locale],
+    [service, movidos, locale],
   );
 
   useEffect(() => {
     void loadDest(dest);
   }, [dest, loadDest]);
 
-  // Carpeta actual del recurso: mover ahí es un no-op, se deshabilita.
-  const currentParent = '/' + item.path.split('/').filter(Boolean).slice(0, -1).join('/');
-  const noop = dest === currentParent;
+  // Carpeta actual del recurso: mover ahí es un no-op, se deshabilita. Con varios, si
+  // TODOS viven ya en ella.
+  const padreDe = (ruta: string) => '/' + ruta.split('/').filter(Boolean).slice(0, -1).join('/');
+  const destinoDe = (it: DriveResource) =>
+    privateData ? (dest === '/' ? '/' + it.name : dest + '/' + it.name) : dest;
+  const noop = (varios ?? [item]).every((it) => padreDe(it.path) === dest);
 
   const onConfirm = async () => {
     if (noop || moving) return;
     setMoving(true);
-    try {
-      await service.move(
-        item.path,
-        privateData ? (dest === '/' ? '/' + item.name : dest + '/' + item.name) : dest,
+    if (varios) {
+      // De uno en uno: en la bóveda cada movimiento reescribe el mismo árbol cifrado.
+      const pendientes = varios.filter((it) => padreDe(it.path) !== dest);
+      const { fallidos } = await enTandas(
+        pendientes,
+        (it) => service.move(it.path, destinoDe(it)),
+        1,
       );
+      toast.notify(
+        fallidos.length === 0
+          ? { tone: 'success', title: t('files.batch.moveDone', { count: pendientes.length }) }
+          : { tone: 'danger', title: t('files.batch.moveFailed') },
+      );
+      onMoved();
+      return;
+    }
+    try {
+      await service.move(item.path, destinoDe(item));
       toast.notify({ tone: 'success', title: t('move.done', { name: item.name }) });
       onMoved();
     } catch (e) {
@@ -3239,7 +3265,11 @@ export function MoveDialog({
     <Modal
       open
       onClose={onClose}
-      title={t('move.title', { name: item.name })}
+      title={
+        varios
+          ? t('files.batch.moveTitle', { count: varios.length })
+          : t('move.title', { name: item.name })
+      }
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={moving}>
@@ -3343,7 +3373,7 @@ export function MoveDialog({
       </div>
       <p class="text-text-subtle mt-2 text-sm">
         {noop
-          ? t('move.noop')
+          ? t(varios ? 'files.batch.here' : 'move.noop')
           : t('move.destination', { path: dest === '/' ? t('nav.myDrive') : dest })}
       </p>
     </Modal>
@@ -4712,6 +4742,9 @@ function Cabecera({
   );
 }
 
+/** Una fila de la lista: un elemento con su índice, o el rótulo de un tramo. */
+type FilaDeLista = { item: DriveResource; indice: number } | { tramo: string };
+
 /**
  * FileList — vista lista VIRTUALIZADA (VirtualList de @sytue/ui): con decenas
  * de miles de ficheros solo se pintan las filas visibles + overscan. Cabecera
@@ -4752,10 +4785,15 @@ export function FileList({
   onToggleAll,
   orden,
   onOrdenar,
+  tramos,
 }: RowActions & {
   /** Con `onOrdenar`, las cabeceras son botones que ordenan y anuncian `aria-sort`. */
   orden?: Orden | undefined;
   onOrdenar?: ((campo: CampoOrden) => void) | undefined;
+  /** Rótulos de tramo dentro de la lista (los días de «Recientes»): `desde` es el índice
+   *  del primer elemento de cada uno. Son filas que separan (`isSeparator`): no cuentan
+   *  en el «3 de 120» que anuncia cada fila. */
+  tramos?: readonly { titulo: string; desde: number }[] | undefined;
   hasMore: boolean;
   loadingMore: boolean;
   onLoadMore: () => void;
@@ -4766,9 +4804,44 @@ export function FileList({
   onToggleAll?: (() => void) | undefined;
 }) {
   const { t } = useDriveT();
+  // Las filas de la lista virtual: cada elemento con su índice y, delante del primero de
+  // cada tramo, su rótulo. Sin tramos, una fila por elemento, como siempre.
+  const filas = useMemo<FilaDeLista[]>(() => {
+    const titulos = new Map(tramos?.map((x) => [x.desde, x.titulo]));
+    const out: FilaDeLista[] = [];
+    items.forEach((item, indice) => {
+      const titulo = titulos.get(indice);
+      if (titulo) out.push({ tramo: titulo });
+      out.push({ item, indice });
+    });
+    return out;
+  }, [items, tramos]);
+  // De índice de elemento a índice de fila (con rótulos delante, ya no son el mismo).
+  const filaDe = useMemo(() => {
+    const out: number[] = [];
+    filas.forEach((f, i) => {
+      if ('item' in f) out.push(i);
+    });
+    return out;
+  }, [filas]);
+  const esRotulo = useCallback(
+    (i: number) => {
+      const f = filas[i];
+      return !!f && 'tramo' in f;
+    },
+    [filas],
+  );
+  const separa = tramos?.length ? esRotulo : undefined;
+  const estimar = useCallback((i: number) => (esRotulo(i) ? 40 : 53), [esRotulo]);
   // Clave estable por fila (la ruta): la caché de medición del virtualizador
   // sobrevive a inserciones/borrados sin saltos de scroll.
-  const getKey = useMemo(() => (i: number) => items[i]?.path ?? i, [items]);
+  const getKey = useMemo(
+    () => (i: number) => {
+      const f = filas[i];
+      return f ? ('item' in f ? f.item.path : `tramo:${f.tramo}`) : i;
+    },
+    [filas],
+  );
   // Las flechas necesitan el handle aunque quien pinta la lista no lo pida.
   const handlePropio = useRef<VirtualListHandle>(null);
   const handle = listaRef ?? handlePropio;
@@ -4780,10 +4853,41 @@ export function FileList({
       e,
       index,
       items.length,
-      (i) => handle.current?.scrollToIndex(i, { align: 'auto' }),
+      (i) => handle.current?.scrollToIndex(filaDe[i] ?? i, { align: 'auto' }),
       (i) => lista?.querySelector<HTMLElement>(`[data-drive-fila="${i}"]`) ?? null,
     );
   };
+  // La fila de un elemento: `index` es su sitio entre los ELEMENTOS (el de la casilla,
+  // el del rango con Mayús y el de las flechas), no entre las filas con rótulos.
+  const filaDeElemento = (item: DriveResource, index: number) => (
+    <FileRow
+      item={item}
+      index={index}
+      onOpen={onOpen}
+      onDownload={onDownload}
+      folderDownload={folderDownload}
+      showLocation={showLocation}
+      onShowInFolder={onShowInFolder}
+      onShare={onShare}
+      onRename={onRename}
+      onMove={onMove}
+      onCopy={onCopy}
+      onDelete={onDelete}
+      onVersions={onVersions}
+      onDetails={onDetails}
+      onOrganizePdf={onOrganizePdf}
+      onLabel={onLabel}
+      onResumen={onResumen}
+      favoriteIds={favoriteIds}
+      onToggleFavorite={onToggleFavorite}
+      selectedIds={selectedIds}
+      selectionActive={selectionActive}
+      onToggleSelect={onToggleSelect}
+      onDragItem={onDragItem}
+      onDropOnFolder={onDropOnFolder}
+      onMoverFoco={moverFoco}
+    />
+  );
   return (
     <>
       {/* El fondo de la hoja (no bg-surface): se funde con ella en claro, en oscuro y
@@ -4818,8 +4922,11 @@ export function FileList({
         <span aria-hidden="true" class="w-8 shrink-0" />
       </div>
       <VirtualList
-        items={items}
-        estimateSize={53} /* py-2 (16) + icono 36 + hairline 1; la real se mide */
+        items={filas}
+        // py-2 (16) + icono 36 + hairline 1; un rótulo, pt-4 + su línea + pb-1.5. La real
+        // se mide.
+        estimateSize={estimar}
+        {...(separa ? { isSeparator: separa } : {})}
         data-drive-scroll
         getItemKey={getKey}
         handleRef={handle}
@@ -4830,35 +4937,14 @@ export function FileList({
           const el = e.currentTarget;
           if (hasMore && el.scrollTop + el.clientHeight >= el.scrollHeight - 600) onLoadMore();
         }}
-        renderItem={(item, index) => (
-          <FileRow
-            item={item}
-            index={index}
-            onOpen={onOpen}
-            onDownload={onDownload}
-            folderDownload={folderDownload}
-            showLocation={showLocation}
-            onShowInFolder={onShowInFolder}
-            onShare={onShare}
-            onRename={onRename}
-            onMove={onMove}
-            onCopy={onCopy}
-            onDelete={onDelete}
-            onVersions={onVersions}
-            onDetails={onDetails}
-            onOrganizePdf={onOrganizePdf}
-            onLabel={onLabel}
-            onResumen={onResumen}
-            favoriteIds={favoriteIds}
-            onToggleFavorite={onToggleFavorite}
-            selectedIds={selectedIds}
-            selectionActive={selectionActive}
-            onToggleSelect={onToggleSelect}
-            onDragItem={onDragItem}
-            onDropOnFolder={onDropOnFolder}
-            onMoverFoco={moverFoco}
-          />
-        )}
+        renderItem={(fila) =>
+          'tramo' in fila ? (
+            // El rótulo de los días de «Recientes»: el mismo que el de la vista plana.
+            <h2 class="sytue-overline text-text-subtle px-3 pt-4 pb-1.5">{fila.tramo}</h2>
+          ) : (
+            filaDeElemento(fila.item, fila.indice)
+          )
+        }
       />
       {loadingMore ? (
         <div
@@ -5081,7 +5167,7 @@ export function FileListSkeleton() {
   );
 }
 
-function FileGrid({
+export function FileGrid({
   items,
   onOpen,
   onDownload,
@@ -5617,7 +5703,7 @@ const SECTION_META = {
 } as const;
 
 /** CLAVE de catálogo del rótulo de cada tramo de «Recientes». */
-const RECENT_GROUP_TITLE = {
+export const RECENT_GROUP_TITLE = {
   today: 'recent.group.today',
   yesterday: 'recent.group.yesterday',
   thisWeek: 'recent.group.thisWeek',

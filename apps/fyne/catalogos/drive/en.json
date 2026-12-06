@@ -358,7 +358,9 @@
   "preview.pdf.more": "Showing the first pages.",
   "preview.pdf.open": "Open in Sytue PDF",
   "preview.pdf.page": "Page {n} of {name}",
+  "preview.position": "{current} of {total}",
   "preview.prev": "Previous",
+  "preview.unsupported": "There’s no preview for this type of file.",
   "purge.days": {
     "one": "Permanently deleted in 1 day ({date})",
     "other": "Permanently deleted in {count} days ({date})"

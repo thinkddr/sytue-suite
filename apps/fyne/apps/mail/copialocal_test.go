@@ -143,7 +143,7 @@ func TestEnviarSinConexionGuardaLaCopiaYDejaElRedactorAbierto(t *testing.T) {
 	b, _ := buzonConCopia(t, s, st)
 	b.abrirRedactor(Borrador{Para: "grace@example.org", Asunto: "Hola", Cuerpo: "Nos vemos el lunes."})
 	rd := b.redaccion
-	b.enviar(rd, false)
+	b.enviar(rd, avisosVistos{})
 	if b.redaccion != rd {
 		t.Fatal("enviar sin red cerró el redactor")
 	}
@@ -155,7 +155,7 @@ func TestEnviarSinConexionGuardaLaCopiaYDejaElRedactorAbierto(t *testing.T) {
 	}
 
 	s.errEnvio = nil
-	b.enviar(rd, false)
+	b.enviar(rd, avisosVistos{})
 	if s.pidio("Send") != 2 || b.redaccion != nil {
 		t.Fatalf("con red no salió: %v", s.llamadas)
 	}

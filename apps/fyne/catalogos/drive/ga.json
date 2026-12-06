@@ -406,7 +406,9 @@
   "preview.pdf.more": "Tá na chéad leathanaigh á dtaispeáint.",
   "preview.pdf.open": "Oscail in Sytue PDF",
   "preview.pdf.page": "Leathanach {n} de {name}",
+  "preview.position": "{current} as {total}",
   "preview.prev": "Roimhe seo",
+  "preview.unsupported": "Níl réamhamharc ar fáil don chineál comhaid seo.",
   "purge.days": {
     "one": "Scriosfar go buan i gceann lá amháin ({date})",
     "two": "Scriosfar go buan i gceann {count} lá ({date})",

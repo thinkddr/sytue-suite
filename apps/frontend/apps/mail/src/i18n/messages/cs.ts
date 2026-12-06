@@ -317,6 +317,14 @@ export const cs: AppCatalog<typeof en> = {
   'list.emptySearchDescription': 'Zkuste jiná slova nebo hledejte podle pole Od či předmětu.',
   'list.emptyTitle': '{folder}: žádné zprávy',
   'list.emptyDescription': 'Přijaté zprávy se zobrazí tady. Mezitím můžete napsat první.',
+  'list.inboxEmptyTitle': 'Vše vyřízeno',
+  'list.inboxEmptyDescription':
+    'Ve složce Doručená pošta nic nezbývá. Nové zprávy se zobrazí tady.',
+  'list.junkEmptyTitle': 'Žádný spam',
+  'list.junkEmptyDescription':
+    'Zprávy, které vypadají jako spam, končí tady, mimo doručenou poštu.',
+  'list.trashEmptyTitle': 'Koš je prázdný',
+  'list.trashEmptyDescription': 'Smazané zprávy tu zůstanou, dokud koš nevysypete.',
   'list.selectConversation': 'Vybrat konverzaci: {subject}',
   'list.unreadPrefix': 'Nepřečtené. ',
   'list.messagesInThread': {
@@ -451,6 +459,8 @@ export const cs: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{date}, {name} píše:',
   'reader.showQuoted': 'Zobrazit citovaný text',
   'reader.hideQuoted': 'Skrýt citovaný text',
+  'reader.expandAll': 'Rozbalit vše',
+  'reader.collapseAll': 'Sbalit vše',
   'reader.unknownSender': 'Neznámá adresa',
   'batch.toolbar': 'Hromadné akce',
   'batch.selected': {
@@ -534,6 +544,9 @@ export const cs: AppCatalog<typeof en> = {
   'compose.noAttachmentTitle': 'Odeslat bez příloh',
   'compose.noAttachmentBody': 'Zpráva zmiňuje přílohu, ale žádná není připojena. Přesto odeslat?',
   'compose.noAttachmentSend': 'Přesto odeslat',
+  'compose.noSubjectTitle': 'Odeslat bez předmětu',
+  'compose.noSubjectBody': 'Zpráva nemá předmět. Přesto odeslat?',
+  'compose.noSubjectSend': 'Přesto odeslat',
   'compose.sendFailed': 'Zprávu se nepodařilo odeslat',
   'compose.sendForbidden': 'Z této adresy vaše schránka nemůže odesílat. Zkontrolujte pole Od.',
   'compose.sendInvalid': 'Zpráva byla odmítnuta: zkontrolujte adresy a datum odeslání.',

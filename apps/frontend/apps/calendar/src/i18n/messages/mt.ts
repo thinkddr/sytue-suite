@@ -593,4 +593,11 @@ export const mt: AppCatalog<typeof en> = {
   'availability.copyFailed': 'Ma setax jiġi kkupjat. Agħżel it-test u kkopjah int.',
   'availability.textHeader': 'Id-disponibbiltà tiegħi ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Uri dan il-kalendarju biss',
+  'nav.showAll': 'Uri l-kalendarji kollha',
+  'popover.repeatsCustom': 'Jirrepeti skont skeda personalizzata',
+  'popover.copyDetails': 'Ikkopja d-dettalji',
+  'popover.detailsCopied': 'Id-dettalji ġew ikkupjati',
+  'popover.copyFailed': 'Id-dettalji ma setgħux jiġu kkupjati.',
+  'popover.emailGuests': 'Ikteb lill-persuni mistiedna',
 };

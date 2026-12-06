@@ -14,7 +14,7 @@ import type { Locale } from '@sytue/i18n';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { cx, usePointerDrag, useToast } from '@sytue/ui';
 import type { GridEvent } from './CalendarGrid.js';
-import { eventInstant, parseTzid, isToday, isoWeek, timeLabel } from './dates.js';
+import { dayMonthLabel, eventInstant, parseTzid, isToday, isoWeek, timeLabel } from './dates.js';
 import { DiaDeSemana } from './DiaDeSemana.js';
 import { tieneRepeticion } from '../lib/ical.js';
 import {
@@ -30,15 +30,17 @@ import {
   assignRows,
   sliceWeeks,
   rowCount,
-  barTextColor,
   type Bar,
   type Segment,
 } from './multiDayLayout.js';
 import { useT } from '../i18n/index.js';
+import { pinturaBarra } from '../lib/apagados.js';
 
 /** Alto de una hora en px: fija la escala minuto→píxel de toda la rejilla. */
 const HOUR_PX = 48;
 const PX_PER_MIN = HOUR_PX / 60;
+/** Alto a partir del cual un bloque enseña su lugar: una hora, donde caben las tres líneas. */
+const ALTO_CON_LUGAR = HOUR_PX;
 const TOTAL_PX = DAY_MINUTES * PX_PER_MIN;
 
 // Geometría de las barras de la franja «todo el día».
@@ -72,6 +74,11 @@ interface Props {
   duracion?: number | undefined;
   /** Número de semana ISO en la esquina de la cabecera (vista semana). */
   numeroSemana?: boolean | undefined;
+  /**
+   * Abre ese día en la vista de día. Con él (y más de un día), la cabecera de cada
+   * columna es un botón, como el número del día en el mes (`NumeroDia`).
+   */
+  onOpenDay?: ((day: Date) => void) | undefined;
 }
 
 interface TimedBlock {
@@ -146,6 +153,7 @@ export function TimeGrid({
   jornada = [9, 18],
   duracion = 60,
   numeroSemana = false,
+  onOpenDay,
 }: Props): JSX.Element {
   const t = useT(locale);
   const toast = useToast();
@@ -418,19 +426,43 @@ export function TimeGrid({
                     isToday(day) && 'bg-selected',
                   )}
                 >
-                  <div class="flex items-baseline gap-1.5 px-3 py-2 @max-[110px]:flex-col @max-[110px]:items-center @max-[110px]:gap-0 @max-[110px]:px-0.5">
-                    <span class="text-text-subtle sytue-overline max-w-full truncate">
-                      <DiaDeSemana locale={locale} dia={(day.getDay() + 6) % 7} />
-                    </span>
-                    <span
-                      class={cx(
-                        'text-sm font-semibold tabular-nums',
-                        isToday(day) ? 'text-primary-text' : 'text-text',
-                      )}
-                    >
-                      {day.getDate()}
-                    </span>
-                  </div>
+                  {/* En la semana, pulsar la cabecera abre ESE día, como el número del
+                      día en el mes. El día suelto no se abre a sí mismo. */}
+                  {(() => {
+                    const clase =
+                      'flex items-baseline gap-1.5 px-3 py-2 @max-[110px]:flex-col @max-[110px]:items-center @max-[110px]:gap-0 @max-[110px]:px-0.5';
+                    const dentro = (
+                      <>
+                        <span class="text-text-subtle sytue-overline max-w-full truncate">
+                          <DiaDeSemana locale={locale} dia={(day.getDay() + 6) % 7} />
+                        </span>
+                        <span
+                          class={cx(
+                            'text-sm font-semibold tabular-nums',
+                            isToday(day) ? 'text-primary-text' : 'text-text',
+                          )}
+                        >
+                          {day.getDate()}
+                        </span>
+                      </>
+                    );
+                    return onOpenDay && days.length > 1 ? (
+                      <button
+                        type="button"
+                        data-abre-dia=""
+                        aria-label={t('grid.openDay', { date: dayMonthLabel(locale, day) })}
+                        onClick={() => onOpenDay(day)}
+                        class={cx(
+                          clase,
+                          'sytue-focus-ring hover:bg-surface-sunken w-full text-left transition-colors duration-150',
+                        )}
+                      >
+                        {dentro}
+                      </button>
+                    ) : (
+                      <div class={clase}>{dentro}</div>
+                    );
+                  })()}
                 </div>
               ))}
             </div>
@@ -648,7 +680,7 @@ function EventBlock({
     <div
       role="button"
       tabIndex={0}
-      aria-label={`${event.summary || t('event.untitled')}, ${timeLabel(locale, startAt)}`}
+      aria-label={`${event.summary || t('event.untitled')}, ${timeLabel(locale, startAt)}${event.rechazado ? ` · ${t('guests.status.declined')}` : ''}`}
       title={event.summary}
       onPointerDown={onPointerDownBlock}
       // Solo lectura (suscripción ICS): no arrastra, así que el clic nativo abre la
@@ -672,17 +704,30 @@ function EventBlock({
       style={blockStyle(startMin, endMin, col, cols)}
     >
       <span
-        class="absolute inset-y-0 left-0 w-[3px]"
+        class={cx('absolute inset-y-0 left-0 w-[3px]', event.pasado && 'opacity-50')}
         style={{ backgroundColor: event.color ?? color }}
         aria-hidden="true"
       />
       <div class="min-w-0 py-0.5 pr-1 pl-2">
-        <div class="truncate text-xs leading-tight font-medium">
+        <div
+          class={cx(
+            'truncate text-xs leading-tight font-medium',
+            event.pasado && 'text-text-muted',
+            event.rechazado && 'line-through',
+          )}
+        >
           {event.summary || t('event.untitled')}
         </div>
         {height >= 34 ? (
           <div class="text-text-muted text-2xs truncate leading-tight tabular-nums">
             {rangeLabel(locale, startAt, startMin, endMin)}
+          </div>
+        ) : null}
+        {/* Con una hora de alto o más, el lugar en una tercera línea: así se sabe ADÓNDE
+            hay que ir sin abrir el evento. Fyne, igual (`AltoConLugar`). */}
+        {height >= ALTO_CON_LUGAR && event.location?.trim() ? (
+          <div data-lugar="" class="text-text-muted text-2xs truncate leading-tight">
+            {event.location.trim()}
           </div>
         ) : null}
       </div>
@@ -791,14 +836,14 @@ function AllDayBar({
 }): JSX.Element {
   const t = useT(locale);
   const event = seg.item;
-  const fill = event.color ?? color;
+  const pintura = pinturaBarra(event.color ?? color, event.pasado);
   const inL = seg.continuesLeft ? 0 : 3;
   const inR = seg.continuesRight ? 0 : 3;
   return (
     <button
       type="button"
       title={event.summary}
-      aria-label={event.summary || t('event.untitled')}
+      aria-label={`${event.summary || t('event.untitled')}${event.rechazado ? ` · ${t('guests.status.declined')}` : ''}`}
       onClick={(e) => {
         e.stopPropagation();
         onSelect(event, e.currentTarget.getBoundingClientRect());
@@ -816,17 +861,19 @@ function AllDayBar({
         'sytue-focus-ring focus-visible:z-10',
         seg.continuesLeft ? 'rounded-l-none' : 'rounded-l-[3px]',
         seg.continuesRight ? 'rounded-r-none' : 'rounded-r-[3px]',
+        pintura.clase,
       )}
       style={{
         top: `${STRIP_PAD + seg.row * STRIP_BAR_H}px`,
         left: `calc(${(seg.col / cols) * 100}% + ${inL}px)`,
         width: `calc(${(seg.span / cols) * 100}% - ${inL + inR}px)`,
         height: `${STRIP_BAR_INNER_H}px`,
-        backgroundColor: fill,
-        color: barTextColor(fill),
+        ...pintura.estilo,
       }}
     >
-      <span class="truncate text-xs leading-none font-medium">
+      <span
+        class={cx('truncate text-xs leading-none font-medium', event.rechazado && 'line-through')}
+      >
         {event.summary || t('event.untitled')}
       </span>
     </button>

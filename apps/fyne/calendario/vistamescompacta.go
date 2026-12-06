@@ -1132,13 +1132,17 @@ type filaEventoDia struct {
 	ui.Pulsable
 	color          color.NRGBA
 	cuando, titulo string
+	// marcas son las de `apagados.go`: en tenue lo que ya pasó, tachado lo rechazado.
+	marcas Ocurrencia
 }
 
 func (p *Pantalla) nuevaFilaEventoDia(f FilaDia, _ tema.Variante) *filaEventoDia {
 	fila := &filaEventoDia{color: colorPunto(f.O), cuando: p.cuandoFila(f), titulo: resumenDe(*f.O, p.t("event.untitled", nil))}
+	fila.marcas = Ocurrencia{Color: fila.color, Pasada: f.O.Pasada, Rechazada: f.O.Rechazada}
 	// «Tenis, 14:00 – 15:00»: el separador es del catálogo (`grid.blockAria`, el nombre
 	// de un bloque de la semana), no una coma escrita aquí.
-	fila.Nombre = p.t("grid.blockAria", i18n.Vars{"title": fila.titulo, "time": fila.cuando})
+	fila.Nombre = conRechazo(p.t("grid.blockAria", i18n.Vars{"title": fila.titulo, "time": fila.cuando}),
+		*f.O, p.t("guests.status.declined", nil))
 	o := f.O
 	fila.AlPulsar = func() {
 		if p.AlAbrirEvento != nil {
@@ -1195,11 +1199,15 @@ func (r *filaEventoRenderer) Layout(t fyne.Size) {
 func (r *filaEventoRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.velo.FillColor = color.NRGBA{}
+	fondo := tema.Color("surface", v)
 	if r.f.Encima() {
-		r.velo.FillColor = tema.Color("bg-subtle", v)
+		fondo = tema.Color("bg-subtle", v)
+		r.velo.FillColor = fondo
 	}
+	r.punto.FillColor = tintaPunto(r.f.marcas, fondo)
 	r.cuando.Color = tema.Color("text-muted", v)
-	r.titulo.Color = tema.Color("text", v)
+	r.titulo.Color = tintaTitulo(r.f.marcas, v)
+	tachar(r.titulo, r.f.marcas)
 	r.aro.Pintar(v)
 	r.aro.Ver(r.f.Enfocado())
 	r.Layout(r.f.Size())

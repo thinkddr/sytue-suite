@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   BotonFlotante,
+  BulkActionBar,
   Button,
+  DURACION_DESHACER,
   EmptyState,
   Icon,
   Input,
@@ -10,11 +12,16 @@ import {
   Migas,
   Modal,
   SectionHeader,
+  SegmentedControl,
   ShortcutsModal,
   Spinner,
   cx,
+  enTandas,
+  idsDelRango,
   marcarAppLista,
   useToast,
+  useUltimo,
+  type VirtualListHandle,
 } from '@sytue/ui';
 import { useI18n } from '@sytue/i18n/preact';
 import type { DriveResource } from '@sytue/api-clients';
@@ -22,22 +29,46 @@ import { MatrixSecurityError, PrivateDriveError } from '@sytue/offline/matrix';
 import { usePrivateDrive } from '../client/private-browser.js';
 import { useT, type DriveMessageKey } from '../i18n/index.js';
 import { accionDeEvento, gruposDeAtajos, type AccionAtajo } from '../lib/atajos.js';
+import { agruparPorFecha } from '../lib/grupos-fecha.js';
+import {
+  esOrdenDelServicio,
+  guardarVista,
+  leerVista,
+  ordenarRecursos,
+  type Vista,
+} from '../lib/orden.js';
 import { FILTROS_TIPO, filtrarPorTipo, migasDe, vecinoDe, type FiltroTipo } from '../lib/tipos.js';
 import { Glyph } from './glyphs.js';
+import { SelectorOrden, useOrdenRecordado } from './SelectorOrden.js';
 import { VersionsDialog } from './VersionsDialog.js';
 import {
   collectDropEntries,
+  FileGrid,
+  FileIcon,
   FileList,
   FileListSkeleton,
+  formatDate,
+  formatSize,
   MoveDialog,
   previewKind,
+  RECENT_GROUP_TITLE,
   TrashView,
   type UploadEntry,
 } from './FileBrowser.js';
 
-/** Los atajos que esta vista atiende: buscar, subir, nueva carpeta y la hoja. Los de la
- *  selección (Supr, F2, ⌘A) no, porque aquí no se selecciona. */
-const ACCIONES_BOVEDA: readonly AccionAtajo[] = ['search', 'upload', 'newFolder', 'help'];
+/** Los atajos que esta vista atiende: los de crear y buscar, la hoja y, desde que la
+ *  bóveda selecciona (2026-12-05), los de la selección y el de la vista. */
+const ACCIONES_BOVEDA: readonly AccionAtajo[] = [
+  'search',
+  'upload',
+  'newFolder',
+  'trash',
+  'rename',
+  'selectAll',
+  'clearSelection',
+  'toggleView',
+  'help',
+];
 
 const ROTULO_TIPO: Record<FiltroTipo, DriveMessageKey> = {
   todo: 'files.type.all',
@@ -52,10 +83,34 @@ const parent = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/';
 const join = (path: string, name: string) => (path === '/' ? '/' + name : path + '/' + name);
 function remember(item: DriveResource) {
   const url = new URL(window.location.href);
-  for (const key of ['path', 'preview', 'file', 'folder']) url.searchParams.delete(key);
+  for (const key of ['path', 'preview', 'file', 'folder', 'mark']) url.searchParams.delete(key);
   if (item.path !== '/' && item.id)
     url.searchParams.set(item.isDirectory ? 'folder' : 'file', item.id);
   window.history.replaceState(null, '', url);
+}
+/** El orden de «Recientes» con sus tramos de días: los elementos, juntos por tramo, y
+ *  dónde empieza cada uno. Sin reordenar dentro del tramo (lib/grupos-fecha.ts). */
+function enTramosDeFecha(
+  items: readonly DriveResource[],
+  titulo: (clave: DriveMessageKey) => string,
+): { items: DriveResource[]; tramos: { titulo: string; desde: number }[] } {
+  const out: DriveResource[] = [],
+    tramos: { titulo: string; desde: number }[] = [];
+  for (const g of agruparPorFecha(items)) {
+    tramos.push({ titulo: titulo(RECENT_GROUP_TITLE[g.grupo]), desde: out.length });
+    out.push(...g.items);
+  }
+  return { items: out, tramos };
+}
+/** El sitio de `item` entre los FICHEROS de la lista que se ve («3 de 12»): las carpetas
+ *  no se previsualizan, así que tampoco cuentan. */
+function posicionEn(
+  lista: readonly DriveResource[],
+  item: DriveResource,
+): { current: number; total: number } | null {
+  const ficheros = lista.filter((it) => !it.isDirectory);
+  const i = ficheros.findIndex((it) => it.path === item.path);
+  return i < 0 ? null : { current: i + 1, total: ficheros.length };
 }
 /** The familiar file rows, backed exclusively by this account's verified private repository. */
 export function PrivateFileBrowser({
@@ -135,6 +190,34 @@ function PrivateFilesContent({
   // «Filtrar por tipo» (lib/tipos.ts): sobre lo cargado, sin otra consulta.
   const [tipo, setTipo] = useState<FiltroTipo>('todo');
   const [atajosOpen, setAtajosOpen] = useState(false);
+  // Lista o cuadrícula, y el orden: recordados en este navegador, los mismos que los del
+  // Drive de servidor, y leídos tras montar por lo mismo (la isla se pinta también en el
+  // servidor). El orden va en el cliente: el servicio no ve los ficheros de la bóveda.
+  const [vista, setVistaEstado] = useState<Vista>('list');
+  useEffect(() => setVistaEstado(leerVista()), []);
+  const cambiarVista = (v: Vista) => {
+    setVistaEstado(v);
+    guardarVista(v);
+  };
+  const { orden, ordenarPor } = useOrdenRecordado();
+  // La selección (por id) y su ancla para Mayús + clic. Se vacía al cambiar de carpeta,
+  // de búsqueda o de filtro: lo marcado que ya no se ve no puede ir a la papelera.
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  const anclaRef = useRef(-1);
+  const [loteMover, setLoteMover] = useState<DriveResource[] | null>(null),
+    [lotePapelera, setLotePapelera] = useState(false);
+  // «Mostrar en su carpeta»: qué marcar y llevar a la vista cuando llegue la carpeta.
+  const revelarRef = useRef<{ carpeta: string; id: string } | null>(null);
+  const listaRef = useRef<VirtualListHandle>(null);
+  // Ficheros del sistema arrastrados encima: el velo de «Suelta aquí para subir». Se
+  // cuentan las entradas y salidas, porque los hijos disparan `dragleave` al entrar en
+  // ellos y el velo parpadeaba.
+  const [arrastrando, setArrastrando] = useState(false);
+  const profundidadRef = useRef(0);
+  // La subida en curso: «Subiendo 2/5: acta.pdf», con su barra.
+  const [subida, setSubida] = useState<{ current: number; total: number; name: string } | null>(
+    null,
+  );
   // `sytue:app-ready`: la carpeta ya enseña sus archivos (o por qué no).
   useEffect(() => {
     if (items !== null || failed) marcarAppLista();
@@ -170,6 +253,10 @@ function PrivateFilesContent({
             ? await data.byID('folder', folder, signal)
             : await data.resolve(initial.get('path') || '/', signal);
         if (signal.aborted) return;
+        // Desde Recientes o Destacados, «Mostrar en su carpeta» deja en `mark` el id
+        // (nunca la ruta: la bóveda no la saca del navegador) de lo que hay que marcar.
+        const marca = initial.get('mark');
+        if (marca && item.isDirectory) revelarRef.current = { carpeta: item.path, id: marca };
         setPath(item.isDirectory ? item.path : parent(item.path));
         if (!item.isDirectory) setPreview(item);
         else if (initial.get('preview'))
@@ -203,6 +290,8 @@ function PrivateFilesContent({
     const signal = AbortSignal.any([controller.signal, data.session.signal]);
     requestsRef.current = signal;
     setItems(null);
+    setSelected(new Set());
+    anclaRef.current = -1;
     setCursor(undefined);
     setFailed(false);
     fetchingRef.current = false;
@@ -272,42 +361,120 @@ function PrivateFilesContent({
   };
   // «Mostrar en su carpeta» de un resultado de búsqueda, de Recientes o de Destacados:
   // la carpeta que lo contiene, abierta como cualquier otra (y en «Mi unidad»).
+  // Al llegar, el elemento queda marcado y a la vista, como en el Drive de servidor y en
+  // la app nativa: antes se abría la carpeta y había que buscarlo otra vez en ella.
   const showInFolder = (item: DriveResource) => {
     void data
       .resolve(parent(item.path))
-      .then(open)
+      .then((carpeta) => {
+        if (item.id && section === 'my') {
+          revelarRef.current = { carpeta: carpeta.path, id: item.id };
+          setTipo('todo'); // que el filtro no lo esconda
+        }
+        open(carpeta, item.id);
+      })
       .catch(() => toast.notify({ tone: 'danger', title: t('files.error.loadTitle') }));
   };
-  // Los atajos de la hoja de Drive que tienen sentido aquí: buscar, subir, nueva carpeta
-  // y la propia hoja. Los de la selección (Supr, F2, ⌘A) no: esta vista no selecciona.
-  useEffect(() => {
-    const puedeCrear = section === 'my' && initialized && !busy;
-    const onKey = (e: KeyboardEvent): void => {
-      const accion = accionDeEvento(e, { offline: false });
-      if (accion === 'help') setAtajosOpen(true);
-      else if (accion === 'search' && section === 'my')
-        document.getElementById('drive-private-search')?.focus();
-      else if (accion === 'upload' && puedeCrear) inputRef.current?.click();
-      else if (accion === 'newFolder' && puedeCrear) {
-        setName('');
-        setEdit({ kind: 'create' });
-      } else return;
-      e.preventDefault();
+  // Las cabeceras ordenan en «Mi unidad» fuera de una búsqueda (ahí manda la relevancia),
+  // como en el Drive de servidor.
+  const ordena = section === 'my' && !search.trim();
+  const vistos = useMemo(() => {
+    if (!items) return null;
+    const filtrados = filtrarPorTipo(items, tipo);
+    // «Recientes», por días («Hoy», «Ayer»…), como en el Drive de servidor: era una
+    // lista plana donde lo de esta mañana y lo del mes pasado se veían iguales.
+    if (section === 'recent') return enTramosDeFecha(filtrados, t);
+    return {
+      items: ordena ? ordenarRecursos(filtrados, orden, locale) : filtrados,
+      tramos: undefined,
     };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [section, initialized, busy]);
-  const visibles = useMemo(() => (items ? filtrarPorTipo(items, tipo) : null), [items, tipo]);
+  }, [items, tipo, section, ordena, orden, locale, t]);
+  const visibles = vistos?.items ?? null,
+    tramos = vistos?.tramos;
+  // Un orden que no es el del servicio necesita la carpeta entera: con media carpeta,
+  // «los más grandes» serían los más grandes de lo cargado. Son las filas de metadatos
+  // del repositorio local (páginas de 500), no los ficheros.
+  useEffect(() => {
+    if (ordena && cursor && !more && !esOrdenDelServicio(orden)) void loadMore();
+  }, [ordena, cursor, more, orden, loadMore]);
+  const filtrar = (f: FiltroTipo) => {
+    setTipo(f);
+    limpiarSeleccion();
+  };
+  // --- La selección ---
+  const seleccionados = useMemo(
+    () => (visibles ?? []).filter((it) => it.id && selected.has(it.id)),
+    [visibles, selected],
+  );
+  const nSel = seleccionados.length;
+  const seleccionables = useMemo(
+    () => (visibles ?? []).flatMap((it) => (it.id ? [it.id] : [])),
+    [visibles],
+  );
+  const todoMarcado = seleccionables.length > 0 && seleccionables.every((id) => selected.has(id));
+  function limpiarSeleccion() {
+    setSelected(new Set());
+    anclaRef.current = -1;
+  }
+  const toggleSelect = (item: DriveResource, index: number, shift: boolean) => {
+    if (!item.id) return;
+    const id = item.id;
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (shift && anclaRef.current >= 0) {
+        for (const x of idsDelRango(visibles ?? [], anclaRef.current, index)) next.add(x);
+      } else {
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        anclaRef.current = index;
+      }
+      return next;
+    });
+  };
+  const toggleSelectAll = () => {
+    setSelected(todoMarcado ? new Set() : new Set(seleccionables));
+    anclaRef.current = -1;
+  };
+  // «Mostrar en su carpeta», al llegar la carpeta: marcado, con el ancla en él, y a la
+  // vista. Si no está en lo cargado se pide la página siguiente; si ya no hay, no existe.
+  useEffect(() => {
+    const r = revelarRef.current;
+    if (!r || !visibles || search.trim()) return;
+    if (r.carpeta !== path) {
+      revelarRef.current = null;
+      return;
+    }
+    const indice = visibles.findIndex((i) => i.id === r.id);
+    if (indice < 0) {
+      // Todavía la lista de antes (la de la búsqueda, la de otra carpeta): a esperar.
+      if (!visibles.length || !visibles.every((i) => parent(i.path) === r.carpeta)) return;
+      if (cursor) void loadMore();
+      else revelarRef.current = null;
+      return;
+    }
+    revelarRef.current = null;
+    setSelected(new Set([r.id]));
+    anclaRef.current = indice;
+    const ruta = visibles[indice]!.path;
+    requestAnimationFrame(() => {
+      if (vista === 'list') listaRef.current?.scrollToIndex(indice, { align: 'center' });
+      else
+        document
+          .querySelector(`[data-drive-item="${CSS.escape(ruta)}"]`)
+          ?.scrollIntoView({ block: 'nearest' });
+    });
+  }, [visibles, path, search, cursor, vista, loadMore]);
   const download = (item: DriveResource) => {
     void data
       .download(item)
       .catch(() => toast.notify({ tone: 'danger', title: t('preview.failed') }));
   };
-  const open = (item: DriveResource) => {
+  const open = (item: DriveResource, marca?: string) => {
     if (item.isDirectory) {
       remember(item);
       if (section !== 'my') {
         const url = new URL(window.location.href);
+        if (marca) url.searchParams.set('mark', marca);
         url.searchParams.set('section', 'my');
         window.history.replaceState(null, '', url);
         if (onOpenFolder) onOpenFolder();
@@ -355,12 +522,44 @@ function PrivateFilesContent({
       .catch(() => toast.notify({ tone: 'danger', title: t('files.delete.failed') }))
       .finally(() => setBusy(false));
   };
+  // Los atajos de la hoja de Drive que tienen sentido aquí: buscar, subir, nueva carpeta,
+  // la propia hoja, «v» para cambiar de vista y los de la selección (Supr, F2, ⌘A; Escape
+  // la vacía desde `BulkActionBar`). El oyente se enlaza una vez y lee lo último por
+  // `useUltimo`, como el del Drive de servidor.
+  const alPulsarAtajo = useUltimo((e: KeyboardEvent): void => {
+    const puedeCrear = section === 'my' && initialized && !busy;
+    const accion = accionDeEvento(e, { offline: false });
+    const una = seleccionados.length === 1 ? seleccionados[0] : undefined;
+    if (accion === 'help') setAtajosOpen(true);
+    else if (accion === 'toggleView') cambiarVista(vista === 'list' ? 'grid' : 'list');
+    else if (accion === 'selectAll' && seleccionables.length > 0)
+      setSelected(new Set(seleccionables));
+    else if (accion === 'trash' && !busy && seleccionados.length > 1) setLotePapelera(true);
+    else if (accion === 'trash' && !busy && una) remove(una);
+    else if (accion === 'rename' && !busy && una) {
+      setName(una.name);
+      setEdit({ kind: 'rename', item: una });
+    } else if (accion === 'search' && section === 'my')
+      document.getElementById('drive-private-search')?.focus();
+    else if (accion === 'upload' && puedeCrear) inputRef.current?.click();
+    else if (accion === 'newFolder' && puedeCrear) {
+      setName('');
+      setEdit({ kind: 'create' });
+    } else return;
+    e.preventDefault();
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => alPulsarAtajo.current(e);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [alPulsarAtajo]);
   async function upload(entries: UploadEntry[]) {
     if (busy || !initialized || section !== 'my' || !entries.length) return;
     setBusy(true);
     try {
       const made = new Set<string>();
-      for (const entry of entries) {
+      for (const [i, entry] of entries.entries()) {
+        setSubida({ current: i + 1, total: entries.length, name: entry.file.name });
         let target = path;
         for (const part of entry.dir.split('/').filter(Boolean)) {
           if (part === '.' || part === '..') throw new MatrixSecurityError('reference');
@@ -386,8 +585,52 @@ function PrivateFilesContent({
       toast.notify({ tone: 'danger', title: t('shared.uploadFailed') });
       reload();
     } finally {
+      setSubida(null);
       setBusy(false);
     }
+  }
+  // «Papelera» con varios marcados (confirmado antes): de uno en uno, con el «Deshacer»
+  // de siempre para lo que llegó a irse.
+  async function papeleraLote() {
+    const lote = seleccionados;
+    if (busy || lote.length === 0) return;
+    setBusy(true);
+    const { hechos, fallidos } = await enTandas(lote, (it) => data.api.remove(it.path), 1);
+    setBusy(false);
+    setLotePapelera(false);
+    limpiarSeleccion();
+    reload();
+    if (fallidos.length > 0) {
+      toast.notify({ tone: 'danger', title: t('files.batch.trashFailed') });
+      return;
+    }
+    const devolver = hechos.filter((it) => it.id);
+    toast.notify({
+      tone: 'success',
+      title: t('files.batch.trashDone', { count: hechos.length }),
+      duration: DURACION_DESHACER,
+      ...(devolver.length > 0
+        ? {
+            action: {
+              label: t('files.delete.undo'),
+              onClick: () => void deshacerLote(devolver),
+            },
+          }
+        : {}),
+    });
+  }
+  async function deshacerLote(lote: DriveResource[]) {
+    const { hechos, fallidos } = await enTandas(
+      lote,
+      (it) => data.api.restore(it.id!, it.isDirectory ? 'folder' : 'file'),
+      1,
+    );
+    toast.notify(
+      fallidos.length === 0
+        ? { tone: 'success', title: t('files.batch.restored', { count: hechos.length }) }
+        : { tone: 'danger', title: t('files.batch.restorePartial', { count: fallidos.length }) },
+    );
+    reload();
   }
   async function save() {
     if (!edit || busy || !name.trim()) return;
@@ -415,13 +658,69 @@ function PrivateFilesContent({
       .catch(() => toast.notify({ tone: 'danger', title: t('files.error.loadTitle') }))
       .finally(() => setBusy(false));
   };
+  const puedeSubir = section === 'my' && initialized;
+  const conFicheros = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files');
+  // La rejilla de la bóveda: sin miniaturas (no se descifra un fichero para pintar una
+  // tesela) y, en Recientes, a tramos con su rótulo. `desde` coloca cada tramo en la
+  // serie de la selección, la misma que la de la lista.
+  const rejilla = (elementos: DriveResource[], desde: number) => (
+    <FileGrid
+      items={elementos}
+      onOpen={open}
+      onDownload={download}
+      showLocation={section === 'recent' || section === 'favorites' || !!search.trim()}
+      onShowInFolder={
+        section === 'recent' || section === 'favorites' || search.trim() ? showInFolder : undefined
+      }
+      onRename={(item) => {
+        setName(item.name);
+        setEdit({ kind: 'rename', item });
+      }}
+      onMove={setMoving}
+      onDelete={remove}
+      onVersions={setVersions}
+      favoriteIds={favoriteIds}
+      onToggleFavorite={busy ? undefined : toggleFavorite}
+      selectedIds={selected}
+      selectionActive={nSel > 0}
+      onToggleSelect={(item, i, shift) => toggleSelect(item, desde + i, shift)}
+    />
+  );
+  const selectorVista = (
+    <SegmentedControl
+      soloIcono
+      aria-label={t('files.viewLabel')}
+      opciones={[
+        { valor: 'list', rotulo: t('files.viewList'), icono: 'menu' },
+        { valor: 'grid', rotulo: t('files.viewGrid'), icono: 'grid' },
+      ]}
+      valor={vista}
+      onChange={cambiarVista}
+    />
+  );
   return (
     <div
-      class="flex h-full min-h-[60dvh] flex-col"
+      class="relative flex h-full min-h-[60dvh] flex-col"
+      onDragEnter={(event) => {
+        if (!conFicheros(event) || !puedeSubir) return;
+        event.preventDefault();
+        profundidadRef.current += 1;
+        if (!busy) setArrastrando(true);
+      }}
+      onDragLeave={(event) => {
+        if (!conFicheros(event)) return;
+        profundidadRef.current -= 1;
+        if (profundidadRef.current <= 0) {
+          profundidadRef.current = 0;
+          setArrastrando(false);
+        }
+      }}
       onDragOver={(event) => {
-        if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+        if (conFicheros(event)) event.preventDefault();
       }}
       onDrop={(event) => {
+        profundidadRef.current = 0;
+        setArrastrando(false);
         if (!event.dataTransfer?.types.includes('Files')) return;
         event.preventDefault();
         void collectDropEntries(event.dataTransfer)
@@ -429,6 +728,23 @@ function PrivateFilesContent({
           .catch(() => toast.notify({ tone: 'danger', title: t('shared.uploadFailed') }));
       }}
     >
+      {/* El velo de «Suelta aquí para subir», el del Drive de servidor: sin él, soltar
+          ficheros encima de la bóveda funcionaba sin que nada lo dijera. Decorativo: la
+          subida la anuncia su barra. `pointer-events-none`: el drop llega al contenedor. */}
+      {arrastrando ? (
+        <div
+          class="border-primary bg-bg/90 pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-xl border-2 border-dashed"
+          aria-hidden="true"
+          data-drive-velo
+        >
+          <div class="text-text flex flex-col items-center gap-2">
+            <span class="text-primary-text grid h-12 w-12 place-items-center">
+              <Glyph name="upload" size={24} />
+            </span>
+            <span class="text-base font-semibold">{t('files.dropHere')}</span>
+          </div>
+        </div>
+      ) : null}
       {section === 'recent' || section === 'favorites' ? (
         // La cabecera de sección de la casa, como la de la Papelera: su glifo, el título
         // en `sytue-h4` y el renglón que dice qué hay aquí. Era un `<h1>` en `sytue-h3`
@@ -446,9 +762,17 @@ function PrivateFilesContent({
             </span>
           }
           actions={
-            <Button variant="secondary" size="sm" disabled={busy || !initialized} onClick={refresh}>
-              {t('files.retry')}
-            </Button>
+            <div class="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={busy || !initialized}
+                onClick={refresh}
+              >
+                {t('files.retry')}
+              </Button>
+              {selectorVista}
+            </div>
           }
         />
       ) : (
@@ -468,10 +792,18 @@ function PrivateFilesContent({
               })),
             ]}
           />
-          <div class="flex flex-wrap gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            {/* «Ordenar» donde no hay cabeceras de columna: en la cuadrícula y en la
+                lista del teléfono (sus cabeceras de tamaño y fecha no se ven). */}
+            {ordena ? (
+              <div class={cx(vista === 'list' && 'md:hidden')}>
+                <SelectorOrden orden={orden} onOrdenar={ordenarPor} t={t} />
+              </div>
+            ) : null}
             <Button variant="secondary" disabled={busy || !initialized} onClick={refresh}>
               {t('files.retry')}
             </Button>
+            {selectorVista}
           </div>
         </div>
       )}
@@ -539,11 +871,77 @@ function PrivateFilesContent({
               size="xs"
               class="shrink-0"
               aria-pressed={tipo === f}
-              onClick={() => setTipo(f)}
+              onClick={() => filtrar(f)}
             >
               {t(ROTULO_TIPO[f])}
             </Button>
           ))}
+        </div>
+      ) : null}
+      {/* La barra de la selección, la de la suite: Mover y Papelera para varios a la vez.
+          Escape la vacía. Descargar en lote no: cada fichero se descifra y se entrega
+          por separado (el ZIP del servicio no ve los ficheros de la bóveda). */}
+      {nSel > 0 ? (
+        <BulkActionBar
+          count={nSel}
+          countLabel={t('files.selection.count', { count: nSel })}
+          label={t('files.selection.region')}
+          onClear={limpiarSeleccion}
+          class="px-4"
+        >
+          <div class="ml-auto flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              leadingIcon={<Glyph name="folderMove" size={16} />}
+              disabled={busy}
+              onClick={() => setLoteMover(seleccionados)}
+            >
+              {t('files.selection.move')}
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              leadingIcon={<Glyph name="trash" size={16} />}
+              disabled={busy}
+              onClick={() => {
+                if (nSel === 1) remove(seleccionados[0]!);
+                else setLotePapelera(true);
+              }}
+            >
+              {t('files.selection.trash')}
+            </Button>
+          </div>
+        </BulkActionBar>
+      ) : null}
+      {/* La subida, fichero a fichero: «Subiendo 2/5: acta.pdf» con su barra. Antes solo
+          se apagaba el «+» y, con muchos ficheros, nada decía cuánto faltaba. */}
+      {subida ? (
+        <div
+          class="border-border bg-bg-subtle border-b px-4 py-2"
+          role="status"
+          aria-live="polite"
+          aria-label={t('files.uploadProgress.aria', {
+            current: subida.current,
+            total: subida.total,
+          })}
+        >
+          <div class="text-text flex items-center gap-3 text-sm">
+            <Spinner size={16} />
+            <span class="min-w-0 truncate">
+              {t('files.uploadProgress.text', {
+                current: subida.current,
+                total: subida.total,
+                name: subida.name,
+              })}
+            </span>
+          </div>
+          <div class="bg-border mt-1.5 h-1 overflow-hidden rounded-full" aria-hidden="true">
+            <div
+              class="bg-primary h-full transition-[width] duration-150"
+              style={{ width: `${(subida.current / subida.total) * 100}%` }}
+            />
+          </div>
         </div>
       ) : null}
       <input
@@ -615,14 +1013,43 @@ function PrivateFilesContent({
           spot="emptySearch"
           title={t('files.type.empty')}
           action={
-            <Button variant="secondary" size="sm" onClick={() => setTipo('todo')}>
+            <Button variant="secondary" size="sm" onClick={() => filtrar('todo')}>
               {t('files.type.all')}
             </Button>
           }
         />
+      ) : vista === 'grid' ? (
+        // La rejilla no se virtualiza (columnas fluidas por ancho): se pagina con un
+        // «Cargar más», como en el Drive de servidor.
+        <div class="sytue-reserva-flotante min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-4">
+          {tramos?.length
+            ? tramos.map((tramo, i) => (
+                <section key={tramo.titulo} aria-label={tramo.titulo}>
+                  <h2 class="sytue-overline text-text-subtle pt-3 pb-2">{tramo.titulo}</h2>
+                  {rejilla((visibles ?? []).slice(tramo.desde, tramos[i + 1]?.desde), tramo.desde)}
+                </section>
+              ))
+            : rejilla(visibles ?? items, 0)}
+          {cursor && !(section === 'my' && search.trim()) ? (
+            <div class="flex justify-center pt-5">
+              <Button variant="secondary" size="sm" loading={more} onClick={() => void loadMore()}>
+                {t('files.loadMore')}
+              </Button>
+            </div>
+          ) : null}
+        </div>
       ) : (
         <FileList
           items={visibles ?? items}
+          listaRef={listaRef}
+          tramos={tramos}
+          {...(ordena ? { orden, onOrdenar: ordenarPor } : {})}
+          selectedIds={selected}
+          selectionActive={nSel > 0}
+          onToggleSelect={toggleSelect}
+          allSelected={todoMarcado}
+          someSelected={nSel > 0 && !todoMarcado}
+          onToggleAll={toggleSelectAll}
           onShowInFolder={
             section === 'recent' || section === 'favorites' || search.trim()
               ? showInFolder
@@ -692,6 +1119,39 @@ function PrivateFilesContent({
           }}
         />
       ) : null}
+      {loteMover && loteMover.length > 0 ? (
+        <MoveDialog
+          item={loteMover[0]!}
+          items={loteMover}
+          onClose={() => setLoteMover(null)}
+          onMoved={() => {
+            setLoteMover(null);
+            limpiarSeleccion();
+            reload();
+          }}
+        />
+      ) : null}
+      {/* Varios a la papelera de una vez: se confirma, como en el Drive de servidor. */}
+      <Modal
+        open={lotePapelera}
+        onClose={() => {
+          if (!busy) setLotePapelera(false);
+        }}
+        title={t('files.batch.trashTitle')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" disabled={busy} onClick={() => setLotePapelera(false)}>
+              {t('files.cancel')}
+            </Button>
+            <Button variant="danger" loading={busy} onClick={() => void papeleraLote()}>
+              {t('files.batch.trashCta')}
+            </Button>
+          </>
+        }
+      >
+        <p class="text-text-muted text-base">{t('files.batch.trashBody', { count: nSel })}</p>
+      </Modal>
       {preview ? (
         <PrivatePreview
           item={preview}
@@ -699,6 +1159,7 @@ function PrivateFilesContent({
           onDownload={download}
           anterior={vecinoDe(visibles ?? [], preview, -1)}
           siguiente={vecinoDe(visibles ?? [], preview, 1)}
+          posicion={posicionEn(visibles ?? [], preview)}
           onCambiar={(item) => {
             remember(item);
             setPreview(item);
@@ -731,6 +1192,7 @@ function PrivatePreview({
   anterior,
   siguiente,
   onCambiar,
+  posicion,
 }: {
   item: DriveResource;
   onClose: () => void;
@@ -739,11 +1201,16 @@ function PrivatePreview({
   anterior?: DriveResource | null;
   siguiente?: DriveResource | null;
   onCambiar?: (item: DriveResource) => void;
+  /** «3 de 12» entre los ficheros de la lista (las carpetas no cuentan). */
+  posicion?: { current: number; total: number } | null;
 }) {
   const data = usePrivateDrive(),
     { locale } = useI18n(),
     t = useT(locale),
-    kind = previewKind(item);
+    kind = previewKind(item),
+    // Lo que tiene visor (texto, imagen, PDF). Lo demás no se descifra para nada: se
+    // enseña su ficha. Antes se quedaba en «No se pudo abrir», como si fallara.
+    conVisor = kind === 'text' || kind === 'image' || kind === 'pdf';
   const [url, setURL] = useState<string | null>(null),
     [text, setText] = useState<string | null>(null),
     [failed, setFailed] = useState(false);
@@ -754,6 +1221,7 @@ function PrivatePreview({
     setFailed(false);
     setURL(null);
     setText(null);
+    if (!conVisor) return;
     void (async () => {
       try {
         if (kind === 'text') {
@@ -764,7 +1232,7 @@ function PrivatePreview({
           owned = await data.blobURL(item, 32 * 1024 * 1024, controller.signal);
           if (live) setURL(owned);
           else data.releaseURL(owned);
-        } else throw new MatrixSecurityError('unsupported');
+        }
       } catch {
         if (live) setFailed(true);
       }
@@ -774,7 +1242,7 @@ function PrivatePreview({
       controller.abort();
       if (owned) data.releaseURL(owned);
     };
-  }, [data, item, kind]);
+  }, [data, item, kind, conVisor]);
   // ← y → pasan al fichero de al lado sin cerrar: mirar diez fotos eran diez «abrir y
   // cerrar».
   useEffect(() => {
@@ -820,7 +1288,25 @@ function PrivatePreview({
         </>
       }
     >
-      {failed ? (
+      {posicion && posicion.total > 1 ? (
+        <p class="sytue-meta mb-2 tabular-nums" data-drive-posicion>
+          {t('preview.position', posicion)}
+        </p>
+      ) : null}
+      {!conVisor ? (
+        // La ficha: icono, nombre, tamaño y fecha, y por qué no hay vista previa, con
+        // «Descargar» abajo. La misma que la de la app nativa.
+        <div class="flex flex-col items-center gap-3 py-8 text-center" data-drive-ficha>
+          <FileIcon resource={item} size={64} />
+          <p class="text-text max-w-full text-base font-semibold break-words">{item.name}</p>
+          <p class="sytue-meta tabular-nums">
+            {[formatSize(locale, item.size), item.modifiedAt && formatDate(locale, item.modifiedAt)]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+          <p class="text-text-muted max-w-sm">{t('preview.unsupported')}</p>
+        </div>
+      ) : failed ? (
         <p role="alert">{t('preview.failed')}</p>
       ) : text !== null ? (
         <pre class="max-h-[65dvh] overflow-auto break-words whitespace-pre-wrap">{text}</pre>

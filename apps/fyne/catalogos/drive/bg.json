@@ -358,7 +358,9 @@
   "preview.pdf.more": "Показани са първите страници.",
   "preview.pdf.open": "Отваряне в Sytue PDF",
   "preview.pdf.page": "Страница {n} от {name}",
+  "preview.position": "{current} от {total}",
   "preview.prev": "Предишен",
+  "preview.unsupported": "Няма преглед за този тип файл.",
   "purge.days": {
     "one": "Окончателно изтриване след 1 ден ({date})",
     "other": "Окончателно изтриване след {count} дни ({date})"

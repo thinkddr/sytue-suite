@@ -358,7 +358,9 @@
   "preview.pdf.more": "Kuvatakse esimesed lehed.",
   "preview.pdf.open": "Ava Sytue PDF-is",
   "preview.pdf.page": "{name}: leht {n}",
+  "preview.position": "{current} / {total}",
   "preview.prev": "Eelmine",
+  "preview.unsupported": "Selle failitüübi jaoks eelvaade puudub.",
   "purge.days": {
     "one": "Jäädav kustutamine 1 päeva pärast ({date})",
     "other": "Jäädav kustutamine {count} päeva pärast ({date})"

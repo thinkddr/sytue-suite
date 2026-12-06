@@ -626,4 +626,20 @@ export const mt: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Pendenti',
   'noteInfo.task.done': 'Lest',
   'noteInfo.task.cancelled': 'Ikkanċellat',
+  'pinned.emptyHint':
+    "Waħħal nota mill-menu tagħha u tidher hawn, ikun x'ikun il-ktieb tan-noti tagħha.",
+  'archive.emptyHint':
+    'Arkivja ktieb tan-noti mill-menu tiegħu biex toħorġu mill-ġenb mingħajr ma tħassru.',
+  'trash.emptyHint':
+    "In-noti mħassra jistennew hawn: tista' terġa' ġġibhom jew tħassarhom għal dejjem.",
+  'tasks.emptyHint': "Il-kompiti li tikteb f'kwalunkwe ktieb tan-noti jew jum jidhru hawn.",
+  'tasks.overdue': 'Skaduti',
+  'tasks.filter': 'Iffiltra l-kompiti',
+  'tasks.noMatches': 'L-ebda kompitu ma jaqbel mal-filtru',
+  'task.toToday': 'Ġib għal-lum',
+  'task.movedToday': 'Miġjub għal-lum',
+  'shortcuts.moveNote': 'Ċaqlaq in-nota magħżula',
+  'shortcuts.deselect': 'Neħħi l-għażla tan-nota',
+  'shortcuts.group.notes': 'Noti',
+  'shortcuts.group.daily': 'Djarju',
 };

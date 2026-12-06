@@ -721,4 +721,6 @@ export const bg: AppCatalog<typeof en> = {
   'files.type.empty': 'Няма нищо от този тип в тази папка',
   'preview.prev': 'Предишен',
   'preview.next': 'Следващ',
+  'preview.position': '{current} от {total}',
+  'preview.unsupported': 'Няма преглед за този тип файл.',
 };

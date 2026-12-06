@@ -374,7 +374,9 @@
   "preview.pdf.more": "Se afișează primele pagini.",
   "preview.pdf.open": "Deschideți în Sytue PDF",
   "preview.pdf.page": "Pagina {n} din {name}",
+  "preview.position": "{current} din {total}",
   "preview.prev": "Anterior",
+  "preview.unsupported": "Nu există previzualizare pentru acest tip de fișier.",
   "purge.days": {
     "one": "Ștergere definitivă într-o zi ({date})",
     "few": "Ștergere definitivă în {count} zile ({date})",

@@ -319,6 +319,15 @@ export const fr: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Aucun message dans {folder}',
   'list.emptyDescription':
     'Les messages que vous recevez apparaîtront ici. En attendant, écrivez le premier vous-même.',
+  'list.inboxEmptyTitle': 'Vous êtes à jour',
+  'list.inboxEmptyDescription':
+    'Il ne reste rien dans votre boîte de réception. Les nouveaux messages apparaîtront ici.',
+  'list.junkEmptyTitle': 'Aucun indésirable',
+  'list.junkEmptyDescription':
+    'Les messages qui ressemblent à du spam arrivent ici, loin de votre boîte de réception.',
+  'list.trashEmptyTitle': 'La corbeille est vide',
+  'list.trashEmptyDescription':
+    'Les messages que vous supprimez restent ici jusqu’à ce que vous vidiez la corbeille.',
   'list.selectConversation': 'Sélectionner la conversation : {subject}',
   'list.unreadPrefix': 'Non lu. ',
   'list.messagesInThread': {
@@ -450,6 +459,8 @@ export const fr: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Le {date}, {name} a écrit :',
   'reader.showQuoted': 'Afficher le texte cité',
   'reader.hideQuoted': 'Masquer le texte cité',
+  'reader.expandAll': 'Tout développer',
+  'reader.collapseAll': 'Tout réduire',
   'reader.unknownSender': 'Inconnu',
 
   // --- Acciones en lote ----------------------------------------------------
@@ -524,6 +535,9 @@ export const fr: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Le message parle d’une pièce jointe, mais il n’y en a aucune. L’envoyer quand même ?',
   'compose.noAttachmentSend': 'Envoyer quand même',
+  'compose.noSubjectTitle': 'Envoyer sans objet',
+  'compose.noSubjectBody': 'Le message n’a pas d’objet. L’envoyer quand même ?',
+  'compose.noSubjectSend': 'Envoyer quand même',
   'compose.sendFailed': 'Impossible d’envoyer le message',
   'compose.sendForbidden':
     'Votre boîte ne peut pas envoyer depuis cette adresse. Vérifiez le champ De.',

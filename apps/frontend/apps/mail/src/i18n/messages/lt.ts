@@ -316,6 +316,12 @@ export const lt: AppCatalog<typeof en> = {
   'list.emptySearchDescription': 'Pabandykite kitus žodžius arba ieškokite pagal adresą ar temą.',
   'list.emptyTitle': '{folder}: laiškų nėra',
   'list.emptyDescription': 'Čia bus rodomi gauti laiškai. O kol kas galite parašyti pirmąjį.',
+  'list.inboxEmptyTitle': 'Viskas sutvarkyta',
+  'list.inboxEmptyDescription': 'Gautuosiuose nieko neliko. Nauji laiškai bus rodomi čia.',
+  'list.junkEmptyTitle': 'Šlamšto nėra',
+  'list.junkEmptyDescription': 'Laiškai, panašūs į šlamštą, patenka čia, toliau nuo gautųjų.',
+  'list.trashEmptyTitle': 'Šiukšlinė tuščia',
+  'list.trashEmptyDescription': 'Ištrinti laiškai lieka čia, kol ištuštinsite šiukšlinę.',
   'list.selectConversation': 'Pasirinkti pokalbį: {subject}',
   'list.unreadPrefix': 'Neskaitytas. ',
   'list.messagesInThread': {
@@ -453,6 +459,8 @@ export const lt: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{date}, {name} rašė:',
   'reader.showQuoted': 'Rodyti cituojamą tekstą',
   'reader.hideQuoted': 'Slėpti cituojamą tekstą',
+  'reader.expandAll': 'Išskleisti viską',
+  'reader.collapseAll': 'Suskleisti viską',
   'reader.unknownSender': 'Nežinomas adresas',
   'batch.toolbar': 'Masiniai veiksmai',
   'batch.selected': {
@@ -537,6 +545,9 @@ export const lt: AppCatalog<typeof en> = {
   'compose.noAttachmentTitle': 'Siųsti be priedų',
   'compose.noAttachmentBody': 'Laiške minimas priedas, bet jis nepridėtas. Vis tiek siųsti?',
   'compose.noAttachmentSend': 'Vis tiek siųsti',
+  'compose.noSubjectTitle': 'Siųsti be temos',
+  'compose.noSubjectBody': 'Laiškas neturi temos. Vis tiek siųsti?',
+  'compose.noSubjectSend': 'Vis tiek siųsti',
   'compose.sendFailed': 'Nepavyko išsiųsti laiško',
   'compose.sendForbidden':
     'Jūsų pašto dėžutė negali siųsti iš šio adreso. Patikrinkite lauką „Nuo“.',

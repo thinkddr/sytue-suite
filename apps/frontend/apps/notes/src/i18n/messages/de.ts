@@ -630,4 +630,21 @@ export const de: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Offen',
   'noteInfo.task.done': 'Erledigt',
   'noteInfo.task.cancelled': 'Abgebrochen',
+  'pinned.emptyHint':
+    'Hefte eine Notiz über ihr Menü an, dann erscheint sie hier, egal in welchem Notizbuch sie liegt.',
+  'archive.emptyHint':
+    'Archiviere ein Notizbuch über sein Menü, um es aus der Seitenleiste zu nehmen, ohne es zu löschen.',
+  'trash.emptyHint':
+    'Gelöschte Notizen warten hier: Du kannst sie wiederherstellen oder endgültig löschen.',
+  'tasks.emptyHint':
+    'Aufgaben, die du in einem Notizbuch oder an einem Tag schreibst, erscheinen hier.',
+  'tasks.overdue': 'Überfällig',
+  'tasks.filter': 'Aufgaben filtern',
+  'tasks.noMatches': 'Keine Aufgabe passt zum Filter',
+  'task.toToday': 'Auf heute verschieben',
+  'task.movedToday': 'Auf heute verschoben',
+  'shortcuts.moveNote': 'Ausgewählte Notiz verschieben',
+  'shortcuts.deselect': 'Auswahl aufheben',
+  'shortcuts.group.notes': 'Notizen',
+  'shortcuts.group.daily': 'Tagebuch',
 };

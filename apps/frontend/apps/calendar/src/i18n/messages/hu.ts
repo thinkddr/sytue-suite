@@ -515,4 +515,11 @@ export const hu: AppCatalog<typeof en> = {
   'availability.copyFailed': 'A másolás nem sikerült. Jelölje ki a szöveget, és másolja kézzel.',
   'availability.textHeader': 'Elérhetőségem ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Csak ennek a naptárnak a megjelenítése',
+  'nav.showAll': 'Az összes naptár megjelenítése',
+  'popover.repeatsCustom': 'Egyéni ütemezés szerint ismétlődik',
+  'popover.copyDetails': 'Részletek másolása',
+  'popover.detailsCopied': 'Részletek kimásolva',
+  'popover.copyFailed': 'Nem sikerült kimásolni a részleteket.',
+  'popover.emailGuests': 'Levél a vendégeknek',
 };

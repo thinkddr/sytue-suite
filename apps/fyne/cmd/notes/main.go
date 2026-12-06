@@ -159,6 +159,8 @@ func main() {
 		// Las páginas del proveedor sin copiarlas ni convertirlas a notas nativas.
 		p.ConServiciosVinculados(vinculados.Nuevo(s, w, tr, "notes").Abrir)
 		barra.CederAtajoSi(p.EnfocarCaptura)
+		// La hoja de «?» de la suite con los atajos de Notepads (atajos_app.go).
+		barra.ConAtajosDeApp(p.GruposDeAtajos)
 		current = p
 		p.Arrancar()
 		if u := pendiente; u != nil {

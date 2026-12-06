@@ -553,4 +553,11 @@ export const lv: AppCatalog<typeof en> = {
   'availability.copyFailed': 'Neizdevās nokopēt. Atlasiet tekstu un nokopējiet to manuāli.',
   'availability.textHeader': 'Mana pieejamība ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Rādīt tikai šo kalendāru',
+  'nav.showAll': 'Rādīt visus kalendārus',
+  'popover.repeatsCustom': 'Atkārtojas pēc pielāgota grafika',
+  'popover.copyDetails': 'Kopēt informāciju',
+  'popover.detailsCopied': 'Informācija nokopēta',
+  'popover.copyFailed': 'Informāciju neizdevās nokopēt.',
+  'popover.emailGuests': 'Rakstīt uzaicinātajām personām',
 };

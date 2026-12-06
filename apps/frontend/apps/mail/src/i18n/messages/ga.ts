@@ -331,6 +331,15 @@ export const ga: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Níl aon teachtaireacht in {folder}',
   'list.emptyDescription':
     'Taispeánfar anseo na teachtaireachtaí a fhaigheann tú. Idir an dá linn, scríobh an chéad cheann tú féin.',
+  'list.inboxEmptyTitle': 'Tá tú suas chun dáta',
+  'list.inboxEmptyDescription':
+    'Níl aon rud fágtha sa bhosca isteach. Taispeánfar teachtaireachtaí nua anseo.',
+  'list.junkEmptyTitle': 'Gan turscar',
+  'list.junkEmptyDescription':
+    'Tagann teachtaireachtaí a bhfuil cuma turscair orthu anseo, i bhfad ón mbosca isteach.',
+  'list.trashEmptyTitle': 'Tá an bruscar folamh',
+  'list.trashEmptyDescription':
+    'Fanann na teachtaireachtaí a scriosann tú anseo go dtí go bhfolmhaíonn tú an bruscar.',
   'list.selectConversation': 'Roghnaigh comhrá: {subject}',
   'list.unreadPrefix': 'Neamhléite. ',
   'list.messagesInThread': {
@@ -471,6 +480,8 @@ export const ga: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Ar {date}, scríobh {name}:',
   'reader.showQuoted': 'Taispeáin an téacs athfhriotail',
   'reader.hideQuoted': 'Folaigh an téacs athfhriotail',
+  'reader.expandAll': 'Leathnaigh uile',
+  'reader.collapseAll': 'Laghdaigh uile',
   'reader.unknownSender': 'Anaithnid',
   'batch.toolbar': 'Gníomhartha mórchóir',
   'batch.selected': {
@@ -560,6 +571,9 @@ export const ga: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Luann an teachtaireacht ceangaltán, ach níl aon cheann ceangailte. Seol í mar sin féin?',
   'compose.noAttachmentSend': 'Seol mar sin féin',
+  'compose.noSubjectTitle': 'Seol gan ábhar',
+  'compose.noSubjectBody': 'Níl ábhar ag an teachtaireacht. Seol í mar sin féin?',
+  'compose.noSubjectSend': 'Seol mar sin féin',
   'compose.sendFailed': 'Níorbh fhéidir an teachtaireacht a sheoladh',
   'compose.sendForbidden':
     'Ní féidir le do bhosca poist seoladh ón seoladh sin. Seiceáil an réimse Ó.',

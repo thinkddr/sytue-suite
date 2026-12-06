@@ -751,4 +751,6 @@ export const lv: AppCatalog<typeof en> = {
   'files.type.empty': 'Šajā mapē nav nekā šāda veida',
   'preview.prev': 'Iepriekšējais',
   'preview.next': 'Nākamais',
+  'preview.position': '{current} no {total}',
+  'preview.unsupported': 'Šim faila tipam priekšskatījums nav pieejams.',
 };

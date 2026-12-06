@@ -315,6 +315,13 @@ export const pl: AppCatalog<typeof en> = {
   'list.emptyTitle': '{folder}: brak wiadomości',
   'list.emptyDescription':
     'Tu pojawią się otrzymane wiadomości. Tymczasem możesz napisać pierwszą.',
+  'list.inboxEmptyTitle': 'Wszystko załatwione',
+  'list.inboxEmptyDescription': 'W Odebranych nic nie zostało. Tu pojawią się nowe wiadomości.',
+  'list.junkEmptyTitle': 'Brak spamu',
+  'list.junkEmptyDescription':
+    'Wiadomości wyglądające na spam trafiają tutaj, z dala od Odebranych.',
+  'list.trashEmptyTitle': 'Kosz jest pusty',
+  'list.trashEmptyDescription': 'Usunięte wiadomości zostają tutaj, dopóki nie opróżnisz kosza.',
   'list.selectConversation': 'Zaznacz konwersację: {subject}',
   'list.unreadPrefix': 'Nieprzeczytana. ',
   'list.messagesInThread': {
@@ -451,6 +458,8 @@ export const pl: AppCatalog<typeof en> = {
   'reader.quoteHeader': '{date}, {name} pisze:',
   'reader.showQuoted': 'Pokaż cytowany tekst',
   'reader.hideQuoted': 'Ukryj cytowany tekst',
+  'reader.expandAll': 'Rozwiń wszystkie',
+  'reader.collapseAll': 'Zwiń wszystkie',
   'reader.unknownSender': 'Nieznany adres',
   'batch.toolbar': 'Działania zbiorcze',
   'batch.selected': {
@@ -535,6 +544,9 @@ export const pl: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Wiadomość wspomina o załączniku, ale żaden nie został dodany. Wysłać mimo to?',
   'compose.noAttachmentSend': 'Wyślij mimo to',
+  'compose.noSubjectTitle': 'Wysyłanie bez tematu',
+  'compose.noSubjectBody': 'Wiadomość nie ma tematu. Wysłać mimo to?',
+  'compose.noSubjectSend': 'Wyślij mimo to',
   'compose.sendFailed': 'Nie udało się wysłać wiadomości',
   'compose.sendForbidden': 'Twoja skrzynka nie może wysyłać z tego adresu. Sprawdź pole Od.',
   'compose.sendInvalid': 'Wiadomość została odrzucona: sprawdź adresy i datę wysłania.',

@@ -46,7 +46,6 @@ import type { SytueUser } from '@sytue/auth';
 import { translate, type Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
 import {
-  markMailboxRead,
   getUndoSend,
   saveUndoSend,
   motivoDePosponer,
@@ -303,6 +302,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     snoozeThread,
     unsnoozeThread,
     muteThread,
+    markMailboxRead,
   } = usePrivateMailApi();
   const offline = useConnectivity() === 'offline';
   const [mailboxes, setMailboxes] = useState<Mailbox[]>([]);
@@ -2393,6 +2393,9 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // Posponer: desde Recibidos (o cambiar la fecha desde «Pospuestos»), solo en el
   // buzón propio. Silenciar: en cualquier carpeta propia, también buscando.
   const rolVisto = !inSearch && viewKind === 'mailbox' ? selectedMailbox?.role : undefined;
+  // El rol de la carpeta a la vista, para la lista: en Enviados, Borradores y Salida la
+  // fila dice a quién va, y Recibidos, Spam y la Papelera tienen su propio vacío.
+  const rolCarpeta = vistaExterna ? rolExterno : rolVisto;
   const conversacionPropia = Boolean(
     selectedConversation &&
     !readOnly &&
@@ -3288,6 +3291,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
               onSpam={onSpam}
               onNotSpam={onNotSpam}
               enSpam={enSpam}
+              rolCarpeta={rolCarpeta}
               selected={selected}
               onToggleSelect={toggleSelect}
               onToggleSelectAll={toggleSelectAll}

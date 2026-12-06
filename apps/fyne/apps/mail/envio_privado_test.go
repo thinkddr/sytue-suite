@@ -87,7 +87,7 @@ func TestPrivateNativeSendRequiresConsentAndRetainsExactAttemptAcrossLostACK(t *
 	b, window, _ := buzonConVentana(t, service, fyne.NewSize(1280, 744))
 	b.abrirRedactor(Borrador{Para: "recipient@external.test", Asunto: "Original outgoing message", Cuerpo: "Original private body"})
 	rd := b.redaccion
-	b.enviar(rd, true)
+	b.enviar(rd, avisosVistos{adjunto: true})
 	if len(probe.inputs) != 0 || len(probe.commits) != 0 {
 		t.Fatal("message left before explicit SMTP consent")
 	}
@@ -95,7 +95,7 @@ func TestPrivateNativeSendRequiresConsentAndRetainsExactAttemptAcrossLostACK(t *
 	if b.redaccion != rd || len(probe.inputs) != 0 {
 		t.Fatal("cancelled consent sent or discarded the message")
 	}
-	b.enviar(rd, true)
+	b.enviar(rd, avisosVistos{adjunto: true})
 	tapPrivateConsent(t, b, window, "privateMail.smtpConsentConfirm")
 	if b.redaccion != rd || len(probe.inputs) != 1 || len(probe.commits) != 1 || rd.privado.outgoing == nil || !rd.privado.outgoing.prepared {
 		t.Fatal("lost ACK erased the original send attempt")
@@ -106,7 +106,7 @@ func TestPrivateNativeSendRequiresConsentAndRetainsExactAttemptAcrossLostACK(t *
 		t.Fatal("SMTP operation was not explicitly consented")
 	}
 	rd.r.asunto.SetText("Later editor changes")
-	b.enviar(rd, true)
+	b.enviar(rd, avisosVistos{adjunto: true})
 	if b.redaccion != nil || len(probe.inputs) != 1 || len(probe.commits) != 2 || probe.commits[0] != probe.commits[1] || !bytes.Equal(original, probe.inputs[0].MIME) {
 		t.Fatal("send retry recomposed or replaced the original operation")
 	}

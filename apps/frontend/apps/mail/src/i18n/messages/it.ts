@@ -314,6 +314,14 @@ export const it: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Nessun messaggio in {folder}',
   'list.emptyDescription':
     'I messaggi che ricevi compariranno qui. Nel frattempo, scrivi tu il primo.',
+  'list.inboxEmptyTitle': 'Sei in pari',
+  'list.inboxEmptyDescription':
+    'Non resta niente nella posta in arrivo. I nuovi messaggi compariranno qui.',
+  'list.junkEmptyTitle': 'Nessuno spam',
+  'list.junkEmptyDescription':
+    'I messaggi che sembrano spam finiscono qui, lontano dalla posta in arrivo.',
+  'list.trashEmptyTitle': 'Il cestino è vuoto',
+  'list.trashEmptyDescription': 'I messaggi che elimini restano qui finché non svuoti il cestino.',
   'list.selectConversation': 'Seleziona la conversazione: {subject}',
   'list.unreadPrefix': 'Da leggere. ',
   'list.messagesInThread': {
@@ -440,6 +448,8 @@ export const it: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Il {date}, {name} ha scritto:',
   'reader.showQuoted': 'Mostra testo citato',
   'reader.hideQuoted': 'Nascondi testo citato',
+  'reader.expandAll': 'Espandi tutto',
+  'reader.collapseAll': 'Comprimi tutto',
   'reader.unknownSender': 'Sconosciuto',
 
   // --- Acciones en lote ----------------------------------------------------
@@ -513,6 +523,9 @@ export const it: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'Il messaggio parla di un allegato, ma non ce n’è nessuno. Inviarlo comunque?',
   'compose.noAttachmentSend': 'Invia comunque',
+  'compose.noSubjectTitle': 'Inviare senza oggetto',
+  'compose.noSubjectBody': 'Il messaggio non ha un oggetto. Inviarlo comunque?',
+  'compose.noSubjectSend': 'Invia comunque',
   'compose.sendFailed': 'Impossibile inviare il messaggio',
   'compose.sendForbidden':
     'La tua casella non può inviare da quell’indirizzo. Controlla il campo Da.',

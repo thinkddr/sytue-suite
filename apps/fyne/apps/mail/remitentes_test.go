@@ -144,7 +144,7 @@ func TestElDeOfreceLasCuentasExternasYEnviaPorSuProveedor(t *testing.T) {
 	if s.pidio("SaveDraft") != 1 || !strings.Contains(s.guardado, "From: <ada@example.org>") || strings.Contains(s.guardado, "fixture@example.eu") {
 		t.Fatalf("el borrador de la externa:\n%s", s.guardado)
 	}
-	b.enviar(rd, false)
+	b.enviar(rd, avisosVistos{})
 	if s.pidio("Send") != 0 || c.sends != 1 {
 		t.Fatalf("salió por Sytue (%v) o no salió por la cuenta (%d)", s.llamadas, c.sends)
 	}
@@ -171,7 +171,7 @@ func TestExternalSendUnknownKeepsDraftAndNeverReplays(t *testing.T) {
 	s := &correoFalso{sendErr: &api.Error{Status: 502, Body: `{"error":{"code":"mail_send_unknown"}}`}}
 	b, rd := redactorDeCuenta(t, s)
 	rd.r.B.Para, rd.r.B.Cco, rd.r.B.Cuerpo = "Recipient <to@example.eu>", "blind@example.eu", "synthetic draft"
-	b.enviar(rd, false)
+	b.enviar(rd, avisosVistos{asunto: true})
 	titulo, _ := avisoFinal(b)
 	if s.sends != 1 || titulo != traductor(t).T("externalMail.sendUnknown", nil) || b.redaccion != rd || rd.r.B.Cuerpo != "synthetic draft" ||
 		rd.enviando || s.out.Bcc[0].Email != "blind@example.eu" || s.out.ExpectedAddress != "fixture@example.eu" {
@@ -184,7 +184,7 @@ func TestExternalAcceptedSendDoesNotReplayOnSentCopyFailure(t *testing.T) {
 	s := &correoFalso{sent: api.ExternalMailSent{SentCopySaved: &saved}}
 	b, rd := redactorDeCuenta(t, s)
 	rd.r.B.Para, rd.r.B.Cuerpo = "to@example.eu", "synthetic"
-	b.enviar(rd, false)
+	b.enviar(rd, avisosVistos{asunto: true})
 	if titulo, _ := avisoFinal(b); s.sends != 1 || b.redaccion != nil || titulo != traductor(t).T("externalMail.sentNoCopy", nil) {
 		t.Fatalf("accepted SMTP treated as failed: sends %d aviso %q", s.sends, titulo)
 	}
@@ -194,7 +194,7 @@ func TestExternalRecipientValidationNeverReachesSend(t *testing.T) {
 	s := &correoFalso{sendErr: errors.New("must not run")}
 	b, rd := redactorDeCuenta(t, s)
 	rd.r.B.Para = "not an address"
-	b.enviar(rd, false)
+	b.enviar(rd, avisosVistos{asunto: true})
 	if _, desc := avisoFinal(b); s.sends != 0 || desc != traductor(t).T("compose.sendInvalid", nil) {
 		t.Fatalf("invalid recipient reached SMTP: %d, %q", s.sends, desc)
 	}
@@ -206,7 +206,7 @@ func TestExternalAttachmentsOverTheLimitNeverReachSend(t *testing.T) {
 	b, rd := redactorDeCuenta(t, s)
 	rd.r.B.Para, rd.r.B.Cuerpo = "to@example.eu", "synthetic"
 	rd.r.B.Adjuntos = []eml.Adjunto{{Nombre: "grande.bin", Tipo: "application/octet-stream", Datos: make([]byte, limiteAdjuntosExternos+1)}}
-	b.enviar(rd, false)
+	b.enviar(rd, avisosVistos{asunto: true})
 	if _, desc := avisoFinal(b); s.sends != 0 || desc != traductor(t).T("externalMail.tooLarge", nil) || b.redaccion != rd {
 		t.Fatalf("oversized send: %d, %q", s.sends, desc)
 	}
@@ -224,7 +224,7 @@ func TestCambiarDeCuentaConservaElDeYDaPorInciertoElEnvio(t *testing.T) {
 	b.cuentasDialogo = []api.ExternalMailAccount{cuentaFixture}
 	b.abrirRedactor(Borrador{De: cuentaFixture.Address, Cuenta: cuentaFixture.InstanceID, Para: "bea@example.eu"})
 	b.Lanzar = func(func()) {} // la petición se queda en camino
-	b.enviar(b.redaccion, false)
+	b.enviar(b.redaccion, avisosVistos{asunto: true})
 	if !b.redaccion.enviando {
 		t.Fatal("el fixture no dejó el envío en camino")
 	}

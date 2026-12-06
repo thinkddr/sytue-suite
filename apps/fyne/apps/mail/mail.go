@@ -27,6 +27,7 @@ package mail
 // paridad-web: apps/frontend/apps/mail/src/pages/index.astro
 
 import (
+	"math"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
@@ -225,6 +226,31 @@ func NombreVisible(t *i18n.Translator, dirs []Direccion) string {
 	return dirs[0].Correo
 }
 
+// rolSaliente dice si una carpeta es de lo que SALE —Enviados, Borradores, Salida—: su
+// lista dice a quién va cada correo, no quién lo manda (`ROLES_SALIENTES` de la web).
+func rolSaliente(rol string) bool { return rol == "sent" || rol == "drafts" || rol == "outbox" }
+
+// QuienDeLaFila es lo que la fila de la lista dice de quién: el remitente o, en lo que
+// sale, «Para: …» con todos los destinatarios (Para, CC y CCO) —en Enviados quien manda
+// es siempre quien mira, y una columna entera con su propio nombre no distinguía un
+// correo de otro—, con el avatar y el logo del primero. Sin destinatarios, como un
+// borrador a medias, el remitente. Es `quienDeLaFila` de la web.
+func QuienDeLaFila(t *i18n.Translator, m Mensaje, saliente bool) (texto, avatar, correo string) {
+	var destinatarios []Direccion
+	if saliente {
+		destinatarios = append(append(append(destinatarios, m.Para...), m.CC...), m.CCO...)
+	}
+	if len(destinatarios) > 0 {
+		return t.T("reader.to", i18n.Vars{"addresses": UnirDirecciones(destinatarios)}),
+			NombreVisible(t, destinatarios), destinatarios[0].Correo
+	}
+	nombre := NombreVisible(t, m.De)
+	if len(m.De) > 0 {
+		correo = m.De[0].Correo
+	}
+	return nombre, nombre, correo
+}
+
 func espaciosFuera(s string) string {
 	i, j := 0, len(s)
 	for i < j && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n') {
@@ -260,4 +286,23 @@ func FechaLarga(l i18n.Locale, cuando time.Time) string {
 		return ""
 	}
 	return i18n.FormatDateTime(l, cuando)
+}
+
+// FechaLargaConHace es la fecha larga de la cabecera de un mensaje y, si es de la
+// última semana, cuánto hace, como Gmail: «4 dic 2026, 0:14 (hace 2 días)». «Hace 3 h»
+// se lee de un vistazo; echar la cuenta desde la fecha, no. Más atrás va la fecha
+// sola, que es donde `i18n.FormatTimeAgo` deja de contar. Es `fechaLargaConHace` de la
+// web.
+func FechaLargaConHace(l i18n.Locale, cuando, ahora time.Time) string {
+	larga := FechaLarga(l, cuando)
+	if larga == "" || cuando.After(ahora) {
+		return larga
+	}
+	// El redondeo escalón a escalón de `FormatTimeAgo` (el `Math.round` de la web): con
+	// él, 6 días y 14 horas ya son «7 días» y la cuenta pasaría a la fecha.
+	r := func(f float64) float64 { return math.Floor(f + 0.5) }
+	if dias := r(r(r(r(ahora.Sub(cuando).Seconds())/60)/60) / 24); dias >= 7 {
+		return larga
+	}
+	return larga + " (" + i18n.FormatTimeAgo(l, cuando, ahora) + ")"
 }

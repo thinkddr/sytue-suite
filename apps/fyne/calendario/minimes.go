@@ -68,6 +68,23 @@ type MiniMes struct {
 	// lateral, flechas de cromo corriente y el día ELEGIDO en tinta, que ahí es el valor
 	// del campo y lo que hay que ver.
 	Superficie bool
+	// Semana une con una banda los días de la semana del cursor: la que enseña la vista
+	// de semana, para ver de un vistazo DÓNDE está uno dentro del mes. Con
+	// SinFinesDeSemana la banda va de lunes a viernes, como las columnas de la rejilla.
+	// Sobre la Superficie no se pinta: ahí el mini-mes elige un día, no una semana.
+	Semana, SinFinesDeSemana bool
+}
+
+// enFranja dice si el día va en la banda de la semana visible.
+func (m *MiniMes) enFranja(d time.Time) bool {
+	if !m.Semana || m.Superficie {
+		return false
+	}
+	loc := m.zona()
+	if !mismoDia(LunesDe(d.In(loc)), LunesDe(m.Cursor.In(loc))) {
+		return false
+	}
+	return !m.SinFinesDeSemana || (int(d.In(loc).Weekday())+6)%7 < 5
 }
 
 // tinta es el token de color de la pieza: el del lateral, o su equivalente sobre una
@@ -126,7 +143,13 @@ func (m *MiniMes) CreateRenderer() fyne.WidgetRenderer {
 		m:      m,
 		titulo: ui.Texto(capitalizar(i18n.FormatMonthYear(m.Locale, m.Cursor)), tema.TextoSM, ui.SemiNegrita, tema.Color(m.tinta("sidebar-fg"), v)),
 	}
-	r.objetos = []fyne.CanvasObject{r.titulo}
+	// La banda de la semana visible va DETRÁS de los días y de una pieza: con un fondo
+	// translúcido por día, los bordes suavizados de dos casillas vecinas dejaban una raya
+	// entre columnas.
+	r.franja = canvas.NewRectangle(tema.Color(m.tinta("sidebar-hover-bg"), v))
+	r.franja.CornerRadius = tema.RadioMD
+	r.franja.Hide()
+	r.objetos = []fyne.CanvasObject{r.titulo, r.franja}
 	// Las flechas del mini-mes son `h-6 w-6` sobre el cromo, con su aro BLANCO: el
 	// azul global no contrasta sobre la tinta, que es lo que dice SidebarItem. Por eso
 	// van con `ui.NuevaAccionLateral`, que es justo esa pieza del catálogo.
@@ -168,6 +191,7 @@ func (m *MiniMes) desplazar(delta int) {
 type miniMesRenderer struct {
 	m              *MiniMes
 	titulo         *canvas.Text
+	franja         *canvas.Rectangle
 	antes, despues fyne.CanvasObject
 	iniciales      []*canvas.Text
 	dias           []*diaMini
@@ -203,17 +227,35 @@ func (r *miniMesRenderer) Layout(t fyne.Size) {
 	}
 	y += AltoInicialMini
 	ancho := cuadriculaMini.AnchoColumna(util)
+	desde, hasta := -1, -1
 	for i, b := range r.dias {
 		fila, col := i/7, i%7
 		b.Move(fyne.NewPos(RellenoMiniMes+cuadriculaMini.X(util, col), y+float32(fila)*AltoDiaMini))
 		b.Resize(fyne.NewSize(ancho, AltoDiaMini))
+		if r.m.enFranja(b.dia) {
+			if desde < 0 {
+				desde = i
+			}
+			hasta = i
+		}
 	}
+	// La semana visible cae en una sola fila: la banda va de su primer día al último.
+	if desde < 0 {
+		r.franja.Hide()
+		return
+	}
+	x0 := RellenoMiniMes + cuadriculaMini.X(util, desde%7)
+	x1 := RellenoMiniMes + cuadriculaMini.X(util, hasta%7) + ancho
+	r.franja.Move(fyne.NewPos(x0, y+float32(desde/7)*AltoDiaMini))
+	r.franja.Resize(fyne.NewSize(x1-x0, AltoDiaMini))
+	r.franja.Show()
 }
 
 func (r *miniMesRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.titulo.Text = capitalizar(i18n.FormatMonthYear(r.m.Locale, r.m.Cursor)) // `titleFor('month')`, con su mayúscula
 	r.titulo.Color = tema.Color(r.m.tinta("sidebar-fg"), v)
+	r.franja.FillColor = tema.Color(r.m.tinta("sidebar-hover-bg"), v)
 	for _, s := range r.iniciales {
 		s.Color = tema.Color(r.m.tinta("sidebar-fg-muted"), v)
 	}
@@ -325,6 +367,11 @@ func (r *diaMiniRenderer) Refresh() {
 		// suyo (appearance.css): blanco con la cifra del color del carril en claro.
 		r.fondo.FillColor = tema.Color("sidebar-primary", v)
 		r.texto.Color = tema.Color("sidebar-on-primary", v)
+	case b.m.enFranja(b.dia):
+		// Dentro de la semana visible el fondo es la banda que pinta el mini-mes detrás:
+		// otro fondo encima la doblaría.
+		r.fondo.FillColor = color.NRGBA{}
+		r.texto.Color = tema.Color(t("sidebar-fg"), v)
 	case elegido, b.Encima():
 		r.fondo.FillColor = tema.Color(t("sidebar-hover-bg"), v)
 		r.texto.Color = tema.Color(t("sidebar-fg"), v)

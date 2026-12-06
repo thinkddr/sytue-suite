@@ -487,6 +487,21 @@
   .notes-group {
     @apply text-text-subtle mb-1 text-sm font-medium first-letter:uppercase;
   }
+  /* El rótulo con piezas (Tareas): el punto del cuaderno, el sitio y «Atrasadas». En
+     fila, la mayúscula inicial la pone el rótulo, que es el bloque con la primera letra. */
+  .notes-group--fila {
+    @apply flex items-center gap-2;
+  }
+  .notes-group-label {
+    @apply min-w-0 truncate first-letter:uppercase;
+  }
+  .notes-group-dot {
+    @apply h-2 w-2 shrink-0 rounded-full;
+  }
+  /* Los días que ya pasaron: una palabra en tinta de aviso, sin píldora. */
+  .notes-overdue {
+    @apply text-warning-text shrink-0 text-xs font-medium;
+  }
   .notes-group-block + .notes-group-block {
     @apply mt-7;
   }

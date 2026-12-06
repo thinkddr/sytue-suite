@@ -204,3 +204,63 @@ test('la fila sin hijas deja el hueco del botón de plegar: los títulos de un n
     expect(hueco.className).toContain('pointer-coarse:w-[max(44px,2.75rem)]');
   }
 });
+
+// PEDIDO (2026-12-05, «Aplica 20 mejoras visuales y de funcionalidades en notepads,
+// calendar, drive y en mail»): mejora visual. El «…» de la fila del árbol eran quince
+// entradas seguidas con una sola raya antes de borrar; ahora va por las secciones del de
+// la tarjeta (NoteCard.tsx) —lo de cada día, organizar y lo que sale de la nota— con su
+// raya entre ellas, y en el mismo orden. Fyne pinta el mismo (`menuNota`).
+test('el «…» de la fila va por secciones, como el de la tarjeta', async () => {
+  const element = host();
+  render(
+    <NoteTree
+      t={((key: string) => key) as never}
+      locale="en"
+      notes={[note({ id: 'n1' })]}
+      claro={{}}
+      bloqueado={false}
+      soloLectura={false}
+      seleccionada={null}
+      onSelect={nothing}
+      onNueva={nothing}
+      onNuevaDentro={nothing}
+      onSacar={nothing}
+      onToggle={nothing}
+      onRenombrar={nothing}
+      onIcon={nothing}
+      onTags={nothing}
+      onReminder={nothing}
+      onTogglePin={nothing}
+      onDuplicate={nothing}
+      onMoveTo={nothing}
+      onExport={nothing}
+      onInfo={nothing}
+      onBacklinks={nothing}
+      onDelete={nothing}
+    />,
+    element,
+  );
+  element.querySelector<HTMLButtonElement>('button[aria-label="common.more"]')!.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const menu = document.querySelector('[role="menu"]')!;
+  const entradas = [...menu.querySelectorAll('[role="menuitem"], [role="separator"]')].map((e) =>
+    e.getAttribute('role') === 'separator' ? '---' : e.textContent,
+  );
+  expect(entradas).toEqual([
+    'note.pin',
+    'reminder.set',
+    'tags.apply',
+    '---',
+    'tree.rename',
+    'note.duplicate',
+    'tree.newInside',
+    'note.moveTo',
+    'note.setIcon',
+    '---',
+    'note.export',
+    'note.info',
+    'backlinks.title',
+    '---',
+    'note.delete',
+  ]);
+});

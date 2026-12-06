@@ -4,6 +4,7 @@
 package notes
 
 import (
+	"image/color"
 	"strconv"
 	"strings"
 	"time"
@@ -293,6 +294,8 @@ type Busqueda struct {
 
 	AlBuscar func(string)
 	AlAbrir  func(api.NoteHit)
+	// ColorDe es el color del cuaderno de cada resultado, para su punto (filaHit).
+	ColorDe func(string) (color.NRGBA, bool)
 
 	// campo es el mismo en cada repintado: llegar los resultados no debe quitarle el
 	// foco a quien sigue escribiendo.
@@ -400,7 +403,7 @@ func (b *Busqueda) lista(v tema.Variante) fyne.CanvasObject {
 	}
 	filas := make([]fyne.CanvasObject, 0, len(b.Resultados))
 	for _, h := range b.Resultados {
-		filas = append(filas, filaHit(h, b.Buscada, b.AlAbrir, v))
+		filas = append(filas, filaHit(h, b.Buscada, b.AlAbrir, b.ColorDe, v))
 	}
 	// Cuántos, encima de la lista (`sytue-meta`): es lo primero que se mira.
 	cuantos := lineaTok(t("search.results", i18n.Vars{"count": len(b.Resultados)}), tema.TextoXS, ui.Normal, "text-subtle", v)
@@ -410,8 +413,9 @@ func (b *Busqueda) lista(v tema.Variante) fyne.CanvasObject {
 // filaHit es un resultado (`ListaDeHits` de Archivo.tsx, `.notes-row`): el glifo en su
 // columna, el título y —si lo hay— el fragmento en `sytue-meta line-clamp-2`, y el
 // cuaderno a la derecha. Una nota sin título es su propio texto, no el nombre de su
-// cuaderno. La comparten la búsqueda y «Fijadas»; `buscada` es lo que se resalta.
-func filaHit(h api.NoteHit, buscada string, alAbrir func(api.NoteHit), v tema.Variante) fyne.CanvasObject {
+// cuaderno. La comparten la búsqueda y «Fijadas»; `buscada` es lo que se resalta. Con
+// `colorDe`, el cuaderno lleva delante el punto de su color, el mismo del lateral.
+func filaHit(h api.NoteHit, buscada string, alAbrir func(api.NoteHit), colorDe func(string) (color.NRGBA, bool), v tema.Variante) fyne.CanvasObject {
 	titulo, fragmento := h.Title, h.Snippet
 	if titulo == "" {
 		titulo, _, _ = strings.Cut(strings.TrimSpace(h.Snippet), "\n")
@@ -426,7 +430,13 @@ func filaHit(h api.NoteHit, buscada string, alAbrir func(api.NoteHit), v tema.Va
 	}
 	piezas := []fyne.CanvasObject{glifoDeHit(h.Kind, v), container.New(ui.Columna{}, lineas...)}
 	if h.Notebook != "" {
-		piezas = append(piezas, lineaTok(h.Notebook, tema.TextoXS, ui.Normal, "text-subtle", v))
+		cuaderno := lineaTok(h.Notebook, tema.TextoXS, ui.Normal, "text-subtle", v)
+		if colorDe != nil {
+			if c, ok := colorDe(h.NotebookID); ok {
+				cuaderno = container.New(filaCentro{hueco: tema.Espacio(1.5)}, puntoCuaderno(c), cuaderno)
+			}
+		}
+		piezas = append(piezas, cuaderno)
 	}
 	o := NuevaOpcion(titulo, container.New(&filaElastica{hueco: tema.Espacio(2), elastico: 1, arriba: true}, piezas...), func() { llamar1(alAbrir, h) })
 	o.PX, o.PY = tema.Espacio(2), tema.Espacio(1.5)
@@ -439,6 +449,9 @@ type filaElastica struct {
 	hueco    float32
 	elastico int
 	arriba   bool
+	// encoger es `min-w-0` SIN `flex-1`: el elástico mide lo suyo y solo se acorta si
+	// no cabe, así lo que va detrás queda pegado a él (el «Atrasadas» de Tareas).
+	encoger bool
 }
 
 var _ fyne.Layout = (*filaElastica)(nil)
@@ -474,6 +487,9 @@ func (f *filaElastica) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		w := m.Width
 		if i == e {
 			w = max(t.Width-fijo, 0)
+			if f.encoger {
+				w = min(w, m.Width)
+			}
 		}
 		y := (t.Height - m.Height) / 2
 		if f.arriba {
@@ -500,6 +516,8 @@ type Papelera struct {
 	AlVaciar    func()
 	AlRestaurar func(Nota)
 	AlPurgar    func(Nota)
+	// AlReintentar vuelve a pedirla cuando no ha llegado (el «Reintentar» del fallo).
+	AlReintentar func()
 }
 
 // NuevaPapelera crea la vista.
@@ -508,7 +526,8 @@ func NuevaPapelera(tr *i18n.Translator) *Papelera { return &Papelera{tr: tr} }
 // Objeto arma la página en la fase en la que esté.
 func (p *Papelera) Objeto(v tema.Variante) fyne.CanvasObject {
 	t := p.tr.T
-	if o, ok := estadoDeFase(p.tr, p.Fase, "trash.title", "trash.empty", v); ok {
+	vacio := vacioPagina{glifo: Dibujo(PapeleraD, ui.LadoGlifoVacio, "text-subtle", v), frase: "trash.empty", pista: "trash.emptyHint"}
+	if o, ok := estadoDeFase(p.tr, p.Fase, "trash.title", vacio, p.AlReintentar, v); ok {
 		return o
 	}
 	vaciar := ui.NuevoBoton(t("trash.emptyAll", nil), func() { llamar0(p.AlVaciar) })

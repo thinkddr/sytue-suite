@@ -627,4 +627,18 @@ export const es: AppCatalog<typeof en> = {
   'noteInfo.task.open': 'Pendiente',
   'noteInfo.task.done': 'Hecha',
   'noteInfo.task.cancelled': 'Cancelada',
+  'pinned.emptyHint': 'Fija una nota desde su menú y aparecerá aquí, sea del cuaderno que sea.',
+  'archive.emptyHint': 'Archiva un cuaderno desde su menú para sacarlo del lateral sin borrarlo.',
+  'trash.emptyHint':
+    'Las notas que eliminas esperan aquí: puedes restaurarlas o borrarlas para siempre.',
+  'tasks.emptyHint': 'Las tareas que escribas en cualquier cuaderno o día aparecerán aquí.',
+  'tasks.overdue': 'Atrasadas',
+  'tasks.filter': 'Filtrar tareas',
+  'tasks.noMatches': 'Ninguna tarea coincide con el filtro',
+  'task.toToday': 'Pasar a hoy',
+  'task.movedToday': 'Pasada a hoy',
+  'shortcuts.moveNote': 'Mover la nota elegida',
+  'shortcuts.deselect': 'Quitar la selección',
+  'shortcuts.group.notes': 'Notas',
+  'shortcuts.group.daily': 'Diario',
 };

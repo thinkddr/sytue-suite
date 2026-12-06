@@ -35,7 +35,9 @@ import (
 // `cid:`) y se pinta con el modelo de Notepads (`notes.Leer` y `notes.Prosa`), el mismo
 // que ya pinta lo pegado en el redactor. Las imágenes `cid:` salen de las partes del
 // propio mensaje; las REMOTAS están bloqueadas por defecto (`reader.remoteContentBlocked`)
-// y se cargan por mensaje («Mostrar imágenes») o para siempre por remitente.
+// y se cargan por mensaje («Mostrar imágenes») o para siempre por remitente. Si el
+// correo trae además su propia parte de texto, «Ver como texto sin formato» cambia la
+// maqueta por ese texto y «Ver con formato» la devuelve (`conmutaPlano`, en tarjeta.go).
 //
 // Con invitaciones, un correo con su `text/calendar` lleva encima del cuerpo la tarjeta
 // de `InvitacionCalendario.tsx`: qué, cuándo, dónde, quién convoca, y Sí/Quizá/No.
@@ -325,16 +327,19 @@ func (t *TarjetaMensaje) conFormato() *formatoTarjeta {
 	if l.Invitacion != nil {
 		inv, elegida, sinAviso, enCamino = l.Invitacion(t.Mensaje)
 	}
-	if (!ya || c.HTML == "" || l.Imagen == nil) && inv == nil {
+	// Con «Ver como texto sin formato» la maqueta no se monta: se pinta el texto, como
+	// en el lector de siempre (y la invitación, si la hay, sigue encima).
+	conHTML := ya && c.HTML != "" && l.Imagen != nil && (!t.plano || !t.conmutaPlano())
+	if !conHTML && inv == nil {
 		return nil
 	}
 	visibles := l.ImagenesVisibles != nil && l.ImagenesVisibles(t.Mensaje)
-	clave := fmt.Sprint(len(c.HTML), visibles, l.VersionImagenes, inv != nil, elegida, sinAviso, enCamino)
+	clave := fmt.Sprint(len(c.HTML), conHTML, visibles, l.VersionImagenes, inv != nil, elegida, sinAviso, enCamino)
 	if t.fmtc != nil && t.fmtc.clave == clave {
 		return t.fmtc
 	}
 	f := &formatoTarjeta{clave: clave}
-	if ya && c.HTML != "" && l.Imagen != nil {
+	if conHTML {
 		m := t.Mensaje
 		d := notes.Leer(c.HTML)
 		d.Imagenes = func(src string) image.Image { return l.Imagen(m, src, visibles) }

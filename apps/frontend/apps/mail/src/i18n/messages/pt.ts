@@ -289,6 +289,14 @@ export const pt: AppCatalog<typeof en> = {
   'list.emptyTitle': 'Não há mensagens em {folder}',
   'list.emptyDescription':
     'As mensagens que receber vão aparecer aqui. Entretanto, pode escrever a primeira.',
+  'list.inboxEmptyTitle': 'Está tudo em dia',
+  'list.inboxEmptyDescription':
+    'Não resta nada na caixa de entrada. As novas mensagens vão aparecer aqui.',
+  'list.junkEmptyTitle': 'Sem spam',
+  'list.junkEmptyDescription':
+    'As mensagens que parecem spam vêm parar aqui, longe da caixa de entrada.',
+  'list.trashEmptyTitle': 'O lixo está vazio',
+  'list.trashEmptyDescription': 'As mensagens que eliminar ficam aqui até esvaziar o lixo.',
   'list.selectConversation': 'Selecionar conversa: {subject}',
   'list.unreadPrefix': 'Não lida. ',
   'list.messagesInThread': {
@@ -414,6 +422,8 @@ export const pt: AppCatalog<typeof en> = {
   'reader.quoteHeader': 'Em {date}, {name} escreveu:',
   'reader.showQuoted': 'Mostrar texto citado',
   'reader.hideQuoted': 'Ocultar texto citado',
+  'reader.expandAll': 'Expandir tudo',
+  'reader.collapseAll': 'Recolher tudo',
   'reader.unknownSender': 'Origem desconhecida',
   'batch.toolbar': 'Ações em lote',
   'batch.selected': { one: '{count} selecionada', other: '{count} selecionadas' },
@@ -483,6 +493,9 @@ export const pt: AppCatalog<typeof en> = {
   'compose.noAttachmentBody':
     'A mensagem fala de um anexo, mas não leva nenhum. Enviar mesmo assim?',
   'compose.noAttachmentSend': 'Enviar mesmo assim',
+  'compose.noSubjectTitle': 'Enviar sem assunto',
+  'compose.noSubjectBody': 'A mensagem não tem assunto. Enviar mesmo assim?',
+  'compose.noSubjectSend': 'Enviar mesmo assim',
   'compose.sendFailed': 'Não foi possível enviar a mensagem',
   'compose.sendForbidden':
     'A sua caixa de correio não pode enviar a partir desse endereço. Verifique o campo De.',

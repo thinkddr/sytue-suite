@@ -95,6 +95,7 @@ func main() {
 		}
 		organization := resources.PrivateStorageScope().Tenant
 		c.AbrirNotas = func(ruta string) { _ = api.AbrirEn(a, s.Apex(), "notes", organization, ruta) }
+		c.AbrirCorreo = func(ruta string) { _ = api.AbrirEn(a, s.Apex(), "mail", organization, ruta) }
 		c.Apex = s.Apex()
 		c.AbrirEnlace = func(enlace string) {
 			u, err := url.Parse(enlace)

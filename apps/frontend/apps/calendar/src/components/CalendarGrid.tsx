@@ -33,13 +33,13 @@ import {
   sliceWeeks,
   limitWeekRows,
   rowCount,
-  barTextColor,
   type Bar,
   type Segment,
 } from './multiDayLayout.js';
 import { TimeGrid } from './TimeGrid.js';
 import { celdaEnPunto, desplazarDias, eventoDesplazado } from './arrastreMes.js';
 import { plegar } from '@sytue/i18n';
+import { pinturaBarra } from '../lib/apagados.js';
 
 // Geometría de las barras multi-día en la vista MES.
 // La barra mide 24, como las fichas con hora (`EventChip`): es un control y su objetivo
@@ -84,6 +84,11 @@ export interface GridEvent extends CalendarEvent {
   /** El evento viene de un calendario de SOLO LECTURA (suscripción ICS): no se
    * arrastra/redimensiona ni se edita, solo se ve. */
   readOnly?: boolean | undefined;
+  /** Ya terminó (`lib/apagados.ts`): se pinta en tenue, como en Google y Apple Calendar. */
+  pasado?: boolean | undefined;
+  /** Lo he rechazado yo y «Mostrar los eventos que he rechazado» lo deja a la vista: va
+   * tachado, para no confundirlo con lo que sí tengo. */
+  rechazado?: boolean | undefined;
 }
 
 interface Props {
@@ -283,14 +288,14 @@ function MonthBar({
 }): JSX.Element {
   const t = useT(locale);
   const event = seg.item;
-  const fill = event.color ?? accent;
+  const pintura = pinturaBarra(event.color ?? accent, event.pasado);
   const inL = seg.continuesLeft ? 0 : 3; // sin sangría en el corte: se pega al borde
   const inR = seg.continuesRight ? 0 : 3;
   return (
     <button
       type="button"
       title={event.summary}
-      aria-label={`${event.summary || t('event.untitled')}${seg.continuesLeft ? t('cal.fromEarlier') : ''}`}
+      aria-label={`${event.summary || t('event.untitled')}${seg.continuesLeft ? t('cal.fromEarlier') : ''}${event.rechazado ? ` · ${t('guests.status.declined')}` : ''}`}
       onPointerDown={onPointerDown}
       onClick={(e) => {
         e.stopPropagation();
@@ -311,21 +316,23 @@ function MonthBar({
         'sytue-focus-ring focus-visible:z-10',
         seg.continuesLeft ? 'rounded-l-none' : 'rounded-l-[3px]',
         seg.continuesRight ? 'rounded-r-none' : 'rounded-r-[3px]',
+        pintura.clase,
       )}
       style={{
         top: `${seg.row * BAR_H}px`,
         left: `calc(${(seg.col / 7) * 100}% + ${inL}px)`,
         width: `calc(${(seg.span / 7) * 100}% - ${inL + inR}px)`,
         height: `${BAR_INNER_H}px`,
-        backgroundColor: fill,
-        color: barTextColor(fill),
+        ...pintura.estilo,
       }}
     >
       {seg.continuesLeft ? (
         <span class="sr-only">{event.summary}</span>
       ) : (
         // `text-xs`, el cuerpo de las fichas: a 24 de alto el `text-2xs` se quedaba chico.
-        <span class="truncate text-xs leading-none font-medium">
+        <span
+          class={cx('truncate text-xs leading-none font-medium', event.rechazado && 'line-through')}
+        >
           {event.summary || t('event.untitled')}
         </span>
       )}
@@ -703,6 +710,7 @@ export function CalendarGrid({
       onSelectEvent={onSelectEvent}
       onCreateRange={onCreateRange}
       onMoveResize={onMoveResize}
+      onOpenDay={onOpenDay}
     />
   );
 }
@@ -1035,7 +1043,7 @@ function AgendaRow({
       title={event.summary}
     >
       <span
-        class="h-2 w-2 shrink-0 rounded-full"
+        class={cx('h-2 w-2 shrink-0 rounded-full', event.pasado && 'opacity-50')}
         style={{ backgroundColor: event.color ?? color }}
         aria-hidden="true"
       />
@@ -1047,8 +1055,17 @@ function AgendaRow({
       >
         {allDay ? t('event.allDay') : timeLabel(locale, date)}
       </span>
-      <span class="text-text min-w-0 flex-1 truncate text-sm">
+      <span
+        class={cx(
+          'min-w-0 flex-1 truncate text-sm',
+          event.pasado ? 'text-text-muted' : 'text-text',
+          event.rechazado && 'line-through',
+        )}
+      >
         {event.summary || t('event.untitled')}
+        {event.rechazado ? (
+          <span class="sr-only">{` · ${t('guests.status.declined')}`}</span>
+        ) : null}
       </span>
       {event.location ? (
         <span class="sytue-meta hidden max-w-[38%] shrink truncate sm:block">{event.location}</span>
@@ -1087,6 +1104,7 @@ export function EventChip({
   /** Es la que se está arrastrando: su sitio de antes queda en tenue. */
   atenuado?: boolean | undefined;
 }): JSX.Element {
+  const t = useT(locale);
   // Un `<button>` de verdad: la celda del mes ya no es un botón, así que la píldora no
   // queda anidada en otro control y no necesita imitar el rol ni el teclado.
   return (
@@ -1120,18 +1138,30 @@ export function EventChip({
     >
       <span
         // En dos líneas el punto va con la primera (16 px de interlínea: 4 arriba).
-        class={cx('h-2 w-2 shrink-0 rounded-full', dosLineas && 'mt-1')}
+        class={cx(
+          'h-2 w-2 shrink-0 rounded-full',
+          dosLineas && 'mt-1',
+          event.pasado && 'opacity-50',
+        )}
         style={{ backgroundColor: event.color ?? color }}
         aria-hidden="true"
       />
       {dosLineas ? (
         // Dos líneas solo con la ventana a 640 px de alto o más: por debajo, la fila del
         // mes ya no da para 38 px de ficha y la segunda línea saldría cortada a la mitad.
-        <span class="min-w-0 truncate break-words [@media(min-height:40rem)]:line-clamp-2 [@media(min-height:40rem)]:whitespace-normal">
+        <span
+          class={cx(
+            'min-w-0 truncate break-words [@media(min-height:40rem)]:line-clamp-2 [@media(min-height:40rem)]:whitespace-normal',
+            event.pasado && 'text-text-muted',
+          )}
+        >
           <span class="text-text-muted me-1.5 hidden font-medium tabular-nums sm:inline">
             {timeLabel(locale, date)}
           </span>
-          {event.summary}
+          <span class={cx(event.rechazado && 'line-through')}>{event.summary}</span>
+          {event.rechazado ? (
+            <span class="sr-only">{` · ${t('guests.status.declined')}`}</span>
+          ) : null}
         </span>
       ) : (
         <>
@@ -1146,7 +1176,19 @@ export function EventChip({
           >
             {timeLabel(locale, date)}
           </span>
-          <span class="truncate">{event.summary}</span>
+          <span
+            class={cx(
+              'truncate',
+              event.pasado && 'text-text-muted',
+              event.rechazado && 'line-through',
+            )}
+          >
+            {event.summary}
+          </span>
+          {/* Fuera del título: `sr-only` es absoluto y no ocupa sitio en la fila. */}
+          {event.rechazado ? (
+            <span class="sr-only">{` · ${t('guests.status.declined')}`}</span>
+          ) : null}
         </>
       )}
     </button>

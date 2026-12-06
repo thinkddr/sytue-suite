@@ -358,7 +358,9 @@
   "preview.pdf.more": "Es werden die ersten Seiten angezeigt.",
   "preview.pdf.open": "In Sytue PDF öffnen",
   "preview.pdf.page": "Seite {n} von {name}",
+  "preview.position": "{current} von {total}",
   "preview.prev": "Zurück",
+  "preview.unsupported": "Für diesen Dateityp gibt es keine Vorschau.",
   "purge.days": {
     "one": "Wird in 1 Tag endgültig gelöscht ({date})",
     "other": "Wird in {count} Tagen endgültig gelöscht ({date})"

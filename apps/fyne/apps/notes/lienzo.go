@@ -345,6 +345,11 @@ func (l *Lienzo) reparto(v tema.Variante) fyne.CanvasObject {
 		// (`.notes-sheet`): se estira hasta abajo y, si es más larga, crece con el
 		// desplazador (`min-h-full grid-rows-[minmax(min-content,1fr)]`).
 		if len(tarjetas) == 1 {
+			// «Ancho de lectura» (`.notes-sheet--lectura`): la hoja se estrecha a la
+			// columna de lectura y se centra; sigue estirándose hasta abajo.
+			if anchoLectura(notas[0].Datos) {
+				return container.New(&acotado{ancho: AnchoHojaLectura}, tarjetas[0])
+			}
 			return tarjetas[0]
 		}
 		return container.New(columnaTarjetas{}, objetosDe(tarjetas)...)

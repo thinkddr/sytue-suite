@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/widget"
 
 	// El AVIF se descodifica con libavif y dav1d compilados a WASM, sin CGO: el repo no
 	// tenía nada que leyera AV1 y un descodificador propio de AV1 no es razonable.
@@ -23,7 +24,9 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/externo"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // # La vista previa
@@ -82,40 +85,180 @@ func TipoVista(el Elemento, sinApp bool) string {
 	return ""
 }
 
-// pedirVista abre la vista previa de un fichero de «Mi unidad».
-func (p *Pantalla) pedirVista(el Elemento) {
+// pedirVista abre la vista previa de un fichero de «Mi unidad», con los demás ficheros
+// que se ven en la carpeta para pasar de uno a otro: los del filtro puesto y en el orden
+// de la lista. Desde Recientes o Destacados el fichero no está en la carpeta y va solo.
+func (p *Pantalla) pedirVista(el Elemento) *vistaPrevia {
 	if p.svc == nil {
-		return
+		return nil
 	}
-	p.abrirVista(el, false, func(ctx context.Context) (io.ReadCloser, error) { return p.svc.Download(ctx, el.ID) },
-		func() { go p.descargar(el) })
+	lista, i := vecinosVista(p.explor.Visibles(), el)
+	return p.abrirVistaEn(lista, i, false,
+		func(x Elemento) func(context.Context) (io.ReadCloser, error) {
+			return func(ctx context.Context) (io.ReadCloser, error) { return p.svc.Download(ctx, x.ID) }
+		},
+		func(x Elemento) { go p.descargar(x) })
 }
 
-// abrirVista abre la vista previa y trae el contenido con `abrir`; `bajar` es el botón
-// «Descargar» del pie. Sirve igual para «Mi unidad» y para una unidad de equipo, que
-// descargan por rutas distintas, y para lo compartido contigo, con `sinApp`.
-func (p *Pantalla) abrirVista(el Elemento, sinApp bool, abrir func(context.Context) (io.ReadCloser, error), bajar func()) {
-	if p.win == nil {
-		return
+// vecinosVista son los ficheros de `els` (sin las carpetas) y dónde está `el` entre
+// ellos. Si no está, `el` solo: no hay de dónde pasar.
+func vecinosVista(els []Elemento, el Elemento) ([]Elemento, int) {
+	lista := make([]Elemento, 0, len(els))
+	i := -1
+	for _, x := range els {
+		if x.Carpeta {
+			continue
+		}
+		if x.ID == el.ID {
+			i = len(lista)
+		}
+		lista = append(lista, x)
 	}
-	tipo := TipoVista(el, sinApp)
-	v := p.variante()
-	cuerpo := container.NewStack(container.New(&altoFijo{alto: AltoCargaVersiones},
-		container.NewCenter(ui.NuevaRueda(20, "text", v))))
+	if i < 0 || el.ID == "" {
+		return []Elemento{el}, 0
+	}
+	return lista, i
+}
+
+// abrirVista abre la vista previa de UN fichero y trae el contenido con `abrir`; `bajar`
+// es el botón «Descargar» del pie. Es la de una unidad de equipo, que descarga por otra
+// ruta, y la de lo compartido contigo, con `sinApp`.
+func (p *Pantalla) abrirVista(el Elemento, sinApp bool, abrir func(context.Context) (io.ReadCloser, error), bajar func()) {
+	p.abrirVistaEn([]Elemento{el}, 0, sinApp,
+		func(Elemento) func(context.Context) (io.ReadCloser, error) { return abrir },
+		func(Elemento) { bajar() })
+}
+
+// # Pasar de un fichero a otro
+//
+// vistaPrevia es la vista previa abierta. Con más de un fichero en `lista` lleva
+// «Anterior / Siguiente» en el pie, ← y → en el teclado y el «3 de 12» encima, como el
+// `PrivatePreview` de la web: mirar diez ficheros eran diez «abrir y cerrar».
+//
+// En memoria solo está lo del fichero que se ve: al pasar se cancela la lectura del
+// anterior y lo que llegue tarde se tira. Lo que no tiene visor NO se lee: su ficha sale
+// de lo que ya dice la lista. En la bóveda leer es descifrar, y descifrar ficheros
+// enteros cerraba Drive en iOS; pasar por un vídeo de 2 GB no puede costar eso.
+type vistaPrevia struct {
+	p      *Pantalla
+	d      *ui.Dialogo
+	lista  []Elemento
+	i      int
+	sinApp bool
+	abrir  func(Elemento) func(context.Context) (io.ReadCloser, error)
+	bajar  func(Elemento)
+
+	// cuerpo es lo que cambia al pasar: la rueda, el visor o la ficha.
+	cuerpo              *fyne.Container
+	contador            *canvas.Text
+	teclas              *teclasVista
+	anterior, siguiente *ui.Boton
+	cancelar            context.CancelFunc
+	// turno cuenta los pasos: la lectura que vuelve con un turno viejo es de un fichero
+	// que ya no se ve.
+	turno int
+	alto  float32
+	v     tema.Variante
+}
+
+// abrirVistaEn abre la vista previa en el fichero `i` de `lista`. `abrir` da cómo leer
+// cada fichero y `bajar` lo que hace «Descargar» con él.
+func (p *Pantalla) abrirVistaEn(lista []Elemento, i int, sinApp bool, abrir func(Elemento) func(context.Context) (io.ReadCloser, error), bajar func(Elemento)) *vistaPrevia {
+	if p.win == nil || len(lista) == 0 || i < 0 || i >= len(lista) {
+		return nil
+	}
+	vp := &vistaPrevia{p: p, lista: lista, i: i, sinApp: sinApp, abrir: abrir, bajar: bajar, v: p.variante()}
+	vp.alto = p.win.Canvas().Size().Height * 0.65
+	vp.cuerpo = container.New(ui.Columna{})
 	var d *ui.Dialogo
+	cerrarVista := func() {
+		vp.parar()
+		d.Cerrar()
+	}
 	rotulo := p.tr.T("action.download", nil)
 	if p.enEquipo() { // en el equipo, el fichero ya está aquí: se abre con su app
 		rotulo = p.textoEquipo("abrirCon")
 	}
-	descargar := conGlifo(ui.NuevoBoton(rotulo, bajar).Con(ui.Secundario, ui.TallaMD), glifoDescargar, v)
+	descargar := conGlifo(ui.NuevoBoton(rotulo, func() { vp.bajar(vp.actual()) }).Con(ui.Secundario, ui.TallaMD), glifoDescargar, vp.v)
 	// Secundario: el acento es para la acción principal, y cerrar no lo es.
-	cerrar := ui.NuevoBoton(p.tr.T("preview.close", nil), func() { d.Cerrar() }).Con(ui.Secundario, ui.TallaMD)
-	d = ui.NuevoDialogo(el.Nombre, cuerpo).Con(ui.DialogoLG, container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, descargar, cerrar))
+	cerrar := ui.NuevoBoton(p.tr.T("preview.close", nil), cerrarVista).Con(ui.Secundario, ui.TallaMD)
+	var cuerpo fyne.CanvasObject = vp.cuerpo
+	var pie *fyne.Container
+	if vp.pasa() {
+		// Los dos de pasar a la izquierda y fantasma, como en la web; los de siempre, a la
+		// derecha. En el teléfono, de dos en dos.
+		vp.anterior = ui.NuevoBoton(p.tr.T("preview.prev", nil), func() { vp.pasar(-1) }).Con(ui.Fantasma, ui.TallaMD)
+		vp.siguiente = ui.NuevoBoton(p.tr.T("preview.next", nil), func() { vp.pasar(1) }).Con(ui.Fantasma, ui.TallaMD)
+		pie = container.New(ui.PieAcciones{Izquierda: 2}, vp.anterior, vp.siguiente, descargar, cerrar)
+		vp.contador = ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("text-muted", vp.v))
+		cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(3)}, lineaTexto(vp.contador, tema.TextoSM), vp.cuerpo)
+		vp.teclas = nuevasTeclasVista(cuerpo, vp.pasar, func() { d.Descartar() })
+		cuerpo = vp.teclas
+	} else {
+		pie = container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, descargar, cerrar)
+	}
+	d = ui.NuevoDialogo(lista[i].Nombre, cuerpo).Con(ui.DialogoLG, pie)
 	d.RotuloCerrar = p.tr.T("ui.close", nil)
+	d.AlCerrar = cerrarVista
+	if vp.teclas != nil {
+		// Sin esto el foco va al aspa, que no sabe de flechas.
+		d.Foco = vp.teclas
+	}
+	vp.d = d
 	d.Mostrar(p.win.Canvas())
-	alto := p.win.Canvas().Size().Height * 0.65
-	p.enSegundoPlano(func() {
-		ctx, cancelar := p.ctx()
+	vp.mostrar()
+	return vp
+}
+
+// pasa dice si hay más de un fichero entre los que pasar.
+func (vp *vistaPrevia) pasa() bool { return len(vp.lista) > 1 }
+
+// actual es el fichero que se ve.
+func (vp *vistaPrevia) actual() Elemento { return vp.lista[vp.i] }
+
+// pasar va al fichero de al lado; en los extremos no hace nada (no da la vuelta: la web
+// tampoco, y llegar al primero desde el último despista).
+func (vp *vistaPrevia) pasar(paso int) {
+	j := vp.i + paso
+	if !vp.d.Abierto() || j < 0 || j >= len(vp.lista) {
+		return
+	}
+	vp.i = j
+	vp.mostrar()
+}
+
+// parar cancela la lectura en curso, si la hay.
+func (vp *vistaPrevia) parar() {
+	if vp.cancelar != nil {
+		vp.cancelar()
+		vp.cancelar = nil
+	}
+}
+
+// mostrar enseña el fichero `i`: el título, el «3 de 12», los extremos sin su botón y lo
+// de dentro, que se lee aparte si tiene visor.
+func (vp *vistaPrevia) mostrar() {
+	el := vp.actual()
+	vp.parar()
+	vp.turno++
+	turno := vp.turno
+	vp.d.Titulo = el.Nombre
+	if vp.pasa() {
+		vp.contador.Text = vp.p.tr.T("preview.position", i18n.Vars{"current": vp.i + 1, "total": len(vp.lista)})
+		vp.contador.Refresh()
+		inerteSi(vp.anterior, vp.i == 0)
+		inerteSi(vp.siguiente, vp.i == len(vp.lista)-1)
+	}
+	tipo := TipoVista(el, vp.sinApp)
+	if tipo == "" {
+		vp.poner(vp.ficha(el))
+		return
+	}
+	vp.poner(container.New(&altoFijo{alto: AltoCargaVersiones}, container.NewCenter(ui.NuevaRueda(20, "text", vp.v))))
+	ctx, cancelar := vp.p.ctx()
+	vp.cancelar = cancelar
+	abrir := vp.abrir(el)
+	vp.p.enSegundoPlano(func() {
 		defer cancelar()
 		var datos []byte
 		r, err := abrir(ctx)
@@ -128,11 +271,159 @@ func (p *Pantalla) abrirVista(el Elemento, sinApp bool, abrir func(context.Conte
 			_ = r.Close()
 		}
 		enHilo(func() {
-			cuerpo.Objects = []fyne.CanvasObject{p.contenidoVista(el, tipo, datos, err, alto, v)}
-			cuerpo.Refresh()
-			d.Recolocar()
+			if turno != vp.turno || !vp.d.Abierto() {
+				return // ya se ve otro, o se cerró: esto se tira
+			}
+			vp.poner(vp.p.contenidoVista(el, tipo, datos, err, vp.alto, vp.v))
 		})
 	})
+}
+
+// poner cambia lo de dentro y vuelve a medir el diálogo, con el título nuevo.
+func (vp *vistaPrevia) poner(o fyne.CanvasObject) {
+	vp.cuerpo.Objects = []fyne.CanvasObject{o}
+	vp.cuerpo.Refresh()
+	if vp.d.Abierto() {
+		vp.d.Refresh()
+		vp.d.Recolocar()
+	}
+}
+
+func inerteSi(b *ui.Boton, si bool) {
+	if si {
+		b.Disable()
+	} else {
+		b.Enable()
+	}
+}
+
+// TeselaFicha es el lado de la tesela de tipo en la ficha: la del explorador (36) a lo
+// grande, como el icono de la web en la rejilla (48) y un poco más.
+const TeselaFicha float32 = 64
+
+// ficha es lo que se ve de un fichero SIN visor: su tesela de tipo en grande, el
+// nombre, el tamaño y la fecha, que no tiene vista previa y, si la suite (o el
+// reproductor del sistema) sabe abrirlo, «Abrir en la aplicación». «Descargar» sigue en
+// el pie. Antes no había ficha porque no se podía llegar aquí con uno de estos: la
+// vista previa solo se abría con un texto o un WebP. No lee nada del fichero.
+func (vp *vistaPrevia) ficha(el Elemento) fyne.CanvasObject {
+	v, tr := vp.v, vp.p.tr
+	tesela := ui.NuevaTeselaTipo(Extension(el.Nombre), false, TeselaFicha)
+	meta := Tamano(tr.Locale(), el.Tamano)
+	if f := Fecha(tr.Locale(), el.Modificado); f != "" {
+		meta += " · " + f
+	}
+	centrado := func(t *ui.Parrafo) *ui.Parrafo {
+		t.Alineacion = fyne.TextAlignCenter
+		t.PartirPalabras = true
+		return t
+	}
+	hijos := []fyne.CanvasObject{
+		container.New(&enTesela{t: tesela}, tesela.Objetos()...),
+		centrado(ui.NuevoParrafo(el.Nombre, tema.TextoBase, ui.Medio, "text", v)),
+		centrado(ui.NuevoParrafo(meta, tema.TextoSM, ui.Normal, "text-muted", v)),
+		centrado(ui.NuevoParrafo(tr.T("preview.unsupported", nil), tema.TextoSM, ui.Normal, "text-muted", v)),
+	}
+	if abrir := vp.abrirFuera(el); abrir != nil {
+		b := ui.NuevoBoton(tr.T("action.openInApp", nil), abrir).Con(ui.Secundario, ui.TallaSM)
+		hijos = append(hijos, container.New(ui.Margen{Arr: tema.Espacio(2)}, container.NewCenter(b)))
+	}
+	// `py-6`, y el hueco de dos entre las líneas.
+	return container.New(ui.Margen{Arr: tema.Espacio(6), Abj: tema.Espacio(6)},
+		container.New(ui.Columna{Hueco: tema.Espacio(2)}, hijos...))
+}
+
+// abrirFuera es lo que hace «Abrir en la aplicación» de la ficha: la app de la suite
+// que abre ese formato o, con un vídeo o un audio, el reproductor del sistema. Nil si no
+// hay quien: lo compartido contigo no lo abre ninguna app, y en una unidad de equipo el
+// pie ya dice «Abrir con».
+func (vp *vistaPrevia) abrirFuera(el Elemento) func() {
+	p := vp.p
+	if vp.sinApp || p.enEquipo() || el.ID == "" {
+		return nil
+	}
+	cerrarY := func(f func()) func() {
+		return func() {
+			vp.parar()
+			vp.d.Cerrar()
+			f()
+		}
+	}
+	if _, ok := api.AppQueAbre(el.Nombre); ok {
+		return cerrarY(func() { p.abrirEnSuApp(el) })
+	}
+	if EsMultimedia(el) {
+		return cerrarY(func() { go p.reproducir(el) })
+	}
+	return nil
+}
+
+// enTesela centra la tesela de la ficha y mide lo que ella.
+type enTesela struct{ t *ui.TeselaTipo }
+
+func (e *enTesela) MinSize([]fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(TeselaFicha, TeselaFicha)
+}
+
+func (e *enTesela) Layout(_ []fyne.CanvasObject, t fyne.Size) {
+	e.t.Colocar((t.Width-TeselaFicha)/2, (t.Height-TeselaFicha)/2)
+}
+
+// teclasVista es el cuerpo de la vista previa con el teclado de pasar: ← y → van al
+// fichero de al lado y Escape cierra, como el `keydown` de la web. Es enfocable y el
+// diálogo se lo da al abrir; un clic en el cuerpo se lo devuelve, porque un clic fuera de
+// un control deja el lienzo sin foco y las flechas no llegarían a nadie.
+type teclasVista struct {
+	widget.BaseWidget
+	hijo     fyne.CanvasObject
+	alPasar  func(int)
+	alCerrar func()
+}
+
+var (
+	_ fyne.Focusable = (*teclasVista)(nil)
+	_ fyne.Tappable  = (*teclasVista)(nil)
+)
+
+func nuevasTeclasVista(hijo fyne.CanvasObject, alPasar func(int), alCerrar func()) *teclasVista {
+	t := &teclasVista{hijo: hijo, alPasar: alPasar, alCerrar: alCerrar}
+	t.ExtendBaseWidget(t)
+	return t
+}
+
+// CreateRenderer pinta el cuerpo tal cual: esto solo pone el teclado.
+func (t *teclasVista) CreateRenderer() fyne.WidgetRenderer { return widget.NewSimpleRenderer(t.hijo) }
+
+// AltoPara deja que el diálogo mida el cuerpo al ancho, como sin la envoltura.
+func (t *teclasVista) AltoPara(ancho float32) float32 { return ui.AltoA(t.hijo, ancho) }
+
+// FocusGained no pinta nada: el foco es de la vista entera, no de un control.
+func (t *teclasVista) FocusGained() {}
+
+// FocusLost tampoco.
+func (t *teclasVista) FocusLost() {}
+
+// TypedRune no escribe.
+func (t *teclasVista) TypedRune(rune) {}
+
+// TypedKey pasa con las flechas y cierra con Escape (o el «atrás» del teléfono).
+func (t *teclasVista) TypedKey(e *fyne.KeyEvent) {
+	switch {
+	case e == nil:
+	case e.Name == fyne.KeyLeft:
+		t.alPasar(-1)
+	case e.Name == fyne.KeyRight:
+		t.alPasar(1)
+	case ui.EsCierre(e):
+		t.alCerrar()
+	}
+}
+
+// Tapped recupera el foco con un clic en el cuerpo.
+func (t *teclasVista) Tapped(*fyne.PointEvent) {
+	if c := fyne.CurrentApp().Driver().CanvasForObject(t); c != nil {
+		c.Focus(t)
+	}
 }
 
 // contenidoVista es lo que va dentro: la imagen, el texto, o «no se pudo».

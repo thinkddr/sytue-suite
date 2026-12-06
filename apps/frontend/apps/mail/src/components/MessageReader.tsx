@@ -9,7 +9,15 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { imagenesEnLinea, resolverCidsEnLinea } from '../lib/cid.js';
 import { neutralizarProxyEnCuerpo, reescribirImagenesRemotas } from '../lib/remoteImage.js';
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'preact/hooks';
 import {
   Avatar,
   Badge,
@@ -58,6 +66,7 @@ import {
   displayName,
   joinAddresses,
   fullDate,
+  fechaLargaConHace,
   shortDate,
   formatBytes,
   mailboxLabel,
@@ -272,6 +281,19 @@ export function MessageReader({
   const [creatingEvent, setCreatingEvent] = useState(false);
   const [sharingRooms, setSharingRooms] = useState(false);
   const [printing, setPrinting] = useState(false);
+  // «Expandir todo / Plegar todo»: qué tarjetas del hilo están desplegadas (lo dice
+  // cada una al cambiar) y la última orden, que las tarjetas obedecen al llegar.
+  const [abiertos, setAbiertos] = useState<ReadonlySet<string>>(() => new Set());
+  const [orden, setOrden] = useState<OrdenDelHilo | null>(null);
+  const alExpandir = useCallback((id: string, abierto: boolean) => {
+    setAbiertos((antes) => {
+      if (antes.has(id) === abierto) return antes;
+      const ahora = new Set(antes);
+      if (abierto) ahora.add(id);
+      else ahora.delete(id);
+      return ahora;
+    });
+  }, []);
 
   // Mensajes que se PINTAN, reciente→antiguo: el hilo completo si el servidor lo
   // dio (atraviesa carpetas), y si no los de la carpeta. Las acciones siguen
@@ -557,6 +579,7 @@ export function MessageReader({
   }
 
   const count = ordered.length;
+  const todasAbiertas = ordered.every((m) => abiertos.has(m.id));
 
   // Etiquetas aplicadas al hilo (unión de las de sus mensajes) y su conjunto de
   // ids, para pintar los chips y marcar el estado en el menú «Etiquetar».
@@ -1048,6 +1071,22 @@ export function MessageReader({
           y sin el hueco el final del último mensaje se quedaba debajo. */}
       <div class="sytue-reserva-flotante @container min-h-0 flex-1 overflow-y-auto bg-[var(--sytue-sheet-bg)] px-4 py-4 sm:px-6 sm:py-6 xl:px-8 2xl:px-10">
         <div class="mx-auto flex w-full max-w-[min(100%,clamp(44rem,92cqw,88rem))] flex-col gap-3">
+          {/* En un hilo largo, abrir uno a uno los plegados para leerlo entero eran N
+              clics; plegarlos todos, otros tantos. Arriba a la derecha del hilo, como
+              «Ver como texto sin formato» en el cuerpo. */}
+          {count > 1 ? (
+            <div class="flex justify-end">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  setOrden((antes) => ({ abrir: !todasAbiertas, vez: (antes?.vez ?? 0) + 1 }))
+                }
+              >
+                {todasAbiertas ? t('reader.collapseAll') : t('reader.expandAll')}
+              </Button>
+            </div>
+          ) : null}
           <ConfianzaImagenes.Provider value={confianza ?? SIN_CONFIANZA}>
             {ordered.map((msg) => (
               <ThreadMessage
@@ -1056,6 +1095,8 @@ export function MessageReader({
                 locale={locale}
                 email={msg}
                 defaultExpanded={msg.id === latest.id}
+                orden={orden}
+                alExpandir={alExpandir}
                 prefetchedBody={msg.id === latest.id ? latestBody : null}
                 onReply={onReply}
                 onWriteTo={onWriteTo}
@@ -1070,6 +1111,12 @@ export function MessageReader({
   );
 }
 
+/** Una orden de «Expandir todo» (abrir) o «Plegar todo»; `vez` la distingue de la anterior. */
+interface OrdenDelHilo {
+  abrir: boolean;
+  vez: number;
+}
+
 /**
  * Un mensaje dentro del hilo: cabecera plegable (remitente · fecha · extracto) y,
  * al expandir, el cuerpo completo (cargado bajo demanda), sus adjuntos y acciones
@@ -1080,6 +1127,8 @@ function ThreadMessage({
   locale,
   email,
   defaultExpanded,
+  orden,
+  alExpandir,
   prefetchedBody,
   onReply,
   onWriteTo,
@@ -1091,6 +1140,10 @@ function ThreadMessage({
   locale: Locale;
   email: EmailSummary;
   defaultExpanded: boolean;
+  /** La última orden de «Expandir todo / Plegar todo» del lector. */
+  orden: OrdenDelHilo | null;
+  /** Dice al lector si esta tarjeta está desplegada, para el rótulo de esa orden. */
+  alExpandir: (id: string, abierto: boolean) => void;
   prefetchedBody: CuerpoLeido | null;
   onReply: (email: EmailSummary, mode: ReplyMode, bodyText?: string) => void;
   onWriteTo?: ((address: string) => void) | undefined;
@@ -1104,6 +1157,19 @@ function ThreadMessage({
   });
   const api = usePrivateMailApi();
   const [expanded, setExpanded] = useState(defaultExpanded);
+  // Cada orden NUEVA de «Expandir todo / Plegar todo» manda sobre lo que se plegara a
+  // mano; la que ya estaba al montar la tarjeta (otro hilo, o un mensaje que acaba de
+  // llegar) no.
+  const ordenVistaRef = useRef(orden?.vez ?? 0);
+  useEffect(() => {
+    if (!orden || orden.vez === ordenVistaRef.current) return;
+    ordenVistaRef.current = orden.vez;
+    setExpanded(orden.abrir);
+  }, [orden]);
+  useEffect(() => {
+    alExpandir(email.id, expanded);
+  }, [alExpandir, email.id, expanded]);
+  useEffect(() => () => alExpandir(email.id, false), [alExpandir, email.id]);
   const [body, setBody] = useState<CuerpoLeido | null>(prefetchedBody);
   const [cuerpoFallido, setCuerpoFallido] = useState(false);
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([]);
@@ -1275,7 +1341,7 @@ function ThreadMessage({
                 <>
                   {/* La fecha larga solo cabe en escritorio: en el móvil aplastaba el
                       nombre del remitente hasta dejarlo en «D…». */}
-                  <span class="max-md:hidden">{fullDate(locale, email.receivedAt)}</span>
+                  <span class="max-md:hidden">{fechaLargaConHace(locale, email.receivedAt)}</span>
                   <span class="md:hidden">{shortDate(locale, email.receivedAt)}</span>
                 </>
               ) : (

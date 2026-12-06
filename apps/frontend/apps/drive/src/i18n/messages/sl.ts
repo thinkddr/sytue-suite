@@ -774,4 +774,6 @@ export const sl: AppCatalog<typeof en> = {
   'files.type.empty': 'V tej mapi ni ničesar te vrste',
   'preview.prev': 'Prejšnja',
   'preview.next': 'Naslednja',
+  'preview.position': '{current} od {total}',
+  'preview.unsupported': 'Za to vrsto datoteke ni predogleda.',
 };

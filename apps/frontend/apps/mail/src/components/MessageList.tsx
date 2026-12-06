@@ -26,13 +26,14 @@ import {
   Resaltado,
 } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
-import { useT } from '../i18n/index.js';
+import { useT, type MailMessageKey } from '../i18n/index.js';
 import { senderLogoUrl, type Label, type SwipeAction } from '../client/mailApi.js';
-import type { AccionDeslizar } from '@sytue/ui';
+import type { AccionDeslizar, SpotName } from '@sytue/ui';
 import {
   FILTROS_RAPIDOS,
-  displayName,
+  ROLES_SALIENTES,
   fullDate,
+  quienDeLaFila,
   shortDate,
   conversationLabels,
   fechaDeOrden,
@@ -109,6 +110,12 @@ interface Props {
   onNotSpam: ((conv: Conversation) => void) | null;
   /** La carpeta es la de spam: sin logos de remitente (ver la fila). */
   enSpam?: boolean;
+  /**
+   * El rol de la carpeta a la vista (ni búsqueda ni etiqueta): en lo que sale (Enviados,
+   * Borradores, Salida) la fila dice a quién va, y Recibidos, Spam y la Papelera tienen
+   * su propio vacío.
+   */
+  rolCarpeta?: string | undefined;
   /** Registro de etiquetas de la cuenta, para pintar los chips de cada fila. */
   labels: Label[];
   /**
@@ -143,6 +150,38 @@ interface Props {
  * marcado obligue a mirar el atajo.
  */
 export const SEARCH_INPUT_ID = 'mail-search';
+
+/**
+ * El vacío de las carpetas que dicen algo propio al quedarse sin nada: Recibidos vacío es
+ * estar al día, con la ilustración de «hecho»; en Spam y la Papelera «Redactar» no pinta
+ * nada —nadie escribe un correo para que acabe ahí—. Las demás llevan el de siempre.
+ * Fyne: `vacioDeCarpeta`.
+ */
+const VACIO_POR_ROL: Partial<
+  Record<
+    string,
+    { titulo: MailMessageKey; descripcion: MailMessageKey; spot: SpotName; redactar: boolean }
+  >
+> = {
+  inbox: {
+    titulo: 'list.inboxEmptyTitle',
+    descripcion: 'list.inboxEmptyDescription',
+    spot: 'allDone',
+    redactar: true,
+  },
+  junk: {
+    titulo: 'list.junkEmptyTitle',
+    descripcion: 'list.junkEmptyDescription',
+    spot: 'emptyMail',
+    redactar: false,
+  },
+  trash: {
+    titulo: 'list.trashEmptyTitle',
+    descripcion: 'list.trashEmptyDescription',
+    spot: 'emptyMail',
+    redactar: false,
+  },
+};
 
 /** Rótulo de cada filtro rápido (el de «todas» no se pinta: es pulsar el activo). */
 const ROTULO_FILTRO = {
@@ -260,6 +299,7 @@ export function MessageList({
   onSpam,
   onNotSpam,
   enSpam = false,
+  rolCarpeta,
   labels,
   selected,
   onToggleSelect,
@@ -282,6 +322,7 @@ export function MessageList({
   // caja puede tener texto a medio teclear que todavía no ha filtrado nada.
   const resalte = searchMode ? query : '';
   const count = conversations.length;
+  const vacioPropio = searchMode ? undefined : VACIO_POR_ROL[rolCarpeta ?? ''];
 
   // Selección: cuántas de las conversaciones VISIBLES están seleccionadas (ignora
   // ids ya no visibles, p. ej. tras mover). Alimenta el checkbox «seleccionar
@@ -520,7 +561,7 @@ export function MessageList({
               class="h-full"
               title={t('filter.emptyTitle')}
               description={t('filter.emptyDescription')}
-              spot="emptyMail"
+              spot="emptySearch"
               action={
                 onMasFiltro ? (
                   <Button variant="secondary" size="sm" onClick={onMasFiltro}>
@@ -538,23 +579,25 @@ export function MessageList({
               class="h-full"
               title={t('list.emptySearchTitle', { query: query.trim() })}
               description={t('list.emptySearchDescription')}
-              spot="emptyMail"
+              spot="emptySearch"
             />
           ) : (
             <EmptyState
               class="h-full"
-              title={t('list.emptyTitle', { folder: name })}
-              description={t('list.emptyDescription')}
-              spot="emptyMail"
+              title={vacioPropio ? t(vacioPropio.titulo) : t('list.emptyTitle', { folder: name })}
+              description={t(vacioPropio?.descripcion ?? 'list.emptyDescription')}
+              spot={vacioPropio?.spot ?? 'emptyMail'}
               action={
-                <Button
-                  variant="primary"
-                  size="sm"
-                  leadingIcon={<Icon name="plus" />}
-                  onClick={onCompose}
-                >
-                  {t('nav.compose')}
-                </Button>
+                vacioPropio?.redactar === false ? undefined : (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    leadingIcon={<Icon name="plus" />}
+                    onClick={onCompose}
+                  >
+                    {t('nav.compose')}
+                  </Button>
+                )
               }
             />
           )
@@ -569,7 +612,8 @@ export function MessageList({
                 const volvio = vuelve ? undefined : email.unsnoozedAt;
                 const fecha = fechaDeOrden(email);
                 const unread = conv.unread;
-                const sender = displayName(t, email.from);
+                const quien = quienDeLaFila(t, email, ROLES_SALIENTES.has(rolCarpeta ?? ''));
+                const sender = quien.texto;
                 const subject = email.subject || t('common.noSubject');
                 const convLabels = labels.length ? conversationLabels(conv, labels) : [];
                 return (
@@ -664,8 +708,8 @@ export function MessageList({
                             remitentes suplantados, y el logo de un banco en un
                             correo falso le presta una credibilidad que no tiene. */}
                         <Avatar
-                          name={sender}
-                          src={enSpam ? undefined : senderLogoUrl(email.from[0]?.email)}
+                          name={quien.avatar}
+                          src={enSpam ? undefined : senderLogoUrl(quien.correo)}
                           logo
                           size="md"
                         />

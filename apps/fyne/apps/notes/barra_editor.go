@@ -135,6 +135,7 @@ func (e *EditorNota) accionesBarra() []accionBarra {
 		{clave: "tabla", grupo: grupoInsertar, prioridad: prioInsertar, glifo: TablaD, rotulo: t("editor.table"), pulsar: orden("tabla")},
 		{clave: "insertar", grupo: grupoInsertar, prioridad: prioEsencial, icono: iconos.Mas, rotulo: t("editor.insert"), teclas: "/", abre: true, pulsar: e.menuInsertar},
 		{clave: "buscar", grupo: grupoHerramientas, prioridad: prioHerramienta, icono: iconos.Buscar, rotulo: t("editor.find"), teclas: ui.AtajoDelSistema("Ctrl+F"), abre: true, pulsar: func(fyne.CanvasObject) { e.abrirBuscador() }},
+		{clave: "anchoCompleto", grupo: grupoHerramientas, prioridad: prioHerramienta, icono: iconos.AjustarAncho, rotulo: t("editor.fullWidth"), pulsar: func(fyne.CanvasObject) { llamar0(e.AlAncho) }, disponible: func() bool { return e.AlAncho != nil }},
 		{clave: "atajos", grupo: grupoHerramientas, prioridad: prioHerramienta, icono: iconos.Teclado, rotulo: t("editor.shortcuts"), teclas: ui.AtajoDelSistema("Ctrl+/"), abre: true, soloTeclado: true, pulsar: func(fyne.CanvasObject) { e.verAtajos() }},
 	}
 }

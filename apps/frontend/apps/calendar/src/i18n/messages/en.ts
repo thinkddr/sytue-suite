@@ -584,4 +584,11 @@ export const en = {
   'availability.copyFailed': 'It could not be copied. Select the text and copy it by hand.',
   'availability.textHeader': 'My availability ({zone}):',
   'availability.textLine': '{day}: {slots}',
+  'nav.showOnly': 'Show only this calendar',
+  'nav.showAll': 'Show all calendars',
+  'popover.repeatsCustom': 'Repeats on a custom schedule',
+  'popover.copyDetails': 'Copy details',
+  'popover.detailsCopied': 'Details copied',
+  'popover.copyFailed': 'The details could not be copied.',
+  'popover.emailGuests': 'Email the guests',
 } satisfies Record<string, MessageEntry>;

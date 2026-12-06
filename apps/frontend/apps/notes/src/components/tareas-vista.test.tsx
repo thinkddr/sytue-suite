@@ -6,7 +6,7 @@
  * traerlos, y el punto del color de cada cuaderno (también en Fijadas y la búsqueda).
  */
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
-import { expect, test } from 'bun:test';
+import { afterEach, expect, test } from 'bun:test';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { NoteHit } from '@sytue/api-clients';
@@ -21,6 +21,17 @@ const t = ((k: string) => k) as never;
 const nada = (): void => undefined;
 const HOY = diaLocal();
 const AYER = desplazarDia(HOY, -1);
+
+// Cada prueba desmonta lo que pintó: el documento es el mismo para todos los ficheros del
+// proceso, y unas filas olvidadas aquí las contaba VersionesNota.test.tsx (ci-frontend de
+// v4.0.24: 14 botones con aria-pressed donde esperaba 2).
+const raices: HTMLElement[] = [];
+afterEach(() => {
+  for (const r of raices.splice(0)) {
+    render(null, r);
+    r.remove();
+  }
+});
 
 const tarea = (id: string, extra: Partial<Task>): Task =>
   ({
@@ -45,6 +56,7 @@ function pintar(
   extra: { onHoy?: (x: Task) => void; onManana?: (x: Task) => void } = {},
 ) {
   const raiz = document.createElement('div');
+  raices.push(raiz);
   document.body.append(raiz);
   render(
     <PanelTareas
@@ -93,7 +105,6 @@ test('el filtro deja las tareas cuyo título o sitio coincide', async () => {
   const quitar = [...raiz.querySelectorAll('button')].find((b) => b.textContent === 'filter.clear');
   await act(() => quitar!.click());
   expect(titulos(raiz)).toHaveLength(3);
-  raiz.remove();
 });
 
 // PEDIDO (2026-12-05, «Aplica 20 mejoras visuales y de funcionalidades en notepads,
@@ -159,6 +170,7 @@ test('cada sitio lleva el punto del color de su cuaderno', () => {
     { id: 'n2', notebook_id: 'x', notebook: 'Otro', title: 'Suelta', snippet: '' },
   ] as NoteHit[];
   const lista = document.createElement('div');
+  raices.push(lista);
   render(
     <ListaDeHits hits={hits} colorDe={(id) => (id === 'c1' ? '#86198f' : undefined)} />,
     lista,

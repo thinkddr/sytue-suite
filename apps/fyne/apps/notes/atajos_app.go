@@ -22,21 +22,20 @@ func (p *Pantalla) GruposDeAtajos() []ui.GrupoDeAtajos {
 	fila := func(desc string, teclas ...string) ui.AtajoDeTeclado {
 		return ui.AtajoDeTeclado{Teclas: teclas, Descripcion: desc}
 	}
-	k := ui.AtajoDelSistema
 	grupos := []ui.GrupoDeAtajos{
 		{Titulo: t("shortcuts.group.notes"), Atajos: []ui.AtajoDeTeclado{
 			fila(t("note.new"), "n"),
-			fila(t("quickOpen.title"), k("Ctrl+P"), k("Ctrl+O")),
+			fila(t("quickOpen.title"), ui.AtajoDelSistema("Ctrl+P"), ui.AtajoDelSistema("Ctrl+O")),
 			fila(t("shortcuts.moveNote"), "Alt+↑", "Alt+↓", "Alt+←", "Alt+→"),
 			fila(t("shortcuts.deselect"), "Esc"),
-			fila(t("history.undo"), k("Ctrl+Z")),
-			fila(t("history.redo"), k("Ctrl+Y")),
+			fila(t("history.undo"), ui.AtajoDelSistema("Ctrl+Z")),
+			fila(t("history.redo"), ui.AtajoDelSistema("Ctrl+Y")),
 		}},
 		{Titulo: t("shortcuts.group.daily"), Atajos: []ui.AtajoDeTeclado{
-			fila(t("daily.today"), k("Ctrl+D")),
-			fila(t("daily.previous"), k("Ctrl+Shift+←")),
-			fila(t("daily.next"), k("Ctrl+Shift+→")),
-			fila(t("capture.label"), k("Ctrl+K")),
+			fila(t("daily.today"), ui.AtajoDelSistema("Ctrl+D")),
+			fila(t("daily.previous"), ui.AtajoDelSistema("Ctrl+Shift+←")),
+			fila(t("daily.next"), ui.AtajoDelSistema("Ctrl+Shift+→")),
+			fila(t("capture.label"), ui.AtajoDelSistema("Ctrl+K")),
 		}},
 	}
 	// Las teclas de los estados, en el orden de las etiquetas: «1 — Prioridad: Alta».

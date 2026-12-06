@@ -1,25 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Daniel Delgado Ramos
 
-# Excepción temporal y revisable. GO-2026-5932 marca el paquete legacy
-# golang.org/x/crypto/openpgp como no mantenido, pero ninguno de los binarios de
-# Sytue lo importa ni lo alcanza (govulncheck ./... = 0). x/crypto no ofrece una
-# versión corregida; se mantiene actualizado porque otros paquetes sí se usan.
-[[IgnoredVulns]]
-id = "GO-2026-5932"
-ignoreUntil = 2026-12-14
-reason = "openpgp no se importa ni se alcanza; confirmado por govulncheck en root y clientes nativos"
-
-# GO-2026-6909: `github.com/crewjam/saml` ≤ v0.5.1 —pánico con una assertion firmada
-# sin Subject/Issuer y NameID de otro espacio de nombres tomado por el bueno—. SÍ se
-# alcanza (services/id, el SP de SAML) y no hay versión corregida: la librería no se
-# toca desde mayo de 2025. Mitigado en services/id/internal/saml (recupera el pánico y
-# exige un único saml:NameID; nameid_test.go lo reproduce). La misma fecha en
-# compliance/supply-chain/govulncheck-excepciones.tsv, que es lo que lee govulncheck.
-[[IgnoredVulns]]
-id = "GO-2026-6909"
-ignoreUntil = 2026-12-14
-reason = "crewjam/saml sin arreglo: mitigado en services/id/internal/saml (pánico recuperado y saml:NameID único exigido)"
+# GO-2026-5932 (golang.org/x/crypto/openpgp) y GO-2026-6909 (github.com/crewjam/saml)
+# YA NO SE IGNORAN: revisadas el 2026-12-06, al acercarse su caducidad, las dos tienen
+# arreglo publicado y el repositorio ya lo lleva. x/crypto v0.59.0, en todos los
+# módulos, es posterior a la versión que retira openpgp; crewjam/saml pasa de la
+# pseudo-versión 8ec91e20 (el arreglo ya estaba, pero ordena antes de v0.5.2) a la
+# etiqueta v0.5.2. La mitigación de services/id/internal/saml se queda: es defensa
+# en profundidad y nameid_test.go la sigue comprobando.
 
 # `extract-zip` 2.0.1 (GHSA-jmr9-qjv8-65gv y GHSA-7pqw-9j4j-h8q3) YA NO SE IGNORA:
 # no está en el lockfile. Llegaba por @lhci/cli → lighthouse 12 → puppeteer-core 24
@@ -113,23 +101,7 @@ id = "GHSA-6m9p-4h64-m6vh"
 ignoreUntil = 2027-01-15
 reason = "docker/docker: inyección de tramas en redes overlay cifradas de Swarm (demonio); sin versión corregida en 28.x y sin uso de ningún demonio Docker ni de Swarm"
 
-# deepmerge 4.3.1 entra únicamente en el árbol de Renovate (tools/renovate/bun.lock), que
-# corre en .github/workflows/dependencias.yml sobre la configuración interna del propio
-# repositorio sin recibir objetos controlados por usuarios. 4.3.1 es la última versión
-# publicada en npm (FIXED VERSION: --).
-[[IgnoredVulns]]
-id = "GHSA-gcqx-w48m-w2h4"
-ignoreUntil = 2026-12-14
-reason = "deepmerge 4.3.1 solo en tools/renovate/bun.lock (tooling de CI sobre configuración propia del repositorio); sin versión corregida publicada"
-
-# picomatch 2.3.2 y 4.0.7 (GHSA-fc5q-39xc-vjpf, 2026-11): ReDoS con extglobs repetidos de
-# una sola rama (`+(*)`, `+(*a)`). Lo que controla el atacante es el PATRÓN glob. Aquí
-# picomatch solo compila patrones escritos en el propio repositorio: vite, rollup
-# (@rollup/pluginutils), tinyglobby/fdir, micromatch/anymatch del tooling y los helpers de
-# Astro, que en el servidor solo casan URL contra `remotePatterns` de su configuración.
-# Ningún servicio acepta un glob de un usuario. 4.0.7 es la última versión publicada
-# (FIXED VERSION: --) en los tres lockfiles (apps/frontend, tools/astro-fyne, tools/renovate).
-[[IgnoredVulns]]
-id = "GHSA-fc5q-39xc-vjpf"
-ignoreUntil = 2026-12-17
-reason = "picomatch solo compila patrones glob de la configuración del repositorio (vite, rollup, Astro, tooling); el aviso exige un patrón controlado por el atacante; sin versión corregida publicada"
+# GHSA-gcqx-w48m-w2h4 (deepmerge 4.3.1) y GHSA-fc5q-39xc-vjpf (picomatch 4.0.7) YA NO SE
+# IGNORAN: GitHub retiró los dos avisos en noviembre de 2026 (OSV los marca «Withdrawn»)
+# y osv-scanner ya no los informa; el escaneo del SBOM de v4.0.24 los daba como
+# exclusiones sin usar. Si vuelven a publicarse, que vuelvan a tumbar el job y se miren.

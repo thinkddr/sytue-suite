@@ -32,6 +32,13 @@ LABELS = {
     "episodes": "widgets.episodes", "apps": "widgets.apps",
     "calendars": "widgets.calendars", "address_books": "widgets.address_books",
     "storage_percent": "widgets.storage",
+    # Los rótulos que dibuja el widget de Calendar, Photos, Cast y One (2026-12-06): el
+    # «Ahora» de un evento en curso, el «Todo el día», el «En directo», el saludo de One…
+    "all_day": "widgets.allDay", "now": "widgets.now", "next": "widgets.next",
+    "today": "widgets.today", "tomorrow": "widgets.tomorrow", "live": "widgets.live",
+    "recent": "widgets.recent", "albums": "widgets.albums",
+    "no_events_today": "widgets.noEventsToday", "greeting_morning": "widgets.greetingMorning",
+    "greeting_afternoon": "widgets.greetingAfternoon", "greeting_evening": "widgets.greetingEvening",
     # «Actualizado: 14:05»: en Android la hora absoluta, porque la vista se queda con el
     # texto con que se pintó y nada garantiza repintarla al desbloquear (Widgets.java).
     "updated_at": "widgets.updatedAt",

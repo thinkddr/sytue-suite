@@ -525,6 +525,18 @@ export const nl: Catalog = {
   'widgets.openToUpdate': 'Wordt bijgewerkt als de app open is',
   'widgets.updatedAgo': 'Bijgewerkt {time}',
   'widgets.updatedAt': 'Bijgewerkt: {time}',
+  'widgets.allDay': 'Hele dag',
+  'widgets.now': 'Nu',
+  'widgets.next': 'Hierna',
+  'widgets.today': 'Vandaag',
+  'widgets.tomorrow': 'Morgen',
+  'widgets.live': 'Live',
+  'widgets.recent': 'Recent',
+  'widgets.albums': 'Albums',
+  'widgets.noEventsToday': 'Niets op de agenda voor vandaag.',
+  'widgets.greetingMorning': 'Goedemorgen',
+  'widgets.greetingAfternoon': 'Goedemiddag',
+  'widgets.greetingEvening': 'Goedenavond',
 
   'linkedServices.services': 'Diensten',
   'linkedServices.changed':

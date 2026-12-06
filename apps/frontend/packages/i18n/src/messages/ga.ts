@@ -528,6 +528,18 @@ export const ga: Catalog = {
   'widgets.openToUpdate': 'Nuashonraítear é nuair atá an aip oscailte',
   'widgets.updatedAgo': 'Nuashonraithe {time}',
   'widgets.updatedAt': 'Nuashonraithe: {time}',
+  'widgets.allDay': 'An lá ar fad',
+  'widgets.now': 'Anois',
+  'widgets.next': 'Ar aghaidh',
+  'widgets.today': 'Inniu',
+  'widgets.tomorrow': 'Amárach',
+  'widgets.live': 'Beo',
+  'widgets.recent': 'Le déanaí',
+  'widgets.albums': 'Albaim',
+  'widgets.noEventsToday': 'Níl aon rud ar an gclár inniu.',
+  'widgets.greetingMorning': 'Maidin mhaith',
+  'widgets.greetingAfternoon': 'Tráthnóna maith',
+  'widgets.greetingEvening': 'Oíche mhaith',
 
   'linkedServices.services': 'Seirbhísí',
   'linkedServices.changed':

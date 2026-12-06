@@ -509,6 +509,18 @@ export const bg: Catalog = {
   'widgets.openToUpdate': 'Обновява се, когато приложението е отворено',
   'widgets.updatedAgo': 'Обновено {time}',
   'widgets.updatedAt': 'Обновено: {time}',
+  'widgets.allDay': 'Цял ден',
+  'widgets.now': 'Сега',
+  'widgets.next': 'Следва',
+  'widgets.today': 'Днес',
+  'widgets.tomorrow': 'Утре',
+  'widgets.live': 'На живо',
+  'widgets.recent': 'Скорошни',
+  'widgets.albums': 'Албуми',
+  'widgets.noEventsToday': 'Нищо в графика за днес.',
+  'widgets.greetingMorning': 'Добро утро',
+  'widgets.greetingAfternoon': 'Добър ден',
+  'widgets.greetingEvening': 'Добър вечер',
 
   'linkedServices.services': 'Услуги',
   'linkedServices.changed':

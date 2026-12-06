@@ -539,6 +539,18 @@ export const fr: Catalog = {
   'widgets.openToUpdate': 'Se met à jour quand l’application est ouverte',
   'widgets.updatedAgo': 'Mis à jour {time}',
   'widgets.updatedAt': 'Mis à jour : {time}',
+  'widgets.allDay': 'Toute la journée',
+  'widgets.now': 'En cours',
+  'widgets.next': 'Ensuite',
+  'widgets.today': 'Aujourd’hui',
+  'widgets.tomorrow': 'Demain',
+  'widgets.live': 'En direct',
+  'widgets.recent': 'Récents',
+  'widgets.albums': 'Albums',
+  'widgets.noEventsToday': 'Rien à l’agenda aujourd’hui.',
+  'widgets.greetingMorning': 'Bonjour',
+  'widgets.greetingAfternoon': 'Bon après-midi',
+  'widgets.greetingEvening': 'Bonsoir',
 
   'linkedServices.services': 'Services',
   'linkedServices.changed':

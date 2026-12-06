@@ -334,12 +334,52 @@ struct SnapshotContractTests {
             require([15, 30, 45, 60, 120].allSatisfy { dates.contains(updated.addingTimeInterval(TimeInterval($0 * 60))) },
                     "the «updated X ago» marks: 15, 30, 45 min, then hourly")
             require(dates.contains(Date(timeIntervalSince1970: TimeInterval(now + 1200))), "an entry when an event ends")
+            require(dates.contains(Date(timeIntervalSince1970: TimeInterval(now + 60))), "an entry when an event starts («Ahora»)")
             require(dates.contains(utc.startOfDay(for: start).addingTimeInterval(86400)), "an entry at midnight")
             require(SytueWidgetTimeline.currentItems(calendarSnapshot, at: Date(timeIntervalSince1970: TimeInterval(now + 1200)),
                                                      calendar: utc).isEmpty, "rows that ended are trimmed at their entry")
             require(SytueWidgetTimeline.currentItems(calendarSnapshot, at: start, calendar: utc).count == 1, "current rows stay")
         } else {
             require(false, "the 24 h calendar snapshot is visible")
+        }
+        // La agenda de One también cambia sola al empezar y al terminar cada evento con hora
+        // («Ahora», y apagado al acabar); la actividad, ya pasada, no añade nada. El resto de
+        // productos no mira las horas de sus filas.
+        func entryDates(_ product: String, _ rows: [[String: Any]]) throws -> [Date]? {
+            var object = long
+            object["product"] = product
+            object["items"] = rows
+            try write(object)
+            guard let loaded = SytueWidgetSnapshots.load(directory: root, bundle: "eu.sytue.rooms", product: product, now: now),
+                  case .entries(let dates, _) = SytueWidgetTimeline.plan(for: .visible(loaded), now: start, calendar: utc) else { return nil }
+            return dates
+        }
+        let hubRows: [[String: Any]] = [
+            ["title": "Daily", "start_at": now + 1800, "end_at": now + 3600, "route": "/agenda?date=2027-01-15"],
+            ["title": "Plan", "badge": "Docus", "start_at": now - 600, "route": "/actividad"],
+        ]
+        if let dates = try entryDates("one", hubRows) {
+            require(dates.contains(Date(timeIntervalSince1970: TimeInterval(now + 1800)))
+                        && dates.contains(Date(timeIntervalSince1970: TimeInterval(now + 3600))),
+                    "One gets an entry when a timed event starts and when it ends")
+            let future = dates.dropFirst().allSatisfy { $0 > start }
+            require(dates.first == start && future, "One's entries start now and never go back")
+            require(dates == dates.sorted() && Set(dates).count == dates.count, "One's entries are sorted and unique")
+            require(dates.count <= SytueWidgetTimeline.maxEntries - 1, "One stays within the entry budget")
+            if let cut = utc.nextDate(after: start, matching: DateComponents(hour: 20, minute: 0, second: 0),
+                                      matchingPolicy: .strict),
+               cut < start.addingTimeInterval(86390) {
+                require(dates.contains(cut), "One gets an entry when its greeting changes")
+            }
+        } else {
+            require(false, "the 24 h One snapshot is visible")
+        }
+        if let dates = try entryDates("mail", [["title": "Re: plan", "start_at": now + 1800, "end_at": now + 3600]]) {
+            require(!dates.contains(Date(timeIntervalSince1970: TimeInterval(now + 1800)))
+                        && !dates.contains(Date(timeIntervalSince1970: TimeInterval(now + 3600))),
+                    "other products do not schedule entries at their rows' times")
+        } else {
+            require(false, "the 24 h mail snapshot is visible")
         }
         require(SytueWidgetTimeline.plan(for: .hidden, now: start, calendar: utc) == .empty, "nothing to show, no entries")
         // WidgetKit vuelve a leer a los 15 min (o en la caducidad, si llega antes).

@@ -521,6 +521,18 @@ export const hr: Catalog = {
   'widgets.openToUpdate': 'Ažurira se kad je aplikacija otvorena',
   'widgets.updatedAgo': 'Ažurirano {time}',
   'widgets.updatedAt': 'Ažurirano: {time}',
+  'widgets.allDay': 'Cijeli dan',
+  'widgets.now': 'Sada',
+  'widgets.next': 'Sljedeće',
+  'widgets.today': 'Danas',
+  'widgets.tomorrow': 'Sutra',
+  'widgets.live': 'Uživo',
+  'widgets.recent': 'Nedavno',
+  'widgets.albums': 'Albumi',
+  'widgets.noEventsToday': 'Za danas nema ništa u rasporedu.',
+  'widgets.greetingMorning': 'Dobro jutro',
+  'widgets.greetingAfternoon': 'Dobar dan',
+  'widgets.greetingEvening': 'Dobra večer',
 
   'linkedServices.services': 'Usluge',
   'linkedServices.changed':

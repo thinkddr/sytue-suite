@@ -519,6 +519,18 @@ export const fi: Catalog = {
   'widgets.openToUpdate': 'Päivittyy, kun sovellus on auki',
   'widgets.updatedAgo': 'Päivitetty {time}',
   'widgets.updatedAt': 'Päivitetty: {time}',
+  'widgets.allDay': 'Koko päivän',
+  'widgets.now': 'Nyt',
+  'widgets.next': 'Seuraavaksi',
+  'widgets.today': 'Tänään',
+  'widgets.tomorrow': 'Huomenna',
+  'widgets.live': 'Livenä',
+  'widgets.recent': 'Viimeisimmät',
+  'widgets.albums': 'Albumit',
+  'widgets.noEventsToday': 'Tänään ei ole mitään ohjelmassa.',
+  'widgets.greetingMorning': 'Hyvää huomenta',
+  'widgets.greetingAfternoon': 'Hyvää iltapäivää',
+  'widgets.greetingEvening': 'Hyvää iltaa',
 
   'linkedServices.services': 'Palvelut',
   'linkedServices.changed':

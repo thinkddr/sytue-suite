@@ -521,6 +521,18 @@ export const sk: Catalog = {
   'widgets.openToUpdate': 'Aktualizuje sa pri otvorenej aplikácii',
   'widgets.updatedAgo': 'Aktualizované {time}',
   'widgets.updatedAt': 'Aktualizované: {time}',
+  'widgets.allDay': 'Celý deň',
+  'widgets.now': 'Teraz',
+  'widgets.next': 'Ďalšie',
+  'widgets.today': 'Dnes',
+  'widgets.tomorrow': 'Zajtra',
+  'widgets.live': 'Naživo',
+  'widgets.recent': 'Nedávne',
+  'widgets.albums': 'Albumy',
+  'widgets.noEventsToday': 'Na dnes nie je nič naplánované.',
+  'widgets.greetingMorning': 'Dobré ráno',
+  'widgets.greetingAfternoon': 'Dobré popoludnie',
+  'widgets.greetingEvening': 'Dobrý večer',
 
   'linkedServices.services': 'Služby',
   'linkedServices.changed':

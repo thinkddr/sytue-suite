@@ -16,6 +16,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.icu.text.PluralRules;
@@ -51,6 +52,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.regex.Pattern;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -258,6 +260,11 @@ public final class Widgets extends AppWidgetProvider {
             int appIcon = ctx.getApplicationInfo().icon;
             int brandColor = brandColor(product, night);
             DisplayMetrics metrics = ctx.getResources().getDisplayMetrics();
+            // La hora como la tiene el teléfono (12 o 24 h), y el mismo «ahora» para todo.
+            Textos textos = new Textos(labels, locale, android.text.format.DateFormat.getTimeFormat(ctx),
+                    new Date(now * 1000L));
+            // K7: en Cast, con directos, la cabecera dice cuántos («● 2») en rojo.
+            int directos = "cast".equals(product) ? directos(snapshot) : 0;
 
             for (int id : ids) {
                 RemoteViews views = new RemoteViews(pkg, layout);
@@ -273,7 +280,16 @@ public final class Widgets extends AppWidgetProvider {
                 }
 
                 int titleId = resource(ctx, "id", "sytue_widget_title");
-                views.setTextViewText(titleId, config.getString("name"));
+                String titulo = config.getString("name");
+                // H6: en One, del mediano para arriba y con datos, el saludo en vez del
+                // nombre; proximoRepintado lo cambia en cada franja.
+                if ("one".equals(product) && !compactSmall && snapshot != null) {
+                    String saludo = saludo(textos, zona);
+                    if (!saludo.isEmpty()) {
+                        titulo = saludo;
+                    }
+                }
+                views.setTextViewText(titleId, titulo);
                 if (updatedId != 0) {
                     views.setTextViewText(updatedId, actualizado);
                     views.setViewVisibility(updatedId, actualizado.isEmpty() ? View.GONE : View.VISIBLE);
@@ -283,10 +299,15 @@ public final class Widgets extends AppWidgetProvider {
                 // Badge de resumen rápido en cabecera
                 int badgeId = resource(ctx, "id", "sytue_widget_badge");
                 String badgeText = primaryBadge(snapshot, locale);
+                int badgeColor = brandColor;
+                if (directos > 0) {
+                    badgeText = "● " + NumberFormat.getIntegerInstance(locale).format(directos);
+                    badgeColor = ROJO;
+                }
                 if (badgeId != 0) {
                     if (!badgeText.isEmpty()) {
                         views.setTextViewText(badgeId, badgeText);
-                        views.setTextColor(badgeId, brandColor);
+                        views.setTextColor(badgeId, badgeColor);
                         views.setViewVisibility(badgeId, View.VISIBLE);
                     } else {
                         views.setTextViewText(badgeId, "");
@@ -320,7 +341,7 @@ public final class Widgets extends AppWidgetProvider {
 
                 int canvasDpW = Math.max(96, minW - 24);
                 int canvasDpH = Math.max(54, minH - (hideFooter ? 36 : 68) - (actualizado.isEmpty() ? 0 : 14));
-                pintarCuerpo(ctx, views, id, product, scheme, snapshot, labels, locale, night,
+                pintarCuerpo(ctx, views, id, product, scheme, snapshot, textos, night,
                         canvasDpW, canvasDpH, metrics.density);
 
                 manager.updateAppWidget(id, views);
@@ -345,6 +366,46 @@ public final class Widgets extends AppWidgetProvider {
     private static final int HUECO_FILA_DP = 3;
     /** El alto de la barra de almacenamiento encima de las filas. */
     private static final int ALTO_BARRA_DP = 22;
+    /** El rojo de lo urgente: el directo de Cast (K1, K2, K7) y «FIRMAR» de CertiPDF. */
+    private static final int ROJO = Color.parseColor("#DC2626");
+    /** El rosa del corazón de una foto favorita (P3). */
+    private static final int CORAZON = Color.parseColor("#E11D48");
+    /** El tinte (≈15 %) de la tarjeta de un evento de día completo (C7). */
+    private static final int TINTE_DIA_COMPLETO = 38;
+    /** El día pasado de la rejilla, atenuado (≈45 %, C1). */
+    private static final int ALFA_PASADO = 115;
+    /** La duración de un vídeo de Cast en la insignia: «m:ss» o «h:mm:ss» (K6). */
+    private static final Pattern DURACION = Pattern.compile("[0-9]+:[0-9]{2}(:[0-9]{2})?");
+    /** Los rótulos del saludo de One en el orden de WidgetSnapshot.FRANJAS_DEL_SALUDO (H6). */
+    private static final String[] SALUDOS = {"greeting_morning", "greeting_afternoon", "greeting_evening"};
+
+    /**
+     * Lo que las filas necesitan para escribir: los rótulos del idioma, el idioma, la hora
+     * como la tiene el teléfono (12 o 24 h) y el instante del pintado, el mismo para todas
+     * las filas (y el que usó conVigentes).
+     */
+    private static final class Textos {
+        final JSONObject labels;
+        final Locale locale;
+        final DateFormat hora;
+        final Date now;
+
+        Textos(JSONObject labels, Locale locale, DateFormat hora, Date now) {
+            this.labels = labels;
+            this.locale = locale;
+            this.hora = hora;
+            this.now = now;
+        }
+
+        /** Un rótulo del widget («now», «live»…), o "" si el catálogo no lo trae: no se pinta. */
+        String rotulo(String clave) {
+            return labels.optString(clave, "");
+        }
+
+        long ahora() {
+            return now.getTime() / 1000L;
+        }
+    }
 
     /** Todo el cuerpo apagado y sin imágenes: lo que no se enciende no enseña nada viejo. */
     private static void apagarCuerpo(Context ctx, RemoteViews views) {
@@ -379,7 +440,7 @@ public final class Widgets extends AppWidgetProvider {
      * descripción de la app, con «Abrir» debajo.
      */
     private static void pintarCuerpo(Context ctx, RemoteViews views, int widget, String product, String scheme,
-            WidgetSnapshot snapshot, JSONObject labels, Locale locale, boolean night,
+            WidgetSnapshot snapshot, Textos t, boolean night,
             int dpW, int dpH, float density) throws JSONException {
         apagarCuerpo(ctx, views);
         int bodyId = resource(ctx, "id", "sytue_widget_body");
@@ -387,11 +448,19 @@ public final class Widgets extends AppWidgetProvider {
         int countsId = resource(ctx, "id", "sytue_widget_counts");
         boolean calendario = "calendar".equals(product);
         List<WidgetSnapshot.Item> items = snapshot != null ? snapshot.items : Collections.<WidgetSnapshot.Item>emptyList();
+        // H7: en One sin nada en la agenda, una fila que lo dice antes de la actividad.
+        WidgetSnapshot.Item aviso = avisoSinAgenda(product, snapshot, t);
+        if (aviso != null) {
+            List<WidgetSnapshot.Item> conAviso = new ArrayList<>(items.size() + 1);
+            conAviso.add(aviso);
+            conAviso.addAll(items);
+            items = conAviso;
+        }
         boolean hayContadores = snapshot != null && !snapshot.counters.isEmpty();
         if (bodyId == 0 || visualId == 0 || (!calendario && items.isEmpty() && !hayContadores)) {
-            String texto = counters(snapshot, labels, locale);
+            String texto = counters(snapshot, t.labels, t.locale);
             if (texto.isEmpty()) {
-                texto = labels.optString("description", "");
+                texto = t.labels.optString("description", "");
             }
             views.setTextViewText(countsId, texto);
             views.setViewVisibility(countsId, texto.isEmpty() ? View.GONE : View.VISIBLE);
@@ -400,16 +469,17 @@ public final class Widgets extends AppWidgetProvider {
         views.setTextViewText(countsId, "");
         views.setViewVisibility(countsId, View.GONE);
         views.setViewVisibility(bodyId, View.VISIBLE);
+        // C6: en Calendar, la rejilla abre el día de hoy; en los demás, la app.
+        String destinoVisual = calendario ? destinoDeHoy(scheme, t) : scheme + ":/";
         if (items.isEmpty()) {
-            Bitmap bmp = renderVisualBitmap(product, snapshot, labels, locale, night, dpW, dpH, density);
-            mostrarImagen(views, visualId, bmp, accessibleSummary(product, snapshot, labels, locale));
-            clickDestination(ctx, views, "sytue_widget_visual", scheme + ":/", widget, 0);
+            Bitmap bmp = renderVisualBitmap(product, snapshot, t, night, dpW, dpH, density);
+            mostrarImagen(views, visualId, bmp, accessibleSummary(product, snapshot, t));
+            clickDestination(ctx, views, "sytue_widget_visual", destinoVisual, widget, 0);
             return;
         }
         int brand = brandColor(product, night);
         int textPrimary = night ? Color.parseColor("#F5F5F7") : Color.parseColor("#1C1C1E");
         int textMuted = night ? Color.parseColor("#98989D") : Color.parseColor("#6E6E73");
-        Date now = new Date();
         boolean alLado = calendario && dpW >= 215 && dpH < 195;
         boolean debajo = calendario && dpH >= 195;
         Long almacen = calendario ? null : findStoragePercent(snapshot);
@@ -451,13 +521,13 @@ public final class Widgets extends AppWidgetProvider {
         float s = escala(area, density);
 
         if (alLado || debajo) {
-            Bitmap rejilla = renderGridBitmap(snapshot, locale, night, anchoRejilla, altoRejilla, s, alLado);
-            mostrarImagen(views, visualId, rejilla, accessibleSummary(product, snapshot, labels, locale));
-            clickDestination(ctx, views, "sytue_widget_visual", scheme + ":/", widget, 0);
+            Bitmap rejilla = renderGridBitmap(snapshot, t.locale, night, anchoRejilla, altoRejilla, s, alLado);
+            mostrarImagen(views, visualId, rejilla, accessibleSummary(product, snapshot, t));
+            clickDestination(ctx, views, "sytue_widget_visual", destinoVisual, widget, 0);
         }
         if (almacen != null) {
             Bitmap barra = lienzo(dpW, ALTO_BARRA_DP - 2, s);
-            drawStorageBar(new Canvas(barra), almacen, labels.getString("storage_percent"), locale,
+            drawStorageBar(new Canvas(barra), almacen, t.labels.getString("storage_percent"), t.locale,
                     brand, night, textMuted, 0f, 0f, barra.getWidth(), barra.getHeight(), s);
             mostrarImagen(views, resource(ctx, "id", "sytue_widget_strip"), barra, "");
         }
@@ -467,20 +537,23 @@ public final class Widgets extends AppWidgetProvider {
                 views.setViewVisibility(sideId, View.VISIBLE);
             }
         }
+        int siguiente = calendario ? indiceSiguiente(items, t.ahora()) : -1;
         for (int i = 0; i < caben; i++) {
             WidgetSnapshot.Item item = items.get(i);
             String nombre = (alLado ? "sytue_widget_side" : "sytue_widget_row") + i;
             Bitmap fila = lienzo(anchoFila, altoFila, s);
             Canvas lienzoFila = new Canvas(fila);
-            if (calendario) {
-                drawEventRow(lienzoFila, item, locale, now, brand, night, textPrimary, textMuted,
-                        0f, 0f, fila.getWidth(), fila.getHeight(), s, fila.getHeight() < 25f * s);
+            if (item == aviso) {
+                drawAvisoRow(lienzoFila, item.title, textMuted, fila.getWidth(), fila.getHeight(), s);
+            } else if (calendario) {
+                drawEventRow(lienzoFila, item, t, brand, night, textPrimary, textMuted,
+                        0f, 0f, fila.getWidth(), fila.getHeight(), s, fila.getHeight() < 25f * s, i == siguiente);
             } else {
-                drawProductItemRow(lienzoFila, product, item, locale, now, brand, night, textPrimary, textMuted,
+                drawProductItemRow(lienzoFila, product, item, t, brand, night, textPrimary, textMuted,
                         0f, 0f, fila.getWidth(), fila.getHeight(), s);
             }
             String rotulo = item.subtitle.isEmpty() ? item.title : item.title + ", " + item.subtitle;
-            mostrarImagen(views, resource(ctx, "id", nombre), fila, rotulo);
+            mostrarImagen(views, resource(ctx, "id", nombre), fila, conEstado(item, t, rotulo));
             clickDestination(ctx, views, nombre, WidgetSnapshot.destinoDeFila(scheme, item), widget,
                     (alLado ? CLIC_LADO : CLIC_FILA) + i);
         }
@@ -562,26 +635,36 @@ public final class Widgets extends AppWidgetProvider {
         return "";
     }
 
-    private static String accessibleSummary(String product, WidgetSnapshot snapshot,
-            JSONObject labels, Locale locale) throws JSONException {
+    private static String accessibleSummary(String product, WidgetSnapshot snapshot, Textos t) throws JSONException {
         List<String> parts = new ArrayList<>();
-        String cnt = counters(snapshot, labels, locale);
+        String cnt = counters(snapshot, t.labels, t.locale);
         if (!cnt.isEmpty()) {
             parts.add(cnt.replace('\n', ','));
         }
         if (snapshot != null && !snapshot.items.isEmpty()) {
             for (int i = 0; i < Math.min(3, snapshot.items.size()); i++) {
-                parts.add(snapshot.items.get(i).title);
+                WidgetSnapshot.Item item = snapshot.items.get(i);
+                parts.add(conEstado(item, t, item.title));
             }
         } else if ("calendar".equals(product)) {
-            DateFormat fmt = DateFormat.getDateInstance(DateFormat.MEDIUM, locale);
-            parts.add(fmt.format(new Date()));
+            DateFormat fmt = DateFormat.getDateInstance(DateFormat.MEDIUM, t.locale);
+            parts.add(fmt.format(t.now));
         }
         return TextUtils.join(" · ", parts);
     }
 
-    private static Bitmap renderVisualBitmap(String product, WidgetSnapshot snapshot,
-            JSONObject labels, Locale locale, boolean night,
+    /**
+     * El texto accesible de una fila con lo que su imagen enseña además del texto: «En
+     * directo», «Ahora» o «Todo el día» delante (el lector no ve la pastilla ni el tinte).
+     */
+    private static String conEstado(WidgetSnapshot.Item item, Textos t, String texto) {
+        String estado = enDirecto(item) ? t.rotulo("live")
+                : enCurso(item, t.ahora()) ? t.rotulo("now")
+                : item.allDay ? t.rotulo("all_day") : "";
+        return estado.isEmpty() ? texto : estado + ", " + texto;
+    }
+
+    private static Bitmap renderVisualBitmap(String product, WidgetSnapshot snapshot, Textos t, boolean night,
             int dpW, int dpH, float density) throws JSONException {
         float maxScale = (float) Math.sqrt((double) MAX_BITMAP_PIXELS / Math.max(1, dpW * dpH));
         float scale = Math.max(1.0f, Math.min(Math.min(density, 2.25f), maxScale));
@@ -591,16 +674,16 @@ public final class Widgets extends AppWidgetProvider {
         Canvas canvas = new Canvas(bmp);
 
         if ("calendar".equals(product)) {
-            drawCalendarWidget(canvas, snapshot, labels, locale, night, pxW, pxH, scale, dpW, dpH);
+            drawCalendarWidget(canvas, snapshot, t, night, pxW, pxH, scale, dpW, dpH);
         } else {
-            drawProductWidget(canvas, product, snapshot, labels, locale, night, pxW, pxH, scale, dpH);
+            drawProductWidget(canvas, product, snapshot, t, night, pxW, pxH, scale, dpH);
         }
         return bmp;
     }
 
-    private static void drawCalendarWidget(Canvas canvas, WidgetSnapshot snapshot,
-            JSONObject labels, Locale locale, boolean night,
+    private static void drawCalendarWidget(Canvas canvas, WidgetSnapshot snapshot, Textos t, boolean night,
             int w, int h, float s, int dpW, int dpH) throws JSONException {
+        Locale locale = t.locale;
         int brand = brandColor("calendar", night);
         int textPrimary = night ? Color.parseColor("#F5F5F7") : Color.parseColor("#1C1C1E");
         int textMuted = night ? Color.parseColor("#98989D") : Color.parseColor("#6E6E73");
@@ -626,7 +709,7 @@ public final class Widgets extends AppWidgetProvider {
 
             float rightX = leftW + 8f * s;
             float rightW = w - rightX;
-            drawCalendarEventsPane(canvas, snapshot, labels, locale, now, brand, night,
+            drawCalendarEventsPane(canvas, snapshot, t, brand, night,
                     textPrimary, textMuted, rightX, 0f, rightW, h, s, 3);
         } else if (tallStack) {
             float gridH = Math.min(h * 0.56f, 148f * s);
@@ -639,13 +722,13 @@ public final class Widgets extends AppWidgetProvider {
             canvas.drawLine(0f, divY, w, divY, div);
 
             float eventsY = divY + 5f * s;
-            drawCalendarEventsPane(canvas, snapshot, labels, locale, now, brand, night,
+            drawCalendarEventsPane(canvas, snapshot, t, brand, night,
                     textPrimary, textMuted, 0f, eventsY, w, h - eventsY, s, 4);
         } else if (snapshot != null && !snapshot.items.isEmpty()) {
             // Pequeño con algo próximo (2026-11-24): los eventos con su hora, no la rejilla.
             // Con la rejilla, el siguiente evento solo cabía desde 115 dp de alto y en un 2x2
             // de muchos lanzadores solo se veían los puntos de los días ocupados.
-            drawCalendarEventsPane(canvas, snapshot, labels, locale, now, brand, night,
+            drawCalendarEventsPane(canvas, snapshot, t, brand, night,
                     textPrimary, textMuted, 0f, 0f, w, h, s, 3);
         } else {
             drawMonthGrid(canvas, cal, now, year, month, today, snapshot, locale, brand,
@@ -688,19 +771,28 @@ public final class Widgets extends AppWidgetProvider {
         float weekHdrH = compact ? 11f * s : 13f * s;
         TextPaint dowPaint = textPaint(compact ? 8.5f * s : 9.5f * s, textMuted, true);
         dowPaint.setTextAlign(Paint.Align.CENTER);
+        float gridTop = weekHdrY + weekHdrH + 1f * s;
+        float availH = Math.max(24f * s, h - (gridTop - y));
+        float rowH = availH / weekRows;
+        float dayFontPx = Math.min(compact ? 9.5f * s : 10.5f * s, rowH * 0.62f);
 
+        // C2: sábado y domingo, con la columna sobre un fondo muy suave y los días apagados.
+        boolean[] finDeSemana = new boolean[7];
+        Paint columnaPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        columnaPaint.setColor(withAlpha(textPrimary, 10));
         for (int col = 0; col < 7; col++) {
             int calDow = ((firstDayOfWeek - 1 + col) % 7) + 1;
+            finDeSemana[col] = calDow == Calendar.SATURDAY || calDow == Calendar.SUNDAY;
+            if (finDeSemana[col]) {
+                RectF columna = new RectF(x + col * colW + 1f * s, weekHdrY,
+                        x + (col + 1) * colW - 1f * s, gridTop + weekRows * rowH);
+                canvas.drawRoundRect(columna, 4f * s, 4f * s, columnaPaint);
+            }
             String sym = calDow < shortWeekdays.length && shortWeekdays[calDow] != null
                     ? shortWeekdays[calDow].trim() : "";
             String initial = sym.isEmpty() ? "" : sym.substring(0, sym.offsetByCodePoints(0, 1)).toUpperCase(locale);
             canvas.drawText(initial, x + col * colW + colW * 0.5f, weekHdrY + weekHdrH - 2.5f * s, dowPaint);
         }
-
-        float gridTop = weekHdrY + weekHdrH + 1f * s;
-        float availH = Math.max(24f * s, h - (gridTop - y));
-        float rowH = availH / weekRows;
-        float dayFontPx = Math.min(compact ? 9.5f * s : 10.5f * s, rowH * 0.62f);
 
         TextPaint dayPaint = textPaint(dayFontPx, textPrimary, false);
         dayPaint.setTextAlign(Paint.Align.CENTER);
@@ -720,6 +812,8 @@ public final class Widgets extends AppWidgetProvider {
             float cy = gridTop + row * rowH + rowH * 0.46f;
             boolean isToday = day == today;
             boolean isBusy = busyDays.contains(day);
+            // C1: lo ya pasado del mes, atenuado; hoy y lo que viene, como siempre.
+            boolean pasado = day < today;
 
             if (isToday) {
                 float radius = Math.min(colW, rowH) * 0.42f;
@@ -727,6 +821,8 @@ public final class Widgets extends AppWidgetProvider {
                 canvas.drawCircle(cx, cy, radius, circlePaint);
                 canvas.drawText(Integer.toString(day), cx, cy + textOffset, todayPaint);
             } else {
+                int color = finDeSemana[col] ? textMuted : textPrimary;
+                dayPaint.setColor(pasado ? withAlpha(color, ALFA_PASADO) : color);
                 dayPaint.setFakeBoldText(isBusy);
                 canvas.drawText(Integer.toString(day), cx, cy + textOffset, dayPaint);
             }
@@ -734,6 +830,9 @@ public final class Widgets extends AppWidgetProvider {
             if (isBusy) {
                 String hex = dayColors.get(Integer.toString(day));
                 int dotColor = isToday ? Color.WHITE : parseHexColor(hex, brand);
+                if (pasado) {
+                    dotColor = withAlpha(dotColor, ALFA_PASADO);
+                }
                 dotPaint.setColor(dotColor);
                 float dotRadius = Math.max(1.4f, (compact ? 1.5f : 1.9f) * s);
                 float dotY = isToday
@@ -744,38 +843,47 @@ public final class Widgets extends AppWidgetProvider {
         }
     }
 
-    private static void drawCalendarEventsPane(Canvas canvas, WidgetSnapshot snapshot,
-            JSONObject labels, Locale locale, Date now, int brand, boolean night,
+    private static void drawCalendarEventsPane(Canvas canvas, WidgetSnapshot snapshot, Textos t,
+            int brand, boolean night,
             int textPrimary, int textMuted, float x, float y, float w, float h, float s,
             int maxRows) throws JSONException {
         if (snapshot != null && !snapshot.items.isEmpty()) {
             int fit = Math.max(1, Math.min(maxRows, Math.min(snapshot.items.size(), (int) (h / (23f * s)))));
             float gap = 3.5f * s;
             float rowH = Math.min(34f * s, (h - gap * Math.max(0, fit - 1)) / fit);
+            int siguiente = indiceSiguiente(snapshot.items, t.ahora());
             for (int i = 0; i < fit; i++) {
                 float ry = y + i * (rowH + gap);
-                drawEventRow(canvas, snapshot.items.get(i), locale, now, brand, night,
-                        textPrimary, textMuted, x, ry, w, rowH, s, rowH < 25f * s);
+                drawEventRow(canvas, snapshot.items.get(i), t, brand, night,
+                        textPrimary, textMuted, x, ry, w, rowH, s, rowH < 25f * s, i == siguiente);
             }
             return;
         }
         if (snapshot != null && !snapshot.counters.isEmpty()) {
-            drawCounterCards(canvas, snapshot.counters, labels, locale, brand, night,
+            drawCounterCards(canvas, snapshot.counters, t.labels, t.locale, brand, night,
                     textPrimary, textMuted, x, y, w, h, s);
             return;
         }
-        SimpleDateFormat dayFmt = new SimpleDateFormat("EEEE d", locale);
+        SimpleDateFormat dayFmt = new SimpleDateFormat("EEEE d", t.locale);
         TextPaint datePaint = textPaint(11.5f * s, textMuted, true);
-        CharSequence line = TextUtils.ellipsize(dayFmt.format(now), datePaint, w, TextUtils.TruncateAt.END);
+        CharSequence line = TextUtils.ellipsize(dayFmt.format(t.now), datePaint, w, TextUtils.TruncateAt.END);
         canvas.drawText(line, 0, line.length(), x + 2f * s, y + h * 0.52f, datePaint);
     }
 
-    private static void drawEventRow(Canvas canvas, WidgetSnapshot.Item item, Locale locale,
-            Date now, int brand, boolean night, int textPrimary, int textMuted,
-            float x, float y, float w, float h, float s, boolean singleLine) {
+    /**
+     * Una fila de Calendar: la barra de su color, el título y la hora (C4: «Mañana 10:00»,
+     * «mié 10:00»). El de día completo, con la tarjeta tintada y «Todo el día» (C7); el que
+     * está en curso, con la pastilla «Ahora» en su color en vez de la hora y lo transcurrido
+     * al pie (C3); el siguiente, el único título en negrita y, si cabe, «Siguiente» (C5).
+     */
+    private static void drawEventRow(Canvas canvas, WidgetSnapshot.Item item, Textos t,
+            int brand, boolean night, int textPrimary, int textMuted,
+            float x, float y, float w, float h, float s, boolean singleLine, boolean siguiente) {
         int accent = parseHexColor(item.color, brand);
+        boolean curso = enCurso(item, t.ahora());
         Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        cardPaint.setColor(night ? Color.argb(26, 255, 255, 255) : Color.argb(14, 0, 0, 0));
+        cardPaint.setColor(item.allDay ? withAlpha(accent, TINTE_DIA_COMPLETO)
+                : night ? Color.argb(26, 255, 255, 255) : Color.argb(14, 0, 0, 0));
         RectF card = new RectF(x, y, x + w, y + h);
         canvas.drawRoundRect(card, 6f * s, 6f * s, cardPaint);
 
@@ -785,9 +893,30 @@ public final class Widgets extends AppWidgetProvider {
         RectF bar = new RectF(barLeft, y + 3f * s, barLeft + 3f * s, y + h - 3f * s);
         canvas.drawRoundRect(bar, 1.5f * s, 1.5f * s, barPaint);
 
-        String timeText = formatEventTime(item.startAt, item.endAt, item.allDay, now, locale);
         float textLeft = bar.right + 5.5f * s;
         float textRight = x + w - 5f * s;
+        // «Ahora», que sustituye a la hora, con poco título al lado; «Siguiente», solo en la
+        // fila de dos líneas y si el título sigue teniendo sitio.
+        String pastilla = curso ? t.rotulo("now") : siguiente && !singleLine ? t.rotulo("next") : "";
+        boolean conPastilla = false;
+        if (!pastilla.isEmpty()) {
+            TextPaint pPaint = textPaint(8.5f * s, curso ? Color.WHITE : accent, true);
+            if (textRight - textLeft - pPaint.measureText(pastilla) > (curso ? 56f : 80f) * s) {
+                int fondo = curso ? accent : withAlpha(accent, night ? 54 : 34);
+                textRight = drawPastilla(canvas, pastilla, pPaint, fondo, textRight, y + h * 0.5f,
+                        Math.min(15f * s, h - 6f * s), 58f * s, s) - 4f * s;
+                conPastilla = true;
+            }
+        }
+        if (curso) {
+            drawProgreso(canvas, item, t.ahora(), accent, x, y, w, h, s);
+        }
+        // En curso con su pastilla, la hora sobra; sin sitio para ella, se queda la hora.
+        String timeText = curso && conPastilla ? "" : formatEventTime(item, t);
+        TextPaint titlePaint = textPaint(10.5f * s, textPrimary, true);
+        if (!siguiente) {
+            titlePaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        }
 
         if (singleLine || timeText.isEmpty() && item.subtitle.isEmpty()) {
             if (!timeText.isEmpty() && (textRight - textLeft) > 88f * s) {
@@ -799,12 +928,10 @@ public final class Widgets extends AppWidgetProvider {
                 canvas.drawText(timeEl, 0, timeEl.length(), tx, y + h * 0.5f - (fmT.ascent + fmT.descent) * 0.5f, timePaint);
                 textRight = tx - 4f * s;
             }
-            TextPaint titlePaint = textPaint(10.5f * s, textPrimary, true);
             Paint.FontMetrics fm = titlePaint.getFontMetrics();
             CharSequence titleEl = TextUtils.ellipsize(item.title, titlePaint, Math.max(12f, textRight - textLeft), TextUtils.TruncateAt.END);
             canvas.drawText(titleEl, 0, titleEl.length(), textLeft, y + h * 0.5f - (fm.ascent + fm.descent) * 0.5f, titlePaint);
         } else {
-            TextPaint titlePaint = textPaint(10.5f * s, textPrimary, true);
             CharSequence titleEl = TextUtils.ellipsize(item.title, titlePaint, Math.max(12f, textRight - textLeft), TextUtils.TruncateAt.END);
             canvas.drawText(titleEl, 0, titleEl.length(), textLeft, y + h * 0.44f, titlePaint);
 
@@ -815,22 +942,20 @@ public final class Widgets extends AppWidgetProvider {
         }
     }
 
-    private static void drawProductWidget(Canvas canvas, String product, WidgetSnapshot snapshot,
-            JSONObject labels, Locale locale, boolean night,
-            int w, int h, float s, int dpH) throws JSONException {
+    private static void drawProductWidget(Canvas canvas, String product, WidgetSnapshot snapshot, Textos t,
+            boolean night, int w, int h, float s, int dpH) throws JSONException {
         if (snapshot == null) {
             return;
         }
         int brand = brandColor(product, night);
         int textPrimary = night ? Color.parseColor("#F5F5F7") : Color.parseColor("#1C1C1E");
         int textMuted = night ? Color.parseColor("#98989D") : Color.parseColor("#6E6E73");
-        Date now = new Date();
 
         float topY = 0f;
         Long storagePct = findStoragePercent(snapshot);
         if (storagePct != null && h >= 44f * s) {
             float barBlockH = 20f * s;
-            drawStorageBar(canvas, storagePct, labels.getString("storage_percent"), locale,
+            drawStorageBar(canvas, storagePct, t.labels.getString("storage_percent"), t.locale,
                     brand, night, textMuted, 0f, topY, w, barBlockH, s);
             topY += barBlockH + 4f * s;
         }
@@ -847,7 +972,7 @@ public final class Widgets extends AppWidgetProvider {
             float rowH = Math.min(36f * s, (remH - gap * Math.max(0, fit - 1)) / fit);
             for (int i = 0; i < fit; i++) {
                 float ry = topY + i * (rowH + gap);
-                drawProductItemRow(canvas, product, snapshot.items.get(i), locale, now,
+                drawProductItemRow(canvas, product, snapshot.items.get(i), t,
                         brand, night, textPrimary, textMuted, 0f, ry, w, rowH, s);
             }
         } else {
@@ -858,7 +983,7 @@ public final class Widgets extends AppWidgetProvider {
                 }
             }
             if (!nonStorage.isEmpty()) {
-                drawCounterCards(canvas, nonStorage, labels, locale, brand, night,
+                drawCounterCards(canvas, nonStorage, t.labels, t.locale, brand, night,
                         textPrimary, textMuted, 0f, topY, w, remH, s);
             }
         }
@@ -896,12 +1021,40 @@ public final class Widgets extends AppWidgetProvider {
         }
     }
 
-    private static void drawProductItemRow(Canvas canvas, String product, WidgetSnapshot.Item item,
-            Locale locale, Date now, int brand, boolean night, int textPrimary, int textMuted,
+    /**
+     * Una fila de los demás productos: delante, el avatar, la casilla, el icono o la barra
+     * de su color; a la derecha, la insignia o la hora. Según el principio de la ruta: en
+     * Photos, el álbum con la tarjeta de la marca, su icono y el número (P6, P7) y la foto
+     * con su icono, su fecha y, si es favorita, un corazón (P2, P3); en Cast, el directo en
+     * rojo suave con un punto delante y «En directo» (K1, K2), la duración como en un
+     * reproductor (K6) y, debajo, hace cuánto (K5); en One, la agenda con la hora del
+     * teléfono o «Todo el día», «Ahora» en curso y lo terminado apagado (H3, H5), y la
+     * actividad con el icono de su app y hace cuánto a la derecha (H2).
+     */
+    private static void drawProductItemRow(Canvas canvas, String product, WidgetSnapshot.Item item, Textos t,
+            int brand, boolean night, int textPrimary, int textMuted,
             float x, float y, float w, float h, float s) {
         int accent = parseHexColor(item.color, brand);
+        long ahora = t.ahora();
+        boolean fotos = "photos".equals(product);
+        boolean cast = "cast".equals(product);
+        boolean one = "one".equals(product);
+        boolean album = fotos && deRuta(item, "/album");
+        boolean foto = fotos && deRuta(item, "/abrir");
+        boolean agenda = one && deRuta(item, "/agenda");
+        boolean actividad = one && deRuta(item, "/actividad");
+        boolean directo = enDirecto(item);
+        boolean curso = agenda && enCurso(item, ahora);
+        boolean terminado = agenda && haTerminado(item, ahora);
+
         Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        cardPaint.setColor(night ? Color.argb(26, 255, 255, 255) : Color.argb(14, 0, 0, 0));
+        if (album) {
+            cardPaint.setColor(withAlpha(brand, night ? 40 : 22));
+        } else if (directo) {
+            cardPaint.setColor(withAlpha(ROJO, night ? 46 : 26));
+        } else {
+            cardPaint.setColor(night ? Color.argb(26, 255, 255, 255) : Color.argb(14, 0, 0, 0));
+        }
         canvas.drawRoundRect(new RectF(x, y, x + w, y + h), 7f * s, 7f * s, cardPaint);
 
         float cursorX = x + 6f * s;
@@ -915,7 +1068,7 @@ public final class Widgets extends AppWidgetProvider {
             canvas.drawCircle(cx, centerY, r, avPaint);
 
             String glyph = "rooms".equals(product) ? "#" : firstGlyph(
-                    "contacts".equals(product) && !item.badge.isEmpty() ? item.badge : item.title, locale);
+                    "contacts".equals(product) && !item.badge.isEmpty() ? item.badge : item.title, t.locale);
             TextPaint gPaint = textPaint(9.5f * s, accent, true);
             gPaint.setTextAlign(Paint.Align.CENTER);
             Paint.FontMetrics fm = gPaint.getFontMetrics();
@@ -942,59 +1095,226 @@ public final class Widgets extends AppWidgetProvider {
                 canvas.drawCircle(cx, centerY, r, checkPaint);
             }
             cursorX = cx + r + 6f * s;
+        } else if (album || foto || actividad) {
+            float lado = Math.min(16f * s, h * 0.62f);
+            if (album) {
+                drawIconoAlbum(canvas, cursorX, centerY, lado, accent);
+            } else if (foto) {
+                drawIconoFoto(canvas, cursorX, centerY, lado, accent);
+            } else {
+                drawIconoApp(canvas, cursorX, centerY, lado, accent,
+                        firstGlyph(item.badge.isEmpty() ? item.title : item.badge, t.locale));
+            }
+            cursorX += lado + 6f * s;
+        } else if (directo) {
+            // K2: un punto rojo delante, donde va la barra.
+            float r = Math.max(2.5f, 3.2f * s);
+            float cx = cursorX - 0.4f * s;
+            Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+            dot.setColor(ROJO);
+            canvas.drawCircle(cx, centerY, r, dot);
+            cursorX = cx + r + 4.5f * s;
         } else {
             Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            barPaint.setColor(accent);
+            barPaint.setColor(terminado ? withAlpha(accent, ALFA_PASADO) : accent);
             RectF bar = new RectF(cursorX - 2f * s, y + 4f * s, cursorX + 1.2f * s, y + h - 4f * s);
             canvas.drawRoundRect(bar, 1.6f * s, 1.6f * s, barPaint);
             cursorX += 5.5f * s;
         }
 
         float rightLimit = x + w - 6f * s;
-        boolean showBadge = !item.badge.isEmpty() && !("contacts".equals(product) && item.badge.length() <= 2);
-        String timeText = formatCompactTimestamp(item.startAt, now, locale);
+        // P3: la foto favorita lleva un corazón a la derecha (antes, «★» en la insignia).
+        if (foto && item.unread) {
+            float lado = Math.min(10f * s, h * 0.42f);
+            drawCorazon(canvas, rightLimit - lado * 0.5f, centerY, lado, CORAZON);
+            rightLimit -= lado + 4f * s;
+        }
+        // K5: en Cast, debajo, de quién es (o en qué está) y hace cuánto.
+        String linea2 = item.subtitle;
+        if (cast) {
+            String cuando = tiempoRelativo(item.startAt, t);
+            linea2 = linea2.isEmpty() ? cuando : cuando.isEmpty() ? linea2 : linea2 + " · " + cuando;
+        }
+        boolean twoLines = h >= 27f * s && !linea2.isEmpty();
 
-        if (showBadge && (rightLimit - cursorX) > 76f * s) {
-            boolean urgent = "LIVE".equals(item.badge) || "FIRMAR".equals(item.badge);
-            int pillBg = urgent ? Color.parseColor("#DC2626") : withAlpha(accent, night ? 54 : 34);
-            int pillFg = urgent ? Color.WHITE : accent;
-            TextPaint bPaint = textPaint(8.5f * s, pillFg, true);
-            CharSequence bText = TextUtils.ellipsize(item.badge, bPaint, 58f * s, TextUtils.TruncateAt.END);
-            float bw = bPaint.measureText(bText, 0, bText.length());
-            float pillW = bw + 9f * s;
-            float pillH = Math.min(15f * s, h - 4f * s);
-            RectF pill = new RectF(rightLimit - pillW, centerY - pillH * 0.5f, rightLimit, centerY + pillH * 0.5f);
-            Paint pPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            pPaint.setColor(pillBg);
-            canvas.drawRoundRect(pill, pillH * 0.5f, pillH * 0.5f, pPaint);
-            Paint.FontMetrics fm = bPaint.getFontMetrics();
-            canvas.drawText(bText, 0, bText.length(), pill.left + 4.5f * s, centerY - (fm.ascent + fm.descent) * 0.5f, bPaint);
-            rightLimit = pill.left - 5f * s;
-        } else if (!timeText.isEmpty() && (rightLimit - cursorX) > 84f * s) {
+        // A la derecha, una pastilla (la insignia, «En directo», la duración, «Ahora») o, si
+        // no, un texto apagado (la hora, la fecha, hace cuánto).
+        String pastilla = "";
+        int pastillaFondo = 0;
+        int pastillaTexto = Color.WHITE;
+        boolean cifras = false;
+        String derecha = "";
+        if (directo) {
+            // K1: el marcador "LIVE" no se enseña: «En directo» en el idioma del teléfono.
+            pastilla = t.rotulo("live");
+            pastillaFondo = ROJO;
+        } else if (cast && DURACION.matcher(item.badge).matches()) {
+            // K6: la duración como en un reproductor, cifras blancas del mismo ancho.
+            pastilla = item.badge;
+            pastillaFondo = Color.argb(191, 0, 0, 0);
+            cifras = true;
+        } else if (agenda) {
+            // H3: la hora en el formato del teléfono o «Todo el día»; la insignia no se mira.
+            derecha = item.allDay ? t.rotulo("all_day")
+                    : item.startAt > 0 ? t.hora.format(new Date(item.startAt * 1000L)) : "";
+            if (curso) {
+                pastilla = t.rotulo("now");
+                pastillaFondo = accent;
+            }
+        } else if (actividad) {
+            // H2: hace cuánto, en vez de la pastilla con el nombre de la app (va en el icono).
+            derecha = tiempoRelativo(item.startAt, t);
+        } else if (!item.badge.isEmpty() && !("contacts".equals(product) && item.badge.length() <= 2)) {
+            boolean urgent = "FIRMAR".equals(item.badge);
+            pastilla = item.badge;
+            pastillaFondo = urgent ? ROJO : withAlpha(accent, night ? 54 : 34);
+            pastillaTexto = urgent ? Color.WHITE : accent;
+        } else if (!(cast && twoLines)) {
+            derecha = formatCompactTimestamp(item.startAt, t);
+        }
+
+        if (!pastilla.isEmpty() && (rightLimit - cursorX) > 76f * s) {
+            TextPaint bPaint = textPaint(8.5f * s, pastillaTexto, true);
+            if (cifras) {
+                bPaint.setFontFeatureSettings("tnum");
+            }
+            rightLimit = drawPastilla(canvas, pastilla, bPaint, pastillaFondo, rightLimit, centerY,
+                    Math.min(15f * s, h - 4f * s), 58f * s, s) - 5f * s;
+        } else if (!derecha.isEmpty() && (rightLimit - cursorX) > 84f * s) {
             TextPaint tPaint = textPaint(8.8f * s, textMuted, false);
-            float tw = Math.min(tPaint.measureText(timeText), 56f * s);
-            CharSequence tEl = TextUtils.ellipsize(timeText, tPaint, tw + 2f * s, TextUtils.TruncateAt.END);
+            float tw = Math.min(tPaint.measureText(derecha), 56f * s);
+            CharSequence tEl = TextUtils.ellipsize(derecha, tPaint, tw + 2f * s, TextUtils.TruncateAt.END);
             float tx = rightLimit - tPaint.measureText(tEl, 0, tEl.length());
             Paint.FontMetrics fm = tPaint.getFontMetrics();
             canvas.drawText(tEl, 0, tEl.length(), tx, centerY - (fm.ascent + fm.descent) * 0.5f, tPaint);
             rightLimit = tx - 5f * s;
         }
+        if (curso) {
+            drawProgreso(canvas, item, ahora, accent, x, y, w, h, s);
+        }
 
-        boolean twoLines = h >= 27f * s && !item.subtitle.isEmpty();
-        int titleCol = item.done ? textMuted : textPrimary;
-        TextPaint titlePaint = textPaint(10.5f * s, titleCol, item.unread || !item.done);
+        // H5: lo que ya terminó, apagado y sin negrita.
+        int titleCol = item.done || terminado ? textMuted : textPrimary;
+        TextPaint titlePaint = textPaint(10.5f * s, titleCol, !terminado && (item.unread || !item.done));
         float availW = Math.max(12f, rightLimit - cursorX);
         CharSequence titleEl = TextUtils.ellipsize(item.title, titlePaint, availW, TextUtils.TruncateAt.END);
 
         if (twoLines) {
             canvas.drawText(titleEl, 0, titleEl.length(), cursorX, y + h * 0.44f, titlePaint);
             TextPaint subPaint = textPaint(8.8f * s, textMuted, false);
-            CharSequence subEl = TextUtils.ellipsize(item.subtitle, subPaint, availW, TextUtils.TruncateAt.END);
+            CharSequence subEl = TextUtils.ellipsize(linea2, subPaint, availW, TextUtils.TruncateAt.END);
             canvas.drawText(subEl, 0, subEl.length(), cursorX, y + h * 0.82f, subPaint);
         } else {
             Paint.FontMetrics fm = titlePaint.getFontMetrics();
             canvas.drawText(titleEl, 0, titleEl.length(), cursorX, centerY - (fm.ascent + fm.descent) * 0.5f, titlePaint);
         }
+    }
+
+    /**
+     * Una pastilla de texto con su borde derecho en `derecha`, centrada en `centroY`; el
+     * texto, como mucho de `maxAncho`. Devuelve su borde izquierdo.
+     */
+    private static float drawPastilla(Canvas canvas, String texto, TextPaint paint, int fondo,
+            float derecha, float centroY, float alto, float maxAncho, float s) {
+        CharSequence el = TextUtils.ellipsize(texto, paint, maxAncho, TextUtils.TruncateAt.END);
+        float ancho = paint.measureText(el, 0, el.length()) + 9f * s;
+        RectF pill = new RectF(derecha - ancho, centroY - alto * 0.5f, derecha, centroY + alto * 0.5f);
+        Paint fondoPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fondoPaint.setColor(fondo);
+        canvas.drawRoundRect(pill, alto * 0.5f, alto * 0.5f, fondoPaint);
+        Paint.FontMetrics fm = paint.getFontMetrics();
+        canvas.drawText(el, 0, el.length(), pill.left + 4.5f * s, centroY - (fm.ascent + fm.descent) * 0.5f, paint);
+        return pill.left;
+    }
+
+    /** C3/H5: lo transcurrido de un evento en curso, una barrita de su color al pie de la fila. */
+    private static void drawProgreso(Canvas canvas, WidgetSnapshot.Item item, long ahora, int color,
+            float x, float y, float w, float h, float s) {
+        float hecho = Math.max(0f, Math.min(1f, (ahora - item.startAt) / (float) (item.endAt - item.startAt)));
+        float alto = Math.max(1.5f, 2f * s);
+        float izquierda = x + 7f * s;
+        float derecha = x + w - 7f * s;
+        RectF pista = new RectF(izquierda, y + h - 1.5f * s - alto, derecha, y + h - 1.5f * s);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(withAlpha(color, 56));
+        canvas.drawRoundRect(pista, alto * 0.5f, alto * 0.5f, paint);
+        if (hecho > 0f) {
+            paint.setColor(color);
+            pista.right = izquierda + Math.max(alto, (derecha - izquierda) * hecho);
+            canvas.drawRoundRect(pista, alto * 0.5f, alto * 0.5f, paint);
+        }
+    }
+
+    /** H7: la fila de «Nada en la agenda para hoy.», solo el texto apagado. */
+    private static void drawAvisoRow(Canvas canvas, String texto, int textMuted, float w, float h, float s) {
+        TextPaint paint = textPaint(9.5f * s, textMuted, false);
+        CharSequence el = TextUtils.ellipsize(texto, paint, Math.max(12f, w - 12f * s), TextUtils.TruncateAt.END);
+        Paint.FontMetrics fm = paint.getFontMetrics();
+        canvas.drawText(el, 0, el.length(), 6f * s, h * 0.5f - (fm.ascent + fm.descent) * 0.5f, paint);
+    }
+
+    /** P6: un álbum, dos cuadrados redondeados desplazados (el de detrás, más claro). */
+    private static void drawIconoAlbum(Canvas canvas, float x, float centroY, float lado, int color) {
+        float q = lado * 0.8f;
+        float r = q * 0.24f;
+        float arriba = centroY - lado * 0.5f;
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(withAlpha(color, 120));
+        canvas.drawRoundRect(new RectF(x + lado - q, arriba, x + lado, arriba + q), r, r, paint);
+        paint.setColor(color);
+        canvas.drawRoundRect(new RectF(x, arriba + lado - q, x + q, arriba + lado), r, r, paint);
+    }
+
+    /** P6: una foto, un cuadrado redondeado con una montaña y un sol en blanco. */
+    private static void drawIconoFoto(Canvas canvas, float x, float centroY, float lado, int color) {
+        float arriba = centroY - lado * 0.5f;
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(color);
+        canvas.drawRoundRect(new RectF(x, arriba, x + lado, arriba + lado), lado * 0.22f, lado * 0.22f, paint);
+        paint.setColor(Color.WHITE);
+        canvas.drawCircle(x + lado * 0.70f, arriba + lado * 0.30f, lado * 0.10f, paint);
+        Path montana = new Path();
+        montana.moveTo(x + lado * 0.14f, arriba + lado * 0.82f);
+        montana.lineTo(x + lado * 0.40f, arriba + lado * 0.40f);
+        montana.lineTo(x + lado * 0.56f, arriba + lado * 0.62f);
+        montana.lineTo(x + lado * 0.70f, arriba + lado * 0.50f);
+        montana.lineTo(x + lado * 0.86f, arriba + lado * 0.82f);
+        montana.close();
+        canvas.drawPath(montana, paint);
+    }
+
+    /** H2: la app de una actividad, un cuadrado redondeado de su color con la inicial en blanco. */
+    private static void drawIconoApp(Canvas canvas, float x, float centroY, float lado, int color, String inicial) {
+        float arriba = centroY - lado * 0.5f;
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(color);
+        canvas.drawRoundRect(new RectF(x, arriba, x + lado, arriba + lado), lado * 0.24f, lado * 0.24f, paint);
+        TextPaint letra = textPaint(lado * 0.58f, Color.WHITE, true);
+        letra.setTextAlign(Paint.Align.CENTER);
+        Paint.FontMetrics fm = letra.getFontMetrics();
+        canvas.drawText(inicial, x + lado * 0.5f, centroY - (fm.ascent + fm.descent) * 0.5f, letra);
+    }
+
+    /**
+     * P3: un corazón de `ancho` centrado en (cx, cy): un cuadrado girado 45° con dos
+     * círculos sobre sus lados de arriba (pintado: el glifo ♥ sale como emoji en algunos
+     * teléfonos y no toma el color).
+     */
+    private static void drawCorazon(Canvas canvas, float cx, float cy, float ancho, int color) {
+        float d = ancho / 2.414f; // del centro del cuadrado girado a cada vértice
+        float centro = cy + d * 0.1035f; // para que el corazón entero quede centrado en cy
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(color);
+        Path rombo = new Path();
+        rombo.moveTo(cx, centro - d);
+        rombo.lineTo(cx + d, centro);
+        rombo.lineTo(cx, centro + d);
+        rombo.lineTo(cx - d, centro);
+        rombo.close();
+        canvas.drawPath(rombo, paint);
+        float radio = d * 0.7071f;
+        canvas.drawCircle(cx - d * 0.5f, centro - d * 0.5f, radio, paint);
+        canvas.drawCircle(cx + d * 0.5f, centro - d * 0.5f, radio, paint);
     }
 
     private static void drawCounterCards(Canvas canvas, List<WidgetSnapshot.Counter> list,
@@ -1052,37 +1372,188 @@ public final class Widgets extends AppWidgetProvider {
         return null;
     }
 
-    private static String formatEventTime(long startAt, long endAt, boolean allDay, Date now, Locale locale) {
-        if (startAt <= 0) {
+    /**
+     * La hora de un evento de Calendar: hoy, «10:00–11:00» (o el inicio); otro día, el día
+     * relativo delante («Mañana 10:00», «mié 10:00», «6 dic 10:00»). Uno de día completo,
+     * «Todo el día» si es hoy (o empezó antes y sigue) y, si no, solo el día relativo (C4,
+     * C7). La hora, en el formato del teléfono (12 o 24 h).
+     */
+    private static String formatEventTime(WidgetSnapshot.Item item, Textos t) {
+        if (item.startAt <= 0) {
             return "";
         }
-        Date start = new Date(startAt * 1000L);
-        boolean sameDay = isSameDay(start, now, locale);
-        if (allDay) {
-            return sameDay ? "" : new SimpleDateFormat("d MMM", locale).format(start);
+        Calendar dia = diaDelEvento(item, t.locale);
+        int dias = diasDesdeHoy(dia, t.now);
+        if (item.allDay) {
+            return dias <= 0 ? t.rotulo("all_day") : diaRelativo(dia, dias, t);
         }
-        DateFormat timeFmt = DateFormat.getTimeInstance(DateFormat.SHORT, locale);
-        if (sameDay) {
-            if (endAt > startAt) {
-                Date end = new Date(endAt * 1000L);
-                if (isSameDay(end, start, locale)) {
-                    return timeFmt.format(start) + "–" + timeFmt.format(end);
+        Date start = new Date(item.startAt * 1000L);
+        if (dias == 0) {
+            if (item.endAt > item.startAt) {
+                Date end = new Date(item.endAt * 1000L);
+                if (isSameDay(end, start, t.locale)) {
+                    return t.hora.format(start) + "–" + t.hora.format(end);
                 }
             }
-            return timeFmt.format(start);
+            return t.hora.format(start);
         }
-        return new SimpleDateFormat("d MMM ", locale).format(start) + timeFmt.format(start);
+        return diaRelativo(dia, dias, t) + " " + t.hora.format(start);
     }
 
-    private static String formatCompactTimestamp(long epoch, Date now, Locale locale) {
+    /**
+     * C4: el día de un evento que no es hoy: «Mañana» (o, sin el rótulo, su día de la
+     * semana), el día de la semana abreviado en los seis siguientes («mié») y, más lejos
+     * o ya pasado, la fecha («6 dic»), como antes.
+     */
+    private static String diaRelativo(Calendar dia, int dias, Textos t) {
+        if (dias == 1 && !t.rotulo("tomorrow").isEmpty()) {
+            return t.rotulo("tomorrow");
+        }
+        if (dias >= 1 && dias <= 6) {
+            return new SimpleDateFormat("EEE", t.locale).format(dia.getTime());
+        }
+        return new SimpleDateFormat("d MMM", t.locale).format(dia.getTime());
+    }
+
+    /**
+     * El día de un evento en la zona del teléfono: el de su inicio o, en uno de día
+     * completo, que es flotante (medianoche UTC), su fecha tal cual, sin pasarla a la zona
+     * (WidgetSnapshot.finDeDiaCompleto).
+     */
+    private static Calendar diaDelEvento(WidgetSnapshot.Item item, Locale locale) {
+        Calendar dia = Calendar.getInstance(locale);
+        if (!item.allDay) {
+            dia.setTimeInMillis(item.startAt * 1000L);
+            return dia;
+        }
+        Calendar utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT);
+        utc.setTimeInMillis(item.startAt * 1000L);
+        dia.clear();
+        dia.set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH));
+        return dia;
+    }
+
+    /** Los días de calendario de hoy a `dia` (negativos si ya pasó); el cambio de hora no los descuadra. */
+    private static int diasDesdeHoy(Calendar dia, Date now) {
+        Calendar hoy = (Calendar) dia.clone();
+        hoy.setTime(now);
+        Calendar ese = (Calendar) dia.clone();
+        for (Calendar c : new Calendar[] {hoy, ese}) {
+            c.set(Calendar.HOUR_OF_DAY, 0);
+            c.set(Calendar.MINUTE, 0);
+            c.set(Calendar.SECOND, 0);
+            c.set(Calendar.MILLISECOND, 0);
+        }
+        return (int) Math.round((ese.getTimeInMillis() - hoy.getTimeInMillis()) / (double) DateUtils.DAY_IN_MILLIS);
+    }
+
+    /** La fecha corta de una fila («6 dic»), o la hora del teléfono si es de hoy. */
+    private static String formatCompactTimestamp(long epoch, Textos t) {
         if (epoch <= 0) {
             return "";
         }
         Date d = new Date(epoch * 1000L);
-        if (isSameDay(d, now, locale)) {
-            return DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(d);
+        if (isSameDay(d, t.now, t.locale)) {
+            return t.hora.format(d);
         }
-        return new SimpleDateFormat("d MMM", locale).format(d);
+        return new SimpleDateFormat("d MMM", t.locale).format(d);
+    }
+
+    /** K5/H2: hace cuánto («hace 2 h»), en minutos como poco; "" sin fecha. */
+    private static String tiempoRelativo(long epoch, Textos t) {
+        if (epoch <= 0) {
+            return "";
+        }
+        return DateUtils.getRelativeTimeSpanString(epoch * 1000L, t.now.getTime(),
+                DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString();
+    }
+
+    /** El tipo de una fila por su ruta (fuentes.RutaAlbum, RutaFoto, RutaAgenda, RutaActividad en Go). */
+    private static boolean deRuta(WidgetSnapshot.Item item, String camino) {
+        return item.route.equals(camino) || item.route.startsWith(camino + "?");
+    }
+
+    /** C3/H5: un evento con hora que ya empezó y aún no ha terminado. */
+    private static boolean enCurso(WidgetSnapshot.Item item, long ahora) {
+        return !item.allDay && item.startAt > 0 && item.startAt <= ahora && ahora < item.endAt;
+    }
+
+    /** H5: un evento con hora que ya terminó (One lo sigue mandando hasta publicar otra vez). */
+    private static boolean haTerminado(WidgetSnapshot.Item item, long ahora) {
+        return !item.allDay && item.endAt > 0 && item.endAt <= ahora;
+    }
+
+    /** Un directo de Cast: Go lo marca con la insignia "LIVE", que no se enseña tal cual (K1). */
+    private static boolean enDirecto(WidgetSnapshot.Item item) {
+        return "LIVE".equals(item.badge);
+    }
+
+    /** K7: cuántos directos hay entre las filas. */
+    private static int directos(WidgetSnapshot snapshot) {
+        int n = 0;
+        if (snapshot != null) {
+            for (WidgetSnapshot.Item item : snapshot.items) {
+                if (enDirecto(item)) {
+                    n++;
+                }
+            }
+        }
+        return n;
+    }
+
+    /** C5: el primer evento con hora que aún no ha empezado, o -1. */
+    private static int indiceSiguiente(List<WidgetSnapshot.Item> items, long ahora) {
+        for (int i = 0; i < items.size(); i++) {
+            WidgetSnapshot.Item item = items.get(i);
+            if (!item.allDay && item.startAt > ahora) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * H7: en One, con actividad y sin filas de agenda (el contador de eventos dice que hoy
+     * no queda nada), una fila sin ruta que lo dice y abre la app. Sin el contador, el
+     * calendario no respondió y no se sabe: no se dice nada.
+     */
+    private static WidgetSnapshot.Item avisoSinAgenda(String product, WidgetSnapshot snapshot, Textos t) {
+        String texto = t.rotulo("no_events_today");
+        if (!"one".equals(product) || snapshot == null || snapshot.items.isEmpty() || texto.isEmpty()) {
+            return null;
+        }
+        for (WidgetSnapshot.Item item : snapshot.items) {
+            if (deRuta(item, "/agenda")) {
+                return null;
+            }
+        }
+        for (WidgetSnapshot.Counter c : snapshot.counters) {
+            if ("events".equals(c.kind)) {
+                return new WidgetSnapshot.Item(texto, "", "", "", 0, 0, false, false, false, "");
+            }
+        }
+        return null;
+    }
+
+    /** H6: el saludo de la franja en que está el teléfono, o "" si el catálogo no lo trae. */
+    private static String saludo(Textos t, TimeZone zona) {
+        Calendar ahora = Calendar.getInstance(zona, t.locale);
+        ahora.setTime(t.now);
+        int hora = ahora.get(Calendar.HOUR_OF_DAY);
+        // Antes de la primera franja (de 0 a 5) sigue siendo de noche.
+        int franja = SALUDOS.length - 1;
+        for (int i = 0; i < WidgetSnapshot.FRANJAS_DEL_SALUDO.length; i++) {
+            if (hora >= WidgetSnapshot.FRANJAS_DEL_SALUDO[i]) {
+                franja = i;
+            }
+        }
+        return t.rotulo(SALUDOS[franja]);
+    }
+
+    /** C6: el día de hoy en Calendar (`/?date=AAAA-MM-DD`, como fuentes.RutaDia en Go). */
+    private static String destinoDeHoy(String scheme, Textos t) {
+        String ruta = "/?date=" + new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(t.now);
+        return WidgetSnapshot.validRoute(ruta) ? scheme + ":" + ruta : scheme + ":/";
     }
 
     private static boolean isSameDay(Date a, Date b, Locale locale) {

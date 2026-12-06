@@ -5,11 +5,14 @@ package fuentes
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 	"git.sytue.eu/sytue/one/apps/nucleo/widgets"
 )
 
@@ -57,7 +60,7 @@ func Hub(c Comunes, hub *api.Hub, cal *api.Calendars, correo *api.Mail) widgets.
 			agenda = agendaDeHoy(eventos, ahora)
 		}
 		if errRecientes == nil {
-			reciente = actividadReciente(recientes.Hits)
+			reciente = actividadReciente(c, recientes.Hits)
 		}
 		d.Items = widgets.SanitizeItems(append(agenda, reciente...))
 		return d, nil
@@ -65,8 +68,11 @@ func Hub(c Comunes, hub *api.Hub, cal *api.Calendars, correo *api.Mail) widgets.
 }
 
 // agendaDeHoy: la agenda ya viene ordenada y cortada (api.RecortarHoy); los ya
-// terminados siguen, sin marcar, como en la tarjeta (api.EventoDeHoy.HaTerminado). Cada
-// fila abre su día en Calendar, desde One (RutaAgenda), como la de la tarjeta «Hoy».
+// terminados siguen, sin marcar, como en la tarjeta (api.EventoDeHoy.HaTerminado), y el
+// widget los apaga cuando terminan. Cada fila abre su día en Calendar, desde One
+// (RutaAgenda), como la de la tarjeta «Hoy». La hora NO va en la insignia: la pinta el
+// widget desde StartAt en el formato del teléfono (12 o 24 h), y «Todo el día» en su
+// idioma con AllDay (antes, «15:04» y «HOY» fijos). Debajo, el lugar, como la tarjeta.
 func agendaDeHoy(eventos []api.EventoDeHoy, ahora time.Time) []widgets.Item {
 	out := make([]widgets.Item, 0, len(eventos))
 	for _, e := range eventos {
@@ -75,21 +81,33 @@ func agendaDeHoy(eventos []api.EventoDeHoy, ahora time.Time) []widgets.Item {
 			continue
 		}
 		dia := e.Inicio.In(ahora.Location())
-		badge := dia.Format("15:04")
 		if e.TodoElDia {
 			// Flotante: su fecha es la del día, sin pasarla a la zona (hub.RutaDelEvento).
-			dia, badge = e.Inicio, "HOY"
+			dia = e.Inicio
 		}
 		out = append(out, widgets.Item{
-			Title: titulo, Badge: badge,
-			StartAt: unix(e.Inicio), EndAt: unix(e.Fin),
+			Title: titulo, Subtitle: strings.TrimSpace(e.Lugar),
+			StartAt: unix(e.Inicio), EndAt: unix(e.Fin), AllDay: e.TodoElDia,
 			Unread: !e.HaTerminado(ahora), Route: RutaAgenda(dia, e.TodoElDia),
 		})
 	}
 	return out
 }
 
-func actividadReciente(hits []api.HubHit) []widgets.Item {
+// appsDeActividad es el nombre corto de cada origen de la actividad reciente, el de las
+// teselas del lanzador y la columna de origen de One (hub.Producto.NombreCorto); el color
+// sale del token `--sytue-product-<origen>`. Un origen que no está aquí va con su clave.
+var appsDeActividad = map[string]string{
+	"mail": "Mail", "calendar": "Calendar", "drive": "Drive", "notes": "Notepads",
+	"docs": "Docus", "sheets": "Calcus", "slides": "Diapos", "pdf": "CertiPDF",
+	"photos": "Photos", "bases": "Bases", "erp": "ERP", "contacts": "Contacts",
+	"rooms": "Rooms", "cast": "Cast",
+}
+
+// actividadReciente: cada fila dice de qué app es (su nombre en la insignia y su color,
+// para que el widget le ponga su icono) y, debajo, el tamaño del fichero o el fragmento,
+// como la actividad de One (ui.DetalleHit); antes iba el tipo en crudo («file»).
+func actividadReciente(c Comunes, hits []api.HubHit) []widgets.Item {
 	out := make([]widgets.Item, 0, min(len(hits), widgets.MaxItems))
 	for _, h := range hits {
 		titulo := strings.TrimSpace(h.Title)
@@ -100,8 +118,16 @@ func actividadReciente(hits []api.HubHit) []widgets.Item {
 		if h.Timestamp != nil {
 			cuando = unix(*h.Timestamp)
 		}
+		detalle := strings.TrimSpace(h.Snippet)
+		if h.SizeBytes != nil {
+			detalle = i18n.FormatBytes(c.idioma(), float64(*h.SizeBytes))
+		}
+		nombre, ok := appsDeActividad[h.Source]
+		if !ok {
+			nombre = h.Source
+		}
 		out = append(out, widgets.Item{
-			Title: titulo, Subtitle: h.Kind, Badge: strings.ToUpper(h.Source), StartAt: cuando,
+			Title: titulo, Subtitle: detalle, Badge: nombre, Color: colorDeApp(h.Source), StartAt: cuando,
 			Route: RutaActividad(),
 		})
 		if llenos(out) {
@@ -109,4 +135,13 @@ func actividadReciente(hits []api.HubHit) []widgets.Item {
 		}
 	}
 	return out
+}
+
+// colorDeApp es el color de marca de un origen conocido, en «#rrggbb»; nada si no lo es.
+func colorDeApp(origen string) string {
+	if _, ok := appsDeActividad[origen]; !ok {
+		return ""
+	}
+	col := tokens.Crudo("product-"+origen, tokens.Light)
+	return fmt.Sprintf("#%02x%02x%02x", col.R, col.G, col.B)
 }

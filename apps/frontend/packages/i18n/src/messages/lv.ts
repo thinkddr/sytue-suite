@@ -525,6 +525,18 @@ export const lv: Catalog = {
   'widgets.openToUpdate': 'Atjauninās, kad lietotne ir atvērta',
   'widgets.updatedAgo': 'Atjaunināts {time}',
   'widgets.updatedAt': 'Atjaunināts: {time}',
+  'widgets.allDay': 'Visu dienu',
+  'widgets.now': 'Tagad',
+  'widgets.next': 'Nākamais',
+  'widgets.today': 'Šodien',
+  'widgets.tomorrow': 'Rīt',
+  'widgets.live': 'Tiešraidē',
+  'widgets.recent': 'Nesenie',
+  'widgets.albums': 'Albumi',
+  'widgets.noEventsToday': 'Šodienai nekas nav ieplānots.',
+  'widgets.greetingMorning': 'Labrīt',
+  'widgets.greetingAfternoon': 'Labdien',
+  'widgets.greetingEvening': 'Labvakar',
 
   'linkedServices.services': 'Pakalpojumi',
   'linkedServices.changed':

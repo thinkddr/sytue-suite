@@ -512,6 +512,18 @@ export const is: Catalog = {
   'widgets.openToUpdate': 'Uppfærist þegar forritið er opið',
   'widgets.updatedAgo': 'Uppfært {time}',
   'widgets.updatedAt': 'Uppfært: {time}',
+  'widgets.allDay': 'Allan daginn',
+  'widgets.now': 'Núna',
+  'widgets.next': 'Næst',
+  'widgets.today': 'Í dag',
+  'widgets.tomorrow': 'Á morgun',
+  'widgets.live': 'Í beinni',
+  'widgets.recent': 'Nýlegt',
+  'widgets.albums': 'Albúm',
+  'widgets.noEventsToday': 'Ekkert á dagskrá í dag.',
+  'widgets.greetingMorning': 'Góðan daginn',
+  'widgets.greetingAfternoon': 'Góðan dag',
+  'widgets.greetingEvening': 'Gott kvöld',
 
   'linkedServices.services': 'Þjónustur',
   'linkedServices.changed':

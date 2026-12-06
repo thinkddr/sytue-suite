@@ -522,6 +522,18 @@ export const ro: Catalog = {
   'widgets.openToUpdate': 'Se actualizează când aplicația este deschisă',
   'widgets.updatedAgo': 'Actualizat {time}',
   'widgets.updatedAt': 'Actualizat: {time}',
+  'widgets.allDay': 'Toată ziua',
+  'widgets.now': 'Acum',
+  'widgets.next': 'Urmează',
+  'widgets.today': 'Astăzi',
+  'widgets.tomorrow': 'Mâine',
+  'widgets.live': 'Live',
+  'widgets.recent': 'Recente',
+  'widgets.albums': 'Albume',
+  'widgets.noEventsToday': 'Nimic în agendă pentru azi.',
+  'widgets.greetingMorning': 'Bună dimineața',
+  'widgets.greetingAfternoon': 'Bună ziua',
+  'widgets.greetingEvening': 'Bună seara',
 
   'linkedServices.services': 'Servicii',
   'linkedServices.changed':

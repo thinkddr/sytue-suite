@@ -279,7 +279,9 @@ def idiomas_widgets():
     carpeta = os.path.join(RAIZ, "apps", "nucleo", "i18n", "locales")
     claves = (["widgets." + c for c in ("open", "compose", "create", "newNote", "newContact", "addPhotos",
                                          "newDocument", "newSpreadsheet", "newPresentation", "openToUpdate", "notes", "rows",
-                                         "pending", "channels", "photos", "episodes", "apps", "calendars", "address_books", "storage")]
+                                         "pending", "channels", "photos", "episodes", "apps", "calendars", "address_books", "storage",
+                                         "allDay", "now", "next", "today", "tomorrow", "live", "recent", "albums",
+                                         "noEventsToday", "greetingMorning", "greetingAfternoon", "greetingEvening")]
               + ["app." + a["marca"] + ".description" for a in apps() if a["widget_acciones"]]
               + ["dataflow.item." + c for c in ("files", "events", "documents", "contacts")]
               + ["widgets.updatedAgo"])

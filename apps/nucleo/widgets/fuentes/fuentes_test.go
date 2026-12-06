@@ -258,7 +258,10 @@ func TestHubEnsenaLaMismaAgendaQueLaTarjetaHoy(t *testing.T) {
 	if len(d.Counters) != 2 || d.Counters[1] != (widgets.Counter{Kind: "events", Value: api.MaxEventosHoy}) {
 		t.Fatalf("contadores: %+v", d.Counters)
 	}
-	if len(d.Items) != api.MaxEventosHoy || d.Items[0].Badge != "08:00" || d.Items[0].Unread || !d.Items[5].Unread || d.Items[5].Badge != "14:00" {
+	// La hora la pinta el widget desde StartAt, en el formato del teléfono: sin insignia.
+	ocho, dos := time.Date(2026, 11, 6, 8, 0, 0, 0, zona).Unix(), time.Date(2026, 11, 6, 14, 0, 0, 0, zona).Unix()
+	if len(d.Items) != api.MaxEventosHoy || d.Items[0].StartAt != ocho || d.Items[0].Badge != "" || d.Items[0].Unread ||
+		!d.Items[5].Unread || d.Items[5].StartAt != dos || d.Items[5].Badge != "" {
 		t.Fatalf("agenda: %+v", d.Items)
 	}
 }

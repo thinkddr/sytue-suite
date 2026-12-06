@@ -507,6 +507,18 @@ export const et: Catalog = {
   'widgets.openToUpdate': 'Värskendatakse, kui rakendus on avatud',
   'widgets.updatedAgo': 'Uuendatud {time}',
   'widgets.updatedAt': 'Uuendatud: {time}',
+  'widgets.allDay': 'Terve päev',
+  'widgets.now': 'Praegu',
+  'widgets.next': 'Järgmine',
+  'widgets.today': 'Täna',
+  'widgets.tomorrow': 'Homme',
+  'widgets.live': 'Otse',
+  'widgets.recent': 'Hiljutised',
+  'widgets.albums': 'Albumid',
+  'widgets.noEventsToday': 'Tänaseks pole midagi kavas.',
+  'widgets.greetingMorning': 'Tere hommikust',
+  'widgets.greetingAfternoon': 'Tere päevast',
+  'widgets.greetingEvening': 'Tere õhtust',
 
   'linkedServices.services': 'Teenused',
   'linkedServices.changed':

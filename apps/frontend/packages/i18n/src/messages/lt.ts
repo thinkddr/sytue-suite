@@ -527,6 +527,18 @@ export const lt: Catalog = {
   'widgets.openToUpdate': 'Atnaujinama, kai programėlė atidaryta',
   'widgets.updatedAgo': 'Atnaujinta {time}',
   'widgets.updatedAt': 'Atnaujinta: {time}',
+  'widgets.allDay': 'Visą dieną',
+  'widgets.now': 'Dabar',
+  'widgets.next': 'Kitas',
+  'widgets.today': 'Šiandien',
+  'widgets.tomorrow': 'Rytoj',
+  'widgets.live': 'Tiesiogiai',
+  'widgets.recent': 'Naujausi',
+  'widgets.albums': 'Albumai',
+  'widgets.noEventsToday': 'Šiandien darbotvarkėje nieko nėra.',
+  'widgets.greetingMorning': 'Labas rytas',
+  'widgets.greetingAfternoon': 'Laba diena',
+  'widgets.greetingEvening': 'Labas vakaras',
 
   'linkedServices.services': 'Paslaugos',
   'linkedServices.changed':

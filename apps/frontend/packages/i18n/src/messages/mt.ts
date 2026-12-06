@@ -512,6 +512,18 @@ export const mt: Catalog = {
   'widgets.openToUpdate': 'Jiġi aġġornat meta l-app tkun miftuħa',
   'widgets.updatedAgo': 'Aġġornat {time}',
   'widgets.updatedAt': 'Aġġornat: {time}',
+  'widgets.allDay': 'Il-ġurnata kollha',
+  'widgets.now': 'Issa',
+  'widgets.next': 'Li jmiss',
+  'widgets.today': 'Illum',
+  'widgets.tomorrow': 'Għada',
+  'widgets.live': 'Dirett',
+  'widgets.recent': 'Riċenti',
+  'widgets.albums': 'Albums',
+  'widgets.noEventsToday': 'Xejn fl-aġenda għal-lum.',
+  'widgets.greetingMorning': 'Bonġu',
+  'widgets.greetingAfternoon': 'Wara nofsinhar it-tajjeb',
+  'widgets.greetingEvening': 'Bonswa',
 
   'linkedServices.services': 'Servizzi',
   'linkedServices.changed':

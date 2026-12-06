@@ -4,11 +4,13 @@
 package fuentes
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/widgets"
 )
 
@@ -16,7 +18,7 @@ import (
 // publicaban; los constructores se mudaron aquí y sus pruebas con ellos.
 
 func TestCastPoneDelanteElDirectoYDaFormatoALaDuracion(t *testing.T) {
-	items := itemsDeCast(
+	items := itemsDeCast(Comunes{},
 		[]api.CastVideo{{ID: "l1", Title: "Demo trimestral", Owner: api.CastOwner{Name: "Equipo"}, Status: api.CastStatusLive}},
 		[]api.CastVideo{{ID: "v1", Title: "Tutorial de Onboarding", Owner: api.CastOwner{Name: "Ada"}, DurationMS: 185000}},
 		nil,
@@ -26,6 +28,120 @@ func TestCastPoneDelanteElDirectoYDaFormatoALaDuracion(t *testing.T) {
 	}
 	if duracion(3_725_000) != "1:02:05" {
 		t.Fatalf("duración de más de una hora: %s", duracion(3_725_000))
+	}
+}
+
+// traductorDePrueba traduce las claves que conoce y devuelve la clave tal cual para las
+// demás, como i18n.Translator.
+func traductorDePrueba(cat map[string]string) Comunes {
+	return Comunes{T: func(clave string) string {
+		if v, ok := cat[clave]; ok {
+			return v
+		}
+		return clave
+	}}
+}
+
+func TestCastDiceEnQueEstaLoMioYNoRepiteMiNombre(t *testing.T) {
+	publicado := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	empezo := time.Date(2026, 12, 6, 9, 30, 0, 0, time.UTC)
+	c := traductorDePrueba(map[string]string{"status.processing": "Procesando"})
+	items := itemsDeCast(c,
+		[]api.CastVideo{{
+			ID: "l1", Title: "Directo", Owner: api.CastOwner{Name: "Equipo"}, Status: api.CastStatusLive,
+			CreatedAt: publicado, Live: &api.CastLive{StartedAt: &empezo},
+		}},
+		[]api.CastVideo{
+			{ID: "v1", Title: "Subiendo", Owner: api.CastOwner{Name: "Yo"}, Status: api.CastStatusProcessing, DurationMS: 65000},
+			{ID: "v2", Title: "Listo", Owner: api.CastOwner{Name: "Yo"}, Status: api.CastStatusReady, PublishedAt: &publicado},
+			{ID: "v3", Title: "Roto", Owner: api.CastOwner{Name: "Yo"}, Status: api.CastStatusFailed},
+		},
+		[]api.CastVideo{{ID: "o1", Title: "De Ana", Owner: api.CastOwner{Name: "Ana"}, Status: api.CastStatusReady, CreatedAt: publicado}},
+	)
+	if len(items) != 5 {
+		t.Fatalf("filas: %+v", items)
+	}
+	if vivo := items[0]; vivo.Badge != "LIVE" || vivo.StartAt != empezo.Unix() || vivo.Subtitle != "Equipo" || vivo.Color != "#dc2626" {
+		t.Fatalf("el directo: %+v", vivo)
+	}
+	if p := items[1]; p.Subtitle != "Procesando" || p.Color != "#d97706" || p.Badge != "1:05" {
+		t.Fatalf("lo mío procesándose: %+v", p)
+	}
+	if l := items[2]; l.Subtitle != "" || l.Color != "" || l.StartAt != publicado.Unix() {
+		t.Fatalf("lo mío listo no repite mi nombre y va por su publicación: %+v", l)
+	}
+	// Sin traducción, nada: la clave en crudo no llega al widget.
+	if r := items[3]; r.Subtitle != "" || r.Color != "#dc2626" {
+		t.Fatalf("lo mío con error: %+v", r)
+	}
+	if o := items[4]; o.Subtitle != "Ana" {
+		t.Fatalf("lo de la organización lleva a quien lo subió: %+v", o)
+	}
+}
+
+func TestPhotosDejaSitioALasFotosYNoFijaElFormatoDeLaFecha(t *testing.T) {
+	albumes := make([]api.Album, 0, 6)
+	for i := range 6 {
+		albumes = append(albumes, api.Album{ID: "a" + strconv.Itoa(i), Title: "Álbum", Count: 1234})
+	}
+	c := Comunes{Idioma: func() i18n.Locale { return "es" }}
+	al := itemsDeAlbumes(c, albumes)
+	if len(al) != maxAlbumesWidget || al[0].Badge != i18n.FormatNumber("es", 1234) {
+		t.Fatalf("álbumes: %+v", al)
+	}
+	tomada := time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
+	fotos := itemsDeFotos([]api.Photo{
+		{ID: "p1", Name: "IMG_1234.JPG", Favorite: true, TakenAt: tomada, Tags: []string{"playa", " ", "atardecer", "mar"}, DriveFileID: "d1"},
+		{ID: "p2", Name: "Retrato.heic", Description: "Abuela", Camera: "iPhone 17", DriveFileID: "d2"},
+		{ID: "p3", Name: ".jpg", DriveFileID: "d3"},
+	})
+	if len(fotos) != 3 {
+		t.Fatalf("fotos: %+v", fotos)
+	}
+	if f := fotos[0]; f.Title != "IMG_1234" || f.Badge != "" || !f.Unread || f.StartAt != tomada.Unix() || f.Subtitle != "playa · atardecer" {
+		t.Fatalf("una favorita sin cámara: %+v", f)
+	}
+	if f := fotos[1]; f.Title != "Abuela" || f.Subtitle != "iPhone 17" || f.Unread {
+		t.Fatalf("una con descripción y cámara: %+v", f)
+	}
+	if f := fotos[2]; f.Title != ".jpg" {
+		t.Fatalf("un nombre que es solo la extensión se queda: %+v", f)
+	}
+}
+
+func TestOneDiceDeQueAppEsCadaActividadYLaAgendaNoFijaLaHora(t *testing.T) {
+	tam := int64(12 * 1024)
+	cuando := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
+	c := Comunes{Idioma: func() i18n.Locale { return "es" }}
+	act := actividadReciente(c, []api.HubHit{
+		{Source: "notes", Kind: "note", Title: "Plan", Snippet: "Lo de mañana", Timestamp: &cuando},
+		{Source: "drive", Kind: "file", Title: "informe.pdf", SizeBytes: &tam, Snippet: "12.0 KiB"},
+		{Source: "otra", Kind: "x", Title: "Algo"},
+	})
+	if len(act) != 3 {
+		t.Fatalf("actividad: %+v", act)
+	}
+	if a := act[0]; a.Badge != "Notepads" || a.Color != "#a91fb4" || a.Subtitle != "Lo de mañana" || a.StartAt != cuando.Unix() {
+		t.Fatalf("una nota: %+v", a)
+	}
+	if a := act[1]; a.Badge != "Drive" || a.Color != "#16734d" || a.Subtitle != i18n.FormatBytes("es", float64(tam)) {
+		t.Fatalf("un fichero lleva su tamaño en el idioma: %+v", a)
+	}
+	if a := act[2]; a.Badge != "otra" || a.Color != "" || a.Subtitle != "" {
+		t.Fatalf("un origen desconocido: %+v", a)
+	}
+	for origen := range appsDeActividad {
+		if col := colorDeApp(origen); col == "" || widgets.SanitizeColor(col) != col {
+			t.Errorf("%s: color %q", origen, colorDeApp(origen))
+		}
+	}
+	ahora := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	ag := agendaDeHoy([]api.EventoDeHoy{
+		{Resumen: "Fiesta", Inicio: time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC), Fin: time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC), TodoElDia: true},
+		{Resumen: "Daily", Inicio: ahora.Add(time.Hour), Fin: ahora.Add(90 * time.Minute), Lugar: " Sala 2 "},
+	}, ahora)
+	if len(ag) != 2 || ag[0].Badge != "" || !ag[0].AllDay || ag[1].Badge != "" || ag[1].AllDay || ag[1].Subtitle != "Sala 2" {
+		t.Fatalf("agenda: %+v", ag)
 	}
 }
 
@@ -104,11 +220,11 @@ func TestCadaFilaLlevaLaRutaDeSuElemento(t *testing.T) {
 			"/?preview=%2F%C3%B1.pdf",
 		},
 		"pdf":          {itemsDePDF([]api.File{{ID: "a", Name: "Contrato.pdf"}}), "/pdf?path=%2FPDF%2FContrato.pdf"},
-		"cast":         {itemsDeCast(nil, []api.CastVideo{{ID: "v1", Title: "Demo"}}, nil), "/watch/v1"},
+		"cast":         {itemsDeCast(Comunes{}, nil, []api.CastVideo{{ID: "v1", Title: "Demo"}}, nil), "/watch/v1"},
 		"rooms":        {detalleRooms([]api.RoomsChannel{{ID: "!c1:sytue.eu", Kind: "public", Name: "general"}}, nil, true).Items, "/channels/%21c1%3Asytue.eu"},
-		"photos album": {itemsDeAlbumes([]api.Album{{ID: "al1", Title: "Viaje", Count: 3}}), "/album?id=al1"},
-		"photos foto":  {itemsDeFotos(Comunes{}, []api.Photo{{ID: "p1", Name: "IMG.jpg", DriveFileID: "df1"}}), "/abrir?file=df1"},
-		"one reciente": {actividadReciente([]api.HubHit{{Source: "notes", Kind: "note", Title: "Plan"}}), "/actividad"},
+		"photos album": {itemsDeAlbumes(Comunes{}, []api.Album{{ID: "al1", Title: "Viaje", Count: 3}}), "/album?id=al1"},
+		"photos foto":  {itemsDeFotos([]api.Photo{{ID: "p1", Name: "IMG.jpg", DriveFileID: "df1"}}), "/abrir?file=df1"},
+		"one reciente": {actividadReciente(Comunes{}, []api.HubHit{{Source: "notes", Kind: "note", Title: "Plan"}}), "/actividad"},
 		"one agenda":   {agendaDeHoy([]api.EventoDeHoy{{Resumen: "Daily", Inicio: ahora}}, ahora), "/agenda?date=2026-11-24"},
 		// Uno de día completo es flotante: su fecha, aunque en la zona de la app fuera otra.
 		"one agenda, día completo": {

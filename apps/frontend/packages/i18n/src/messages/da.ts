@@ -508,6 +508,18 @@ export const da: Catalog = {
   'widgets.openToUpdate': 'Opdateres, når appen er åben',
   'widgets.updatedAgo': 'Opdateret {time}',
   'widgets.updatedAt': 'Opdateret: {time}',
+  'widgets.allDay': 'Hele dagen',
+  'widgets.now': 'Nu',
+  'widgets.next': 'Næste',
+  'widgets.today': 'I dag',
+  'widgets.tomorrow': 'I morgen',
+  'widgets.live': 'Live',
+  'widgets.recent': 'Seneste',
+  'widgets.albums': 'Album',
+  'widgets.noEventsToday': 'Intet i kalenderen i dag.',
+  'widgets.greetingMorning': 'Godmorgen',
+  'widgets.greetingAfternoon': 'God eftermiddag',
+  'widgets.greetingEvening': 'God aften',
 
   'linkedServices.services': 'Tjenester',
   'linkedServices.changed':

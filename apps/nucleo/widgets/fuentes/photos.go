@@ -5,15 +5,20 @@ package fuentes
 
 import (
 	"context"
-	"strconv"
+	"path"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/widgets"
 )
 
 // paginaFotos es la primera página de la línea de tiempo.
 const paginaFotos = 100
+
+// maxAlbumesWidget son los álbumes que van delante de las fotos: con ocho álbumes o más
+// las MaxItems filas eran todas de álbumes y no se veía ninguna foto reciente.
+const maxAlbumesWidget = 3
 
 // Photos lee la primera página de la línea de tiempo SIN filtros ni búsqueda y los
 // álbumes, aunque la app esté en un álbum o filtrando. Sin los álbumes (salvo un
@@ -32,28 +37,25 @@ func Photos(c Comunes, ph *api.Photos) widgets.Fuente {
 		if err := secundaria(err); err != nil {
 			return widgets.Detail{}, err
 		}
-		albumes := itemsDeAlbumes(lista)
-		d.Items = widgets.SanitizeItems(append(albumes, itemsDeFotos(c, fotos)...))
+		albumes := itemsDeAlbumes(c, lista)
+		d.Items = widgets.SanitizeItems(append(albumes, itemsDeFotos(fotos)...))
 		return d, nil
 	}
 }
 
-func itemsDeFotos(c Comunes, fotos []api.Photo) []widgets.Item {
+// itemsDeFotos son las fotos recientes. La fecha NO va en la insignia: la pinta el widget
+// desde StartAt en el formato del teléfono («6 dic», o la hora si es de hoy); antes iba
+// «02/01» fijo, al revés para quien escribe el mes primero. Una favorita es Unread, y el
+// widget le pone un corazón (antes, «★» delante de la fecha).
+func itemsDeFotos(fotos []api.Photo) []widgets.Item {
 	items := make([]widgets.Item, 0, min(len(fotos), widgets.MaxItems))
 	for _, f := range fotos {
-		titulo := primero(f.Description, f.Name)
+		titulo := primero(f.Description, sinExtension(f.Name))
 		if titulo == "" {
 			continue
 		}
-		insignia := ""
-		if unix(f.TakenAt) > 0 {
-			insignia = f.TakenAt.In(c.zona()).Format("02/01")
-		}
-		if f.Favorite {
-			insignia = "★ " + insignia
-		}
 		items = append(items, widgets.Item{
-			Title: titulo, Subtitle: f.Camera, Badge: strings.TrimSpace(insignia),
+			Title: titulo, Subtitle: detalleDeFoto(f),
 			StartAt: unix(f.TakenAt), Unread: f.Favorite, Route: RutaFoto(f.DriveFileID),
 		})
 		if llenos(items) {
@@ -63,14 +65,46 @@ func itemsDeFotos(c Comunes, fotos []api.Photo) []widgets.Item {
 	return items
 }
 
-func itemsDeAlbumes(lista []api.Album) []widgets.Item {
-	items := make([]widgets.Item, 0, min(len(lista), widgets.MaxItems))
-	for _, a := range lista {
-		if titulo := strings.TrimSpace(a.Title); titulo != "" {
-			items = append(items, widgets.Item{Title: titulo, Badge: strconv.Itoa(a.Count), Route: RutaAlbum(a.ID)})
+// sinExtension es el nombre de un fichero sin «.jpg»: «IMG_1234», no «IMG_1234.JPG». Un
+// nombre que es solo la extensión («.jpg») se queda como está.
+func sinExtension(nombre string) string {
+	nombre = strings.TrimSpace(nombre)
+	if base := strings.TrimSuffix(nombre, path.Ext(nombre)); strings.TrimSpace(base) != "" {
+		return base
+	}
+	return nombre
+}
+
+// detalleDeFoto es la línea de debajo: la cámara y, sin ella, las dos primeras etiquetas
+// que vio Sytue AI («playa · atardecer»).
+func detalleDeFoto(f api.Photo) string {
+	if camara := strings.TrimSpace(f.Camera); camara != "" {
+		return camara
+	}
+	var etiquetas []string
+	for _, e := range f.Tags {
+		if e = strings.TrimSpace(e); e != "" {
+			etiquetas = append(etiquetas, e)
 		}
-		if llenos(items) {
+		if len(etiquetas) == 2 {
 			break
+		}
+	}
+	return strings.Join(etiquetas, " · ")
+}
+
+// itemsDeAlbumes son los primeros maxAlbumesWidget álbumes, con su número de fotos en el
+// formato del idioma («1.234»).
+func itemsDeAlbumes(c Comunes, lista []api.Album) []widgets.Item {
+	items := make([]widgets.Item, 0, min(len(lista), maxAlbumesWidget))
+	for _, a := range lista {
+		if len(items) >= maxAlbumesWidget {
+			break
+		}
+		if titulo := strings.TrimSpace(a.Title); titulo != "" {
+			items = append(items, widgets.Item{
+				Title: titulo, Badge: i18n.FormatNumber(c.idioma(), float64(a.Count)), Route: RutaAlbum(a.ID),
+			})
 		}
 	}
 	return items

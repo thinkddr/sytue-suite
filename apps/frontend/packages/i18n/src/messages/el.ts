@@ -527,6 +527,18 @@ export const el: Catalog = {
   'widgets.openToUpdate': 'Ενημερώνεται όταν η εφαρμογή είναι ανοιχτή',
   'widgets.updatedAgo': 'Ενημερώθηκε {time}',
   'widgets.updatedAt': 'Ενημέρωση: {time}',
+  'widgets.allDay': 'Ολοήμερο',
+  'widgets.now': 'Τώρα',
+  'widgets.next': 'Επόμενο',
+  'widgets.today': 'Σήμερα',
+  'widgets.tomorrow': 'Αύριο',
+  'widgets.live': 'Ζωντανά',
+  'widgets.recent': 'Πρόσφατα',
+  'widgets.albums': 'Άλμπουμ',
+  'widgets.noEventsToday': 'Τίποτα στο πρόγραμμα για σήμερα.',
+  'widgets.greetingMorning': 'Καλημέρα',
+  'widgets.greetingAfternoon': 'Καλό απόγευμα',
+  'widgets.greetingEvening': 'Καλησπέρα',
 
   'linkedServices.services': 'Υπηρεσίες',
   'linkedServices.changed':

@@ -315,9 +315,14 @@ enum SytueWidgetTimeline {
     // Las entradas de una línea de tiempo `.atEnd`, precalculadas para que el widget cambie
     // sin que nadie lo recargue: ahora; a los 15, 30 y 45 min y a la hora de la última
     // comprobación, y después cada hora (el «Actualizado hace X»); cada medianoche (el
-    // «hoy» y la rejilla del mes); cuando termina cada evento (Vigentes). La última, la
-    // caducidad, va sin datos y la añade quien llama. Como mucho `maxEntries` en total.
+    // «hoy» y la rejilla del mes); cuando empieza cada evento con hora (la fila pasa a
+    // «Ahora» y el siguiente cambia) y cuando termina (Vigentes; en One, apagado), en
+    // Calendar y en la agenda de One. La última, la caducidad, va sin datos y la añade
+    // quien llama. Como mucho `maxEntries` en total.
     static let maxEntries = 40
+
+    // Las horas a las que cambia el saludo del widget de One: mañana, tarde y noche.
+    static let greetingHours = [5, 12, 20]
 
     static func entryDates(snapshot: SytueWidgetSnapshot, now: Date, calendar: Calendar) -> [Date] {
         guard let expiry = Self.expiry(snapshot: snapshot, now: now) else { return [] }
@@ -336,8 +341,11 @@ enum SytueWidgetTimeline {
             dates.insert(next)
             midnight = next
         }
-        if snapshot.product == "calendar" {
+        if snapshot.product == "calendar" || snapshot.product == "one" {
             for item in snapshot.visualItems {
+                if !item.isAllDay && item.startAt > 0 {
+                    dates.insert(Date(timeIntervalSince1970: TimeInterval(item.startAt)))
+                }
                 if item.isAllDay {
                     if let end = allDayEnd(item, calendar: calendar) { dates.insert(end) }
                 } else if item.endAt > 0 {
@@ -345,6 +353,17 @@ enum SytueWidgetTimeline {
                 } else if item.startAt > 0 {
                     dates.insert(Date(timeIntervalSince1970: TimeInterval(item.startAt + 1)))
                 }
+            }
+        }
+        // El saludo de One cambia a las 5, a las 12 y a las 20 (hub.MomentoDelDia).
+        if snapshot.product == "one" {
+            var day = calendar.startOfDay(for: now)
+            while day < expiry {
+                for hour in greetingHours {
+                    if let cut = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day) { dates.insert(cut) }
+                }
+                guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+                day = next
             }
         }
         let future = dates.filter { $0 > now && $0 < expiry }.sorted()

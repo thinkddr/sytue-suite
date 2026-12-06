@@ -520,6 +520,18 @@ export const hu: Catalog = {
   'widgets.openToUpdate': 'Nyitott alkalmazással frissül',
   'widgets.updatedAgo': 'Frissítve {time}',
   'widgets.updatedAt': 'Frissítve: {time}',
+  'widgets.allDay': 'Egész nap',
+  'widgets.now': 'Most',
+  'widgets.next': 'Következő',
+  'widgets.today': 'Ma',
+  'widgets.tomorrow': 'Holnap',
+  'widgets.live': 'Élő',
+  'widgets.recent': 'Legutóbbiak',
+  'widgets.albums': 'Albumok',
+  'widgets.noEventsToday': 'Mára nincs semmi a naptárban.',
+  'widgets.greetingMorning': 'Jó reggelt',
+  'widgets.greetingAfternoon': 'Jó napot',
+  'widgets.greetingEvening': 'Jó estét',
 
   'linkedServices.services': 'Szolgáltatások',
   'linkedServices.changed':

@@ -524,6 +524,18 @@ export const sl: Catalog = {
   'widgets.openToUpdate': 'Posodobi se, ko je aplikacija odprta',
   'widgets.updatedAgo': 'Posodobljeno {time}',
   'widgets.updatedAt': 'Posodobljeno: {time}',
+  'widgets.allDay': 'Ves dan',
+  'widgets.now': 'Zdaj',
+  'widgets.next': 'Naslednje',
+  'widgets.today': 'Danes',
+  'widgets.tomorrow': 'Jutri',
+  'widgets.live': 'V živo',
+  'widgets.recent': 'Nedavno',
+  'widgets.albums': 'Albumi',
+  'widgets.noEventsToday': 'Za danes ni nič na sporedu.',
+  'widgets.greetingMorning': 'Dobro jutro',
+  'widgets.greetingAfternoon': 'Dober dan',
+  'widgets.greetingEvening': 'Dober večer',
 
   'linkedServices.services': 'Storitve',
   'linkedServices.changed':

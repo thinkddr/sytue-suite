@@ -509,6 +509,18 @@ export const sv: Catalog = {
   'widgets.openToUpdate': 'Uppdateras när appen är öppen',
   'widgets.updatedAgo': 'Uppdaterad {time}',
   'widgets.updatedAt': 'Uppdaterad: {time}',
+  'widgets.allDay': 'Heldag',
+  'widgets.now': 'Nu',
+  'widgets.next': 'Härnäst',
+  'widgets.today': 'I dag',
+  'widgets.tomorrow': 'I morgon',
+  'widgets.live': 'Live',
+  'widgets.recent': 'Senaste',
+  'widgets.albums': 'Album',
+  'widgets.noEventsToday': 'Inget i kalendern i dag.',
+  'widgets.greetingMorning': 'God morgon',
+  'widgets.greetingAfternoon': 'God eftermiddag',
+  'widgets.greetingEvening': 'God kväll',
 
   'linkedServices.services': 'Tjänster',
   'linkedServices.changed':

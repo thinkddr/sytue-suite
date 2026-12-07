@@ -212,8 +212,9 @@ export function rutaMigracionMatrixPrivada(options: {
         parts = path.split('/'),
         method = ctx.request.method,
         // «Soltar la fuente» (ADR 0086): solo POST, con el mismo cuerpo acotado. Drive
-        // la suelta al vaciar su bóveda; Photos no tiene fuente propia que soltar.
-        release = path === 'release' && product !== 'photos';
+        // la suelta al vaciar su bóveda; Photos, como el resto, desde su aviso
+        // (services/syphotos, migración 0019).
+        release = path === 'release';
       if (
         path !== '' &&
         !release &&

@@ -272,6 +272,8 @@
   "files.viewGrid": "Amharc greille",
   "files.viewLabel": "Amharc comhad",
   "files.viewList": "Amharc liosta",
+  "files.zip.failed": "Níorbh fhéidir an ZIP a ullmhú.",
+  "files.zip.tooLarge": "Tá an roghnúchán níos mó ná 512 MB agus ní luíonn sé i ZIP a ullmhaítear sa bhrabhsálaí. Is féidir é a íoslódáil i bpíosaí.",
   "label.applied": "Aicmithe mar “{name}”.",
   "label.blocks": "Cuireann sé cosc ar naisc phoiblí a chruthú don chomhad seo",
   "label.cleared": "Baineadh an t-aicmiú.",

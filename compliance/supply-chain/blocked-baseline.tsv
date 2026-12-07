@@ -204,3 +204,11 @@ android.googlesource.com	apps/fyne/scripts/android-work-context-test.py
 api.anthropic.com	apps/nucleo/ia/proveedor/provider.go
 api.openai.com	apps/nucleo/ia/proveedor/provider.go
 api.z.ai	apps/nucleo/ia/proveedor/provider.go
+# 2026-12-05: dejan de ser excepciones temporales porque ya no se usan, solo duermen.
+# La rama de Cloudflare del DDNS on-premise no escribe desde que la zona pasó a Scaleway
+# (2026-09-10), y los guiones de Sytue Git autoalojado solo corren si se reactiva la
+# forja propia (no antes de 2028). Rutas exactas: nada nuevo puede usarlos.
+api.cloudflare.com	deploy/helm/bin/ddns.sh
+dl.gitea.com	deploy/sytue-git/bin/preflight.sh
+gitea.com	deploy/sytue-git/bin/mirror-actions.sh
+gitea.com	deploy/sytue-git/bin/preflight.sh

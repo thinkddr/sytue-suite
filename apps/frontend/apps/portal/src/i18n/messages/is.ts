@@ -89,6 +89,7 @@ export const is: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Tilkynningar frá {app} eftir tegund',
   'inbox.prefsKindCritical': 'Alltaf virkar: þú þarft að bregðast við þeim',
   'inbox.prefsKind.messages': 'Nýir tölvupóstar',
+  'inbox.prefsKind.heldMail': 'Póstur sem bíður flutnings í hvelfinguna',
   'inbox.prefsKind.directMessages': 'Bein skilaboð',
   'inbox.prefsKind.mentions': 'Minnst á þig',
   'inbox.prefsKind.invitations': 'Boð',
@@ -753,6 +754,8 @@ export const is: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} svaraði ekki svo einhverjar niðurstöður gætu vantað. Reyndu aftur eftir smástund.',
   'search.partialJoin': ' og ',
+  'recent.onDevice':
+    'Birtist ekki hér: {sources}. Virknin er dulkóðuð á tækjunum þínum; þú sérð hana í viðkomandi forriti.',
   'search.showing': 'Sýni {count} af {total} niðurstöðum.',
   'search.loadMore': 'Hlaða inn fleiri niðurstöðum',
   'search.loadMoreFailed': 'Ekki tókst að hlaða inn fleiri niðurstöðum. Reyndu aftur.',

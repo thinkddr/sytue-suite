@@ -116,7 +116,10 @@ func (p *S3BucketProvisioner) mintScopedCreds(ctx context.Context, bucket string
 }
 
 // DeleteBucket implementa BucketProvisioner: vacía y elimina el bucket y borra la
-// credencial IAM ACOTADA (application + API keys) asociada.
+// credencial IAM ACOTADA (application + API keys) asociada. Un bucket que ya no existe
+// no es un error: la credencial se borra igual. Lo pide la purga de un tenant (ADR
+// 0054), que anota el bucket de cada servicio de almacenamiento, también de los ya
+// retirados, y repite hasta que no falla nada; un bucket desaparecido la atascaría.
 func (p *S3BucketProvisioner) DeleteBucket(ctx context.Context, name, _ string) error {
 	mc, err := p.minioClient()
 	if err != nil {
@@ -130,7 +133,7 @@ func (p *S3BucketProvisioner) DeleteBucket(ctx context.Context, name, _ string) 
 		}
 		_ = mc.RemoveObject(ctx, name, obj.Key, minio.RemoveObjectOptions{})
 	}
-	if err := mc.RemoveBucket(ctx, name); err != nil {
+	if err := mc.RemoveBucket(ctx, name); err != nil && minio.ToErrorResponse(err).Code != "NoSuchBucket" {
 		return fmt.Errorf("controller: eliminar bucket %q: %w", name, err)
 	}
 	// Borra la credencial IAM acotada del bucket (application == nombre del bucket).

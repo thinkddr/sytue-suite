@@ -220,6 +220,7 @@
   "editor.quoteDesc": "Esiletõstetud tsitaat",
   "editor.readingTime": "{minutes} min lugemist",
   "editor.redo": "Tee uuesti",
+  "editor.removeColumns": "Eemalda veerud",
   "editor.replace": "Asenda",
   "editor.replaceAll": "Asenda kõik",
   "editor.replaceWith": "Asenda millega",

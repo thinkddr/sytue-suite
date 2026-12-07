@@ -178,6 +178,17 @@ const folderReason = (v: string): FolderResult =>
 export function createPrivateMailApi(client: PrivateMailClient) {
   const call = <T>(action: string, params: Record<string, unknown> = {}, body?: Uint8Array) =>
     client.call<T>(action, params, body);
+  /**
+   * Un cambio idempotente (mover, marcar, etiquetar) a varios mensajes, uno por llamada y en
+   * orden. El núcleo solo acepta UNO por cambio: `changeMessage` rechaza los lotes para no
+   * aplicarlos nunca a medias por su cuenta, y archivar una conversación de varios mensajes
+   * fallaba entera. Se acepta aquí solo porque repetirlos no cambia nada: si uno falla se
+   * para y se lanza, lo anterior se queda hecho y volver a pedirlo termina el resto. Es el
+   * `deUnoEnUno` de `api.Mail` en Go, y lo que ya hacía `markMailboxRead`.
+   */
+  const deUnoEnUno = async (ids: string[], cambio: (uno: string[]) => Promise<unknown>) => {
+    for (const id of ids) await cambio([id]);
+  };
   const checkTemplate = async (id: string | undefined, name: string, body: string) => {
     const trimmed = name.trim();
     // Code points, as Go's utf8.RuneCountInString counts the service's limit.
@@ -359,7 +370,7 @@ export function createPrivateMailApi(client: PrivateMailClient) {
       return folderReason((await call<{ reason: string }>('mailbox.delete', { id })).reason);
     },
     batchMove: async (ids: string[], mailbox: string) => {
-      await call('messages.move', { ids, mailbox });
+      await deUnoEnUno(ids, (uno) => call('messages.move', { ids: uno, mailbox }));
       return { moved: ids.length };
     },
     batchSetFlag: async (
@@ -367,7 +378,9 @@ export function createPrivateMailApi(client: PrivateMailClient) {
       keyword: '$seen' | '$flagged' | '$answered',
       add: boolean,
     ) => {
-      await call('messages.flag', { ids, flag: FLAG_IMAP[keyword], add });
+      await deUnoEnUno(ids, (uno) =>
+        call('messages.flag', { ids: uno, flag: FLAG_IMAP[keyword], add }),
+      );
       return { updated: ids.length };
     },
     // «Marcar todo como leído» de una carpeta. El servicio lo hace de una vez
@@ -415,7 +428,7 @@ export function createPrivateMailApi(client: PrivateMailClient) {
       return { ok: true };
     },
     applyLabel: async (id: string, ids: string[], add: boolean) => {
-      await call('label.apply', { id, ids, add });
+      await deUnoEnUno(ids, (uno) => call('label.apply', { id, ids: uno, add }));
       return { ok: true };
     },
     listAliases: async () => {
@@ -612,6 +625,18 @@ export function createPrivateMailApi(client: PrivateMailClient) {
     ) => {
       let entry = outboundEntries.get(intent.operation);
       if (!entry) {
+        // «Deshacer el envío» con la bóveda PROGRAMA la salida a ahora + la ventana, y
+        // «Deshacer» la cancela (`cancelScheduled`); no retiene el envío aquí esos
+        // segundos antes de entregarlo. Retenerlo en la pestaña haría que cerrarla
+        // durante la espera dejase un «Enviado» que nunca sale. Programado, el mensaje
+        // ya es del núcleo antes de que se cierre el redactor: queda cifrado en
+        // «Programados», registrado en el relé y con su consentimiento, y lo entrega el
+        // primer dispositivo con la bóveda abierta que pase por la cola tras esa hora
+        // (`RunOutbound`: esta pestaña, otra, o la app de Fyne). Si se cierra la pestaña
+        // en la espera, el correo no se pierde ni sale dos veces: sale cuando vuelva a
+        // abrirse la bóveda en algún dispositivo, y mientras tanto se ve en
+        // «Programados», donde se puede cancelar o cambiar de hora. Es la misma vía que
+        // la app de Fyne (`confirmarEnvioPrivado`) y que la cola del servicio sin bóveda.
         entry = {
           input: structuredClone(input),
           release:
@@ -671,9 +696,11 @@ export function createPrivateMailApi(client: PrivateMailClient) {
         nextCursor: '',
       };
     },
-    cancelScheduled: async (id: string) => {
-      await call('scheduled.cancel', { id });
-      return { canceled: true };
+    // Cancelar no tira el mensaje: el núcleo lo devuelve entero a Borradores y dice
+    // cuál es, para que «Deshacer» reabra ESE borrador (`handleUndoSend` en MailApp).
+    cancelScheduled: async (id: string): Promise<{ canceled: boolean; draftId?: string }> => {
+      const v = await call<{ draft?: string } | null>('scheduled.cancel', { id });
+      return { canceled: true, ...(v?.draft ? { draftId: v.draft } : {}) };
     },
     rescheduleScheduled: async (id: string, when: string) => {
       await call('scheduled.reschedule', { id, when });
@@ -708,10 +735,13 @@ export function usePrivateMailApi(): PrivateMailApi {
 /**
  * Si el buzón que se ve está en la bóveda. Lo pone la puerta de la bóveda
  * (`VaultMailGate`), y no el API, porque lo que depende de ello no es el correo sino
- * lo que va por el SERVIDOR al lado: con el correo en la bóveda, «Trae tus datos» y
- * «Clientes de correo» fallan siempre (deuda `mail-privado-drive-importar-imap`,
- * `packages/config/src/paridad.ts`) y no se ofrecen, como en la app de Fyne. Drive sí:
- * va contra el Drive de la bóveda (`DriveDeLaBovedaContext`, en `driveDeLaBoveda.ts`).
+ * lo que va por el SERVIDOR al lado: con el correo en la bóveda, «Clientes de correo»
+ * falla siempre (deuda `mail-privado-drive-importar-imap`,
+ * `packages/config/src/paridad.ts`) y no se ofrece, como en la app de Fyne: un cliente
+ * IMAP lee el buzón del servidor y no puede abrir lo cifrado sin un puente local. Drive
+ * sí: va contra el Drive de la bóveda (`DriveDeLaBovedaContext`, en
+ * `driveDeLaBoveda.ts`). Y «Trae tus datos» también, desde el 2026-12-06: lo importado
+ * entra por la cola cifrada de la cuenta.
  */
 export const CorreoEnBovedaContext = createContext(false);
 export function useCorreoEnBoveda(): boolean {

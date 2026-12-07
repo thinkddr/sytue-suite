@@ -90,7 +90,8 @@ func (p *Pantalla) verAtajos() {
 }
 
 // alTeclear es «?» sin nada enfocado (`SetOnTypedRune` solo llega entonces): con la
-// rejilla enfocada la atiende ella, que en una celda de texto la escribe.
+// rejilla enfocada la atiende ella, que en una celda de texto la escribe. En «Mis bases»
+// no hay hoja de Bases: es la de la suite, que abre la barra (`ui.RanuraDeRunas`).
 func (p *Pantalla) alTeclear(r rune) {
 	if r == '?' && p.abierta != nil {
 		p.verAtajos()
@@ -99,5 +100,5 @@ func (p *Pantalla) alTeclear(r rune) {
 
 // engancharTeclas pone «?» en el lienzo de la ventana.
 func (p *Pantalla) engancharTeclas(c fyne.Canvas) {
-	c.SetOnTypedRune(p.alTeclear)
+	ui.RanuraDeRunas(c, p.alTeclear)
 }

@@ -16,7 +16,7 @@ import (
 
 // EL ASA DE CADA BLOQUE (⋮⋮) Y SU MENÚ: con el ratón encima de una línea, a su izquierda
 // sale el asa; pulsarla abre lo que se hace con el bloque entero —subir, bajar, duplicar,
-// eliminar y «Convertir en…»—. Con el dedo no hay «encima»: las mismas acciones van en el
+// eliminar y «Convertir en…»—, y en unas columnas, «Quitar columnas». Con el dedo no hay «encima»: las mismas acciones van en el
 // menú de mantener pulsado (editor_menu.go).
 //
 // Cada acción es un paso de deshacer. Un bloque de una tabla no se mueve ni se duplica
@@ -39,7 +39,7 @@ func (z *zonaEdicion) MouseMoved(ev *desktop.MouseEvent) {
 		return
 	}
 	b := -1
-	if p, ok := z.posEn(ev.Position); ok && !z.e.doc.Bloques[p.B].Celda.EnTabla() {
+	if p, ok := z.posEn(ev.Position); ok && (!z.e.doc.Bloques[p.B].Celda.EnTabla() || z.e.doc.enColumnas(p.B)) {
 		b = p.B
 	}
 	if b != z.encima {
@@ -102,7 +102,17 @@ func (z *zonaEdicion) tocarAsa(pos fyne.Position) bool {
 func (e *EditorNota) opcionesDeBloque() []*opcionMenu {
 	t := func(k string) string { return e.tr.T(k, nil) }
 	b := e.cur.B
-	if len(e.doc.Bloques) == 0 || e.doc.Bloques[b].Celda.EnTabla() {
+	if len(e.doc.Bloques) == 0 {
+		return nil
+	}
+	// En unas columnas, el asa las deshace enteras (QuitarColumnas). Mover o duplicar un
+	// bloque de una columna lo sacaría de ella, como en una celda.
+	if e.doc.enColumnas(b) {
+		return []*opcionMenu{{glifo: ColumnasD, rotulo: t("editor.removeColumns"), hacer: func() {
+			e.hacer(func() { e.cur = e.doc.QuitarColumnas(e.cur); e.ancla = e.cur })
+		}}}
+	}
+	if e.doc.Bloques[b].Celda.EnTabla() {
 		return nil
 	}
 	mover := func(paso int) func() {

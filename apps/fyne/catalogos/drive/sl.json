@@ -261,6 +261,8 @@
   "files.viewGrid": "Pogled mreže",
   "files.viewLabel": "Pogled datotek",
   "files.viewList": "Pogled seznama",
+  "files.zip.failed": "ZIP-a ni bilo mogoče pripraviti.",
+  "files.zip.tooLarge": "Izbor presega 512 MB in ne gre v ZIP, pripravljen v brskalniku. Prenesti ga je mogoče po delih.",
   "label.applied": "Razvrščeno kot »{name}«.",
   "label.blocks": "Preprečuje ustvarjanje javnih povezav do te datoteke",
   "label.cleared": "Razvrstitev je odstranjena.",

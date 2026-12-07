@@ -154,3 +154,65 @@ func TestElWidgetDeUnaAppDeRegistrosLeeSuRepositorioEnMatrix(t *testing.T) {
 		t.Fatalf("al cerrar el repositorio se perdió lo publicado: %+v, %v", snap, err)
 	}
 }
+
+// calendarioDeOneDePrueba es el repositorio de Calendar de Ana, ya en Matrix, que One
+// abre para su agenda.
+type calendarioDeOneDePrueba struct {
+	api.CalendarData
+	cuando time.Time
+}
+
+func (calendarioDeOneDePrueba) PrivateStorageScope() storage.Scope {
+	return storage.Scope{Tenant: "org", Subject: "ana", Product: "calendar"}
+}
+
+func (calendarioDeOneDePrueba) List(context.Context) ([]api.Calendar, error) {
+	return []api.Calendar{{ID: "personal"}}, nil
+}
+
+func (c calendarioDeOneDePrueba) Instances(context.Context, string, time.Time, time.Time) ([]api.Instance, error) {
+	return []api.Instance{{Event: api.Event{ID: "e1", Summary: "Revisión"}, Start: c.cuando, End: c.cuando.Add(time.Hour)}}, nil
+}
+
+// TestElWidgetDeOneLeeElCalendarioQueAbre: la agenda del widget de One es la de Calendar.
+// Con la cuenta de Calendar en Matrix el servidor está congelado, así que One abre ese
+// calendario, como Mail la libreta, y su widget lo lee mientras esté abierto; cerrado, lo
+// publicado se queda.
+//
+// VISTO EN ROJO con One fuera de esWidgetPrivado: no se publicó nada (eu.sytue.one.json no
+// existía).
+func TestElWidgetDeOneLeeElCalendarioQueAbre(t *testing.T) {
+	t.Cleanup(widgets.SimularLector(true))
+	aparte(t)
+	app := test.NewApp()
+	defer app.Quit()
+	s := suiteConSesion(t, appDeWidget{App: app, id: "eu.sytue.one", esquema: "sytue-one"}, "ana")
+	reloj := widgets.NuevoRelojDePrueba(time.Now())
+	s.ProbarWidgetsCon(reloj.Opciones(widgets.OpcionesPublicador{}))
+	pub := s.PublicadorWidget(s.FuenteWidget(nil))
+	if pub == nil {
+		t.Fatal("One sin publicador")
+	}
+	caido := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer caido.Close()
+	datos, err := api.NewCalendars(caido.URL, nil, nil).WithPrivateData(calendarioDeOneDePrueba{cuando: time.Now().Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vida, cerrar := context.WithCancel(context.Background())
+	s.WidgetDesdeRegistrosPrivados(vida, nil, datos)
+	reloj.Avanzar(2 * time.Second)
+	snap, err := widgets.Read("eu.sytue.one")
+	if err != nil || len(snap.Items) != 1 || snap.Items[0].Title != "Revisión" || !snap.SoloConLaApp {
+		t.Fatalf("con el calendario abierto: %+v, %v", snap, err)
+	}
+
+	cerrar()
+	pub.Avisar()
+	reloj.Avanzar(2 * time.Second)
+	if snap, err := widgets.Read("eu.sytue.one"); err != nil || len(snap.Items) != 1 {
+		t.Fatalf("al cerrar el calendario se perdió lo publicado: %+v, %v", snap, err)
+	}
+}

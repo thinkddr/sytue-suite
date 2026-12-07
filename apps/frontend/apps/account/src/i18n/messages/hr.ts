@@ -242,7 +242,11 @@ export const hr: AppCatalog<typeof en> = {
   'recovery.username.taken': 'To korisničko ime nije dostupno.',
   'recovery.username.recent': 'Korisničko ime promijenili ste prije manje od 30 dana.',
   'recovery.username.is_address':
-    'U osobnom računu korisničko ime je vaša Sytue adresa pa se ovdje ne može promijeniti.',
+    'Korisničko ime je vaša Sytue adresa, a njezin se sandučić nije mogao premjestiti pa se ništa nije promijenilo.',
+  'recovery.username.address_hint':
+    'Korisničko ime je vaša Sytue adresa: promjenom imena mijenjate adresu. Pošta na staru adresu i dalje vam stiže i nitko drugi je ne može preuzeti. Može se mijenjati jednom u 30 dana.',
+  'recovery.username.address_changed':
+    'Vaša je adresa sada {address}. Pošta poslana na staru i dalje vam stiže.',
   'recovery.phone.none': 'Još nemate broj mobitela: dodajte ga da biste se prijavljivali i njime.',
   'recovery.phone.new': 'Novi broj mobitela',
   'recovery.phone.format': 'S pozivnim brojem države, na primjer +385 91 000 0000.',

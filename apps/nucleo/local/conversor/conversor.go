@@ -181,6 +181,7 @@ const (
 	MOV       Formato = "mov"
 	GIF       Formato = "gif"
 	MP3       Formato = "mp3"
+	M4A       Formato = "m4a"
 	Opus      Formato = "opus"
 )
 
@@ -188,9 +189,16 @@ const (
 type Destino struct {
 	Formato   Formato
 	Extension string // con el punto: ".mp4"
+	// Nombre es el corto, técnico y sin traducir: «MP4», «WebM». Es el que enseña
+	// la edición conectada junto a la extensión.
+	Nombre string
 	// Descripcion es técnica y no se traduce: «MP4 (H.264 + AAC)».
 	Descripcion string
 	SoloAudio   bool
+	// Remux: cambia de contenedor sin recodificar (rápido y sin perder calidad).
+	Remux bool
+	// ContentType es el del fichero que sale, para servirlo.
+	ContentType string
 	// Necesita son los codificadores de ffmpeg sin los que no se puede.
 	Necesita []string
 }
@@ -198,20 +206,21 @@ type Destino struct {
 // Destinos son los de «Convertir a…», en el orden en que se ofrecen.
 func Destinos() []Destino {
 	return []Destino{
-		{Formato: MP4, Extension: ".mp4", Descripcion: "MP4 (H.264 + AAC)", Necesita: []string{"libx264", "aac"}},
-		{Formato: WebM, Extension: ".webm", Descripcion: "WebM (VP9 + Opus)", Necesita: []string{"libvpx-vp9", "libopus"}},
-		{Formato: MKV, Extension: ".mkv", Descripcion: "Matroska (MKV, sin recodificar)"},
-		{Formato: MOV, Extension: ".mov", Descripcion: "QuickTime (MOV, H.264 + AAC)", Necesita: []string{"libx264", "aac"}},
-		{Formato: GIF, Extension: ".gif", Descripcion: "GIF animado (sin sonido)", Necesita: []string{"gif"}},
-		{Formato: MP3, Extension: ".mp3", Descripcion: "MP3 (solo el audio)", SoloAudio: true, Necesita: []string{"libmp3lame"}},
-		{Formato: Opus, Extension: ".opus", Descripcion: "Opus (solo el audio)", SoloAudio: true, Necesita: []string{"libopus"}},
+		{Formato: MP4, Extension: ".mp4", Nombre: "MP4", Descripcion: "MP4 (H.264 + AAC)", ContentType: "video/mp4", Necesita: []string{"libx264", "aac"}},
+		{Formato: WebM, Extension: ".webm", Nombre: "WebM", Descripcion: "WebM (VP9 + Opus)", ContentType: "video/webm", Necesita: []string{"libvpx-vp9", "libopus"}},
+		{Formato: MKV, Extension: ".mkv", Nombre: "MKV", Descripcion: "Matroska (MKV, sin recodificar)", Remux: true, ContentType: "video/x-matroska"},
+		{Formato: MOV, Extension: ".mov", Nombre: "MOV", Descripcion: "QuickTime (MOV, H.264 + AAC)", ContentType: "video/quicktime", Necesita: []string{"libx264", "aac"}},
+		{Formato: GIF, Extension: ".gif", Nombre: "GIF", Descripcion: "GIF animado (sin sonido)", ContentType: "image/gif", Necesita: []string{"gif"}},
+		{Formato: MP3, Extension: ".mp3", Nombre: "MP3", Descripcion: "MP3 (solo el audio)", SoloAudio: true, ContentType: "audio/mpeg", Necesita: []string{"libmp3lame"}},
+		{Formato: M4A, Extension: ".m4a", Nombre: "M4A", Descripcion: "M4A (AAC, solo el audio)", SoloAudio: true, ContentType: "audio/mp4", Necesita: []string{"aac"}},
+		{Formato: Opus, Extension: ".opus", Nombre: "Opus", Descripcion: "Opus (solo el audio)", SoloAudio: true, ContentType: "audio/ogg", Necesita: []string{"libopus"}},
 	}
 }
 
 // DestinoDe devuelve el destino de un formato (Visionado incluido).
 func DestinoDe(f Formato) (Destino, bool) {
 	if f == Visionado {
-		return Destino{Formato: Visionado, Extension: ".webm", Descripcion: "WebM (VP9 + Opus)", Necesita: []string{"libvpx-vp9", "libopus"}}, true
+		return Destino{Formato: Visionado, Extension: ".webm", Nombre: "WebM", Descripcion: "WebM (VP9 + Opus)", ContentType: "video/webm", Necesita: []string{"libvpx-vp9", "libopus"}}, true
 	}
 	for _, d := range Destinos() {
 		if d.Formato == f {
@@ -241,7 +250,59 @@ func (d Destino) Posible(cods map[string]bool) bool {
 // Solo se toman el primer vídeo y el primer audio (`?`: si no hay, no falla); los
 // subtítulos y los datos se dejan fuera.
 func Argumentos(entrada, salida string, f Formato) ([]string, error) {
-	base := []string{"-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-progress", "pipe:1", "-nostats", "-i", entrada}
+	return ArgumentosCon(entrada, salida, f, Opciones{})
+}
+
+// Opciones son lo que añade a Argumentos quien convierte en otro sitio: el
+// transcodificador de la edición conectada, que lee originales que no son suyos.
+// La edición local no pone ninguna (sin límite de duración ni de hilos).
+type Opciones struct {
+	// AntesDeEntrada van delante de `-i`, en pares «opción valor», y solo las de
+	// opcionesDeEntrada: la lista blanca de protocolos y demultiplexores con la que
+	// el transcodificador abre una subida (hallazgo FILE-12) y sus hilos.
+	AntesDeEntrada []string
+	// Hilos acota los del codificador de la salida (`-threads`); 0, los que elija
+	// ffmpeg.
+	Hilos int
+	// MaxDuracion lee solo ese principio de la entrada (`-t` delante de `-i`: ni
+	// se decodifica el resto); cero, entera.
+	MaxDuracion time.Duration
+}
+
+// opcionesDeEntrada son las únicas que admite Opciones.AntesDeEntrada. Ninguna abre
+// otra entrada ni cambia dónde se escribe.
+var opcionesDeEntrada = []string{"-protocol_whitelist", "-format_whitelist", "-allowed_extensions", "-threads"}
+
+// ErrOpcion: una opción de entrada fuera de la lista blanca, o sin su valor.
+var ErrOpcion = errors.New("conversor: opción de entrada no admitida")
+
+func (o Opciones) entrada() ([]string, error) {
+	if len(o.AntesDeEntrada)%2 != 0 {
+		return nil, fmt.Errorf("%w: %v", ErrOpcion, o.AntesDeEntrada)
+	}
+	for i := 0; i < len(o.AntesDeEntrada); i += 2 {
+		op, valor := o.AntesDeEntrada[i], o.AntesDeEntrada[i+1]
+		if !slices.Contains(opcionesDeEntrada, op) || valor == "" || strings.HasPrefix(valor, "-") {
+			return nil, fmt.Errorf("%w: %s %s", ErrOpcion, op, valor)
+		}
+	}
+	if o.Hilos < 0 || o.MaxDuracion < 0 {
+		return nil, fmt.Errorf("%w: hilos %d, duración %s", ErrOpcion, o.Hilos, o.MaxDuracion)
+	}
+	args := slices.Clone(o.AntesDeEntrada)
+	if o.MaxDuracion > 0 {
+		args = append(args, "-t", strconv.FormatFloat(o.MaxDuracion.Seconds(), 'f', 3, 64))
+	}
+	return args, nil
+}
+
+// ArgumentosCon es Argumentos con las opciones o.
+func ArgumentosCon(entrada, salida string, f Formato, o Opciones) ([]string, error) {
+	antes, err := o.entrada()
+	if err != nil {
+		return nil, err
+	}
+	base := slices.Concat([]string{"-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-progress", "pipe:1", "-nostats"}, antes, []string{"-i", entrada})
 	var resto []string
 	switch f {
 	case Visionado:
@@ -285,12 +346,20 @@ func Argumentos(entrada, salida string, f Formato) ([]string, error) {
 		}
 	case MP3:
 		resto = []string{"-vn", "-sn", "-dn", "-map", "0:a:0", "-c:a", "libmp3lame", "-q:a", "2", "-f", "mp3"}
+	case M4A:
+		// El contenedor de audio de Apple (`ipod` es el mp4 que escribe .m4a), con el
+		// índice delante para empezar a sonar sin bajarlo entero.
+		resto = []string{"-vn", "-sn", "-dn", "-map", "0:a:0", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-f", "ipod"}
 	case Opus:
 		resto = []string{"-vn", "-sn", "-dn", "-map", "0:a:0", "-c:a", "libopus", "-b:a", "128k", "-f", "ogg"}
 	default:
 		return nil, fmt.Errorf("conversor: formato desconocido %q", f)
 	}
-	return slices.Concat(base, resto, []string{salida}), nil
+	var hilos []string
+	if o.Hilos > 0 {
+		hilos = []string{"-threads", strconv.Itoa(o.Hilos)}
+	}
+	return slices.Concat(base, resto, hilos, []string{salida}), nil
 }
 
 // ArgumentosFotograma saca un fotograma en JPEG (el póster): en `en`, a 640 de ancho como

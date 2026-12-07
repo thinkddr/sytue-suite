@@ -567,6 +567,7 @@ export const sl: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Razdelek, ki se odpre in zapre',
   'editor.tableDesc': 'Vrstice in stolpci',
   'editor.columnsDesc': 'Razporedite vsebino v stolpce',
+  'editor.removeColumns': 'Odstrani stolpce',
   'editor.hrDesc': 'Ločite razdelke s črto',
   'editor.statusDesc': 'Barvna oznaka za stanje',
   'editor.dateDesc': 'Datum, izbran v koledarju',

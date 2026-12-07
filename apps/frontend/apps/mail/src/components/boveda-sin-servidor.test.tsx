@@ -3,14 +3,17 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
  * Con el buzón en la bóveda, la web no ofrece lo que va por el servidor al lado del
- * correo y con la bóveda falla siempre (deuda `mail-privado-importar-imap`,
- * `packages/config/src/paridad.ts`): «Trae tus datos» y «Clientes de correo». La app
- * de Fyne ya los dejaba fuera.
+ * correo y con la bóveda falla siempre (deuda `mail-privado-drive-importar-imap`,
+ * `packages/config/src/paridad.ts`): «Clientes de correo». La app de Fyne tampoco.
  *
- * VISTO EN ROJO (2026-12-05): la web los seguía ofreciendo con la bóveda. «Trae tus
- * datos» importa por el JMAP del buzón del servidor, que contesta «congelado»; y un
- * cliente IMAP lee el buzón del servidor, al que ya no llega nada. Y el distintivo de
- * la respuesta automática en Ajustes se le pedía al servidor: nunca salía.
+ * VISTO EN ROJO (2026-12-05): la web lo seguía ofreciendo con la bóveda. Un cliente
+ * IMAP lee el buzón del servidor, al que ya no llega nada, y no puede abrir lo cifrado
+ * sin un puente local. Y el distintivo de la respuesta automática en Ajustes se le
+ * pedía al servidor: nunca salía.
+ *
+ * «Trae tus datos» se dejó fuera ese mismo día (importaba por el JMAP del buzón del
+ * servidor, que contesta «congelado») y VUELVE el 2026-12-06: lo importado entra por la
+ * cola cifrada de la cuenta, como el SMTP, y el receptor lo guarda en su carpeta.
  *
  * «Adjuntar de Drive», en cambio, FUNCIONA con la bóveda (PEDIDO 2026-12-05, «Guardar
  * en drive y adjuntar desde drive deben conseguirse hacer funcionar»): lista el Drive
@@ -111,7 +114,9 @@ function host(): HTMLElement {
 
 const usuario = { sub: 'u', email: 'yo@ejemplo.eu', name: 'Yo', roles: [] } as unknown as SytueUser;
 
-test('con el buzón en la bóveda, «Trae tus datos» no se ofrece; sin ella, sí', async () => {
+// VISTO EN ROJO (2026-12-06), volviendo a esconderlo con `enBoveda ? null :` en
+// MailApp: «Expected: true, Received: false».
+test('«Trae tus datos» se ofrece con el buzón en la bóveda y sin ella', async () => {
   for (const enBoveda of [true, false]) {
     pedidas = [];
     const h = host();
@@ -134,7 +139,7 @@ test('con el buzón en la bóveda, «Trae tus datos» no se ofrece; sin ella, s�
     await hasta(() => pedidas.includes('/api/quota') && pedidas.includes('/api/emails'));
     await asentar();
     // El bloque pregunta por los orígenes al montarse: sin montarse, no pregunta.
-    expect(pedidas.includes('/api/import')).toBe(!enBoveda);
+    expect(pedidas.includes('/api/import')).toBe(true);
     render(null, h);
   }
 });

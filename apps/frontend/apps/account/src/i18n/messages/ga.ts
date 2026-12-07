@@ -250,7 +250,11 @@ export const ga: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Níl an t-ainm úsáideora sin ar fáil.',
   'recovery.username.recent': 'D’athraigh tú d’ainm úsáideora níos lú ná 30 lá ó shin.',
   'recovery.username.is_address':
-    'I gcuntas pearsanta is é d’ainm úsáideora do sheoladh Sytue, mar sin ní féidir é a athrú anseo.',
+    'Is é d’ainm úsáideora do sheoladh Sytue agus níorbh fhéidir a bhosca poist a bhogadh, mar sin níor athraíodh faic.',
+  'recovery.username.address_hint':
+    'Is é d’ainm úsáideora do sheoladh Sytue: má athraíonn tú é, athraíonn do sheoladh. Leanann an seanseoladh ag fáil do phoist agus ní féidir le haon duine eile é a thógáil. Is féidir é a athrú uair amháin gach 30 lá.',
+  'recovery.username.address_changed':
+    'Is é {address} do sheoladh anois. Sroicheann post chuig an seanseoladh thú fós.',
   'recovery.phone.none':
     'Níl uimhir fóin phóca agat fós: cuir ceann leis chun síniú isteach leis freisin.',
   'recovery.phone.new': 'Uimhir fóin phóca nua',

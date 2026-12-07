@@ -41,3 +41,31 @@ test('la de un fichero del vídeo, sí', async () => {
   expect((await respuesta).status).toBe(200);
   expect(String((f.mock.calls[0] as unknown[])[0])).toEndWith('/media/7b0c/tok/master.m3u8');
 });
+
+test('una descarga con nombre: pasa `?download=` y vuelve el Content-Disposition', async () => {
+  const disposicion = `attachment; filename="Sede.mp4"; filename*=UTF-8''Sede.mp4`;
+  const f = mock(() =>
+    Promise.resolve(
+      new Response('x', {
+        status: 200,
+        headers: { 'content-type': 'video/mp4', 'content-disposition': disposicion },
+      }),
+    ),
+  );
+  globalThis.fetch = f as unknown as typeof fetch;
+  // Lo demás de la consulta no llega al servicio.
+  const request = new Request(
+    'https://sytue.test/cast/media/v/tok/conversions/mp4.mp4?download=A%C3%B1o%201%2F2.mp4&x=1',
+  );
+  const ctx = {
+    params: { ruta: 'v/tok/conversions/mp4.mp4' },
+    request,
+    url: new URL(request.url),
+  } as unknown as APIContext;
+  const r = await (GET(ctx) as Promise<Response>);
+  expect(String((f.mock.calls[0] as unknown[])[0])).toEndWith(
+    '/media/v/tok/conversions/mp4.mp4?download=A%C3%B1o%201%2F2.mp4',
+  );
+  expect(r.headers.get('content-disposition')).toBe(disposicion);
+  expect(r.headers.get('content-type')).toBe('video/mp4');
+});

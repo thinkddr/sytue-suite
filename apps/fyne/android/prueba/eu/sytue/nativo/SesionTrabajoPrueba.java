@@ -16,6 +16,8 @@ public final class SesionTrabajoPrueba {
     private static final String DRIVE = "eu.sytue.drive";
     private static final String AMBITO_A = "v1.eyJ0ZW5hbnQiOiJhY21lIiwic3ViamVjdCI6ImFuYSIsInByb2R1Y3QiOiJtYWlsIn0";
     private static final String AMBITO_B = "v1.eyJ0ZW5hbnQiOiJhbm90aGVyIiwic3ViamVjdCI6ImFuYSIsInByb2R1Y3QiOiJtYWlsIn0";
+    private static final String CALENDAR = "eu.sytue.calendar";
+    private static final String AMBITO_CALENDAR = "v1.eyJ0ZW5hbnQiOiJhY21lIiwic3ViamVjdCI6ImFuYSIsInByb2R1Y3QiOiJjYWxlbmRhciJ9";
 
     private static String n(int valor) { return String.format("%032x", valor); }
     private static void exigir(boolean ok, String mensaje) {
@@ -140,6 +142,34 @@ public final class SesionTrabajoPrueba {
         exigir(SesionTrabajo.resumir(Arrays.asList(confirmado, otraCuenta), A, "").limpio(), "another account's work leaked into this close");
     }
 
+    // Un registro de un producto que ya no abre diario de Matrix (ADR 0091) lo dejó
+    // su app antes de dejar Matrix: pendientes, una operación sin informe o un
+    // desecho de un cierre anterior que nadie aplicará, porque su app ya no llama a
+    // PrepararAmbito y solo ella puede reconciliarlo. Si contara, cada cierre de
+    // sesión pediría «Descartar», y descartar se lleva también lo pendiente de
+    // verdad (la bóveda, las capturas de Notepads). Mail sigue contando.
+    // VISTO EN ROJO (2026-12-06): AssertionError: an orphan record of a product without its Matrix journal still blocks the logout
+    private static void registrosDeProductosSinDiario() {
+        Object proceso = new Object();
+        SesionTrabajo.Marca a = activa();
+        SesionTrabajo.Marca p = pausada(SesionTrabajo.proteger(a, a, false));
+        SesionTrabajo.Exclusiva cierre = SesionTrabajo.confirmarExclusiva(CUENTA, p, a, proceso, MAIL, n(40));
+        SesionTrabajo.Trabajo huerfano = new SesionTrabajo.Trabajo(A, "calendar", AMBITO_CALENDAR, CALENDAR, 2,
+                Collections.singleton(n(41)), n(42), false);
+        exigir(huerfano.incierto(), "the orphan fixture is not dirty");
+        SesionTrabajo.Resumen solo = SesionTrabajo.resumir(Arrays.asList(huerfano), A, p.cicloCierre);
+        exigir(solo.limpio(), "an orphan record of a product without its Matrix journal still blocks the logout");
+        SesionTrabajo.permitirGuardado(CUENTA, p, 1, p.revision, true, proceso, cierre, solo, false);
+        SesionTrabajo.Trabajo mail = new SesionTrabajo.Trabajo(A, "mail", AMBITO_A, MAIL, 3, Collections.emptySet(), "", false);
+        SesionTrabajo.Resumen conMail = SesionTrabajo.resumir(Arrays.asList(huerfano, mail), A, p.cicloCierre);
+        exigir(conMail.pendientes == 3 && !conMail.limpio(), "Mail's Matrix journal stopped counting or the orphan was added to it");
+        rechaza(() -> SesionTrabajo.permitirGuardado(CUENTA, p, 1, p.revision, true, proceso, cierre, conMail, false),
+                "logout ignored Mail's pending Matrix journal");
+        exigir(SesionTrabajo.diarioCuenta("mail") && SesionTrabajo.diarioCuenta("rooms")
+                && !SesionTrabajo.diarioCuenta("calendar") && !SesionTrabajo.diarioCuenta("drive"),
+                "the products whose journal counts are not Mail and Rooms");
+    }
+
     private static void formatoDurable() {
         SesionTrabajo.Marca protegida = pausada(SesionTrabajo.proteger(activa(), activa(), false));
         Map<String, Object> mapa = SesionTrabajo.marcaEnMapa(protegida);
@@ -180,6 +210,7 @@ public final class SesionTrabajoPrueba {
         clientesYRenovacion();
         diarioDurable();
         desechoEntreApps();
+        registrosDeProductosSinDiario();
         System.out.println("SESSION_WORK_RULES_PASS");
     }
     private SesionTrabajoPrueba() {}

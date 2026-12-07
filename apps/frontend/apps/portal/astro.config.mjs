@@ -7,7 +7,8 @@ import { sytueHealthEndpoint } from '@sytue/config/astro-health';
 import { sytuePrecarga } from '@sytue/config/astro-precarga';
 import { sytueNoEncontrada } from '@sytue/config/astro-404';
 import { sytueArranque } from '@sytue/config/astro-arranque';
-import { sytueSecurity } from '@sytue/config/astro-security';
+import { sytueCsp, sytueSecurity } from '@sytue/config/astro-security';
+import { GUION_ANTES_DE_PINTAR } from './src/lib/guion-pasos';
 
 /**
  * Sytue One — portal/lanzador (one.sytue.eu).
@@ -29,7 +30,11 @@ export default defineConfig({
   // Sin esto, Astro descarta el Host real y `Astro.url` acaba en
   // localhost: checkOrigin rechaza entonces todo POST con 403 (ver
   // @sytue/config/astro-security).
-  security: sytueSecurity,
+  // `csp`: script-src SIN 'unsafe-inline' (sytueCsp, astro-security.ts): Astro firma
+  // sus scripts, los de arranque y el registro del Service Worker llegan de
+  // /arranque.js (sytueArranque), y el guion de antes de pintar de los «Primeros
+  // pasos», que como fichero llegaría tarde, va firmado por su texto.
+  security: { ...sytueSecurity, csp: sytueCsp({ enLinea: [GUION_ANTES_DE_PINTAR] }) },
   adapter: node({ mode: 'standalone' }),
   integrations: [
     sytuePrecarga(),

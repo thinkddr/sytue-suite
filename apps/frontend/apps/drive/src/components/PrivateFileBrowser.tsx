@@ -26,7 +26,7 @@ import {
 import { useI18n } from '@sytue/i18n/preact';
 import type { DriveResource } from '@sytue/api-clients';
 import { MatrixSecurityError, PrivateDriveError } from '@sytue/offline/matrix';
-import { usePrivateDrive } from '../client/private-browser.js';
+import { usePrivateDrive, ZipDemasiadoGrande } from '../client/private-browser.js';
 import { useT, type DriveMessageKey } from '../i18n/index.js';
 import { accionDeEvento, gruposDeAtajos, type AccionAtajo } from '../lib/atajos.js';
 import { agruparPorFecha } from '../lib/grupos-fecha.js';
@@ -464,7 +464,27 @@ function PrivateFilesContent({
           ?.scrollIntoView({ block: 'nearest' });
     });
   }, [visibles, path, search, cursor, vista, loadMore]);
+  // Un fichero se descifra y se entrega tal cual; una carpeta, o varios elegidos, en un
+  // ZIP armado aquí (`data.zip`): el del servicio no ve los ficheros de la bóveda.
+  const [zipando, setZipando] = useState(false);
+  const descargarZip = (lote: DriveResource[]) => {
+    if (!lote.length || zipando) return;
+    setZipando(true);
+    void data
+      .downloadZip(lote)
+      .catch((error: unknown) =>
+        toast.notify({
+          tone: 'danger',
+          title: t(error instanceof ZipDemasiadoGrande ? 'files.zip.tooLarge' : 'files.zip.failed'),
+        }),
+      )
+      .finally(() => setZipando(false));
+  };
   const download = (item: DriveResource) => {
+    if (item.isDirectory) {
+      descargarZip([item]);
+      return;
+    }
     void data
       .download(item)
       .catch(() => toast.notify({ tone: 'danger', title: t('preview.failed') }));
@@ -668,6 +688,7 @@ function PrivateFilesContent({
       items={elementos}
       onOpen={open}
       onDownload={download}
+      folderDownload
       showLocation={section === 'recent' || section === 'favorites' || !!search.trim()}
       onShowInFolder={
         section === 'recent' || section === 'favorites' || search.trim() ? showInFolder : undefined
@@ -878,9 +899,8 @@ function PrivateFilesContent({
           ))}
         </div>
       ) : null}
-      {/* La barra de la selección, la de la suite: Mover y Papelera para varios a la vez.
-          Escape la vacía. Descargar en lote no: cada fichero se descifra y se entrega
-          por separado (el ZIP del servicio no ve los ficheros de la bóveda). */}
+      {/* La barra de la selección, la de la suite: Mover, Descargar y Papelera para varios
+          a la vez. Escape la vacía. Descargar arma el ZIP aquí, con lo descifrado. */}
       {nSel > 0 ? (
         <BulkActionBar
           count={nSel}
@@ -898,6 +918,15 @@ function PrivateFilesContent({
               onClick={() => setLoteMover(seleccionados)}
             >
               {t('files.selection.move')}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              leadingIcon={<Glyph name="download" size={16} />}
+              disabled={busy || zipando}
+              onClick={() => descargarZip(seleccionados)}
+            >
+              {t('files.selection.download')}
             </Button>
             <Button
               variant="danger"
@@ -1063,6 +1092,7 @@ function PrivateFilesContent({
           onLoadMore={() => void loadMore()}
           onOpen={open}
           onDownload={download}
+          folderDownload
           onRename={(item) => {
             setName(item.name);
             setEdit({ kind: 'rename', item });

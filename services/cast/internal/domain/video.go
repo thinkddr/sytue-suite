@@ -46,6 +46,7 @@ const (
 	JobLiveVOD         = model.JobLiveVOD
 	JobPoster          = model.JobPoster
 	JobQualities       = model.JobQualities
+	JobConvert         = model.JobConvert
 	JobPending         = model.JobPending
 	JobRunning         = model.JobRunning
 	JobDone            = model.JobDone

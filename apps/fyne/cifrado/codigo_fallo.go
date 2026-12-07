@@ -14,7 +14,10 @@ package cifrado
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
+	"net"
+	"net/http"
 	"regexp"
 	"strconv"
 
@@ -79,15 +82,57 @@ func CodigoFallo(err error) string {
 			return c.codigo
 		}
 	}
-	var http *api.Error
-	if errors.As(err, &http) {
-		codigo := "http." + strconv.Itoa(http.Status)
-		if code := http.Code(); codigoServicio.MatchString(code) {
+	var respuesta *api.Error
+	if errors.As(err, &respuesta) {
+		codigo := "http." + strconv.Itoa(respuesta.Status)
+		if code := respuesta.Code(); codigoServicio.MatchString(code) {
 			codigo += "." + code
 		}
 		return codigo
 	}
 	return "other"
+}
+
+// ajenosALoGuardado son los centinelas de los fallos que no vienen de lo que guarda
+// la bóveda: la sesión que hay que renovar, el trabajo en pausa, un plazo vencido, la
+// bóveda que otro dispositivo copia o que cambió mientras se abría.
+var ajenosALoGuardado = []error{
+	context.Canceled, context.DeadlineExceeded, offline.ErrWorkPaused,
+	auth.ErrLoginRequired, auth.ErrAuthorizationChanged,
+	pqvault.ErrSignin, pqvault.ErrClosed, pqvault.ErrChanged, pqvault.ErrCopyInProgress,
+}
+
+// falloAjenoALoGuardado dice si `err` no viene de lo que guarda la bóveda sino de la
+// red, del servidor, de la sesión o del acceso de la cuenta: «Reintentar» (o volver a
+// entrar, o que alguien devuelva el acceso) lo arregla y vaciar no. Ante uno así no
+// se ofrece vaciar una bóveda que sí abrió: borraría lo que solo está en ella (en
+// Mail, el correo recibido desde que la cuenta pasó a la bóveda) por un corte de red.
+//
+// Lo que no se reconoce cuenta como de lo guardado, a propósito: para un fallo que
+// no se va, vaciar sigue siendo la salida, y nadie se queda sin ninguna.
+func falloAjenoALoGuardado(err error) bool {
+	if err == nil {
+		return false
+	}
+	for _, ajeno := range ajenosALoGuardado {
+		if errors.Is(err, ajeno) {
+			return true
+		}
+	}
+	var respuesta *api.Error
+	if errors.As(err, &respuesta) {
+		// 401 y 403: la sesión o el acceso. 408, 425 y 429: el servidor pide esperar.
+		// 5xx: el servidor no pudo. Un 4xx de otro tipo puede ser lo guardado (una
+		// fuente que ya no está, un estado que no cuadra).
+		switch respuesta.Status {
+		case http.StatusUnauthorized, http.StatusForbidden, http.StatusRequestTimeout, http.StatusTooEarly, http.StatusTooManyRequests:
+			return true
+		}
+		return respuesta.Status >= http.StatusInternalServerError
+	}
+	// Sin respuesta del servidor: la red (incluido *url.Error de net/http).
+	var red net.Error
+	return errors.As(err, &red) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 // avisarFallo deja en el registro el código de un fallo que la pantalla enseña.

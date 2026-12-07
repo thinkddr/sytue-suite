@@ -10,7 +10,23 @@ import (
 var _ offline.PrivateWork = (*Repository)(nil)
 
 func (r *Repository) Pending(ctx context.Context) (offline.PendingWork, error) {
+	if r.filas != nil {
+		return r.pendienteDeFilas(), nil
+	}
 	return r.engine.Pending(ctx)
 }
-func (r *Repository) Drain(ctx context.Context) error { return r.engine.Drain(ctx) }
-func (r *Repository) Resume() error                   { return r.engine.Resume() }
+
+// Drain espera a lo que el motor tenga a medias; sobre filas no hay nada a medias.
+func (r *Repository) Drain(ctx context.Context) error {
+	if r.filas != nil {
+		return nil
+	}
+	return r.engine.Drain(ctx)
+}
+
+func (r *Repository) Resume() error {
+	if r.filas != nil {
+		return nil
+	}
+	return r.engine.Resume()
+}

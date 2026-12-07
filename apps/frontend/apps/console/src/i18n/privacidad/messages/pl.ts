@@ -80,6 +80,15 @@ export const pl: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Termin przedłużony',
   'privacidad.evento.erasureStarted': 'Rozpoczęto usuwanie',
   'privacidad.evento.erasureCompleted': 'Usuwanie zakończone',
+  'privacidad.copia.titulo': 'Kopia danych',
+  'privacidad.copia.explica':
+    'Kopię tworzy sama osoba w „Twoje dane”, na własnej sesji: dzięki temu zawiera to, co jest szyfrowane end-to-end i otwiera się tylko na jej urządzeniach, a nikt w organizacji jej nie widzi. Osoba dostaje e-mail z linkiem, a historia odnotowuje, kiedy utworzy kopię.',
+  'privacidad.copia.pedir': 'Poproś o kopię',
+  'privacidad.copia.pedida': 'E-mail wysłany: osoba może już utworzyć kopię.',
+  'privacidad.copia.sinCuenta':
+    'Ta osoba nie ma konta w Twojej organizacji: przygotuj kopię ręcznie i wpisz w rozstrzygnięciu, co jej przekazano.',
+  'privacidad.evento.copyRequested': 'Poproszono o utworzenie kopii',
+  'privacidad.evento.copyExported': 'Osoba utworzyła kopię',
   'privacidad.supresion.titulo': 'Usuń konto',
   'privacidad.supresion.explica':
     'Konto zostaje natychmiast i nieodwracalnie zamknięte, a jego metody logowania usunięte. W ciągu kilku minut profil zostaje zanonimizowany i usuwa się to, co inne usługi przechowują o tej osobie. To, co osoba utworzyła dla organizacji (skrzynka pocztowa, pliki, wydarzenia), pozostaje w organizacji.',

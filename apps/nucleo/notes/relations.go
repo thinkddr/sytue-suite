@@ -100,35 +100,9 @@ func validateNoteGroups(books map[string]*string, notes map[string]rowRelation) 
 // checkNoteRelations rejects a move or grouping change before publishing any
 // content. In particular, moving a group cannot strand its children elsewhere.
 func (r *Repository) checkNoteRelations(ctx context.Context, id, notebook string, group *string) error {
-	versions, err := r.selected("note")
+	rows, err := r.relacionesDeNotas(ctx)
 	if err != nil {
 		return err
-	}
-	generacion, guardar := r.engine.VerifiedContentGeneration()
-	rows := map[string]rowRelation{}
-	for _, version := range versions {
-		value, ok := rowRelation{}, false
-		if guardar {
-			value, ok = r.relaciones.leida(version, generacion)
-		}
-		if !ok {
-			raw, err := r.readJSON(ctx, version)
-			if err != nil {
-				return err
-			}
-			err = json.Unmarshal(raw, &value)
-			clear(raw)
-			if err != nil {
-				return ErrSource
-			}
-			if guardar {
-				r.relaciones.guardar(version, generacion, value)
-			}
-		}
-		rows[value.ID] = value
-	}
-	if guardar {
-		r.relaciones.quedarse(versions)
 	}
 	rows[id] = rowRelation{ID: id, NotebookID: notebook, GroupID: group}
 	books, err := r.notebooks(ctx)
@@ -140,6 +114,49 @@ func (r *Repository) checkNoteRelations(ctx context.Context, id, notebook string
 		parents[id] = book.ParentID
 	}
 	return validateNoteGroups(parents, rows)
+}
+
+// relacionesDeNotas son las relaciones de todas las notas, en cualquier estado, por su
+// id. Sobre filas, la foto ya las tiene descodificadas.
+func (r *Repository) relacionesDeNotas(ctx context.Context) (map[string]rowRelation, error) {
+	cabezas, err := r.selected(ctx, "note")
+	if err != nil {
+		return nil, err
+	}
+	rows := make(map[string]rowRelation, len(cabezas))
+	if r.filas != nil {
+		for _, c := range cabezas {
+			rows[c.fila.relacion.ID] = c.fila.relacion
+		}
+		return rows, nil
+	}
+	generacion, guardar := r.engine.VerifiedContentGeneration()
+	for _, c := range cabezas {
+		version := *c.motor
+		value, ok := rowRelation{}, false
+		if guardar {
+			value, ok = r.relaciones.leida(version, generacion)
+		}
+		if !ok {
+			raw, err := r.readJSON(ctx, c)
+			if err != nil {
+				return nil, err
+			}
+			err = json.Unmarshal(raw, &value)
+			clear(raw)
+			if err != nil {
+				return nil, ErrSource
+			}
+			if guardar {
+				r.relaciones.guardar(version, generacion, value)
+			}
+		}
+		rows[value.ID] = value
+	}
+	if guardar {
+		r.relaciones.quedarse(cabezas)
+	}
+	return rows, nil
 }
 
 // relacionesLeidas es lo que checkNoteRelations ya leyó de cada nota, por la referencia
@@ -200,17 +217,17 @@ func (m *relacionesLeidas) guardar(version storage.ObjectVersion, generacion uin
 	m.filas[version.Reference] = relacionLeida{objeto: version.ObjectID, metadatos: slices.Clone(version.Commit.Metadata), contenido: *version.Commit.Content, relacion: relacion}
 }
 
-// quedarse suelta las revisiones que ya no son ninguna de versions (las versiones viejas
-// de cada nota guardada), cuando son más que las que quedan.
-func (m *relacionesLeidas) quedarse(versions []storage.ObjectVersion) {
+// quedarse suelta las revisiones que ya no son ninguna de las cabezas del motor (las
+// versiones viejas de cada nota guardada), cuando son más que las que quedan.
+func (m *relacionesLeidas) quedarse(cabezas []cabeza) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if len(m.filas) <= 2*len(versions) {
+	if len(m.filas) <= 2*len(cabezas) {
 		return
 	}
-	vivas := make(map[storage.Reference]bool, len(versions))
-	for _, v := range versions {
-		vivas[v.Reference] = true
+	vivas := make(map[storage.Reference]bool, len(cabezas))
+	for _, c := range cabezas {
+		vivas[c.motor.Reference] = true
 	}
 	for ref := range m.filas {
 		if !vivas[ref] {

@@ -69,6 +69,10 @@ type JobSpec struct {
 	// Vacíos ⇒ la caché va en línea, como siempre.
 	CacheSecret string
 	CacheImage  string
+	// CNBIntermedia es, con buildpacks y caché, la imagen de la app en el proyecto de
+	// caché del tenant (una etiqueta por build) a la que exporta el lifecycle antes de
+	// que crane la copie al destino (fasesConCache). Vacía ⇒ CNB sin caché en registry.
+	CNBIntermedia string
 }
 
 // JobClient programa y espera Jobs de Kaniko en Kapsule. La implementación real
@@ -90,6 +94,9 @@ type LogSink interface {
 // CacheProvider deja lista la caché de builds de un tenant (internal/buildcache).
 type CacheProvider interface {
 	Asegurar(ctx context.Context, tenant string) (buildcache.Destino, error)
+	// BorrarIntermedia borra la imagen intermedia de una build de buildpacks
+	// (`<imagen>:<etiqueta>` en la caché del tenant) cuando su Job ya terminó.
+	BorrarIntermedia(ctx context.Context, tenant, imagen, etiqueta string) error
 }
 
 // KubeRunner ejecuta builds de Kaniko vía un JobClient de Kapsule.
@@ -133,6 +140,13 @@ func (k *KubeRunner) Run(ctx context.Context, req KanikoRequest) KanikoResult {
 		// propósito, porque el ctx de la petición puede estar ya cancelado.
 		if cerr := k.jobs.Cleanup(context.Background(), spec.Namespace, name); cerr != nil {
 			l.Warn("no se pudo limpiar el Job de build", "error", cerr)
+		}
+		// La imagen intermedia de buildpacks ya está copiada al destino, o la build
+		// falló: en los dos casos sobra, y con una etiqueta por build se acumularían.
+		if spec.CNBIntermedia != "" && k.cache != nil {
+			if berr := k.cache.BorrarIntermedia(context.Background(), req.Tenant, nombreDeImagen(req.Destination), spec.Name); berr != nil {
+				l.Warn("no se pudo borrar la imagen intermedia de buildpacks", "error", berr)
+			}
 		}
 	}()
 
@@ -209,17 +223,17 @@ func ProvisionerDeCache(cfg config.Config, jobs *KubeJobClient) *buildcache.Prov
 	return buildcache.NewProvisioner(api, buildcache.NewSecretosKube(jobs.cs, cfg.BuildNamespace), buildcache.HostDeRegistry(cfg.RegistryURL))
 }
 
-// conCacheDeRegistry pone en una build con Dockerfile la caché de capas del registry: la
-// importa y la exporta (`mode=max`, también las capas intermedias) en la imagen de caché
-// del tenant, con su credencial acotada. Si no se puede (sin IAM, un fallo de Scaleway),
-// la build sigue con la caché en línea: la caché es una mejora, no un requisito.
+// conCacheDeRegistry pone en una build la caché del registry, en la imagen de caché del
+// tenant y con su credencial acotada. Si no se puede (sin IAM, un fallo de Scaleway), la
+// build sigue como siempre: la caché es una mejora, no un requisito.
 //
-// ponytail: CNB sigue con la caché en un emptyDir. Su exporter empuja con la credencial
-// de plataforma, y un config.json no admite dos credenciales para el mismo host del
-// registry; llevarla al registry pide restaurar y guardar la caché en contenedores
-// propios con la credencial del tenant.
+//   - Con Dockerfile, BuildKit la importa y la exporta (`mode=max`, también las capas
+//     intermedias) en vez de dejarla en línea.
+//   - Con buildpacks, el lifecycle la restaura y la guarda (`-cache-image`) y exporta la
+//     app a una imagen intermedia del proyecto de caché, con una etiqueta por build (el
+//     nombre del Job), que crane copia al destino (fasesConCache).
 func (k *KubeRunner) conCacheDeRegistry(ctx context.Context, req KanikoRequest, spec *JobSpec) {
-	if k.cache == nil || spec.Buildpacks {
+	if k.cache == nil {
 		return
 	}
 	destino, err := k.cache.Asegurar(ctx, req.Tenant)
@@ -227,8 +241,14 @@ func (k *KubeRunner) conCacheDeRegistry(ctx context.Context, req KanikoRequest, 
 		log.From(ctx).Warn("caché de build sin registry; sigue en línea", "tenant", req.Tenant, "error", err)
 		return
 	}
+	imagen := nombreDeImagen(req.Destination)
 	spec.CacheSecret = destino.Secret
-	spec.CacheImage = destino.Imagen(nombreDeImagen(req.Destination), "buildkit")
+	if spec.Buildpacks {
+		spec.CacheImage = destino.Imagen(imagen, "cnb")
+		spec.CNBIntermedia = destino.Imagen(imagen, spec.Name)
+		return
+	}
+	spec.CacheImage = destino.Imagen(imagen, "buildkit")
 	spec.Args = cacheDeRegistryArgs(spec.Args, spec.CacheImage)
 }
 

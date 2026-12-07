@@ -234,6 +234,9 @@ export const de: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 ausgewählt', other: '{count} ausgewählt' },
   'files.selection.move': 'Verschieben',
   'files.selection.download': 'Herunterladen',
+  'files.zip.tooLarge':
+    'Die Auswahl ist größer als 512 MB und passt nicht in ein im Browser erstelltes ZIP. Sie kann in Teilen heruntergeladen werden.',
+  'files.zip.failed': 'Das ZIP konnte nicht erstellt werden.',
   'files.selection.trash': 'Papierkorb',
   'files.selection.clear': 'Auswahl aufheben',
   'shortcuts.title': 'Tastenkürzel',

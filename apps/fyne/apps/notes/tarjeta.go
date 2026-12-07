@@ -98,9 +98,12 @@ type Tarjeta struct {
 	AlEnlace func(href string)
 	// AlPlegar pliega una lista del cuerpo al pulsar su viñeta, y Previa da la ficha de un
 	// enlace a otra nota (plegar.go y previa.go).
-	AlPlegar      func(i int)
-	Previa        func(href string, listo func()) (VistaPrevia, bool)
-	portal        *portal
+	AlPlegar func(i int)
+	Previa   func(href string, listo func()) (VistaPrevia, bool)
+	portal   *portal
+	// pagina es el desplazador del lienzo: lo necesitan los bloques de código que se
+	// desplazan de lado, en la prosa y en el editor (codigo.go).
+	pagina        func() fyne.Scrollable
 	AlSeleccionar func()
 	AlMarcar      func(bool)
 	// AlConvertir hace tarea una línea de texto al pulsar su raya (convertir.go); nil, la
@@ -164,6 +167,9 @@ type Tarjeta struct {
 	// columna entera sin montarla.
 	fuera   bool
 	medidas map[float32]float32
+	// alEnfocar la pone su columna: trae la tarjeta a la vista si el foco llega a ella
+	// sin que se vea (columnaVirtual.mostrar).
+	alEnfocar func()
 }
 
 var (
@@ -897,7 +903,7 @@ func (t *Tarjeta) cuerpoContenido(v tema.Variante) fyne.CanvasObject {
 		return container.New(ui.Columna{Hueco: hueco}, piezas...)
 	}
 	if t.Editor != nil {
-		t.Editor.Estirado = t.estirada()
+		t.Editor.Estirado, t.Editor.Pagina = t.estirada(), t.pagina
 		// La hoja del árbol y la fila de lista o diario son papel: sin aro (NoteCard.tsx).
 		t.Editor.SinAro = t.Llenar || t.Diario
 		return t.Editor
@@ -923,7 +929,7 @@ func (t *Tarjeta) cuerpoContenido(v tema.Variante) fyne.CanvasObject {
 		p.AlPlegar = t.AlPlegar
 	}
 	p.AlEnlace = t.AlEnlace
-	p.Previa, p.tr, p.portal = t.Previa, t.tr, t.portal
+	p.Previa, p.tr, p.portal, p.Pagina = t.Previa, t.tr, t.portal, t.pagina
 	return p
 }
 
@@ -1440,9 +1446,16 @@ func (t *Tarjeta) MouseOut()                      { t.encima = false; t.Refresh(
 
 // FocusGained y FocusLost encienden y apagan el aro. Seleccionar SIGUE al foco, que es
 // el `onFocusCapture` de la web: los atajos de etiqueta actúan sobre la nota enfocada.
+// La que ya está elegida no se vuelve a elegir: elegir repinta y rehace la tarjeta, y
+// el foco que le pasa el repintado (Lienzo.devolverFoco), o el que le devuelve la
+// ventana al volver a ella, se quedaría otra vez en una que ya no está. Antes de
+// elegir, se trae a la vista (alEnfocar): la que la sustituya nace en el mismo sitio.
 func (t *Tarjeta) FocusGained() {
 	t.enfocado = true
-	llamar0(t.AlSeleccionar)
+	llamar0(t.alEnfocar)
+	if !t.Seleccionada {
+		llamar0(t.AlSeleccionar)
+	}
 	t.Refresh()
 }
 

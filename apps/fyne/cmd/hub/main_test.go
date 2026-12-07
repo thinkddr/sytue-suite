@@ -4,23 +4,18 @@
 package main
 
 import (
+	"slices"
 	"testing"
 
-	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/test"
+	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 )
 
-// Fuera de macOS Fyne pinta el menú principal DENTRO de la ventana, encima de la barra de
-// la suite. Solo va en la barra del sistema de macOS.
-func TestElMenuPrincipalSoloEnMacOS(t *testing.T) {
-	test.NewTempApp(t)
-	m := fyne.NewMenu("Apps", fyne.NewMenuItem("Inicio", func() {}))
-	for goos, quiero := range map[string]bool{"darwin": true, "linux": false, "windows": false, "freebsd": false} {
-		w := test.NewWindow(nil)
-		ponerMenu(w, goos, m)
-		if tiene := w.MainMenu() != nil; tiene != quiero {
-			t.Errorf("%s: menú principal = %v, quiero %v", goos, tiene, quiero)
-		}
-		w.Close()
+// TestInicioSabeLoQueLlevaDentro: lo que la principal de Sytue One recibe para su
+// rejilla son las claves de las secciones, en su orden.
+func TestInicioSabeLoQueLlevaDentro(t *testing.T) {
+	got := productosDe([]conjunto.Seccion{{Producto: "docs", Marca: iconos.Docs}, {Producto: "bases", Marca: iconos.Bases}})
+	if !slices.Equal(got, []string{"docs", "bases"}) {
+		t.Errorf("productosDe = %v; quiero [docs bases]", got)
 	}
 }

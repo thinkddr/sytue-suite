@@ -239,6 +239,8 @@
   "files.viewGrid": "Vista de cuadrícula",
   "files.viewLabel": "Vista de los archivos",
   "files.viewList": "Vista de lista",
+  "files.zip.failed": "No se pudo preparar el ZIP.",
+  "files.zip.tooLarge": "Lo elegido pasa de 512 MB: no cabe en un ZIP preparado en el navegador. Se puede descargar por partes.",
   "label.applied": "Clasificado como «{name}».",
   "label.blocks": "Impide crear enlaces públicos para este archivo",
   "label.cleared": "Se quitó la clasificación.",

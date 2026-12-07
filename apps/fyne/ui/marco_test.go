@@ -915,7 +915,19 @@ func TestTodasLasAppsNativasCompartenMargenDeHojaEnMarco(t *testing.T) {
 	if err != nil || len(entradas) == 0 {
 		t.Fatalf("no se encontraron cmd/*/main.go: %v (%d)", err, len(entradas))
 	}
+	// Y donde ha ido a parar lo de cada `main` que ya es una sección: `secciones/<app>` y
+	// el esqueleto común (`apps/fyne/conjunto`).
+	for _, patron := range []string{filepath.Join("..", "secciones", "*", "*.go"), filepath.Join("..", "conjunto", "*.go")} {
+		mas, err := filepath.Glob(patron)
+		if err != nil {
+			t.Fatal(err)
+		}
+		entradas = append(entradas, mas...)
+	}
 	for _, ruta := range entradas {
+		if strings.HasSuffix(ruta, "_test.go") {
+			continue
+		}
 		fuente, err := os.ReadFile(ruta) //nolint:gosec // G304: rutas fijas del propio árbol
 		if err != nil {
 			t.Fatal(err)

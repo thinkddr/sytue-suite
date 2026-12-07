@@ -88,7 +88,7 @@ func (s *Store) WithMatrixIdentity(ctx context.Context, subject string, fn func(
 			return err
 		}
 		if status != "active" {
-			return domain.ErrForbidden
+			return domain.ErrMatrixIdentityDenied
 		}
 		// Serialize provisioning with organization revocation too. Otherwise a
 		// room created after the revoker's mapping snapshot could retain access.
@@ -103,7 +103,7 @@ func (s *Store) WithMatrixIdentity(ctx context.Context, subject string, fn func(
 				return err
 			}
 			if status != "active" {
-				return domain.ErrForbidden
+				return domain.ErrMatrixIdentityDenied
 			}
 		}
 		return fn(ctx)

@@ -262,7 +262,11 @@ export const es: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Ese @usuario no está disponible.',
   'recovery.username.recent': 'Cambiaste tu @usuario hace menos de 30 días.',
   'recovery.username.is_address':
-    'En una cuenta personal tu @usuario es tu dirección de Sytue, así que no se cambia desde aquí.',
+    'Tu @usuario es tu dirección de Sytue y no se ha podido mudar su buzón, así que no ha cambiado nada.',
+  'recovery.username.address_hint':
+    'Tu @usuario es tu dirección de Sytue: cambiarlo cambia tu dirección. La anterior te sigue llegando y nadie más podrá usarla. Se puede cambiar una vez cada 30 días.',
+  'recovery.username.address_changed':
+    'Tu dirección ahora es {address}. Lo que te manden a la anterior te sigue llegando.',
   'recovery.phone.none': 'Aún no tienes móvil: añade uno para entrar también con él.',
   'recovery.phone.new': 'Nuevo móvil',
   'recovery.phone.format': 'Con el prefijo del país, por ejemplo +34 600 000 000.',

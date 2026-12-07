@@ -701,6 +701,7 @@
   "settings.install": "Instaliraj",
   "settings.mailClientsDescription": "Thunderbird, Outlook, Apple Mail ili vaš telefon prijavljuju se lozinkom aplikacije koju izrađujete u Sytue ID-u.",
   "settings.manage": "Upravljaj",
+  "settings.onThisDevice": "Na ovom uređaju",
   "settings.openId": "Otvori Sytue ID",
   "settings.readingSaved": "Postavke čitanja spremljene",
   "settings.readingTitle": "Čitanje",

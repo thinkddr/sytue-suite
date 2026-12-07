@@ -1050,7 +1050,7 @@ func apilarEn(bloques []rico.Bloque, ancho float32, tablas, columnas bool) ([]ca
 			i++
 			continue
 		}
-		c := maquetarBloque(b, ancho, fl, y)
+		c := maquetarBloqueGuardado(b, ancho, fl, y)
 		cajas[i] = c
 		y += c.alto
 		abajo = b.Abajo

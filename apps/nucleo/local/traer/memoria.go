@@ -209,6 +209,7 @@ func (r *repartidor) dejar(e entrada, rel, huella string) (donde string, ya bool
 		}
 		if i := slices.IndexFunc(previos, func(d dejado) bool { return d.Huella == huella }); i >= 0 {
 			if donde, ok := r.localizar(e.ruta, previos[i]); ok {
+				r.puestos[e.ruta] = donde
 				return donde, true, nil
 			}
 		}
@@ -228,6 +229,7 @@ func (r *repartidor) copiarYRecordar(e entrada, rel string) (string, error) {
 		r.mem.recordar(e.ruta, dejado{Huella: suma, Bytes: n, Ruta: filepath.ToSlash(relativa)})
 		r.reclamar(destino)
 	}
+	r.puestos[e.ruta] = destino
 	return destino, nil
 }
 

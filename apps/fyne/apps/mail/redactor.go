@@ -551,6 +551,13 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 	r.rico.AlEnlazar = func(fyne.CanvasObject) { r.abrirEnlace() }
 	r.rico.Imagenes = r.imagen
 	r.rico.AlMoverCursor = r.alMoverCursor
+	// La rueda vertical sobre un bloque de código que se desplaza de lado es del cuerpo.
+	r.rico.Pagina = func() fyne.Scrollable {
+		if r.cuerpo == nil {
+			return nil
+		}
+		return r.cuerpo
+	}
 	zona, ok := r.rico.Zona().(fyne.CanvasObject)
 	if !ok {
 		panic("mail: la zona del editor no es un CanvasObject")

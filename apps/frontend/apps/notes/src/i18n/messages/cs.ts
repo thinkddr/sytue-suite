@@ -564,6 +564,7 @@ export const cs: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Oddíl, který se otevírá a zavírá',
   'editor.tableDesc': 'Řádky a sloupce',
   'editor.columnsDesc': 'Rozdělí obsah do sloupců',
+  'editor.removeColumns': 'Zrušit sloupce',
   'editor.hrDesc': 'Oddělí oddíly čarou',
   'editor.statusDesc': 'Barevný štítek pro stav',
   'editor.dateDesc': 'Datum vybrané z kalendáře',

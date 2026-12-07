@@ -312,7 +312,10 @@ func legacyMailControlPath(path string) bool {
 		}
 	}
 	switch path {
-	case "/api/v1/quota", "/api/v1/aliases", "/api/v1/delegation":
+	// La importación decide ella misma, bajo el cerrojo de la cuenta, si guarda en
+	// claro o sella para la bóveda (store.AdmitImport): con la guarda delante, un
+	// buzón en la bóveda no podría traerse nada.
+	case "/api/v1/quota", "/api/v1/aliases", "/api/v1/delegation", "/api/v1/messages/import":
 		return true
 	default:
 		return false

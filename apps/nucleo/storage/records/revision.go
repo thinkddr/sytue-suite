@@ -51,9 +51,19 @@ func (r *Repository) bumpLocked(object string) {
 // sello loaded. Con r.mu, antes de ponerlas.
 func (r *Repository) noteHeadsLocked(next map[string][]storage.ObjectVersion, loaded loadedStamp) {
 	changed, single := headsChange(r.heads, next)
+	r.noteChangeLocked(next, loaded, changed, single, nil)
+}
+
+// noteChangeLocked anota que las cabezas pasan a ser next, de las que changed objetos
+// son otros: single, si fue uno (si fueron más, no cuenta). among son los únicos objetos
+// cuyas cabezas pueden haber cambiado, o nil si no se sabe.
+func (r *Repository) noteChangeLocked(next map[string][]storage.ObjectVersion, loaded loadedStamp, changed int, single string, among []string) {
 	moved := loaded.valid && r.revision.stamp != loaded
 	r.revision.stamp = loaded
-	if changed > 0 && next != nil {
+	switch {
+	case changed > 0 && next != nil && among != nil:
+		r.verified.keepAmong(next, among)
+	case changed > 0 && next != nil:
 		r.verified.keep(next)
 	}
 	switch {
@@ -64,6 +74,20 @@ func (r *Repository) noteHeadsLocked(next map[string][]storage.ObjectVersion, lo
 	case changed > 1 || moved:
 		r.bumpLocked("")
 	}
+}
+
+// noteHeadsAmongLocked es noteHeadsLocked cuando solo pueden haber cambiado las cabezas
+// de objects (un catálogo extendido: storage.AtomicCatalogSnapshot.ExtendedFrom): no
+// compara las de todos los demás objetos, que son las mismas.
+func (r *Repository) noteHeadsAmongLocked(next map[string][]storage.ObjectVersion, loaded loadedStamp, objects []string) {
+	changed, single := 0, ""
+	for _, object := range objects {
+		if !sameHeads(r.heads[object], next[object]) {
+			changed++
+			single = object
+		}
+	}
+	r.noteChangeLocked(next, loaded, changed, single, objects)
 }
 
 // headsChange cuenta los objetos cuyas cabezas cambian de old a next (hasta dos: basta

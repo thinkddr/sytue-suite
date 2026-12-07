@@ -11,7 +11,7 @@
  * 53 px y la ventana 800) para que pinte filas.
  */
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
-import { afterAll, afterEach, beforeAll, expect, setDefaultTimeout, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, expect, setDefaultTimeout, spyOn, test } from 'bun:test';
 import { render } from 'preact';
 import type { SuiteMatrix } from '@sytue/offline/matrix';
 import type { PrivateDriveBrowser } from '../client/private-browser.js';
@@ -25,6 +25,7 @@ const { ToastProvider } = await import('@sytue/ui');
 const { privateDriveWriteFixture } =
   await import('../../../../packages/offline/src/matrix/private-drive-fixture.js');
 const navegador = await import('../client/private-browser.js');
+const { leerZip } = await import('../lib/zip-lector-fixture.js');
 const { PrivateFileBrowser } = await import('./PrivateFileBrowser');
 // Cada prueba abre su repositorio cifrado y sube sus ficheros: más que los 5 s de serie.
 setDefaultTimeout(60_000);
@@ -303,6 +304,46 @@ test('varios a otra carpeta de una vez', async () => {
   await hasta(() => filas(host).join() === 'Fotos,c.txt', 'se fueron');
   const dentro = await pre.list('/Fotos');
   expect(dentro.items.map((i) => i.name).sort()).toEqual(['a.png', 'b.png']);
+});
+
+/**
+ * «Descargar» con varios marcados, también en la bóveda: un ZIP armado en la página con
+ * lo descifrado (el del servicio no ve los ficheros), con el nombre de siempre.
+ * VISTO EN ROJO (2026-12-06): sin el botón en la barra de la selección, no llegaba «el
+ * botón Descargar».
+ */
+test('«Descargar» con varios marcados baja un ZIP con lo descifrado', async () => {
+  const { host } = await montar({ ficheros: { '/a.txt': 'uno', '/b.txt': 'dos' } });
+  await hasta(() => filas(host).length === 2, 'las filas');
+  const blobs = new Map<string, Blob>(),
+    bajados: { nombre: string; zip: Blob | undefined }[] = [];
+  const crear = spyOn(URL, 'createObjectURL').mockImplementation((b) => {
+    const url = `blob:https://drive.example/${blobs.size}`;
+    blobs.set(url, b as Blob);
+    return url;
+  });
+  const pulsar = spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    bajados.push({ nombre: this.download, zip: blobs.get(this.getAttribute('href') ?? '') });
+  });
+  try {
+    casilla('a.txt')!.click();
+    casilla('b.txt')!.click();
+    await hasta(() => host.textContent?.includes('2 seleccionados'), 'dos marcados');
+    await hasta(() => boton(host, /^Descargar$/), 'el botón Descargar');
+    boton(host, /^Descargar$/)!.click();
+    await hasta(() => bajados.length === 1, 'la descarga');
+    expect(bajados[0]!.nombre).toBe('sytue-drive.zip');
+    const leido = leerZip(new Uint8Array(await bajados[0]!.zip!.arrayBuffer()));
+    expect(leido.map((e) => [e.nombre, new TextDecoder().decode(e.datos)])).toEqual([
+      ['a.txt', 'uno'],
+      ['b.txt', 'dos'],
+    ]);
+  } finally {
+    pulsar.mockRestore();
+    crear.mockRestore();
+  }
 });
 
 /**

@@ -334,3 +334,96 @@ func TestDirectImportRecibosDistintosSiguenEnConflicto(t *testing.T) {
 		t.Fatal("dos recibos distintos se dieron por buenos", err)
 	}
 }
+
+// RetainedElsewhere es la pregunta que se hace la puerta nativa de Drive antes de
+// entregar la bóveda (la fuente retenida, ADR 0086): «¿Initialize se pararía en
+// foreign_epoch?». Contesta lo mismo que Initialize en cada caso y no escribe nada:
+// ni congela una fuente en `legacy` ni adopta la importación a medias que adoptaría.
+//
+// VISTO EN ROJO (2026-12-06): con adoptPartialImport escribiendo la adopción aunque
+// no se le pida, «preguntar adoptó la importación a medias true <nil>». Y con
+// RetainedElsewhere sin mirar de quién es la época (todo lo que no es `legacy` ni
+// tiene recibo, retenido), «la importación a medias de la web es retenida» y «la
+// importación que empezó este dispositivo es retenida».
+func TestRetainedElsewhereEsLaDecisionDeInitialize(t *testing.T) {
+	retenida := func(t *testing.T, repo *drive.Repository) bool {
+		t.Helper()
+		got, err := repo.RetainedElsewhere(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	t.Run("legacy", func(t *testing.T) {
+		f := fuenteComoEnProduccion()
+		b := nuevaBovedaDrive(t)
+		if retenida(t, b.repositorio(t, f)) {
+			t.Fatal("una fuente en legacy es retenida")
+		}
+		if f.begins != 0 || f.state.Mode != "legacy" {
+			t.Fatal("preguntar congeló la fuente")
+		}
+	})
+
+	t.Run("congelada por otro, la bóveda vacía", func(t *testing.T) {
+		f := fuenteComoEnProduccion()
+		b := nuevaBovedaDrive(t)
+		if _, err := f.BeginPrivateStorageMigration(t.Context(), scope, epocaWeb); err != nil {
+			t.Fatal(err)
+		}
+		if !retenida(t, b.repositorio(t, f)) {
+			t.Fatal("una época ajena sin nada en la bóveda no es retenida")
+		}
+		err := b.repositorio(t, f).Initialize(t.Context())
+		if !errors.Is(err, drive.ErrNotReady) || drive.ImportCheck(err) != "foreign_epoch" {
+			t.Fatal("Initialize no dice lo mismo:", err)
+		}
+	})
+
+	t.Run("la importación a medias de la web", func(t *testing.T) {
+		f := fuenteComoEnProduccion()
+		b := nuevaBovedaDrive(t)
+		importarCortado(t, b, f)
+		otro := otroDiario(t)
+		if retenida(t, repositorioCon(t, b, f, otro)) {
+			t.Fatal("la importación a medias de la web es retenida")
+		}
+		if pendiente, err := drive.PendingDirectImport(otro, scope); err != nil || pendiente {
+			t.Fatal("preguntar adoptó la importación a medias", pendiente, err)
+		}
+		if err := repositorioCon(t, b, f, otro).Initialize(t.Context()); err != nil {
+			t.Fatal("Initialize no la termina:", err)
+		}
+	})
+
+	t.Run("la importación a medias con marca de copia", func(t *testing.T) {
+		f := fuenteComoEnProduccion()
+		b := nuevaBovedaDrive(t)
+		importarCortado(t, b, f)
+		b.fake.Copy = &api.PQVaultCopy{ID: "copia-1", Holder: "otro", Kind: api.PQVaultCopyKind, Epoch: f.state.Epoch, StartedAt: time.Now(), ExpiresAt: time.Now().Add(-time.Minute)}
+		if !retenida(t, repositorioCon(t, b, f, otroDiario(t))) {
+			t.Fatal("con la marca de una copia de Matrix, lo de la bóveda no es retenida")
+		}
+	})
+
+	t.Run("la empezó este dispositivo", func(t *testing.T) {
+		f := fuenteComoEnProduccion()
+		b := nuevaBovedaDrive(t)
+		importarCortado(t, b, f)
+		if retenida(t, b.repositorio(t, f)) {
+			t.Fatal("la importación que empezó este dispositivo es retenida")
+		}
+	})
+
+	t.Run("con su recibo", func(t *testing.T) {
+		f := fuenteComoEnProduccion()
+		b := nuevaBovedaDrive(t)
+		if err := b.repositorio(t, f).Initialize(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if retenida(t, repositorioCon(t, b, f, otroDiario(t))) {
+			t.Fatal("una bóveda con el recibo de la época es retenida")
+		}
+	})
+}

@@ -49,6 +49,7 @@ type pushStore interface {
 	PushTargetsForMessage(ctx context.Context, channelID uuid.UUID, authorSub string, mentions []string) ([]domain.PushTarget, error)
 	DeletePushSubscription(ctx context.Context, subject, endpoint string) error
 	DespertablesForMessage(ctx context.Context, channelID uuid.UUID, authorSub string, mentions []string, mentionsAll bool) ([]string, error)
+	DespertablesPorBorrado(ctx context.Context, messageID uuid.UUID) ([]string, error)
 	NotificationRecipientsForMessage(ctx context.Context, channelID uuid.UUID, authorSub string, mentions []string) ([]domain.NotificationRecipient, error)
 	SavePushSubscription(ctx context.Context, subject string, sub domain.PushSubscription) error
 }
@@ -181,12 +182,20 @@ type pushPayload struct {
 }
 
 // deliverPushForEvent envía Web Push / APNs / Hub notifications por un mensaje recién creado a sus @mencionados y (si
-// DM) al otro miembro. Best-effort: nunca devuelve error.
+// DM) al otro miembro, y la señal de cambios a quien le mueve el contador del widget un
+// mensaje creado o borrado. Best-effort: nunca devuelve error.
 func (s *Service) deliverPushForEvent(ctx context.Context, ev events.Event) {
 	if s.push == nil && s.hubNotifier == nil {
 		return
 	}
-	if ev.Channel != EventChannel || ev.Type != EventMessageCreated || ev.Tenant == "" {
+	if ev.Channel != EventChannel || ev.Tenant == "" {
+		return
+	}
+	if ev.Type == EventMessageDeleted {
+		s.despertarPorBorrado(ctx, ev)
+		return
+	}
+	if ev.Type != EventMessageCreated {
 		return
 	}
 	var env struct {
@@ -327,6 +336,33 @@ func (s *Service) despertarIOS(tctx context.Context, tenant string, msg pushPayl
 		quienes = quienes[:pushMaxTargets]
 	}
 	s.hubNotifier.AvisarCambio(tctx, tenant, "rooms", quienes...)
+}
+
+// despertarPorBorrado es despertarIOS para un mensaje borrado (por su autor, por quien
+// administra el canal o al resolver una denuncia: los tres publican el mismo evento): a
+// quien no lo había leído le baja el contador del widget, y sin esto lo vería de más
+// hasta el refresco periódico. El evento solo trae el id; el resto (autor, menciones)
+// lo lee el store del mensaje ya borrado (store.DespertablesPorBorrado). Best-effort.
+func (s *Service) despertarPorBorrado(ctx context.Context, ev events.Event) {
+	ps := s.pushStore()
+	if s.hubNotifier == nil || ps == nil {
+		return
+	}
+	var env struct {
+		Data struct {
+			ID uuid.UUID `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(ev.Payload, &env); err != nil || env.Data.ID == uuid.Nil {
+		return
+	}
+	tctx := tenancy.Into(ctx, tenancy.Tenant{Slug: ev.Tenant})
+	quienes, err := ps.DespertablesPorBorrado(tctx, env.Data.ID)
+	if err != nil {
+		log.From(tctx).Warn("despertar: no se pudieron resolver los destinatarios del borrado", "error", err)
+		return
+	}
+	s.hubNotifier.AvisarCambio(tctx, ev.Tenant, "rooms", quienes...)
 }
 
 // pushMessageJSON never exposes authors, excerpts or encrypted payloads to the

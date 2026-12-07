@@ -314,7 +314,7 @@ func TestElMenuDeLaNotaEsElDeLaWeb(t *testing.T) {
 		tr("note.setIcon", nil), "---",
 		tr("note.export", nil), tr("note.attach", nil), tr("note.info", nil),
 		// «Copiar enlace» sale con la dirección de la web (AppURL), que esta pantalla no tiene.
-		tr("note.copyText", nil), tr("backlinks.title", nil), "---",
+		tr("note.copyText", nil), tr("note.versions", nil), tr("backlinks.title", nil), "---",
 		tr("note.delete", nil),
 	}
 	if got := claves(p.menuNota(n, false)); strings.Join(got, "|") != strings.Join(quiero, "|") {

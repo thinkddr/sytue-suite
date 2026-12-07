@@ -57,8 +57,32 @@ func (v catalogView) Entries() ([]Entry, error) {
 	if v.requireReady && !v.r.ready {
 		return nil, ErrNotReady
 	}
-	entries := []Entry{}
-	for _, heads := range v.r.heads {
+	// La lista de las cabezas actuales se hace una vez y se guarda hasta que cambien
+	// (listado): abrir Bases la pedía tres veces o más (validar, la foto, las bases y las
+	// tablas), y cada vez era descodificar la descripción de todo el catálogo. Quien la
+	// pide recibe sus propias copias, como antes.
+	if v.r.listado == nil {
+		listado, err := v.r.listarLocked()
+		if err != nil {
+			return nil, err
+		}
+		v.r.listado = listado
+	}
+	entries := make([]Entry, len(v.r.listado))
+	for i, entry := range v.r.listado {
+		entry.Version = cloneVersion(entry.Version)
+		entries[i] = entry
+	}
+	return entries, nil
+}
+
+// listarLocked son las entradas de las cabezas actuales, sin el recibo y ordenadas por
+// tipo e id, sin copiar sus versiones. Con r.mu.
+func (r *Repository) listarLocked() ([]Entry, error) {
+	// Una por cabeza como mucho, con su versión dentro: dejarla crecer copiaba las de antes
+	// en cada salto (la mitad de hacer la lista al abrir Calendar con 20.000 eventos, §5.6).
+	entries := make([]Entry, 0, len(r.heads))
+	for _, heads := range r.heads {
 		if len(heads) != 1 {
 			return nil, ErrConflict
 		}
@@ -69,14 +93,14 @@ func (v catalogView) Entries() ([]Entry, error) {
 		if json.Unmarshal(version.Commit.Metadata, &header) != nil {
 			return nil, ErrSource
 		}
-		if header.Kind == v.r.cfg.ReceiptKind {
+		if header.Kind == r.cfg.ReceiptKind {
 			continue
 		}
-		summary, err := v.r.description(version)
+		summary, err := r.description(version)
 		if err != nil {
 			return nil, err
 		}
-		entries = append(entries, Entry{Kind: summary.Entity, ID: summary.ID, State: version.Commit.State, Binary: summary.Binary, Version: cloneVersion(version)})
+		entries = append(entries, Entry{Kind: summary.Entity, ID: summary.ID, State: version.Commit.State, Binary: summary.Binary, Version: version})
 	}
 	slices.SortFunc(entries, func(a, b Entry) int {
 		if a.Kind < b.Kind {

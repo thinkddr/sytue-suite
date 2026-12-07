@@ -46,6 +46,12 @@ export const nl: Catalog = {
   'vault.releaseSignIn':
     'Om te bevestigen dat jij het bent, vraagt Sytue ID je eerst opnieuw in te loggen.',
   'vault.releaseFailed': 'Teruggaan naar de servergegevens is niet gelukt. Probeer het opnieuw.',
+  'vault.retiredBody':
+    'De gegevens van deze app zijn vanuit een desktop- of mobiele app versleuteld, en de apps gebruiken die versleuteling niet meer. Ga om verder te gaan terug naar de kopie die de server op dat moment bewaarde. Alles wat daarna op welk apparaat dan ook is geschreven, gaat verloren en kan niet worden hersteld.',
+  'vault.releaseElsewhere':
+    'De gegevens van deze app zijn vanuit een desktop- of mobiele app versleuteld, en de apps gebruiken die versleuteling niet meer. Open de app waar ze bij horen om terug te gaan naar de servergegevens.',
+  'vault.releaseBuilding':
+    'Het versleutelen van de gegevens van deze app is op een ander apparaat begonnen en is nog niet klaar. Probeer het later opnieuw.',
   'vault.moveTitle': 'Drive naar de versleutelde kluis verplaatsen',
   'vault.moveOffer':
     'Je Drive staat nog in de vorige versleuteling. Verplaats hem naar de kluis die het web en je andere apparaten gebruiken.',
@@ -63,9 +69,9 @@ export const nl: Catalog = {
     'Een ander apparaat verplaatst je Drive naar de versleutelde kluis. Wacht tot het klaar is en probeer het opnieuw.',
   'vault.copyCancel': 'Kopiëren annuleren',
   'vault.copyCancelHint':
-    'Als het kopiëren is vastgelopen, kun je het annuleren: er wordt niets verwijderd en je kunt het vanaf dat apparaat opnieuw doen.',
+    'Als het kopiëren is vastgelopen, kun je het annuleren: er wordt niets verwijderd.',
   'vault.releaseNotice':
-    'De gegevens van deze app zijn vanuit een desktop- of mobiele app versleuteld. Wat je hier ziet, is de kopie die de server op dat moment bewaarde; wat daarna is geschreven, staat alleen in de versleutelde gegevens. Als je die niet meer kunt openen, kun je teruggaan naar de servergegevens.',
+    'De gegevens van deze app zijn vanuit een desktop- of mobiele app versleuteld, en de apps gebruiken die versleuteling niet meer. Wat je hier ziet, is de kopie die de server op dat moment bewaarde. Om die weer te kunnen wijzigen, ga je terug naar de servergegevens.',
   'notifications.kind.security.storage.released':
     '{name} is teruggegaan naar je gegevens op de server',
   'vault.signInAgain': 'Opnieuw aanmelden bij Sytue ID',
@@ -77,6 +83,8 @@ export const nl: Catalog = {
     'Ik begrijp dat de met de verloren sleutel versleutelde gegevens worden verwijderd',
   'vault.failed':
     'De versleutelde gegevens konden niet worden geopend. Probeer het opnieuw of meld je opnieuw aan bij Sytue ID. Is de sleutel kwijt, dan kun je de versleutelde gegevens van deze app legen.',
+  'vault.accessDenied':
+    'Je account heeft op dit moment geen toegang tot zijn versleutelde gegevens in deze organisatie. Denk je dat dit een vergissing is, neem dan contact op met het beheer van je organisatie.',
   'vault.moreInfo': 'Meer informatie',
   'vault.attention': 'Je versleutelde gegevens vragen je aandacht',
   'matrix.incoming': 'Dit apparaat verifiëren',
@@ -136,6 +144,9 @@ export const nl: Catalog = {
   'shell.skipToContent': 'Ga naar de inhoud',
   'shell.appSwitcher': 'Sytue One — apps van de suite',
   'shell.apps': 'Sytue One-apps',
+  'shell.sections': 'Onderdelen',
+  'shell.sections.home': 'Start',
+  'shell.sections.open': 'Naar een ander onderdeel',
   'shell.shortcutHint': 'Sneltoets: {keys}',
   'shell.shortcuts.title': 'Sneltoetsen',
   'shell.shortcuts.group': 'Hele suite',
@@ -254,6 +265,8 @@ export const nl: Catalog = {
   },
   'notifications.markAllRead': 'Alles als gelezen markeren',
   'notifications.kind.mail.message.received': 'Nieuwe e-mail van {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Je nieuwe e-mail wacht: open Mail en zet je e-mail over naar de kluis. Anders gaat hij over een paar dagen terug naar de afzenders.',
   'notifications.kind.calendar.invitation': '{actor} heeft je uitgenodigd voor ‘{title}’',
   'notifications.kind.calendar.reminder.due': 'Herinnering: {title}',
   'notifications.kind.notes.reminder.due': 'Herinnering: {title}',
@@ -350,6 +363,7 @@ export const nl: Catalog = {
   'account.language': 'Taal',
   'account.languageRestart': 'Wordt toegepast de volgende keer dat je de app opent',
   'account.myAccount': 'Mijn account (Sytue ID)',
+  'account.deleteAccount': 'Mijn account verwijderen',
   'account.signIn': 'Aanmelden',
   'account.signedOutTitle': 'U bent niet aangemeld',
   'account.signedOutDescription':
@@ -358,8 +372,11 @@ export const nl: Catalog = {
   'account.signOutFailed':
     'Afmelden op dit apparaat is mislukt. Drive kan nog verbonden zijn. Probeer het opnieuw.',
   'account.signOutPending.title': 'Niet-geüploade notities',
+  'account.signOutPending.titleMixed': 'Niet-verzonden wijzigingen',
   'account.signOutPending.body':
     'Notepads heeft op dit apparaat notities die nog niet zijn geüpload ({count}). Bij het afmelden worden ze ervan verwijderd.',
+  'account.signOutPending.bodyMixed':
+    'Op dit apparaat staan wijzigingen die nog niet zijn verzonden ({count}): notities uit Notepads, e-mails in de wachtrij of uploads. “Uploaden en afmelden” verzendt alleen de notities, en kan dat niet zolang Notes vraagt om terug te gaan naar de servergegevens: dat moet eerst in Notes gebeuren. De rest wordt verzonden wanneer de app ervan met verbinding wordt geopend. Bij verwerpen wordt alles van dit apparaat verwijderd.',
   'account.signOutPending.upload': 'Uploaden en afmelden',
   'account.signOutPending.discard': 'Weggooien en afmelden',
   'presence.online': 'Online',

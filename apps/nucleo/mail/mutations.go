@@ -7,17 +7,17 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
-func validName(value string) bool {
-	return utf8.ValidString(value) && strings.TrimSpace(value) != "" && len(value) <= 255 && !strings.ContainsAny(value, "\x00\r\n")
-}
+// validName es la regla de nombre de carpetas y etiquetas; vive en model porque el
+// servicio la aplica también a la carpeta que pide una importación.
+func validName(value string) bool { return model.ValidMailboxName(value) }
 
 func (r *Repository) CreateMailbox(parent context.Context, name string) (api.Mailbox, error) {
 	value := api.Mailbox{ID: uuid.NewString(), Name: name}
@@ -25,25 +25,31 @@ func (r *Repository) CreateMailbox(parent context.Context, name string) (api.Mai
 		return api.Mailbox{}, ErrRecord
 	}
 	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
-		values, err := r.list(ctx, s, "mailbox")
-		if err != nil {
-			return err
-		}
-		defer clearDocuments(values)
-		for _, data := range values {
-			var box api.Mailbox
-			if json.Unmarshal(data, &box) != nil {
-				return ErrRecord
-			}
-			if strings.EqualFold(box.Name, name) {
-				return ErrConflict
-			}
-		}
-		payload, _ := json.Marshal(value)
-		defer clear(payload)
-		return r.writeDocument(ctx, s, "mailbox", value.ID, payload, "live")
+		return r.createMailbox(ctx, s, value)
 	})
 	return value, err
+}
+
+// createMailbox es CreateMailbox dentro de una operación ya admitida: la usa
+// también el receptor para la carpeta de un correo importado (import_folder.go).
+func (r *Repository) createMailbox(ctx context.Context, s storage.AtomicCatalogSnapshot, value api.Mailbox) error {
+	values, err := r.list(ctx, s, "mailbox")
+	if err != nil {
+		return err
+	}
+	defer clearDocuments(values)
+	for _, data := range values {
+		var box api.Mailbox
+		if json.Unmarshal(data, &box) != nil {
+			return ErrRecord
+		}
+		if strings.EqualFold(box.Name, value.Name) {
+			return ErrConflict
+		}
+	}
+	payload, _ := json.Marshal(value)
+	defer clear(payload)
+	return r.writeDocument(ctx, s, "mailbox", value.ID, payload, "live")
 }
 
 func patchField(raw []byte, name string, value any) ([]byte, error) {

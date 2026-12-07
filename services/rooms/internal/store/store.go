@@ -37,6 +37,9 @@ type Store struct {
 	clavesBoveda ClavesBoveda
 	// baseBoveda sustituye en pruebas a baseDeBovedaSQL (traspaso_boveda.go).
 	baseBoveda func(ctx context.Context, subject, product string) (int64, error)
+	// lecturaAutoridad sustituye en pruebas a la transacción de leerAutoridad
+	// (autoridad_sin_espejo.go).
+	lecturaAutoridad func(ctx context.Context, subject, product string, espejoOpcional bool) (lecturaAutoridad, error)
 	// traspasoID acota la consulta de traspaso de las cuentas de Matrix (plazo
 	// corto y pausa tras una avería de Sytue ID).
 	traspasoID consultaTraspaso

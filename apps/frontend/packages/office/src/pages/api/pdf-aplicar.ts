@@ -89,6 +89,8 @@ interface Cuerpo {
   imagen?: unknown;
   /** Datos de formulario en XFDF (op `importar-datos`). */
   xfdf?: unknown;
+  /** O en FDF, que es binario: como dataURL o base64 (op `importar-datos`). */
+  fdf?: unknown;
   /** Qué buscar y por qué cambiarlo (op `reemplazar-texto`). */
   busqueda?: unknown;
   /** Coincidencias marcadas; vacío = todas (op `reemplazar-texto`). */
@@ -252,9 +254,13 @@ export const POST: APIRoute = async (ctx) => {
     }
   }
   if (op === 'importar-datos') {
+    // Un FDF es binario y este cuerpo es JSON: llega en base64. El motor
+    // distingue los dos formatos por su cabecera.
+    const fdf = texto(cuerpo.fdf);
     const xfdf = texto(cuerpo.xfdf);
-    if (xfdf === '') return json({ error: 'missing_data' }, 400);
-    form.append('datos', new Blob([xfdf]), 'datos.xfdf');
+    if (fdf !== '') form.append('datos', new Blob([base64ABytes(fdf)]), 'datos.fdf');
+    else if (xfdf !== '') form.append('datos', new Blob([xfdf]), 'datos.xfdf');
+    else return json({ error: 'missing_data' }, 400);
   }
   if (op === 'firmar-certificado') {
     // Un `.p12`/`.pfx` trae certificado y clave dentro y es como lo entregan la

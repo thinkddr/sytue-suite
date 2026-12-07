@@ -82,6 +82,15 @@ export const nl: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Termijn verlengd',
   'privacidad.evento.erasureStarted': 'Wissing gestart',
   'privacidad.evento.erasureCompleted': 'Wissing voltooid',
+  'privacidad.copia.titulo': 'Kopie van de gegevens',
+  'privacidad.copia.explica':
+    'De persoon maakt de kopie zelf in ‘Je gegevens’, met de eigen sessie: zo zit ook end-to-end versleutelde inhoud erin, die alleen op de eigen apparaten opengaat, en niemand in de organisatie ziet de kopie. De persoon krijgt een e-mail met de link, en de geschiedenis noteert wanneer de kopie is gemaakt.',
+  'privacidad.copia.pedir': 'Vraag de persoon om de kopie',
+  'privacidad.copia.pedida': 'E-mail verstuurd: de persoon kan nu de kopie maken.',
+  'privacidad.copia.sinCuenta':
+    'Deze persoon heeft geen account in je organisatie: maak de kopie met de hand en schrijf in de afhandeling wat is overhandigd.',
+  'privacidad.evento.copyRequested': 'Gevraagd om de kopie te maken',
+  'privacidad.evento.copyExported': 'Kopie gemaakt door de persoon',
   'privacidad.supresion.titulo': 'Account wissen',
   'privacidad.supresion.explica':
     'Het account wordt direct en onherroepelijk gesloten en de aanmeldmethoden worden verwijderd. Binnen enkele minuten wordt het profiel geanonimiseerd en wordt verwijderd wat andere diensten over de persoon bewaren. Wat de persoon voor de organisatie heeft gemaakt (mailbox, bestanden, afspraken) blijft bij de organisatie.',

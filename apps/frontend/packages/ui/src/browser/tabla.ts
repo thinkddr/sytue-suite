@@ -17,7 +17,16 @@
  * Los estilos van EN LÍNEA, como los de la tabla que se inserta: en un correo no
  * hay hoja de estilos que valga —ni Gmail ni Outlook la aplican—, así que una
  * celda nueva con clases llegaría al destinatario sin un solo borde.
+ *
+ * LAS ÓRDENES MIRAN LA REJILLA, no el índice de cada celda en su fila. Con celdas
+ * combinadas (`colspan`, `rowspan`: las de Notes, o una tabla pegada) son cosas
+ * distintas: por índice, una fila nueva salía con menos columnas que las demás, borrar
+ * la fila donde empieza un `rowspan` se llevaba lo que había dentro y corría a la
+ * izquierda la fila de debajo, y una columna nueva caía en un sitio distinto en cada
+ * fila. Las mismas reglas, con los mismos casos, que el editor de Notes en Fyne
+ * (apps/fyne/apps/notes/edicion_tabla.go): el HTML de las dos tiene que salir igual.
  */
+import { BLOQUES_DE_NOTAS } from './bloques-de-notas.js';
 
 /** Borde y relleno de una celda, iguales a los de la tabla recién insertada. */
 export const ESTILO_CELDA = 'border: 1px solid #d4d0c8; padding: 6px 8px';
@@ -45,15 +54,80 @@ function tablaDe(celda: HTMLTableCellElement): HTMLTableElement | null {
   return celda.closest('table');
 }
 
-/** Índice de la celda dentro de su fila. */
-function columnaDe(celda: HTMLTableCellElement): number {
-  const fila = celda.parentElement;
-  return fila ? [...fila.children].indexOf(celda) : -1;
+/** Las filas de la tabla, estén o no dentro de un `<thead>` o un `<tbody>`, sin las de
+ *  una tabla metida dentro de una celda. */
+export function filasDe(tabla: HTMLTableElement): HTMLTableRowElement[] {
+  return [...tabla.querySelectorAll<HTMLTableRowElement>('tr')].filter(
+    (f) => f.closest('table') === tabla,
+  );
 }
 
-/** Todas las filas de la tabla, estén o no dentro de un `<tbody>`. */
-function filasDe(tabla: HTMLTableElement): HTMLTableRowElement[] {
-  return [...tabla.querySelectorAll('tr')];
+/** Las celdas de una fila (`td` y `th`). */
+export function celdasDe(fila: Element): HTMLTableCellElement[] {
+  return [...fila.children].filter(
+    (c): c is HTMLTableCellElement => c instanceof HTMLTableCellElement,
+  );
+}
+
+/** Un `colspan` o un `rowspan` de la celda: 1 si no lo trae o no es un número. */
+export function tramo(celda: Element, k: 'colspan' | 'rowspan'): number {
+  const n = Number(celda.getAttribute(k));
+  return Number.isInteger(n) && n >= 1 ? n : 1;
+}
+
+/** Pone un `colspan` o un `rowspan`; con 1, sin el atributo, como lo deja el saneador. */
+export function ponerTramo(celda: Element, k: 'colspan' | 'rowspan', n: number): void {
+  if (n > 1) celda.setAttribute(k, String(n));
+  else celda.removeAttribute(k);
+}
+
+/** Los topes del saneador de Notes. Pasarlos sería guardar una tabla que el servicio
+ *  recorta, y recortada queda dentada: la orden no hace nada antes que eso. */
+export const TOPE_COLSPAN = BLOQUES_DE_NOTAS.numericos['td']?.['colspan'] ?? 1;
+export const TOPE_ROWSPAN = BLOQUES_DE_NOTAS.numericos['td']?.['rowspan'] ?? 1;
+
+/** Una celda en la rejilla: su fila, la ranura donde empieza y cuántas filas y columnas
+ *  ocupa (el `rowspan`, recortado al final de la tabla, como lo recorta el navegador). */
+export interface EnRejilla {
+  celda: HTMLTableCellElement;
+  fila: number;
+  col: number;
+  filas: number;
+  cols: number;
+}
+
+/** La tabla como la pinta el navegador: sus filas, sus celdas fila a fila y de
+ *  izquierda a derecha, y su ancho en ranuras. */
+export interface Rejilla {
+  filas: HTMLTableRowElement[];
+  celdas: EnRejilla[];
+  ancho: number;
+}
+
+export function rejillaDe(tabla: HTMLTableElement): Rejilla {
+  const filas = filasDe(tabla);
+  const ocupada = new Set<string>();
+  const celdas: EnRejilla[] = [];
+  let ancho = 0;
+  filas.forEach((fila, f) => {
+    let col = 0;
+    for (const celda of celdasDe(fila)) {
+      while (ocupada.has(`${f},${col}`)) col++;
+      const e = {
+        celda,
+        fila: f,
+        col,
+        filas: Math.min(tramo(celda, 'rowspan'), filas.length - f),
+        cols: tramo(celda, 'colspan'),
+      };
+      for (let df = 0; df < e.filas; df++)
+        for (let dc = 0; dc < e.cols; dc++) ocupada.add(`${f + df},${col + dc}`);
+      celdas.push(e);
+      ancho = Math.max(ancho, col + e.cols);
+      col += e.cols;
+    }
+  });
+  return { filas, celdas, ancho };
 }
 
 /** Crea una celda vacía con el mismo aspecto que las demás. */
@@ -65,32 +139,103 @@ function nuevaCelda(doc: Document): HTMLTableCellElement {
   return td;
 }
 
-/** Añade una fila encima o debajo de la celda del cursor. */
-export function insertarFila(celda: HTMLTableCellElement, lado: Lado): void {
-  const fila = celda.parentElement as HTMLTableRowElement | null;
-  if (!fila) return;
-  const nueva = fila.ownerDocument.createElement('tr');
-  for (let i = 0; i < fila.children.length; i++) nueva.append(nuevaCelda(fila.ownerDocument));
-  fila.parentNode?.insertBefore(nueva, lado === 'antes' ? fila : fila.nextSibling);
+/** Mueve una celda delante de `antes` (al final si es null) sin perder el cursor que
+ *  tuviera dentro: el navegador lo saca de un nodo que se mueve. */
+function mover(celda: HTMLTableCellElement, fila: Element, antes: Element | null): void {
+  const sel = celda.ownerDocument.getSelection();
+  const r = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
+  const dentro = r && celda.contains(r.startContainer) && celda.contains(r.endContainer);
+  const [a, da, b, db] = r ? [r.startContainer, r.startOffset, r.endContainer, r.endOffset] : [];
+  fila.insertBefore(celda, antes);
+  if (dentro && sel && a && b) {
+    const nuevo = celda.ownerDocument.createRange();
+    nuevo.setStart(a, da ?? 0);
+    nuevo.setEnd(b, db ?? 0);
+    sel.removeAllRanges();
+    sel.addRange(nuevo);
+  }
 }
 
-/** Añade una columna a un lado de la celda del cursor, en TODAS las filas. */
+/**
+ * Añade una fila encima o debajo de la celda del cursor: debajo de su ÚLTIMA fila, que
+ * debajo de la primera partiría una combinada. Las de arriba que cruzan el hueco crecen
+ * una fila y lo tapan; la fila nueva lleva una celda en cada ranura que queda libre.
+ */
+export function insertarFila(celda: HTMLTableCellElement, lado: Lado): void {
+  const tabla = tablaDe(celda);
+  if (!tabla) return;
+  const r = rejillaDe(tabla);
+  const yo = r.celdas.find((e) => e.celda === celda);
+  if (!yo) return;
+  const donde = lado === 'antes' ? yo.fila : yo.fila + yo.filas;
+  const cruzan = r.celdas.filter((e) => e.fila < donde && e.fila + e.filas > donde);
+  if (cruzan.some((e) => e.filas + 1 > TOPE_ROWSPAN)) return;
+  const tapada = new Set<number>();
+  for (const e of cruzan) {
+    ponerTramo(e.celda, 'rowspan', e.filas + 1);
+    for (let k = e.col; k < e.col + e.cols; k++) tapada.add(k);
+  }
+  const doc = tabla.ownerDocument;
+  const nueva = doc.createElement('tr');
+  for (let k = 0; k < r.ancho; k++) if (!tapada.has(k)) nueva.append(nuevaCelda(doc));
+  const ancla = lado === 'antes' ? r.filas[donde] : r.filas[donde - 1];
+  ancla?.parentNode?.insertBefore(nueva, lado === 'antes' ? ancla : ancla.nextSibling);
+}
+
+/**
+ * Añade una columna a un lado de la celda del cursor (detrás de su última columna, si
+ * ocupa varias), en TODAS las filas: las celdas que cruzan el hueco crecen una columna y
+ * las demás filas reciben una celda nueva en su ranura.
+ */
 export function insertarColumna(celda: HTMLTableCellElement, lado: Lado): void {
   const tabla = tablaDe(celda);
-  const col = columnaDe(celda);
-  if (!tabla || col < 0) return;
-  const filas = filasDe(tabla);
-  const anchura = Math.max(...filas.map((f) => f.children.length));
-  for (const fila of filas) {
-    // Nivelar las filas cortas ANTES de insertar, no después. Una tabla venida de
-    // un pegado puede traerlas desiguales, y entonces la columna nueva caería en
-    // una posición distinta en cada fila: la tabla quedaría dentada para siempre.
-    while (fila.children.length < anchura) fila.append(nuevaCelda(fila.ownerDocument));
-    const ref = fila.children[col] ?? null;
-    const nueva = nuevaCelda(fila.ownerDocument);
-    if (!ref) fila.append(nueva);
-    else fila.insertBefore(nueva, lado === 'antes' ? ref : ref.nextSibling);
+  if (!tabla) return;
+  let r = rejillaDe(tabla);
+  const yo = r.celdas.find((e) => e.celda === celda);
+  if (!yo) return;
+  const g = lado === 'antes' ? yo.col : yo.col + yo.cols;
+  const cruzan = r.celdas.filter((e) => e.col < g && e.col + e.cols > g);
+  if (cruzan.some((e) => e.cols + 1 > TOPE_COLSPAN)) return;
+  // Nivelar las filas cortas ANTES de insertar, no después. Una tabla venida de un
+  // pegado puede traerlas desiguales, y entonces la columna nueva caería en una
+  // posición distinta en cada fila: la tabla quedaría dentada para siempre. Las ranuras
+  // que les faltan son las del final (el navegador las llena por orden).
+  const cubre = r.filas.map(() => 0);
+  for (const e of r.celdas)
+    for (let df = 0; df < e.filas; df++) cubre[e.fila + df] = (cubre[e.fila + df] ?? 0) + e.cols;
+  r.filas.forEach((fila, f) => {
+    for (let k = cubre[f] ?? 0; k < r.ancho; k++) fila.append(nuevaCelda(fila.ownerDocument));
+  });
+  r = rejillaDe(tabla);
+  const hecha = new Set<number>();
+  for (const e of cruzan) {
+    ponerTramo(e.celda, 'colspan', e.cols + 1);
+    for (let df = 0; df < e.filas; df++) hecha.add(e.fila + df);
   }
+  r.filas.forEach((fila, f) => {
+    if (hecha.has(f)) return;
+    const antes = r.celdas.find((e) => e.fila === f && e.col >= g)?.celda ?? null;
+    fila.insertBefore(nuevaCelda(fila.ownerDocument), antes);
+  });
+}
+
+/** Quita la fila `f` de la rejilla: las de arriba que la cruzan pierden una fila, y las
+ *  que empiezan en ella y ocupan más bajan a la siguiente, en su ranura, con lo que
+ *  llevan dentro y una fila menos. */
+function quitarFila(r: Rejilla, f: number): void {
+  const debajo = r.celdas.filter((e) => e.fila === f + 1);
+  for (const e of r.celdas) {
+    if (e.fila < f && e.fila + e.filas > f) ponerTramo(e.celda, 'rowspan', e.filas - 1);
+    else if (e.fila === f && e.filas > 1) {
+      const fila = r.filas[f + 1];
+      if (!fila) continue;
+      // Delante de la primera de debajo que empiece más a la derecha; las bajadas antes
+      // que esta, más a la izquierda, ya están puestas.
+      mover(e.celda, fila, debajo.find((d) => d.col > e.col)?.celda ?? null);
+      ponerTramo(e.celda, 'rowspan', e.filas - 1);
+    }
+  }
+  r.filas[f]?.remove();
 }
 
 /**
@@ -103,25 +248,41 @@ export function eliminarFila(celda: HTMLTableCellElement): void {
   const tabla = tablaDe(celda);
   const fila = celda.parentElement;
   if (!tabla || !fila) return;
-  if (filasDe(tabla).length <= 1) {
+  const r = rejillaDe(tabla);
+  if (r.filas.length <= 1) {
     tabla.remove();
     return;
   }
-  fila.remove();
+  quitarFila(r, r.filas.indexOf(fila as HTMLTableRowElement));
 }
 
-/** Quita la columna del cursor de todas las filas; la última se lleva la tabla. */
+/**
+ * Quita la columna del cursor de todas las filas; la última se lleva la tabla. Las celdas
+ * que la ocupan con más columnas pierden una; las que solo ocupan esa se van. Una fila
+ * que se queda sin celdas propias (todo lo tapaba una de arriba) sobra y se quita como
+ * una fila, encogiendo lo que la cruza.
+ */
 export function eliminarColumna(celda: HTMLTableCellElement): void {
   const tabla = tablaDe(celda);
-  const col = columnaDe(celda);
-  if (!tabla || col < 0) return;
-  const filas = filasDe(tabla);
-  const anchura = Math.max(...filas.map((f) => f.children.length));
-  if (anchura <= 1) {
+  if (!tabla) return;
+  const r = rejillaDe(tabla);
+  const yo = r.celdas.find((e) => e.celda === celda);
+  if (!yo) return;
+  if (r.ancho <= 1) {
     tabla.remove();
     return;
   }
-  for (const fila of filas) fila.children[col]?.remove();
+  for (const e of r.celdas) {
+    if (e.col > yo.col || e.col + e.cols <= yo.col) continue;
+    if (e.cols > 1) ponerTramo(e.celda, 'colspan', e.cols - 1);
+    else e.celda.remove();
+  }
+  for (;;) {
+    const ahora = rejillaDe(tabla);
+    const vacia = ahora.filas.findIndex((f) => celdasDe(f).length === 0);
+    if (vacia < 0 || ahora.filas.length <= 1) break;
+    quitarFila(ahora, vacia);
+  }
 }
 
 /** Quita la tabla entera. */

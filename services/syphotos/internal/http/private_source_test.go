@@ -36,36 +36,6 @@ func (f *photoControlFixture) PlanRouting(_ context.Context, scope storage.Scope
 	return model.SourcePlanRouting{Scope: scope}, f.err
 }
 
-func (f *photoControlFixture) Preflight(_ context.Context, scope storage.Scope, epoch string) (model.SourcePreflight, error) {
-	f.calls++
-	if scope != f.scope {
-		return model.SourcePreflight{}, errors.New("wrong identity")
-	}
-	return model.SourcePreflight{Scope: scope, Epoch: epoch, CAS: "12345678-1234-1234-1234-123456789abc"}, f.err
-}
-
-func (f *photoControlFixture) AcceptPlan(_ context.Context, scope storage.Scope, epoch, _ string, link storage.Reference) (model.SourcePlanReference, error) {
-	f.calls++
-	if scope != f.scope {
-		return model.SourcePlanReference{}, errors.New("wrong identity")
-	}
-	if f.wrong {
-		link.EventID = "$other"
-	}
-	return model.SourcePlanReference{Epoch: epoch, Link: link}, f.err
-}
-
-func (f *photoControlFixture) StartPreflight(_ context.Context, scope storage.Scope, epoch string) (model.SourcePreflightInfo, error) {
-	f.calls++
-	if scope != f.scope {
-		return model.SourcePreflightInfo{}, errors.New("wrong identity")
-	}
-	if f.wrong {
-		scope.Subject = "other"
-	}
-	return model.SourcePreflightInfo{Scope: scope, Epoch: epoch, CAS: "12345678-1234-1234-1234-123456789abc", SHA256: strings.Repeat("1", 64)}, f.err
-}
-
 func photoControlRequest(t *testing.T, scope storage.Scope, method, path, body string) *http.Request {
 	t.Helper()
 	ctx := tenancy.Into(t.Context(), tenancy.Tenant{Slug: scope.Tenant})
@@ -83,9 +53,6 @@ func TestPhotosControlPlaneUsesSharedVerifiedScopeAndSanitizesFailures(t *testin
 	scope := storage.Scope{Tenant: "acme", Subject: "alice", Product: "photos"}
 	for _, route := range []struct{ method, path, body string }{
 		{http.MethodGet, "/private-storage/plan?subject=bob&tenant=other", ""},
-		{http.MethodPost, "/private-storage/preflight", `{"epoch":"12345678-1234-1234-1234-123456789abc"}`},
-		{http.MethodPost, "/private-storage/preflight/paged", `{"epoch":"12345678-1234-1234-1234-123456789abc"}`},
-		{http.MethodPost, "/private-storage/plan", `{"epoch":"12345678-1234-1234-1234-123456789abc","cas":"12345678-1234-1234-1234-123456789abc","link":{"room_id":"!photos:test","event_id":"$plan"}}`},
 	} {
 		for _, change := range []string{"valid", "delegated", "foreign", "cancelled", "unavailable", "provider error", "wrong response"} {
 			t.Run(route.method+route.path+change, func(t *testing.T) {
@@ -116,9 +83,6 @@ func TestPhotosControlPlaneUsesSharedVerifiedScopeAndSanitizesFailures(t *testin
 					want = http.StatusInternalServerError
 				case "wrong response":
 					fixture.wrong = true
-					if route.path == "/private-storage/preflight" {
-						return
-					}
 					want = http.StatusInternalServerError
 				}
 				router := chi.NewRouter()
@@ -132,6 +96,61 @@ func TestPhotosControlPlaneUsesSharedVerifiedScopeAndSanitizesFailures(t *testin
 					t.Fatal("unauthorized request reached source")
 				}
 			})
+		}
+	}
+}
+
+// photoRetiredFixture es la fuente retenida entera en legacy y cuenta cada llamada:
+// el comienzo, el preflight y aceptar el plan no deben llegar a ella.
+type photoRetiredFixture struct {
+	photoPrivateSource
+	scope storage.Scope
+	calls int
+}
+
+func (f *photoRetiredFixture) State(_ context.Context, scope storage.Scope) (storage.AppMigrationState, error) {
+	f.calls++
+	return storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "legacy"}}, nil
+}
+
+func (f *photoRetiredFixture) PlanRouting(_ context.Context, scope storage.Scope) (model.SourcePlanRouting, error) {
+	f.calls++
+	return model.SourcePlanRouting{Scope: scope}, nil
+}
+
+// El comienzo de la copia a Matrix y lo que lo preparaba (preflight y plan)
+// contestan 410 sin llegar a la fuente (ADR 0091). La lectura del modo y la del
+// plan aceptado se quedan: una app antigua con la fuente ya congelada las necesita
+// para terminar su copia.
+//
+// VISTO EN ROJO (2026-12-06), con cada inversión por separado:
+//   - montando guard.State en los cuatro POST: «Photos aceptó un paso de la copia a
+//     Matrix /private-storage/migration 200 {…"mode":"legacy"…} 1»;
+//   - montando h.routing en POST /private-storage/plan: «Photos aceptó un paso de
+//     la copia a Matrix /private-storage/plan 200 {"scope":{…"product":"photos"}} 1».
+func TestPhotosPrivateSourceRetiresMatrixCopy(t *testing.T) {
+	scope := storage.Scope{Tenant: "acme", Subject: "alice", Product: "photos"}
+	fixture := &photoRetiredFixture{scope: scope}
+	router := chi.NewRouter()
+	mountPhotosPrivateSource(router, fixture)
+	epoch := "12345678-1234-1234-1234-123456789abc"
+	for _, route := range []struct{ path, body string }{
+		{"/private-storage/migration", `{"epoch":"` + epoch + `"}`},
+		{"/private-storage/preflight", `{"epoch":"` + epoch + `"}`},
+		{"/private-storage/preflight/paged", `{"epoch":"` + epoch + `"}`},
+		{"/private-storage/plan", `{"epoch":"` + epoch + `","cas":"` + epoch + `","link":{"room_id":"!photos:test","event_id":"$plan"}}`},
+	} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, photoControlRequest(t, scope, http.MethodPost, route.path, route.body))
+		if w.Code != http.StatusGone || !strings.Contains(w.Body.String(), `"private_storage_matrix_retired"`) || fixture.calls != 0 {
+			t.Fatal("Photos aceptó un paso de la copia a Matrix", route.path, w.Code, w.Body.String(), fixture.calls)
+		}
+	}
+	for _, path := range []string{"/private-storage/migration", "/private-storage/plan"} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, photoControlRequest(t, scope, http.MethodGet, path, ""))
+		if w.Code != http.StatusOK {
+			t.Fatal("una lectura de la fuente retenida dejó de servirse", path, w.Code, w.Body.String())
 		}
 	}
 }

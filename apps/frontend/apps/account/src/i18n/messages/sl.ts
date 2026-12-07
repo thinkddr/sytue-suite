@@ -241,7 +241,11 @@ export const sl: AppCatalog<typeof en> = {
   'recovery.username.taken': 'To uporabniško ime ni na voljo.',
   'recovery.username.recent': 'Uporabniško ime ste spremenili pred manj kot 30 dnevi.',
   'recovery.username.is_address':
-    'V osebnem računu je uporabniško ime vaš naslov Sytue, zato ga tu ni mogoče spremeniti.',
+    'Uporabniško ime je vaš naslov Sytue in njegovega poštnega predala ni bilo mogoče preseliti, zato se ni nič spremenilo.',
+  'recovery.username.address_hint':
+    'Uporabniško ime je vaš naslov Sytue: če ga spremenite, se spremeni vaš naslov. Pošta na stari naslov vam še naprej prihaja in nihče drug ga ne more prevzeti. Spremenite ga lahko enkrat na 30 dni.',
+  'recovery.username.address_changed':
+    'Vaš naslov je zdaj {address}. Pošta, poslana na stari naslov, vam še vedno prihaja.',
   'recovery.phone.none':
     'Še nimate mobilne številke: dodajte jo, da se boste lahko prijavljali tudi z njo.',
   'recovery.phone.new': 'Nova mobilna številka',

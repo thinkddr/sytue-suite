@@ -20,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/auth/authtest"
 	"git.sytue.eu/sytue/one/apps/nucleo/calendar"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almanaque"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/records"
@@ -37,9 +38,15 @@ import (
 // (porCadaPuerto); TestContratoDeCalendarVenLoMismo hace lo mismo en los dos y compara
 // lo que enseña la pantalla.
 //
-// Diferencias aceptadas entre los dos puertos: solo el disco puede dejar a medias la
+// Desde el 2026-12-06 corre también sobre la base SQLite de Sytue Office
+// (`local/almanaque`, el plan B de §5.6), que no es un puerto del motor sino otro
+// almacén de filas debajo del MISMO repositorio (`calendar.NewSobre`).
+//
+// Diferencias aceptadas entre los puertos: solo el disco puede dejar a medias la
 // última línea de su diario (puertoDeCalendar.lineaCortada); en memoria el corte es la
-// respuesta perdida de una publicación, que prueban los dos.
+// respuesta perdida de una publicación, que prueban los dos del motor. En SQLite no hay
+// respuesta que perder: una escritura se confirma o no, en el mismo proceso
+// (puertoDeCalendar.sinRespuestaPerdida).
 //
 // Lo que el contrato destapó del almacén en disco, y ya no pasa (los dos en
 // `local/almacen`): dos procesos sobre el mismo almacén no veían lo que escribía el
@@ -95,6 +102,9 @@ type puertoDeCalendar struct {
 	// lineaCortada deja a medias la última escritura del almacén, como un corte de luz a
 	// mitad de escribir; nil si el puerto no lo puede simular.
 	lineaCortada func(t *testing.T, a *almacenDeCalendar)
+	// sinRespuestaPerdida: en el puerto no hay escrituras hechas cuya respuesta se
+	// pierda (opcionesDeApertura.corte).
+	sinRespuestaPerdida bool
 }
 
 var errCorteDeLuz = errors.New("prueba: la escritura se hizo pero la respuesta se perdió")
@@ -175,6 +185,27 @@ var puertosDeCalendar = []puertoDeCalendar{
 				Context: context.Background(), Scope: scope, Crypto: crypto,
 				Gateway: api.NewDrive("https://sin-red.invalid", nil, nil), Journal: journal, Source: origen,
 			}, o)
+			return repo, repo.Close
+		}}
+	}},
+	{nombre: "en SQLite", sinRespuestaPerdida: true, nuevo: func(t *testing.T) *almacenDeCalendar {
+		dir := t.TempDir()
+		return &almacenDeCalendar{dir: dir, abrir: func(t *testing.T, _ string, o opcionesDeApertura) (*calendar.Repository, func()) {
+			t.Helper()
+			// Cada proceso abre la base: dos procesos sobre la misma, como Calendar y el
+			// «Traer» del Hub en el equipo.
+			x, err := almanaque.Abrir(context.Background(), dir, sujetoDeCalendar)
+			if err != nil {
+				t.Fatal(err)
+			}
+			repo, err := x.Repositorio()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if o.comoLaConectada {
+				repo.ConservarRespuestas, repo.ConservarForma, repo.SerieALasExcepciones = false, false, false
+			}
+			repo.Correo = correoDeLaPersona
 			return repo, repo.Close
 		}}
 	}},
@@ -942,6 +973,9 @@ func TestContratoDeCalendarDosProcesos(t *testing.T) {
 // del almacén no lo tumba.
 func TestContratoDeCalendarCorteAMitad(t *testing.T) {
 	porCadaPuerto(t, func(t *testing.T, p puertoDeCalendar, a *almacenDeCalendar) {
+		if p.sinRespuestaPerdida {
+			t.Skip("una escritura en SQLite se confirma o no, en el mismo proceso: no hay respuesta que perder")
+		}
 		ctx := t.Context()
 		corte := &atomic.Bool{}
 		repo, cerrar := a.abrir(t, "app", opcionesDeApertura{corte: corte})

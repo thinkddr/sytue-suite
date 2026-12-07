@@ -29,7 +29,7 @@ const registrado = typeof document === 'undefined';
 if (registrado) GlobalRegistrator.register({ url: 'https://one.sytue.test/' });
 
 const { PrimerosPasos } = await import('./PrimerosPasos.js');
-const { clavePrimerosPasos, guionAntesDePintar } = await import('../lib/primeros-pasos.js');
+const { clavePrimerosPasos, GUION_ANTES_DE_PINTAR } = await import('../lib/primeros-pasos.js');
 
 const CLAVE = clavePrimerosPasos('u-1', 'acme');
 const fetchOriginal = globalThis.fetch;
@@ -123,12 +123,15 @@ test('ir a las descargas da la instalación por hecha; si es lo único, no queda
 });
 
 test('el guion de antes de pintar esconde lo mismo que el componente', () => {
+  // El HTML del SSR, a mano para que el componente no aplique nada por su cuenta: la
+  // tarjeta lleva su clave en `data-clave`, como la pinta el componente (lo vigila
+  // «el guion es el mismo para todos»).
   const ssr = (pasos: PasoPendiente[]) => {
-    document.body.innerHTML = `<section id="primeros-pasos"><ul>${pasos
+    document.body.innerHTML = `<section id="primeros-pasos" data-clave="${CLAVE}"><ul>${pasos
       .map((p) => `<li data-paso="${p.clave}"></li>`)
       .join('')}</ul></section>`;
     // eslint-disable-next-line no-new-func -- es el guion en línea tal cual sale en la página
-    new Function(guionAntesDePintar(CLAVE))();
+    new Function(GUION_ANTES_DE_PINTAR)();
     return document.getElementById('primeros-pasos')!;
   };
   expect(ssr(todos).hidden).toBe(false);
@@ -147,8 +150,13 @@ test('el guion de antes de pintar esconde lo mismo que el componente', () => {
   expect(ssr(todos).hidden).toBe(false);
 });
 
-test('la clave no puede cerrar el guion en mitad del HTML', () => {
-  expect(guionAntesDePintar(clavePrimerosPasos('</script><b>', 'x'))).not.toContain('</script>');
+// La CSP del portal solo deja correr este guion en línea por su hash, que se fija al
+// construir: si llevara la clave de la persona, cada una tendría otro y el navegador
+// lo bloquearía. VISTO EN ROJO con la clave de vuelta dentro del guion.
+test('el guion es el mismo para todos: la clave la lee de la tarjeta', () => {
+  expect(GUION_ANTES_DE_PINTAR).not.toContain('sytue.one.primerosPasos');
+  montar(todos);
+  expect(tarjeta()?.getAttribute('data-clave')).toBe(CLAVE);
 });
 
 test('sin los pasos del SSR se piden al BFF y la tarjeta entra si queda algo', async () => {

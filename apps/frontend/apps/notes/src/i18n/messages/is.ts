@@ -542,6 +542,7 @@ export const is: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Hluti sem opnast og lokast',
   'editor.tableDesc': 'Raðir og dálkar',
   'editor.columnsDesc': 'Raðaðu efni í dálka',
+  'editor.removeColumns': 'Fjarlægja dálka',
   'editor.hrDesc': 'Aðskildu hluta með línu',
   'editor.statusDesc': 'Litaður merkimiði fyrir stöðu',
   'editor.dateDesc': 'Dagsetning valin úr dagatali',

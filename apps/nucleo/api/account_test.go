@@ -249,3 +249,56 @@ func TestElAvatarQueNoHayNoEsUnFallo(t *testing.T) {
 		t.Fatalf("sin avatar: %d bytes, %q, %v", len(datos), tipo, err)
 	}
 }
+
+// TestLaRubricaGuardada: se lee la de la cuenta; sin ninguna (404) no es un fallo; se
+// guarda redondeada y DENTRO del lienzo, y se olvida con un DELETE.
+//
+// VISTO EN ROJO (2026-12-05) guardando los trazos tal cual, sin RedondearRubrica: el
+// cuerpo llevó el punto (-3, 150.04), que Sytue ID rechaza entero (validarRubrica).
+func TestLaRubricaGuardada(t *testing.T) {
+	var hay bool
+	var guardado, olvidada string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/me/rubrica":
+			if !hay {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			_, _ = io.WriteString(w, `{"trazos":[[[10,20],[30.5,40]]],"updated_at":"2026-12-05T10:00:00Z"}`)
+		case "PUT /api/v1/me/rubrica":
+			if r.Header.Get("Content-Type") != "application/json" {
+				w.WriteHeader(http.StatusUnsupportedMediaType)
+				return
+			}
+			cuerpo, _ := io.ReadAll(r.Body)
+			guardado = string(cuerpo)
+			_, _ = io.WriteString(w, `{"ok":true}`)
+		case "DELETE /api/v1/me/rubrica":
+			olvidada = r.URL.Path
+			_, _ = io.WriteString(w, `{"ok":true}`)
+		default:
+			w.WriteHeader(http.StatusTeapot)
+		}
+	}))
+	defer srv.Close()
+	a := NewAccount(srv.URL, nil, srv.Client())
+
+	if r, err := a.Rubrica(t.Context()); err != nil || r != nil {
+		t.Fatalf("sin rúbrica: %v, %v", r, err)
+	}
+	hay = true
+	if r, err := a.Rubrica(t.Context()); err != nil || len(r) != 1 || r[0][1] != [2]float64{30.5, 40} {
+		t.Fatalf("la guardada: %v, %v", r, err)
+	}
+	trazos := Trazos{{{-3, 150.04}, {100.04, 50.06}}, {}, {{480.2, 7}}}
+	if err := a.GuardarRubrica(t.Context(), trazos); err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"trazos":[[[0,148],[100,50.1]],[[480,7]]]}`; guardado != want {
+		t.Errorf("se guardó %s; quiero %s", guardado, want)
+	}
+	if err := a.OlvidarRubrica(t.Context()); err != nil || olvidada == "" {
+		t.Errorf("olvidar: %v", err)
+	}
+}

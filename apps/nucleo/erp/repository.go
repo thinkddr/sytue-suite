@@ -189,6 +189,62 @@ func (r *Repository) ListarCon(parent context.Context, modelo string, f api.ERPF
 	return api.ERPPagina{Registros: regs}, ctx.Err()
 }
 
+// Buscar es la búsqueda de TODOS los modelos a la vez, la del `/search` del servicio
+// (services/syerp/internal/store.Buscar) sobre el repositorio privado: lo vivo cuya
+// etiqueta o referencia contiene `q` (todo, sin término), lo último editado primero y,
+// a igualdad, por id descendente; 20 si no se dice cuántos, nunca más de 100. Sin término
+// es la actividad reciente del ERP que lee One con la cuenta fuera del servidor.
+func (r *Repository) Buscar(parent context.Context, q string, limite int) ([]api.ERPRegistro, error) {
+	if limite <= 0 {
+		limite = 20
+	}
+	limite = min(limite, 100)
+	q = strings.TrimSpace(q)
+	ctx, done, err := r.core.Start(parent)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	catalog, err := r.core.Catalog()
+	if err != nil {
+		return nil, err
+	}
+	entries, err := catalog.Entries()
+	if err != nil {
+		return nil, err
+	}
+	regs := []api.ERPRegistro{}
+	for _, entry := range entries {
+		if entry.Kind != "record" || entry.State != "live" {
+			continue
+		}
+		raw, err := catalog.ReadJSON(ctx, entry)
+		if err != nil {
+			return nil, err
+		}
+		var reg api.ERPRegistro
+		err = json.Unmarshal(raw, &reg)
+		clear(raw)
+		if err != nil {
+			return nil, ErrERP
+		}
+		if q != "" && !buscar.Contiene(reg.Etiqueta, q) && !buscar.Contiene(reg.Ref, q) {
+			continue
+		}
+		regs = append(regs, reg)
+	}
+	slices.SortFunc(regs, func(a, b api.ERPRegistro) int {
+		if order := b.EditadoEn.Compare(a.EditadoEn); order != 0 {
+			return order
+		}
+		return strings.Compare(b.ID, a.ID)
+	})
+	if len(regs) > limite {
+		regs = regs[:limite]
+	}
+	return regs, ctx.Err()
+}
+
 func (r *Repository) Estadisticas(ctx context.Context, modelo string) (api.ERPEstadisticas, error) {
 	pag, err := r.ListarCon(ctx, modelo, api.ERPFiltro{})
 	if err != nil {

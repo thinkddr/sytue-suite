@@ -215,6 +215,9 @@ export const pl: AppCatalog<typeof en> = {
   },
   'files.selection.move': 'Przenieś',
   'files.selection.download': 'Pobierz',
+  'files.zip.tooLarge':
+    'Zaznaczenie przekracza 512 MB i nie zmieści się w pliku ZIP przygotowanym w przeglądarce. Można je pobrać w częściach.',
+  'files.zip.failed': 'Nie udało się przygotować pliku ZIP.',
   'files.selection.trash': 'Kosz',
   'files.selection.clear': 'Wyczyść zaznaczenie',
   'shortcuts.title': 'Skróty klawiszowe',

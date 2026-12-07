@@ -240,7 +240,11 @@ export const lv: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Šis lietotājvārds nav pieejams.',
   'recovery.username.recent': 'Lietotājvārdu nomainījāt mazāk nekā pirms 30 dienām.',
   'recovery.username.is_address':
-    'Personīgajā kontā lietotājvārds ir jūsu Sytue adrese, tāpēc šeit to mainīt nevar.',
+    'Lietotājvārds ir jūsu Sytue adrese, un tās pastkasti neizdevās pārvietot, tāpēc nekas nav mainījies.',
+  'recovery.username.address_hint':
+    'Lietotājvārds ir jūsu Sytue adrese: to mainot, mainās jūsu adrese. Uz veco adresi jums joprojām pienāks pasts, un neviens cits to nevarēs paņemt. To var mainīt reizi 30 dienās.',
+  'recovery.username.address_changed':
+    'Jūsu adrese tagad ir {address}. Pasts, kas sūtīts uz veco, jums joprojām pienāk.',
   'recovery.phone.none':
     'Mobilā tālruņa numura vēl nav: pievienojiet to, lai varētu pieteikties arī ar to.',
   'recovery.phone.new': 'Jauns mobilā tālruņa numurs',

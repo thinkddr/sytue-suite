@@ -325,6 +325,10 @@ func (r *Repository) adoptSharedOutbound(ctx context.Context, s storage.AtomicCa
 	if err != nil {
 		return outboundIntent{}, err
 	}
+	return r.adoptSharedJob(ctx, s, job)
+}
+
+func (r *Repository) adoptSharedJob(ctx context.Context, s storage.AtomicCatalogSnapshot, job outboundSharedJob) (outboundIntent, error) {
 	work := outboundIntent{Version: 1, Attempt: job.Attempt, Input: job.Input, Fingerprint: job.Fingerprint, Message: job.Message, Envelope: bytes.Clone(job.Envelope), MIME: job.MIME, Size: job.Size, SHA256: job.SHA256, SentMailbox: job.SentMailbox, DraftMailbox: job.DraftMailbox, ReleaseAt: job.ReleaseAt, Nonce: bytes.Clone(job.Nonce), Proposal: job.Proposal, Published: true, Shared: true}
 	if err := r.validateOutbound(work); err != nil {
 		return work, err
@@ -332,7 +336,7 @@ func (r *Repository) adoptSharedOutbound(ctx context.Context, s storage.AtomicCa
 	if err := r.synchronizeSharedOutbound(ctx, s, &work); err != nil {
 		return work, err
 	}
-	err = r.saveOutbound(&work)
+	err := r.saveOutbound(&work)
 	return work, err
 }
 
@@ -412,36 +416,78 @@ func (r *Repository) DiscoverOutbound(parent context.Context) error {
 	})
 }
 
-func (r *Repository) discoverCatalogOutbound(ctx context.Context, s storage.AtomicCatalogSnapshot) (map[string]bool, []error, error) {
+// sharedOutboundIDs son los envíos que el catálogo tiene vivos, cada uno una vez.
+func sharedOutboundIDs(s storage.AtomicCatalogSnapshot) ([]string, error) {
 	seen := map[string]bool{}
-	var failures []error
+	var ids []string
 	for _, version := range s.Heads {
 		header, err := decodeHeader(version)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if header.Type != "outbound" || seen[header.ID] || version.Commit.State == "deleted" {
 			continue
 		}
 		seen[header.ID] = true
-		err = r.cfg.Journal.Exclusive(ctx, r.outboundOwner(), outboundNamespace, header.ID, func() error {
-			work, err := r.loadOutbound(header.ID)
-			defer clear(work.Envelope)
-			if err == nil {
-				return r.ensureSharedOutbound(ctx, s, &work)
-			}
-			if !errors.Is(err, ErrNotFound) {
-				return err
-			}
-			adopted, err := r.adoptSharedOutbound(ctx, s, header.ID)
-			clear(adopted.Envelope)
-			return err
+		ids = append(ids, header.ID)
+	}
+	return ids, nil
+}
+
+func (r *Repository) discoverCatalogOutbound(ctx context.Context, s storage.AtomicCatalogSnapshot) (map[string]bool, []error, error) {
+	ids, err := sharedOutboundIDs(s)
+	if err != nil {
+		return nil, nil, err
+	}
+	seen := map[string]bool{}
+	var failures []error
+	for _, id := range ids {
+		seen[id] = true
+		err := r.cfg.Journal.Exclusive(ctx, r.outboundOwner(), outboundNamespace, id, func() error {
+			return r.discoverSharedOutbound(ctx, s, id)
 		})
 		if err != nil {
 			failures = append(failures, err)
 		}
 	}
 	return seen, failures, nil
+}
+
+// discoverSharedOutbound reconcilia un envío vivo del catálogo con el diario, con
+// el cerrojo de su fila ya cogido.
+//
+// Si la fila local no vale, manda el trabajo compartido, igual que cuando no hay
+// fila: es lo que adopta y envía a su hora cualquier otro dispositivo de la
+// persona, y el relé solo acepta lo que registró con él, así que la fila que no
+// vale no la envía nadie pero el programado sí sale. Saltarla sin más lo quitaba
+// de «Programados» aquí, sin poder cancelarlo, mientras otro lo enviaba. La fila
+// se rehace con el trabajo compartido solo si este pasa validateSharedJob y el
+// recibo del relé lo confirma (adoptSharedJob); si no, se queda como estaba.
+//
+// Si es el trabajo compartido el que no vale aquí, no se adopta ni se envía, y
+// tampoco cierra «Programados» a los demás: se salta, y EnviosSaltados lo dice.
+// Cualquier otro fallo (red, conflicto) sigue siendo un fallo de la lista: lo que
+// no se pudo traer no se ve, y no se esconde en silencio.
+func (r *Repository) discoverSharedOutbound(ctx context.Context, s storage.AtomicCatalogSnapshot, id string) error {
+	work, err := r.loadOutbound(id)
+	defer clear(work.Envelope)
+	if err == nil {
+		return r.ensureSharedOutbound(ctx, s, &work)
+	}
+	if !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrRecord) {
+		return err
+	}
+	job, err := r.readSharedJob(ctx, s, id)
+	defer clear(job.Envelope)
+	if errors.Is(err, ErrRecord) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	adopted, err := r.adoptSharedJob(ctx, s, job)
+	clear(adopted.Envelope)
+	return err
 }
 
 func (r *Repository) discoverLocalOutbound(ctx context.Context, s storage.AtomicCatalogSnapshot, seen map[string]bool) ([]error, error) {
@@ -458,6 +504,9 @@ func (r *Repository) discoverLocalOutbound(ctx context.Context, s storage.Atomic
 		}
 		err := r.cfg.Journal.Exclusive(ctx, r.outboundOwner(), outboundNamespace, row.ID, func() error {
 			work, err := r.loadOutbound(row.ID)
+			if errors.Is(err, ErrRecord) {
+				return nil // no vale: se salta, como en PendingOutbound
+			}
 			if err != nil {
 				return err
 			}

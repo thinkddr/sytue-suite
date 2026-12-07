@@ -91,6 +91,8 @@ func main() {
 	box := mail.NuevoBuzon(p, buzon)
 	box.Abridor = a
 	box.AjustesOcultos = ocultas
+	// «Deshacer el envío» y «Lectura» de Ajustes, en las preferencias de esta instalación.
+	box.Preferencias = l.Personal()
 	p.Menu.DesplazadorNuevo = true
 	// La IA del redactor es la que la persona configuró en Ajustes (M-15), y se
 	// vuelve a enchufar si la cambia.

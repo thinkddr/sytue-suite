@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { expect, test } from 'bun:test';
 import {
+  isSourceReleaseProduct,
   releaseBeforeEmpty,
   sourceReleaseClient,
   type ReleaseOutcome,
@@ -27,13 +28,18 @@ test('Drive suelta su fuente por la ruta de su BFF; el resto, por la común', as
     if (input.endsWith('/release')) return Response.json({ mode: 'legacy' });
     return Response.json({ mode: 'frozen', epoch });
   };
-  for (const [product, root] of [
-    ['drive', '/drive/api/matrix/storage/migration'],
-    ['calendar', '/drive/api/private-storage/migration'],
+  for (const [product, basePath, root] of [
+    ['drive', '/drive', '/drive/api/matrix/storage/migration'],
+    ['calendar', '/drive', '/drive/api/private-storage/migration'],
+    // Sin estar en la lista, el aviso de Photos no se pinta (SourceReleaseNotice).
+    // VISTO EN ROJO (2026-12-06) sin 'photos' en sourceReleaseProducts: «Expected:
+    // true Received: false».
+    ['photos', '/photos', '/photos/api/private-storage/migration'],
   ] as const) {
+    expect(isSourceReleaseProduct(product)).toBe(true);
     urls.length = 0;
     const client = sourceReleaseClient({
-      basePath: '/drive',
+      basePath,
       actor,
       tenant: 'acme',
       product,

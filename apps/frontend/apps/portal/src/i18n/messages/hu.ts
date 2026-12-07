@@ -90,6 +90,7 @@ export const hu: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': '{app}-értesítések típus szerint',
   'inbox.prefsKindCritical': 'Mindig bekapcsolva: teendőt jelentenek Önnek',
   'inbox.prefsKind.messages': 'Új e-mailek',
+  'inbox.prefsKind.heldMail': 'A széfbe költözésig visszatartott levelek',
   'inbox.prefsKind.directMessages': 'Közvetlen üzenetek',
   'inbox.prefsKind.mentions': 'Említések',
   'inbox.prefsKind.invitations': 'Meghívások',
@@ -760,6 +761,8 @@ export const hu: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} nem válaszolt, ezért egyes találatok hiányozhatnak. Próbálja újra egy kis idő múlva.',
   'search.partialJoin': ' és ',
+  'recent.onDevice':
+    'Itt nem jelenik meg: {sources}. A tevékenység titkosítva van az eszközein; az adott alkalmazásban láthatja.',
   'search.showing': '{total} találatból {count} látható.',
   'search.loadMore': 'További találatok betöltése',
   'search.loadMoreFailed': 'Nem sikerült további találatokat betölteni. Próbáld újra.',

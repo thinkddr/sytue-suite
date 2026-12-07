@@ -250,6 +250,7 @@ export type {
   NotificationPref,
   NotificationSource,
   Intent,
+  RecentDetail,
 } from './hub/index.js';
 
 // Sytue DevX (cloud.sytue.eu — PaaS control plane)

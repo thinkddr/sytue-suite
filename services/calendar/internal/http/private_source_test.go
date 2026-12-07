@@ -32,12 +32,6 @@ func (s *calendarSourceFixture) PrivateStorageState(_ context.Context, owner str
 	return storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: s.scope, Mode: "legacy"}}, nil
 }
 
-func (s *calendarSourceFixture) BeginPrivateStorageMigration(_ context.Context, owner string, _ uuid.UUID) (storage.AppMigrationState, error) {
-	s.calls++
-	s.owner = owner
-	return storage.AppMigrationState{}, store.ErrPrivateStorageIngress
-}
-
 func (s *calendarSourceFixture) PrivateStorageSourcePage(context.Context, string, uuid.UUID, storage.LegacySourceCursor, int) (storage.StreamSourcePage, error) {
 	s.calls++
 	return storage.StreamSourcePage{}, store.ErrPrivateStorageEpoch
@@ -60,6 +54,12 @@ func calendarSourceRequest(t *testing.T, scope storage.Scope, method, path, body
 	return r
 }
 
+// El comienzo de la copia a Matrix contesta 410 sin llegar al almacén (ADR 0091):
+// la fuente sigue en legacy y la web puede seguir escribiendo.
+//
+// VISTO EN ROJO (2026-12-06), montando de nuevo un Begin que llega al almacén
+// (handlers.State en el POST): «Calendar aceptó el comienzo de la copia a Matrix 200
+// {"v":1,…,"mode":"legacy",…} 2».
 func TestCalendarPrivateSourceMountKeepsBeginClosedAndUsesVerifiedOwner(t *testing.T) {
 	scope := storage.Scope{Tenant: "acme", Subject: "alice", Product: "calendar"}
 	fixture := &calendarSourceFixture{scope: scope}
@@ -70,12 +70,12 @@ func TestCalendarPrivateSourceMountKeepsBeginClosedAndUsesVerifiedOwner(t *testi
 	if w.Code != http.StatusOK || fixture.owner != "alice" {
 		t.Fatal("source route used URL identity", w.Code, fixture.owner)
 	}
+	before := fixture.calls
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, calendarSourceRequest(t, scope, http.MethodPost, "/private-storage/migration", `{"epoch":"12345678-1234-1234-1234-123456789abc"}`))
-	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "private_calendar_ingress_required") {
-		t.Fatal("Calendar Begin opened without continuing ingress", w.Code, w.Body.String())
+	if w.Code != http.StatusGone || !strings.Contains(w.Body.String(), `"private_storage_matrix_retired"`) || fixture.calls != before {
+		t.Fatal("Calendar aceptó el comienzo de la copia a Matrix", w.Code, w.Body.String(), fixture.calls)
 	}
-	before := fixture.calls
 	r := calendarSourceRequest(t, scope, http.MethodGet, "/private-storage/migration", "")
 	r = r.WithContext(authn.Into(r.Context(), authn.Claims{Tenant: "acme", Subject: "alice", Delegado: true}))
 	w = httptest.NewRecorder()

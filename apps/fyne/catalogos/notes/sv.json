@@ -220,6 +220,7 @@
   "editor.quoteDesc": "Ett framhävt citat",
   "editor.readingTime": "{minutes} min läsning",
   "editor.redo": "Gör om",
+  "editor.removeColumns": "Ta bort kolumner",
   "editor.replace": "Ersätt",
   "editor.replaceAll": "Ersätt alla",
   "editor.replaceWith": "Ersätt med",

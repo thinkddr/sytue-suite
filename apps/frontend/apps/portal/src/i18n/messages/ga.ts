@@ -105,6 +105,7 @@ export const ga: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Fógraí {app} de réir cineáil',
   'inbox.prefsKindCritical': 'Ar siúl i gcónaí: caithfidh tú beart a dhéanamh orthu',
   'inbox.prefsKind.messages': 'Ríomhphoist nua',
+  'inbox.prefsKind.heldMail': 'Post ag fanacht go mbogfar chuig an gcrann é',
   'inbox.prefsKind.directMessages': 'Teachtaireachtaí díreacha',
   'inbox.prefsKind.mentions': 'Tagairtí duit',
   'inbox.prefsKind.invitations': 'Cuirí',
@@ -813,6 +814,8 @@ export const ga: AppCatalog<typeof en> = {
   'search.partial':
     "Níor fhreagair {sources}, mar sin d'fhéadfadh torthaí a bheith in easnamh. Bain triail eile as i gceann tamaillín.",
   'search.partialJoin': ' agus ',
+  'recent.onDevice':
+    'Tá an ghníomhaíocht ó {sources} criptithe ar do ghléasanna agus ní thaispeántar anseo í: féach í san aip féin.',
   'search.showing': 'Ag taispeáint {count} as {total} toradh.',
   'search.loadMore': 'Lódáil tuilleadh torthaí',
   'search.loadMoreFailed': 'Níorbh fhéidir tuilleadh torthaí a lódáil. Bain triail eile as.',

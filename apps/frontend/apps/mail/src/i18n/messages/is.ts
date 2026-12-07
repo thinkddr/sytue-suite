@@ -122,6 +122,7 @@ export const is: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Tíminn til að hætta við var vistaður',
   'settings.readingSaved': 'Lestrarstillingar vistaðar',
+  'settings.onThisDevice': 'Á þessu tæki',
   'settings.readingTitle': 'Lestur',
   'settings.autoAdvanceTitle': 'Eftir að setja í safn eða eyða',
   'settings.autoAdvanceDescription': 'Hvað opnast þegar samtalið sem þú lest fer úr möppunni.',

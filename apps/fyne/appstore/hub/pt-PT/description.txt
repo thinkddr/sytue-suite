@@ -1,14 +1,15 @@
-A página inicial da suite: aplicações, ações rápidas, atividade recente e avisos.
+O Sytue One reúne todo o seu espaço de trabalho numa só aplicação. Inicie sessão uma vez com o seu Sytue ID e passe de uma secção para outra; a página inicial junta a agenda de hoje, o correio por ler, o trabalho recente e as notificações.
 
-• Um lançador com todas as suas aplicações e as que a sua organização liga.
-• A agenda de hoje e o correio por ler na página inicial, junto ao que é recente na suite e às suas notificações.
-• Ligue os seus dispositivos e transfira as aplicações nativas.
-• Um lançador com as aplicações da suite e as de terceiros que a sua organização liga.
-• Ações rápidas: escrever um email, novo documento, carregar para o Drive, criar um evento.
-• Recente em toda a suite: os últimos elementos do Drive, Docus, Mail ou Rooms.
-• Centro de notificações e presença partilhados em toda a suite.
-• Ligar os seus dispositivos: perfil para iPhone e Mac, Android e computador, em dois passos.
-• Transferências das aplicações nativas para computador e telemóvel.
-• Um assistente de boas-vindas que prepara a organização sem manuais.
+• Docus: documentos de texto, editados em conjunto em tempo real.
+• Calcus: folhas de cálculo com fórmulas, formatação condicional e validação de dados.
+• Diapos: apresentações com os temas da sua organização.
+• CertiPDF: leia, anote e assine PDF com o seu próprio certificado.
+• Notepads: notas, cadernos e ideias.
+• Drive: carregue, organize e partilhe ficheiros com ligações controladas.
+• Photos: galeria e editor de fotografias, com os originais guardados no Drive.
+• Bases: tabelas ligadas para clientes, encomendas ou stock.
+• ERP: clientes, vendas, faturação e contabilidade da sua organização.
+
+Mail, Calendar, Rooms e Cast são aplicações à parte que usam o mesmo Sytue ID.
 
 Cifrado em trânsito (TLS 1.3). A infraestrutura da Sytue está na UE. A localização dos serviços externos depende do respetivo fornecedor.

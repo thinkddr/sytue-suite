@@ -23,6 +23,7 @@ import (
 	"context"
 	"io"
 	"net/url"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -51,6 +52,16 @@ const (
 	anchoInicial = 1280
 	altoInicial  = 800
 )
+
+// extensionesOriginal son las que Cast acepta al subir (api.CastExtensionesOriginal),
+// sin el punto, que es como las pide el selector.
+func extensionesOriginal() []string {
+	out := make([]string, len(api.CastExtensionesOriginal))
+	for i, e := range api.CastExtensionesOriginal {
+		out[i] = strings.TrimPrefix(e, ".")
+	}
+	return out
+}
 
 func main() {
 	a := app.New()
@@ -104,7 +115,7 @@ func main() {
 		organizacion := resources.PrivateStorageScope().Tenant
 		p.AbrirDrive = func() { _ = api.AbrirEn(a, s.Apex(), "drive", organizacion, "/") }
 		p.Elegir = func() ([]string, error) {
-			return ficheros.ElegirConTipos(tr.T("upload.choose", nil), "mp4", "m4v", "mov", "mkv", "webm", "avi")
+			return ficheros.ElegirConTipos(tr.T("upload.choose", nil), extensionesOriginal()...)
 		}
 		p.ElegirImagen = func() (string, error) {
 			fs, err := ficheros.ElegirConTipos(tr.T("manage.posterUpload", nil), "jpg", "jpeg", "png", "webp")

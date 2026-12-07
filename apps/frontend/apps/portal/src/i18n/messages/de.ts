@@ -107,6 +107,7 @@ export const de: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': '{app}-Benachrichtigungen nach Art',
   'inbox.prefsKindCritical': 'Immer aktiv: Hier müssen Sie handeln',
   'inbox.prefsKind.messages': 'Neue E-Mails',
+  'inbox.prefsKind.heldMail': 'E-Mails, die auf den Umzug in den Tresor warten',
   'inbox.prefsKind.directMessages': 'Direktnachrichten',
   'inbox.prefsKind.mentions': 'Erwähnungen',
   'inbox.prefsKind.invitations': 'Einladungen',
@@ -827,6 +828,8 @@ export const de: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} hat nicht geantwortet, daher können Ergebnisse fehlen. Versuchen Sie es gleich noch einmal.',
   'search.partialJoin': ' und ',
+  'recent.onDevice':
+    'Die Aktivität aus {sources} ist auf Ihren Geräten verschlüsselt und erscheint hier nicht: Sie sehen sie in der jeweiligen App.',
   'search.showing': '{count} von {total} Ergebnissen werden angezeigt.',
   'search.loadMore': 'Weitere Ergebnisse laden',
   'search.loadMoreFailed': 'Weitere Ergebnisse konnten nicht geladen werden. Versuche es erneut.',

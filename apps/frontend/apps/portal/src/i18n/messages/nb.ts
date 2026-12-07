@@ -88,6 +88,7 @@ export const nb: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Varsler fra {app} etter type',
   'inbox.prefsKindCritical': 'Alltid på: disse krever at du handler',
   'inbox.prefsKind.messages': 'Nye e-poster',
+  'inbox.prefsKind.heldMail': 'E-post som venter på flyttingen til hvelvet',
   'inbox.prefsKind.directMessages': 'Direktemeldinger',
   'inbox.prefsKind.mentions': 'Omtaler',
   'inbox.prefsKind.invitations': 'Invitasjoner',
@@ -745,6 +746,8 @@ export const nb: AppCatalog<typeof en> = {
   'recent.hubDown': 'Huben svarer ikke akkurat nå. Arbeidet ditt er trygt; prøv igjen.',
   'search.partial': '{sources} svarte ikke, så noen resultater kan mangle. Prøv igjen om litt.',
   'search.partialJoin': ' og ',
+  'recent.onDevice':
+    'Aktiviteten fra {sources} er kryptert på enhetene dine og vises ikke her: du ser den i den aktuelle appen.',
   'search.showing': 'Viser {count} av {total} resultater.',
   'search.loadMore': 'Last inn flere resultater',
   'search.loadMoreFailed': 'Kunne ikke laste inn flere resultater. Prøv igjen.',

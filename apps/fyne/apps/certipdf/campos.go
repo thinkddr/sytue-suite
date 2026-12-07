@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -94,6 +95,9 @@ func (c *panelCampos) formulario(campos []Campo) fyne.CanvasObject {
 	if !l.c.Permisos.RellenarCampos && l.c.Permisos.SoloConClaveDeDueno {
 		filas = append(filas, avisoAmbar(c.t("pdf.blocked.fill"), ancho))
 	}
+	if l.c.XFA == "dinamico" {
+		filas = append(filas, avisoAmbar(c.t("pdf.fields.xfaDynamic"), ancho))
+	}
 	for _, x := range campos {
 		filas = append(filas, c.campoEditable(x, ancho))
 	}
@@ -126,7 +130,20 @@ func (c *panelCampos) campoEditable(x Campo, ancho float32) fyne.CanvasObject {
 	valor := c.valores[nombre]
 	var control fyne.CanvasObject
 	switch {
-	case x.Tipo == "casilla" || x.Tipo == "opcion":
+	case x.Tipo == "lista" && x.Multiple:
+		// Varias a la vez: una casilla por opción. El valor las lleva una por línea,
+		// en el orden de la lista, que es como las lee y las escribe el motor.
+		filas := make([]fyne.CanvasObject, 0, len(x.Opciones))
+		for _, o := range x.Opciones {
+			casilla := nuevaCasillaNativa(o, slices.Contains(strings.Split(valor, "\n"), o), func(si bool) {
+				poner(conOpcionDeLista(x.Opciones, c.valores[nombre], o, si))
+			})
+			casilla.esc, casilla.hueco, casilla.tinta = tema.TextoXS, tema.Espacio(2), "text"
+			casilla.Inerte = x.SoloLectura
+			filas = append(filas, container.New(alPrincipio{}, casilla))
+		}
+		control = container.New(ui.Margen{Arr: tema.Espacio(0.5)}, container.NewVBox(filas...))
+	case x.Tipo == "casilla" || (x.Tipo == "opcion" && len(x.Opciones) == 0):
 		casilla := nuevaCasillaNativa(c.t("pdf.fields.checked"), valor != "" && valor != "Off", func(si bool) {
 			if si {
 				poner("si")
@@ -137,7 +154,9 @@ func (c *panelCampos) campoEditable(x Campo, ancho float32) fyne.CanvasObject {
 		casilla.esc, casilla.hueco, casilla.tinta = tema.TextoXS, tema.Espacio(2), "text"
 		casilla.Inerte = x.SoloLectura
 		control = container.New(ui.Margen{Arr: tema.Espacio(0.5)}, container.New(alPrincipio{}, casilla))
-	case x.Tipo == "lista" || x.Tipo == "desplegable":
+	case x.Tipo == "lista" || x.Tipo == "desplegable" || x.Tipo == "opcion":
+		// Un grupo de radio con opciones es elegir una entre varias, igual que una
+		// lista: como casilla solo se podía marcar la primera.
 		opciones := append([]string{c.t("pdf.fields.choose")}, x.Opciones...)
 		s := ui.NuevoSelector(opciones, func(k int) {
 			if k == 0 {
@@ -171,7 +190,8 @@ func (c *panelCampos) campoEditable(x Campo, ancho float32) fyne.CanvasObject {
 		e.Contrasena(x.Contrasena)
 		e.PonerTexto(valor)
 		e.AlCambiar(poner)
-		e.Inerte(x.SoloLectura || x.Tipo == "firma")
+		// Un campo calculado lo pone el motor al rellenar: escribir en él no sirve.
+		e.Inerte(x.SoloLectura || x.Tipo == "firma" || x.Calculado)
 		control = e
 	}
 	return container.New(ui.Columna{}, c.etiqueta(x, ancho), control)
@@ -222,6 +242,19 @@ func (c *panelCampos) guardar(campos []Campo) {
 // en los mensajes.
 const ficheroXFDF = "datos" + ".xfdf"
 
+// conOpcionDeLista es el valor de una lista de selección múltiple tras marcar o
+// desmarcar una opción: las elegidas, una por línea y en el orden de la lista.
+func conOpcionDeLista(opciones []string, valor, opcion string, marcada bool) string {
+	antes := strings.Split(valor, "\n")
+	var elegidas []string
+	for _, o := range opciones {
+		if (o == opcion && marcada) || (o != opcion && slices.Contains(antes, o)) {
+			elegidas = append(elegidas, o)
+		}
+	}
+	return strings.Join(elegidas, "\n")
+}
+
 // cambiosDe son los valores que difieren de los del documento.
 func cambiosDe(campos []Campo, valores map[string]string) map[string]string {
 	r := map[string]string{}
@@ -263,7 +296,7 @@ func (c *panelCampos) importar() {
 	}
 	titulo := c.t("pdf.fields.import")
 	go func() {
-		rutas, err := ficheros.ElegirConTipos(titulo, "xfdf", "xml")
+		rutas, err := ficheros.ElegirConTipos(titulo, "xfdf", "xml", "fdf")
 		if err != nil || len(rutas) == 0 {
 			return
 		}

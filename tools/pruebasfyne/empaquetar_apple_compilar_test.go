@@ -143,7 +143,8 @@ func empaquetarFixtureIOS(t *testing.T) empaquetarIOS {
 	empaquetarEjecutable(t, empaquetarUnir(f.dir, "bin/xcrun"), empaquetarXcrunDePrueba)
 	// Sin copia de implementación: se cargan las funciones del empaquetador de verdad.
 	funciones := empaquetarExtraerFunciones(guiontest.Leer(t, d.guion), false, "metadato", "binario_de", "arquitectura_de", "verificar_arquitectura",
-		"minimo_ios", "enlace_widgets_apple", "permiso_enlace_widgets_apple", "compilar_ios", "verificar_minimo_ios", "verificar_ios_paquete")
+		"minimo_ios", "enlace_widgets_apple", "permiso_enlace_widgets_apple", "conjunto_activo", "etiquetas_go", "compilar_ios",
+		"verificar_minimo_ios", "verificar_ios_paquete")
 	guiontest.Escribir(t, empaquetarUnir(f.dir, "funciones.sh"), funciones)
 	if !empaquetarHay(funciones, `^compilar_ios\(\) \{`) || !empaquetarHay(funciones, `^verificar_ios_paquete\(\) \{`) {
 		t.Fatal("la prueba no encuentra compilar_ios o verificar_ios_paquete en empaquetar.sh")

@@ -78,6 +78,49 @@ func TestPrivateRecordsViewsOwnTheirMetadataAndCheckEntryIdentity(t *testing.T) 
 	}
 }
 
+// VISTO EN ROJO devolviendo lo guardado tal cual, o copiando dentro de lo guardado las
+// versiones y devolviéndolo: «lo cambiado en una lista devuelta llegó a la siguiente».
+// Que no se suelte lo guardado al cambiar las cabezas lo cazan, al extender el catálogo
+// tras una escritura o al cargarlo entero, las pruebas de contrato de Bases
+// (TestContratoDeBasesEsquema y las demás) y, al refrescar con RefreshPrivateData,
+// TestRefrescarTraeLaTablaQueCreoOtroRepositorio.
+//
+// La lista de Entries se guarda hasta que cambian las cabezas (listado): lo que quien la
+// recibe cambie en sus entradas no llega a la del siguiente que la pide, y una cabeza
+// nueva sale en la siguiente lista.
+func TestLaListaGuardadaDelCatalogoNoSeComparte(t *testing.T) {
+	scope := storage.Scope{Tenant: "acme", Subject: "alice", Product: "contacts"}
+	r := &Repository{cfg: Config{Scope: scope, Product: "contacts", EntityKind: "entity", ReceiptKind: "receipt"}, ready: true, heads: map[string][]storage.ObjectVersion{}}
+	cabeza := func(id string) storage.ObjectVersion {
+		summary, _ := json.Marshal(entity{Kind: "entity", Entity: "member", ID: id, SHA256: hashBytes(nil)})
+		return storage.ObjectVersion{ObjectID: r.object("member", id), Commit: storage.ObjectCommit{State: "live", Metadata: summary}}
+	}
+	ana := cabeza("ana")
+	r.heads[ana.ObjectID] = []storage.ObjectVersion{ana}
+	primera, err := (catalogView{r: r}).Entries()
+	if err != nil || len(primera) != 1 {
+		t.Fatal(primera, err)
+	}
+	primera[0].ID = "otra"
+	primera[0].State = "deleted"
+	primera[0].Version.Commit.Metadata[0] = '!'
+	segunda, err := (catalogView{r: r}).Entries()
+	if err != nil || len(segunda) != 1 {
+		t.Fatal(segunda, err)
+	}
+	if segunda[0].ID != "ana" || segunda[0].State != "live" || !bytes.Equal(segunda[0].Version.Commit.Metadata, ana.Commit.Metadata) {
+		t.Fatalf("lo cambiado en una lista devuelta llegó a la siguiente: %+v", segunda[0])
+	}
+	// Las cabezas cambian como las cambia refresh: con ellas se suelta lo guardado.
+	bruno := cabeza("bruno")
+	r.heads = map[string][]storage.ObjectVersion{ana.ObjectID: {ana}, bruno.ObjectID: {bruno}}
+	r.listado = nil
+	tercera, err := (catalogView{r: r}).Entries()
+	if err != nil || len(tercera) != 2 || tercera[1].ID != "bruno" {
+		t.Fatal("la lista no tiene la cabeza nueva:", tercera, err)
+	}
+}
+
 func TestPrivateRecordsPublicCatalogKeepsReadinessAndCloseGates(t *testing.T) {
 	r := &Repository{cfg: Config{Context: t.Context()}, gate: offline.NewWorkGate(t.Context())}
 	if _, err := r.Catalog(); !errors.Is(err, ErrNotReady) {

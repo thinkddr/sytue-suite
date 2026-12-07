@@ -84,7 +84,7 @@ func (b *Buzon) programar(rd *redaccion, cuando time.Time, ok bool) {
 		return
 	}
 	if rd.privado != nil {
-		b.confirmarEnvioPrivado(rd, de, s.Destinatarios(), crudo, cuando)
+		b.confirmarEnvioPrivado(rd, de, s.Destinatarios(), crudo, func() time.Time { return cuando })
 		return
 	}
 	if rd.pararAuto != nil {

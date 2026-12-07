@@ -27,11 +27,17 @@ var relojHilo = time.Now
 // rotuloUltimaRespuesta es «Última respuesta hace 5 min», o "" si el servicio no dio la
 // hora (una raíz de antes del indicador, o un mensaje sin hilo).
 func (f *FilaMensaje) rotuloUltimaRespuesta() string {
-	if f.Mensaje.UltimaRespuesta.IsZero() {
+	return rotuloUltimaRespuestaDe(f.T, f.Locale, f.Mensaje)
+}
+
+// rotuloUltimaRespuestaDe es ese rótulo para m, sin fila: el historial lo compara para
+// saber si una fila guardada sigue diciendo lo mismo (filasguardadas.go).
+func rotuloUltimaRespuestaDe(t *i18n.Translator, l i18n.Locale, m Mensaje) string {
+	if m.UltimaRespuesta.IsZero() {
 		return ""
 	}
-	return f.T.T("thread.lastReply", i18n.Vars{
-		"when": i18n.FormatTimeAgo(f.Locale, f.Mensaje.UltimaRespuesta, relojHilo()),
+	return t.T("thread.lastReply", i18n.Vars{
+		"when": i18n.FormatTimeAgo(l, m.UltimaRespuesta, relojHilo()),
 	})
 }
 

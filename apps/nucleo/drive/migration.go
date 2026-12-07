@@ -357,8 +357,11 @@ func (r *Repository) versions(object string) []storage.ObjectVersion {
 	return versions
 }
 
+// receiptObject es el objeto del recibo de la importación de `epoch`.
+func receiptObject(epoch string) string { return "drive_migration_" + digest([]byte(epoch)) }
+
 func (r *Repository) completed(ctx context.Context, state storage.LegacyMigrationState) (bool, error) {
-	versions := r.versions("drive_migration_" + digest([]byte(state.Epoch)))
+	versions := r.versions(receiptObject(state.Epoch))
 	if len(versions) == 0 {
 		return false, nil
 	}

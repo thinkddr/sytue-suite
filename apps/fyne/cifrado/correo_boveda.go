@@ -7,7 +7,8 @@ package cifrado
 // nativos), como la web (`almacenCorreo.ts`, `openVaultMailPrivate`):
 //
 //   - Se elige por la autoridad del correo que sirve Rooms, la misma lectura y la
-//     misma regla de la duda que la web (ElegirAlmacenCorreo).
+//     misma regla de la duda que la web (ElegirAlmacenCorreo, elegirDestinoCorreo
+//     y `almacenCorreo.ts`).
 //   - En la bóveda, el módulo de correo de siempre (mail/application) abre en modo
 //     de bóveda: su almacén es la bóveda (con su capa de ficheros), sus secretos
 //     de entrada son registros de la bóveda y sus acciones de entrada las firma la
@@ -47,6 +48,10 @@ const (
 	// CorreoRetirado: Rooms ya no honra la autoridad de Matrix del correo (ADR
 	// 0087, entrega 5) y la cuenta no tiene otra: solo queda pasar a la bóveda.
 	CorreoRetirado
+	// CorreoSinAcceso: Rooms dice que la cuenta no tiene acceso ahora (el 403
+	// `storage_access_denied`: Sytue ID no la da por activa en una organización
+	// activa). No es una duda: se explica, sin abrir nada y sin proponer vaciar.
+	CorreoSinAcceso
 )
 
 // codeRootEnrollmentRequired es el 409 de Rooms cuando el correo aún no tiene
@@ -56,6 +61,10 @@ const codeRootEnrollmentRequired = "storage_root_enrollment_required"
 // codeMatrixRetired es el 409 de Rooms con la autoridad de Matrix del correo
 // retirada (SYTUE_MAIL_SIN_MATRIX en Rooms): la cuenta tiene que pasar a la bóveda.
 const codeMatrixRetired = "storage_matrix_retired"
+
+// codeAccessDenied es el 403 de Rooms cuando la cuenta no tiene acceso: Sytue ID
+// no la da por activa en una organización activa. Un 403 sin él sigue siendo duda.
+const codeAccessDenied = "storage_access_denied"
 
 // LectorAutoridad es lo que se lee de Rooms para elegir (*api.Rooms).
 type LectorAutoridad interface {
@@ -72,13 +81,14 @@ func ElegirAlmacenCorreo(ctx context.Context, rooms LectorAutoridad, scope stora
 	authority, err := rooms.MatrixStorageAuthority(ctx, scope)
 	if err != nil {
 		var failure *api.Error
-		if errors.As(err, &failure) && failure.Status == http.StatusConflict {
-			switch failure.Code() {
-			case codeRootEnrollmentRequired:
-				return CorreoEnBoveda
-			case codeMatrixRetired:
-				return CorreoRetirado
-			}
+		switch {
+		case !errors.As(err, &failure):
+		case failure.Status == http.StatusConflict && failure.Code() == codeRootEnrollmentRequired:
+			return CorreoEnBoveda
+		case failure.Status == http.StatusConflict && failure.Code() == codeMatrixRetired:
+			return CorreoRetirado
+		case failure.Status == http.StatusForbidden && failure.Code() == codeAccessDenied:
+			return CorreoSinAcceso
 		}
 		return CorreoDudoso
 	}
@@ -105,27 +115,42 @@ const (
 	correoElegir
 	// correoPasar: la misma pantalla con Matrix retirada: solo pasar a la bóveda.
 	correoPasar
-	// correoSinComprobar: la duda con Matrix retirada: «Reintentar», sin abrir Matrix.
+	// correoSinComprobar: la duda que no puede ir por Matrix: «Reintentar», sin
+	// abrir Matrix ni vaciar.
 	correoSinComprobar
+	// correoMatrixDudoso: la duda, por Matrix, pero SIN la salida de vaciar.
+	correoMatrixDudoso
+	// correoSinAcceso: la cuenta no tiene acceso; se explica, con «Reintentar».
+	correoSinAcceso
 )
 
 // elegirDestinoCorreo: la bóveda gana SIEMPRE (con el traspaso hecho, o sin
-// Matrix, se abre la que hay y nunca se vacía otra vez); un traspaso pedido va
-// después; con Matrix retirada solo se ofrece pasar; con autoridad de Matrix
-// confirmada se ofrece elegir, salvo que en esta ejecución se eligiera seguir;
-// ante la duda, Matrix sin proponer nada, salvo que Rooms ya dijera que Matrix
-// está retirada (`matrixRetirada`): entonces «Reintentar», porque Matrix ya no
-// abriría.
+// Matrix, se abre la que hay y nunca se vacía otra vez); sin acceso, se explica.
+//
+// Una respuesta dudosa nunca lleva a vaciar: puede ocultar una bóveda que ya es
+// la autoridad y tiene correo (un traspaso ya registrado, o la autoridad que un
+// fallo de red no dejó leer). Así que la duda va por Matrix SIN la salida de
+// vaciar; y si Matrix no abriría (Rooms ya dijo que está retirada) o hay un
+// traspaso pedido a medias, «Reintentar» (`correoSinComprobar`), que vuelve a
+// preguntar en vez de vaciar a ciegas.
+//
+// Con una respuesta clara: un traspaso pedido se hace; con Matrix retirada solo
+// se ofrece pasar; con autoridad de Matrix confirmada se ofrece elegir, salvo que
+// en esta ejecución se eligiera seguir.
 func elegirDestinoCorreo(almacen AlmacenCorreo, traspasoPedido, seguirConMatrix, matrixRetirada bool) destinoCorreo {
 	switch {
 	case almacen == CorreoEnBoveda:
 		return correoBoveda
+	case almacen == CorreoSinAcceso:
+		return correoSinAcceso
+	case almacen == CorreoDudoso && (matrixRetirada || traspasoPedido):
+		return correoSinComprobar
+	case almacen == CorreoDudoso:
+		return correoMatrixDudoso
 	case traspasoPedido:
 		return correoTraspaso
 	case almacen == CorreoRetirado:
 		return correoPasar
-	case almacen == CorreoDudoso && matrixRetirada:
-		return correoSinComprobar
 	case almacen == CorreoEnMatrix && !seguirConMatrix:
 		return correoElegir
 	default:

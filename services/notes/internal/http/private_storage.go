@@ -18,9 +18,19 @@ import (
 
 type privateNotesSource interface {
 	PrivateStorageState(context.Context, string) (storage.AppMigrationState, error)
-	BeginPrivateStorageMigration(context.Context, string, uuid.UUID) (storage.AppMigrationState, error)
 	PrivateStorageSourcePage(context.Context, string, uuid.UUID, storage.LegacySourceCursor, int) (storage.StreamSourcePage, error)
 	PrivateStorageSourceBody(context.Context, string, uuid.UUID, string, string) (store.PrivateSourceBody, error)
+}
+
+// montarFuentePrivada monta la fuente retenida de Notes en el router autenticado.
+// Congelarla solo lo pedía el importador a Matrix de las apps nativas antiguas (ADR
+// 0091): el POST contesta 410 sin tocar nada. Leer el modo, terminar una copia ya
+// congelada y soltarla (soltarfuente, en NewRouter) se quedan.
+func (h *Handlers) montarFuentePrivada(api chi.Router) {
+	api.Get("/private-storage/migration", h.PrivateStorageState)
+	api.Post("/private-storage/migration", httpx.PrivateStorageMatrixRetired)
+	api.Get("/private-storage/migration/{epoch}/rows", h.PrivateStoragePage)
+	api.Get("/private-storage/migration/{epoch}/source/{kind}/{source}", h.PrivateStorageBody)
 }
 
 func (h *Handlers) privateNotesScope(w http.ResponseWriter, r *http.Request) (storage.Scope, bool) {
@@ -65,32 +75,6 @@ func (h *Handlers) PrivateStorageState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state, err := h.migration.PrivateStorageState(r.Context(), scope.Subject)
-	if err != nil {
-		httpx.Fail(w, r, traducir(err))
-		return
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	httpx.JSON(w, r, http.StatusOK, state)
-}
-
-func (h *Handlers) BeginPrivateStorage(w http.ResponseWriter, r *http.Request) {
-	scope, ok := h.privateNotesScope(w, r)
-	if !ok {
-		return
-	}
-	var input struct {
-		Epoch string `json:"epoch"`
-	}
-	if httpx.DecodeJSONLimit(w, r, &input, 128) != nil || !storage.MigrationEpoch(input.Epoch) {
-		httpx.Fail(w, r, httpx.ErrBadRequest)
-		return
-	}
-	epoch, err := uuid.Parse(input.Epoch)
-	if err != nil {
-		httpx.Fail(w, r, httpx.ErrBadRequest)
-		return
-	}
-	state, err := h.migration.BeginPrivateStorageMigration(r.Context(), scope.Subject, epoch)
 	if err != nil {
 		httpx.Fail(w, r, traducir(err))
 		return

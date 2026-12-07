@@ -701,6 +701,7 @@
   "settings.install": "Instalează",
   "settings.mailClientsDescription": "Thunderbird, Outlook, Apple Mail sau telefonul se conectează cu o parolă de aplicație, pe care o creezi în Sytue ID.",
   "settings.manage": "Gestionează",
+  "settings.onThisDevice": "Pe acest dispozitiv",
   "settings.openId": "Deschide Sytue ID",
   "settings.readingSaved": "Setările de citire au fost salvate",
   "settings.readingTitle": "Citire",

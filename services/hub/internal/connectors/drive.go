@@ -95,8 +95,13 @@ type driveRecentResponse struct {
 // Recent llama a GET /api/v1/recent?limit=... de Drive (updated_at DESC) y
 // normaliza. Solo ficheros: la actividad reciente del launcher enlaza a un
 // recurso abrible con el mismo deep-link que la búsqueda (/files/{id}); las
-// carpetas se omiten (su updated_at rebota por cambios de hijos: ruido).
+// carpetas se omiten (su updated_at rebota por cambios de hijos: ruido). Con la fuente
+// de la cuenta fuera de `legacy`, nada: su «Mi unidad» del servidor está congelada
+// (fuente.go).
 func (c *DriveConnector) Recent(ctx context.Context, token string, limit int) ([]domain.SearchHit, error) {
+	if enServidor, err := c.client.fuenteEnServidor(ctx, token, "drive"); !enServidor {
+		return nil, err
+	}
 	q := url.Values{}
 	q.Set("limit", strconv.Itoa(limit))
 

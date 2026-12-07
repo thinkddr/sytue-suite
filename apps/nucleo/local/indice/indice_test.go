@@ -17,10 +17,11 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/calendar"
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almanaque"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/cuadernos"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/indice"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/libreta"
-	"git.sytue.eu/sytue/one/apps/nucleo/notes"
 )
 
 // datosDePrueba llena una carpeta de datos de Sytue Office con lo que dejarían las
@@ -30,15 +31,6 @@ func datosDePrueba(t *testing.T) string {
 	t.Helper()
 	datos := t.TempDir()
 	ctx := t.Context()
-	abrir := func(producto string) *almacen.Recursos {
-		rec, err := almacen.Abrir(ctx, filepath.Join(datos, "Datos", producto), producto, "instalacion")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(rec.Cerrar)
-		return rec
-	}
-
 	bib, err := biblioteca.Abrir(filepath.Join(datos, "Documentos"), "docs", biblioteca.Persona{ID: "yo"})
 	if err != nil {
 		t.Fatal(err)
@@ -54,14 +46,12 @@ func datosDePrueba(t *testing.T) string {
 		t.Fatal(err)
 	}
 
-	n, err := notes.New(abrir("notes").Config)
+	// Notepads: sus cuadernos SQLite (`local/cuadernos`), abiertos escribiendo.
+	n, err := cuadernos.AbrirRepositorio(ctx, filepath.Join(datos, "Datos", "notes"), "instalacion", cuadernos.Opciones{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(n.Close)
-	if err := almacen.Preparar(ctx, n); err != nil {
-		t.Fatal(err)
-	}
 	libro, err := n.CreateNotebook(ctx, api.NotebookInput{Title: "Casa"})
 	if err != nil {
 		t.Fatal(err)
@@ -91,13 +81,12 @@ func datosDePrueba(t *testing.T) string {
 		t.Fatal(err)
 	}
 
-	k, err := calendar.New(abrir("calendar").Config)
+	// Calendar: su almanaque SQLite (`local/almanaque`), abierto escribiendo.
+	k, err := almanaque.AbrirRepositorio(ctx, filepath.Join(datos, "Datos", "calendar"), "instalacion", almanaque.Opciones{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := almacen.Preparar(ctx, k); err != nil {
-		t.Fatal(err)
-	}
+	t.Cleanup(k.Close)
 	cal, err := k.CreateCalendar(ctx, api.CalendarInput{Name: "casa", DisplayName: "Casa"})
 	if err != nil {
 		t.Fatal(err)
@@ -198,6 +187,11 @@ func TestRecientesSonDocumentosNotasYFicheros(t *testing.T) {
 // TestElHubNoEscribeEnLasCarpetasDeOtrasApps: leer no crea, no cambia ni borra nada.
 func TestElHubNoEscribeEnLasCarpetasDeOtrasApps(t *testing.T) {
 	datos := datosDePrueba(t)
+	// Calendar, abierto, vacía su diario poco después de escribir (almacen.Vaciado): eso
+	// es de Calendar, no del Hub, y se espera a que pase antes de mirar.
+	esperarAlDiario(t, filepath.Join(datos, "Datos", "calendar", almanaque.Fichero+"-wal"))
+	// Y Notepads, lo mismo.
+	esperarAlDiario(t, filepath.Join(datos, "Datos", "notes", cuadernos.Fichero+"-wal"))
 	foto := func() map[string]string {
 		out := map[string]string{}
 		_ = filepath.WalkDir(datos, func(ruta string, d fs.DirEntry, err error) error {
@@ -248,6 +242,64 @@ func TestElEnlaceLoAbreLaAppDuena(t *testing.T) {
 	}
 	if p, ok := indice.ProductoDeFichero("Informe.DOCX"); !ok || p != "docs" {
 		t.Fatal("docx =", p, ok)
+	}
+}
+
+// esperarAlDiario espera a que el diario WAL de ruta se vacíe: lo hace la app que lo
+// escribe poco después de escribir.
+func esperarAlDiario(t *testing.T, ruta string) {
+	t.Helper()
+	limite := time.Now().Add(10 * time.Second)
+	for {
+		if info, err := os.Stat(ruta); err == nil && info.Size() == 0 {
+			return
+		}
+		if time.Now().After(limite) {
+			t.Fatal("el diario no se vacía:", ruta)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// Mientras Calendar no haya estrenado su almanaque SQLite, el Hub lee sus eventos (la
+// búsqueda, Hoy y los avisos) del almacén de registros de antes.
+// VISTO EN ROJO (2026-12-06): sin leer el almacén cuando no hay almanaque, «evento del
+// almacén de antes = []»; y leyendo solo el almacén, con Calendar en el almanaque, «eventos
+// de hoy = []», «una serie diaria da un aviso por día: 0» y la búsqueda sin el evento.
+func TestElHubLeeLosEventosDelAlmacenDeAntes(t *testing.T) {
+	datos := t.TempDir()
+	ctx := t.Context()
+	rec, err := almacen.Abrir(ctx, filepath.Join(datos, "Datos", "calendar"), "calendar", "instalacion")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(rec.Cerrar)
+	k, err := calendar.New(rec.Config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(k.Close)
+	if err := almacen.Preparar(ctx, k); err != nil {
+		t.Fatal(err)
+	}
+	cal, err := k.CreateCalendar(ctx, api.CalendarInput{Name: "casa", DisplayName: "Casa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ahora := time.Now()
+	inicio := ahora.Add(time.Hour).Truncate(time.Minute)
+	if _, err := k.CreateEvent(ctx, cal.ID, api.EventInput{Summary: "Visita de la reforma", Start: inicio, End: inicio.Add(time.Hour), Reminders: &[]int{10}}); err != nil {
+		t.Fatal(err)
+	}
+	s := indice.Leer(datos)
+	if got := s.Buscar("reforma", 5); len(got) != 1 || got[0].Clase != indice.Evento || s.Fallos["calendar"] != nil {
+		t.Fatalf("evento del almacén de antes = %+v (%v)", got, s.Fallos)
+	}
+	if h := indice.LeerHoy(datos, inicio); len(h.Eventos) != 1 || h.Fallos["calendar"] != nil {
+		t.Fatalf("hoy del almacén de antes = %+v (%v)", h.Eventos, h.Fallos)
+	}
+	if por, fallos := indice.Avisos(datos, ahora); len(por["calendar"]) != 1 || fallos["calendar"] != nil {
+		t.Fatalf("avisos del almacén de antes = %+v (%v)", por["calendar"], fallos)
 	}
 }
 

@@ -8,8 +8,9 @@
 // El ALCANCE se desvía del contrato a propósito (que firmaba solo video_id|exp):
 // sin él, el token de reproducción que recibe cualquier espectador servía también
 // el original, aunque el dueño tuviera la descarga cerrada. Hay dos: `ver` (HLS,
-// WebM, póster) y `original`, y el alcance sale de la ruta pedida, así que un
-// token de `ver` no abre `/original` y al revés. Lo emite `play` (y la ficha, para el póster)
+// WebM, póster) y `original` (el original y sus conversiones a otro formato), y
+// el alcance sale de la ruta pedida, así que un token de `ver` no abre
+// `/original` ni `/conversions/…`, y al revés. Lo emite `play` (y la ficha, para el póster)
 // y lo verifica el servidor de ficheros. Caduca a las 6 horas: quien sigue viendo
 // pide otro `play`.
 //
@@ -62,9 +63,12 @@ const (
 	AlcanceOriginal Alcance = "original"
 )
 
-// AlcanceDe es el alcance que exige una ruta de /media.
+// AlcanceDe es el alcance que exige una ruta de /media. Una conversión es una
+// descarga como el original: todo lo que cuelga de `conversions/` exige el
+// alcance `original`, y un token de `ver` no la abre.
 func AlcanceDe(ruta string) Alcance {
-	if strings.TrimPrefix(ruta, "/") == RutaOriginal {
+	r := strings.TrimPrefix(ruta, "/")
+	if r == RutaOriginal || strings.HasPrefix(r, PrefijoConversiones) {
 		return AlcanceOriginal
 	}
 	return AlcanceVer
@@ -124,6 +128,15 @@ const (
 	RutaPoster   = "poster.jpg"
 	RutaOriginal = "original"
 )
+
+// PrefijoConversiones es donde van las conversiones a otro formato, bajo el
+// prefijo del vídeo en el almacén y en /media: `conversions/<formato><ext>`
+// (`conversions/mp4.mp4`). Los nombres válidos los da domain.FormatoDeFichero.
+const PrefijoConversiones = "conversions/"
+
+// RutaConversion es la ruta de /media del fichero de una conversión
+// (domain.Formato.Fichero: «mp4.mp4»).
+func RutaConversion(fichero string) string { return PrefijoConversiones + fichero }
 
 // RutaWebMDe es la ruta del WebM de una calidad: `webm/<q>p.webm`.
 func RutaWebMDe(q int) string { return "webm/" + strconv.Itoa(q) + "p.webm" }

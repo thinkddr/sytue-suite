@@ -92,6 +92,9 @@ func recibirArrastre(gw *glfw.Window, encima bool) {
 	}
 }
 
+// mismaVentana dice si `w` es la ventana de GLFW `gw`. Dentro de un conjunto `w` es el
+// apoderado de una sección (`apps/fyne/conjunto`), que solo corre RunNative mientras la
+// sección está al frente: lo soltado llega a la que se ve y no a las de detrás.
 func mismaVentana(w fyne.Window, gw *glfw.Window) (igual bool) {
 	nw, ok := w.(driver.NativeWindow)
 	if !ok {

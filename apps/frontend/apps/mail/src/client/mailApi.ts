@@ -23,6 +23,7 @@ import type {
  * (packages/ui/src/basePath.ts) no llega hasta aquí porque esto no es un fetch.
  */
 import { withBase } from '@sytue/ui';
+import { esFuenteRetenida } from '@sytue/config/matrix';
 import { dominioDeLogo } from '../lib/dominioRemitente.js';
 
 export type { Mailbox, EmailSummary, EmailAddress };
@@ -218,12 +219,24 @@ export async function contactoDelRemitente(email: string): Promise<string | null
   }
 }
 
-/** «Añadir a Contactos»: crea la ficha (o devuelve la que ya había) y da su id. */
+/**
+ * «Añadir a Contactos»: crea la ficha (o devuelve la que ya había) y da su id. Lanza
+ * `MailHttpError`; `contactosRetenidos` dice si fue por la fuente de Contacts retenida.
+ */
 export function anadirAContactos(
   name: string,
   email: string,
 ): Promise<{ id: string; created: boolean }> {
   return postJson('/api/contacts', { name, email });
+}
+
+/**
+ * ¿Contacts rechazó el alta porque su fuente ya no está en `legacy` (ADR 0091)? La
+ * libreta se sigue leyendo —es la copia congelada—, pero no admite altas hasta que la
+ * persona suelte la fuente en Sytue Contacts, que es el único sitio que la suelta.
+ */
+export function contactosRetenidos(err: unknown): boolean {
+  return err instanceof MailHttpError && esFuenteRetenida(err.status, err.code);
 }
 
 export function setSeen(emailId: string, seen: boolean): Promise<{ ok: boolean }> {

@@ -5,12 +5,15 @@
  * La puerta del correo privado con la autoridad de Matrix retirada en Rooms (ADR
  * 0087, entrega 5): solo se ofrece pasar a la bóveda, sin «seguir con el correo
  * anterior», y la duda ya no abre Matrix sino un «Reintentar». La puerta lo sabe
- * solo por la respuesta de Rooms. Ejecutar: `bun test`.
+ * solo por la respuesta de Rooms. Ante la duda nunca se ofrece vaciar, y el 403
+ * `storage_access_denied` se explica en vez de reintentarse para siempre.
+ * Ejecutar: `bun test`.
  */
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
+import { useT } from '../i18n/index.js';
 import { en } from '../i18n/messages/en.js';
 import { PrivateMailGate } from './PrivateMailGate.js';
 
@@ -19,21 +22,30 @@ if (typeof document === 'undefined') GlobalRegistrator.register();
 const fetchOriginal = globalThis.fetch;
 let respuestas: Array<() => Response> = [];
 let pedidos = 0;
+let rutas: string[] = [];
 
 beforeEach(() => {
   respuestas = [];
   pedidos = 0;
+  rutas = [];
   globalThis.localStorage.clear();
   globalThis.sessionStorage.clear();
-  globalThis.fetch = (async () => {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
     pedidos++;
+    rutas.push(String(input));
     const siguiente = respuestas.shift();
     if (!siguiente) throw new Error('sin red');
     return siguiente();
   }) as unknown as typeof fetch;
 });
 
+// Lo pintado se desmonta al acabar cada prueba: la puerta de Matrix sigue pidiendo
+// su arranque después de pintarse, y sin desmontarla esa petición se come la
+// respuesta preparada para la prueba siguiente.
+const montados: HTMLElement[] = [];
+
 afterEach(() => {
+  for (const host of montados.splice(0)) render(null, host);
   globalThis.fetch = fetchOriginal;
   document.body.innerHTML = '';
 });
@@ -41,12 +53,13 @@ afterEach(() => {
 const retirada = () =>
   Response.json({ error: { code: 'storage_matrix_retired' } }, { status: 409 });
 
-async function pintar() {
+async function pintar(vault = true) {
   const host = document.createElement('div');
   document.body.appendChild(host);
+  montados.push(host);
   await act(async () => {
     render(
-      <PrivateMailGate vault actor="user-1" tenant="acme" locale="en">
+      <PrivateMailGate vault={vault} actor="user-1" tenant="acme" locale="en">
         {() => <p>buzón</p>}
       </PrivateMailGate>,
       host,
@@ -123,4 +136,71 @@ test('confirmar el traspaso con Matrix retirada pide el traspaso en la pestaña'
     }
   });
   expect(globalThis.sessionStorage.getItem('sytue.mail.traspaso:acme:user-1')).toBe('1');
+});
+
+test('ante la duda, sin Matrix retirada, se abre Matrix sin la oferta de vaciar', async () => {
+  // VISTO EN ROJO (2026-12-06), con la regla de antes: «Expected to not contain:
+  // "Can't open your mail? Empty it and move it to the vault"».
+  // La lectura falla (sin red) y en este navegador Rooms nunca dijo «retirada»: el
+  // correo puede tener datos en la bóveda, así que vaciar no se ofrece.
+  const host = await pintar();
+  // El marco de la puerta de Matrix (`MatrixSourceGate`), no el armazón vacío.
+  expect(host.querySelector('main')).not.toBeNull();
+  expect(host.textContent).not.toContain(en['privateMail.handoverOffer']);
+  expect(host.textContent).not.toContain(en['privateMail.vaultMoveCheckFailed']);
+  expect(pedidos).toBe(1);
+});
+
+test('sin acceso (el 403 `storage_access_denied`) se explica, no se reintenta a ciegas', async () => {
+  // VISTO EN ROJO (2026-12-06), antes de leer el 403: «Expected to contain: "Your
+  // account doesn’t have access to its encrypted data in this organization right
+  // now. If you think this is a mistake, contact whoever manages your
+  // organization." Received: "Loading…Can't open your mail? Empty it and move it
+  // to the vault"».
+  respuestas.push(() =>
+    Response.json({ error: { code: 'storage_access_denied' } }, { status: 403 }),
+  );
+  const host = await pintar();
+  expect(host.textContent).toContain(useT('en')('vault.accessDenied'));
+  expect(host.textContent).not.toContain(en['privateMail.handoverOffer']);
+  expect(host.textContent).not.toContain(en['privateMail.vaultMoveCheckFailed']);
+  expect(botones(host)).toEqual([en['common.retry']]);
+
+  // «Reintentar» vuelve a preguntar: si Sytue ID devolvió el acceso, se sigue.
+  respuestas.push(retirada);
+  await act(async () => {
+    [...host.querySelectorAll('button')][0]!.click();
+  });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+  expect(pedidos).toBe(2);
+  expect(host.querySelector('h1')?.textContent).toBe(en['privateMail.vaultMoveRetiredTitle']);
+});
+
+// VISTO EN ROJO (2026-12-06): «expect(received).not.toBeNull() Received: null» (se
+// montaba la puerta de Matrix sin preguntar a Rooms).
+test('con el conmutador apagado, quien ya tiene el correo en la bóveda la sigue abriendo', async () => {
+  // Apagar `SYTUE_MAIL_BOVEDA` es la vuelta atrás del guion de prueba; una cuenta
+  // cuyo correo ya vive en la bóveda no tiene nada en Matrix que abrir.
+  respuestas.push(() => Response.json({ user_id: '@sytue_storage_mail_acme_user-1:sytue-vault' }));
+  const host = await pintar(false);
+  expect(rutas[0]).toEndWith('/api/matrix/storage/authority/');
+  // La puerta de la bóveda (`PqVaultGate`), no la de Matrix.
+  expect(host.querySelector('[data-sytue-boveda]')).not.toBeNull();
+  expect(host.textContent).not.toContain(en['privateMail.handoverOffer']);
+});
+
+// VISTO EN ROJO (2026-12-06), invirtiendo a mano lo que vigila (la cuenta nueva a la
+// bóveda sin conmutador): «expect(received).toBeNull() Received: HTMLElement».
+test('con el conmutador apagado, una cuenta sin correo todavía sigue yendo por Matrix', async () => {
+  // El conmutador decide las altas y el traspaso: sin él, nadie entra nuevo en la bóveda.
+  respuestas.push(() =>
+    Response.json({ code: 'storage_root_enrollment_required' }, { status: 409 }),
+  );
+  const host = await pintar(false);
+  expect(rutas[0]).toEndWith('/api/matrix/storage/authority/');
+  expect(host.querySelector('main')).not.toBeNull();
+  expect(host.querySelector('[data-sytue-boveda]')).toBeNull();
+  expect(host.textContent).not.toContain(en['privateMail.handoverOffer']);
 });

@@ -39,6 +39,12 @@ var (
 	// ErrLastAdmin: el último admin de un canal privado con más miembros no puede
 	// irse sin nombrar antes a otro. Envuelve ErrConflict (409).
 	ErrLastAdmin = fmt.Errorf("%w: último admin del canal", ErrConflict)
+	// ErrDefaultChannel: los canales por defecto del equipo (aquellos a los que
+	// entra todo el que llega) no pasan a privados. Si lo hicieran, el alta en el
+	// equipo dejaría de meter a nadie en ellos sin que nadie lo hubiera decidido,
+	// que es por lo que Slack tampoco deja hacer privado #general. Envuelve
+	// ErrConflict (409).
+	ErrDefaultChannel = fmt.Errorf("%w: canal por defecto del equipo", ErrConflict)
 )
 
 // ChannelKind es la visibilidad de un canal.

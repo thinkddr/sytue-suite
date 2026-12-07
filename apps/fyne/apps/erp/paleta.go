@@ -43,6 +43,21 @@ const (
 	MinimoBusquedaRegistros = 2
 )
 
+// UsarPaleta engancha el ERP a la paleta de la suite de la barra que tiene delante, con
+// sus capas. Dentro de un conjunto (`apps/fyne/conjunto`) la barra es de todas las
+// secciones: la del ERP se la vuelve a dar cada vez que pasa al frente, después de
+// SoltarPaleta. nil no hace nada.
+func (p *Pantalla) UsarPaleta(pa *ui.PaletaDeLaSuite) {
+	if pa != nil {
+		p.usarPaleta(pa)
+	}
+}
+
+// SoltarPaleta le quita sus capas a la paleta de la suite y deja de oírla, y vuelve a
+// la propia: con otra sección al frente, ⌘K no ofrece las vistas, las áreas ni los
+// registros del ERP.
+func (p *Pantalla) SoltarPaleta() { p.usarPaleta(p.propia) }
+
 // usarPaleta engancha el ERP a una paleta: le pone sus capas y oye lo escrito para
 // buscar los registros. La de la barra sustituye a la propia de la pantalla suelta.
 func (p *Pantalla) usarPaleta(pa *ui.PaletaDeLaSuite) {

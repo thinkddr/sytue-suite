@@ -11,6 +11,7 @@
  * Y, con las MISMAS fichas, los textos de la App Store (`../appstore/<app>/<locale>/*.txt`):
  * un generador y no dos, para que las dos tiendas no puedan decir cosas distintas.
  */
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -230,6 +231,38 @@ const nombre = (app: string) =>
     readFileSync(join(AQUI, `../cmd/${app}/FyneApp.toml`), "utf8"),
   )![1];
 
+// SYTUE ONE EN LAS TIENDAS DE APPLE (apps/fyne/conjunto/LEEME.md): allí el Hub lleva
+// dentro a Docus, Calcus, Notes, Drive… y Mail a Contacts, como secciones (su
+// `conjunto_apple`). Su nombre en la App Store es el de empaquetar.sh (`nombre-apple`:
+// «Sytue One»), su etiqueta «App Privacy» la de todo lo que llevan dentro, y la
+// descripción y el subtítulo del Hub, que presentan sus secciones, se escriben a mano
+// (TEXTOS_PROPIOS_APPLE): este generador no los toca. Play no cambia: allí cada una es su
+// propia app.
+const conjuntoApple = (app: string) =>
+  (
+    /^\s*conjunto_apple\s*=\s*"([^"]*)"/m.exec(
+      readFileSync(join(AQUI, `../cmd/${app}/FyneApp.toml`), "utf8"),
+    )?.[1] ?? ""
+  )
+    .split(",")
+    .map((n) => n.trim())
+    .filter(Boolean);
+const nombresApple = new Map<string, string>();
+const nombreApple = (app: string) => {
+  if (!conjuntoApple(app).length) return nombre(app);
+  if (!nombresApple.has(app))
+    nombresApple.set(
+      app,
+      execFileSync(
+        "bash",
+        [join(AQUI, "../scripts/empaquetar.sh"), "nombre-apple", app],
+        { encoding: "utf8" },
+      ).trim(),
+    );
+  return nombresApple.get(app)!;
+};
+const TEXTOS_PROPIOS_APPLE = new Set(["hub"]);
+
 for (const [suite, play] of Object.entries(IDIOMAS)) {
   const mod = await import(join(WWW, `${suite}.ts`));
   const cat = Object.values(mod)[0] as Record<string, string>;
@@ -273,11 +306,14 @@ for (const [suite, play] of Object.entries(IDIOMAS)) {
     // si cabe. Es opcional: en el idioma en que nada cabe no se escribe, antes que recortar.
     const sub = [breve, corta].find((v) => v && [...v].length <= 30);
     const fsub = join(dirA, "subtitle.txt");
-    if (sub) writeFileSync(fsub, sub.replace(/\.$/, "") + "\n");
+    const propios = TEXTOS_PROPIOS_APPLE.has(app);
+    if (propios) {
+      // A mano: ver «SYTUE ONE EN LAS TIENDAS DE APPLE», arriba.
+    } else if (sub) writeFileSync(fsub, sub.replace(/\.$/, "") + "\n");
     else rmSync(fsub, { force: true });
     // Palabras clave (≤ 100, con sus comas): las siglas del producto y las palabras de su
     // descripción breve en ESE idioma, sin repetir las del nombre (Apple ya indexa el nombre).
-    const delNombre = nombre(app).toLowerCase().split(/\s+/);
+    const delNombre = nombreApple(app).toLowerCase().split(/\s+/);
     const claves: string[] = [];
     for (const c of [...SIGLAS[app], ...breve.split(/[^\p{L}\p{N}]+/u)]) {
       const yaEsta = claves.some((x) => x.toLowerCase() === c.toLowerCase());
@@ -286,9 +322,9 @@ for (const [suite, play] of Object.entries(IDIOMAS)) {
       if ([...[...claves, c].join(",")].length > 100) break;
       claves.push(c);
     }
-    writeFileSync(join(dirA, "name.txt"), nombre(app) + "\n");
+    writeFileSync(join(dirA, "name.txt"), nombreApple(app) + "\n");
     writeFileSync(join(dirA, "promotional_text.txt"), corta + "\n");
-    writeFileSync(join(dirA, "description.txt"), larga + "\n");
+    if (!propios) writeFileSync(join(dirA, "description.txt"), larga + "\n");
     writeFileSync(join(dirA, "keywords.txt"), claves.join(",") + "\n");
   }
 }
@@ -606,16 +642,26 @@ for (const app of Object.keys(FICHAS)) {
 
   // Las etiquetas de privacidad de la App Store («App Privacy»), de los MISMOS datos: lo
   // declarado a Apple no puede decir otra cosa que lo declarado a Google. La API de App
-  // Store Connect no las admite: este fichero es lo que se marca a mano en la web.
+  // Store Connect no las admite: este fichero es lo que se marca a mano en la web. La de
+  // un conjunto (Sytue One) suma la de cada app que lleva dentro.
   const etiquetas = new Map<string, string[]>();
-  for (const [r, d] of Object.entries(datos)) {
-    // Para Apple «recoger» es guardar más de lo que dura atender la petición: lo efímero
-    // (la búsqueda) no se declara.
-    if (d.efimero) continue;
-    const tipo = APPLE_PRIVACIDAD[r];
-    if (!tipo) throw new Error(`${app}: ${r} no tiene tipo de dato de Apple`);
-    etiquetas.set(tipo, [...(etiquetas.get(tipo) ?? []), r]);
-  }
+  const fuentes = [
+    datos,
+    ...conjuntoApple(app).map((s) => {
+      if (!DATOS[s]) throw new Error(`${app}: ${s} (conjunto_apple) no tiene datos`);
+      return DATOS[s];
+    }),
+  ];
+  for (const fuente of fuentes)
+    for (const [r, d] of Object.entries(fuente)) {
+      // Para Apple «recoger» es guardar más de lo que dura atender la petición: lo efímero
+      // (la búsqueda) no se declara.
+      if (d.efimero) continue;
+      const tipo = APPLE_PRIVACIDAD[r];
+      if (!tipo) throw new Error(`${app}: ${r} no tiene tipo de dato de Apple`);
+      const de = etiquetas.get(tipo) ?? [];
+      if (!de.includes(r)) etiquetas.set(tipo, [...de, r]);
+    }
   writeFileSync(
     join(APPSTORE, app, "privacidad.txt"),
     [

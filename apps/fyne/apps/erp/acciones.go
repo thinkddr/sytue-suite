@@ -404,6 +404,9 @@ func (p *Pantalla) engancharFicha(f *Ficha) {
 	if p.ComprobarVIES != nil && f.Modelo.Clave == ModeloContacto && tieneCampo(f.Modelo, "nif") {
 		f.ComprobarVIES = func() { p.comprobarVIESFicha(f) }
 	}
+	if p.ComprobarWebCorreo != nil && f.Modelo.Clave == ModeloContacto && tieneCampo(f.Modelo, "web") {
+		f.ComprobarWebCorreo = func() { p.comprobarWebCorreoFicha(f) }
+	}
 	if p.ElegirFicheros != nil {
 		f.AlSubir = func() {
 			if f.Registro == nil || f.SubiendoDoc {

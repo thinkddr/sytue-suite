@@ -12,6 +12,7 @@ type Adjunto = shared.Adjunto
 
 const (
 	AlcanceNinguno    = shared.AlcanceNinguno
+	AlcanceFormulario = shared.AlcanceFormulario
 	AlcanceOtros      = shared.AlcanceOtros
 	AlcancePermitidos = shared.AlcancePermitidos
 )
@@ -201,6 +202,7 @@ var (
 	ErrSelloNoConfigurado     = shared.ErrSelloNoConfigurado
 	ErrSelloNoDisponible      = shared.ErrSelloNoDisponible
 	ErrSelloRechazado         = shared.ErrSelloRechazado
+	ErrXFADinamico            = shared.ErrXFADinamico
 	EscribirIndicePDF         = shared.EscribirIndicePDF
 	EstadosDeRevision         = shared.EstadosDeRevision
 	Excerpt                   = shared.Excerpt
@@ -281,19 +283,22 @@ const (
 type Metadatos = shared.Metadatos
 
 const (
-	MotivoCaducado         = shared.MotivoCaducado
-	MotivoCambios          = shared.MotivoCambios
-	MotivoCertificacion    = shared.MotivoCertificacion
-	MotivoFormato          = shared.MotivoFormato
-	MotivoIntegridad       = shared.MotivoIntegridad
-	MotivoLimite           = shared.MotivoLimite
-	MotivoNoConfiable      = shared.MotivoNoConfiable
-	MotivoRango            = shared.MotivoRango
-	MotivoSelloInvalido    = shared.MotivoSelloInvalido
-	MotivoSelloNoConfiable = shared.MotivoSelloNoConfiable
-	MotivoSerieNegativa    = shared.MotivoSerieNegativa
-	MotivoSinAnclas        = shared.MotivoSinAnclas
-	MotivoSinAtributos     = shared.MotivoSinAtributos
+	MotivoCaducado          = shared.MotivoCaducado
+	MotivoAlgoritmoDebil    = shared.MotivoAlgoritmoDebil
+	MotivoCambios           = shared.MotivoCambios
+	MotivoCertificacion     = shared.MotivoCertificacion
+	MotivoFormato           = shared.MotivoFormato
+	MotivoFormularioRelleno = shared.MotivoFormularioRelleno
+	MotivoIntegridad        = shared.MotivoIntegridad
+	MotivoLimite            = shared.MotivoLimite
+	MotivoNoConfiable       = shared.MotivoNoConfiable
+	MotivoRango             = shared.MotivoRango
+	MotivoRevocado          = shared.MotivoRevocado
+	MotivoSelloInvalido     = shared.MotivoSelloInvalido
+	MotivoSelloNoConfiable  = shared.MotivoSelloNoConfiable
+	MotivoSerieNegativa     = shared.MotivoSerieNegativa
+	MotivoSinAnclas         = shared.MotivoSinAnclas
+	MotivoSinAtributos      = shared.MotivoSinAtributos
 )
 
 var NewDeviceSession = shared.NewDeviceSession
@@ -420,6 +425,10 @@ const (
 	VeredictoInvalida      = shared.VeredictoInvalida
 	VeredictoModificada    = shared.VeredictoModificada
 	VeredictoValida        = shared.VeredictoValida
+	RevocacionRevocado     = shared.RevocacionRevocado
+	RevocacionVigente      = shared.RevocacionVigente
+	XFADinamico            = shared.XFADinamico
+	XFAHibrido             = shared.XFAHibrido
 )
 
 var VerificarFirmaDeResumen = shared.VerificarFirmaDeResumen

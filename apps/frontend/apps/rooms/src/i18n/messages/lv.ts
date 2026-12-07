@@ -172,6 +172,13 @@ export const lv: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     'Dzēst “{name}” visiem? Tā ziņojumi vairs nebūs pieejami. Šo darbību nevar atsaukt.',
   'channel.deleteFailed': 'Kanālu neizdevās izdzēst.',
+  'channel.makePrivate': 'Padarīt kanālu privātu',
+  'channel.confirmMakePrivate':
+    'Padarīt “{name}” privātu? No šī brīža to redzēs un meklēšanā atradīs tikai personas, kas tajā ir; pārējā komanda to vairs neredzēs un nevarēs tam pievienoties. Ziņojumi saglabājas. Privātu kanālu nevar atkal padarīt publisku.',
+  'channel.makePrivateFailed': 'Kanālu neizdevās padarīt privātu.',
+  'channel.makePrivateDefault':
+    'Komandas noklusējuma kanāli paliek publiski: tajos tiek pievienots ikviens, kurš pievienojas komandai.',
+  'channel.nowPrivate': '“{name}” tagad ir privāts: to redz tikai personas, kas tajā ir.',
   'dm.delete': 'Dzēst tērzēšanu',
   'dm.confirmDelete':
     'Dzēst tērzēšanu ar {name}? Tā tiek dzēsta tikai jums: pārējie to patur. Ja kāds atkal uzrakstīs, tā parādīsies no jauna tikai ar jaunajiem ziņojumiem.',

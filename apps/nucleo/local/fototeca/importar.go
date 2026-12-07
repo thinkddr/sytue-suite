@@ -82,7 +82,7 @@ func (f *Fototeca) ImportarExterno(ctx context.Context, job string, o photos.Ori
 	if nombre == "" {
 		nombre = filepath.Base(ruta)
 	}
-	info, suma, cabecera, err := photos.HuellaDeFichero(ctx, ruta)
+	info, suma, cabecera, err := photos.HuellaDeFichero(ctx, ruta, o.Leida)
 	if err != nil {
 		return api.Photo{}, err
 	}

@@ -34,6 +34,11 @@ type Broadcaster interface {
 	Deliver(tenant string, channel uuid.UUID, frame ws.ServerFrame, except *ws.Client)
 	// Expulsar da de baja en la sala a quien deja el canal (COM-08).
 	Expulsar(tenant string, channel uuid.UUID, subject string)
+	// Reautorizar vuelve a preguntar, conexión por conexión, si cada suscrita a la
+	// sala puede leer el canal, y da de baja a las que ya no: es lo que hace falta
+	// cuando cambia QUIÉN puede leerlo y no hay una persona concreta que expulsar
+	// (un canal público que pasa a privado).
+	Reautorizar(ctx context.Context, tenant string, channel uuid.UUID)
 }
 
 // NewFanoutHandler construye el manejador del relay del outbox: traduce cada
@@ -77,6 +82,8 @@ func NewFanoutHandler(hub Broadcaster) events.Handler {
 			frame.Type = ws.ServerChannelMemberRemoved
 		case EventChannelDeleted:
 			frame.Type = ws.ServerChannelDeleted
+		case EventChannelMadePrivate:
+			frame.Type = ws.ServerChannelMadePrivate
 		default:
 			return nil
 		}
@@ -90,6 +97,12 @@ func NewFanoutHandler(hub Broadcaster) events.Handler {
 			if json.Unmarshal(env.Data, &quien) == nil && quien.Subject != "" {
 				hub.Expulsar(ev.Tenant, env.ChannelID, quien.Subject)
 			}
+		}
+		// Igual que arriba, primero el aviso: a quien deja de poder leerlo le llega que
+		// el canal es ya privado (para que su cliente lo cierre) y después deja de
+		// recibirlo. Las suscripciones se autorizaron cuando el canal era público.
+		if ev.Type == EventChannelMadePrivate {
+			hub.Reautorizar(ctx, ev.Tenant, env.ChannelID)
 		}
 		return nil
 	}

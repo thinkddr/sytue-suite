@@ -3,6 +3,10 @@
  * solo admin, lo valida el servicio Go) vía proxy BFF. Cuerpo: { channelId, topic?,
  * purpose?, archived?, name? }. Devuelve { channel }. POST (no PATCH del navegador) para no
  * disparar la protección CSRF de Astro dev; el proxy hace el PATCH al backend.
+ *
+ * { channelId, private: true } pasa un canal público a privado (POST
+ * /channels/{id}/make-private). Va solo: no se mezcla con un cambio de nombre o de
+ * tema, y `private: false` no existe, porque un privado no vuelve a público.
  */
 import type { APIRoute } from 'astro';
 import { getApiSession } from '../../lib/session.js';
@@ -20,6 +24,7 @@ export const POST: APIRoute = async (ctx) => {
     purpose?: string;
     archived?: boolean;
     name?: string;
+    private?: boolean;
   };
   try {
     payload = (await ctx.request.json()) as typeof payload;
@@ -29,6 +34,19 @@ export const POST: APIRoute = async (ctx) => {
 
   const channelId = payload.channelId?.trim();
   if (!channelId) return json({ error: 'missing_channelId' }, 400);
+  if (payload.private !== undefined) {
+    if (payload.private !== true) return json({ error: 'cannot_make_public' }, 400);
+    try {
+      const channel = await chatClient({
+        accessToken: session.accessToken,
+        userId: session.user.id,
+      }).makeChannelPrivate(channelId);
+      return json({ channel });
+    } catch (err) {
+      // 403 (no lo administra) y 409 `default_channel` llevan cada uno su aviso.
+      return chatFail(err);
+    }
+  }
   if (
     payload.topic === undefined &&
     payload.purpose === undefined &&

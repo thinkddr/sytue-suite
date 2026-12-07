@@ -261,6 +261,8 @@
   "files.viewGrid": "Widok siatki",
   "files.viewLabel": "Widok plików",
   "files.viewList": "Widok listy",
+  "files.zip.failed": "Nie udało się przygotować pliku ZIP.",
+  "files.zip.tooLarge": "Zaznaczenie przekracza 512 MB i nie zmieści się w pliku ZIP przygotowanym w przeglądarce. Można je pobrać w częściach.",
   "label.applied": "Sklasyfikowano jako „{name}”.",
   "label.blocks": "Blokuje tworzenie publicznych linków do tego pliku",
   "label.cleared": "Usunięto klasyfikację.",

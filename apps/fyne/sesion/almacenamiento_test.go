@@ -71,7 +71,7 @@ func TestPendientesAlmacenamientoCuentaLaCopiaDelRedactorDeMail(t *testing.T) {
 	if got := PendientesAlmacenamiento(); got != 1 {
 		t.Fatalf("PendientesAlmacenamiento = %d; quiero 1 (la copia del redactor)", got)
 	}
-	if got := new(Suite).SubirPendientes(t.Context()); got != 1 {
+	if got := (&Suite{compartida: &compartida{}}).SubirPendientes(t.Context()); got != 1 {
 		t.Fatalf("SubirPendientes sin sesión deja %d; la copia sigue en el equipo", got)
 	}
 	if err := s.SalirConError(); err != nil {

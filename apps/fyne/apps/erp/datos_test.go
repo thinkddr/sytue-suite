@@ -247,7 +247,7 @@ func TestLaPaletaSeAbreConElFocoEnSuCampo(t *testing.T) {
 	defer w.Close()
 	w.SetPadded(false)
 	w.Resize(fyne.NewSize(1280, 800))
-	p.Atajos(w.Canvas(), barra)
+	p.Atajos(w.Canvas(), barra.Paleta())
 
 	p.AbrirPaleta()
 	if !p.paleta.Abierta() || p.paleta != barra.Paleta() {

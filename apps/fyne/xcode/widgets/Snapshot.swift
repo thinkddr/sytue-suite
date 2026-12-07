@@ -467,18 +467,29 @@ enum SytueWidgetSnapshots {
         return true
     }
 
-    // All paths are derived from signed bundle metadata. JSON cannot name a
-    // file, account, server or URL. The extension never opens the Keychain.
-    static func load(directory: URL, bundle: String, product: String, now: Int64) -> SytueWidgetSnapshot? {
-        reading(directory: directory, bundle: bundle, product: product, now: now).snapshot
+    // El fichero del snapshot, la regla de widgets.FicheroSnapshot (Go): el producto
+    // principal del binario en `<bundle>.json`; una sección de un conjunto (Sytue One lleva
+    // Docus, Notes…) en `<bundle>.<sección>.json`, con la clave del esquema de su producto.
+    // nil si no sigue la regla: un nombre de fichero no se compone con lo que llegue.
+    static func fileName(bundle: String, section: String = "") -> String? {
+        guard bundle.range(of: #"^eu\.sytue\.[a-z][a-z0-9]*$"#, options: .regularExpression) != nil else { return nil }
+        if section.isEmpty { return bundle + ".json" }
+        guard section.range(of: #"^[a-z]+$"#, options: .regularExpression) != nil else { return nil }
+        return bundle + "." + section + ".json"
     }
 
-    static func reading(directory: URL, bundle: String, product: String, now: Int64) -> SytueWidgetReading {
-        guard bundle.range(of: #"^eu\.sytue\.[a-z][a-z0-9]*$"#, options: .regularExpression) != nil else { return .hidden }
+    // All paths are derived from signed bundle metadata. JSON cannot name a
+    // file, account, server or URL. The extension never opens the Keychain.
+    static func load(directory: URL, bundle: String, product: String, section: String = "", now: Int64) -> SytueWidgetSnapshot? {
+        reading(directory: directory, bundle: bundle, product: product, section: section, now: now).snapshot
+    }
+
+    static func reading(directory: URL, bundle: String, product: String, section: String = "", now: Int64) -> SytueWidgetReading {
+        guard let name = fileName(bundle: bundle, section: section) else { return .hidden }
         do {
             let before = try entorno(directory)
             guard before.permite else { return .hidden }
-            let data = try read(directory.appendingPathComponent("widgets").appendingPathComponent(bundle + ".json"), limit: 16 << 10)
+            let data = try read(directory.appendingPathComponent("widgets").appendingPathComponent(name), limit: 16 << 10)
             guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   validObjectStructure(object),
                   let snapshot = try? JSONDecoder().decode(SytueWidgetSnapshot.self, from: data),
@@ -514,10 +525,15 @@ enum SytueWidgetSnapshots {
 
     // NSFileProtectionComplete con el dispositivo bloqueado: el fichero existe pero no se
     // puede abrir. Distinto de «no existe», que es no tener datos.
+    // Foundation no siempre lo envuelve igual: CocoaError 257, el POSIX pelado o un
+    // NSCocoaErrorDomain con el POSIX como error subyacente.
     static func isProtected(_ error: Error) -> Bool {
         if let cocoa = error as? CocoaError, cocoa.code == .fileReadNoPermission { return true }
         let ns = error as NSError
-        return ns.domain == NSPOSIXErrorDomain && (ns.code == 1 || ns.code == 13) // EPERM, EACCES
+        if ns.domain == NSCocoaErrorDomain && ns.code == CocoaError.fileReadNoPermission.rawValue { return true }
+        if ns.domain == NSPOSIXErrorDomain && (ns.code == 1 || ns.code == 13) { return true } // EPERM, EACCES
+        if let underlying = ns.userInfo[NSUnderlyingErrorKey] as? Error { return isProtected(underlying) }
+        return false
     }
 
     private static func unlocked(_ directory: URL) throws -> Bool {

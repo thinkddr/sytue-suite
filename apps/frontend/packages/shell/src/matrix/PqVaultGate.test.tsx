@@ -373,9 +373,11 @@ async function confirmarVaciar(): Promise<void> {
     boton('Vaciar los datos cifrados')!.click();
   });
   await until(() => document.querySelector('input[type="checkbox"]') !== null);
-  await act(() => {
-    (document.querySelector('input[type="checkbox"]') as HTMLInputElement).click();
-  });
+  // Todas las casillas: en Drive, también la de lo que se pierde al soltar la fuente.
+  for (const casilla of document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))
+    await act(() => {
+      casilla.click();
+    });
   const confirm = [...document.querySelectorAll('button')].filter(
     (b) => b.textContent?.trim() === 'Vaciar los datos cifrados',
   );
@@ -387,6 +389,80 @@ async function confirmarVaciar(): Promise<void> {
 }
 
 const epoca = '0d3f5a1e-6b2c-4c1d-9e8f-7a6b5c4d3e2f';
+
+// Vaciar Drive suelta antes la fuente (ADR 0091): vuelve a la copia del servidor de
+// cuando pasó al cifrado y se pierde lo escrito después, también lo que no era de
+// Matrix. La casilla de vaciar hablaba solo de la clave perdida; la de soltar es la
+// que lo dice, y sin ella no se vacía.
+//
+// VISTO EN ROJO (2026-12-06): «Expected to contain: "Entiendo que se pierde todo lo
+// escrito después de pasar al cifrado"» (el diálogo solo tenía la casilla de la clave).
+test('Drive: vaciar pide también la casilla de lo que se pierde al soltar la fuente', async () => {
+  sessionStorage.clear();
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const pasos: string[] = [];
+  const casillas = () => [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+  const boton = (text: string): HTMLButtonElement[] =>
+    [...document.querySelectorAll('button')].filter((b) => b.textContent?.trim() === text);
+  try {
+    await act(() => {
+      render(
+        <PqVaultGate
+          autoSignIn={false}
+          actor={actor}
+          tenant="acme"
+          locale="es"
+          product="drive"
+          openVault={async () => {
+            throw new PqVaultError('unavailable');
+          }}
+          resetVault={async () => {
+            pasos.push('vaciar');
+            return fakeVault({
+              scope: Object.freeze({ tenant: 'acme', subject: actor, product: 'drive' }),
+            } as Partial<PqVault>);
+          }}
+          sourceReleaser={{
+            frozen: async () => ({ mode: 'private', epoch: epoca }),
+            release: async () => {
+              pasos.push('soltar');
+              return 'released';
+            },
+          }}
+        >
+          <p data-secret="true">datos</p>
+        </PqVaultGate>,
+        root,
+      );
+    });
+    await until(() => boton('Vaciar los datos cifrados').length > 0);
+    await act(() => {
+      boton('Vaciar los datos cifrados')[0]!.click();
+    });
+    await until(() => casillas().length > 0);
+    expect(document.body.textContent).toContain(
+      'Entiendo que se pierde todo lo escrito después de pasar al cifrado',
+    );
+    expect(casillas()).toHaveLength(2);
+    const danger = boton('Vaciar los datos cifrados').at(-1)!;
+    // Solo la de la clave perdida no basta.
+    await act(() => {
+      casillas()[0]!.click();
+    });
+    expect(danger.disabled).toBe(true);
+    await act(() => {
+      casillas()[1]!.click();
+    });
+    await until(() => !danger.disabled);
+    expect(pasos).toEqual([]);
+  } finally {
+    await act(() => {
+      render(null, root);
+    });
+    root.remove();
+  }
+});
 
 test('Drive: vaciar suelta antes la fuente congelada, y la bóveda nueva puede importar', async () => {
   sessionStorage.clear();
@@ -634,6 +710,11 @@ test('PqVaultGate with another device copying into the vault waits, retries or c
       'Otro dispositivo está pasando tu Drive a la bóveda cifrada',
     );
     expect(root.querySelector('[data-secret]')).toBeNull();
+    // Las apps ya no pasan su Drive de Matrix a la bóveda (ADR 0091): cancelar no
+    // promete repetir la copia en ese dispositivo, que ya no sabe hacerla.
+    // VISTO EN ROJO (2026-12-06): «Expected to not contain: "desde ese dispositivo"».
+    expect(root.textContent).toContain('Si esa copia se ha quedado parada, puedes cancelarla');
+    expect(root.textContent).not.toContain('desde ese dispositivo');
     // Ni «vaciar» ni «volver a entrar»: no es un problema de clave.
     expect(findButton('Vaciar los datos cifrados')).toBeUndefined();
     await act(() => {

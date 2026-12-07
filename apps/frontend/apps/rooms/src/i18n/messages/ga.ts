@@ -179,6 +179,13 @@ export const ga: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     'An scriosfar “{name}” do chách? Ní bheidh a theachtaireachtaí ar fáil a thuilleadh. Ní féidir é seo a chealú.',
   'channel.deleteFailed': 'Níorbh fhéidir an cainéal a scriosadh.',
+  'channel.makePrivate': 'Déan cainéal príobháideach de',
+  'channel.confirmMakePrivate':
+    'An ndéanfar cainéal príobháideach de “{name}”? As seo amach, is iad a bhaill amháin a fheicfidh é agus a aimseoidh é i gcuardach; ní fheicfidh an chuid eile den fhoireann é agus ní bheidh siad in ann dul isteach ann. Fanann na teachtaireachtaí. Ní féidir cainéal príobháideach a dhéanamh poiblí arís.',
+  'channel.makePrivateFailed': 'Níorbh fhéidir cainéal príobháideach a dhéanamh den chainéal.',
+  'channel.makePrivateDefault':
+    'Fanann cainéil réamhshocraithe na foirne poiblí: cuirtear gach duine a thagann isteach san fhoireann leo.',
+  'channel.nowPrivate': 'Tá “{name}” príobháideach anois: is iad a bhaill amháin a fheiceann é.',
   'dm.delete': 'Scrios an comhrá',
   'dm.confirmDelete':
     'An scriosfar an comhrá le {name}? Ní scriostar é ach duitse: coinníonn na daoine eile é. Má scríobhann duine éigin arís, fillfidh sé leis na teachtaireachtaí nua amháin.',

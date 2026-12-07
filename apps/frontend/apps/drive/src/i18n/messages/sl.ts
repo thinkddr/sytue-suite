@@ -214,6 +214,9 @@ export const sl: AppCatalog<typeof en> = {
   },
   'files.selection.move': 'Premakni',
   'files.selection.download': 'Prenesi',
+  'files.zip.tooLarge':
+    'Izbor presega 512 MB in ne gre v ZIP, pripravljen v brskalniku. Prenesti ga je mogoče po delih.',
+  'files.zip.failed': 'ZIP-a ni bilo mogoče pripraviti.',
   'files.selection.trash': 'Koš',
   'files.selection.clear': 'Počisti izbor',
   'shortcuts.title': 'Bližnjice na tipkovnici',

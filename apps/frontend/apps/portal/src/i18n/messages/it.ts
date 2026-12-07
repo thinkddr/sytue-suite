@@ -99,6 +99,7 @@ export const it: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Notifiche di {app} per tipo',
   'inbox.prefsKindCritical': 'Sempre attive: richiedono un tuo intervento',
   'inbox.prefsKind.messages': 'Nuove email',
+  'inbox.prefsKind.heldMail': 'Posta in attesa dello spostamento nella cassaforte',
   'inbox.prefsKind.directMessages': 'Messaggi diretti',
   'inbox.prefsKind.mentions': 'Menzioni',
   'inbox.prefsKind.invitations': 'Inviti',
@@ -797,6 +798,8 @@ export const it: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} non ha risposto, quindi potrebbero mancare dei risultati. Riprova tra un momento.',
   'search.partialJoin': ' e ',
+  'recent.onDevice':
+    'L’attività di {sources} è cifrata sui tuoi dispositivi e non compare qui: la trovi nella sua app.',
   'search.showing': 'Vengono mostrati {count} di {total} risultati.',
   'search.loadMore': 'Carica altri risultati',
   'search.loadMoreFailed': 'Impossibile caricare altri risultati. Riprova.',

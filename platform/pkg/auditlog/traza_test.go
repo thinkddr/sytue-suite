@@ -4,10 +4,12 @@
 package auditlog
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -172,5 +174,89 @@ func TestConsultaSQLParametriza(t *testing.T) {
 	// Los valores van como parámetros, tal cual (sin comodines: no hay LIKE).
 	if args[1] != "acceso.file_%" || args[2] != "ana" || args[3] != 11 {
 		t.Fatalf("args: %#v", args)
+	}
+}
+
+// Un sondeo (CalDAV, un Finder montado, un cliente IMAP) se anota la primera vez de
+// cada día por quién, qué, sobre qué y desde dónde: el mismo cliente repitiendo no
+// deja más líneas, pero otro equipo con las mismas credenciales sí deja la suya, y
+// al día siguiente vuelve a constar.
+func TestUnaVezAlDiaPorQuienQueYDesdeDonde(t *testing.T) {
+	reg := NuevoRegistro(nil, nil)
+	hoy := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
+	reg.ahora = func() time.Time { return hoy }
+	r := httpx.NewRouter(httpx.RouterOptions{Traza: reg.Middleware(
+		Regla{Metodo: http.MethodGet, Ruta: "/dav/*", Accion: "dav.sync", Param: "*", UnaVezAlDia: true},
+	)})
+	r.With(autenticar).Get("/dav/*", func(w http.ResponseWriter, r *http.Request) {
+		AnotarUnaVezAlDia(r.Context(), "mail.message.get", "m-1", map[string]any{"via": "jmap"})
+		w.WriteHeader(http.StatusOK)
+	})
+	sondear := func(ruta, ip string) {
+		req := httptest.NewRequest(http.MethodGet, ruta, http.NoBody)
+		req.Header.Set("Authorization", "Bearer x")
+		req.RemoteAddr = ip + ":51000"
+		r.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	resumen := func() string {
+		evs := encolados(reg)
+		out := make([]string, 0, len(evs))
+		for _, e := range evs {
+			out = append(out, e.Accion+"|"+e.Objetivo+"|"+fmt.Sprint(e.Detalle["ip"]))
+		}
+		return strings.Join(out, "\n")
+	}
+
+	for range 3 {
+		sondear("/dav/calendars/ana/personal/", "203.0.113.7")
+	}
+	sondear("/dav/calendars/ana/trabajo/", "203.0.113.7")
+	sondear("/dav/calendars/ana/personal/", "198.51.100.9")
+	// El handler anota antes que el middleware, que lo hace al terminar.
+	quiero := strings.Join([]string{
+		"acceso.mail.message.get|m-1|203.0.113.7",
+		"acceso.dav.sync|calendars/ana/personal/|203.0.113.7",
+		"acceso.dav.sync|calendars/ana/trabajo/|203.0.113.7",
+		"acceso.mail.message.get|m-1|198.51.100.9",
+		"acceso.dav.sync|calendars/ana/personal/|198.51.100.9",
+	}, "\n")
+	if got := resumen(); got != quiero {
+		t.Fatalf("traza del sondeo:\n%s\nquiero:\n%s", got, quiero)
+	}
+
+	hoy = hoy.Add(24 * time.Hour)
+	sondear("/dav/calendars/ana/personal/", "203.0.113.7")
+	if got := resumen(); got != "acceso.mail.message.get|m-1|203.0.113.7\nacceso.dav.sync|calendars/ana/personal/|203.0.113.7" {
+		t.Fatalf("al día siguiente:\n%s", got)
+	}
+
+	// Lo que no es HTTP (el IMAP) entra con su IP, y con la misma regla.
+	for range 2 {
+		reg.AnotarFuera(Acceso{
+			Tenant: "acme", Actor: "ana", IP: "203.0.113.7", Accion: "mail.message.read",
+			Objetivo: "m-2", Detalle: map[string]any{"via": "imap"}, UnaVezAlDia: true,
+		})
+	}
+	if got := resumen(); got != "acceso.mail.message.read|m-2|203.0.113.7" {
+		t.Fatalf("desde el IMAP:\n%s", got)
+	}
+	var sinTraza *Registro
+	sinTraza.AnotarFuera(Acceso{Tenant: "acme", Actor: "ana", Accion: "x"})
+}
+
+// Un WebDAV montado con Mount (Drive, Contacts) anota la ruta que se pidió: chi
+// vacía el «*» al entrar en lo montado, y leyendo solo el parámetro la traza
+// decía que alguien descargó algo sin decir qué.
+func TestElComodinDeUnMountLlegaAlObjetivo(t *testing.T) {
+	reg := NuevoRegistro(nil, nil)
+	r := httpx.NewRouter(httpx.RouterOptions{Traza: reg.Middleware(
+		Regla{Metodo: http.MethodGet, Ruta: "/dav/*", Accion: "dav.download", Param: "*"},
+	)})
+	r.Mount("/dav", autenticar(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})))
+	pedir(t, r, http.MethodGet, "/dav/Documentos/plan.pdf", nil)
+	if e := encolados(reg); len(e) != 1 || e[0].Objetivo != "Documentos/plan.pdf" {
+		t.Fatalf("traza del WebDAV montado: %+v", e)
 	}
 }

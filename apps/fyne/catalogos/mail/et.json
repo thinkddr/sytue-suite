@@ -688,6 +688,7 @@
   "settings.install": "Paigalda",
   "settings.mailClientsDescription": "Thunderbird, Outlook, Apple Mail või telefon logivad sisse rakenduse parooliga, mille lood Sytue ID-s.",
   "settings.manage": "Halda",
+  "settings.onThisDevice": "Selles seadmes",
   "settings.openId": "Ava Sytue ID",
   "settings.readingSaved": "Lugemisseaded salvestatud",
   "settings.readingTitle": "Lugemine",

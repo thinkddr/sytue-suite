@@ -4,16 +4,19 @@
 package http
 
 import (
+	"context"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 	"git.sytue.eu/sytue/one/platform/pkg/objectstore"
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
+	"git.sytue.eu/sytue/one/platform/pkg/soltarfuente"
 	"git.sytue.eu/sytue/one/services/syphotos/internal/config"
 	"git.sytue.eu/sytue/one/services/syphotos/internal/drive"
 	"git.sytue.eu/sytue/one/services/syphotos/internal/service"
@@ -89,11 +92,15 @@ func NewRouter(d Deps) http.Handler {
 		// La señal de cambios para el widget de Photos (hubnotify.TrasEscribir). Lo que
 		// termina después de contestar —miniaturas, EXIF— avisa por su cuenta (avisarProcesada).
 		api.Use(h.hub.TrasEscribir(nil, "photos"))
-		var privateSource photoPrivateSource
+		var (
+			privateSource photoPrivateSource
+			release       photoSourceRelease
+		)
 		if source, err := store.NewPrivateSource(d.Store, d.Objetos); err == nil {
-			privateSource = source
+			privateSource, release = source, source
 		}
 		mountPhotosPrivateSource(api, privateSource)
+		montarSoltarFuente(api, release, h.hub.Send)
 
 		// QUERY ADEMÁS DE GET en los dos que lo piden, y en ninguno más.
 		//
@@ -182,4 +189,22 @@ func NewRouter(d Deps) http.Handler {
 	})
 
 	return r
+}
+
+// photoSourceRelease es lo que «soltar la fuente» necesita de la fuente retenida
+// (store.PrivateSource.Release).
+type photoSourceRelease interface {
+	Release(context.Context, storage.Scope, pg.PrivateStorageRelease) error
+}
+
+// montarSoltarFuente es «soltar la fuente» (ADR 0086) de Photos, junto a la fuente
+// retenida: POST /private-storage/migration/release devuelve una cuenta congelada a
+// las fotos del servidor y avisa a la persona en la campana del Hub. Las comprobaciones
+// (dueño sin delegación, confirmación, identificación reciente) son las comunes de
+// platform/pkg/soltarfuente. Sin fuente retenida no hay nada que soltar.
+func montarSoltarFuente(api chi.Router, source photoSourceRelease, avisar func(context.Context, hubnotify.Notification) error) {
+	if source == nil {
+		return
+	}
+	soltarfuente.Montar(api, soltarfuente.Config{Product: "photos", Soltar: source.Release, Avisar: avisar})
 }

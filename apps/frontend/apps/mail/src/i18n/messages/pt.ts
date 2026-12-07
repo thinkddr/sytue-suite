@@ -121,6 +121,7 @@ export const pt: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Tempo para anular o envio guardado',
   'settings.readingSaved': 'Definições de leitura guardadas',
+  'settings.onThisDevice': 'Neste dispositivo',
   'settings.readingTitle': 'Leitura',
   'settings.autoAdvanceTitle': 'Depois de arquivar ou eliminar',
   'settings.autoAdvanceDescription': 'O que se abre quando a conversa que está a ler sai da pasta.',

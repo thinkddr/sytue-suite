@@ -81,6 +81,15 @@ export const fr: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Délai prolongé',
   'privacidad.evento.erasureStarted': 'Effacement lancé',
   'privacidad.evento.erasureCompleted': 'Effacement terminé',
+  'privacidad.copia.titulo': 'Copie de ses données',
+  'privacidad.copia.explica':
+    'La personne génère la copie elle-même dans « Vos données », avec sa propre session : elle inclut ainsi ce qui est chiffré de bout en bout, qui ne s’ouvre que sur ses appareils, et personne dans l’organisation ne la voit. Elle reçoit un e-mail avec le lien, et l’historique note quand elle la génère.',
+  'privacidad.copia.pedir': 'Lui demander sa copie',
+  'privacidad.copia.pedida': 'E-mail envoyé : la personne peut maintenant générer sa copie.',
+  'privacidad.copia.sinCuenta':
+    'Cette personne n’a pas de compte dans votre organisation : préparez la copie à la main et indiquez dans la réponse ce qui lui a été remis.',
+  'privacidad.evento.copyRequested': 'Il lui a été demandé de générer sa copie',
+  'privacidad.evento.copyExported': 'La personne a généré sa copie',
   'privacidad.supresion.titulo': 'Effacer le compte',
   'privacidad.supresion.explica':
     "Le compte est fermé immédiatement, sans retour possible, et ses moyens de connexion sont supprimés. En quelques minutes, sa fiche est anonymisée et ce que les autres services conservent sur la personne est supprimé. Ce que la personne a créé pour l'organisation (boîte mail, fichiers, événements) reste à l'organisation.",

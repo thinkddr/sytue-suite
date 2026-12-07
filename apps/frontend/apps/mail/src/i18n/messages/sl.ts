@@ -122,6 +122,7 @@ export const sl: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Čas za razveljavitev je shranjen',
   'settings.readingSaved': 'Nastavitve branja shranjene',
+  'settings.onThisDevice': 'Na tej napravi',
   'settings.readingTitle': 'Branje',
   'settings.autoAdvanceTitle': 'Po arhiviranju ali brisanju',
   'settings.autoAdvanceDescription': 'Kaj se odpre, ko pogovor, ki ga berete, zapusti mapo.',

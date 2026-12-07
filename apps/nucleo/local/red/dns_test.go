@@ -30,6 +30,49 @@ func (d *dnsDePrueba) LookupTXT(_ context.Context, nombre string) ([]string, err
 	return []string{"path=/dav"}, nil
 }
 
+func (d *dnsDePrueba) LookupMX(_ context.Context, nombre string) ([]*net.MX, error) {
+	d.preguntas = append(d.preguntas, "MX "+nombre)
+	d.durante = d.p.Destinos()
+	return []*net.MX{{Host: "mx.casa.eu.", Pref: 10}}, nil
+}
+
+func (d *dnsDePrueba) LookupHost(_ context.Context, host string) ([]string, error) {
+	d.preguntas = append(d.preguntas, "A "+host)
+	return []string{"192.0.2.10"}, nil
+}
+
+// Las consultas de «Comprobar la web y el correo» (MX y direcciones) pasan por el portero
+// como las del alta: se enseñan mientras duran y con «Sin conexión» no salen.
+// VISTO EN ROJO preguntando al DNS sin abrir (no se enseñaba ni miraba «Sin conexión»).
+func TestElDNSDeComprobarElCorreoPasaPorElPortero(t *testing.T) {
+	p := Abrir("")
+	d := &dnsDePrueba{p: p}
+	p.dns = d
+	r := p.Resolvedor(WebYCorreo, "")
+	if mx, err := r.LookupMX(t.Context(), "casa.eu"); err != nil || len(mx) != 1 || mx[0].Host != "mx.casa.eu." {
+		t.Fatal("MX:", mx, err)
+	}
+	if hs, err := r.LookupHost(t.Context(), "casa.eu"); err != nil || len(hs) != 1 {
+		t.Fatal("A:", hs, err)
+	}
+	if len(d.durante) != 1 || d.durante[0].Proposito != WebYCorreo || d.durante[0].Host != "casa.eu" || d.durante[0].Puerto != 53 {
+		t.Errorf("durante la consulta: %+v", d.durante)
+	}
+	if err := p.PonerSinConexion(true); err != nil {
+		t.Fatal(err)
+	}
+	d.preguntas = nil
+	if _, err := r.LookupMX(t.Context(), "casa.eu"); !errors.Is(err, ErrDenegado) {
+		t.Errorf("MX sin conexión: %v", err)
+	}
+	if _, err := r.LookupHost(t.Context(), "casa.eu"); !errors.Is(err, ErrDenegado) {
+		t.Errorf("A sin conexión: %v", err)
+	}
+	if len(d.preguntas) != 0 {
+		t.Errorf("sin conexión se preguntó %v", d.preguntas)
+	}
+}
+
 // Las consultas DNS del alta de una cuenta pasan por el portero: con «Sin conexión» no
 // se pregunta nada, ni por algo que no es un dominio; la prueba de arranque ve cada una;
 // y mientras dura, Ajustes → Red la enseña como temporal (con el puerto del DNS: no abre

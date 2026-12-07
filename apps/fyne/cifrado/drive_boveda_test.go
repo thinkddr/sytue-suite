@@ -6,8 +6,15 @@ package cifrado
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"git.sytue.eu/sytue/one/apps/fyne/internal/nativestoragetest"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -20,66 +27,14 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvaulttest"
 )
 
-// La regla de elección, caso por caso. Ninguna rama pide una clave.
+// Desde el 2026-12-06 el Drive de las apps nativas va siempre por la bóveda: ni
+// lo pendiente en Matrix ni una copia de Matrix a medias la mandan allí.
+//
+// VISTO EN ROJO (2026-12-06): con ElegirAlmacenDrive devolviendo 0 (lo que era «sin
+// decidir»), «eligió 0, no la bóveda».
 func TestElegirAlmacenDrive(t *testing.T) {
-	fallo := errors.New("sin red")
-	type estado struct {
-		datos, copia, legacy bool
-		marcada              bool
-		matrix, boveda       int
-		err                  error
-	}
-	consulta := func(e estado) ConsultaDrive {
-		return ConsultaDrive{
-			BovedaConDatos:   func(context.Context) (bool, error) { return e.datos, e.err },
-			PendientesMatrix: func(context.Context) (int, error) { return e.matrix, nil },
-			PendientesBoveda: func(context.Context) (int, error) { return e.boveda, nil },
-			CopiaPendiente:   func(context.Context) (bool, error) { return e.copia, nil },
-			CopiaEnServidor:  func(context.Context) (bool, error) { return e.marcada, nil },
-			FuenteLegacy:     func(context.Context) (bool, error) { return e.legacy, nil },
-		}
-	}
-	casos := []struct {
-		nombre string
-		c      ConsultaDrive
-		quiero AlmacenDrive
-		falla  bool
-	}{
-		{"fuente congelada y bóveda vacía: el Drive está en Matrix", consulta(estado{}), DriveEnMatrix, false},
-		{"fuente en legacy y bóveda vacía: la bóveda, que importa como la web", consulta(estado{legacy: true}), DriveEnBoveda, false},
-		{"la web ya migró: la bóveda", consulta(estado{datos: true}), DriveEnBoveda, false},
-		{"subidas pendientes en Matrix: se terminan en Matrix", consulta(estado{datos: true, matrix: 2}), DriveEnMatrix, false},
-		{"Matrix pendiente gana aunque la bóveda también tenga", consulta(estado{datos: true, matrix: 1, boveda: 1}), DriveEnMatrix, false},
-		{"Matrix pendiente gana también a una fuente en legacy", consulta(estado{legacy: true, matrix: 1}), DriveEnMatrix, false},
-		{"pendientes en la bóveda: se terminan en la bóveda", consulta(estado{boveda: 1}), DriveEnBoveda, false},
-		{"copia de Matrix a medias: Matrix, aunque la bóveda tenga datos", consulta(estado{datos: true, copia: true, boveda: 3}), DriveEnMatrix, false},
-		{"marca de copia en la bóveda (otro dispositivo, o un diario perdido): Matrix", consulta(estado{datos: true, marcada: true, legacy: true}), DriveEnMatrix, false},
-		{"pendientes en la bóveda ganan a la marca", consulta(estado{boveda: 1, marcada: true}), DriveEnBoveda, false},
-		{"sin saber si hay datos: ni una ni otra", consulta(estado{err: fallo}), 0, true},
-		{"sin consulta completa: ni una ni otra", ConsultaDrive{}, 0, true},
-	}
-	for _, caso := range casos {
-		t.Run(caso.nombre, func(t *testing.T) {
-			got, err := ElegirAlmacenDrive(t.Context(), caso.c)
-			if (err != nil) != caso.falla || got != caso.quiero {
-				t.Fatalf("eligió %d (%v), quería %d", got, err, caso.quiero)
-			}
-		})
-	}
-	contar := consulta(estado{datos: true})
-	contar.PendientesMatrix = func(context.Context) (int, error) { return 0, fallo }
-	if _, err := ElegirAlmacenDrive(t.Context(), contar); !errors.Is(err, fallo) {
-		t.Fatal("sin poder contar lo pendiente de Matrix no se cambia de almacén", err)
-	}
-	marca := consulta(estado{datos: true})
-	marca.CopiaEnServidor = func(context.Context) (bool, error) { return false, fallo }
-	if _, err := ElegirAlmacenDrive(t.Context(), marca); !errors.Is(err, fallo) {
-		t.Fatal("sin saber si hay una copia en curso no se elige", err)
-	}
-	fuente := consulta(estado{})
-	fuente.FuenteLegacy = func(context.Context) (bool, error) { return false, fallo }
-	if _, err := ElegirAlmacenDrive(t.Context(), fuente); !errors.Is(err, fallo) {
-		t.Fatal("sin saber si la fuente sigue en legacy no se elige", err)
+	if got := ElegirAlmacenDrive(); got != DriveEnBoveda {
+		t.Fatalf("eligió %d, no la bóveda", got)
 	}
 }
 
@@ -143,27 +98,6 @@ func (b *bancoDriveBoveda) abrirBoveda(t *testing.T) *pqvault.Vault {
 	return vault
 }
 
-// consulta cuenta en los diarios del banco, como lo hace la sesión en disco.
-func (b *bancoDriveBoveda) consulta() ConsultaDrive {
-	espacios := append(storage.PrivateJournalNamespaces("drive"), storage.PendingUploadsNamespace)
-	return ConsultaDrive{
-		BovedaConDatos: func(ctx context.Context) (bool, error) {
-			return pqvault.HasRecords(ctx, b.gateway, scopeDriveBoveda)
-		},
-		PendientesMatrix: func(context.Context) (int, error) { return b.matrix.CountOwner(duenoDriveBoveda, espacios...) },
-		PendientesBoveda: func(context.Context) (int, error) { return b.boveda.CountOwner(duenoDriveBoveda, espacios...) },
-		CopiaPendiente: func(context.Context) (bool, error) {
-			n, err := b.boveda.CountOwner(duenoDriveBoveda, privateDrive.VaultMigrationNamespace)
-			return n > 0, err
-		},
-		CopiaEnServidor: func(ctx context.Context) (bool, error) {
-			state, err := b.gateway.PQVaultKeys(ctx, scopeDriveBoveda)
-			return state.Copy != nil, err
-		},
-		FuenteLegacy: func(context.Context) (bool, error) { return false, nil },
-	}
-}
-
 // Un fichero va y vuelve por la bóveda con los recursos de la app: cifrado en el
 // servidor, su intención en el diario de la bóveda y nunca en el de Matrix.
 func TestVaultResourcesRoundTripFileWithTheirOwnJournal(t *testing.T) {
@@ -204,58 +138,6 @@ func TestVaultResourcesRoundTripFileWithTheirOwnJournal(t *testing.T) {
 	recursos.Close()
 	if err := recursos.Check(ctx); !errors.Is(err, pqvault.ErrClosed) {
 		t.Fatal("una bóveda cerrada sigue dando servicio", err)
-	}
-}
-
-// Una subida pendiente en el diario de Matrix no se pierde al pasar a la bóveda:
-// mientras esté, la cuenta sigue en Matrix y nadie toca su intención; cuando
-// Matrix la termina, la cuenta pasa a la bóveda, que escribe en su propio diario.
-func TestPendingMatrixUploadIsNotLostOnSwitch(t *testing.T) {
-	b := nuevoBancoDriveBoveda(t)
-	// La web ya migró: la bóveda tiene datos.
-	seed := b.abrirBoveda(t)
-	if _, err := seed.Put(t.Context(), "txn_web", storage.Record{Version: 1, Scope: scopeDriveBoveda, ObjectID: "obj_web", RevisionID: "rev_web", Role: "content", Payload: []byte(`{}`)}); err != nil {
-		t.Fatal(err)
-	}
-	seed.Close()
-	intencion := map[string]string{"target": "!matrix:rooms.example.test", "object": "file_m"}
-	if err := b.matrix.Write(duenoDriveBoveda, storage.PendingUploadsNamespace, "job_matrix", intencion); err != nil {
-		t.Fatal(err)
-	}
-
-	got, err := ElegirAlmacenDrive(t.Context(), b.consulta())
-	if err != nil || got != DriveEnMatrix {
-		t.Fatal("con una subida de Matrix pendiente la cuenta tiene que seguir en Matrix", got, err)
-	}
-	var leida map[string]string
-	if found, err := b.matrix.Read(duenoDriveBoveda, storage.PendingUploadsNamespace, "job_matrix", &leida); err != nil || !found || leida["object"] != "file_m" {
-		t.Fatal("la intención pendiente de Matrix se perdió al elegir", found, err)
-	}
-
-	// Matrix la termina (ResumeUploads la confirma y la retira).
-	if err := b.matrix.Delete(duenoDriveBoveda, storage.PendingUploadsNamespace, "job_matrix"); err != nil {
-		t.Fatal(err)
-	}
-	got, err = ElegirAlmacenDrive(t.Context(), b.consulta())
-	if err != nil || got != DriveEnBoveda {
-		t.Fatal("con Matrix al día y la bóveda con datos, la cuenta pasa a la bóveda", got, err)
-	}
-	recursos, err := b.fabrica.Abrir(b.ctx, b.abrirBoveda(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer recursos.Close()
-	if _, err := recursos.Store.UploadStorageFileAt(recursos.Context(), b.gateway, recursos.Journal, "job_boveda", recursos.Store.PublicationTarget(), storage.FileRequest{ObjectID: "file_v", RevisionID: "rev_v", SizeBytes: 4, Metadata: []byte(`{}`)}, bytes.NewReader([]byte("hola"))); err != nil {
-		t.Fatal(err)
-	}
-	if n, _ := b.matrix.CountOwner(duenoDriveBoveda, storage.PendingUploadsNamespace); n != 0 {
-		t.Fatal("la bóveda escribió en el diario de Matrix", n)
-	}
-	// Y con la subida de la bóveda a medias, la cuenta se queda en la bóveda
-	// aunque la bóveda pareciera vacía.
-	b.fake.Records = nil
-	if got, err := ElegirAlmacenDrive(t.Context(), b.consulta()); err != nil || got != DriveEnBoveda {
-		t.Fatal("lo pendiente de la bóveda se termina en la bóveda", got, err)
 	}
 }
 
@@ -321,5 +203,287 @@ func TestSoltarFuenteAntesDeVaciar(t *testing.T) {
 				t.Fatalf("soltó %d veces y entró %d", llamadas, entradas)
 			}
 		})
+	}
+}
+
+// estadoDriveFalso es lo que fuenteDriveRetenida pregunta al servidor de Drive.
+type estadoDriveFalso struct {
+	estado    storage.LegacyMigrationState
+	errEstado error
+	llaves    api.PQVaultState
+	errLlaves error
+}
+
+func (e *estadoDriveFalso) PrivateStorageState(context.Context, storage.Scope) (storage.LegacyMigrationState, error) {
+	return e.estado, e.errEstado
+}
+
+func (e *estadoDriveFalso) PQVaultKeys(context.Context, storage.Scope) (api.PQVaultState, error) {
+	return e.llaves, e.errLlaves
+}
+
+const epocaDrive = "0f8fad5b-d9cb-469f-a165-70867728950e"
+
+// fuenteDrive es el estado de la fuente de Drive en `modo`, con su época si la tiene.
+func fuenteDrive(modo string) storage.LegacyMigrationState {
+	if modo == FuenteLegacy {
+		return storage.LegacyMigrationState{Scope: scopeDriveBoveda, Mode: modo}
+	}
+	empezo := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	return storage.LegacyMigrationState{Scope: scopeDriveBoveda, Mode: modo, Epoch: epocaDrive, StartedAt: &empezo}
+}
+
+// La fuente retenida de Drive, caso por caso. Con la fuente fuera de `legacy` decide
+// la bóveda (la decisión de Initialize), y la marca de una copia de Matrix no gana a
+// su recibo: soltar vaciaría un Drive completo. Con la fuente en `legacy`, solo la
+// marca la retiene. Ninguna rama pide una clave.
+//
+// VISTO EN ROJO (2026-12-06): con la marca ganando en cualquier modo (lo que hacía el
+// primer borrador), «congelada con su recibo, aunque quede la marca» daba
+// «= "frozen", <nil>; quería "", <nil>». Sin mirar la marca en `legacy`, «legacy con
+// la marca de una copia de Matrix» daba «= "", <nil>; quería "legacy", <nil>».
+// Devolviendo la época vacía, «congelada por otro» daba «enseña la época "";
+// quería "0f8fad5b-d9cb-469f-a165-70867728950e"».
+func TestFuenteDriveRetenida(t *testing.T) {
+	falla := errors.New("sin red")
+	marca := &api.PQVaultCopy{ID: "copia", Kind: api.PQVaultCopyKind}
+	otra := &api.PQVaultCopy{ID: "otra", Kind: "otra-cosa"}
+	construyendo := fuenteDrive("frozen")
+	construyendo.Mode = FuenteConstruyendose
+	casos := []struct {
+		nombre    string
+		servidor  estadoDriveFalso
+		retenida  bool
+		errBoveda error
+		quiero    string
+		falla     error
+		pregunta  bool
+	}{
+		{nombre: "legacy sin marca: la importa como la web", servidor: estadoDriveFalso{estado: fuenteDrive("legacy")}},
+		{nombre: "legacy con la marca de una copia de Matrix", servidor: estadoDriveFalso{estado: fuenteDrive("legacy"), llaves: api.PQVaultState{Copy: marca}}, quiero: "legacy"},
+		{nombre: "legacy con una marca que no es de Matrix", servidor: estadoDriveFalso{estado: fuenteDrive("legacy"), llaves: api.PQVaultState{Copy: otra}}},
+		{nombre: "congelada por otro", servidor: estadoDriveFalso{estado: fuenteDrive("frozen")}, retenida: true, quiero: "frozen", pregunta: true},
+		{nombre: "privada por otro", servidor: estadoDriveFalso{estado: fuenteDrive("private")}, retenida: true, quiero: "private", pregunta: true},
+		{nombre: "congelada con su recibo, aunque quede la marca", servidor: estadoDriveFalso{estado: fuenteDrive("frozen"), llaves: api.PQVaultState{Copy: marca}}, pregunta: true},
+		{nombre: "sin saber la fuente", servidor: estadoDriveFalso{errEstado: falla}, falla: falla},
+		{nombre: "una fuente que no vale", servidor: estadoDriveFalso{estado: construyendo}, falla: privateDrive.ErrSource},
+		{nombre: "sin saber si hay marca", servidor: estadoDriveFalso{estado: fuenteDrive("legacy"), errLlaves: falla}, falla: falla},
+		{nombre: "sin saber qué dice la bóveda", servidor: estadoDriveFalso{estado: fuenteDrive("frozen")}, errBoveda: falla, falla: falla, pregunta: true},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			preguntada := false
+			modo, epoca, err := fuenteDriveRetenida(t.Context(), &c.servidor, scopeDriveBoveda, func(context.Context) (bool, error) {
+				preguntada = true
+				return c.retenida, c.errBoveda
+			})
+			if modo != c.quiero || !errors.Is(err, c.falla) {
+				t.Fatalf("= %q, %v; quería %q, %v", modo, err, c.quiero, c.falla)
+			}
+			// La época que enseña es la que soltará Soltar (soltarLaVista).
+			if quiere := c.servidor.estado.Epoch; modo != "" && epoca != quiere || modo == "" && epoca != "" {
+				t.Fatalf("enseña la época %q; quería %q", epoca, quiere)
+			}
+			if preguntada != c.pregunta {
+				t.Fatalf("preguntó a la bóveda: %v", preguntada)
+			}
+		})
+	}
+}
+
+// Soltar la fuente retenida suelta la época que la persona vio al marcar la casilla, no
+// la que haya cuando pulsa. Si mientras la vista estaba abierta otro dispositivo soltó
+// esa época y empezó otra (y escribió en ella), soltar la nueva perdía lo escrito sin
+// que nadie lo hubiera visto: ahora no se suelta nada y se vuelve a mirar. Ya en
+// `legacy`, no hay nada que soltar.
+//
+// VISTO EN ROJO (2026-12-06): soltando sin mirar la época, «otra época: no suelta» daba
+// «= <nil>, soltó true; quería api: la fuente del servidor ha cambiado, soltar false».
+func TestSoltarLaVista(t *testing.T) {
+	falla := errors.New("sin red")
+	otra := fuenteDrive("frozen")
+	otra.Epoch = "6ba7b810-9dad-41d1-80b4-00c04fd430c8"
+	casos := []struct {
+		nombre   string
+		servidor estadoDriveFalso
+		vista    string
+		suelta   bool
+		quiere   error
+	}{
+		{nombre: "la época que se vio", servidor: estadoDriveFalso{estado: fuenteDrive("frozen")}, vista: epocaDrive, suelta: true},
+		{nombre: "privada en la época que se vio", servidor: estadoDriveFalso{estado: fuenteDrive("private")}, vista: epocaDrive, suelta: true},
+		{nombre: "otra época: no suelta", servidor: estadoDriveFalso{estado: otra}, vista: epocaDrive, quiere: api.ErrFuenteCambiada},
+		{nombre: "se vio en legacy y ya está congelada: no suelta", servidor: estadoDriveFalso{estado: fuenteDrive("frozen")}, quiere: api.ErrFuenteCambiada},
+		{nombre: "ya en legacy: nada que soltar", servidor: estadoDriveFalso{estado: fuenteDrive("legacy")}, vista: epocaDrive},
+		{nombre: "sin saber la fuente: no suelta", servidor: estadoDriveFalso{errEstado: falla}, vista: epocaDrive, quiere: falla},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			solto := false
+			err := soltarLaVista(t.Context(), &c.servidor, scopeDriveBoveda, c.vista, func(context.Context) error {
+				solto = true
+				return nil
+			})
+			if !errors.Is(err, c.quiere) || solto != c.suelta {
+				t.Fatalf("= %v, soltó %v; quería %v, soltar %v", err, solto, c.quiere, c.suelta)
+			}
+		})
+	}
+}
+
+// Soltar la fuente retenida va en orden: el servidor, lo de Matrix de este
+// dispositivo y, al final, si quedan restos que vaciar. Si soltar falla no se
+// descarta nada: la fuente sigue retenida y lo de Matrix, donde estaba.
+//
+// VISTO EN ROJO (2026-12-06): olvidando antes de soltar, «soltar falla: no se
+// descarta nada» daba «pasos [olvidar soltar], quería [soltar]».
+func TestSoltarDriveRetenido(t *testing.T) {
+	falla := errors.New("sin red")
+	casos := []struct {
+		nombre                  string
+		soltar, olvidar, restos error
+		hayRestos               bool
+		pasos                   []string
+		vaciar                  bool
+		quiere                  error
+	}{
+		{nombre: "suelta, olvida y vacía los restos", hayRestos: true, pasos: []string{"soltar", "olvidar", "restos"}, vaciar: true},
+		{nombre: "sin restos no vacía", pasos: []string{"soltar", "olvidar", "restos"}},
+		{nombre: "soltar falla: no se descarta nada", soltar: falla, hayRestos: true, pasos: []string{"soltar"}, quiere: falla},
+		{nombre: "olvidar falla: no se abre", olvidar: falla, hayRestos: true, pasos: []string{"soltar", "olvidar"}, quiere: falla},
+		{nombre: "sin saber si hay restos: no se abre", restos: falla, pasos: []string{"soltar", "olvidar", "restos"}, quiere: falla},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			var pasos []string
+			paso := func(nombre string, err error) func(context.Context) error {
+				return func(context.Context) error {
+					pasos = append(pasos, nombre)
+					return err
+				}
+			}
+			vaciar, err := soltarDriveRetenido(t.Context(), paso("soltar", c.soltar), paso("olvidar", c.olvidar), func(context.Context) (bool, error) {
+				pasos = append(pasos, "restos")
+				return c.hayRestos, c.restos
+			})
+			if !errors.Is(err, c.quiere) || vaciar != c.vaciar {
+				t.Fatalf("= %v, %v; quería %v, %v", vaciar, err, c.vaciar, c.quiere)
+			}
+			if !slices.Equal(pasos, c.pasos) {
+				t.Fatalf("pasos %v, quería %v", pasos, c.pasos)
+			}
+		})
+	}
+}
+
+// Olvidar lo de Matrix al soltar borra el diario de Matrix de Drive y, solo si este
+// dispositivo tiene un plan de copia de Matrix a la bóveda, esa copia. Su borrado se
+// lleva también las subidas pendientes de la bóveda (storage.PendingUploadsNamespace),
+// que comparten espacio de nombres con las de Photos, PDF o un adjunto: sin plan,
+// ninguna es de la copia, y borrarlas perdía ficheros que la persona había subido.
+//
+// VISTO EN ROJO (2026-12-06): «sin plan de copia: no toca las subidas» daba «pasos
+// [diario copia], quería [diario planes]».
+func TestOlvidarMatrixDeDrive(t *testing.T) {
+	falla := errors.New("sin disco")
+	casos := []struct {
+		nombre                string
+		planes                int
+		diario, contar, copia error
+		pasos                 []string
+		quiere                error
+	}{
+		{nombre: "sin plan de copia: no toca las subidas", pasos: []string{"diario", "planes"}},
+		{nombre: "con plan de copia: la descarta", planes: 1, pasos: []string{"diario", "planes", "copia"}},
+		{nombre: "el diario de Matrix falla: nada más", diario: falla, planes: 1, pasos: []string{"diario"}, quiere: falla},
+		{nombre: "sin saber si hay plan: no se borra nada", contar: falla, planes: 1, pasos: []string{"diario", "planes"}, quiere: falla},
+		{nombre: "descartar la copia falla", planes: 2, copia: falla, pasos: []string{"diario", "planes", "copia"}, quiere: falla},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			var pasos []string
+			paso := func(nombre string, err error) func(context.Context) error {
+				return func(context.Context) error {
+					pasos = append(pasos, nombre)
+					return err
+				}
+			}
+			err := olvidarMatrixDeDrive(t.Context(), paso("diario", c.diario), func(context.Context) (int, error) {
+				pasos = append(pasos, "planes")
+				return c.planes, c.contar
+			}, paso("copia", c.copia))
+			if !errors.Is(err, c.quiere) {
+				t.Fatalf("= %v, quería %v", err, c.quiere)
+			}
+			if !slices.Equal(pasos, c.pasos) {
+				t.Fatalf("pasos %v, quería %v", pasos, c.pasos)
+			}
+		})
+	}
+}
+
+// Tras soltar, la importación desde `legacy` solo empieza en una bóveda vacía: una
+// marca de copia (aunque haya caducado) o un registro son restos que vaciar.
+//
+// VISTO EN ROJO (2026-12-06): mirando solo los registros, «la marca de una copia
+// caducada no cuenta como restos false <nil>».
+func TestRestosEnBoveda(t *testing.T) {
+	b := nuevoBancoDriveBoveda(t)
+	if restos, err := restosEnBoveda(t.Context(), b.gateway, scopeDriveBoveda); err != nil || restos {
+		t.Fatal("una bóveda que no existe tiene restos", restos, err)
+	}
+	b.fake.Copy = &api.PQVaultCopy{ID: "copia", Kind: api.PQVaultCopyKind, ExpiresAt: time.Now().Add(-time.Minute)}
+	if restos, err := restosEnBoveda(t.Context(), b.gateway, scopeDriveBoveda); err != nil || !restos {
+		t.Fatal("la marca de una copia caducada no cuenta como restos", restos, err)
+	}
+	b.fake.Copy = nil
+	vault := b.abrirBoveda(t)
+	if _, err := vault.Put(t.Context(), "txn_copia", storage.Record{Version: 1, Scope: scopeDriveBoveda, ObjectID: "obj_copia", RevisionID: "rev_copia", Role: "content", Payload: []byte(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
+	vault.Close()
+	if restos, err := restosEnBoveda(t.Context(), b.gateway, scopeDriveBoveda); err != nil || !restos {
+		t.Fatal("un registro sin recibo no cuenta como restos", restos, err)
+	}
+}
+
+// driveRetenido pregunta con un repositorio de un solo uso y no se queda la bóveda:
+// la puerta la entrega después, así que tiene que seguir abierta.
+//
+// VISTO EN ROJO (2026-12-06): preguntando con FabricaBoveda.Abrir y cerrando sus
+// recursos al terminar (lo que hace quien sí toma la bóveda), la segunda pregunta ya
+// encontraba la bóveda cerrada: «una época ajena con la bóveda vacía está retenida
+// false pqvault: la bóveda está cerrada».
+func TestDriveRetenidoNoSeQuedaLaBoveda(t *testing.T) {
+	b := nuevoBancoDriveBoveda(t)
+	var mu sync.Mutex
+	estado := fuenteDrive("legacy")
+	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/private-storage/migration") && r.Method == http.MethodGet {
+			mu.Lock()
+			defer mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(estado)
+			return
+		}
+		// El resto es la bóveda, que pide su propio token.
+		r.Header.Set("Authorization", "Bearer artificial")
+		b.fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(servidor.Close)
+	vault := b.abrirBoveda(t)
+	defer vault.Close()
+
+	if retenida, err := b.fabrica.driveRetenido(b.ctx, vault, servidor.URL); err != nil || retenida {
+		t.Fatal("con la fuente en legacy la bóveda importa: no está retenida", retenida, err)
+	}
+	mu.Lock()
+	estado = fuenteDrive("frozen")
+	mu.Unlock()
+	if retenida, err := b.fabrica.driveRetenido(b.ctx, vault, servidor.URL); err != nil || !retenida {
+		t.Fatal("una época ajena con la bóveda vacía está retenida", retenida, err)
+	}
+	if vault.Closed() {
+		t.Fatal("preguntar cerró la bóveda que la puerta va a entregar")
 	}
 }

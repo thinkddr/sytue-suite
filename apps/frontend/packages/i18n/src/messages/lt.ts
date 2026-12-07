@@ -44,6 +44,12 @@ export const lt: Catalog = {
     'Suprantu, kad viskas, kas parašyta perėjus prie šifravimo, bus prarasta',
   'vault.releaseSignIn': 'Tapatybei patvirtinti Sytue ID pirmiausia paprašys prisijungti iš naujo.',
   'vault.releaseFailed': 'Grįžti prie serverio duomenų nepavyko. Bandykite dar kartą.',
+  'vault.retiredBody':
+    'Šios programos duomenys buvo užšifruoti kompiuterio ar mobiliojoje programoje, o programos šio šifravimo nebenaudoja. Norėdami tęsti, grįžkite prie kopijos, kurią serveris tuo metu išsaugojo. Viskas, kas parašyta vėliau bet kuriame įrenginyje, prarandama ir negali būti atkurta.',
+  'vault.releaseElsewhere':
+    'Šios programos duomenys buvo užšifruoti kompiuterio ar mobiliojoje programoje, o programos šio šifravimo nebenaudoja. Norėdami grįžti prie serverio duomenų, atidarykite programą, kuriai jie priklauso.',
+  'vault.releaseBuilding':
+    'Šios programos duomenų šifravimas pradėtas kitame įrenginyje ir dar nebaigtas. Bandykite dar kartą vėliau.',
   'vault.moveTitle': 'Perkelti Drive į šifruotą saugyklą',
   'vault.moveOffer':
     'Jūsų Drive vis dar laikomas ankstesniame šifravime. Perkelkite jį į saugyklą, kurią naudoja žiniatinklis ir kiti jūsų įrenginiai.',
@@ -60,10 +66,9 @@ export const lt: Catalog = {
   'vault.copyInProgress':
     'Kitas įrenginys perkelia jūsų Drive į šifruotą saugyklą. Palaukite, kol baigs, ir bandykite dar kartą.',
   'vault.copyCancel': 'Atšaukti kopijavimą',
-  'vault.copyCancelHint':
-    'Jei kopijavimas sustojo, galite jį atšaukti: niekas neištrinama, o kopijavimą galėsite pakartoti iš to įrenginio.',
+  'vault.copyCancelHint': 'Jei kopijavimas sustojo, galite jį atšaukti: niekas neištrinama.',
   'vault.releaseNotice':
-    'Šios programos duomenys buvo užšifruoti kompiuterio ar mobiliojoje programoje. Čia matote kopiją, kurią serveris tuo metu išsaugojo; kas parašyta vėliau, yra tik šifruotuose duomenyse. Jei jų nebegalite atidaryti, galite grįžti prie serverio duomenų.',
+    'Šios programos duomenys buvo užšifruoti kompiuterio ar mobiliojoje programoje, o programos šio šifravimo nebenaudoja. Čia matote kopiją, kurią serveris tuo metu išsaugojo. Kad galėtumėte ją keisti, grįžkite prie serverio duomenų.',
   'notifications.kind.security.storage.released': '{name}: grįžta prie jūsų duomenų serveryje',
   'vault.signInAgain': 'Vėl prisijungti prie Sytue ID',
   'vault.empty': 'Išvalyti šifruotus duomenis',
@@ -73,6 +78,8 @@ export const lt: Catalog = {
   'vault.emptyUnderstood': 'Suprantu, kad prarastu raktu užšifruoti duomenys bus ištrinti',
   'vault.failed':
     'Nepavyko atidaryti šifruotų duomenų. Bandykite dar kartą arba vėl prisijunkite prie Sytue ID. Jei raktas prarastas, galite išvalyti šios programos šifruotus duomenis.',
+  'vault.accessDenied':
+    'Šiuo metu jūsų paskyra neturi prieigos prie savo šifruotų duomenų šioje organizacijoje. Jei manote, kad tai klaida, kreipkitės į savo organizacijos administraciją.',
   'vault.moreInfo': 'Daugiau informacijos',
   'vault.attention': 'Tavo šifruotiems duomenims reikia dėmesio',
   'matrix.incoming': 'Patvirtinti šį įrenginį',
@@ -131,6 +138,9 @@ export const lt: Catalog = {
   'shell.skipToContent': 'Pereiti prie turinio',
   'shell.appSwitcher': 'Sytue One — paketo programos',
   'shell.apps': 'Sytue One programos',
+  'shell.sections': 'Skyriai',
+  'shell.sections.home': 'Pradžia',
+  'shell.sections.open': 'Eiti į kitą skyrių',
   'shell.shortcutHint': 'Spartusis klavišas: {keys}',
   'shell.shortcuts.title': 'Spartieji klavišai',
   'shell.shortcuts.group': 'Visas paketas',
@@ -263,6 +273,8 @@ export const lt: Catalog = {
   },
   'notifications.markAllRead': 'Pažymėti visus kaip perskaitytus',
   'notifications.kind.mail.message.received': 'Naujas laiškas nuo {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Jūsų naujas paštas laukia: atidarykite Mail ir perkelkite jį į saugyklą. Kitaip po kelių dienų jis bus grąžintas kaip nepristatytas.',
   'notifications.kind.calendar.invitation': '{actor} kviečia jus į „{title}“',
   'notifications.kind.calendar.reminder.due': 'Priminimas: {title}',
   'notifications.kind.notes.reminder.due': 'Priminimas: {title}',
@@ -356,6 +368,7 @@ export const lt: Catalog = {
   'account.language': 'Kalba',
   'account.languageRestart': 'Bus pritaikyta kitą kartą atidarius programą',
   'account.myAccount': 'Mano paskyra (Sytue ID)',
+  'account.deleteAccount': 'Ištrinti mano paskyrą',
   'account.signIn': 'Prisijungti',
   'account.signedOutTitle': 'Jūs neprisijungę',
   'account.signedOutDescription':
@@ -364,8 +377,11 @@ export const lt: Catalog = {
   'account.signOutFailed':
     'Nepavyko atsijungti šiame įrenginyje. Drive gali būti vis dar prijungtas. Bandykite dar kartą.',
   'account.signOutPending.title': 'Neįkelti užrašai',
+  'account.signOutPending.titleMixed': 'Neišsiųsti pakeitimai',
   'account.signOutPending.body':
     'Notepads šiame įrenginyje turi dar neįkeltų užrašų ({count}). Atsijungus jie iš jo ištrinami.',
+  'account.signOutPending.bodyMixed':
+    'Šiame įrenginyje yra dar neišsiųstų pakeitimų ({count}): Notepads užrašų, eilėje laukiančių el. laiškų ar įkėlimų. „Įkelti ir atsijungti“ išsiunčia tik užrašus ir negali to padaryti, kol Notes prašo grįžti prie serverio duomenų: tai pirmiausia reikia padaryti Notes. Kita išsiunčiama, kai jo programa atidaroma su ryšiu. Atmetus viskas ištrinama iš šio įrenginio.',
   'account.signOutPending.upload': 'Įkelti ir atsijungti',
   'account.signOutPending.discard': 'Atmesti ir atsijungti',
   'presence.online': 'Tinkle',

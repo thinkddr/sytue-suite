@@ -117,6 +117,7 @@ func (p *Pantalla) abrirEditor(n Nota) {
 	// Imágenes y ficheros dentro del texto (adjuntos_cuerpo.go): se guardan como adjuntos
 	// de la nota y se pintan con los que tenga AHORA.
 	ed.AlAdjuntar = func(imagen bool) { p.adjuntarEnCuerpo(n.ID, ed, imagen) }
+	ed.AlPegarImagen = func() { p.pegarImagenEnCuerpo(n.ID, ed) }
 	ed.Imagenes = imagenesDeAdjuntos(func() []Adjunto {
 		actual, _ := p.nota(n.ID)
 		return actual.Adjuntos

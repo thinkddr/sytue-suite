@@ -535,6 +535,7 @@ export const hu: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Kinyitható és becsukható szakasz',
   'editor.tableDesc': 'Sorok és oszlopok',
   'editor.columnsDesc': 'A tartalom oszlopokba rendezése',
+  'editor.removeColumns': 'Oszlopok megszüntetése',
   'editor.hrDesc': 'Szakaszok elválasztása vonallal',
   'editor.statusDesc': 'Színes címke az állapothoz',
   'editor.dateDesc': 'A naptárból választott dátum',

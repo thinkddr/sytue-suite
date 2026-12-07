@@ -7,6 +7,8 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
+
+	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 )
 
 // subKey identifica de forma única el buzón de un usuario (tenant + subject).
@@ -131,6 +133,19 @@ func (h *Hub) Dispatch(tenant, subject string, n Evento) {
 			default:
 			}
 		}
+	}
+	// La señal de cambios ALaPersona (hubnotify): a todas sus sesiones, como un aviso.
+	// Solo la señal: cualquier otro evento con ese destinatario no va a nadie.
+	if sub, ok := hubnotify.DeLaPersona(subject); ok {
+		if n.Nombre == hubnotify.EventoDatos {
+			entregar(h.porPersona[sub])
+		}
+		return
+	}
+	// Un destinatario colectivo (un grupo, un rol, toda la organización), igual: solo la
+	// señal, a las sesiones de la organización suscritas a él (Stream).
+	if hubnotify.EsColectivo(subject) && n.Nombre != hubnotify.EventoDatos {
+		return
 	}
 	entregar(h.subs[subKey{tenant: tenant, subject: subject}])
 	if n.Nombre == "notification" {

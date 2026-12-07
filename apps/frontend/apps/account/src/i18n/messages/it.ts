@@ -259,7 +259,11 @@ export const it: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Questo nome utente non è disponibile.',
   'recovery.username.recent': 'Hai cambiato il nome utente meno di 30 giorni fa.',
   'recovery.username.is_address':
-    'In un account personale il nome utente è il tuo indirizzo Sytue, quindi non si cambia da qui.',
+    'Il tuo nome utente è il tuo indirizzo Sytue e non è stato possibile spostarne la casella: non è cambiato nulla.',
+  'recovery.username.address_hint':
+    'Il tuo nome utente è il tuo indirizzo Sytue: cambiarlo cambia il tuo indirizzo. Quello vecchio continua a ricevere la tua posta e nessun altro potrà prenderlo. Puoi cambiarlo una volta ogni 30 giorni.',
+  'recovery.username.address_changed':
+    'Ora il tuo indirizzo è {address}. La posta inviata a quello vecchio ti arriva ancora.',
   'recovery.phone.none':
     'Non hai ancora un numero di cellulare: aggiungine uno per accedere anche con quello.',
   'recovery.phone.new': 'Nuovo numero di cellulare',

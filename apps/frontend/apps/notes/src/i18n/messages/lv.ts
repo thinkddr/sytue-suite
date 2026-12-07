@@ -556,6 +556,7 @@ export const lv: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Sadaļa, kas atveras un aizveras',
   'editor.tableDesc': 'Rindas un kolonnas',
   'editor.columnsDesc': 'Izkārtojiet saturu kolonnās',
+  'editor.removeColumns': 'Noņemt kolonnas',
   'editor.hrDesc': 'Atdaliet sadaļas ar līniju',
   'editor.statusDesc': 'Krāsaina statusa etiķete',
   'editor.dateDesc': 'No kalendāra izvēlēts datums',

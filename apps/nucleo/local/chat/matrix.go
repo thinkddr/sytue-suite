@@ -71,6 +71,11 @@ type salaMx struct {
 	reacciones                map[string]reaccionMx
 	atras                     string // token para paginar hacia atrás
 	completa                  bool
+
+	// historia es m.room.history_visibility; poderes, m.room.power_levels. Los dos
+	// dicen si quien mira puede cerrar la sala (puedeCerrar).
+	historia string
+	poderes  *poderesMx
 }
 
 type reaccionMx struct{ objetivo, clave, autor string }
@@ -221,6 +226,21 @@ type eventoMx struct {
 	Redacta  string          `json:"redacts"`
 }
 
+// raizMx es una raíz de hilo como la da GET /threads: el evento, con el resumen de su
+// hilo que el servidor agrega en `unsigned` (Matrix 1.4).
+type raizMx struct {
+	eventoMx
+	Sin struct {
+		Relaciones struct {
+			Hilo *struct {
+				Ultimo    eventoMx `json:"latest_event"`
+				Cuenta    int      `json:"count"`
+				Participo bool     `json:"current_user_participated"`
+			} `json:"m.thread"`
+		} `json:"m.relations"`
+	} `json:"unsigned"`
+}
+
 type lineaMx struct {
 	Eventos []eventoMx `json:"events"`
 	Atras   string     `json:"prev_batch"`
@@ -345,6 +365,7 @@ func (s *salaMx) aplicarEstado(ev eventoMx) {
 		Alias       string `json:"alias"`
 		Topic       string `json:"topic"`
 		JoinRule    string `json:"join_rule"`
+		Historia    string `json:"history_visibility"`
 		Membership  string `json:"membership"`
 		Displayname string `json:"displayname"`
 		Algorithm   string `json:"algorithm"`
@@ -359,6 +380,17 @@ func (s *salaMx) aplicarEstado(ev eventoMx) {
 		s.asunto = c.Topic
 	case "m.room.join_rules":
 		s.reglas = c.JoinRule
+	case "m.room.history_visibility":
+		s.historia = c.Historia
+	case "m.room.power_levels":
+		// Un nivel escrito como texto (salas muy viejas) no se lee: sin poderes, la
+		// sala solo se ofrece cerrar a quien la creó.
+		var p poderesMx
+		if json.Unmarshal(ev.Contenid, &p) == nil {
+			s.poderes = &p
+		} else {
+			s.poderes = nil
+		}
 	case "m.room.encryption":
 		s.cifrada = true
 	case "m.room.create":
@@ -446,6 +478,21 @@ func (m *Matrix) aplicarMensaje(s *salaMx, ev eventoMx, cuando time.Time, alPrin
 		s.eventos[i].EditedAt = &cuando
 		return "message_edited", s.eventos[i], true
 	}
+	msg := m.mensajeDe(s, ev, c, cuando)
+	if c.Relacion != nil && c.Relacion.Tipo == "m.thread" && c.Relacion.Evento != "" {
+		raiz := c.Relacion.Evento
+		msg.ParentID = &raiz
+		if !s.poner(msg, alPrincipio) {
+			return "", api.RoomsMessage{}, false
+		}
+		s.contarRespuesta(raiz, msg, cuando)
+		return "message", msg, true
+	}
+	return "message", msg, s.poner(msg, alPrincipio)
+}
+
+// mensajeDe es el mensaje de un m.room.message ya leído (c), sin tocar la caché.
+func (m *Matrix) mensajeDe(s *salaMx, ev eventoMx, c contenidoMx, cuando time.Time) api.RoomsMessage {
 	msg := api.RoomsMessage{ID: ev.ID, ChannelID: s.id, AuthorSub: m.autor(ev.Remite), AuthorName: s.nombreDe(ev.Remite), Body: cuerpoDe(c), CreatedAt: cuando}
 	if c.Tipo == "m.notice" {
 		msg.IsBot = true
@@ -458,16 +505,7 @@ func (m *Matrix) aplicarMensaje(s *salaMx, ev eventoMx, cuando time.Time, alPrin
 			msg.Body = c.Cuerpo
 		}
 	}
-	if c.Relacion != nil && c.Relacion.Tipo == "m.thread" && c.Relacion.Evento != "" {
-		raiz := c.Relacion.Evento
-		msg.ParentID = &raiz
-		if !s.poner(msg, alPrincipio) {
-			return "", api.RoomsMessage{}, false
-		}
-		s.contarRespuesta(raiz, msg, cuando)
-		return "message", msg, true
-	}
-	return "message", msg, s.poner(msg, alPrincipio)
+	return msg
 }
 
 // contarRespuesta apunta en la raíz de un hilo, si está en la caché, la respuesta msg.

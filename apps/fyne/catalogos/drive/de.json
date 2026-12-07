@@ -239,6 +239,8 @@
   "files.viewGrid": "Rasteransicht",
   "files.viewLabel": "Dateiansicht",
   "files.viewList": "Listenansicht",
+  "files.zip.failed": "Das ZIP konnte nicht erstellt werden.",
+  "files.zip.tooLarge": "Die Auswahl ist größer als 512 MB und passt nicht in ein im Browser erstelltes ZIP. Sie kann in Teilen heruntergeladen werden.",
   "label.applied": "Als „{name}“ eingestuft.",
   "label.blocks": "Verhindert öffentliche Links für diese Datei",
   "label.cleared": "Die Einstufung wurde entfernt.",

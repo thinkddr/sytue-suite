@@ -714,6 +714,7 @@
   "settings.install": "Namesti",
   "settings.mailClientsDescription": "Thunderbird, Outlook, Apple Mail ali telefon se prijavijo z geslom za aplikacijo, ki ga ustvarite v Sytue ID.",
   "settings.manage": "Upravljaj",
+  "settings.onThisDevice": "Na tej napravi",
   "settings.openId": "Odpri Sytue ID",
   "settings.readingSaved": "Nastavitve branja shranjene",
   "settings.readingTitle": "Branje",

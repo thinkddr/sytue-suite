@@ -28,12 +28,29 @@ const maxRecientes = 8
 // lista).
 var ProductosDeHub = []string{"mail", "calendar", "bases", "drive", "erp", "notes", "docs", "sheets", "slides", "pdf", "photos"}
 
+// Recientes es de donde lee el widget de One la actividad reciente: el Hub (api.Hub) o,
+// con repositorios privados abiertos en el dispositivo, el Hub con lo de ellos
+// (api.HubConPrivados), que es lo que One monta (DeOne).
+type Recientes interface {
+	RecentDe(ctx context.Context, origenes []string, limite int) (api.HubBusqueda, error)
+}
+
+// DeOne es lo que One monta para su widget (Privados("one", …)): el calendario de su
+// agenda, por la API o por su repositorio privado, y la actividad reciente con la de los
+// repositorios privados que One ha abierto. Sin esto, con Notes, Bases, el ERP o Drive
+// fuera del servidor, su actividad no salía en el widget (ADR 0078, enmienda del
+// 2026-12-06).
+type DeOne struct {
+	Calendario *api.Calendars
+	Recientes  Recientes
+}
+
 // Hub (One) junta lo de hoy de la suite: el correo sin leer, los eventos de hoy de
 // todos los calendarios y la actividad reciente. La agenda es api.Calendars.Hoy, la
 // MISMA que lee la tarjeta «Hoy» (seis como mucho, un calendario caído no la tumba), y
 // el correo, api.MailInboxUnread. Cada parte falla por su lado, como en la tarjeta;
 // solo si fallan las tres se conserva lo publicado.
-func Hub(c Comunes, hub *api.Hub, cal *api.Calendars, correo *api.Mail) widgets.Fuente {
+func Hub(c Comunes, hub Recientes, cal *api.Calendars, correo *api.Mail) widgets.Fuente {
 	return func(ctx context.Context) (widgets.Detail, error) {
 		var (
 			lecturas                sync.WaitGroup

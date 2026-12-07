@@ -150,10 +150,20 @@ func AbrirEn(a Abridor, apex, producto, org, ruta string) error {
 	if err != nil {
 		return err
 	}
+	if enElConjunto(u) {
+		return nil
+	}
 	if err = a.OpenURL(u); err == nil {
 		return nil
 	}
 	return abrirWeb(a, AppURL(apex, producto, org, ruta))
+}
+
+// enElConjunto le pregunta al anfitrión del conjunto (EnElConjunto) si atiende `u` él,
+// dentro de este proceso. Sin anfitrión, no.
+func enElConjunto(u *url.URL) bool {
+	f := EnElConjunto
+	return f != nil && f(u)
 }
 
 func abrirWeb(a Abridor, direccion string) error { return AbrirFuera(a, direccion) }
@@ -306,6 +316,9 @@ func AbrirURL(a Abridor, producto, direccion string) error {
 	if err != nil {
 		return err
 	}
+	if enElConjunto(u) {
+		return nil
+	}
 	if err = a.OpenURL(u); err == nil {
 		return nil
 	}
@@ -410,6 +423,23 @@ var abreOffice = map[string]string{
 // entonces [AppQueAbre] reconoce también `.docus`, `.calcus` y `.diapos`. Con su valor
 // cero, el de las apps conectadas, todo sigue como siempre.
 var FormatosOffice bool
+
+// EnElConjunto lo pone el anfitrión de un conjunto (`apps/fyne/conjunto`, etiqueta
+// `conjunto`: Sytue One en las tiendas de Apple lleva dentro a Docus, Calcus, Drive…)
+// al arrancar, antes de que nada se abra. Recibe el enlace por esquema ya armado
+// (`sytue-<producto>:<ruta>`) y dice si lo ha atendido él, DENTRO de este proceso,
+// porque ese producto es una sección del binario; si devuelve false, todo sigue como
+// siempre (el sistema y, si no, la web). Con su valor cero, el de las apps sueltas, no
+// cambia nada.
+//
+// Existe porque no se puede contar con que el sistema nos devuelva nuestros propios
+// esquemas: en macOS, LaunchServices puede elegir la app del .dmg instalada al lado.
+//
+// Se consulta en [AbrirEn] y en [AbrirURL] (y con ello en [AbrirFichero], que pasa por
+// AbrirEn) justo antes de `a.OpenURL(u)`, con el MISMO `u` que se le daría al sistema; si
+// dice que sí, no se hace nada más: ni sistema ni web. Pages, AbrirFuera y lo que no es
+// un esquema de la suite no pasan por aquí. El anfitrión pone `sesion.Suite.AbrirDentro`.
+var EnElConjunto func(*url.URL) bool
 
 // AppQueAbre es la clave del producto que abre ese fichero, por su nombre. El segundo
 // valor dice si alguno lo reclama.

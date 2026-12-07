@@ -267,7 +267,11 @@ export const fr: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Ce nom d’utilisateur n’est pas disponible.',
   'recovery.username.recent': 'Vous avez changé votre nom d’utilisateur il y a moins de 30 jours.',
   'recovery.username.is_address':
-    'Dans un compte personnel, votre nom d’utilisateur est votre adresse Sytue : il ne se change pas ici.',
+    'Votre nom d’utilisateur est votre adresse Sytue et sa boîte n’a pas pu être déplacée : rien n’a changé.',
+  'recovery.username.address_hint':
+    'Votre nom d’utilisateur est votre adresse Sytue : le changer change votre adresse. L’ancienne continue de recevoir votre courrier et personne d’autre ne pourra la prendre. Vous pouvez le changer une fois tous les 30 jours.',
+  'recovery.username.address_changed':
+    'Votre adresse est désormais {address}. Le courrier envoyé à l’ancienne vous parvient toujours.',
   'recovery.phone.none':
     'Pas encore de numéro de mobile : ajoutez-en un pour vous connecter aussi avec.',
   'recovery.phone.new': 'Nouveau numéro de mobile',

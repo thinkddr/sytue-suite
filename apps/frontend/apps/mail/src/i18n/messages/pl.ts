@@ -120,6 +120,7 @@ export const pl: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Zapisano czas na cofnięcie wysłania',
   'settings.readingSaved': 'Zapisano ustawienia czytania',
+  'settings.onThisDevice': 'Na tym urządzeniu',
   'settings.readingTitle': 'Czytanie',
   'settings.autoAdvanceTitle': 'Po zarchiwizowaniu lub usunięciu',
   'settings.autoAdvanceDescription': 'Co się otwiera, gdy czytana rozmowa opuszcza folder.',

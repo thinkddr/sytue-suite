@@ -26,7 +26,11 @@ type (
 	}
 )
 
-func (b *Buzon) confirmarEnvioPrivado(rd *redaccion, from string, recipients []string, raw []byte, releaseAt time.Time) {
+// confirmarEnvioPrivado pide el consentimiento del tránsito por SMTP y entrega el envío
+// a la cola de la bóveda. releaseAt dice cuándo sale y se pregunta AL CONFIRMAR: la
+// ventana de deshacer cuenta desde ahí, no desde que se pulsó Enviar (`enviar`); una
+// hora programada (`programar.go`) es la que es.
+func (b *Buzon) confirmarEnvioPrivado(rd *redaccion, from string, recipients []string, raw []byte, releaseAt func() time.Time) {
 	if rd.privado == nil {
 		clear(raw)
 		return
@@ -58,7 +62,7 @@ func (b *Buzon) confirmarEnvioPrivado(rd *redaccion, from string, recipients []s
 			cancel()
 			return
 		}
-		rd.privado.outgoing = &privateOutgoingEditor{input: api.MailOutgoing{Operation: uuid.NewString(), DraftID: rd.r.B.ID, From: from, Recipients: append([]string(nil), recipients...), MIME: bytes.Clone(raw), Consent: model.SMTPConsent, ReleaseAt: releaseAt}}
+		rd.privado.outgoing = &privateOutgoingEditor{input: api.MailOutgoing{Operation: uuid.NewString(), DraftID: rd.r.B.ID, From: from, Recipients: append([]string(nil), recipients...), MIME: bytes.Clone(raw), Consent: model.SMTPConsent, ReleaseAt: releaseAt()}}
 		clear(raw)
 		dialog.Cerrar()
 		b.reintentarEnvioPrivado(rd)
@@ -163,6 +167,10 @@ func (b *Buzon) cancelarEnvioPrivado(port api.PrivateMailOutbound, attempt api.M
 			b.avisarEnvio(err)
 			return
 		}
+		// Lo cancelado vuelve a Borradores entero y con el id de su envío: el redactor
+		// lo reabre con ESE id, así que guardarlo lo sustituye y volver a enviarlo lo
+		// gasta. Con el que traía (el borrador de antes de enviar) quedaban dos.
+		original.ID = api.MailOutboundMessageID(attempt.Operation)
 		b.abrirRedactor(original)
 		b.alGuardarBorrador()
 		b.avisar(ui.AvisoExito, "undo.done", nil)

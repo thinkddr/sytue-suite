@@ -120,6 +120,7 @@ export const et: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Tagasivõtmise aeg on salvestatud',
   'settings.readingSaved': 'Lugemisseaded salvestatud',
+  'settings.onThisDevice': 'Selles seadmes',
   'settings.readingTitle': 'Lugemine',
   'settings.autoAdvanceTitle': 'Pärast arhiveerimist või kustutamist',
   'settings.autoAdvanceDescription': 'Mis avaneb, kui loetav vestlus kaustast lahkub.',

@@ -239,6 +239,8 @@
   "files.viewGrid": "Vue en grille",
   "files.viewLabel": "Vue des fichiers",
   "files.viewList": "Vue en liste",
+  "files.zip.failed": "Impossible de préparer le ZIP.",
+  "files.zip.tooLarge": "La sélection dépasse 512 Mo et ne tient pas dans un ZIP préparé dans le navigateur. Elle peut être téléchargée en plusieurs fois.",
   "label.applied": "Classé comme « {name} ».",
   "label.blocks": "Empêche la création de liens publics pour ce fichier",
   "label.cleared": "Le classement a été retiré.",

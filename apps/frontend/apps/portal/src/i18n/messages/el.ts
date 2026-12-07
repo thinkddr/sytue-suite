@@ -91,6 +91,7 @@ export const el: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Ειδοποιήσεις του {app} ανά είδος',
   'inbox.prefsKindCritical': 'Πάντα ενεργές: χρειάζονται ενέργεια από εσάς',
   'inbox.prefsKind.messages': 'Νέα email',
+  'inbox.prefsKind.heldMail': 'Ταχυδρομείο σε αναμονή μέχρι τη μεταφορά στο θησαυροφυλάκιο',
   'inbox.prefsKind.directMessages': 'Άμεσα μηνύματα',
   'inbox.prefsKind.mentions': 'Αναφορές σε εσάς',
   'inbox.prefsKind.invitations': 'Προσκλήσεις',
@@ -779,6 +780,8 @@ export const el: AppCatalog<typeof en> = {
   'search.partial':
     'Χωρίς απάντηση από: {sources}. Ίσως λείπουν ορισμένα αποτελέσματα. Δοκιμάστε ξανά σε λίγο.',
   'search.partialJoin': ' και ',
+  'recent.onDevice':
+    'Η δραστηριότητα από {sources} είναι κρυπτογραφημένη στις συσκευές σας και δεν εμφανίζεται εδώ: δείτε τη στην αντίστοιχη εφαρμογή.',
   'search.showing': 'Εμφανίζονται {count} από {total} αποτελέσματα.',
   'search.loadMore': 'Φόρτωση περισσότερων αποτελεσμάτων',
   'search.loadMoreFailed': 'Δεν ήταν δυνατή η φόρτωση περισσότερων αποτελεσμάτων. Δοκιμάστε ξανά.',

@@ -3,7 +3,11 @@
 
 package almacen
 
-import "testing"
+import (
+	"testing"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
+)
 
 // AntesDeBarrer pone, durante la prueba, lo que pasa entre renombrar el diario y barrer
 // los objetos al compactar (nil: nada).
@@ -17,9 +21,10 @@ func AntesDeBarrer(t *testing.T, f func() error) {
 	t.Cleanup(func() { antesDeBarrer = antes })
 }
 
-// CompactacionesYa son las compactaciones en el acto que han empezado (CompactarYa).
-func CompactacionesYa(r *Recursos) int {
-	r.ya.mu.Lock()
-	defer r.ya.mu.Unlock()
-	return r.ya.hechas
+// Reescribir anota en el diario, como haría otra instancia, una línea que pone r bajo la
+// referencia ref (StorageObjectTail).
+func Reescribir(p *Puerto, ref storage.Reference, r storage.Record) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.anotar(linea{Tipo: "registro", Ref: ref, Registro: &r})
 }

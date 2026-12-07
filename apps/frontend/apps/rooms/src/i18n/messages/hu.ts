@@ -168,6 +168,13 @@ export const hu: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     'Mindenki számára törli ezt: „{name}”? Az üzenetei többé nem lesznek elérhetők. Ez nem vonható vissza.',
   'channel.deleteFailed': 'Nem sikerült törölni a csatornát.',
+  'channel.makePrivate': 'Átalakítás privát csatornává',
+  'channel.confirmMakePrivate':
+    'Privát csatornává alakítja ezt: „{name}”? Mostantól csak a tagjai látják és találják meg a keresésben; a csapat többi tagja nem látja többé, és nem tud csatlakozni. Az üzenetek megmaradnak. A privát csatorna nem tehető újra nyilvánossá.',
+  'channel.makePrivateFailed': 'Nem sikerült privát csatornává alakítani.',
+  'channel.makePrivateDefault':
+    'A csapat alapértelmezett csatornái nyilvánosak maradnak: aki csatlakozik a csapathoz, bekerül ezekbe.',
+  'channel.nowPrivate': '„{name}” mostantól privát: csak a tagjai látják.',
   'dm.delete': 'Csevegés törlése',
   'dm.confirmDelete':
     'Törli a csevegést vele: {name}? Csak az Ön számára törlődik: a többiek megtartják. Ha valaki újra ír, csak az új üzenetekkel jelenik meg ismét.',

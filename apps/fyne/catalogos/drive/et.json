@@ -239,6 +239,8 @@
   "files.viewGrid": "Ruudustikuvaade",
   "files.viewLabel": "Failide vaade",
   "files.viewList": "Loendivaade",
+  "files.zip.failed": "ZIP-faili ei õnnestunud ette valmistada.",
+  "files.zip.tooLarge": "Valik on üle 512 MB ega mahu brauseris koostatud ZIP-faili. Selle saab alla laadida osade kaupa.",
   "label.applied": "Klassifitseeritud: „{name}“.",
   "label.blocks": "Takistab selle faili avalike linkide loomist",
   "label.cleared": "Klassifikatsioon on eemaldatud.",

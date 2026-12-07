@@ -7,7 +7,7 @@ import { sytueHealthEndpoint } from '@sytue/config/astro-health';
 import { sytuePrecarga } from '@sytue/config/astro-precarga';
 import { sytueNoEncontrada } from '@sytue/config/astro-404';
 import { sytueArranque } from '@sytue/config/astro-arranque';
-import { sytueSecurity } from '@sytue/config/astro-security';
+import { sytueCsp, sytueSecurity } from '@sytue/config/astro-security';
 
 /**
  * Sytue DevX — dashboard del PaaS. SSR (output server) porque el BFF OIDC y
@@ -29,7 +29,10 @@ export default defineConfig({
   // Sin esto, Astro descarta el Host real y `Astro.url` acaba en
   // localhost: checkOrigin rechaza entonces todo POST con 403 (ver
   // @sytue/config/astro-security).
-  security: sytueSecurity,
+  // `csp`: script-src SIN 'unsafe-inline' (sytueCsp, astro-security.ts): Astro firma
+  // sus scripts (también el aviso de instalación) y los de arranque, con el registro
+  // del Service Worker, llegan de /arranque.js (sytueArranque).
+  security: { ...sytueSecurity, csp: sytueCsp() },
   adapter: node({ mode: 'standalone' }),
   integrations: [
     sytuePrecarga(),

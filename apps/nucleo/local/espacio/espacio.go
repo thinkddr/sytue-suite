@@ -14,9 +14,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
@@ -40,7 +42,8 @@ func Esquema(producto string) string { return PrefijoEsquema + producto }
 
 // Rutas son las carpetas de la edición.
 type Rutas struct {
-	// Ajustes: perfil, IA, nube (sin secretos). `<config>/sytue-office`.
+	// Ajustes: perfil, IA, nube (sin secretos). `<config>/sytue-office`; en iOS, en el App
+	// Group; en Android, la copia de esta app, que se pone al día con las demás al abrir.
 	Ajustes string
 	// Cache: se puede borrar sin perder nada. `<caché>/sytue-office`.
 	Cache string
@@ -100,10 +103,24 @@ func Abrir(raizMovil string) (*Espacio, error) {
 // secretos— van ahí, para configurarse una vez para todas como en el escritorio. Los
 // datos y la caché siguen siendo de cada app. La primera vez se llevan allí los ajustes
 // que la app tuviera en su carpeta, sin pisar los que ya hubiera dejado otra.
+//
+// En Android no hay carpeta compartida: cada app guarda una copia de los ajustes y, antes
+// de leer nada, se trae lo más nuevo de las demás apps de la edición firmadas con la misma
+// clave (compartir.go). Si no puede, abre con los suyos.
+//
+// En el móvil el identificador de la instalación ([Espacio.ID]) es de cada app, también
+// con grupo: es el sujeto con que esa app escribe sus almacenes, que en el móvil son suyos,
+// y con el de otra app no podría volver a leerlos.
 func AbrirMovil(raizMovil, grupo string) (*Espacio, error) {
+	return abrirMovil(raizMovil, grupo, paresMovil(), time.Now)
+}
+
+func abrirMovil(raizMovil, grupo string, p pares, reloj func() time.Time) (*Espacio, error) {
 	var r Rutas
+	idPropio := ""
 	if raizMovil != "" {
 		r = Rutas{Ajustes: filepath.Join(raizMovil, "ajustes"), Cache: filepath.Join(raizMovil, "cache"), Datos: filepath.Join(raizMovil, "datos")}
+		idPropio = filepath.Join(r.Ajustes, ficheroInstalacion)
 		if grupo != "" {
 			compartidos := filepath.Join(grupo, "ajustes")
 			if err := llevarAjustes(r.Ajustes, compartidos); err != nil {
@@ -139,6 +156,13 @@ func AbrirMovil(raizMovil, grupo string) (*Espacio, error) {
 	if err := os.MkdirAll(r.Ajustes, 0o700); err != nil {
 		return nil, err
 	}
+	if raizMovil != "" && grupo == "" && p != nil {
+		res, err := compartirAjustes(raizMovil, r.Ajustes, p, reloj)
+		if err != nil || len(res.Fallos) > 0 {
+			slog.Warn("espacio: los ajustes no se trajeron enteros de las demás apps de la edición",
+				"error", errors.Join(append([]error{err}, res.Fallos...)...), "apps", res.Pares, "sin_tiempo", res.SinTiempo)
+		}
+	}
 	e := &Espacio{Rutas: r}
 	if err := LeerJSON(filepath.Join(r.Ajustes, "perfil.json"), &e.Perfil); err != nil {
 		return nil, err
@@ -146,7 +170,7 @@ func AbrirMovil(raizMovil, grupo string) (*Espacio, error) {
 	if d := strings.TrimSpace(e.Perfil.Datos); d != "" {
 		e.Rutas.Datos = d
 	}
-	id, err := almacen.IDInstalacion(filepath.Join(r.Ajustes, "instalacion"))
+	id, err := almacen.IDInstalacion(cmp.Or(idPropio, filepath.Join(r.Ajustes, ficheroInstalacion)))
 	if err != nil {
 		return nil, err
 	}

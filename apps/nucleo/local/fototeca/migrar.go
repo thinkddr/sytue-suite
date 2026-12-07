@@ -38,7 +38,8 @@ import (
 //  2. Se abre el almacén con el repositorio de la conectada, que lo valida entero como
 //     siempre, se terminan las importaciones a medias y se vuelca todo (Volcar): cada foto
 //     con su original y sus derivadas, sus recetas, la papelera, lo borrado para siempre
-//     (su huella) y los álbumes con sus miembros, también los borrados.
+//     y los álbumes con sus miembros; de lo borrado para siempre y de los álbumes
+//     borrados, solo su lápida (lapidas.go).
 //  3. Todo entra en UNA transacción, y antes de confirmarla se comprueba: los recuentos
 //     de lo volcado contra lo escrito, que esté en el disco cada fichero que se cita (el
 //     original copiado, las derivadas de la receta actual y de la vacía), y lo que ve la
@@ -73,18 +74,15 @@ var ErrEnUso = fmt.Errorf("fototeca: la fototeca de antes está abierta en otra 
 // EsperaMigracion es lo más que se espera a que otro proceso acabe de migrar.
 var EsperaMigracion = 10 * time.Minute
 
-// Fases de la migración (Avance.Fase).
+// Fases de la migración (Avance.Fase): las de almacen.
 const (
-	FaseAbrir     = "abrir"     // abriendo y comprobando el almacén de antes
-	FaseCopiar    = "copiar"    // pasando las fotos: Hechas de Total
-	FaseComprobar = "comprobar" // comparando las dos antes de confirmar
+	FaseAbrir     = almacen.FaseAbrir     // abriendo y comprobando el almacén de antes
+	FaseCopiar    = almacen.FaseCopiar    // pasando las fotos: Hechas de Total
+	FaseComprobar = almacen.FaseComprobar // comparando las dos antes de confirmar
 )
 
 // Avance es cómo va la migración.
-type Avance struct {
-	Fase          string
-	Hechas, Total int
-}
+type Avance = almacen.Avance
 
 // Recuentos es lo que pasó a SQLite.
 type Recuentos struct {
@@ -312,9 +310,10 @@ func (v *volcado) foto(d photos.FotoVolcada, hechas, total int) error {
 	if err := insertarFoto(v.ctx, v.tx, x); err != nil {
 		return err
 	}
-	if d.Fila.PurgedAt == nil {
-		v.fotos[id] = true
+	if d.Fila.PurgedAt != nil {
+		return enterrarFoto(v.ctx, v.tx, id) // sin derivadas ni receta: Volcar no las da
 	}
+	v.fotos[id] = true
 	actual := v.vacia
 	if d.Receta != nil {
 		actual = d.HuellaReceta
@@ -371,6 +370,9 @@ func (v *volcado) album(a photos.AlbumVolcado) error {
 		a.Fila.ID, a.Fila.Title, portada, a.Fila.Origin, enMarca(creado), enMarca(editado), marcaNula(a.Fila.DeletedAt)); err != nil {
 		return err
 	}
+	if a.Fila.DeletedAt != nil {
+		return enterrarAlbum(v.ctx, v.tx, a.Fila.ID)
+	}
 	for _, m := range a.Miembros {
 		if !v.fotos[m.AssetID] {
 			continue
@@ -399,7 +401,7 @@ func quitarFotoMigrada(ctx context.Context, tx *sql.Tx, id string) error {
 
 // existe dice si está en el disco el fichero de esa huella.
 func (f *Fototeca) existe(sha string) error {
-	if !esHuella(sha) {
+	if !photos.EsHuella(sha) {
 		return fmt.Errorf("%w: huella %q", ErrSource, sha)
 	}
 	if info, err := os.Stat(f.ruta(sha)); err != nil || !info.Mode().IsRegular() {

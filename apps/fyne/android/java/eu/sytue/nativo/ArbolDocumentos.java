@@ -95,8 +95,8 @@ public final class ArbolDocumentos extends Fragment {
         try {
             startActivityForResult(i, PEDIR);
         } catch (Exception e) {
-            ELEGIDOS.offer("!");
             quitar();
+            ELEGIDOS.offer("!");
         }
     }
 
@@ -111,8 +111,11 @@ public final class ArbolDocumentos extends Fragment {
         if (resultado == Activity.RESULT_OK && datos != null && datos.getData() != null && a != null) {
             r = elegido(a.getContentResolver(), datos.getData(), datos.getFlags());
         }
-        ELEGIDOS.offer(r);
+        // Primero se quita y luego se contesta: quien espera en elegir() sigue en cuanto
+        // llega la respuesta, y el fragmento no debe seguir pegado a la actividad cuando
+        // Go ya ha vuelto con lo elegido (la prueba lo veía aún vivo de vez en cuando).
         quitar();
+        ELEGIDOS.offer(r);
     }
 
     /** Lo que devuelve {@link #elegir} para el árbol `u` que dio el selector con `banderas`. */

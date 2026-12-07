@@ -88,19 +88,16 @@ func HayQueMigrar(dir string) bool {
 	return false
 }
 
-// Fases de la migración (Avance.Fase).
+// Fases de la migración (Avance.Fase): las de almacen.
 const (
-	FaseAbrir     = "abrir"     // leyendo y validando el almacén de antes
-	FaseCopiar    = "copiar"    // escribiendo en la base: Hechas de Total
-	FaseComprobar = "comprobar" // comparando la base con lo leído antes de confirmar
+	FaseAbrir     = almacen.FaseAbrir     // leyendo y validando el almacén de antes
+	FaseCopiar    = almacen.FaseCopiar    // escribiendo en la base: Hechas de Total
+	FaseComprobar = almacen.FaseComprobar // comparando la base con lo leído antes de confirmar
 )
 
 // Avance es cómo va la migración. Hechas y Total cuentan lo que se escribe en la base
 // (las filas de la libreta y lo que se ve de cada libreta, contacto y etiqueta).
-type Avance struct {
-	Fase          string
-	Hechas, Total int
-}
+type Avance = almacen.Avance
 
 // deAntes es lo leído del almacén de antes.
 type deAntes struct {

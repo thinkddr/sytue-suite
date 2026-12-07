@@ -524,12 +524,21 @@ func hayCierre(dir string) bool {
 type View struct {
 	scope           Scope
 	bundle, product string
+	// seccion es la sección del conjunto cuyo snapshot escribe (FicheroSnapshot); vacía,
+	// el producto principal del binario.
+	seccion string
 }
 
 // NewView captures the app metadata alongside a previously adopted scope.
 // Call it before requesting the data whose counters will be published.
 func NewView(bundle, product string, scope Scope) View {
 	return View{scope: scope, bundle: bundle, product: product}
+}
+
+// NewViewSeccion es NewView de la sección `seccion` de un conjunto (secciones.go): su
+// producto es la sección y publica en `<bundle>.<seccion>.json`.
+func NewViewSeccion(bundle, seccion string, scope Scope) View {
+	return View{scope: scope, bundle: bundle, product: seccion, seccion: seccion}
 }
 
 // Source supplies the current view without coupling an app to the session UI.
@@ -661,9 +670,15 @@ func equalCalendar(a, b *CalendarGrid) bool {
 		maps.Equal(a.DayColors, b.DayColors)
 }
 
-func path(bundle string) (string, error) {
-	if !bundlePattern.MatchString(bundle) {
-		return "", ErrInvalid
+// path es la ruta del snapshot del producto principal de `bundle`.
+func path(bundle string) (string, error) { return rutaSnapshot(bundle, "") }
+
+// rutaSnapshot es la ruta del snapshot de la sección `seccion` del binario `bundle`
+// (vacía, la del producto principal): FicheroSnapshot dentro de la carpeta de widgets.
+func rutaSnapshot(bundle, seccion string) (string, error) {
+	nombre, err := FicheroSnapshot(bundle, seccion)
+	if err != nil {
+		return "", err
 	}
 	dir, err := ajustes.Carpeta()
 	if err != nil {
@@ -673,7 +688,7 @@ func path(bundle string) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, bundle+".json"), nil
+	return filepath.Join(dir, nombre), nil
 }
 
 // PublishDetail atomically replaces one app's snapshot (counters, visual items
@@ -690,6 +705,12 @@ func path(bundle string) (string, error) {
 // cerrado hasta que otra la adopte. Renovar el token no cambia la época: no invalida ni
 // la captura ni lo ya publicado.
 func PublishDetail(ctx context.Context, bundle, product string, scope Scope, detail Detail, age time.Duration) (result error) {
+	return publishDetail(ctx, bundle, "", product, scope, detail, age)
+}
+
+// publishDetail es PublishDetail en el snapshot de la sección `seccion` del binario
+// (FicheroSnapshot; vacía, el del producto principal).
+func publishDetail(ctx context.Context, bundle, seccion, product string, scope Scope, detail Detail, age time.Duration) (result error) {
 	if !hayLector() {
 		return ErrSinLector
 	}
@@ -697,7 +718,7 @@ func PublishDetail(ctx context.Context, bundle, product string, scope Scope, det
 		!validCounters(detail.Counters) || !validItems(detail.Items) || !validCalendar(detail.Calendar) {
 		return ErrInvalid
 	}
-	destination, err := path(bundle)
+	destination, err := rutaSnapshot(bundle, seccion)
 	if err != nil {
 		return err
 	}
@@ -830,8 +851,12 @@ func vigente(it Item, now time.Time) bool {
 
 // Read loads a widget snapshot only when the reader would show it (Visible).
 // Native extensions implement the same checks without opening the keychain.
-func Read(bundle string) (Snapshot, error) {
-	filename, err := path(bundle)
+func Read(bundle string) (Snapshot, error) { return ReadSeccion(bundle, "") }
+
+// ReadSeccion es Read del snapshot de la sección `seccion` de un conjunto
+// (FicheroSnapshot); vacía, el del producto principal, que es Read.
+func ReadSeccion(bundle, seccion string) (Snapshot, error) {
+	filename, err := rutaSnapshot(bundle, seccion)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -875,27 +900,43 @@ func readFile(filename string) (Snapshot, error) {
 // Clear removes every cached counter at logout or when OS unlock is enabled.
 // Providers still check the marker and lock flag, so a failed removal cannot
 // make a stale snapshot visible to the next account.
+//
+// «Every» incluye los de las secciones de un conjunto (`<bundle>.<producto>.json`,
+// SnapshotDeFichero), no solo los `<bundle>.json`.
 func Clear(ctx context.Context) error {
-	return clearSnapshots(ctx, nil, "")
+	return clearSnapshots(ctx, nil, "", "")
 }
 
 // ClearIf removes snapshots only while the adopted identity epoch is still current.
 // A late logout/lock callback must not erase a freshly connected account's data.
+// Como Clear, también los de las secciones.
 func ClearIf(ctx context.Context, adoptedEpoch string) error {
-	return clearSnapshots(ctx, &adoptedEpoch, "")
+	return clearSnapshots(ctx, &adoptedEpoch, "", "")
 }
 
 // ClearBundleIf borra solo el snapshot de UNA app, con la misma condición que ClearIf.
 // Es lo que hace el Publicador cuando el servidor rechaza la sesión de esa app: no se
-// rota la época de las quince por un rechazo puntual de una.
+// rota la época de las quince por un rechazo puntual de una. Es el del producto principal
+// del binario; el de una sección es ClearSeccionIf.
 func ClearBundleIf(ctx context.Context, bundle, adoptedEpoch string) error {
-	if !bundlePattern.MatchString(bundle) {
-		return ErrInvalid
-	}
-	return clearSnapshots(ctx, &adoptedEpoch, bundle)
+	return ClearSeccionIf(ctx, bundle, "", adoptedEpoch)
 }
 
-func clearSnapshots(ctx context.Context, expected *string, onlyBundle string) error {
+// ClearSeccionIf es ClearBundleIf del snapshot de la sección `seccion` de un conjunto
+// (FicheroSnapshot; vacía, el del producto principal): el rechazo de la sesión en el
+// widget de una sección no borra el de las otras.
+func ClearSeccionIf(ctx context.Context, bundle, seccion, adoptedEpoch string) error {
+	nombre, err := FicheroSnapshot(bundle, seccion)
+	if err != nil {
+		return err
+	}
+	return clearSnapshots(ctx, &adoptedEpoch, bundle, nombre)
+}
+
+// clearSnapshots borra los snapshots de la carpeta de widgets que sean de la suite
+// (SnapshotDeFichero: el principal de cada binario y los de sus secciones); con
+// `onlyFile`, solo ese. `onlyBundle` es el binario al que se avisa (vacío, todos).
+func clearSnapshots(ctx context.Context, expected *string, onlyBundle, onlyFile string) error {
 	if !hayLector() {
 		return nil
 	}
@@ -924,9 +965,8 @@ func clearSnapshots(ctx context.Context, expected *string, onlyBundle string) er
 	}
 	var failures []error
 	for _, entry := range entries {
-		bundle := strings.TrimSuffix(entry.Name(), ".json")
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") || !bundlePattern.MatchString(bundle) ||
-			onlyBundle != "" && bundle != onlyBundle {
+		if _, _, deLaSuite := SnapshotDeFichero(entry.Name()); entry.IsDir() || !deLaSuite ||
+			onlyFile != "" && entry.Name() != onlyFile {
 			continue
 		}
 		if err := os.Remove(filepath.Join(dir, "widgets", entry.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {

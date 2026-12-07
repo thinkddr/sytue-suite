@@ -194,6 +194,13 @@ export const fr: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     'Supprimer « {name} » pour tout le monde ? Ses messages ne seront plus disponibles. Cette action est irréversible.',
   'channel.deleteFailed': 'Le canal n’a pas pu être supprimé.',
+  'channel.makePrivate': 'Rendre le canal privé',
+  'channel.confirmMakePrivate':
+    'Rendre « {name} » privé ? Désormais, seuls ses membres le verront et le trouveront dans la recherche ; le reste de l’équipe ne le verra plus et ne pourra plus le rejoindre. Les messages sont conservés. Un canal privé ne peut pas redevenir public.',
+  'channel.makePrivateFailed': 'Le canal n’a pas pu être rendu privé.',
+  'channel.makePrivateDefault':
+    'Les canaux par défaut de l’équipe restent publics : toute personne qui rejoint l’équipe y est ajoutée.',
+  'channel.nowPrivate': '« {name} » est désormais privé : seuls ses membres le voient.',
   'dm.delete': 'Supprimer la discussion',
   'dm.confirmDelete':
     'Supprimer la discussion avec {name} ? Elle n’est supprimée que pour vous : les autres la conservent. Si quelqu’un écrit à nouveau, elle réapparaîtra avec uniquement les nouveaux messages.',

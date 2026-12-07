@@ -122,6 +122,7 @@ func TestMutedNuncaCallaLosTiposCriticos(t *testing.T) {
 		{Source: SourcePages, Muted: true},
 		{Source: SourcePages, Kind: "pages.withdrawal.requested", Muted: true},
 		{Source: SourceRooms, Kind: "rooms.report", Muted: true},
+		{Source: SourceMail, Muted: true},
 	}
 	for _, c := range []struct {
 		source Source
@@ -130,10 +131,18 @@ func TestMutedNuncaCallaLosTiposCriticos(t *testing.T) {
 		{SourcePages, "pages.payment.duplicated"},
 		{SourcePages, "pages.withdrawal.requested"},
 		{SourceRooms, "rooms.report"},
+		// Quien lee por IMAP calla Mail entero, y es quien más necesita saber que su
+		// correo espera a pasar a la bóveda antes de que lo devuelvan.
+		// VISTO EN ROJO (2026-12-06), sin el tipo en tiposCriticos: «el aviso
+		// crítico mail.inbound.deferred quedó silenciado».
+		{SourceMail, "mail.inbound.deferred"},
 	} {
 		if Muted(prefs, c.source, c.kind) {
 			t.Errorf("el aviso crítico %s quedó silenciado", c.kind)
 		}
+	}
+	if !Muted(prefs, SourceMail, "mail.message.received") {
+		t.Error("callar Mail ya no calla los correos nuevos")
 	}
 	if !Muted(prefs, SourcePages, "pages.form.received") {
 		t.Error("callar Sytue Web ya no calla sus formularios")

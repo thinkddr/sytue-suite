@@ -64,6 +64,8 @@ export const ERRORES: Record<string, DocsKey> = {
   pdf_signature_blocks_full: 'pdf.error.signatureRequest.blocksFull',
   // Editar un texto cuya fuente no dice qué letras usa.
   pdf_unknown_letters: 'pdf.error.unknownLetters',
+  // Un XFA dinámico no tiene páginas que rellenar: las genera el lector.
+  pdf_xfa_dynamic: 'pdf.error.xfaDynamic',
   // Lo que el motor no sabe abrir. Antes llegaba todo como `bad_request` con una frase
   // en inglés, y por el sobre de `httpx.Fail` ni eso: la pantalla decía «pdf_failed».
   pdf_not_pdf: 'pdf.error.notPdf',

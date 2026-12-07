@@ -98,6 +98,7 @@ export const lt: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': '„{app}“ pranešimai pagal tipą',
   'inbox.prefsKindCritical': 'Visada įjungti: jiems reikia jūsų veiksmų',
   'inbox.prefsKind.messages': 'Nauji el. laiškai',
+  'inbox.prefsKind.heldMail': 'Paštas, laukiantis perkėlimo į saugyklą',
   'inbox.prefsKind.directMessages': 'Tiesioginės žinutės',
   'inbox.prefsKind.mentions': 'Paminėjimai',
   'inbox.prefsKind.invitations': 'Kvietimai',
@@ -788,6 +789,8 @@ export const lt: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} neatsakė, todėl kai kurių rezultatų gali trūkti. Bandykite dar kartą po akimirkos.',
   'search.partialJoin': ' ir ',
+  'recent.onDevice':
+    'Čia nerodoma: {sources}. Veikla užšifruota jūsų įrenginiuose; ją matysite atitinkamoje programėlėje.',
   'search.showing': 'Rodoma {count} iš {total} rezultatų.',
   'search.loadMore': 'Įkelti daugiau rezultatų',
   'search.loadMoreFailed': 'Nepavyko įkelti daugiau rezultatų. Bandykite dar kartą.',

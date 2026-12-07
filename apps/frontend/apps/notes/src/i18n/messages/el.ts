@@ -541,6 +541,7 @@ export const el: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Μια ενότητα που ανοίγει και κλείνει',
   'editor.tableDesc': 'Γραμμές και στήλες',
   'editor.columnsDesc': 'Τοποθετήστε το περιεχόμενο σε στήλες',
+  'editor.removeColumns': 'Κατάργηση στηλών',
   'editor.hrDesc': 'Διαχωρίστε ενότητες με μια γραμμή',
   'editor.statusDesc': 'Μια έγχρωμη ετικέτα για την κατάσταση',
   'editor.dateDesc': 'Μια ημερομηνία από το ημερολόγιο',

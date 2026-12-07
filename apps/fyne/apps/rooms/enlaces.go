@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -342,6 +343,8 @@ func (sa *Sala) pedirVista(e string) {
 		}
 		fyne.Do(func() {
 			sa.enlaces[e] = vistaEnlace{vista: &v, imagen: img}
+			// La fila la pinta al hacerse: si estaba guardada, se rehace.
+			sa.P.Canal.Historial.RehacerFilas(func(m Mensaje) bool { return slices.Contains(EnlacesDe(m.Cuerpo, 2), e) })
 			sa.Esperar(0, sa.P.Canal.Historial.Refresh)
 		})
 	})

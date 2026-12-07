@@ -14,14 +14,6 @@ import (
 // pantalla de firmas de la edición local están en `apps/certipdf` (edicionlocal.go).
 var textos = map[string][2]string{ // clave: {es, en}
 	"anclasTitulo": {"Certificados de confianza", "Trusted certificates"},
-	"ocrTesseract": {
-		"El texto se añade como capa invisible: no cambia ni un píxel del escaneo. Se reconoce con Tesseract en este equipo; el documento no sale de él.",
-		"The text is added as an invisible layer: not a pixel of the scan changes. It is recognised with Tesseract on this device; the document does not leave it.",
-	},
-	"ocrWindows": {
-		"El texto se añade como capa invisible: no cambia ni un píxel del escaneo. Se reconoce con el OCR de Windows en este equipo; el documento no sale de él.",
-		"The text is added as an invisible layer: not a pixel of the scan changes. It is recognised with Windows OCR on this device; the document does not leave it.",
-	},
 	"ocrIA": {
 		"El texto se añade como capa invisible. Lo transcribe el modelo de IA que configuraste en Ajustes: se le envía la imagen de cada página. Para reconocerlo sin enviar nada, instala Tesseract.",
 		"The text is added as an invisible layer. The AI model you set up in Settings transcribes it: the image of each page is sent to it. To recognise it without sending anything, install Tesseract.",

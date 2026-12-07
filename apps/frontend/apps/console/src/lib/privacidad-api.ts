@@ -91,3 +91,15 @@ export async function suprimirCuenta(
 ): Promise<{ request: SolicitudRGPD; note?: string }> {
   return idHttp(session).postJson(`/requests/${encodeURIComponent(id)}/erase`, { confirm });
 }
+
+/**
+ * Pide a la persona que genere su copia (acceso o portabilidad). No la genera aquí:
+ * Sytue ID le manda un correo con el enlace a «Tus datos», donde la genera con su
+ * sesión — así lleva lo cifrado de extremo a extremo y nadie de la organización la ve.
+ */
+export async function pedirCopia(
+  session: SytueSession,
+  id: string,
+): Promise<{ request: SolicitudRGPD }> {
+  return idHttp(session).postJson(`/requests/${encodeURIComponent(id)}/copy`, {});
+}

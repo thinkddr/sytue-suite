@@ -8,13 +8,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/basesqlite"
 )
 
 // # Borrar lo de antes de la migración
@@ -44,7 +44,7 @@ var ErrSinMigrar = errors.New("fototeca: la fototeca no se ha pasado del almacé
 // cuánto ocupa lo que queda de él: lo que BorrarAntes quitaría. Sin migración, Migrada
 // es falso y no se mide nada. Solo lee.
 func MedirAntes(ctx context.Context, dir string) (almacen.Antes, error) {
-	db, err := abrirParaAntes(dir, true)
+	db, err := abrirParaAntes(ctx, dir, true)
 	if db == nil || err != nil {
 		return almacen.Antes{}, err
 	}
@@ -82,7 +82,7 @@ func MedirAntes(ctx context.Context, dir string) (almacen.Antes, error) {
 // algo no se puede borrar sigue con lo demás y lo dice; lo que quede se puede borrar
 // otra vez.
 func BorrarAntes(ctx context.Context, dir string) (almacen.Antes, error) {
-	db, err := abrirParaAntes(dir, false)
+	db, err := abrirParaAntes(ctx, dir, false)
 	if err != nil {
 		return almacen.Antes{}, err
 	}
@@ -114,6 +114,7 @@ func BorrarAntes(ctx context.Context, dir string) (almacen.Antes, error) {
 	// De objetos/, lo que no cita la fototeca, con su cerrojo de escritura; y si se ha ido
 	// todo, se apunta (MedirAntes ya no recorre objetos/).
 	f := &Fototeca{db: db, dir: dir, ahora: time.Now}
+	defer f.vaciado.Parar() // antes de cerrar la base: al cerrarla, SQLite vacía el diario
 	errObjetos := f.tx(ctx, func(tx *sql.Tx) error {
 		vivos, err := vivosEn(ctx, tx)
 		if err != nil {
@@ -134,23 +135,17 @@ func BorrarAntes(ctx context.Context, dir string) (almacen.Antes, error) {
 const claveAntesBorrados = "antes_borrados"
 
 // abrirParaAntes abre la base de la fototeca de dir sin prepararla ni migrar nada: para
-// leer, o para escribir con el cerrojo de escritura (BEGIN IMMEDIATE). nil sin error si
-// no hay base.
-func abrirParaAntes(dir string, leer bool) (*sql.DB, error) {
+// leer, o para escribir con el cerrojo de escritura (BEGIN IMMEDIATE), con una conexión.
+// nil sin error si no hay base.
+func abrirParaAntes(ctx context.Context, dir string, leer bool) (*sql.DB, error) {
 	ruta := filepath.Join(dir, Fichero)
 	if info, err := os.Stat(ruta); err != nil || !info.Mode().IsRegular() {
 		return nil, nil //nolint:nilnil,nilerr // sin base no hay migración
 	}
-	opciones := "_busy_timeout=10000&_txlock=immediate&_synchronous=FULL"
 	if leer {
-		opciones = "mode=ro&_busy_timeout=2000"
+		return basesqlite.Lectura(ruta, 2*time.Second, 1)
 	}
-	db, err := sql.Open("sqlite3", (&url.URL{Scheme: "file", Path: filepath.ToSlash(ruta), RawQuery: opciones}).String())
-	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
-	return db, nil
+	return basesqlite.Escritor(ctx, ruta, "", basesqlite.Escritura{})
 }
 
 // migradaComprobada dice si la base viene de una migración del almacén de antes que se

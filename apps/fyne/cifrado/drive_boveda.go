@@ -4,20 +4,23 @@
 package cifrado
 
 // Drive nativo sobre la bóveda directa (ADR 0086, «Drive nativo sobre la
-// bóveda»). La web ya guarda Drive en la bóveda (`private-drive.ts`); aquí, cuando
-// la web ya llevó ahí los datos de una persona, Drive, Photos y PDF nativos leen y
-// escriben en esa misma bóveda, y si no, siguen en Matrix como hasta ahora.
+// bóveda»). La web guarda Drive en la bóveda (`private-drive.ts`); Drive, Photos, PDF
+// y los adjuntos de la ofimática nativos leen y escriben en esa misma bóveda. Desde
+// el 2026-12-06 (decisión del dueño) ya no hay otro sitio: las apps dejan Matrix, y el
+// Drive de una cuenta siempre va por la bóveda (ElegirAlmacenDrive).
 //
 // Tres reglas que no se rompen:
 //
-//   - Se elige por cuenta y sin pedir ninguna clave, solo con lo que dicen el
-//     servidor y los diarios del dispositivo (ElegirAlmacenDrive).
 //   - Nunca se mezclan los diarios: la bóveda tiene su diario de dispositivo
-//     aparte (sesion.DiarioBoveda), que el cierre de sesión cuenta y borra como el
-//     de Matrix. Una subida pendiente en el diario de Matrix se termina en Matrix:
-//     mientras la haya, esa cuenta sigue en Matrix.
+//     aparte (sesion.DiarioBoveda), que el cierre de sesión cuenta y borra. Lo que
+//     quedó en el diario de Matrix de Drive no se enviará nunca: no cuenta ni
+//     bloquea nada (sesion.ProductoConMatrix).
 //   - Se desbloquea con la clave de Sytue ID del dispositivo (PuertaBoveda): ni
 //     una contraseña nueva ni un bucle de inicio de sesión.
+//   - Si la fuente del servidor está retenida —la copia a Matrix de una app nativa
+//     la congeló y la bóveda no tiene de dónde importarla—, la puerta lo dice y su
+//     salida es soltarla (PuertaDriveDeSesion). No se migra nada desde Matrix: lo
+//     escrito allí se pierde.
 
 import (
 	"context"
@@ -37,153 +40,47 @@ import (
 // AlmacenDrive es dónde vive el Drive cifrado de una cuenta en este dispositivo.
 type AlmacenDrive uint8
 
-const (
-	// DriveEnMatrix: el de siempre (matrix.StorageFiles sobre la cuenta de Matrix).
-	DriveEnMatrix AlmacenDrive = iota + 1
-	// DriveEnBoveda: la bóveda directa, la misma que usa la web.
-	DriveEnBoveda
-)
+// DriveEnBoveda: la bóveda directa, la misma que usa la web. Es el único que queda
+// (ElegirAlmacenDrive); el tipo sigue porque secciones/drive pregunta por él.
+const DriveEnBoveda AlmacenDrive = 1
 
-// ConsultaDrive es lo que hace falta saber para elegir. Ninguna pide clave.
+// ConsultaDrive es lo que la copia de Matrix a la bóveda (MigrarDriveABoveda)
+// necesita saber del dispositivo. Ninguna pide clave.
 type ConsultaDrive struct {
-	// BovedaConDatos: ¿la bóveda de Drive de la cuenta guarda ya registros?
-	BovedaConDatos func(context.Context) (bool, error)
-	// PendientesMatrix y PendientesBoveda cuentan el trabajo sin terminar de Drive
-	// de la cuenta en los diarios de Matrix y en los de la bóveda.
+	// PendientesMatrix cuenta el trabajo sin terminar de Drive de la cuenta en los
+	// diarios de Matrix.
 	PendientesMatrix func(context.Context) (int, error)
-	PendientesBoveda func(context.Context) (int, error)
-	// CopiaPendiente: ¿hay en algún diario de la bóveda una copia de Matrix a la
-	// bóveda sin terminar (drive.VaultMigrationNamespace)?
-	CopiaPendiente func(context.Context) (bool, error)
-	// CopiaEnServidor: ¿la bóveda lleva la marca de una copia de Matrix (de este
-	// dispositivo con el diario perdido, o de otro), en vigor o caducada?
-	CopiaEnServidor func(context.Context) (bool, error)
-	// FuenteLegacy: ¿la fuente de Drive del servidor sigue en `legacy` (nadie la
-	// ha congelado todavía)?
-	FuenteLegacy func(context.Context) (bool, error)
 }
 
-// ElegirAlmacenDrive decide, en este orden:
-//
-//  1. Trabajo pendiente en el diario de Matrix → Matrix. Se termina donde se
-//     empezó; la cuenta pasa a la bóveda cuando ese diario quede vacío.
-//  2. Una copia de Matrix a la bóveda sin terminar → Matrix: sus datos siguen
-//     ahí, enteros, y desde ahí se reanuda o se repite la copia.
-//  3. Trabajo pendiente en el diario de la bóveda → la bóveda, por lo mismo que
-//     el 1 (también una importación a medias o la vuelta a la copia del servidor).
-//  4. La bóveda lleva la marca de una copia de Matrix → Matrix: otro dispositivo
-//     está copiando, o una copia se quedó a medias y su diario se perdió. Lo que
-//     haya en la bóveda sin recibo es copia; los datos siguen enteros en Matrix,
-//     y desde ahí se ofrece repetir la copia (vaciando la bóveda con seguridad).
-//  5. La bóveda guarda registros (la web ya migró a esa persona) → la bóveda.
-//  6. La fuente del servidor sigue en `legacy` → la bóveda, que la importa como
-//     la web (drive.Config.DirectImport). Matrix ya no congela la fuente.
-//  7. Si no → Matrix: el Drive de esa persona está en Matrix. Desde ahí se ofrece
-//     pasarlo a la bóveda (MigrarDriveABoveda).
-//
-// Cualquier error es un error: ni una cosa ni la otra («Reintentar»).
-func ElegirAlmacenDrive(ctx context.Context, c ConsultaDrive) (AlmacenDrive, error) {
-	if c.BovedaConDatos == nil || c.PendientesMatrix == nil || c.PendientesBoveda == nil || c.CopiaPendiente == nil || c.CopiaEnServidor == nil || c.FuenteLegacy == nil {
-		return 0, ErrPrivateResources
-	}
-	matrix, err := c.PendientesMatrix(ctx)
-	if err != nil {
-		return 0, err
-	}
-	if matrix > 0 {
-		return DriveEnMatrix, nil
-	}
-	copia, err := c.CopiaPendiente(ctx)
-	if err != nil {
-		return 0, err
-	}
-	if copia {
-		return DriveEnMatrix, nil
-	}
-	boveda, err := c.PendientesBoveda(ctx)
-	if err != nil {
-		return 0, err
-	}
-	if boveda > 0 {
-		return DriveEnBoveda, nil
-	}
-	marcada, err := c.CopiaEnServidor(ctx)
-	if err != nil {
-		return 0, err
-	}
-	if marcada {
-		return DriveEnMatrix, nil
-	}
-	datos, err := c.BovedaConDatos(ctx)
-	if err != nil {
-		return 0, err
-	}
-	if datos {
-		return DriveEnBoveda, nil
-	}
-	legacy, err := c.FuenteLegacy(ctx)
-	if err != nil {
-		return 0, err
-	}
-	if legacy {
-		return DriveEnBoveda, nil
-	}
-	return DriveEnMatrix, ctx.Err()
-}
+// ElegirAlmacenDrive es siempre la bóveda. Hasta el 2026-12-06 mandaba a Matrix una
+// cuenta con trabajo pendiente en el diario de Matrix, con una copia de Matrix a la
+// bóveda a medias, con la marca de esa copia en el servidor o con la fuente
+// congelada y la bóveda vacía. Las apps ya no usan Matrix: la primera y la segunda no
+// se terminarán nunca (sesion.ProductoConMatrix las deja de contar), y la tercera y la
+// cuarta son la fuente retenida, que la puerta de la bóveda enseña con su salida
+// (PuertaDriveDeSesion). Lo escrito en Matrix se pierde: no se migra nada desde allí.
+func ElegirAlmacenDrive() AlmacenDrive { return DriveEnBoveda }
 
-// ConsultaDriveDeSesion pregunta por `owner` con la sesión de la suite atada a
-// esa cuenta (una petición tras cambiar de cuenta falla, nunca lleva el token de
-// otra persona).
+// ConsultaDriveDeSesion pregunta por `owner` en los diarios del dispositivo.
 func ConsultaDriveDeSesion(suite *sesion.Suite, owner auth.IdentitySnapshot) ConsultaDrive {
-	scope := storage.Scope{Tenant: owner.Organization, Subject: owner.Subject, Product: "drive"}
-	servidor := func() *api.Drive {
-		return api.NewDrive(suite.URL("drive"), nuevaSesionDeCuenta(suite.Sesion, owner), nil)
-	}
 	return ConsultaDrive{
-		BovedaConDatos: func(ctx context.Context) (bool, error) {
-			return pqvault.HasRecords(ctx, servidor(), scope)
-		},
 		PendientesMatrix: func(ctx context.Context) (int, error) {
 			return suite.PendientesPrivadosDe(ctx, owner, "drive", false)
 		},
-		PendientesBoveda: func(ctx context.Context) (int, error) {
-			return suite.PendientesPrivadosDe(ctx, owner, "drive", true)
-		},
-		CopiaPendiente: func(ctx context.Context) (bool, error) {
-			n, err := suite.PendientesPrivadosEn(ctx, owner, "drive", true, privateDrive.VaultMigrationNamespace)
-			return n > 0, err
-		},
-		CopiaEnServidor: func(ctx context.Context) (bool, error) {
-			state, err := servidor().PQVaultKeys(ctx, scope)
-			if err != nil {
-				return false, err
-			}
-			return state.Copy != nil && state.Copy.Kind == api.PQVaultCopyKind, nil
-		},
-		FuenteLegacy: func(ctx context.Context) (bool, error) {
-			state, err := servidor().PrivateStorageState(ctx, scope)
-			if err != nil {
-				return false, err
-			}
-			if state.Validate(scope) != nil {
-				return false, privateDrive.ErrSource
-			}
-			return state.Mode == "legacy", nil
-		},
 	}
 }
 
-// ElegirDriveDeSesion elige para la cuenta actual de la sesión.
-func ElegirDriveDeSesion(ctx context.Context, suite *sesion.Suite) (AlmacenDrive, auth.IdentitySnapshot, error) {
-	if suite == nil || suite.Sesion == nil {
+// ElegirDriveDeSesion elige para la cuenta actual de la sesión: sin sesión o sin
+// cuenta, un error (la sección enseña «Reintentar»); con ella, la bóveda.
+func ElegirDriveDeSesion(_ context.Context, suite *sesion.Suite) (AlmacenDrive, auth.IdentitySnapshot, error) {
+	if suite.SinSesion() {
 		return 0, auth.IdentitySnapshot{}, ErrPrivateResources
 	}
 	owner := suite.Sesion.SnapshotIdentity()
 	if owner.Subject == "" || owner.Organization == "" {
 		return 0, owner, auth.ErrAuthorizationChanged
 	}
-	almacen, err := ElegirAlmacenDrive(ctx, ConsultaDriveDeSesion(suite, owner))
-	return almacen, owner, err
+	return ElegirAlmacenDrive(), owner, nil
 }
 
 // RecursosBoveda son los de una app sobre la bóveda: la sesión de la app (testigo
@@ -232,51 +129,72 @@ func (f FabricaBoveda) Abrir(ctx context.Context, vault *pqvault.Vault) (*Recurs
 	if vault == nil {
 		return nil, ErrPrivateResources
 	}
-	if f.Capturar == nil || f.Diario == nil {
+	recursos, err := f.atar(ctx, vault)
+	if err != nil {
 		vault.Close()
+		return nil, err
+	}
+	return recursos, nil
+}
+
+// atar es Abrir sin tomar posesión de `vault`: si falla, la deja como estaba. Lo que
+// devuelve sí la cierra con Close; quien solo quiere preguntar (driveRetenido) no lo
+// llama.
+func (f FabricaBoveda) atar(ctx context.Context, vault *pqvault.Vault) (*RecursosBoveda, error) {
+	if f.Capturar == nil || f.Diario == nil {
 		return nil, ErrPrivateResources
 	}
 	session, err := f.Capturar(ctx)
 	if err != nil {
-		vault.Close()
 		return nil, err
 	}
 	// Desde aquí, la vida es la de la app (testigo persistente), no la intención
 	// corta de la entrega: lo mismo que Factory.Open.
-	return f.abrir(session.Context(), session, vault) //nolint:contextcheck // ver arriba.
+	return f.atarCon(session.Context(), session, vault) //nolint:contextcheck // ver arriba.
 }
 
-func (f FabricaBoveda) abrir(life context.Context, session *ApplicationSession, vault *pqvault.Vault) (*RecursosBoveda, error) {
+func (f FabricaBoveda) atarCon(life context.Context, session *ApplicationSession, vault *pqvault.Vault) (*RecursosBoveda, error) {
 	if session.PrivateStorageScope() != vault.Scope() {
-		vault.Close()
 		return nil, ErrPrivateResources
 	}
 	store, err := vaultfiles.New(vault)
 	if err != nil {
-		vault.Close()
 		return nil, err
 	}
 	release, err := session.WorkLease()(life)
 	if err != nil {
-		vault.Close()
 		return nil, err
 	}
 	journal, err := f.Diario(life, session.witness)
 	release()
 	if err != nil {
-		vault.Close()
 		return nil, err
 	}
 	if journal == nil || !journal.Encrypted() {
-		vault.Close()
 		return nil, offline.ErrEncryptedStore
 	}
 	r := &RecursosBoveda{session: session, life: life, Vault: vault, Store: store, Journal: journal}
 	if err := r.Revalidate(life); err != nil {
-		r.Close()
 		return nil, err
 	}
 	return r, nil
+}
+
+// driveRetenido dice si el Drive de `vault` se pararía en la fuente retenida
+// (drive.Repository.RetainedElsewhere, la misma decisión que Initialize) sin tomar
+// posesión de la bóveda ni escribir nada: con un repositorio de un solo uso sobre el
+// diario de la bóveda de esta app, que es donde está lo que este dispositivo empezó.
+func (f FabricaBoveda) driveRetenido(ctx context.Context, vault *pqvault.Vault, driveURL string) (bool, error) {
+	recursos, err := f.atar(ctx, vault)
+	if err != nil {
+		return false, err
+	}
+	repository, err := privateDrive.New(configDriveBoveda(recursos, driveURL)) //nolint:contextcheck // Vive lo que la pregunta; Close lo retira.
+	if err != nil {
+		return false, err
+	}
+	defer repository.Close()                                //nolint:contextcheck // Retirar el repositorio no depende de la pregunta.
+	return repository.RetainedElsewhere(recursos.Context()) //nolint:contextcheck // La vida de la app, como Initialize.
 }
 
 func (r *RecursosBoveda) Context() context.Context           { return r.life }
@@ -339,12 +257,7 @@ func NuevoRepositorioDriveBoveda(recursos *RecursosBoveda, driveURL string) (*Pr
 	if recursos == nil || recursos.PrivateStorageScope().Product != "drive" {
 		return nil, ErrPrivateResources
 	}
-	gateway := api.NewDrive(driveURL, recursos.HTTP(), nil)
-	repository, err := privateDrive.New(privateDrive.Config{
-		Context: recursos.Context(), Scope: recursos.PrivateStorageScope(), Crypto: recursos.Store,
-		Gateway: gateway, Source: gateway, Journal: recursos.Journal, WorkLease: recursos.WorkLease(),
-		DirectImport: true,
-	})
+	repository, err := privateDrive.New(configDriveBoveda(recursos, driveURL))
 	if err != nil {
 		return nil, err
 	}
@@ -359,6 +272,18 @@ func NuevoRepositorioDriveBoveda(recursos *RecursosBoveda, driveURL string) (*Pr
 		recursos.Close()
 		return nil
 	}}, nil
+}
+
+// configDriveBoveda es el repositorio de Drive sobre la bóveda y su diario: el mismo
+// para abrirlo (NuevoRepositorioDriveBoveda) y para preguntar si su fuente está
+// retenida (driveRetenido), que así no pueden decidir distinto.
+func configDriveBoveda(recursos *RecursosBoveda, driveURL string) privateDrive.Config {
+	gateway := api.NewDrive(driveURL, recursos.HTTP(), nil)
+	return privateDrive.Config{
+		Context: recursos.Context(), Scope: recursos.PrivateStorageScope(), Crypto: recursos.Store,
+		Gateway: gateway, Source: gateway, Journal: recursos.Journal, WorkLease: recursos.WorkLease(),
+		DirectImport: true,
+	}
 }
 
 // AbrirDriveBoveda junta FabricaBoveda.Abrir y NuevoRepositorioDriveBoveda: lo
@@ -377,24 +302,212 @@ func AbrirDriveBoveda(ctx context.Context, fabrica FabricaBoveda, driveURL strin
 	return recursos, repository, nil
 }
 
-// PuertaDriveDeSesion es la puerta de la bóveda de Drive de la cuenta actual. Antes
-// de vaciar suelta la fuente congelada del servidor, como la web: la bóveda nueva
-// importa el Drive del servidor y, con la fuente ya `private` (o una congelación que
-// no cuadra), no tendría de dónde.
+// PuertaDriveDeSesion es la puerta de la bóveda de Drive de la cuenta actual, con el
+// paso de la fuente retenida:
+//
+//   - Antes de entregar la bóveda mira si la fuente está retenida
+//     (fuenteDriveRetenida): la fuente ya no está en `legacy`, la bóveda no tiene el
+//     recibo de su época y esa época no es de este dispositivo; o sigue en `legacy`
+//     y la bóveda lleva la marca de una copia de Matrix. Entonces enseña la fuente
+//     retenida, y su botón
+//     la suelta (soltarDriveRetenido): en el servidor, luego lo de Matrix de este
+//     dispositivo, y la puerta abre otra vez —vaciando si quedan restos de la copia—
+//     para importar desde `legacy`, como la web. Suelta solo la época que enseñó
+//     (soltarLaVista): si otro dispositivo la cambió entretanto, vuelve a mirar.
+//   - Antes de vaciar suelta la fuente, como la web: la bóveda nueva importa el Drive
+//     del servidor y, con la fuente ya `private` (o una congelación que no cuadra), no
+//     tendría de dónde.
 func PuertaDriveDeSesion(suite *sesion.Suite, translate func(string) string, lista func(context.Context, *pqvault.Vault)) (*PuertaBoveda, error) {
 	puerta, err := NuevaPuertaBovedaDeSesion(suite, "drive", translate, lista)
+	if err != nil {
+		return nil, err
+	}
+	fabrica, err := NuevaFabricaBoveda(suite, "drive")
 	if err != nil {
 		return nil, err
 	}
 	owner := suite.Sesion.SnapshotIdentity()
 	session := sesionBovedaDeCuenta{session: suite.Sesion, owner: owner}
 	scope := puerta.cfg.Scope
-	puerta.cfg.AntesDeVaciar = func(ctx context.Context) error {
+	driveURL := suite.URL("drive")
+	servidor := api.NewDrive(driveURL, session, nil)
+	soltar := func(ctx context.Context) error {
 		return soltarFuenteAntesDeVaciar(ctx, func(ctx context.Context) error {
-			return api.SoltarFuentePrivada(ctx, suite.URL("drive"), session, scope)
+			return api.SoltarFuentePrivada(ctx, driveURL, session, scope)
 		}, suite.Reidentificar, func() bool { return suite.Sesion.SnapshotIdentity() == owner })
 	}
+	puerta.cfg.AntesDeVaciar = soltar
+	// La época que enseñó la fuente retenida: Soltar suelta esa y no otra
+	// (soltarLaVista). Retenida y Soltar corren en goroutines distintas de la puerta.
+	var vista struct {
+		sync.Mutex
+		epoca string
+	}
+	puerta.cfg.Retenida = func(ctx context.Context, vault *pqvault.Vault) (string, error) {
+		modo, epoca, err := fuenteDriveRetenida(ctx, servidor, scope, func(ctx context.Context) (bool, error) {
+			return fabrica.driveRetenido(ctx, vault, driveURL)
+		})
+		vista.Lock()
+		vista.epoca = epoca
+		vista.Unlock()
+		return modo, err
+	}
+	soltarVista := func(ctx context.Context) error {
+		vista.Lock()
+		epoca := vista.epoca
+		vista.Unlock()
+		return soltarFuenteAntesDeVaciar(ctx, func(ctx context.Context) error {
+			return soltarLaVista(ctx, servidor, scope, epoca, func(ctx context.Context) error {
+				return api.SoltarFuentePrivada(ctx, driveURL, session, scope)
+			})
+		}, suite.Reidentificar, func() bool { return suite.Sesion.SnapshotIdentity() == owner })
+	}
+	puerta.cfg.Soltar = func(ctx context.Context) (bool, error) {
+		return soltarDriveRetenido(ctx, soltarVista, func(ctx context.Context) error {
+			return olvidarMatrixDeDrive(ctx, func(ctx context.Context) error {
+				return suite.DescartarDiarioMatrix(ctx, owner, "drive")
+			}, func(ctx context.Context) (int, error) {
+				return suite.PendientesPrivadosEn(ctx, owner, "drive", true, privateDrive.VaultMigrationNamespace)
+			}, func(ctx context.Context) error {
+				return suite.DescartarCopiaMatrixEnBoveda(ctx, owner, "drive", privateDrive.VaultMigrationNamespace)
+			})
+		}, func(ctx context.Context) (bool, error) {
+			return restosEnBoveda(ctx, servidor, scope)
+		})
+	}
 	return puerta, nil
+}
+
+// olvidarMatrixDeDrive es el `olvidar` de soltarDriveRetenido: el diario de Matrix de
+// Drive, que ya no se enviará, y la copia de Matrix a la bóveda a medias con sus
+// subidas (descartarCopia), solo si este dispositivo tiene su plan en algún diario de
+// la bóveda (planesDeCopia). Las subidas pendientes de la bóveda comparten espacio de
+// nombres (storage.PendingUploadsNamespace) con las de Photos, PDF o un adjunto, y
+// descartar la copia las borra todas: sin plan, ninguna es de la copia, y borrarlas
+// perdía ficheros que la persona subió y que no son de Matrix. Si no se sabe si hay
+// plan, no se borra nada.
+func olvidarMatrixDeDrive(ctx context.Context, descartarDiario func(context.Context) error, planesDeCopia func(context.Context) (int, error), descartarCopia func(context.Context) error) error {
+	if err := descartarDiario(ctx); err != nil {
+		return err
+	}
+	planes, err := planesDeCopia(ctx)
+	if err != nil || planes == 0 {
+		return err
+	}
+	return descartarCopia(ctx)
+}
+
+// estadoDrive es lo que fuenteDriveRetenida y restosEnBoveda preguntan al servidor,
+// sin clave (api.Drive).
+type estadoDrive interface {
+	PrivateStorageState(context.Context, storage.Scope) (storage.LegacyMigrationState, error)
+	PQVaultKeys(context.Context, storage.Scope) (api.PQVaultState, error)
+}
+
+// fuenteDriveRetenida devuelve el modo de la fuente de Drive si está retenida, con la
+// época que enseña ("" en `legacy`), o "":
+//
+//   - con la fuente congelada o privada, lo que diga `retenidaEnBoveda`
+//     (driveRetenido): la misma decisión que Initialize, que se pararía en
+//     «foreign_epoch». Una marca de copia de Matrix ya cuenta ahí (con ella no se
+//     adopta una importación a medias), pero no gana a un recibo: si la bóveda tiene
+//     el de la época, su Drive está completo —la copia llegó al recibo y se cortó
+//     antes de quitar la marca— y es el que vale. Soltar lo vaciaría, y lo escrito
+//     en él después, también desde la web, se perdería.
+//   - con la fuente en `legacy`, solo con la marca de una copia de Matrix: lo que
+//     haya en la bóveda es de esa copia, que ya no terminará nadie (las apps no usan
+//     Matrix), y soltar la vacía antes de importar. Sin marca, la bóveda la importa
+//     como la web.
+//
+// `building` no llega aquí: el servidor nunca lo confirma y Validate lo rechaza, así
+// que es un fallo más de la puerta, con «Reintentar».
+func fuenteDriveRetenida(ctx context.Context, servidor estadoDrive, scope storage.Scope, retenidaEnBoveda func(context.Context) (bool, error)) (modo, epoca string, err error) {
+	state, err := servidor.PrivateStorageState(ctx, scope)
+	if err != nil {
+		return "", "", err
+	}
+	if state.Validate(scope) != nil {
+		return "", "", privateDrive.ErrSource
+	}
+	if state.Mode != FuenteLegacy {
+		retenida, err := retenidaEnBoveda(ctx)
+		if err != nil || !retenida {
+			return "", "", err
+		}
+		return state.Mode, state.Epoch, nil
+	}
+	llaves, err := servidor.PQVaultKeys(ctx, scope)
+	if err != nil {
+		return "", "", err
+	}
+	if llaves.Copy != nil && llaves.Copy.Kind == api.PQVaultCopyKind {
+		return state.Mode, "", nil
+	}
+	return "", "", nil
+}
+
+// soltarDriveRetenido es la salida de la fuente retenida de Drive, en este orden:
+//
+//  1. soltar la fuente en el servidor (`soltar`, que reidentifica si hace falta);
+//  2. solo si salió, `olvidar` lo de Matrix de este dispositivo: el diario de Matrix
+//     de Drive y la copia de Matrix a la bóveda a medias, que ya no se terminarán;
+//  3. decir si la bóveda guarda `restos` (una copia a medias o su marca) que hay que
+//     vaciar antes de importar.
+//
+// Si soltar falla, no se descarta nada. Si la app se cierra entre medias, al volver
+// la fuente ya está en `legacy`: lo de Matrix que quede ni cuenta ni bloquea
+// (sesion.ProductoConMatrix) y se borra al salir, y los restos de la bóveda vuelven a
+// enseñar la fuente retenida si llevan marca, o hacen que la importación no cuadre y
+// quien monta la puerta ofrezca vaciar.
+func soltarDriveRetenido(ctx context.Context, soltar, olvidar func(context.Context) error, restos func(context.Context) (bool, error)) (bool, error) {
+	if err := soltar(ctx); err != nil {
+		return false, err
+	}
+	if err := olvidar(ctx); err != nil {
+		return false, err
+	}
+	return restos(ctx)
+}
+
+// soltarLaVista es el soltar de la fuente retenida atado a lo que la persona vio al
+// marcar la casilla: suelta con `soltar` solo si la fuente sigue en la época `epoca`
+// que enseñaba la vista ("" si se vio en `legacy` con la marca de una copia). Si otro
+// dispositivo la cambió mientras tanto (la soltó y empezó otra importación, en la que
+// ya escribe), devuelve api.ErrFuenteCambiada sin soltar nada: soltar la época nueva
+// perdería lo escrito en ella sin que nadie lo haya visto. La puerta vuelve a mirar.
+// Ya en `legacy` no hay nada que soltar.
+//
+// Entre esta lectura y la de api.SoltarFuentePrivada, que suelta la época que lee,
+// queda la ventana de una petición; cerrarla del todo es pasar la época vista a
+// SoltarFuentePrivada (apps/nucleo/api, que es de otro grupo).
+func soltarLaVista(ctx context.Context, servidor estadoDrive, scope storage.Scope, epoca string, soltar func(context.Context) error) error {
+	state, err := servidor.PrivateStorageState(ctx, scope)
+	if err != nil {
+		return err
+	}
+	if state.Validate(scope) != nil {
+		return privateDrive.ErrSource
+	}
+	if state.Mode == FuenteLegacy {
+		return nil
+	}
+	if state.Epoch != epoca {
+		return api.ErrFuenteCambiada
+	}
+	return soltar(ctx)
+}
+
+// restosEnBoveda: ¿la bóveda lleva una marca de copia o guarda algún registro? Tras
+// soltar, la importación desde `legacy` solo empieza en una bóveda vacía.
+func restosEnBoveda(ctx context.Context, servidor pqvault.Server, scope storage.Scope) (bool, error) {
+	llaves, err := servidor.PQVaultKeys(ctx, scope)
+	if err != nil {
+		return false, err
+	}
+	if llaves.Copy != nil {
+		return true, nil
+	}
+	return pqvault.HasRecords(ctx, servidor, scope)
 }
 
 // soltarFuenteAntesDeVaciar suelta la fuente (sin fuente congelada no hace nada).

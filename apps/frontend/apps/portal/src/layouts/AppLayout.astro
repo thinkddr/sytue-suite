@@ -7,13 +7,7 @@
  */
 import { Shell } from '../components/Shell';
 import { serverEnv } from '@sytue/auth/server';
-import {
-  SUFIJO_ICONOS,
-  basePathScript,
-  swRegisterScript,
-  themeInitScript,
-  withBase,
-} from '@sytue/ui';
+import { SUFIJO_ICONOS, withBase } from '@sytue/ui';
 import { bff, toBffContext, hubBaseUrl } from '../lib/auth';
 import { htmlLangAttrs } from '@sytue/i18n';
 import { APP_VIEWPORT, brand, returnToCanonico } from '@sytue/config';
@@ -102,18 +96,11 @@ const prefijo = serverEnv(import.meta.env).SYTUE_BASE_PATH ?? import.meta.env.BA
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="Sytue One" />
     <title>{title}</title>
-    <!-- Evita el flash de tema: aplica data-theme antes de pintar. -->
-    <!-- Prefija /api y /auth con el `base` de esta app: en producción cada
-         app se sirve bajo su prefijo y la raíz del host es un 404. -->
-    <script
-      is:inline
-      set:html={basePathScript(
-        serverEnv(import.meta.env).SYTUE_BASE_PATH ?? import.meta.env.BASE_URL,
-      )}
-    ></script>
-    <script is:inline set:html={themeInitScript}></script>
-    <!-- Registro del Service Worker (best-effort: nunca debe romper la app). -->
-    <script is:inline set:html={swRegisterScript(import.meta.env.BASE_URL)}></script>
+    <!-- Prefijo de /api y /auth, tema guardado (sin flash) y registro del Service
+         Worker: un fichero de este origen (/arranque.js, sytueArranque con
+         serviceWorker) y no scripts en línea, para que la CSP de scripts no necesite
+         'unsafe-inline'. Síncrono: tiene que ir antes que las islas. -->
+    <script is:inline src={withBase(prefijo, '/arranque.js')}></script>
   </head>
   <body class="bg-bg text-text h-full antialiased">
     <Shell client:load user={user} hubBaseUrl={hub} locale={lang}>

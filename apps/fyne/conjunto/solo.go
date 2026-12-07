@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Daniel Delgado Ramos
+
+package conjunto
+
+import (
+	"context"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/app"
+
+	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+)
+
+// Ventana inicial: la misma con la que se midió la web (1280×800), la de todos los
+// `main` de la suite.
+const (
+	anchoInicial = 1280
+	altoInicial  = 800
+)
+
+// Solo ejecuta la sección como su propia aplicación: lo que hacía su
+// `cmd/<app>/main.go`. No vuelve hasta que se cierra la app.
+func Solo(sec Seccion) { SoloCon(app.New(), sec) }
+
+// SoloCon es [Solo] con la app ya creada: para el `main` que tiene que hacer algo con
+// ella antes —`app.NewWithID` (Photos, Calendar, Contacts), la tarea en fondo de Photos
+// con su `os.Exit`, `sesion.Traer` del Hub—. Eso se queda en el `main`, que es el único
+// sitio donde se puede salir del proceso; una sección nunca lo hace.
+//
+// Es el esqueleto común de los `main`, en su orden, y cada paso está donde estaba:
+//
+//  1. el tema de la suite, la sesión (`sesion.Abrir`, que puede pasarle el enlace a la
+//     copia ya abierta y salir) y el cromo «papel»;
+//  2. el catálogo de la sección;
+//  3. la ventana: con el nombre del `FyneApp.toml` (o el de la marca), sin relleno y de
+//     1280×800;
+//  4. el widget nativo (Seccion.Widget);
+//  5. la sección (Seccion.Montar). Si falla, el fallo del almacenamiento cifrado en lugar
+//     de la app, bajo la barra como en el conjunto (antes iba sin ella, como hacía cada
+//     `main`, y no se podía salir de la cuenta desde ahí);
+//  6. la barra de la suite con su marca, configurada por la sección (Montada.Barra) y
+//     montada sobre su contenido; el título si la sección trae uno; Montada.Cerrar al
+//     cerrar la ventana;
+//  7. con escena (`CuandoHayaEscena`, después de lo que apuntó la barra): el cierre
+//     interceptado si la sección lo pide, Arrancar y AlActivar;
+//  8. `Suite.Arrancar` y el bucle (Montada.Bucle o `ShowAndRun`).
+//
+// Lo que queda en la sección es todo lo demás: sus pantallas y clientes, su
+// almacenamiento privado (`cifrado`), sus receptores de enlaces y ficheros
+// (AlAbrirURL, RutaPropia, AlAbrirFichero, AceptarFicheros), lo que se suelta en la
+// ventana (`SetOnDropped`, `soltar`) y lo que se pone en la barra.
+func SoloCon(a fyne.App, sec Seccion) {
+	a.Settings().SetTheme(tema.Sytue{})
+	// La sesión, la apariencia y el idioma son TRANSVERSALES a las apps de la suite: esto
+	// lo lee de donde lo dejó la última que lo tocó. `Abrir` no habla con la red.
+	s := sesion.Abrir(a, "")
+	// El cromo «papel» de toda la suite (ADR 0080). Aquí y no en `sesion.Abrir`: las
+	// pruebas que abren sesión comprueban también el cromo de color.
+	tema.ElegirCromo(tema.CromoPapel)
+	t, err := sec.Traductor(s.Idioma())
+	if err != nil {
+		panic(err) // el catálogo va embebido: si falla, es un error de compilación
+	}
+
+	// El título de la ventana es el NOMBRE DEL PRODUCTO y sale de `FyneApp.toml`, no del
+	// catálogo: una marca no se traduce.
+	nombre := nombreDe(a, sec)
+	w := a.NewWindow(nombre)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(anchoInicial, altoInicial))
+
+	// El widget nativo lo lee su propia Fuente, sin depender de la pantalla, y se
+	// vuelve a publicar tras cada escritura del cliente de arriba (ClienteConAviso).
+	if sec.Widget != nil {
+		sec.Widget(s, t)
+	}
+
+	c := &Contexto{Suite: s, App: a, Traductor: t, Ventana: w, Producto: sec.Producto, Marca: sec.Marca, Nombre: nombre}
+	m, err := sec.Montar(c)
+	if err != nil || m == nil {
+		m = nil
+	}
+	_, contenido := contenidoSolo(t, s, sec, m)
+	w.SetContent(contenido)
+	if m != nil {
+		if m.Titulo != "" {
+			w.SetTitle(m.Titulo)
+		}
+		w.SetOnClosed(m.Cerrar)
+		// Con interfaz: lanzada por iOS solo para el widget no se carga nada.
+		s.CuandoHayaEscena(func() { conEscena(w, m) })
+	}
+	s.Arrancar(context.Background())
+	if m != nil && m.Bucle != nil {
+		m.Bucle()
+		return
+	}
+	w.ShowAndRun()
+}
+
+// contenidoSolo es lo que va en la ventana de la app suelta (pasos 5 y 6 de
+// [SoloCon]): la sección montada (`m`) bajo la barra de la suite, configurada por la
+// sección; sin montar (`m` nil), el fallo del almacenamiento cifrado bajo la MISMA
+// barra, como en el conjunto (anfitrion.montar). Sin ella, desde una app que no
+// montó no había forma de salir de la cuenta ni de cambiar de organización, y puede
+// ser la única de la suite en el dispositivo.
+func contenidoSolo(t *i18n.Translator, s *sesion.Suite, sec Seccion, m *Montada) (*ui.BarraSuite, fyne.CanvasObject) {
+	barra := ui.NuevaBarraSuite(t, s, sec.Marca)
+	if m == nil {
+		contenido := barra.Montar(ui.NuevoVacioError(t.T("matrix.failed", nil), ""))
+		return barra, contenido
+	}
+	if m.Barra != nil {
+		m.Barra(barra)
+	}
+	contenido := barra.Montar(m.Objeto)
+	return barra, contenido
+}
+
+// nombreDe es el nombre de la ventana de la app suelta: el de su `FyneApp.toml` y, sin
+// él (`go run`), el de su marca.
+func nombreDe(a fyne.App, sec Seccion) string {
+	if n := a.Metadata().Name; n != "" {
+		return n
+	}
+	return sec.Marca.Nombre()
+}
+
+// conEscena es el paso 7 de [SoloCon]: lo que espera a que haya interfaz.
+func conEscena(w cerrable, m *Montada) {
+	if m.AntesDeCerrar != nil {
+		interceptarCierre(w, m.AntesDeCerrar)
+	}
+	if m.Arrancar != nil {
+		m.Arrancar()
+	}
+	if m.AlActivar != nil {
+		m.AlActivar()
+	}
+}
+
+// cerrable es lo de la ventana que tocan conEscena e interceptarCierre.
+type cerrable interface {
+	SetCloseIntercept(func())
+	Close()
+}
+
+// interceptarCierre deja la ventana abierta mientras `preparar` diga que todavía no se
+// puede cerrar —una edición cifrada que aún no ha llegado a su diario—: el siguiente
+// gesto de cerrar vuelve a preguntar, y solo cuando dice que sí se quita la
+// intercepción y se cierra.
+func interceptarCierre(w cerrable, preparar func() bool) {
+	w.SetCloseIntercept(func() {
+		if !preparar() {
+			return
+		}
+		w.SetCloseIntercept(nil)
+		w.Close()
+	})
+}

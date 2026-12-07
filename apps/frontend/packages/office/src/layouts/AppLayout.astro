@@ -7,7 +7,7 @@ import { APP_VIEWPORT, returnToCanonico } from '@sytue/config';
 import { Shell } from '../components/Shell';
 import type { ProductoDocs } from '../lib/producto';
 import { serverEnv } from '@sytue/auth/server';
-import { SUFIJO_ICONOS, basePathScript, themeInitScript, withBase } from '@sytue/ui';
+import { SUFIJO_ICONOS, withBase } from '@sytue/ui';
 import { htmlLangAttrs } from '@sytue/i18n';
 import { bff, toBffContext, hubBaseUrl } from '../lib/auth';
 import '../styles/global.css';
@@ -89,16 +89,11 @@ const prefijo = serverEnv(import.meta.env).SYTUE_BASE_PATH ?? import.meta.env.BA
       href={withBase(prefijo, '/apple-touch-icon.png') + SUFIJO_ICONOS}
     />
     <title>{title}</title>
-    <!-- Evita el flash de tema: aplica data-theme antes de pintar. -->
-    <!-- Prefija /api y /auth con el `base` de esta app: en producción cada
-         app se sirve bajo su prefijo y la raíz del host es un 404. -->
-    <script
-      is:inline
-      set:html={basePathScript(
-        serverEnv(import.meta.env).SYTUE_BASE_PATH ?? import.meta.env.BASE_URL,
-      )}
-    ></script>
-    <script is:inline set:html={themeInitScript}></script>
+    <!-- Aplica data-theme antes de pintar y prefija /api y /auth con el `base` de
+         esta app (en producción cada app se sirve bajo su prefijo y la raíz del host
+         es un 404). Es un fichero de este origen y no un script en línea: la CSP de
+         scripts no lleva 'unsafe-inline' (`sytueArranque()`). -->
+    <script is:inline src={withBase(prefijo, '/arranque.js')}></script>
   </head>
   <body class="bg-bg text-text h-full antialiased">
     <Shell client:load user={user} hubBaseUrl={hub} locale={locale} producto={producto}>

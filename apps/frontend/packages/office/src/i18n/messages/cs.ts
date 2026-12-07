@@ -2468,6 +2468,8 @@ export const cs: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Mnohoúhelník',
   'pdf.kind.FreeText': 'Textové pole',
   'pdf.kind.Stamp': 'Razítko',
+  'pdf.fields.xfaDynamic':
+    'Dynamický formulář XFA: jeho stránky vytváří čtečka a zde se nezobrazují. Vyplněné údaje se uloží a Acrobat nebo Foxit je ve formuláři zobrazí.',
   'pdf.fields.empty': 'Tento dokument nemá pole formuláře.',
   'pdf.fields.checked': 'Zaškrtnuto',
   'pdf.fields.choose': 'Vybrat…',
@@ -2502,12 +2504,17 @@ export const cs: AppCatalog<typeof en> = {
   'pdf.verify.reason.sello_no_confiable': 'Autoritě časových razítek se nedůvěřuje.',
   'pdf.verify.reason.limite': 'Neověřeno: dokument má více podpisů, než se kontroluje.',
   'pdf.verify.reason.serie_negativa': 'Neplatný certifikát: záporné sériové číslo.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Používá starý algoritmus (SHA-1), který se již nepovažuje za bezpečný: podpis se ověří, ale nepovažuje se za plně platný.',
+  'pdf.verify.reason.revocado': 'Certifikát podepisujícího byl v rozhodném okamžiku odvolán.',
+  'pdf.verify.reason.formulario_relleno': 'Po podpisu byla vyplněna pouze pole formuláře.',
   'pdf.verify.reason.sin_atributos':
     'Podpis neobsahuje podepsané atributy (žádný podepsaný čas ani typ obsahu).',
   'pdf.verify.certificate': '{subject}, vydal {issuer}',
   'pdf.verify.validity': 'Certifikát platný od {from} do {to}',
   'pdf.verify.timestamp': 'Časové razítko: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Bez časového razítka',
+  'pdf.verify.notRevoked': 'Neodvolán podle validačních údajů vložených v dokumentu ({date}).',
   'pdf.verify.changesAllowed': 'Poté byly přidány jen další podpisy nebo validační data.',
   'pdf.verify.changesPages': 'Změněno po podpisu: strany {pages}.',
   'pdf.verify.changesObjects': 'Jiné části souboru se po podpisu změnily.',
@@ -2886,6 +2893,8 @@ export const cs: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Vrstva bez názvu',
   'pdf.edit.fits': 'Vejde se do {pt} b.',
   'pdf.edit.unknownLettersShort': 'neznámá písmena',
+  'pdf.error.xfaDynamic':
+    'Jde o dynamický formulář XFA (LiveCycle): jeho stránky vytváří čtečka a zde jej nelze vyplnit.',
   'pdf.error.unknownLetters':
     'Písmo tohoto textu neuvádí, jaká písmena používá, takže jej nelze přepsat. Lze jej smazat.',
   'pdf.edit.subsetShort': 'podmnožina písma',

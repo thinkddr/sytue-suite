@@ -688,6 +688,7 @@
   "settings.install": "Εγκατάσταση",
   "settings.mailClientsDescription": "Τα Thunderbird, Outlook, Apple Mail ή το τηλέφωνό σας συνδέονται με κωδικό εφαρμογής, που δημιουργείτε στο Sytue ID.",
   "settings.manage": "Διαχείριση",
+  "settings.onThisDevice": "Σε αυτή τη συσκευή",
   "settings.openId": "Άνοιγμα του Sytue ID",
   "settings.readingSaved": "Οι ρυθμίσεις ανάγνωσης αποθηκεύτηκαν",
   "settings.readingTitle": "Ανάγνωση",

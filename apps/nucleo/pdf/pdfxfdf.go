@@ -9,9 +9,7 @@
 // formulario relleno en Sytue se abre con sus datos en cualquiera de los dos y
 // al revés.
 //
-// FDF —el hermano binario y antiguo— no se implementa: es un PDF con otra
-// cabecera, nadie lo genera ya desde hace años y XFDF lo sustituye en el
-// estándar.
+// FDF —el hermano binario— va en pdffdf.go.
 package pdf
 
 import (
@@ -49,9 +47,20 @@ func (d *PDFDoc) ExportarXFDF(nombreFichero string) ([]byte, error) {
 		}
 		b.WriteString(`    <field name="`)
 		xmlEscapar(&b, c.Nombre)
-		b.WriteString("\">\n      <value>")
-		xmlEscapar(&b, c.Valor)
-		b.WriteString("</value>\n    </field>\n")
+		b.WriteString("\">\n")
+		// El valor que GUARDA el fichero (el exportado de una lista), no el que se
+		// ve: es lo que entiende quien importe estos datos en otro lector. Una
+		// lista de selección múltiple lleva un <value> por opción (ISO 19444-1).
+		valores := []string{c.valorParaExportar()}
+		if c.Multiple {
+			valores = c.exportadasDeLista()
+		}
+		for _, v := range valores {
+			b.WriteString("      <value>")
+			xmlEscapar(&b, v)
+			b.WriteString("</value>\n")
+		}
+		b.WriteString("    </field>\n")
 	}
 	b.WriteString("  </fields>\n")
 	if nombreFichero != "" {
@@ -121,9 +130,10 @@ func aplanar(campos []campoXFDF, prefijo string, out map[string]string, prof int
 			nombre = prefijo + "." + nombre
 		}
 		// Un campo puede traer varios <value> si es una lista de selección
-		// múltiple. Se juntan por coma, que es como lo entrega el propio PDF.
+		// múltiple. Van una por línea, que es como se rellena (y una opción con
+		// coma dentro no se parte en dos).
 		if len(c.Value) > 0 {
-			out[nombre] = strings.Join(c.Value, ",")
+			out[nombre] = strings.Join(c.Value, "\n")
 		}
 		if len(c.Field) > 0 {
 			aplanar(c.Field, nombre, out, prof+1)
@@ -162,4 +172,12 @@ func xmlEscapar(b *strings.Builder, s string) {
 			}
 		}
 	}
+}
+
+// valorParaExportar es el valor de un campo como viaja en un XFDF.
+func (c CampoFormulario) valorParaExportar() string {
+	if c.Tipo == CampoLista || c.Tipo == CampoDesplegable {
+		return c.valorCrudo
+	}
+	return c.Valor
 }

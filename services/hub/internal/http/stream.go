@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
+	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 	"git.sytue.eu/sytue/one/platform/pkg/log"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/hub/internal/domain"
@@ -52,7 +54,11 @@ func (h *Handlers) Stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ch, cancel := h.hub.Subscribe(t.Slug, propios, dest...)
+	// Y a los destinatarios colectivos de la señal de cambios: sus grupos y sus roles en
+	// esta organización y la organización entera (hubnotify.Colectivos). Solo para el
+	// flujo: no son buzones de avisos.
+	suscritos := append(slices.Clone(dest), hubnotify.Colectivos(claims.Groups, claims.Roles)...)
+	ch, cancel := h.hub.Subscribe(t.Slug, propios, suscritos...)
 	defer cancel()
 
 	// Handshake: contador inicial de no leídas para pintar el badge sin un GET extra.

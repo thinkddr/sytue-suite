@@ -26,7 +26,9 @@ import (
 // Adjuntos de un registro (B-04). Los BYTES son un fichero retenido del motor de
 // registros: pasan por el puerto (en Sytue Office, `local/almacen`, en claro y con su
 // huella por nombre) y se comprueban al leerlos. La FICHA (nombre, tipo, tamaño) es una
-// fila `file` que cita ese fichero; el registro no cambia al adjuntar.
+// fila `file` que cita ese fichero; el registro no cambia al adjuntar. Sobre filas
+// (filas.go) la ficha cita el fichero igual, por su huella, y el almacén de filas guarda
+// los bytes con ella.
 
 const (
 	binarioAdjunto   = "attachment"
@@ -65,7 +67,7 @@ func (r *Repository) UploadAttachment(ctx context.Context, registro, campo, nomb
 	}
 	suma := sha256.Sum256(datos)
 	e := entradaAdjunto{Registro: registro, Campo: campo, Nombre: nombre, Tipo: tipo, Tamano: int64(len(datos)), SHA256: hex.EncodeToString(suma[:])}
-	contenido := r.contenidoDeAdjunto(e, datos)
+	contenido := contenidoDeFila{motor: r.contenidoDeAdjunto(e, datos), datos: datos}
 	raw, err := r.mutarCon(ctx, "attachment-create", e, prepararNueva("file", func(ctx context.Context) (string, fichaAdjunto, error) {
 		// El tope, con lo que hay al preparar (una operación repetida no se prepara:
 		// su ficha ya está entre las que cuentan).
@@ -86,6 +88,11 @@ func (r *Repository) UploadAttachment(ctx context.Context, registro, campo, nomb
 			ID: uuid.NewString(), RecordID: registro, FieldID: campo, Name: nombre, Mime: tipo, Size: e.Tamano,
 			HasThumb: conMiniatura(tipo), CreatedBy: r.scope.Subject, CreatedAt: time.Now().UTC(),
 		}}
+		if r.filas != nil {
+			// Sin motor no hay subida que lo apunte después (contenidoDeAdjunto): la ficha
+			// cita ya su fichero, que se guarda con ella.
+			f.Retenido = records.RetainedFile{Version: 1, Scope: r.scope, Row: e.fila(f.ID)}
+		}
 		return f.ID, f, nil
 	}), &contenido)
 	ficha, err := escrita[fichaAdjunto](raw, err)
@@ -194,6 +201,16 @@ func (r *Repository) ficha(ctx context.Context, registro, adjunto string) (ficha
 
 func (r *Repository) leerAdjunto(ctx context.Context, f fichaAdjunto) ([]byte, error) {
 	var b bytes.Buffer
+	if r.filas != nil {
+		fila := f.Retenido.Row
+		if fila.Kind != binarioAdjunto || fila.ID != f.ID || fila.Validate() != nil {
+			return nil, ErrBases
+		}
+		if err := r.filas.LeerFichero(ctx, fila.SHA256, fila.Size, &b); err != nil {
+			return nil, err
+		}
+		return b.Bytes(), nil
+	}
 	if err := r.core.ReadRetainedFile(ctx, f.Retenido, &b); err != nil {
 		return nil, err
 	}
@@ -246,7 +263,8 @@ func (r *Repository) DeleteAttachment(ctx context.Context, registro, adjunto str
 		return err
 	}
 	if r.SoltarAdjuntos {
-		// Sin `retained` nada cita ya el fichero: la compactación lo quita del disco.
+		// Sin `retained` nada cita ya el fichero: la compactación lo quita del disco (sobre
+		// filas, el almacén de filas al escribir la ficha).
 		return r.trashRow(ctx, "attachment-delete", "file", adjunto, "retained")
 	}
 	return r.trashRow(ctx, "attachment-delete", "file", adjunto)

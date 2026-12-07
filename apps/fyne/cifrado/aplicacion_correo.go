@@ -10,12 +10,21 @@ package cifrado
 //     en modo de bóveda;
 //   - autoridad de Matrix confirmada → «Pasa tu correo a la nueva bóveda»: vaciar y
 //     pasar, o seguir por ahora con el anterior (en esta ejecución);
-//   - ante la duda → el correo de Matrix de siempre, con la salida «¿No puedes abrir
-//     tu correo?» mientras no está abierto;
+//   - «seguir por ahora» → el correo de Matrix, con la salida «¿No puedes abrir tu
+//     correo?» mientras no está abierto;
+//   - ante la duda → el correo de Matrix de siempre, SIN ninguna salida que vacíe:
+//     la duda puede ocultar una bóveda que ya tiene correo. Si Matrix no abre,
+//     «Reintentar» vuelve a preguntar a Rooms (la duda pudo ser solo la red);
 //   - Matrix retirada en Rooms (ADR 0087, entrega 5: `storage_matrix_retired`) → la
 //     misma pantalla SIN «seguir con el anterior»; y desde que Rooms lo dijo (se
 //     recuerda en las preferencias de la app), la duda ya no abre Matrix sino un
-//     «Reintentar». El anfitrión lo sabe solo por la respuesta de Rooms.
+//     «Reintentar». El anfitrión lo sabe solo por la respuesta de Rooms;
+//   - sin acceso (`storage_access_denied`: Sytue ID no da la cuenta por activa en
+//     la organización) → se explica, con «Reintentar»;
+//   - la bóveda abre pero el correo no arranca → «Reintentar» y, como la web,
+//     «Vaciar» con su confirmación (vaciar_tras_fallo.go); vaciar, solo si el fallo
+//     puede venir de lo guardado y no de la red, el servidor, la sesión o el acceso
+//     (falloAjenoALoGuardado).
 //
 // Vaciar y pasar abre una bóveda NUEVA (pqvault.Reset) y registra su clave en
 // Sytue ID con la marca de traspaso. Si Sytue ID pide identificarse otra vez, se
@@ -69,8 +78,8 @@ type AplicacionCorreo struct {
 
 // NuevaAplicacionCorreo monta la app; Start la arranca.
 func NuevaAplicacionCorreo(cfg AplicacionCorreoConfig) (*AplicacionCorreo, error) {
-	suite := cfg.Matrix.Suite
-	if suite == nil || suite.Sesion == nil || cfg.Matrix.Product != "mail" || cfg.Matrix.Translate == nil || cfg.MontarBoveda == nil || cfg.PasarABoveda == nil || cfg.OfertaTraspaso == nil || cfg.SinComprobar == nil {
+	suite := cfg.Matrix.suite()
+	if suite.SinSesion() || cfg.Matrix.Product != "mail" || cfg.Matrix.Translate == nil || cfg.MontarBoveda == nil || cfg.PasarABoveda == nil || cfg.OfertaTraspaso == nil || cfg.SinComprobar == nil {
 		return nil, ErrPrivateResources
 	}
 	fabrica, err := NuevaFabricaBoveda(suite, "mail")
@@ -254,6 +263,9 @@ type anfitrionCorreo struct {
 	ocupado bool
 	vigente puertaDrive
 	modo    modoPuerta
+	// fallo es por qué no arrancó el correo de una bóveda que sí abrió: «Volver»
+	// desde la confirmación de vaciar vuelve a ese aviso.
+	fallo error
 	// pendiente es la bóveda entregada cuya clave de firma espera a que la persona
 	// vuelva a identificarse.
 	pendiente *pqvault.Vault
@@ -264,7 +276,16 @@ type anfitrionCorreo struct {
 	repo             repositorioCorreo
 	vista            *ApplicationView
 	matrixLista      bool
-	oferta           fyne.CanvasObject
+	// matrixFallo: la app de Matrix dijo que no abre (ApplicationFailed).
+	matrixFallo bool
+	oferta      fyne.CanvasObject
+	// salidaMatrix: debajo de Matrix va la salida «¿No puedes abrir tu correo?».
+	// Solo con una respuesta clara de Matrix, nunca en la duda.
+	salidaMatrix bool
+	// porDuda: se fue por Matrix porque Rooms no contestó claro. Mientras Matrix no
+	// abra, «Reintentar» vuelve a preguntar a Rooms en vez de insistir con Matrix: la
+	// duda pudo ser solo la red, y con el correo ya en la bóveda Matrix no abre nunca.
+	porDuda bool
 
 	// Lo pedido por cuenta en esta ejecución.
 	traspasos map[auth.IdentitySnapshot]*marcaTraspaso
@@ -336,6 +357,12 @@ func (h *anfitrionCorreo) reintentar() {
 		return
 	}
 	switch {
+	case h.va(correoMatrix) && h.porDuda && !h.matrixLista:
+		// En la duda y sin el correo de Matrix abierto: se suelta Matrix (su trabajo
+		// queda en su diario) y se vuelve a preguntar a Rooms. Si sigue la duda, se
+		// vuelve a Matrix desde el principio (irAMatrix).
+		h.matrix.Retire()
+		h.decidir()
 	case h.va(correoMatrix):
 		h.matrix.Retry()
 	case h.repo != nil || h.vigente != nil || h.pendiente != nil:
@@ -382,10 +409,10 @@ func (h *anfitrionCorreo) decidido(life context.Context, owner auth.IdentitySnap
 		// Con la autoridad de la bóveda, la marca se olvida: nunca se vacía otra vez.
 		delete(h.traspasos, owner)
 		h.decidirDestino(correoBoveda, owner)
-		h.abrirPuerta(life, owner, puertaNormal)
+		h.abrirPuerta(life, owner, puertaNormal, false)
 	case correoTraspaso:
 		h.decidirDestino(correoTraspaso, owner)
-		h.abrirPuerta(life, owner, h.modoTraspaso(owner))
+		h.abrirPuerta(life, owner, h.modoTraspaso(owner), false)
 	case correoElegir:
 		h.decidirDestino(correoElegir, owner)
 		h.enseñar(h.vistaPasar(h.pedirTraspaso, h.seguirConMatrix))
@@ -394,12 +421,27 @@ func (h *anfitrionCorreo) decidido(life context.Context, owner auth.IdentitySnap
 		h.decidirDestino(correoPasar, owner)
 		h.enseñar(h.vistaPasar(h.pedirTraspaso, nil))
 	case correoSinComprobar:
-		// No se sabe dónde está el correo y Matrix ya no abriría: ni Matrix ni vaciar.
+		// No se sabe dónde está el correo y Matrix ya no abriría (o hay un traspaso
+		// pedido a medias): ni Matrix ni vaciar.
 		h.decidirDestino(correoSinComprobar, owner)
 		h.enseñar(h.vistaSinComprobar(h.reintentar))
+	case correoSinAcceso:
+		h.decidirDestino(correoSinAcceso, owner)
+		h.enseñarSinAcceso()
+	case correoMatrixDudoso:
+		// La duda: Matrix, sin la salida que vacía.
+		h.irAMatrix(owner, false)
 	case correoMatrix, correoSinDecidir:
-		h.irAMatrix(owner)
+		h.irAMatrix(owner, true)
 	}
+}
+
+// enseñarSinAcceso explica que la cuenta no tiene acceso (Rooms, con Sytue ID en
+// vivo), con «Reintentar». Ni Matrix ni la bóveda: no abrirían.
+func (h *anfitrionCorreo) enseñarSinAcceso() {
+	vacio := ui.NuevoVacioError(h.translate("vault.accessDenied"), "") // DS-06: no es una lista vacía
+	vacio.Accion = ui.NuevoBoton(h.translate("action.retry"), h.reintentar)
+	h.enseñar(vacio)
 }
 
 // aprenderRetirada es lo que una respuesta clara de Rooms enseña de la retirada de
@@ -413,7 +455,7 @@ func (h *anfitrionCorreo) aprenderRetirada(owner auth.IdentitySnapshot, almacen 
 	case CorreoEnMatrix:
 		h.retirada.recordar(owner, false)
 		return false
-	case CorreoEnBoveda, CorreoDudoso:
+	case CorreoEnBoveda, CorreoDudoso, CorreoSinAcceso:
 	}
 	return h.retirada.sabe(owner)
 }
@@ -445,7 +487,7 @@ func (h *anfitrionCorreo) pedirTraspaso() {
 	if enMatrix {
 		h.matrix.Retire()
 	}
-	h.abrirPuerta(life, owner, h.modoTraspaso(owner))
+	h.abrirPuerta(life, owner, h.modoTraspaso(owner), false)
 }
 
 // seguirConMatrix es «Seguir con el correo anterior por ahora»: en esta ejecución
@@ -455,11 +497,16 @@ func (h *anfitrionCorreo) seguirConMatrix() {
 		return
 	}
 	h.seguir[h.owner] = true
-	h.irAMatrix(h.owner)
+	h.irAMatrix(h.owner, true)
 }
 
-func (h *anfitrionCorreo) irAMatrix(owner auth.IdentitySnapshot) {
+// irAMatrix va por el correo de Matrix; con `salida`, la de vaciar y pasar debajo
+// mientras no abre. Sin ella solo se va por la duda (correoMatrixDudoso), y entonces
+// «Reintentar» vuelve a preguntar a Rooms mientras Matrix no abra.
+func (h *anfitrionCorreo) irAMatrix(owner auth.IdentitySnapshot, salida bool) {
 	h.decidirDestino(correoMatrix, owner)
+	// Antes de Retry: la app de Matrix puede contestar con su estado sin volver.
+	h.salidaMatrix, h.porDuda, h.matrixFallo = salida, !salida, false
 	h.enseñarMatrix()
 	h.matrix.Retry()
 }
@@ -467,16 +514,22 @@ func (h *anfitrionCorreo) irAMatrix(owner auth.IdentitySnapshot) {
 // estadoMatrix sigue a la app de Matrix: con el correo abierto, la salida del
 // traspaso desaparece.
 func (h *anfitrionCorreo) estadoMatrix(state ApplicationState) {
-	h.matrixLista = state == ApplicationReady
+	h.matrixLista, h.matrixFallo = state == ApplicationReady, state == ApplicationFailed
 	if h.va(correoMatrix) {
 		h.enseñarMatrix()
 	}
 }
 
-// enseñarMatrix enseña la app de Matrix y, mientras no abre, la salida «¿No
-// puedes abrir tu correo?».
+// enseñarMatrix enseña la app de Matrix y, mientras no abre y si se fue por una
+// respuesta clara, la salida «¿No puedes abrir tu correo?». Si se fue por la duda y
+// Matrix no abre, el aviso de que no se pudo comprobar con un «Reintentar» que
+// vuelve a preguntar a Rooms: el de la app de Matrix solo reintenta Matrix.
 func (h *anfitrionCorreo) enseñarMatrix() {
-	if h.matrixLista {
+	if h.porDuda && h.matrixFallo {
+		h.enseñar(h.vistaSinComprobar(h.reintentar))
+		return
+	}
+	if h.matrixLista || !h.salidaMatrix {
 		h.enseñar(h.matrix.Objeto())
 		return
 	}
@@ -486,7 +539,9 @@ func (h *anfitrionCorreo) enseñarMatrix() {
 	h.enseñar(container.NewBorder(nil, h.oferta, nil, nil, h.matrix.Objeto()))
 }
 
-func (h *anfitrionCorreo) abrirPuerta(life context.Context, owner auth.IdentitySnapshot, modo modoPuerta) {
+// abrirPuerta abre la puerta de la bóveda del correo en su modo; con `vaciando`,
+// arranca vaciando (la confirmación ya se pidió).
+func (h *anfitrionCorreo) abrirPuerta(life context.Context, owner auth.IdentitySnapshot, modo modoPuerta, vaciando bool) {
 	h.soltarBoveda()
 	var vigente puertaDrive
 	puerta, err := h.puerta(modo, func(ctx context.Context, vault *pqvault.Vault) {
@@ -499,6 +554,10 @@ func (h *anfitrionCorreo) abrirPuerta(life context.Context, owner auth.IdentityS
 	vigente = puerta
 	h.vigente, h.modo = vigente, modo
 	h.enseñar(puerta.Objeto())
+	if vaciando {
+		puerta.IniciarVaciando(life)
+		return
+	}
 	puerta.Iniciar(life)
 }
 
@@ -645,8 +704,49 @@ func (h *anfitrionCorreo) inicializado(life context.Context, owner auth.Identity
 		recursos.Close()
 	}
 	if vigente {
-		h.fallar(err) //nolint:contextcheck // Soltar la bóveda vive más que esta decisión.
+		h.fallarAbierta(err) //nolint:contextcheck // Soltar la bóveda vive más que esta decisión.
 	}
+}
+
+// fallarAbierta es fallar cuando la bóveda sí abrió pero el correo no arrancó:
+// además de reintentar, deja vaciar, como la web; pero solo si el fallo puede venir
+// de lo guardado. Con la red, el servidor, la sesión o el acceso (falloAjenoALoGuardado)
+// la bóveda está bien y vaciarla borraría el correo que solo está en ella: el
+// recibido desde el paso a la bóveda, cuyos secretos de entrada son registros suyos.
+//
+//nolint:contextcheck // Soltar la bóveda vive más que quien falla.
+func (h *anfitrionCorreo) fallarAbierta(err error) {
+	h.fallo = err
+	h.fallar(err)
+	if falloAjenoALoGuardado(err) {
+		return
+	}
+	if vacio, ok := h.slot.Objects[0].(*ui.Vacio); ok {
+		conSalidaVaciar(vacio, h.translate, h.pedirVaciado)
+	}
+}
+
+// pedirVaciado enseña la confirmación de vaciar, con su casilla obligatoria.
+func (h *anfitrionCorreo) pedirVaciado() {
+	if h.cerrado || h.ocupado || h.life == nil {
+		return
+	}
+	h.enseñar(confirmacionVaciar(h.translate, h.vaciar, func() { h.fallarAbierta(h.fallo) }))
+}
+
+// vaciar abre la puerta vaciando, en el modo en que abrió la que falló: la de un
+// traspaso vacía con su marca. La bóveda nueva vuelve a importar el correo que el
+// servidor retiene (la época congelada).
+func (h *anfitrionCorreo) vaciar() {
+	if h.cerrado || h.ocupado || h.life == nil || !h.actual(h.life, h.owner) {
+		return
+	}
+	destino := correoBoveda
+	if h.modo.traspaso() {
+		destino = correoTraspaso
+	}
+	h.decidirDestino(destino, h.owner)
+	h.abrirPuerta(h.life, h.owner, h.modo, true)
 }
 
 func (h *anfitrionCorreo) fallar(err error) {
@@ -700,8 +800,8 @@ func (h *anfitrionCorreo) soltar() {
 	if h.stop != nil {
 		h.stop()
 	}
-	h.life, h.stop, h.ocupado = nil, nil, false
-	h.matrixLista, h.oferta = false, nil
+	h.life, h.stop, h.ocupado, h.fallo = nil, nil, false, nil
+	h.matrixLista, h.matrixFallo, h.oferta, h.salidaMatrix, h.porDuda = false, false, nil, false, false
 	h.decidirDestino(correoSinDecidir, auth.IdentitySnapshot{})
 	h.soltarBoveda()
 }

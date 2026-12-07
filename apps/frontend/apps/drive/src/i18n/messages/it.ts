@@ -230,6 +230,9 @@ export const it: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 selezionato', other: '{count} selezionati' },
   'files.selection.move': 'Sposta',
   'files.selection.download': 'Scarica',
+  'files.zip.tooLarge':
+    'La selezione supera 512 MB e non entra in uno ZIP preparato nel browser. Si può scaricare in più parti.',
+  'files.zip.failed': 'Non è stato possibile preparare lo ZIP.',
   'files.selection.trash': 'Cestino',
   'files.selection.clear': 'Annulla la selezione',
   'shortcuts.title': 'Scorciatoie da tastiera',

@@ -540,6 +540,7 @@ export const sv: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Ett avsnitt som öppnas och stängs',
   'editor.tableDesc': 'Rader och kolumner',
   'editor.columnsDesc': 'Fördela innehållet i kolumner',
+  'editor.removeColumns': 'Ta bort kolumner',
   'editor.hrDesc': 'Skilj avsnitt åt med en linje',
   'editor.statusDesc': 'En färgad etikett för status',
   'editor.dateDesc': 'Ett datum valt i kalendern',

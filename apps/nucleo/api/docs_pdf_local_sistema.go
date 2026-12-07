@@ -21,7 +21,8 @@ import (
 // edición local añade tres cosas que la persona configura en Ajustes (P-05, P-06 y P-07):
 // la autoridad de sellado de tiempo, las anclas de confianza con que se juzga quién firma
 // y el reconocedor de texto del dispositivo. Sin ellas, todo sigue como en el Drive
-// privado: firmas sin sello, verificación sin anclas y sin «reconocer texto».
+// privado: verificación sin anclas, sin «reconocer texto» y firmas con el sello de la
+// autoridad del despliegue si la app conectada la da (Servicio), o sin sello.
 
 // PDFLocal es la configuración del motor del dispositivo que pone la app. Cada función se
 // consulta en el momento de usarla, así que un cambio en los ajustes vale para la firma
@@ -35,6 +36,10 @@ type PDFLocal struct {
 	Anclas func() *x509.CertPool
 	// Reconocedor es el OCR del dispositivo (P-07). Nil: «reconocer texto» no se ofrece.
 	Reconocedor PDFReconocedor
+	// Servicio es la autoridad del despliegue, por el servicio de Docs: la de la app
+	// conectada con el Drive en la bóveda, que no elige otra. Sello, si la hay, manda.
+	// Nil: la edición local, que no tiene servicio.
+	Servicio *PDFSelloDelServicio
 }
 
 // pdfLocal guarda la configuración de una fachada de WithPrivateDrive.

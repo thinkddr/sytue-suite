@@ -76,7 +76,8 @@ type CambiosPosteriores struct {
 	BytesFirmados int `json:"bytes_firmados"`
 	BytesTotales  int `json:"bytes_totales"`
 	Revisiones    int `json:"revisiones"`
-	// Alcance es «ninguno», «permitidos» (otras firmas, datos de validación) u «otros».
+	// Alcance es «ninguno», «permitidos» (otras firmas, datos de validación), «formulario»
+	// (solo se rellenaron campos, que la firma permite) u «otros».
 	Alcance string `json:"alcance"`
 	Paginas []int  `json:"paginas,omitempty"`
 	Objetos int    `json:"objetos,omitempty"`
@@ -98,6 +99,10 @@ type FirmaVerificada struct {
 	Sello          *SelloLeido        `json:"sello,omitempty"`
 	Cambios        CambiosPosteriores `json:"cambios"`
 	Certificacion  int                `json:"certificacion,omitempty"`
+	// Revocacion es lo que dicen los datos de revocación incrustados («vigente» o
+	// «revocado»); vacío si el documento no trae ninguno sobre el firmante.
+	Revocacion      string `json:"revocacion,omitempty"`
+	RevocacionFecha string `json:"revocacion_fecha,omitempty"`
 }
 
 // InformeVerificacion es la respuesta de `/pdf/verify`.
@@ -130,6 +135,9 @@ var motivosDelCatalogo = map[string]string{
 	"limite":             "pdf.verify.reason.limite",
 	"serie_negativa":     "pdf.verify.reason.serie_negativa",
 	"sin_atributos":      "pdf.verify.reason.sin_atributos",
+	"algoritmo_debil":    "pdf.verify.reason.algoritmo_debil",
+	"revocado":           "pdf.verify.reason.revocado",
+	"formulario_relleno": "pdf.verify.reason.formulario_relleno",
 }
 
 // claveDeMotivo es la clave del texto de un motivo; uno que el motor añada y aquí no se
@@ -417,6 +425,10 @@ func (f *panelFirmas) ficha(fi FirmaVerificada) fyne.CanvasObject {
 			i18n.Vars{"authority": s.Autoridad, "date": fechaCorta(s.Fecha, loc)}), "text-subtle", 0))
 	} else {
 		lineas = append(lineas, linea(l.t("pdf.verify.noTimestamp", nil), "text-subtle", 0))
+	}
+	if fi.Revocacion == "vigente" {
+		lineas = append(lineas, linea(l.t("pdf.verify.notRevoked",
+			i18n.Vars{"date": fechaCorta(fi.RevocacionFecha, loc)}), "text-subtle", 0))
 	}
 	if fi.Cambios.Alcance == "permitidos" {
 		lineas = append(lineas, linea(l.t("pdf.verify.changesAllowed", nil), "text-subtle", 0))

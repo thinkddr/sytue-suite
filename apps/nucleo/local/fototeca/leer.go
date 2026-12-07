@@ -6,10 +6,11 @@ package fototeca
 import (
 	"context"
 	"database/sql"
-	"net/url"
-	"os"
+	"errors"
 	"path/filepath"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/local/basesqlite"
 )
 
 // # Leer la fototeca de OTRA app, sin abrirla
@@ -51,17 +52,14 @@ type AlbumLeido struct {
 // migrada) y sin error.
 func LeerSinAbrir(dir string) (Lectura, error) {
 	var l Lectura
-	ruta := filepath.Join(dir, Fichero)
-	if info, err := os.Stat(ruta); err != nil || !info.Mode().IsRegular() {
-		return l, nil //nolint:nilerr // sin base no hay nada que leer
+	db, err := basesqlite.Lectura(filepath.Join(dir, Fichero), 2*time.Second, 1)
+	if errors.Is(err, basesqlite.ErrSinBase) {
+		return l, nil // sin base no hay nada que leer
 	}
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(ruta), RawQuery: "mode=ro&_busy_timeout=2000"}
-	db, err := sql.Open("sqlite3", u.String())
 	if err != nil {
 		return l, err
 	}
 	defer func() { _ = db.Close() }()
-	db.SetMaxOpenConns(1)
 	ctx, fin := context.WithTimeout(context.Background(), PlazoLectura)
 	defer fin()
 	hecha, err := meta(ctx, db, claveMigrada)

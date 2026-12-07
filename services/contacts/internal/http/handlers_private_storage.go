@@ -19,9 +19,19 @@ import (
 
 type privateSourceService interface {
 	PrivateStorageState(context.Context, string) (store.PrivateStorageState, error)
-	BeginPrivateStorageMigration(context.Context, string, uuid.UUID) (store.PrivateStorageState, error)
 	PrivateStorageSourcePage(context.Context, string, uuid.UUID, storage.LegacySourceCursor) (storage.StreamSourcePage, error)
 	OpenPrivateStorageSource(context.Context, string, uuid.UUID, string, string) (storage.StreamSourceRow, io.ReadCloser, error)
+}
+
+// montarFuentePrivada monta la fuente retenida de Contacts en el router autenticado.
+// Congelarla solo lo pedía el importador a Matrix de las apps nativas antiguas (ADR
+// 0091): el POST contesta 410 sin tocar nada. Leer el modo, terminar una copia ya
+// congelada y soltarla (soltarfuente, en NewRouter) se quedan.
+func (h *Handlers) montarFuentePrivada(api chi.Router) {
+	api.Get("/private-storage/migration", h.PrivateStorageState)
+	api.Post("/private-storage/migration", httpx.PrivateStorageMatrixRetired)
+	api.Get("/private-storage/migration/{epoch}/rows", h.PrivateStorageSourcePage)
+	api.Get("/private-storage/migration/{epoch}/blobs/{kind}/{id}", h.OpenPrivateStorageSource)
 }
 
 func (h *Handlers) privateSourceScope(w http.ResponseWriter, r *http.Request) (storage.Scope, bool) {
@@ -61,36 +71,6 @@ func (h *Handlers) PrivateStorageState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !validPrivateContactsState(state, scope) {
-		httpx.Fail(w, r, httpx.ErrInternal)
-		return
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	httpx.JSON(w, r, http.StatusOK, state)
-}
-
-func (h *Handlers) BeginPrivateStorageMigration(w http.ResponseWriter, r *http.Request) {
-	scope, ok := h.privateSourceScope(w, r)
-	if !ok {
-		return
-	}
-	var input struct {
-		Epoch string `json:"epoch"`
-	}
-	if httpx.DecodeJSONLimit(w, r, &input, 128) != nil || !storage.MigrationEpoch(input.Epoch) {
-		httpx.Fail(w, r, httpx.ErrBadRequest)
-		return
-	}
-	epoch, err := uuid.Parse(input.Epoch)
-	if err != nil {
-		httpx.Fail(w, r, httpx.ErrBadRequest)
-		return
-	}
-	state, err := h.source.BeginPrivateStorageMigration(r.Context(), scope.Subject, epoch)
-	if err != nil {
-		httpx.Fail(w, r, toAPIError(err))
-		return
-	}
-	if !validPrivateContactsState(state, scope) || state.Epoch != epoch.String() || (state.Mode != "frozen" && state.Mode != "private") {
 		httpx.Fail(w, r, httpx.ErrInternal)
 		return
 	}

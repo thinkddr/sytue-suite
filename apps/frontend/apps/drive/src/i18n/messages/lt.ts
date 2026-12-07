@@ -216,6 +216,9 @@ export const lt: AppCatalog<typeof en> = {
   },
   'files.selection.move': 'Perkelti',
   'files.selection.download': 'Atsisiųsti',
+  'files.zip.tooLarge':
+    'Pasirinkti elementai viršija 512 MB ir netelpa į naršyklėje paruoštą ZIP. Juos galima atsisiųsti dalimis.',
+  'files.zip.failed': 'Nepavyko paruošti ZIP.',
   'files.selection.trash': 'Šiukšlinė',
   'files.selection.clear': 'Išvalyti pasirinkimą',
   'shortcuts.title': 'Spartieji klavišai',

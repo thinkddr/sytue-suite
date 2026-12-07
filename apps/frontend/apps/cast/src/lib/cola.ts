@@ -32,10 +32,62 @@ export interface Elemento {
   calidades?: number[];
 }
 
-/** Lo que el navegador reconoce como vídeo, o un contenedor conocido sin tipo. */
+/**
+ * Los contenedores que el transcodificador sabe abrir (su lista blanca de
+ * demultiplexores), por extensión, con el Content-Type con que se suben. El
+ * navegador no sirve para esto: para un `.mkv` o un `.mxf` no dice nada, y un `.ts`
+ * lo da por una traducción de Qt o por TypeScript, que el servicio rechaza. Lo que
+ * no está aquí ni el navegador lo dice vídeo sube como `application/octet-stream`,
+ * que el servicio también acepta (y averigua el contenedor con ffprobe).
+ */
+export const TIPOS_DE_VIDEO: Readonly<Record<string, string>> = {
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/x-m4v',
+  '.mov': 'video/quicktime',
+  '.qt': 'video/quicktime',
+  '.mkv': 'video/x-matroska',
+  '.webm': 'video/webm',
+  '.avi': 'video/x-msvideo',
+  '.wmv': 'video/x-ms-wmv',
+  '.asf': 'video/x-ms-asf',
+  '.flv': 'video/x-flv',
+  '.ts': 'video/mp2t',
+  '.mts': 'video/mp2t',
+  '.m2ts': 'video/mp2t',
+  '.mpg': 'video/mpeg',
+  '.mpeg': 'video/mpeg',
+  '.m2v': 'video/mpeg',
+  '.vob': 'video/mpeg',
+  '.ogv': 'video/ogg',
+  '.3gp': 'video/3gpp',
+  '.3g2': 'video/3gpp2',
+  '.mxf': 'video/mxf',
+  '.dv': 'video/dv',
+  '.h264': 'video/h264',
+  '.264': 'video/h264',
+  '.hevc': 'video/h265',
+  '.265': 'video/h265',
+};
+
+/** El `accept` del selector de ficheros: cualquier vídeo y las extensiones de arriba. */
+export const ACEPTA = ['video/*', ...Object.keys(TIPOS_DE_VIDEO)].join(',');
+
+const extensionDe = (nombre: string): string => {
+  const i = nombre.lastIndexOf('.');
+  return i > 0 ? nombre.slice(i).toLowerCase() : '';
+};
+
+/** Lo que el navegador reconoce como vídeo, o un contenedor conocido por su extensión. */
 export function esVideo(nombre: string, tipo: string): boolean {
-  if (tipo.startsWith('video/')) return true;
-  return tipo === '' && /\.(mp4|m4v|mov|mkv|webm|avi|mpe?g|ogv|3gp)$/i.test(nombre);
+  return tipo.startsWith('video/') || extensionDe(nombre) in TIPOS_DE_VIDEO;
+}
+
+/** El Content-Type con que sube el original: por extensión, por el navegador o genérico. */
+export function tipoDeSubida(nombre: string, tipo: string): string {
+  return (
+    TIPOS_DE_VIDEO[extensionDe(nombre)] ??
+    (tipo.startsWith('video/') ? tipo : 'application/octet-stream')
+  );
 }
 
 /** El título de partida: el nombre del fichero sin extensión ni guiones bajos. */

@@ -43,6 +43,12 @@ export const mt: Catalog = {
   'vault.releaseUnderstood': 'Nifhem li kull ma nkiteb wara l-qlib għall-encryption se jintilef',
   'vault.releaseSignIn': 'Biex tikkonferma li int, Sytue ID se jitolbok l-ewwel tidħol mill-ġdid.',
   'vault.releaseFailed': 'Ma kienx possibbli li terġa’ lura għad-data tas-server. Erġa’ pprova.',
+  'vault.retiredBody':
+    'Id-data ta’ din l-app għaddiet għall-encryption minn app tad-desktop jew tal-mowbajl, u l-apps m’għadhomx jużaw dik l-encryption. Biex tkompli, erġa’ lura għall-kopja li żamm is-server f’dak il-mument. Kull ma nkiteb wara, fuq kwalunkwe apparat, jintilef u ma jistax jiġi rkuprat.',
+  'vault.releaseElsewhere':
+    'Id-data ta’ din l-app għaddiet għall-encryption minn app tad-desktop jew tal-mowbajl, u l-apps m’għadhomx jużaw dik l-encryption. Biex terġa’ lura għad-data tas-server, iftaħ l-app li tappartjeni għaliha.',
+  'vault.releaseBuilding':
+    'L-encryption tad-data ta’ din l-app bdiet minn apparat ieħor u għadha ma spiċċatx. Erġa’ pprova aktar tard.',
   'vault.moveTitle': 'Mexxi Drive għall-kaxxaforti kriptata',
   'vault.moveOffer':
     'Id-Drive tiegħek għadu maħżun fil-kriptaġġ preċedenti. Mexxih għall-kaxxaforti li jużaw il-web u l-apparati l-oħra tiegħek.',
@@ -59,10 +65,9 @@ export const mt: Catalog = {
   'vault.copyInProgress':
     'Apparat ieħor qed imexxi d-Drive tiegħek għall-kaxxaforti kriptata. Stenna sakemm jispiċċa u erġa’ pprova.',
   'vault.copyCancel': 'Ikkanċella l-kopja',
-  'vault.copyCancelHint':
-    'Jekk dik il-kopja waqfet, tista’ tikkanċellaha: ma jitħassar xejn u tista’ terġa’ tagħmilha minn dak l-apparat.',
+  'vault.copyCancelHint': 'Jekk dik il-kopja waqfet, tista’ tikkanċellaha: ma jitħassar xejn.',
   'vault.releaseNotice':
-    'Id-data ta’ din l-app għaddiet għall-encryption minn app tad-desktop jew tal-mowbajl. Dak li tara hawn hija l-kopja li żamm is-server f’dak il-mument; dak li nkiteb wara jinsab biss fid-data encrypted. Jekk ma tistax tiftaħha aktar, tista’ terġa’ lura għad-data tas-server.',
+    'Id-data ta’ din l-app għaddiet għall-encryption minn app tad-desktop jew tal-mowbajl, u l-apps m’għadhomx jużaw dik l-encryption. Dak li tara hawn hija l-kopja li żamm is-server f’dak il-mument. Biex tkun tista’ tibdilha, erġa’ lura għad-data tas-server.',
   'notifications.kind.security.storage.released':
     '{name} reġa’ lura għad-data tiegħek fuq is-server',
   'vault.signInAgain': 'Erġa’ idħol f’Sytue ID',
@@ -73,6 +78,8 @@ export const mt: Catalog = {
   'vault.emptyUnderstood': 'Nifhem li d-data kriptata biċ-ċavetta mitlufa se titħassar',
   'vault.failed':
     'Id-data kriptata ma setgħetx tinfetaħ. Erġa’ pprova jew erġa’ idħol f’Sytue ID. Jekk iċ-ċavetta intilfet, tista’ tbattal id-data kriptata ta’ din l-app.',
+  'vault.accessDenied':
+    'Bħalissa l-kont tiegħek m’għandux aċċess għad-data kriptata tiegħu f’din l-organizzazzjoni. Jekk taħseb li dan żball, ikkuntattja lil min jamministra l-organizzazzjoni tiegħek.',
   'vault.moreInfo': 'Aktar informazzjoni',
   'vault.attention': 'Id-data kriptata tiegħek teħtieġ l-attenzjoni',
   'matrix.incoming': 'Ivverifika dan it-tagħmir',
@@ -131,6 +138,9 @@ export const mt: Catalog = {
   'shell.skipToContent': 'Aqbeż għall-kontenut',
   'shell.appSwitcher': 'Sytue One — l-apps tas-suite',
   'shell.apps': "L-apps ta' Sytue One",
+  'shell.sections': 'Taqsimiet',
+  'shell.sections.home': 'Dar',
+  'shell.sections.open': 'Mur f’taqsima oħra',
   'shell.shortcutHint': 'Shortcut: {keys}',
   'shell.shortcuts.title': 'Shortcuts tat-tastiera',
   'shell.shortcuts.group': 'Is-suite kollha',
@@ -253,6 +263,8 @@ export const mt: Catalog = {
   },
   'notifications.markAllRead': 'Immarka kollha bħala moqrija',
   'notifications.kind.mail.message.received': 'Email ġdida minn {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Il-posta l-ġdida tiegħek qed tistenna: iftaħ Mail u ittrasferixxiha fil-kaxxaforti. Inkella, fi ftit jiem tintbagħat lura lil min bagħtha.',
   'notifications.kind.calendar.invitation': 'Stedina minn {actor}: “{title}”',
   'notifications.kind.calendar.reminder.due': 'Tfakkira: {title}',
   'notifications.kind.notes.reminder.due': 'Tfakkira: {title}',
@@ -341,6 +353,7 @@ export const mt: Catalog = {
   'account.language': 'Lingwa',
   'account.languageRestart': 'Japplika d-darba li jmiss li tiftaħ l-applikazzjoni',
   'account.myAccount': 'Il-kont tiegħi (Sytue ID)',
+  'account.deleteAccount': 'Ħassar il-kont tiegħi',
   'account.signIn': 'Idħol',
   'account.signedOutTitle': "M'intix dħalt",
   'account.signedOutDescription': 'Idħol bil-kont Sytue One tiegħek biex tara d-data tiegħek hawn.',
@@ -348,8 +361,11 @@ export const mt: Catalog = {
   'account.signOutFailed':
     'Ma setax isir il-ħruġ mill-kont fuq dan l-apparat. Drive jista’ jkun għadu konness. Erġa’ pprova.',
   'account.signOutPending.title': 'Noti mhux imtella’',
+  'account.signOutPending.titleMixed': 'Bidliet mhux mibgħuta',
   'account.signOutPending.body':
     'Notepads għandu noti fuq dan l-apparat li għadhom ma tellgħux ({count}). Meta toħroġ jitħassru minnu.',
+  'account.signOutPending.bodyMixed':
+    'Hemm bidliet fuq dan l-apparat li għadhom ma ntbagħtux ({count}): noti ta’ Notepads, emails fil-kju jew uploads. “Tella’ u oħroġ” jibgħat in-noti biss, u ma jistax sakemm Notes jitlob li terġa’ lura għad-data tas-server: dan irid isir l-ewwel f’Notes. Il-bqija jintbagħat meta l-app tiegħu tinfetaħ b’konnessjoni. Jekk jiġu skartati, kollox jitħassar minn dan l-apparat.',
   'account.signOutPending.upload': 'Tella’ u oħroġ',
   'account.signOutPending.discard': 'Armi u oħroġ',
   'presence.online': 'Online',

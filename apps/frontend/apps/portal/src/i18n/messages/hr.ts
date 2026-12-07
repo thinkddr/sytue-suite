@@ -93,6 +93,7 @@ export const hr: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Obavijesti aplikacije {app} po vrsti',
   'inbox.prefsKindCritical': 'Uvijek uključene: traže vašu radnju',
   'inbox.prefsKind.messages': 'Nove e-poruke',
+  'inbox.prefsKind.heldMail': 'Pošta na čekanju do premještanja u trezor',
   'inbox.prefsKind.directMessages': 'Izravne poruke',
   'inbox.prefsKind.mentions': 'Spominjanja',
   'inbox.prefsKind.invitations': 'Pozivnice',
@@ -761,6 +762,8 @@ export const hr: AppCatalog<typeof en> = {
   'search.partial':
     'Bez odgovora: {sources}. Neki rezultati možda nedostaju. Pokušajte ponovno za trenutak.',
   'search.partialJoin': ' i ',
+  'recent.onDevice':
+    'Ovdje se ne prikazuje: {sources}. Aktivnost je šifrirana na vašim uređajima; vidite je u pripadajućoj aplikaciji.',
   'search.showing': 'Prikazano {count} od {total} rezultata.',
   'search.loadMore': 'Učitaj još rezultata',
   'search.loadMoreFailed': 'Nije moguće učitati još rezultata. Pokušajte ponovno.',

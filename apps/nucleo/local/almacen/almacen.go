@@ -45,12 +45,15 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/jsonleer"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
+	"git.sytue.eu/sytue/one/apps/nucleo/paralelo"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/records"
 )
@@ -92,8 +95,13 @@ type Puerto struct {
 	// haya después lo ha añadido otra instancia (seguir).
 	leido int64
 	// generacion sube cada vez que se vuelve a leer el diario del disco
-	// (VerifiedContentGeneration).
-	generacion uint64
+	// (VerifiedContentGeneration). Se cambia con p.mu, tras cambiar lo leído, y se lee
+	// sin él: el motor la pregunta varias veces por cada registro que lee, y al abrir los
+	// lee repartidos entre los núcleos, que se esperaban unos a otros por este cerrojo.
+	generacion atomic.Uint64
+	// reescritos cuenta las líneas que han cambiado un registro que ya estaba, bajo la
+	// misma referencia (StorageObjectTail).
+	reescritos uint64
 }
 
 type fichero struct {
@@ -178,25 +186,96 @@ func (p *Puerto) cargar(ruta string) error {
 // última. Una última línea sin salto es una escritura cortada a medias (o la de otra
 // instancia que aún está escribiendo): no se aceptó nunca (no se devolvió su
 // referencia), así que no se aplica y leido se queda antes de ella.
+//
+// Las líneas se leen por tramos (lineasPorTramo): las de un tramo se descodifican
+// repartidas entre los núcleos, que no depende de las demás, y se aplican después en su
+// orden, que sí. Descodificar el diario en serie era la tercera parte de abrir Calendar
+// con 20.000 eventos (prueba de carga del almacén, §5.6). Por tramos, y no el diario
+// entero, para no tener a la vez en memoria todas sus líneas sin descodificar.
+//
+// Leer el tramo siguiente del disco (leerTramos, en otra goroutine) se solapa con
+// descodificar y aplicar el de ahora: leídos uno detrás de otro, abrir Calendar pasaba
+// ~0,13 s de CPU copiando el diario sin que los núcleos hicieran nada. Como mucho hay un
+// tramo leído esperando. f solo lo lee esa goroutine, y leerDesde no vuelve hasta que
+// ha terminado: quien la llama puede cerrar f en cuanto vuelve.
 func (p *Puerto) leerDesde(f io.Reader, ruta string) error {
-	lector := bufio.NewReader(f)
-	for {
-		raw, err := lector.ReadBytes('\n')
-		if len(raw) > 0 && raw[len(raw)-1] == '\n' {
-			l, ok := leerLinea(raw)
-			if !ok {
-				return fmt.Errorf("almacen: %s está dañado", ruta)
-			}
-			p.aplicar(l)
-			p.leido += int64(len(raw))
-		}
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
-		if err != nil {
+	tramos := make(chan tramoLeido, 1)
+	parar := make(chan struct{})
+	var lector sync.WaitGroup
+	lector.Go(func() { leerTramos(lectorDelDiario(f), tramos, parar) })
+	defer func() {
+		close(parar)
+		lector.Wait()
+	}()
+	for t := range tramos {
+		if err := p.aplicarTramo(t.lineas, ruta); err != nil {
 			return err
 		}
+		if t.err != nil {
+			return t.err
+		}
 	}
+	return nil
+}
+
+// tramoLeido son las líneas enteras de un tramo del diario y, si leer se paró en él por
+// un error que no es el final del fichero, ese error.
+type tramoLeido struct {
+	lineas [][]byte
+	err    error
+}
+
+// leerTramos manda por tramos las líneas enteras de lector, de lineasPorTramo en
+// lineasPorTramo, hasta la última entera: el tramo en que acaba (el fichero, una línea a
+// medias o un error) va aunque tenga menos, y después cierra tramos. Si parar se cierra
+// antes, deja de leer.
+func leerTramos(lector *bufio.Reader, tramos chan<- tramoLeido, parar <-chan struct{}) {
+	defer close(tramos)
+	tramo := make([][]byte, 0, lineasPorTramo)
+	for {
+		raw, err := lector.ReadBytes('\n')
+		entera := err == nil
+		if entera {
+			tramo = append(tramo, raw)
+		}
+		if len(tramo) < lineasPorTramo && entera {
+			continue
+		}
+		t := tramoLeido{lineas: tramo}
+		if !entera && !errors.Is(err, io.EOF) {
+			t.err = err
+		}
+		select {
+		case tramos <- t:
+		case <-parar:
+			return
+		}
+		if !entera {
+			return
+		}
+		tramo = make([][]byte, 0, lineasPorTramo)
+	}
+}
+
+// lineasPorTramo es cuántas líneas del diario se descodifican a la vez (leerDesde).
+// Unos cientos de KiB: bastante para repartirlas, poco para la memoria.
+var lineasPorTramo = 256
+
+// aplicarTramo descodifica las líneas enteras de tramo repartidas y las aplica en su
+// orden, como si se leyeran una a una: ante una dañada, las de antes quedan aplicadas y
+// leido, justo antes de ella.
+func (p *Puerto) aplicarTramo(tramo [][]byte, ruta string) error {
+	lineas := make([]linea, len(tramo))
+	buenas := make([]bool, len(tramo))
+	paralelo.Repartir(len(tramo), func(i int) { lineas[i], buenas[i] = leerLinea(tramo[i]) })
+	for i, raw := range tramo {
+		if !buenas[i] {
+			return fmt.Errorf("almacen: %s está dañado", ruta)
+		}
+		p.aplicar(lineas[i])
+		p.leido += int64(len(raw))
+	}
+	return nil
 }
 
 // marcaDeLinea es como empieza cada línea del diario (`json.Marshal` de una linea, cuyo
@@ -204,16 +283,27 @@ func (p *Puerto) leerDesde(f io.Reader, ruta string) error {
 // llama «t», y dentro de una cadena las comillas van escapadas.
 var marcaDeLinea = []byte(`{"t":"`)
 
+// lectorDelDiario lee el diario línea a línea (ReadBytes). Con el búfer de siempre, de
+// 4 KB, cada línea más larga —casi todas las de un evento de Calendar, con su iCal en
+// base64 dentro del registro— se copiaba a trozos y otra vez entera: 80 de los
+// 1.207 MB que asignaba abrir Calendar con 20.000 eventos (prueba de carga, §5.6). En
+// 64 KB cabe una línea con el JSON más grande que va dentro de su registro (16 KiB; lo
+// mayor va a objetos/) y se copia una vez.
+func lectorDelDiario(f io.Reader) *bufio.Reader { return bufio.NewReaderSize(f, 64<<10) }
+
 // leerLinea descodifica una línea entera del diario. Una que no se entiende pero acaba
 // en una que sí es una escritura cortada a medias (la luz se fue antes de su salto de
 // línea) a la que se pegó la siguiente al añadirla: el trozo cortado nunca se aceptó y
 // se ignora. Si no, el diario está dañado.
 func leerLinea(raw []byte) (linea, bool) {
 	var l linea
-	if json.Unmarshal(raw, &l) == nil {
+	if jsonleer.Leer(raw, &l) == nil {
 		return l, true
 	}
-	if i := bytes.LastIndex(raw, marcaDeLinea); i > 0 && json.Unmarshal(raw[i:], &l) == nil {
+	// jsonleer.Leer descodifica en una pasada y deja en l lo que alcanzó del trozo
+	// cortado (su txn, su trabajo): la siguiente se lee desde cero.
+	l = linea{}
+	if i := bytes.LastIndex(raw, marcaDeLinea); i > 0 && jsonleer.Leer(raw[i:], &l) == nil {
 		return l, true
 	}
 	return linea{}, false
@@ -227,8 +317,13 @@ func (p *Puerto) aplicar(l linea) {
 	switch l.Tipo {
 	case "registro":
 		if l.Registro != nil {
-			if _, ok := p.records[l.Ref]; !ok {
+			if antes, ok := p.records[l.Ref]; !ok {
 				p.orden = append(p.orden, l.Ref)
+				cambia = true
+			} else if !mismoRegistro(antes, *l.Registro) {
+				// Lo propio que vuelve a leer seguir es lo mismo. Otra cosa bajo una
+				// referencia que ya se leyó cambia lo leído: el motor tiene que verlo.
+				p.reescritos++
 				cambia = true
 			}
 			p.records[l.Ref] = *l.Registro
@@ -351,10 +446,11 @@ var _ records.CatalogStamper = (*Puerto)(nil)
 // que el motor puede recordar lo que ya comprobó en vez de repetirlo en cada lista. Al
 // releer el diario (compactar) lo leído puede haber cambiado por fuera: la generación
 // sube y el motor lo vuelve a comprobar todo.
+//
+// Sin p.mu: quien la lee antes de que suba y lee después lo nuevo ve que ha cambiado al
+// volver a preguntarla, y quien ya la ve subida lee lo nuevo, que se cambió antes.
 func (p *Puerto) VerifiedContentGeneration() uint64 {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.generacion
+	return p.generacion.Load()
 }
 
 var _ records.VerifiedContentCacher = (*Puerto)(nil)
@@ -399,6 +495,46 @@ func (p *Puerto) StorageObjectHistory(_ context.Context, sala, cursor string, _ 
 		}
 	}
 	return storage.ObjectPage{Entries: out}, nil
+}
+
+// StorageObjectTail es storage.CatalogTailReader: los índices de la sala añadidos
+// después de from, en orden de escritura, y la marca de lo leído. Mientras no se vuelva a
+// leer el diario del disco (compactar sube la generación) ni cambie un registro que ya
+// estaba (reescritos), p.orden solo crece por el final y lo ya dado no cambia: así el
+// motor extiende su catálogo con lo nuevo en cada escritura en vez de leer las miles de
+// entradas otra vez. Con lo que otra instancia haya añadido (seguir), como
+// StorageObjectHistory.
+func (p *Puerto) StorageObjectTail(_ context.Context, sala string, from storage.TailMark) ([]storage.RecordEntry, storage.TailMark, bool, error) {
+	if sala != p.binding.Target.RoomID {
+		return nil, storage.TailMark{}, false, ErrAlmacen
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.seguir(); err != nil {
+		return nil, storage.TailMark{}, false, err
+	}
+	to := storage.TailMark{Generation: p.generacion.Load(), Rewrites: p.reescritos, Count: uint64(len(p.orden))}
+	desde := uint64(0)
+	if from != (storage.TailMark{}) {
+		if from.Generation != to.Generation || from.Rewrites != to.Rewrites || from.Count > to.Count {
+			return nil, to, false, nil
+		}
+		desde = from.Count
+	}
+	var out []storage.RecordEntry
+	for _, ref := range p.orden[desde:] {
+		if r := p.records[ref]; r.Role == "index" {
+			out = append(out, storage.RecordEntry{Reference: ref, Record: clonar(r)})
+		}
+	}
+	return out, to, true, nil
+}
+
+var _ storage.CatalogTailReader = (*Puerto)(nil)
+
+// mismoRegistro dice si a y b son el mismo registro.
+func mismoRegistro(a, b storage.Record) bool {
+	return a.Version == b.Version && a.Scope == b.Scope && a.ObjectID == b.ObjectID && a.RevisionID == b.RevisionID && a.Role == b.Role && slices.Equal(a.Previous, b.Previous) && bytes.Equal(a.Payload, b.Payload)
 }
 
 func clonar(r storage.Record) storage.Record {
@@ -812,32 +948,12 @@ func escribirAtomico(ruta string, datos []byte) error {
 type Recursos struct {
 	Config records.Config
 	Puerto *Puerto
-	// CompactarAlCerrar compacta el almacén al cerrarlo (compactar.go), cuando el
-	// repositorio ya está cerrado y nada lo tiene en memoria: es el momento seguro. Si
-	// otra instancia lo tiene abierto o queda trabajo a medias, no se compacta y no pasa
-	// nada. Falso, como siempre.
-	CompactarAlCerrar bool
-	// ya son las compactaciones en el acto (CompactarYa).
-	ya compactador
 }
 
-// Cerrar suelta el puerto y el diario; antes compacta si se pidió (CompactarAlCerrar).
+// Cerrar suelta el puerto y el diario.
 func (r *Recursos) Cerrar() {
 	if r == nil {
 		return
-	}
-	r.PararCompactar()
-	if r.CompactarAlCerrar {
-		ctx, fin := context.WithTimeout(context.Background(), 2*time.Minute)
-		c, err := r.Compactar(ctx)
-		fin()
-		switch {
-		case err != nil:
-			slog.Debug("almacen: no se compacta al cerrar", "producto", r.Config.Scope.Product, "error", err)
-		case c.Algo():
-			slog.Info("almacen: compactado al cerrar", "producto", r.Config.Scope.Product,
-				"lineas", c.LineasAntes, "quedan", c.LineasDespues, "objetos", c.Objetos, "liberados", c.Liberados)
-		}
 	}
 	_ = r.Puerto.Cerrar()
 }
@@ -850,7 +966,7 @@ func Abrir(ctx context.Context, dir, producto, sujeto string) (*Recursos, error)
 	if err != nil {
 		return nil, err
 	}
-	diario, err := offline.OpenWithSecretsContext(ctx, filepath.Join(dir, "diario"), ClaveEnFichero{Dir: filepath.Join(dir, "diario.clave")})
+	diario, err := AbrirDiario(ctx, dir)
 	if err != nil {
 		_ = puerto.Cerrar()
 		return nil, err
@@ -864,6 +980,14 @@ func Abrir(ctx context.Context, dir, producto, sujeto string) (*Recursos, error)
 		Journal: diario,
 		Source:  NuevoSinOrigen(filepath.Join(dir, "origen.json")),
 	}}, nil
+}
+
+// AbrirDiario abre el diario sellado de dir (`diario`, con su clave en `diario.clave`):
+// el del motor del almacén y, en Notepads, también el de los borradores del editor y la
+// cola de capturas de la pantalla, que siguen ahí cuando sus notas pasan a SQLite
+// (`local/cuadernos`) y el almacén ya no se abre.
+func AbrirDiario(ctx context.Context, dir string) (*offline.Store, error) {
+	return offline.OpenWithSecretsContext(ctx, filepath.Join(dir, "diario"), ClaveEnFichero{Dir: filepath.Join(dir, "diario.clave")})
 }
 
 // Inicializable es lo que tienen en común los repositorios de dominio del motor.

@@ -353,6 +353,7 @@ var erroresPDF = map[string]string{
 	"pdf_signature_org_closed":  "pdf.error.signatureRequest.orgClosed",
 	"pdf_signature_blocks_full": "pdf.error.signatureRequest.blocksFull",
 	"pdf_unknown_letters":       "pdf.error.unknownLetters",
+	"pdf_xfa_dynamic":           "pdf.error.xfaDynamic",
 	// Lo que el motor no sabe abrir: antes todo era `bad_request` con una frase en inglés.
 	"pdf_not_pdf":                "pdf.error.notPdf",
 	"pdf_unreadable":             "pdf.error.unreadable",

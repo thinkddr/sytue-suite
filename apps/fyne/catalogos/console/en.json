@@ -157,6 +157,7 @@
   "audit.since": "From",
   "audit.someSourcesDown": "No response from: {sources}. This view may be incomplete.",
   "audit.source.all": "All services",
+  "audit.source.analytics": "Analytics",
   "audit.source.calendar": "Calendar",
   "audit.source.contacts": "Contacts",
   "audit.source.docs": "Documents",

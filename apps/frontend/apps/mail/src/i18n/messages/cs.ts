@@ -122,6 +122,7 @@ export const cs: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Doba pro vrácení odeslání byla uložena',
   'settings.readingSaved': 'Nastavení čtení uloženo',
+  'settings.onThisDevice': 'Na tomto zařízení',
   'settings.readingTitle': 'Čtení',
   'settings.autoAdvanceTitle': 'Po archivaci nebo smazání',
   'settings.autoAdvanceDescription': 'Co se otevře, když čtená konverzace opustí složku.',

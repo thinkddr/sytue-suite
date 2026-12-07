@@ -46,11 +46,7 @@ import type { SytueUser } from '@sytue/auth';
 import { translate, type Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
 import {
-  getUndoSend,
-  saveUndoSend,
   motivoDePosponer,
-  getReadingPrefs,
-  saveReadingPrefs,
   listTrustedSenders,
   addTrustedSender,
   removeTrustedSender,
@@ -60,6 +56,7 @@ import {
   type ReadingPrefs,
   type SwipeAction,
   type ReplyTemplate,
+  type DraftReadResult,
   type UndoSendSeconds,
   type Mailbox,
   type EmailSummary,
@@ -68,6 +65,7 @@ import {
   type SharedMailbox,
 } from '../client/mailApi.js';
 import type { PrivateMailClient } from '../client/privateMail.js';
+import { ajustesDeEnvioYLectura } from '../client/ajustesDelDispositivo.js';
 import {
   createPrivateMailApi,
   PrivateMailApiContext,
@@ -216,6 +214,19 @@ function appendUnique(prev: EmailSummary[], next: EmailSummary[]): EmailSummary[
   return [...prev, ...next.filter((e) => !seen.has(e.id))];
 }
 
+/** Un borrador leído entero (`readDraft`), como lo abre el redactor. */
+function comoBorrador(d: DraftReadResult): ComposeDraft {
+  return {
+    to: d.to,
+    cc: d.cc,
+    ...(d.bcc ? { bcc: d.bcc } : {}),
+    subject: d.subject,
+    body: d.textBody,
+    ...(d.htmlBody ? { htmlBody: d.htmlBody } : {}),
+    ...(d.attachments.length ? { attachments: d.attachments } : {}),
+  };
+}
+
 type ToastApi = ReturnType<typeof useToast>;
 
 /**
@@ -272,6 +283,8 @@ export function MailApp(props: Props): JSX.Element {
 
 function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Element {
   const t = useT(locale);
+  // Con el correo en la bóveda, la ventana de deshacer y la lectura son de este
+  // dispositivo (`ajustesDeEnvioYLectura`, abajo).
   const enBoveda = useCorreoEnBoveda();
   const {
     listMailboxes,
@@ -397,16 +410,24 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   const [emptying, setEmptying] = useState(false);
   const [purging, setPurging] = useState(false);
   const [signature, setSignature] = useState('');
-  // Ventana de deshacer el envío, por cuenta en el servidor. null = aún no leída:
-  // el redactor usa entonces la de por defecto (la que había), y el selector de
-  // ajustes espera en vez de enseñar un valor que quizá no es el guardado.
+  // De dónde salen la ventana de deshacer y la lectura: de la cuenta, en el servidor,
+  // o, con el correo en la bóveda, de este dispositivo (el servidor las tiene
+  // congeladas; el porqué, en `ajustesDelDispositivo.ts`).
+  const ajustesEnvioLectura = useMemo(
+    () => ajustesDeEnvioYLectura(enBoveda, user.id, user.tenant),
+    [enBoveda, user.id, user.tenant],
+  );
+  // Ventana de deshacer el envío. null = aún no leída: el redactor usa entonces la
+  // de por defecto (la que había), y el selector de ajustes espera en vez de enseñar
+  // un valor que quizá no es el guardado.
   const [undoSend, setUndoSend] = useState<UndoSendSeconds | null>(null);
   // Plantillas de respuesta de la cuenta, para el menú «Plantillas» del redactor. Se
   // vuelven a leer cuando el diálogo que las gestiona dice que cambiaron.
   const [templates, setTemplates] = useState<ReplyTemplate[]>([]);
-  // Lectura, por cuenta en el servidor: a dónde ir tras archivar y qué hace deslizar
-  // una fila. null = aún no leídas: se usan las de por defecto, y los selectores de
-  // ajustes esperan en vez de enseñar un valor que quizá no es el guardado.
+  // Lectura (de la cuenta o, con la bóveda, del dispositivo): a dónde ir tras archivar
+  // y qué hace deslizar una fila. null = aún no leídas: se usan las de por defecto, y
+  // los selectores de ajustes esperan en vez de enseñar un valor que quizá no es el
+  // guardado.
   const [readingPrefs, setReadingPrefs] = useState<ReadingPrefs | null>(null);
   const lectura = readingPrefs ?? DEFAULT_READING_PREFS;
   // Remitentes cuyas imágenes se enseñan sin preguntar (normalizados). null = sin leer.
@@ -554,19 +575,21 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // no se bloquea enviar por un ajuste.
   useEffect(() => {
     let active = true;
-    void getUndoSend()
+    void ajustesEnvioLectura
+      .getUndoSend()
       .then((s) => active && setUndoSend(s))
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, []);
+  }, [ajustesEnvioLectura]);
 
   // Si la lectura falla se quedan las de por defecto, y la lista de confianza vacía:
   // en el peor caso se pregunta por unas imágenes, que es lo seguro.
   useEffect(() => {
     let active = true;
-    void getReadingPrefs()
+    void ajustesEnvioLectura
+      .getReadingPrefs()
       .then((p) => active && setReadingPrefs(p))
       .catch(() => undefined);
     void listTrustedSenders()
@@ -575,16 +598,17 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     return () => {
       active = false;
     };
-  }, []);
+  }, [ajustesEnvioLectura]);
 
-  // Optimista, como la ventana de deshacer: si el servidor no lo guarda, vuelve atrás
-  // con un aviso.
+  // Optimista, como la ventana de deshacer: si no se guarda (el servidor, o el
+  // almacén del dispositivo con la bóveda), vuelve atrás con un aviso.
   function cambiarLectura(cambio: Partial<ReadingPrefs>): void {
     const anterior = readingPrefs;
     if (!anterior) return;
     const nuevas = { ...anterior, ...cambio };
     setReadingPrefs(nuevas);
-    void saveReadingPrefs(nuevas)
+    void ajustesEnvioLectura
+      .saveReadingPrefs(nuevas)
       .then(() => toastRef.current?.notify({ tone: 'success', title: t('settings.readingSaved') }))
       .catch(() => {
         setReadingPrefs(anterior);
@@ -643,7 +667,8 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     const anterior = undoSend;
     if (seconds === anterior) return;
     setUndoSend(seconds);
-    void saveUndoSend(seconds)
+    void ajustesEnvioLectura
+      .saveUndoSend(seconds)
       .then(() => toastRef.current?.notify({ tone: 'success', title: t('settings.undoSendSaved') }))
       .catch(() => {
         setUndoSend(anterior);
@@ -1383,21 +1408,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // dejar al usuario sin poder abrirlo.
   function openDraft(email: EmailSummary): void {
     void readDraft(email.id)
-      .then((d) =>
-        setCompose({
-          open: true,
-          draftId: email.id,
-          draft: {
-            to: d.to,
-            cc: d.cc,
-            ...(d.bcc ? { bcc: d.bcc } : {}),
-            subject: d.subject,
-            body: d.textBody,
-            ...(d.htmlBody ? { htmlBody: d.htmlBody } : {}),
-            ...(d.attachments.length ? { attachments: d.attachments } : {}),
-          },
-        }),
-      )
+      .then((d) => setCompose({ open: true, draftId: email.id, draft: comoBorrador(d) }))
       .catch(() =>
         setCompose({
           open: true,
@@ -1415,12 +1426,29 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // compositor con el contenido justo enviado (`reopen`, del propio ComposeModal).
   // Si el worker ya lo liberó (salió), avisa. El toast con «Deshacer» lo dispara
   // ComposeModal; este handler ejecuta la acción.
+  //
+  // Con la bóveda, cancelar devuelve el mensaje ENTERO a Borradores (el núcleo lo
+  // saca de «Programados» y dice cuál es: `draftId`), así que se reabre ESE borrador,
+  // con su formato y sus adjuntos, y lo que se escriba después lo actualiza. Reabrir
+  // la instantánea de texto dejaba dos borradores y un redactor sin los adjuntos:
+  // volver a enviar salía sin ellos. Sin la bóveda el servicio no guarda lo cancelado
+  // y la instantánea es lo único que hay. Si el borrador no se puede leer, también.
   function handleUndoSend(outboundId: string, reopen: ComposeDraft): void {
     void cancelScheduled(outboundId)
-      .then(({ canceled }) => {
+      .then(({ canceled, draftId }) => {
         anularRespondido(outboundId, canceled);
         if (canceled) {
-          setCompose({ open: true, draft: reopen });
+          if (draftId) {
+            // Deshacer y volver a enviar sigue siendo contestar a ese correo.
+            const answers = reopen.answers ? { answers: reopen.answers } : {};
+            void readDraft(draftId)
+              .then((d) =>
+                setCompose({ open: true, draftId, draft: { ...comoBorrador(d), ...answers } }),
+              )
+              .catch(() => setCompose({ open: true, draft: reopen }));
+          } else {
+            setCompose({ open: true, draft: reopen });
+          }
           toastRef.current?.notify({ tone: 'success', title: t('undo.done') });
         } else {
           toastRef.current?.notify({ tone: 'danger', title: t('error.undoSend') });
@@ -2975,16 +3003,11 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
               en la consola de administración. Quien abre el buzón vacío no va a pedirle
               a su administración que se lo migre. Se pinta solo si la organización tiene
               conectado un origen; al terminar, la lista se recarga sola. */}
-          {/* Con el buzón en la bóveda no se ofrece: la importación entra por el JMAP
-              del buzón del servidor, que contesta «congelado», y fallaría siempre (como
-              en la app de Fyne). Lo que había en el servidor ya entró en la bóveda al
-              prepararla. */}
-          {enBoveda ? null : (
-            <ImportData
-              domains={['mail', 'contacts']}
-              onFinished={() => setListTry((n) => n + 1)}
-            />
-          )}
+          {/* También con el buzón en la bóveda (desde el 2026-12-06): la pasarela manda
+              cada correo a `POST /api/v1/messages/import`, que lo sella en la cola
+              cifrada de la cuenta como el SMTP, y el receptor (el núcleo en WASM) lo
+              guarda en su carpeta con su fecha y sus marcas. Como en la app de Fyne. */}
+          <ImportData domains={['mail', 'contacts']} onFinished={() => setListTry((n) => n + 1)} />
           <StorageMeter locale={locale} refreshKey={listTry + cuotaTry} />
         </div>
       }

@@ -19,12 +19,19 @@ process.env.BASE_URL ??= '/mail/';
 const { ThemeProvider, ToastProvider } = await import('@sytue/ui');
 const { MessageReader } = await import('./MessageReader.js');
 const { groupByThread } = await import('./utils.js');
+const { createTranslate } = await import('@sytue/i18n');
+const { appUrl, orgActual } = await import('@sytue/config');
 
 const ID = '0b6f6c2e-6a39-4bd2-9a57-4f2d3c9f5a10';
 
 /** Lo que ha pedido el lector y la libreta simulada (una dirección → un id). */
 let llamadas: { metodo: string; url: string; cuerpo: unknown }[] = [];
 let libreta = new Map<string, string>();
+/**
+ * La fuente de Contacts fuera de `legacy` (ADR 0091): el BFF contesta al alta con el
+ * 409 y el código que le dio el servicio, como en `lib/contactos-bff.test.ts`.
+ */
+let retenida = false;
 
 globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
   const u = new URL(String(url), 'https://mail.sytue.eu');
@@ -33,6 +40,12 @@ globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
   llamadas.push({ metodo, url: u.pathname + u.search, cuerpo });
   if (u.pathname === '/api/contacts' && metodo === 'GET') {
     return Response.json({ id: libreta.get(u.searchParams.get('email') ?? '') ?? null });
+  }
+  if (u.pathname === '/api/contacts' && metodo === 'POST' && cuerpo && retenida) {
+    return Response.json(
+      { error: 'contacts_source_retained', code: 'private_storage_migration_required' },
+      { status: 409 },
+    );
   }
   if (u.pathname === '/api/contacts' && metodo === 'POST' && cuerpo) {
     const ya = libreta.get(cuerpo.email);
@@ -52,6 +65,7 @@ afterEach(() => {
   document.body.innerHTML = '';
   llamadas = [];
   libreta = new Map();
+  retenida = false;
   abiertas.length = 0;
 });
 
@@ -179,4 +193,35 @@ test('ni en Spam, ni a un no-reply, ni a uno mismo: ni se ofrece ni se pregunta'
     document.body.innerHTML = '';
   }
   expect(llamadas.filter((l) => l.url.startsWith('/api/contacts'))).toEqual([]);
+});
+
+// VISTO EN ROJO (2026-12-06): Expected to contain: "Los datos de esta app pasaron al cifrado
+// desde una app de escritorio o del móvil, y las apps ya no usan ese cifrado. Para volver a
+// los datos del servidor, abre la app a la que pertenecen." Received: "…Añadir a ContactosNo
+// se ha podido añadir a Contactos"
+test('con la fuente de Contacts retenida, el aviso dice por qué y lleva a Sytue Contacts a soltarla', async () => {
+  retenida = true;
+  const host = await montar('ana@example.eu');
+  const anadir = opcion(host, 'Añadir a Contactos');
+  expect(anadir).toBeDefined();
+  await act(async () => {
+    anadir?.click();
+    await new Promise((r) => setTimeout(r, 0));
+  });
+
+  const t = createTranslate('es');
+  expect(document.body.textContent).toContain('No se ha podido añadir a Contactos');
+  // El texto de la fuente retenida que ya enseñan las vistas sin «Soltar» (la libreta
+  // de Mail nativa incluida): qué pasó y que la salida está en la app de esos datos.
+  expect(document.body.textContent).toContain(t('vault.releaseElsewhere'));
+  const abrir = [...document.querySelectorAll<HTMLButtonElement>('button')].find(
+    (b) => b.textContent === 'Abrir Sytue Contacts',
+  );
+  expect(abrir).toBeDefined();
+  act(() => abrir?.click());
+  // A la portada de Contacts, que es la que enseña «Soltar»; no a una ficha.
+  expect(abiertas).toEqual([appUrl('contacts', '', orgActual('/mail/'))]);
+  // Mail no suelta: hay un solo sitio que suelta por producto. La única escritura es
+  // el alta que se intentó.
+  expect(llamadas.filter((l) => l.metodo === 'POST').map((l) => l.url)).toEqual(['/api/contacts']);
 });

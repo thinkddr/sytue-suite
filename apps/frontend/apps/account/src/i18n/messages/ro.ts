@@ -246,7 +246,11 @@ export const ro: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Acest nume de utilizator nu este disponibil.',
   'recovery.username.recent': 'Ți-ai schimbat numele de utilizator acum mai puțin de 30 de zile.',
   'recovery.username.is_address':
-    'Într-un cont personal, numele de utilizator este adresa ta Sytue, așa că nu se schimbă de aici.',
+    'Numele tău de utilizator este adresa ta Sytue, iar căsuța ei poștală nu a putut fi mutată, așa că nu s-a schimbat nimic.',
+  'recovery.username.address_hint':
+    'Numele tău de utilizator este adresa ta Sytue: dacă îl schimbi, se schimbă adresa. Cea veche primește în continuare corespondența ta și nimeni altcineva nu o poate lua. Îl poți schimba o dată la 30 de zile.',
+  'recovery.username.address_changed':
+    'Adresa ta este acum {address}. Ce se trimite la cea veche îți ajunge în continuare.',
   'recovery.phone.none':
     'Încă nu ai un număr de mobil: adaugă unul ca să te poți conecta și cu el.',
   'recovery.phone.new': 'Număr de mobil nou',

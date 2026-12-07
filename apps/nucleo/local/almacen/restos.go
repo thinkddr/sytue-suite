@@ -19,6 +19,22 @@ import (
 // (Ajustes → Datos). [Restos] dice qué es del almacén en esa carpeta, [Medir] cuánto
 // ocupa y [Borrar] lo quita; decidir que ya no hace falta es de quien migró (su marca).
 
+// Fases del paso de un almacén a su base (Avance.Fase).
+const (
+	FaseAbrir     = "abrir"     // leyendo y comprobando el almacén de antes
+	FaseCopiar    = "copiar"    // escribiendo en la base: Hechas de Total
+	FaseComprobar = "comprobar" // comparando la base con lo leído antes de confirmar
+)
+
+// Avance es cómo va el paso de un almacén a su base (la libreta de Contacts, la
+// fototeca de Photos, el almanaque de Calendar), para la barra de la ventana que
+// espera: la fase y, al copiar, cuánto de cuánto. Era un tipo igual en cada base; las
+// tres lo cuentan con el mismo, y su pantalla de espera es una sola.
+type Avance struct {
+	Fase          string
+	Hechas, Total int
+}
+
 // Antes es lo que queda de un almacén de registros que pasó a una base.
 type Antes struct {
 	// Migrada: lo del almacén está en la base y se comprobó al pasarlo (la marca de la

@@ -81,6 +81,15 @@ export const ga: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Síneadh leis an spriocdháta',
   'privacidad.evento.erasureStarted': 'Léirscriosadh tosaithe',
   'privacidad.evento.erasureCompleted': 'Léirscriosadh críochnaithe',
+  'privacidad.copia.titulo': 'Cóip de na sonraí',
+  'privacidad.copia.explica':
+    'Cruthaíonn an duine an chóip é féin in “Do shonraí”, agus é sínithe isteach: mar sin tá an t-ábhar atá criptithe ó cheann ceann san áireamh, rud nach n-osclaítear ach ar a ghléasanna féin, agus ní fheiceann aon duine san eagraíocht í. Faigheann sé ríomhphost leis an nasc, agus taifeadann an stair cathain a chruthaítear í.',
+  'privacidad.copia.pedir': 'Iarr an chóip ar an duine',
+  'privacidad.copia.pedida': 'Ríomhphost seolta: is féidir leis an duine a chóip a chruthú anois.',
+  'privacidad.copia.sinCuenta':
+    'Níl cuntas ag an duine seo i d’eagraíocht: ullmhaigh an chóip de láimh agus scríobh sa réiteach cad a tugadh dó.',
+  'privacidad.evento.copyRequested': 'Iarradh ar an duine a chóip a chruthú',
+  'privacidad.evento.copyExported': 'Chruthaigh an duine a chóip',
   'privacidad.supresion.titulo': 'Léirscrios an cuntas',
   'privacidad.supresion.explica':
     'Dúntar an cuntas láithreach agus go do-aisiompaithe, agus scriostar a mhodhanna síniú isteach. Laistigh de chúpla nóiméad déantar an phróifíl a anaithnidiú agus scriostar a gcoinníonn seirbhísí eile faoin duine. Fanann a chruthaigh an duine don eagraíocht (bosca poist, comhaid, imeachtaí) leis an eagraíocht.',

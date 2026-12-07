@@ -484,6 +484,262 @@ const PERSONAS_CON_ACCESO: Record<string, unknown[]> = {
   ],
 };
 
+// ── Conversiones ─────────────────────────────────────────────────────────────
+
+// Los ocho formatos, en el orden del servicio; `kbs` es lo que ocupa cada segundo
+// convertido (KB/s), para que los tamaños salgan verosímiles.
+const FORMATOS = [
+  {
+    format: 'mp4',
+    extension: '.mp4',
+    name: 'MP4',
+    audio_only: false,
+    remux: false,
+    max_seconds: 0,
+    tipo: 'video/mp4',
+    kbs: 420,
+  },
+  {
+    format: 'webm',
+    extension: '.webm',
+    name: 'WebM',
+    audio_only: false,
+    remux: false,
+    max_seconds: 0,
+    tipo: 'video/webm',
+    kbs: 310,
+  },
+  {
+    format: 'mov',
+    extension: '.mov',
+    name: 'MOV',
+    audio_only: false,
+    remux: false,
+    max_seconds: 0,
+    tipo: 'video/quicktime',
+    kbs: 430,
+  },
+  {
+    format: 'mkv',
+    extension: '.mkv',
+    name: 'MKV',
+    audio_only: false,
+    remux: true,
+    max_seconds: 0,
+    tipo: 'video/x-matroska',
+    kbs: 640,
+  },
+  {
+    format: 'gif',
+    extension: '.gif',
+    name: 'GIF',
+    audio_only: false,
+    remux: false,
+    max_seconds: 60,
+    tipo: 'image/gif',
+    kbs: 180,
+  },
+  {
+    format: 'mp3',
+    extension: '.mp3',
+    name: 'MP3',
+    audio_only: true,
+    remux: false,
+    max_seconds: 0,
+    tipo: 'audio/mpeg',
+    kbs: 24,
+  },
+  {
+    format: 'm4a',
+    extension: '.m4a',
+    name: 'M4A',
+    audio_only: true,
+    remux: false,
+    max_seconds: 0,
+    tipo: 'audio/mp4',
+    kbs: 24,
+  },
+  {
+    format: 'opus',
+    extension: '.opus',
+    name: 'Opus',
+    audio_only: true,
+    remux: false,
+    max_seconds: 0,
+    tipo: 'audio/ogg',
+    kbs: 16,
+  },
+];
+
+interface ConversionFalsa {
+  format: string;
+  status: 'pending' | 'running' | 'ready' | 'failed';
+  bytes: number;
+  failure: string;
+  updated_at: string;
+  /** Cuándo se pidió (ms): el estado avanza con el reloj al leerlo. */
+  _desde: number;
+  _intentos: number;
+}
+
+const CONVERSIONES: Record<string, ConversionFalsa[]> = {};
+// La presentación de resultados es una grabación de pantalla sin sonido, y de su
+// original no se sabe el formato: se dice solo «Original».
+const SIN_SONIDO = new Set([VIDEOS[1]!.id]);
+const ORIGINALES: Record<string, { extension: string; name: string; tipo: string }> = {
+  [VIDEOS[1]!.id]: { extension: '', name: '', tipo: 'application/octet-stream' },
+};
+const originalDe = (x: Video) =>
+  ORIGINALES[x.id] ?? { extension: '.mov', name: 'MOV', tipo: 'video/quicktime' };
+// La primera vez que se convierte a MOV falla, para poder probar «Reintentar».
+const FALLAN_A_LA_PRIMERA = new Set(['mov']);
+const FALLO_FFMPEG =
+  'Error while opening encoder for output stream #0:0 - maybe incorrect parameters such as bit_rate, rate, width or height';
+{
+  const sede = VIDEOS[2]!.id;
+  const ahora = Date.now();
+  CONVERSIONES[sede] = [
+    {
+      format: 'mp4',
+      status: 'ready',
+      bytes: 0,
+      failure: '',
+      updated_at: hace(300),
+      _desde: ahora - 3_600_000,
+      _intentos: 1,
+    },
+    {
+      format: 'webm',
+      status: 'running',
+      bytes: 0,
+      failure: '',
+      updated_at: hace(0),
+      _desde: ahora - 4_000,
+      _intentos: 1,
+    },
+    {
+      format: 'gif',
+      status: 'failed',
+      bytes: 0,
+      failure: FALLO_FFMPEG,
+      updated_at: hace(90),
+      _desde: ahora - 5_400_000,
+      _intentos: 1,
+    },
+  ];
+}
+
+/** Lo que ocuparía: la duración (o lo que corta el formato) por su tasa. */
+function bytesDe(x: Video, f: (typeof FORMATOS)[number]): number {
+  const s = (x.duration_ms ?? 60_000) / 1000;
+  return Math.round(Math.min(s, f.max_seconds || s) * f.kbs * 1024);
+}
+
+/** En cola 3 s, convirtiendo hasta los 14 y luego lista (o fallida, la primera vez a MOV). */
+function avanzar(x: Video, c: ConversionFalsa): void {
+  if (c.status !== 'pending' && c.status !== 'running') return;
+  const pasado = Date.now() - c._desde;
+  const f = FORMATOS.find((y) => y.format === c.format)!;
+  let nuevo: ConversionFalsa['status'] =
+    pasado < 3_000 ? 'pending' : pasado < 14_000 ? 'running' : 'ready';
+  if (nuevo === 'ready' && FALLAN_A_LA_PRIMERA.has(c.format) && c._intentos === 1) nuevo = 'failed';
+  if (nuevo === c.status) return;
+  c.status = nuevo;
+  c.updated_at = hace(0);
+  if (nuevo === 'ready') c.bytes = bytesDe(x, f);
+  if (nuevo === 'failed') c.failure = FALLO_FFMPEG;
+}
+
+const puedeDescargar = (x: Video) => x.download_enabled || x.owner.sub === YO.sub;
+
+function conversionDto(x: Video, c: ConversionFalsa) {
+  const f = FORMATOS.find((y) => y.format === c.format)!;
+  const { _desde: _d, _intentos: _i, ...resto } = c;
+  return {
+    ...resto,
+    bytes: c.status === 'ready' ? c.bytes || bytesDe(x, f) : 0,
+    failure: c.status === 'failed' ? c.failure : '',
+    ...(c.status === 'ready' && puedeDescargar(x)
+      ? { download_url: `/media/${x.id}/tok/conversions/${f.format}${f.extension}` }
+      : {}),
+  };
+}
+
+function conversiones(
+  req: Request,
+  x: Video,
+  metodo: string,
+  formato?: string,
+): Promise<Response> | Response {
+  if (x.status !== 'ready') return falla(409, 'video_not_ready', 'The video is not ready.');
+  if (!puedeDescargar(x)) return falla(403, 'forbidden', 'Downloads are disabled.');
+  const lista = (CONVERSIONES[x.id] ??= []);
+  for (const c of lista) avanzar(x, c);
+  if (metodo === 'GET' && !formato) {
+    const { tipo: _t, ...original } = originalDe(x);
+    return json({
+      formats: FORMATOS.map(({ tipo: _t, kbs: _k, ...f }) => f),
+      original,
+      items: lista.map((c) => conversionDto(x, c)),
+      has_audio: !SIN_SONIDO.has(x.id),
+    });
+  }
+  if (metodo === 'POST' && !formato)
+    return (async () => {
+      const { format } = (await req.json()) as { format?: string };
+      const f = FORMATOS.find((y) => y.format === format);
+      if (!f) return falla(400, 'invalid_format', 'Unknown format.');
+      if (f.audio_only && SIN_SONIDO.has(x.id))
+        return falla(422, 'no_audio', 'The original has no audio track.');
+      const hay = lista.find((c) => c.format === f.format);
+      if (hay && hay.status !== 'failed') return json(conversionDto(x, hay));
+      // CAST_FALSA_SIN_CUOTA=1 hace que no quepa nada: el 507 del servicio.
+      if (process.env['CAST_FALSA_SIN_CUOTA'] === '1')
+        return falla(507, 'quota_exceeded', 'Not enough storage left in your plan.', {
+          available_bytes: 0,
+        });
+      const c: ConversionFalsa = hay ?? {
+        format: f.format,
+        status: 'pending',
+        bytes: 0,
+        failure: '',
+        updated_at: hace(0),
+        _desde: 0,
+        _intentos: 0,
+      };
+      Object.assign(c, {
+        status: 'pending',
+        bytes: 0,
+        failure: '',
+        updated_at: hace(0),
+        _desde: Date.now(),
+      });
+      c._intentos++;
+      if (!hay) lista.push(c);
+      return json(conversionDto(x, c), 202);
+    })();
+  if (metodo === 'DELETE' && formato) {
+    if (x.owner.sub !== YO.sub) return falla(403, 'forbidden', 'Only the owner can delete it.');
+    const c = lista.find((y) => y.format === formato);
+    if (!c) return falla(404, 'not_found', 'Not found.');
+    if (c.status === 'running')
+      return falla(409, 'conversion_running', 'The conversion is running.');
+    lista.splice(lista.indexOf(c), 1);
+    return new Response(null, { status: 204 });
+  }
+  return falla(405, 'method_not_allowed', 'Method not allowed.');
+}
+
+/** `Content-Disposition` con el nombre pedido, saneado como lo sanea el servicio. */
+function disposicion(nombre: string, extension: string): string {
+  // Sin carpetas ni caracteres de control; la copia ASCII, sin nada fuera de ` `…`~`.
+  let base = (nombre.split(/[/\\]/).pop() ?? '').replace(/\p{Cc}/gu, '').trim();
+  if (extension && !base.toLowerCase().endsWith(extension)) base += extension;
+  base = base.slice(-150) || `video${extension}`;
+  const ascii = base.replace(/[^ -~]|["\\]/gu, '_');
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(base)}`;
+}
+
 // ── Respuestas ───────────────────────────────────────────────────────────────
 
 const dto = (x: Video, conSesion: boolean) => {
@@ -748,6 +1004,7 @@ async function conSesion(req: Request, ruta: string, url: URL): Promise<Response
     if (sub === '/comments' && metodo === 'DELETE') return new Response(null, { status: 204 });
     if (sub === '/chat' && metodo === 'GET') return json({ messages: CHAT });
     if (sub === '/chat' && metodo === 'DELETE') return new Response(null, { status: 204 });
+    if (sub === '/conversions') return conversiones(req, x, metodo, m[3]);
   }
   return falla(404, 'not_found', 'Not found.');
 }
@@ -756,6 +1013,27 @@ function media(ruta: string, req: Request): Response {
   const m = ruta.match(/^\/media\/([^/]+)\/[^/]+\/(.+)$/);
   if (!m) return falla(404, 'not_found', 'Not found.');
   const x = buscar(m[1]!);
+  const nombre = new URL(req.url).searchParams.get('download');
+  // Ni el original ni las conversiones son vídeo de verdad: unos bytes con su tipo.
+  const fichero = (tipo: string, extension: string) =>
+    new Response(req.method === 'HEAD' ? null : `api falsa de Sytue Cast: ${m[2]}\n`, {
+      headers: {
+        'content-type': tipo,
+        ...(nombre ? { 'content-disposition': disposicion(nombre, extension) } : {}),
+      },
+    });
+  if (m[2] === 'original' && x && puedeDescargar(x)) {
+    const o = originalDe(x);
+    return fichero(o.tipo, o.extension);
+  }
+  const conv = m[2]!.match(/^conversions\/([a-z0-9]+)(\.[a-z0-9]+)$/);
+  if (conv && x) {
+    const f = FORMATOS.find((y) => y.format === conv[1] && y.extension === conv[2]);
+    const c = CONVERSIONES[x.id]?.find((y) => y.format === conv[1]);
+    if (f && c) avanzar(x, c);
+    if (!f || c?.status !== 'ready') return falla(404, 'not_found', 'Not found.');
+    return fichero(f.tipo, f.extension);
+  }
   if (m[2] === 'poster.jpg' && x) {
     const [f, tipo] = prepararPoster(x.id, x._motivo, x._paleta);
     return new Response(readFileSync(f), {

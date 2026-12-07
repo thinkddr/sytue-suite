@@ -47,14 +47,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3" // el motor de SQLite de la fototeca
-
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/basesqlite"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
@@ -104,12 +103,12 @@ CREATE TABLE IF NOT EXISTS fotos (
   lat         REAL,
   lon         REAL,
   duracion_ms INTEGER NOT NULL DEFAULT 0,
-  huella      TEXT NOT NULL DEFAULT '',   -- SHA-256 del original, también de una purgada
+  huella      TEXT NOT NULL DEFAULT '',   -- SHA-256 del original, también en la lápida de una purgada
   retenido    INTEGER NOT NULL DEFAULT 0, -- el original es un fichero de objetos/
   ruta        TEXT NOT NULL DEFAULT '',   -- el original enlazado (FO-09): su fichero
   modificado  TEXT,                       -- y su fecha al enlazarlo
   borrada     TEXT,                       -- en la papelera desde entonces
-  purgada     TEXT,                       -- borrada para siempre
+  purgada     TEXT,                       -- borrada para siempre: la fila es su lápida (lapidas.go)
   creada      TEXT NOT NULL,
   editada     TEXT NOT NULL
 );
@@ -150,7 +149,7 @@ CREATE TABLE IF NOT EXISTS albumes (
   origen  TEXT NOT NULL DEFAULT '',       -- de dónde vino («sytue:<id>»); vacío, de aquí
   creado  TEXT NOT NULL,
   editado TEXT NOT NULL,
-  borrado TEXT
+  borrado TEXT                            -- borrado: la fila es su lápida (lapidas.go)
 );
 CREATE INDEX IF NOT EXISTS albumes_orden ON albumes (creado DESC, id DESC) WHERE borrado IS NULL;
 CREATE INDEX IF NOT EXISTS albumes_origen ON albumes (origen) WHERE origen <> '';
@@ -178,6 +177,9 @@ type Fototeca struct {
 	// ahora es el reloj; las pruebas lo fijan.
 	ahora func() time.Time
 
+	// vaciado vacía el diario poco después de escribir (vaciado.go).
+	vaciado almacen.Vaciado
+
 	mu      sync.Mutex
 	cerrada bool
 }
@@ -204,28 +206,32 @@ func Abrir(ctx context.Context, dir, sujeto string, o Opciones) (*Fototeca, erro
 	if err := os.MkdirAll(filepath.Join(dir, "objetos"), 0o700); err != nil {
 		return nil, err
 	}
-	u := url.URL{
-		Scheme: "file", Path: filepath.ToSlash(filepath.Join(dir, Fichero)),
-		RawQuery: "_journal_mode=WAL&_busy_timeout=10000&_txlock=immediate&_synchronous=FULL&_foreign_keys=0",
-	}
-	db, err := sql.Open("sqlite3", u.String())
-	if err != nil {
-		return nil, err
-	}
 	// Unas pocas conexiones: las lecturas no esperan a una escritura larga (WAL), y las
 	// escrituras se serializan con el cerrojo de SQLite.
-	db.SetMaxOpenConns(4)
-	if _, err := db.ExecContext(ctx, esquema); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("fototeca: no se pudo preparar la base: %w", err)
+	//
+	// Con secure_delete, como las demás bases de la edición: la descripción y las
+	// etiquetas que se cambian se sobrescriben con ceros. Sin él, de 1.000 descripciones
+	// sustituidas seguían 266 legibles en la base cerrada; con él, ninguna. Medido con
+	// 50.000 fotos, cuatro veces cada una: describir 1.000, mandar 10.000 a la papelera y
+	// vaciarla tardan lo mismo con y sin él (dentro del ruido: 3,6-5,2 s vaciarla sin él,
+	// 3,9-4,4 s con él), y solo vaciarla escribe más (206,8 MiB en vez de 195,8: las
+	// páginas que quedan libres también se ponen a cero). De una foto borrada para
+	// siempre solo queda su lápida (Purgar), y de un álbum borrado, su origen
+	// (DeleteAlbum): lo demás de sus filas se sobrescribe así. Lo de antes de cada página
+	// sigue en el diario hasta vaciarlo (vaciado.go).
+	db, err := basesqlite.Escritor(ctx, filepath.Join(dir, Fichero), esquema, basesqlite.Escritura{Conexiones: 4})
+	if err != nil {
+		return nil, fmt.Errorf("fototeca: preparar la base: %w", err)
 	}
 	f := &Fototeca{db: db, dir: dir, scope: scope, ahora: time.Now}
 	f.AdmitirFormatos(o.Formatos...)
 	if err := f.alDia(ctx); err != nil {
+		f.vaciado.Parar()
 		_ = db.Close()
 		return nil, err
 	}
 	if err := f.migrarSiHaceFalta(ctx, o.Avance); err != nil {
+		f.vaciado.Parar()
 		_ = db.Close()
 		return nil, err
 	}
@@ -243,7 +249,9 @@ func (f *Fototeca) AdmitirFormatos(formatos ...string) {
 	}
 }
 
-// Close cierra la fototeca. Antes borra los ficheros que quedaron por borrar.
+// Close cierra la fototeca. Antes borra los ficheros que quedaron por borrar. El diario
+// lo vacía SQLite al cerrarse la última conexión (si el Hub la tiene abierta, él al
+// cerrar).
 func (f *Fototeca) Close() {
 	f.mu.Lock()
 	if f.cerrada {
@@ -252,6 +260,7 @@ func (f *Fototeca) Close() {
 	}
 	f.cerrada = true
 	f.mu.Unlock()
+	f.vaciado.Parar()
 	ctx, fin := context.WithTimeout(context.Background(), 30*time.Second)
 	f.borrarPendientes(ctx)
 	fin()
@@ -279,7 +288,8 @@ func (f *Fototeca) PrivateStorageScope() storage.Scope { return f.scope }
 // va a la base, que ya tiene lo de todos los procesos.
 func (f *Fototeca) RefreshPrivateData(ctx context.Context) error { return ctx.Err() }
 
-// tx ejecuta escribir en una transacción de escritura.
+// tx ejecuta escribir en una transacción de escritura y, confirmada, vacía el diario
+// poco después (vaciado.go).
 func (f *Fototeca) tx(ctx context.Context, escribir func(*sql.Tx) error) error {
 	t, err := f.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -289,7 +299,11 @@ func (f *Fototeca) tx(ctx context.Context, escribir func(*sql.Tx) error) error {
 		_ = t.Rollback()
 		return err
 	}
-	return t.Commit()
+	if err := t.Commit(); err != nil {
+		return err
+	}
+	f.vaciarPronto(ctx)
+	return nil
 }
 
 // meta lee una clave de meta; vacía si no está.
@@ -311,16 +325,21 @@ func ponerMeta(ctx context.Context, tx *sql.Tx, clave, valor string) error {
 	return err
 }
 
-// alDia vuelve a plegar el texto de búsqueda si el plegado ha cambiado desde que se
-// guardó: la búsqueda compara lo guardado con la consulta plegada AHORA.
+// alDia pone al día lo guardado: deja en lápida lo borrado para siempre antes de que
+// las hubiera (lapidas.go) y vuelve a plegar el texto de búsqueda si el plegado ha
+// cambiado desde que se guardó (la búsqueda compara lo guardado con la consulta plegada
+// AHORA).
 func (f *Fototeca) alDia(ctx context.Context) error {
+	if err := f.lapidasAlDia(ctx); err != nil {
+		return err
+	}
 	sello := selloDePlegado()
 	guardado, err := meta(ctx, f.db, "plegado")
 	if err != nil || guardado == sello {
 		return err
 	}
 	return f.tx(ctx, func(tx *sql.Tx) error {
-		fs, err := f.consultarFotos(ctx, tx, `SELECT `+columnasFoto+` FROM fotos f`)
+		fs, err := f.consultarFotos(ctx, tx, `SELECT `+columnasFoto+` FROM fotos f WHERE f.purgada IS NULL`)
 		if err != nil {
 			return err
 		}

@@ -45,7 +45,12 @@ type Outbound struct {
 
 // signSMIME firma el mensaje si hay con qué. Nunca falla hacia arriba: si algo
 // va mal, el correo sale sin firma y queda constancia en el log.
-func (out *Outbound) signSMIME(ctx context.Context, raw []byte, msg SubmitMessage) []byte {
+//
+// de es la dirección del `From:`, la que ve quien recibe, tal como la devuelve
+// exigirFromDeLaCuenta después de comprobar que es de la cuenta: su cliente
+// compara el certificado con el remitente, y «no coincide» es peor que no
+// firmar. Cada dirección tiene el suyo, la principal y cada alias.
+func (out *Outbound) signSMIME(ctx context.Context, raw []byte, cuenta uuid.UUID, de string) []byte {
 	if out.smime == nil {
 		return raw
 	}
@@ -53,13 +58,7 @@ func (out *Outbound) signSMIME(ctx context.Context, raw []byte, msg SubmitMessag
 	if err != nil {
 		return raw
 	}
-	resolved, err := out.store.LookupAddress(ctx, msg.From)
-	if err != nil {
-		// Cuenta aún sin aprovisionar: se firmará a partir del siguiente envío,
-		// cuando ya exista el buzón al que emitirle el certificado.
-		return raw
-	}
-	return out.smime.SignMessage(ctx, t.Slug, t.Slug, resolved.AccountID, msg.From, "", raw)
+	return out.smime.SignMessage(ctx, t.Slug, t.Slug, cuenta, de, "", raw)
 }
 
 // DefaultQuotaBytes es la cuota de un buzón recién aprovisionado cuando nadie
@@ -214,13 +213,14 @@ func (out *Outbound) prepare(ctx context.Context, msg SubmitMessage) (prepared, 
 	// correo «de» otra persona con el DKIM del dominio. Va ANTES de firmar y por
 	// aquí pasan los cuatro caminos de envío (inmediato, programado, SMTP y
 	// automáticos).
-	if err := exigirFromDeLaCuenta(ctx, out.store, raw, msg.From, resolved.AccountID); err != nil {
+	de, err := exigirFromDeLaCuenta(ctx, out.store, raw, msg.From, resolved.AccountID)
+	if err != nil {
 		return prepared{}, err
 	}
 	// S/MIME primero y DKIM después, en ese orden y no al revés: DKIM firma el
 	// mensaje TAL Y COMO SALE, y envolverlo en un multipart/signed después de
 	// firmarlo con DKIM invalidaría esa firma en el primer salto.
-	raw = out.signSMIME(ctx, raw, msg)
+	raw = out.signSMIME(ctx, raw, resolved.AccountID, de)
 
 	// Firmar DKIM (no-op si la firma está desactivada en dev).
 	signed, err := out.signer.Sign(raw)
@@ -250,26 +250,29 @@ type resolvedorDeDirecciones interface {
 // principal o uno de sus alias. Exactamente una cabecera y exactamente una
 // dirección: con dos, cada receptor enseña la que quiere.
 //
-// Devuelve domain.ErrFromNoAutorizado; el MSA lo traduce a 550 y la API a 403.
-func exigirFromDeLaCuenta(ctx context.Context, r resolvedorDeDirecciones, raw []byte, sobre string, cuenta uuid.UUID) error {
+// Devuelve esa dirección, en minúsculas: es la que ve quien recibe y la que firma
+// S/MIME. Si no vale, domain.ErrFromNoAutorizado; el MSA lo traduce a 550 y la API
+// a 403.
+func exigirFromDeLaCuenta(ctx context.Context, r resolvedorDeDirecciones, raw []byte, sobre string, cuenta uuid.UUID) (string, error) {
 	de, err := fromDeCabecera(raw)
 	if err != nil {
-		return err
+		return "", err
 	}
+	de = strings.ToLower(de)
 	if strings.EqualFold(de, sobre) {
-		return nil
+		return de, nil
 	}
 	otra, err := r.LookupAddress(ctx, de)
 	if errors.Is(err, domain.ErrNoSuchUser) {
-		return domain.ErrFromNoAutorizado
+		return "", domain.ErrFromNoAutorizado
 	}
 	if err != nil {
-		return fmt.Errorf("delivery: resolver el From de la cabecera: %w", err)
+		return "", fmt.Errorf("delivery: resolver el From de la cabecera: %w", err)
 	}
 	if otra.AccountID != cuenta {
-		return domain.ErrFromNoAutorizado
+		return "", domain.ErrFromNoAutorizado
 	}
-	return nil
+	return de, nil
 }
 
 // fromDeCabecera devuelve la única dirección de la única cabecera `From:`.

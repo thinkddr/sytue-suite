@@ -46,6 +46,12 @@ export const ga: Catalog = {
   'vault.releaseSignIn':
     'Le deimhniú gur tusa atá ann, iarrfaidh Sytue ID ort síniú isteach arís ar dtús.',
   'vault.releaseFailed': 'Níorbh fhéidir filleadh ar shonraí an fhreastalaí. Bain triail eile as.',
+  'vault.retiredBody':
+    'Criptíodh sonraí na haipe seo ó aip deisce nó shoghluaiste, agus ní úsáideann na haipeanna an criptiú sin a thuilleadh. Chun leanúint ar aghaidh, fill ar an gcóip a choinnigh an freastalaí ag an am sin. Caillfear gach rud a scríobhadh ina dhiaidh sin, ar aon ghléas, agus ní féidir é a aisghabháil.',
+  'vault.releaseElsewhere':
+    'Criptíodh sonraí na haipe seo ó aip deisce nó shoghluaiste, agus ní úsáideann na haipeanna an criptiú sin a thuilleadh. Chun filleadh ar shonraí an fhreastalaí, oscail an aip lena mbaineann siad.',
+  'vault.releaseBuilding':
+    'Cuireadh tús le criptiú shonraí na haipe seo ar ghléas eile agus níl sé críochnaithe fós. Bain triail eile as ar ball.',
   'vault.moveTitle': 'Bog Drive go dtí an cruinneachán criptithe',
   'vault.moveOffer':
     'Tá do Drive fós stóráilte sa chriptiú roimhe seo. Bog é go dtí an cruinneachán a úsáideann an gréasán agus do ghléasanna eile.',
@@ -64,9 +70,9 @@ export const ga: Catalog = {
     'Tá gléas eile ag bogadh do Drive go dtí an cruinneachán criptithe. Fan go gcríochnóidh sé agus bain triail eile as.',
   'vault.copyCancel': 'Cealaigh an chóipeáil',
   'vault.copyCancelHint':
-    'Má tá an chóipeáil stoptha, is féidir leat í a chealú: ní scriostar aon rud agus is féidir leat í a dhéanamh arís ón ngléas sin.',
+    'Má tá an chóipeáil stoptha, is féidir leat í a chealú: ní scriostar aon rud.',
   'vault.releaseNotice':
-    'Criptíodh sonraí na haipe seo ó aip deisce nó shoghluaiste. Is é atá le feiceáil anseo an chóip a choinnigh an freastalaí ag an am sin; níl an méid a scríobhadh ina dhiaidh sin ach sna sonraí criptithe. Mura féidir leat iad a oscailt a thuilleadh, is féidir leat filleadh ar shonraí an fhreastalaí.',
+    'Criptíodh sonraí na haipe seo ó aip deisce nó shoghluaiste, agus ní úsáideann na haipeanna an criptiú sin a thuilleadh. Is é atá le feiceáil anseo an chóip a choinnigh an freastalaí ag an am sin. Chun í a athrú, fill ar shonraí an fhreastalaí.',
   'notifications.kind.security.storage.released': 'D’fhill {name} ar do shonraí ar an bhfreastalaí',
   'vault.signInAgain': 'Sínigh isteach i Sytue ID arís',
   'vault.empty': 'Folmhaigh na sonraí criptithe',
@@ -76,6 +82,8 @@ export const ga: Catalog = {
   'vault.emptyUnderstood': 'Tuigim go scriosfar na sonraí a criptíodh leis an eochair caillte',
   'vault.failed':
     'Níorbh fhéidir na sonraí criptithe a oscailt. Bain triail eile as nó sínigh isteach i Sytue ID arís. Má cailleadh an eochair, is féidir leat sonraí criptithe na haipe seo a fholmhú.',
+  'vault.accessDenied':
+    'Níl rochtain ag do chuntas ar a chuid sonraí criptithe san eagraíocht seo faoi láthair. Má cheapann tú gur botún é seo, déan teagmháil leis na daoine a bhainistíonn d’eagraíocht.',
   'vault.moreInfo': 'Tuilleadh eolais',
   'vault.attention': 'Tá aird ag teastáil ó do shonraí criptithe',
   'matrix.incoming': 'Fíoraigh an gléas seo',
@@ -134,6 +142,9 @@ export const ga: Catalog = {
   'shell.skipToContent': 'Léim chuig an ábhar',
   'shell.appSwitcher': 'Sytue One — aipeanna na sraithe',
   'shell.apps': 'Aipeanna Sytue One',
+  'shell.sections': 'Rannóga',
+  'shell.sections.home': 'Baile',
+  'shell.sections.open': 'Téigh go rannóg eile',
   'shell.shortcutHint': 'Aicearra: {keys}',
   'shell.shortcuts.title': 'Aicearraí méarchláir',
   'shell.shortcuts.group': 'An sraith ar fad',
@@ -259,6 +270,8 @@ export const ga: Catalog = {
   },
   'notifications.markAllRead': 'Marcáil gach ceann léite',
   'notifications.kind.mail.message.received': 'Ríomhphost nua ó {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Tá do phost nua ag fanacht: oscail Mail agus bog é chuig an gcrann. Mura ndéanann tú sin, seolfar ar ais chuig na seoltóirí é i gceann cúpla lá.',
   'notifications.kind.calendar.invitation': 'Thug {actor} cuireadh duit chuig “{title}”',
   'notifications.kind.calendar.reminder.due': 'Meabhrúchán: {title}',
   'notifications.kind.notes.reminder.due': 'Meabhrúchán: {title}',
@@ -350,6 +363,7 @@ export const ga: Catalog = {
   'account.language': 'Teanga',
   'account.languageRestart': 'Cuirfear i bhfeidhm é an chéad uair eile a osclóidh tú an aip',
   'account.myAccount': 'Mo chuntas (Sytue ID)',
+  'account.deleteAccount': 'Scrios mo chuntas',
   'account.signIn': 'Logáil isteach',
   'account.signedOutTitle': 'Níl tú logáilte isteach',
   'account.signedOutDescription':
@@ -358,8 +372,11 @@ export const ga: Catalog = {
   'account.signOutFailed':
     'Níorbh fhéidir síniú amach ar an ngléas seo. Seans go bhfuil Drive fós nasctha. Bain triail eile as.',
   'account.signOutPending.title': 'Nótaí nár uaslódáladh',
+  'account.signOutPending.titleMixed': 'Athruithe nár seoladh',
   'account.signOutPending.body':
     'Tá nótaí ag Notepads ar an ngléas seo nár uaslódáladh fós ({count}). Scriostar iad uaidh nuair a logálann tú amach.',
+  'account.signOutPending.bodyMixed':
+    'Tá athruithe ar an ngléas seo nár seoladh fós ({count}): nótaí Notepads, ríomhphoist sa scuaine nó uaslódálacha. Ní sheolann “Uaslódáil agus logáil amach” ach na nótaí, agus ní féidir leis fad a iarrann Notes filleadh ar shonraí an fhreastalaí: ní mór é sin a dhéanamh in Notes ar dtús. Seoltar an chuid eile nuair a osclaítear a aip le ceangal. Má chaitear i leataobh iad, scriostar iad go léir ón ngléas seo.',
   'account.signOutPending.upload': 'Uaslódáil agus logáil amach',
   'account.signOutPending.discard': 'Caith uait agus logáil amach',
   'presence.online': 'Ar líne',

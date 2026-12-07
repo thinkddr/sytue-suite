@@ -250,6 +250,8 @@
   "files.viewGrid": "Prikaz rešetke",
   "files.viewLabel": "Prikaz datoteka",
   "files.viewList": "Prikaz popisa",
+  "files.zip.failed": "ZIP nije moguće pripremiti.",
+  "files.zip.tooLarge": "Odabir je veći od 512 MB i ne stane u ZIP pripremljen u pregledniku. Može se preuzeti u dijelovima.",
   "label.applied": "Klasificirano kao „{name}”.",
   "label.blocks": "Sprječava izradu javnih poveznica za ovu datoteku",
   "label.cleared": "Klasifikacija je uklonjena.",

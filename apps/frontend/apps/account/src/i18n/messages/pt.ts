@@ -244,7 +244,11 @@ export const pt: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Esse nome de utilizador não está disponível.',
   'recovery.username.recent': 'Mudaste o nome de utilizador há menos de 30 dias.',
   'recovery.username.is_address':
-    'Numa conta pessoal, o nome de utilizador é o teu endereço Sytue, por isso não se muda aqui.',
+    'O teu nome de utilizador é o teu endereço Sytue e não foi possível mudar a sua caixa de correio, por isso nada mudou.',
+  'recovery.username.address_hint':
+    'O teu nome de utilizador é o teu endereço Sytue: alterá-lo altera o teu endereço. O anterior continua a receber o teu correio e mais ninguém o poderá usar. Podes alterá-lo uma vez a cada 30 dias.',
+  'recovery.username.address_changed':
+    'O teu endereço passa a ser {address}. O correio enviado para o anterior continua a chegar-te.',
   'recovery.phone.none': 'Ainda não tens telemóvel: adiciona um para entrares também com ele.',
   'recovery.phone.new': 'Novo telemóvel',
   'recovery.phone.format': 'Com o indicativo do país, por exemplo +351 910 000 000.',

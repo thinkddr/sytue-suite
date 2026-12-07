@@ -714,6 +714,7 @@
   "settings.install": "Zainstaluj",
   "settings.mailClientsDescription": "Thunderbird, Outlook, Apple Mail lub telefon logują się hasłem aplikacji, które tworzysz w Sytue ID.",
   "settings.manage": "Zarządzaj",
+  "settings.onThisDevice": "Na tym urządzeniu",
   "settings.openId": "Otwórz Sytue ID",
   "settings.readingSaved": "Zapisano ustawienia czytania",
   "settings.readingTitle": "Czytanie",

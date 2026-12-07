@@ -21,6 +21,13 @@ func TestAvisoYErrores(t *testing.T) {
 	if n := Aviso(storage.Scope{Tenant: "acme", Subject: "ana", Product: "sheets"}); n.Source != "sheets" || n.Params["name"] != "Sytue Calcus" {
 		t.Fatal("aviso de Calcus", n)
 	}
+	// Sin su marca, la campana decía «photos ha vuelto…». VISTO EN ROJO (2026-12-06)
+	// quitando "photos" de nombres: «aviso de Photos {acme ana photos
+	// security.storage.released warning photos ha vuelto a los datos del servidor
+	// map[name:photos]}».
+	if n := Aviso(storage.Scope{Tenant: "acme", Subject: "ana", Product: "photos"}); n.Source != "photos" || n.Params["name"] != "Sytue Photos" || n.Title != "Sytue Photos ha vuelto a los datos del servidor" {
+		t.Fatal("aviso de Photos", n)
+	}
 	for err, code := range map[error]string{
 		fmt.Errorf("x: %w", pg.ErrPrivateStorageReleaseStale): "private_storage_release_stale",
 		pg.ErrPrivateStorageScope:                             "storage_identity_changed",

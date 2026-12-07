@@ -96,13 +96,13 @@ func (p *PDF) localSign(ctx context.Context, fields map[string]string, parts []P
 		Fecha: options.Fecha, Pagina: options.Pagina, Rect: options.Rect, Trazos: options.Trazos, Bloquear: options.Bloquear,
 		CertificadoPEM: files["certificado"], ClavePEM: files["clave_priv"], PKCS12: files["pkcs12"], ClaveDelPKCS12: fields["clave_p12"],
 	}
-	// El sello, si la persona eligió autoridad (P-05). Como en el servicio, con un fichero
-	// de certificado una autoridad caída no tumba la firma: sale sin sello y se dice en
-	// X-Sytue-Sello.
+	// El sello, de la autoridad que eligió la persona (P-05) o de la del despliegue
+	// (selloParaFirmar). Como en el servicio, con un fichero de certificado una autoridad
+	// caída no tumba la firma: sale sin sello y se dice en X-Sytue-Sello.
 	sellado := false
-	if sello := p.selloLocal(); sello.URL != "" && fields["sin_sello"] != "1" {
+	if sello := p.selloParaFirmar(ctx); sello != nil && fields["sin_sello"] != "1" {
 		opts.Sello = func(resumen []byte) ([]byte, error) {
-			token, err := localpdf.PedirSello(ctx, resumen, sello)
+			token, err := sello(resumen)
 			sellado = err == nil && len(token) > 0
 			return token, err
 		}

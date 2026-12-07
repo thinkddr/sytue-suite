@@ -16,14 +16,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sync"
 	"testing"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
-	"git.sytue.eu/sytue/one/apps/nucleo/offline"
-	"git.sytue.eu/sytue/one/apps/nucleo/storage"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen/almacenprueba"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/records"
 )
 
@@ -47,17 +45,6 @@ func abrirCon(t *testing.T, cfg records.Config) *contacts.Repository {
 		t.Fatal("preparar:", err)
 	}
 	return repo
-}
-
-// otroDiario es un diario transitorio del motor aparte, como el de otro proceso.
-func otroDiario(t *testing.T) *offline.Store {
-	t.Helper()
-	dir := t.TempDir()
-	diario, err := offline.OpenWithSecretsContext(t.Context(), filepath.Join(dir, "diario"), almacen.ClaveEnFichero{Dir: filepath.Join(dir, "clave")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return diario
 }
 
 func almacenDe(t *testing.T, dir string) *almacen.Recursos {
@@ -98,7 +85,7 @@ func TestLaLibretaGuardadaVeLoQueEscribeOtroRepositorio(t *testing.T) {
 		t.Fatal(got)
 	}
 	otro := rec.Config
-	otro.Journal = otroDiario(t)
+	otro.Journal = almacenprueba.OtroDiario(t)
 	b := abrirCon(t, otro)
 	xenia, err := b.Create(ctx, libro.ID, api.ContactInput{FormattedName: "Xenia"})
 	if err != nil {
@@ -128,36 +115,17 @@ func TestLaLibretaGuardadaVeLoQueEscribeOtroRepositorio(t *testing.T) {
 	}
 }
 
-// cruce es el puerto del almacén con un gancho que corre justo antes de publicar el
-// primer índice: lo que otro escribe mientras este repositorio publica el suyo.
-type cruce struct {
-	*almacen.Puerto
-	mu    sync.Mutex
-	antes func()
-}
-
-func (c *cruce) PutStorageObjectAt(ctx context.Context, t storage.PublicationTarget, txn, objeto, revision string, commit storage.ObjectCommit) (storage.ObjectVersion, error) {
-	c.mu.Lock()
-	antes := c.antes
-	c.antes = nil
-	c.mu.Unlock()
-	if antes != nil {
-		antes()
-	}
-	return c.Puerto.PutStorageObjectAt(ctx, t, txn, objeto, revision, commit)
-}
-
 // Si otro escribe mientras A publica su alta, la candidata de A (sin lo del otro) no es
 // la libreta de después: A la relee y ve las dos altas.
 func TestUnaEscrituraCruzadaNoDejaGuardadaLaCandidata(t *testing.T) {
 	ctx := t.Context()
 	rec := almacenDe(t, t.TempDir())
-	puerto := &cruce{Puerto: rec.Puerto}
+	puerto := &almacenprueba.Cruce{Puerto: rec.Puerto}
 	conCruce := rec.Config
 	conCruce.Crypto = puerto
 	a := abrirCon(t, conCruce)
 	otro := rec.Config
-	otro.Journal = otroDiario(t)
+	otro.Journal = almacenprueba.OtroDiario(t)
 	b := abrirCon(t, otro)
 	libro, err := a.CreateAddressBook(ctx, "Personal")
 	if err != nil {
@@ -167,9 +135,7 @@ func TestUnaEscrituraCruzadaNoDejaGuardadaLaCandidata(t *testing.T) {
 		t.Fatal(got)
 	}
 	var errB error
-	puerto.mu.Lock()
-	puerto.antes = func() { _, errB = b.Create(ctx, libro.ID, api.ContactInput{FormattedName: "Bruno"}) }
-	puerto.mu.Unlock()
+	puerto.Antes(func() { _, errB = b.Create(ctx, libro.ID, api.ContactInput{FormattedName: "Bruno"}) })
 	if _, err := a.Create(ctx, libro.ID, api.ContactInput{FormattedName: "Ana"}); err != nil {
 		t.Fatal(err)
 	}

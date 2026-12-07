@@ -19,6 +19,14 @@ test('el código de la política de contacto llega a la isla con su 403', async 
   expect((await cuerpo(r)).error).toBe('rooms_external_closed');
 });
 
+// VISTO EN ROJO (2026-12-06): sin `default_channel` en CODIGOS_DE_LA_ISLA, llegó
+// `chat_error` y la isla habría dicho lo de un nombre repetido.
+test('el canal por defecto que no se hace privado llega a la isla con su 409', async () => {
+  const r = chatFail(new ChatHttpError(409, 'x', undefined, 'default_channel'));
+  expect(r.status).toBe(409);
+  expect((await cuerpo(r)).error).toBe('default_channel');
+});
+
 test('cualquier otro código se queda en el servidor', async () => {
   const r = chatFail(new ChatHttpError(403, 'x', undefined, 'blocked'));
   expect(r.status).toBe(403);

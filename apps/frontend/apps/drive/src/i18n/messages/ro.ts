@@ -214,6 +214,9 @@ export const ro: AppCatalog<typeof en> = {
   },
   'files.selection.move': 'Mutați',
   'files.selection.download': 'Descărcați',
+  'files.zip.tooLarge':
+    'Selecția depășește 512 MB și nu încape într-o arhivă ZIP pregătită în browser. Se poate descărca pe bucăți.',
+  'files.zip.failed': 'Arhiva ZIP nu a putut fi pregătită.',
   'files.selection.trash': 'Coș de gunoi',
   'files.selection.clear': 'Goliți selecția',
   'shortcuts.title': 'Comenzi rapide de la tastatură',

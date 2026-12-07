@@ -838,6 +838,12 @@ func (p *Pantalla) menuNota(n Nota, enArbol bool) *ui.Menu {
 	if !p.bloqueado {
 		entrada("note.copyText", func() { p.copiarNota(TextoParaCopiar(n), "note.textCopied") })
 	}
+	// «Historial de versiones», como en NoteCard.tsx y NoteTree.tsx: detrás de copiar y
+	// solo a quien puede escribir, que volver a una versión es guardar. En la bóveda no
+	// hay historial que pedir (versiones.go).
+	if p.svc.ConVersiones() && p.puedeEscribir() {
+		entrada("note.versions", func() { p.dialogoVersiones(n) })
+	}
 	entrada("backlinks.title", func() { p.dialogoRetroenlaces(n) })
 	cortar()
 

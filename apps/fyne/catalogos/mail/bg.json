@@ -688,6 +688,7 @@
   "settings.install": "Инсталиране",
   "settings.mailClientsDescription": "Thunderbird, Outlook, Apple Mail или телефонът ви влизат с парола за приложение, която създавате в Sytue ID.",
   "settings.manage": "Управление",
+  "settings.onThisDevice": "На това устройство",
   "settings.openId": "Отваряне на Sytue ID",
   "settings.readingSaved": "Настройките за четене са запазени",
   "settings.readingTitle": "Четене",

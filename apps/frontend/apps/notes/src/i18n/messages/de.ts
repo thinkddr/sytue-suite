@@ -554,6 +554,7 @@ export const de: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Ein Abschnitt zum Auf- und Zuklappen',
   'editor.tableDesc': 'Zeilen und Spalten',
   'editor.columnsDesc': 'Inhalt in Spalten anordnen',
+  'editor.removeColumns': 'Spalten aufheben',
   'editor.hrDesc': 'Abschnitte mit einer Linie trennen',
   'editor.statusDesc': 'Ein farbiges Etikett für den Status',
   'editor.dateDesc': 'Ein Datum aus dem Kalender',

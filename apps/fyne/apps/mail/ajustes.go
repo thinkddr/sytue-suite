@@ -4,6 +4,7 @@
 package mail
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -36,7 +37,9 @@ const (
 )
 
 // entradaAjuste es una fila de la página: la clave del editor (la misma que en la web,
-// `AjusteMail`), su nombre, para qué sirve y el verbo del botón.
+// `AjusteMail`), su nombre, para qué sirve y el verbo del botón. Sin verbo, la fila no
+// abre ningún editor: se elige en ella misma con un selector (`PaginaAjustes.selector`),
+// como en la web, que es un valor de pocos y no un formulario.
 type entradaAjuste struct {
 	clave, titulo, descripcion, accion string
 }
@@ -51,6 +54,12 @@ var gruposAjustes = []grupoAjustes{
 	{titulo: "settings.writingTitle", filas: []entradaAjuste{
 		{"signature", "nav.signature", "settings.signatureDescription", "settings.edit"},
 		{"vacation", "nav.vacation", "settings.vacationDescription", "settings.edit"},
+		{"undo-send", "settings.undoSendTitle", "settings.undoSendDescription", ""},
+	}},
+	// Los gestos y los remitentes de confianza de la web aún no están en Fyne (deuda
+	// `mail-lectura` en paridad.ts): de «Lectura» solo va el auto-avance.
+	{titulo: "settings.readingTitle", filas: []entradaAjuste{
+		{"auto-advance", "settings.autoAdvanceTitle", "settings.autoAdvanceDescription", ""},
 	}},
 	{titulo: "settings.addressesTitle", filas: []entradaAjuste{
 		{"aliases", "nav.aliases", "settings.aliasesDescription", "settings.manage"},
@@ -90,11 +99,22 @@ type PaginaAjustes struct {
 	// alias, compartidos, S/MIME ni «Clientes de correo»). Un grupo sin filas no sale.
 	// Nil: todas, como siempre.
 	Ocultas map[string]bool
+	// Deshacer es la ventana de deshacer el envío, en segundos, y Avance el modo del
+	// auto-avance (preferencias.go); AlCambiarDeshacer y AlCambiarAvance guardan lo
+	// elegido en sus selectores.
+	Deshacer          int
+	Avance            string
+	AlCambiarDeshacer func(segundos int)
+	AlCambiarAvance   func(modo string)
+	// EnEsteDispositivo pone «En este dispositivo» en esas dos filas: con el correo en
+	// la bóveda se guardan aquí y no en la cuenta, y en otro equipo se eligen otra vez.
+	EnEsteDispositivo bool
 
 	// desplaza dura lo que la página: rehacerla con cada dato no la devuelve arriba.
 	desplaza *container.Scroll
-	// Botones por clave, para las pruebas y para el foco.
-	botones map[string]*ui.Boton
+	// Botones y selectores por clave, para las pruebas y para el foco.
+	botones    map[string]*ui.Boton
+	selectores map[string]*ui.Selector
 }
 
 // estado es la insignia de una fila, o nil si esa fila no tiene.
@@ -107,8 +127,61 @@ func (p *PaginaAjustes) estado(clave string) *EstadoAjuste {
 		return &EstadoAjuste{Tono: ui.InsigniaNeutra, Rotulo: p.T.T("settings.signatureOff", nil)}
 	case "vacation":
 		return p.Vacaciones
+	case "undo-send", "auto-advance":
+		if p.EnEsteDispositivo {
+			return &EstadoAjuste{Tono: ui.InsigniaNeutra, Rotulo: p.T.T("settings.onThisDevice", nil)}
+		}
 	}
 	return nil
+}
+
+// Anchos de los selectores de las filas: el `w-28` y el `w-56` de `MailSettings.tsx`.
+const (
+	anchoSelectorDeshacer float32 = 28 * 0.25 * tema.Rem
+	anchoSelectorAvance   float32 = 56 * 0.25 * tema.Rem
+)
+
+// selector es el control de una fila que se elige en ella misma (ver entradaAjuste), o
+// nil si esa fila abre un editor. Lo elegido se guarda al momento, sin diálogo.
+func (p *PaginaAjustes) selector(clave string) *ui.Selector {
+	t := p.T
+	var s *ui.Selector
+	switch clave {
+	case "undo-send":
+		opciones := make([]string, len(OpcionesDeshacer))
+		for i, n := range OpcionesDeshacer {
+			opciones[i] = t.T("settings.undoSendOption", i18n.Vars{"count": n})
+		}
+		s = ui.NuevoSelector(opciones, func(i int) {
+			p.Deshacer = OpcionesDeshacer[i]
+			if p.AlCambiarDeshacer != nil {
+				p.AlCambiarDeshacer(p.Deshacer)
+			}
+		})
+		s.Elegida, s.Ancho = slices.Index(OpcionesDeshacer, p.Deshacer), anchoSelectorDeshacer
+		s.Rotulo = t.T("settings.undoSendTitle", nil)
+	case "auto-advance":
+		rotulos := map[string]string{
+			AvanceMasAntigua:  "settings.autoAdvanceOlder",
+			AvanceMasReciente: "settings.autoAdvanceNewer",
+			AvanceALista:      "settings.autoAdvanceList",
+		}
+		opciones := make([]string, len(ModosAvance))
+		for i, m := range ModosAvance {
+			opciones[i] = t.T(rotulos[m], nil)
+		}
+		s = ui.NuevoSelector(opciones, func(i int) {
+			p.Avance = ModosAvance[i]
+			if p.AlCambiarAvance != nil {
+				p.AlCambiarAvance(p.Avance)
+			}
+		})
+		s.Elegida, s.Ancho = slices.Index(ModosAvance, p.Avance), anchoSelectorAvance
+		s.Rotulo = t.T("settings.autoAdvanceTitle", nil)
+	default:
+		return nil
+	}
+	return s
 }
 
 // Objeto monta la página sobre el fondo de la hoja: el `SettingsShell` de la suite con
@@ -118,6 +191,7 @@ func (p *PaginaAjustes) estado(clave string) *EstadoAjuste {
 func (p *PaginaAjustes) Objeto(v tema.Variante) fyne.CanvasObject {
 	t := p.T
 	p.botones = map[string]*ui.Boton{}
+	p.selectores = map[string]*ui.Selector{}
 
 	snug := tema.Escalon{Tam: tema.TextoSM.Tam, Linea: 1.375 * tema.TextoSM.Tam}
 	secciones := make([]fyne.CanvasObject, 0, len(gruposAjustes))
@@ -157,6 +231,13 @@ func (p *PaginaAjustes) Objeto(v tema.Variante) fyne.CanvasObject {
 				}
 			}
 			clave := e.clave
+			if sel := p.selector(clave); sel != nil {
+				p.selectores[clave] = sel
+				f.control = sel
+				objetos = append(objetos, sel)
+				lista.filas = append(lista.filas, f)
+				continue
+			}
 			f.boton = ui.NuevoBoton(t.T(e.accion, nil), func() {
 				if p.AlAbrir != nil {
 					p.AlAbrir(clave)
@@ -169,6 +250,7 @@ func (p *PaginaAjustes) Objeto(v tema.Variante) fyne.CanvasObject {
 				f.boton.IconoDetras = iconos.FlechaArribaDerecha
 			}
 			p.botones[clave] = f.boton
+			f.control = f.boton
 			objetos = append(objetos, f.boton)
 			lista.filas = append(lista.filas, f)
 		}
@@ -196,15 +278,22 @@ func (p *PaginaAjustes) Objeto(v tema.Variante) fyne.CanvasObject {
 // Boton es el botón de una fila, por su clave (nil si no está montada).
 func (p *PaginaAjustes) Boton(clave string) *ui.Boton { return p.botones[clave] }
 
+// Selector es el selector de una fila que se elige en ella misma, por su clave (nil si
+// no está montada o si la fila abre un editor).
+func (p *PaginaAjustes) Selector(clave string) *ui.Selector { return p.selectores[clave] }
+
 type filaAjuste struct {
-	clave     string
-	linea     *canvas.Rectangle
-	titulo    *ui.Rotulo
-	insignia  *ui.Insignia
-	desc      *ui.Parrafo
-	detalle   *ui.Parrafo
-	boton     *ui.Boton
-	apilada   bool // el botón bajó a su línea: no cabía al lado del texto
+	clave    string
+	linea    *canvas.Rectangle
+	titulo   *ui.Rotulo
+	insignia *ui.Insignia
+	desc     *ui.Parrafo
+	detalle  *ui.Parrafo
+	boton    *ui.Boton
+	// control es lo que va a la derecha de la fila: su botón o, en las que se eligen
+	// ahí mismo, su selector.
+	control   fyne.CanvasObject
+	apilada   bool // el control bajó a su línea: no cabía al lado del texto
 	anchoText float32
 }
 
@@ -242,7 +331,7 @@ func (l *listaAjustes) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 
 // altoFila mide una fila a ese ancho interior y decide si el botón va al lado.
 func (f *filaAjuste) medir(ancho float32) float32 {
-	b := f.boton.MinSize()
+	b := f.control.MinSize()
 	f.apilada = ancho-b.Width-tema.Espacio(4) < BaseTextoFilaAjuste
 	f.anchoText = ancho
 	if !f.apilada {
@@ -268,7 +357,9 @@ func (f *filaAjuste) altoInsignia() float32 {
 
 // colocar pone la fila ya medida en su caja.
 func (f *filaAjuste) colocar(x, y, ancho, alto float32) {
-	b := f.boton.MinSize()
+	b := f.control.MinSize()
+	// Apilado, un selector no pasa del ancho de la fila (el `max-w-full` de la web).
+	b.Width = min(b.Width, ancho)
 	texto := alto - 2*tema.Espacio(3)
 	if f.apilada {
 		texto -= tema.Espacio(2) + b.Height
@@ -293,11 +384,11 @@ func (f *filaAjuste) colocar(x, y, ancho, alto float32) {
 		ponerParrafo(f.detalle, x, yd+ui.AltoParrafo(f.desc, f.anchoText)+tema.Espacio(0.5), f.anchoText)
 	}
 	if f.apilada {
-		f.boton.Move(fyne.NewPos(x, y+alto-tema.Espacio(3)-b.Height))
+		f.control.Move(fyne.NewPos(x, y+alto-tema.Espacio(3)-b.Height))
 	} else {
-		f.boton.Move(fyne.NewPos(x+ancho-b.Width, y+(alto-b.Height)/2))
+		f.control.Move(fyne.NewPos(x+ancho-b.Width, y+(alto-b.Height)/2))
 	}
-	f.boton.Resize(b)
+	f.control.Resize(b)
 }
 
 func (f *filaAjuste) altoTexto() float32 {
@@ -319,15 +410,33 @@ func ponerParrafo(p *ui.Parrafo, x, y, ancho float32) {
 func (b *Buzon) verAjustes() {
 	b.P.CerrarCajon()
 	if b.P.Ajustes == nil {
-		b.P.Ajustes = &PaginaAjustes{T: b.P.T, AlAbrir: b.abrirAjuste}
+		b.P.Ajustes = &PaginaAjustes{
+			T: b.P.T, AlAbrir: b.abrirAjuste,
+			AlCambiarDeshacer: b.cambiarVentanaDeshacer, AlCambiarAvance: b.cambiarModoAvance,
+		}
 	}
 	b.P.Ajustes.Ocultas = b.ajustesOcultos()
+	b.P.Ajustes.Deshacer, b.P.Ajustes.Avance = b.ventanaDeshacer(), b.modoAvance()
+	b.P.Ajustes.EnEsteDispositivo = b.AjustesDelDispositivo
 	if c := b.P.Lienzo(); c != nil {
 		b.P.Ajustes.Ventana = c.Size().Width
 	}
 	b.P.Ajustes.Firma = strings.TrimSpace(b.firma) != ""
 	b.P.Refrescar()
 	b.leerEstadoAjustes()
+}
+
+// cambiarVentanaDeshacer y cambiarModoAvance guardan lo elegido en su fila y lo dicen,
+// como la web (`settings.undoSendSaved`, `settings.readingSaved`). Se guarda en el
+// almacén de la sesión, que no falla: no hay vuelta atrás que hacer.
+func (b *Buzon) cambiarVentanaDeshacer(segundos int) {
+	b.ponerVentanaDeshacer(segundos)
+	b.avisar(ui.AvisoExito, "settings.undoSendSaved", nil)
+}
+
+func (b *Buzon) cambiarModoAvance(modo string) {
+	b.ponerModoAvance(modo)
+	b.avisar(ui.AvisoExito, "settings.readingSaved", nil)
 }
 
 // dejarAjustes cierra la página: elegir una carpeta, una etiqueta o un buzón en el

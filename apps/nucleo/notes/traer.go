@@ -4,8 +4,10 @@
 package notes
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"html"
 	"strings"
 	"time"
 
@@ -38,9 +40,12 @@ import (
 //     sus notas se suman a él (y guarda el origen, para no repetirlas); si no, se crea
 //     con su título.
 //
-// Como en ImportNotebook, lo que el repositorio no puede guardar (una nota que apunta a
-// un fichero de Drive o a un documento de Docs) se cuenta como descartado, y un cuaderno
-// cifrado no entra.
+// Una nota que apunta a un fichero de Drive o a un documento de Docs no se puede guardar
+// tal cual aquí (en Sytue Office no hay ni Drive ni Docs a los que apuntar): en Sytue
+// Office entra como nota de texto con su título y el nombre de lo que enlazaba, con un
+// enlace `file:///` al fichero si vino en la misma copia ([Traidos.FicheroDeDrive];
+// sinLaSuite). Lo demás que no pasa se cuenta como descartado, como en ImportNotebook, y
+// un cuaderno cifrado no entra.
 
 // CampoOrigen es el campo de la fila de un cuaderno o una nota traídos con el
 // identificador que tenían en Sytue. Ninguna pantalla lo lee: solo TraerCuaderno.
@@ -65,6 +70,10 @@ type CuadernoTraido struct {
 type Traidos struct {
 	cuadernos map[string]string
 	notas     map[string]bool
+	// FicheroDeDrive, si quien trae lo pone, es el enlace `file:///` al fichero de Drive
+	// de la misma copia que se llama así, donde ha quedado en este equipo ("" si no vino
+	// o vinieron varios con ese nombre): las notas que lo enlazaban apuntan a él.
+	FicheroDeDrive func(nombre string) string
 }
 
 // Cuaderno es el cuaderno de aquí que vino del de Sytue con ese identificador, si se ve.
@@ -137,6 +146,11 @@ func (r *Repository) TraerCuaderno(parent context.Context, t *Traidos, volcado [
 	if t == nil {
 		if t, err = r.LoTraido(ctx); err != nil {
 			return CuadernoTraido{}, err
+		}
+	}
+	if r.local {
+		for i := range leidas {
+			leidas[i].entrada = sinLaSuite(leidas[i].entrada, t.FicheroDeDrive)
 		}
 	}
 	res := CuadernoTraido{Descartadas: descartadas}
@@ -367,4 +381,51 @@ func (e *etiquetasTraidas) marcar(ctx context.Context, nota string, s model.Note
 		}
 	}
 	return e.r.SetNoteState(ctx, nota, t.ID, sid)
+}
+
+// sinLaSuite es la nota que apunta a un fichero de Drive o a un documento de Docs (de tipo
+// `drive` o `doc`, o con enlaces a ellos) como se puede guardar en Sytue Office, donde ni
+// el uno ni el otro existen como destino: sin esos enlaces, que el repositorio rechaza, y
+// con lo que enlazaban escrito al final del cuerpo, cada cosa en su párrafo. Un fichero de
+// Drive que vino en la copia va como enlace a su ruta aquí (`file:///`, que la edición
+// local sí guarda, N-07); un documento de Docs, solo por su nombre: entra en Docus con el
+// resto de la copia, pero con otro identificador. Las de tipo `drive` o `doc` pasan a
+// texto. Sin nada de eso, la nota no cambia. No se añade ningún rótulo: el nombre es de
+// la persona y el idioma de la nota, también.
+func sinLaSuite(in api.NoteInput, fichero func(string) string) api.NoteInput {
+	var quedan []api.NoteLink
+	var cuerpo []string
+	for _, l := range in.Links {
+		if l.TargetKind != model.TargetDriveFile && l.TargetKind != model.TargetDocsDocument {
+			quedan = append(quedan, l)
+			continue
+		}
+		nombre := strings.TrimSpace(cmp.Or(l.Label, in.Title))
+		if nombre == "" {
+			continue
+		}
+		enlace := ""
+		if l.TargetKind == model.TargetDriveFile && fichero != nil {
+			enlace = fichero(nombre)
+		}
+		if model.EnlaceAFichero(enlace) {
+			cuerpo = append(cuerpo, `<p><a href="`+html.EscapeString(enlace)+`">`+html.EscapeString(nombre)+`</a></p>`)
+		} else {
+			cuerpo = append(cuerpo, "<p>"+html.EscapeString(nombre)+"</p>")
+		}
+	}
+	tipo := model.Kind(in.Kind)
+	if len(quedan) == len(in.Links) && tipo != model.KindDrive && tipo != model.KindDoc {
+		return in
+	}
+	in.Links = quedan
+	if tipo == model.KindDrive || tipo == model.KindDoc {
+		// Lo de `data` era del fichero o del documento de Sytue (su dirección allí).
+		in.Kind, in.Data = string(model.KindText), nil
+		if c := strings.TrimSpace(in.Content); c != "" && !strings.HasPrefix(c, "<") {
+			in.Content = "<p>" + html.EscapeString(c) + "</p>"
+		}
+	}
+	in.Content = strings.Join(append([]string{strings.TrimSpace(in.Content)}, cuerpo...), "")
+	return in
 }

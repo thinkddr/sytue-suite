@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -126,5 +127,35 @@ func TestLaTarjetaDeInvitacion(t *testing.T) {
 	l.AlContestar(m, "ACCEPTED")
 	if dicho != "ACCEPTED" || c.conFormato() == f {
 		t.Fatalf("contestar: %q", dicho)
+	}
+}
+
+// TestElCodigoDeUnCorreoLeDaLaRuedaVerticalAlHilo: un `<pre>` largo de un correo se
+// desplaza de lado (notes.Prosa); la rueda vertical que cae encima es del hilo, y en el
+// redactor, del cuerpo. Sin eso, encima de un bloque de código la rueda lo corría de lado
+// y el hilo dejaba de bajar.
+// VISTO EN ROJO sin darle a la prosa el desplazador del hilo y sin darle al editor el del
+// cuerpo.
+func TestElCodigoDeUnCorreoLeDaLaRuedaVerticalAlHilo(t *testing.T) {
+	a := test.NewApp()
+	defer a.Quit()
+	l := NuevoLector(traductor(t), "es")
+	w := test.NewWindow(l)
+	defer w.Close()
+	w.Resize(fyne.NewSize(900, 700))
+	m := MensajeDe(api.MailMessage{ID: "m1", From: "dev@ejemplo.eu"})
+	html := SanearHTML(`<pre>` + strings.Repeat("git diff --stat ", 40) + `</pre>`)
+	l.Cuerpo = func(string) (Cuerpo, bool) { return Cuerpo{HTML: html, ConFormato: true}, true }
+	l.Imagen = func(Mensaje, string, bool) image.Image { return nil }
+	f := nuevaTarjetaMensaje(l, m, true).conFormato()
+	if f == nil || f.prosa == nil || f.prosa.Pagina == nil || f.prosa.Pagina() != l.desplaza || l.desplaza == nil {
+		t.Fatal("la prosa del correo no le pasa la rueda vertical al hilo")
+	}
+
+	b, _, _ := buzonConVentana(t, servicioConTodas(), fyne.NewSize(1280, 800))
+	b.abrirRedactor(Borrador{Para: "grace@example.org", Asunto: "Con código"})
+	r := b.redaccion.r
+	if r.rico.Pagina == nil || r.rico.Pagina() != r.cuerpo || r.cuerpo == nil {
+		t.Fatal("el editor del redactor no le pasa la rueda vertical al cuerpo")
 	}
 }

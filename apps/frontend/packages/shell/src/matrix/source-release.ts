@@ -27,6 +27,9 @@ export const sourceReleaseProducts = [
   // Drive la suelta al vaciar su bóveda (PqVaultGate): sin fuente congelada, la
   // bóveda nueva no tendría de dónde importar el Drive del servidor.
   'drive',
+  // Photos, desde que su servicio sabe soltar (services/syphotos, migración 0019):
+  // las apps dejan Matrix salvo Rooms, y una cuenta congelada no tenía salida.
+  'photos',
 ] as const;
 export type SourceReleaseProduct = (typeof sourceReleaseProducts)[number];
 export function isSourceReleaseProduct(value: string): value is SourceReleaseProduct {

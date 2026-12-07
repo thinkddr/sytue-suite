@@ -242,7 +242,11 @@ export const cs: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Toto uživatelské jméno není k dispozici.',
   'recovery.username.recent': 'Uživatelské jméno jste změnili před méně než 30 dny.',
   'recovery.username.is_address':
-    'V osobním účtu je uživatelské jméno vaší adresou Sytue, proto ho zde nelze změnit.',
+    'Uživatelské jméno je vaší adresou Sytue a její schránku se nepodařilo přesunout, takže se nic nezměnilo.',
+  'recovery.username.address_hint':
+    'Uživatelské jméno je vaší adresou Sytue: jeho změnou změníte adresu. Na původní adresu vám pošta dál chodí a nikdo jiný ji nemůže převzít. Změnit ho lze jednou za 30 dní.',
+  'recovery.username.address_changed':
+    'Vaše adresa je nyní {address}. Pošta odeslaná na původní adresu vám dál chodí.',
   'recovery.phone.none':
     'Zatím nemáte mobilní číslo: přidejte ho, abyste se mohli přihlašovat i jím.',
   'recovery.phone.new': 'Nové mobilní číslo',

@@ -11,11 +11,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	privateBases "git.sytue.eu/sytue/one/apps/nucleo/bases"
 	privateCalendar "git.sytue.eu/sytue/one/apps/nucleo/calendar"
 	privateContacts "git.sytue.eu/sytue/one/apps/nucleo/contacts"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almanaque"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/fototeca"
@@ -26,9 +25,10 @@ import (
 
 // # Todas las apps a la vez (el Hub)
 //
-// [Todo] abre el almacén o la biblioteca de cada app con el MISMO repositorio que usa
-// esa app (`notes.NewLocal`, `calendar.New`… sobre `almacen.Abrir`, como «Traer desde
-// Sytue») y llama a la misma función de exportar que su Ajustes → Copia. Los almacenes
+// [Todo] abre el almacén, la base o la biblioteca de cada app con el MISMO repositorio
+// que usa esa app (`notes.NewSobre` sobre los cuadernos, `calendar.NewSobre` sobre el
+// almanaque…, como «Traer desde Sytue») y llama a la misma función de exportar que su
+// Ajustes → Copia. Los almacenes
 // del motor no admiten dos escritores, así que quien llama se asegura antes de que esas
 // apps están cerradas ([Productos]). Lo que nunca se abrió (sin su diario o sin la
 // carpeta de su biblioteca) no se abre: no se crea un almacén vacío para exportarlo.
@@ -109,6 +109,30 @@ func exportarProducto(ctx context.Context, o Origen, rutas espacio.Rutas, p, dir
 		return exportarFototeca(ctx, o, rutas, dir, fallidos)
 	}
 	almacenDir := rutas.Producto(p)
+	if p == "calendar" {
+		// El almanaque SQLite de Calendar (`local/almanaque`), en solo lectura; mientras
+		// Calendar no lo haya estrenado, su almacén de registros de antes (abajo).
+		x, err := almanaque.AbrirLectura(ctx, almacenDir, o.Sujeto)
+		if err == nil {
+			repo, err := privateCalendar.NewSobre(x.Scope(), x)
+			if err != nil {
+				x.Close()
+				return true, err
+			}
+			defer repo.Close() //nolint:contextcheck // cerrar no depende de ctx: se cierra también si ya se canceló
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				return true, err
+			}
+			return true, Calendarios(ctx, repo, dir)
+		}
+		if !errors.Is(err, almanaque.ErrSinMigrar) {
+			return true, err
+		}
+	}
+	// Los cuadernos de Notepads (todo_cuadernos.go); sin ellos, el almacén de antes.
+	if hay, err := exportarCuadernos(ctx, p, almacenDir, o.Sujeto, dir); hay {
+		return true, err
+	}
 	if p == "contacts" {
 		// La libreta SQLite de Contacts (`local/libreta`), en solo lectura; mientras
 		// Contacts no la haya estrenado, su almacén de registros de antes (abajo).
@@ -124,6 +148,18 @@ func exportarProducto(ctx context.Context, o Origen, rutas espacio.Rutas, p, dir
 			return true, err
 		}
 	}
+	if p == "bases" {
+		// Su base SQLite (`local/tablas`) o, mientras no la haya estrenado, su almacén de
+		// registros de antes.
+		return exportarBases(ctx, o, almacenDir, dir)
+	}
+	return exportarAlmacen(ctx, o, almacenDir, p, dir)
+}
+
+// exportarAlmacen exporta en dir lo de p desde su almacén de registros de almacenDir: el
+// de las apps que aún lo usan y el de antes de las que pasaron a SQLite sin estrenar su
+// base. hecho es falso si no hay almacén.
+func exportarAlmacen(ctx context.Context, o Origen, almacenDir, p, dir string) (hecho bool, err error) {
 	if !almacen.EsAlmacen(almacenDir) {
 		return false, nil
 	}
@@ -149,14 +185,6 @@ func exportarProducto(ctx context.Context, o Origen, rutas espacio.Rutas, p, dir
 	case "contacts":
 		return true, conRepositorio(ctx, rec.Config, privateContacts.New, func(repo *privateContacts.Repository) error {
 			return Contactos(ctx, repo, dir)
-		})
-	case "bases":
-		return true, conRepositorio(ctx, rec.Config, privateBases.New, func(repo *privateBases.Repository) error {
-			fachada, err := api.NewBases(sinRed, nil, nil).WithPrivateData(repo)
-			if err != nil {
-				return err
-			}
-			return Bases(ctx, fachada, dir)
 		})
 	}
 	return false, fmt.Errorf("exportar: %q no es una app que exporte", p)

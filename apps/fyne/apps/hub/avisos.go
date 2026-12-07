@@ -142,6 +142,7 @@ var TiposCriticos = []string{
 	"pages.withdrawal.requested",
 	"rooms.report",
 	"cast.report",
+	"mail.inbound.deferred",
 }
 
 // SilenciableDesdeElAviso es el `silenciableDesdeElAviso` de la web: el aviso trae tipo,

@@ -213,6 +213,9 @@ export const lv: AppCatalog<typeof en> = {
   },
   'files.selection.move': 'Pārvietot',
   'files.selection.download': 'Lejupielādēt',
+  'files.zip.tooLarge':
+    'Atlasītais pārsniedz 512 MB un neietilpst pārlūkā sagatavotā ZIP failā. To var lejupielādēt pa daļām.',
+  'files.zip.failed': 'ZIP failu neizdevās sagatavot.',
   'files.selection.trash': 'Atkritne',
   'files.selection.clear': 'Notīrīt atlasi',
   'shortcuts.title': 'Īsinājumtaustiņi',

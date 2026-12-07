@@ -121,6 +121,7 @@ export const lv: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Atsaukšanas laiks saglabāts',
   'settings.readingSaved': 'Lasīšanas iestatījumi saglabāti',
+  'settings.onThisDevice': 'Šajā ierīcē',
   'settings.readingTitle': 'Lasīšana',
   'settings.autoAdvanceTitle': 'Pēc arhivēšanas vai dzēšanas',
   'settings.autoAdvanceDescription': 'Kas atveras, kad lasītā saruna pamet mapi.',

@@ -92,6 +92,7 @@ export const lv: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': '{app} paziņojumi pēc veida',
   'inbox.prefsKindCritical': 'Vienmēr ieslēgti: tiem nepieciešama jūsu rīcība',
   'inbox.prefsKind.messages': 'Jauni e-pasti',
+  'inbox.prefsKind.heldMail': 'Pasts, kas gaida pārvietošanu uz glabātuvi',
   'inbox.prefsKind.directMessages': 'Tiešās ziņas',
   'inbox.prefsKind.mentions': 'Pieminējumi',
   'inbox.prefsKind.invitations': 'Uzaicinājumi',
@@ -758,6 +759,8 @@ export const lv: AppCatalog<typeof en> = {
   'search.partial':
     'Nav atbildes: {sources}. Tāpēc daži rezultāti var trūkt. Mēģiniet vēlreiz pēc brīža.',
   'search.partialJoin': ' un ',
+  'recent.onDevice':
+    'Šeit netiek rādīts: {sources}. Aktivitāte ir šifrēta jūsu ierīcēs; to redzēsiet attiecīgajā lietotnē.',
   'search.showing': 'Rāda {count} no {total} rezultātiem.',
   'search.loadMore': 'Ielādēt vairāk rezultātu',
   'search.loadMoreFailed': 'Neizdevās ielādēt vairāk rezultātu. Mēģiniet vēlreiz.',

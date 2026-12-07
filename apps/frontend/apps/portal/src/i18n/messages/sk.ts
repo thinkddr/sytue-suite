@@ -98,6 +98,7 @@ export const sk: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Upozornenia aplikácie {app} podľa typu',
   'inbox.prefsKindCritical': 'Vždy zapnuté: vyžadujú vašu akciu',
   'inbox.prefsKind.messages': 'Nové e-maily',
+  'inbox.prefsKind.heldMail': 'Pošta zadržaná do presunu do trezoru',
   'inbox.prefsKind.directMessages': 'Priame správy',
   'inbox.prefsKind.mentions': 'Zmienky',
   'inbox.prefsKind.invitations': 'Pozvánky',
@@ -766,6 +767,8 @@ export const sk: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} neodpovedali, takže niektoré výsledky môžu chýbať. Skúste to znova o chvíľu.',
   'search.partialJoin': ' a ',
+  'recent.onDevice':
+    'Tu sa nezobrazuje: {sources}. Aktivita je zašifrovaná vo vašich zariadeniach; nájdete ju v príslušnej aplikácii.',
   'search.showing': 'Zobrazuje sa {count} z {total} výsledkov.',
   'search.loadMore': 'Načítať ďalšie výsledky',
   'search.loadMoreFailed': 'Ďalšie výsledky sa nepodarilo načítať. Skúste to znova.',

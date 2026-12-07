@@ -1,14 +1,15 @@
-A programcsomag kezdőlapja: alkalmazások, gyorsműveletek, legutóbbi tevékenység és értesítések.
+A Sytue One egyetlen alkalmazásba gyűjti a teljes munkaterületét. Jelentkezzen be egyszer a Sytue ID-jával, és váltson a részek között; a kezdőlapon látja a mai napirendet, az olvasatlan leveleket, a legutóbbi munkát és az értesítéseket.
 
-• Indító az összes alkalmazásával és azokkal, amelyeket szervezete csatlakoztat.
-• A mai napirend és az olvasatlan levelek a kezdőlapon, a programcsomag legutóbbi eseményei és az értesítései mellett.
-• Csatlakoztassa eszközeit, és töltse le a natív alkalmazásokat.
-• Indító a programcsomag alkalmazásaival és a szervezete által csatlakoztatott külső alkalmazásokkal.
-• Gyorsműveletek: e-mail írása, új dokumentum, feltöltés a Drive-ba, esemény létrehozása.
-• Legutóbbiak a programcsomagban: a legutóbbi elemek a Drive-ból, Docusból, Mailből vagy Roomsból.
-• Értesítési központ és jelenlét, közösen a teljes programcsomagban.
-• Eszközök csatlakoztatása: profil iPhone-ra és Macre, Androidra és asztali gépre, két lépésben.
-• A natív asztali és mobilalkalmazások letöltése.
-• Üdvözlő varázsló, amely kézikönyvek nélkül készíti fel a szervezetet.
+• Docus: szöveges dokumentumok valós idejű közös szerkesztéssel.
+• Calcus: táblázatok képletekkel, feltételes formázással és adatérvényesítéssel.
+• Diapos: bemutatók a szervezete témáival.
+• CertiPDF: PDF-ek olvasása, jegyzetelése és aláírása saját tanúsítvánnyal.
+• Notepads: jegyzetek, jegyzetfüzetek és ötletek.
+• Drive: fájlok feltöltése, rendszerezése és megosztása ellenőrzött hivatkozásokkal.
+• Photos: fotógaléria és -szerkesztő, az eredetik a Drive-ban maradnak.
+• Bases: összekapcsolt táblák ügyfelekhez, rendelésekhez vagy készlethez.
+• ERP: ügyfelek, értékesítés, számlázás és könyvelés a szervezete számára.
+
+A Mail, a Calendar, a Rooms és a Cast külön alkalmazások ugyanazzal a Sytue ID-val.
 
 Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.

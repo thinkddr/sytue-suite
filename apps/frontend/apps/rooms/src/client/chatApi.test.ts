@@ -44,3 +44,21 @@ test('channel_deleted se traduce al evento de canal borrado', () => {
   expect(borrado).toEqual({ type: 'channel.deleted', channelId: 'c-1' });
   expect(toChatEvent({ type: 'channel_deleted' }, 'yo')).toBeNull();
 });
+
+// --- Canal público que pasa a privado ---------------------------------------------
+//
+// El servidor avisa a la sala y justo después corta las suscripciones de quien ya no
+// puede leerlo. Sin traducir el aviso, a los miembros no se les ponía el candado
+// hasta recargar, y quien se quedaba fuera seguía con el canal abierto y mudo.
+//
+// VISTO EN ROJO (2026-12-06): con el `case` renombrado, toChatEvent devolvió null y
+// falló el toEqual.
+
+test('channel_made_private se traduce al evento de canal privado', () => {
+  const privado = toChatEvent(
+    { type: 'channel_made_private', channel_id: 'c-1', payload: { channel_id: 'c-1' } },
+    'yo',
+  );
+  expect(privado).toEqual({ type: 'channel.private', channelId: 'c-1' });
+  expect(toChatEvent({ type: 'channel_made_private' }, 'yo')).toBeNull();
+});

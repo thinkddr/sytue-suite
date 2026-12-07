@@ -20,8 +20,8 @@ import (
 // IngressKind es el tipo de entrega de la entrada privada del Hub (ADR 0086).
 const IngressKind = "hub.receive"
 
-// incoming es el aviso tal como lo cifra el Hub (store.AvisoCifrado en
-// services/hub): va entero en los metadatos de la entrega, con el cuerpo vacío.
+// incoming es el aviso tal como lo cifraba el Hub hasta que retiró su entrada
+// privada (ADR 0091): va entero en los metadatos de la entrega, con el cuerpo vacío.
 type incoming struct {
 	Version   int               `json:"v"`
 	Tenant    string            `json:"tenant"`

@@ -16,11 +16,14 @@ import (
 // con el mismo testigo de trabajo que el de Matrix: si la sesión ya no es la del
 // testigo, no abre nada. Es un almacén cifrado aparte del de Matrix
 // (diario_boveda.go); nunca comparte fichero ni espacio de nombres con él.
+//
+// La app es la de esta suite: dentro de un conjunto, la de su sección (secciones.go),
+// así que el Drive de la bóveda que abre Photos va al diario de Photos, no al del Hub.
 func (s *Suite) DiarioBoveda(ctx context.Context, product string, witness auth.TestigoTrabajo) (*offline.Store, error) {
 	if s == nil || !storage.Product(product) {
 		return nil, auth.ErrTrabajoSesion
 	}
-	app, err := productoAplicacionNativa(s.app)
+	app, err := s.aplicacionNativa()
 	if err != nil {
 		return nil, err
 	}

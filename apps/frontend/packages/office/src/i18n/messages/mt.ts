@@ -2495,6 +2495,8 @@ export const mt: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Poligonu',
   'pdf.kind.FreeText': 'Kaxxa tat-test',
   'pdf.kind.Stamp': 'Timbru',
+  'pdf.fields.xfaDynamic':
+    'Formola XFA dinamika: il-paġni tagħha jiġu ġġenerati mill-qarrej u ma jintwerewx hawn. Dak li timla jiġi ssejvjat, u Acrobat jew Foxit jurih fil-formola.',
   'pdf.fields.empty': 'Dan id-dokument m’għandux oqsma tal-formola.',
   'pdf.fields.checked': 'Immarkat',
   'pdf.fields.choose': 'Agħżel…',
@@ -2532,12 +2534,18 @@ export const mt: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite':
     'Mhux vverifikat: id-dokument għandu aktar firem minn dawk li jiġu kkontrollati.',
   'pdf.verify.reason.serie_negativa': 'Ċertifikat mhux validu: numru serjali negattiv.',
+  'pdf.verify.reason.algoritmo_debil':
+    "Juża algoritmu antik (SHA-1) li m'għadux meqjus sigur: il-firma tiġi vverifikata, iżda ma titqiesx kompletament valida.",
+  'pdf.verify.reason.revocado': 'Iċ-ċertifikat tal-firmatarju kien revokat fil-mument rilevanti.',
+  'pdf.verify.reason.formulario_relleno': 'Wara l-iffirmar imtlew biss oqsma tal-formola.',
   'pdf.verify.reason.sin_atributos':
     'Il-firma m’għandhiex attributi ffirmati (l-ebda ħin jew tip ta’ kontenut iffirmat).',
   'pdf.verify.certificate': '{subject}, maħruġ minn {issuer}',
   'pdf.verify.validity': 'Ċertifikat validu minn {from} sa {to}',
   'pdf.verify.timestamp': 'Timbru tal-ħin: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Ebda timbru tal-ħin',
+  'pdf.verify.notRevoked':
+    "Mhux revokat, skont id-data ta' validazzjoni inkorporata fid-dokument ({date}).",
   'pdf.verify.changesAllowed': "Wara, ġew miżjuda biss firem oħra jew dejta ta' validazzjoni.",
   'pdf.verify.changesPages': 'Mibdul wara l-iffirmar: paġni {pages}.',
   'pdf.verify.changesObjects': 'Partijiet oħra tal-fajl inbidlu wara l-iffirmar.',
@@ -2930,6 +2938,8 @@ export const mt: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Saff mingħajr isem',
   'pdf.edit.fits': 'Jidħol f’{pt} pt',
   'pdf.edit.unknownLettersShort': 'ittri mhux magħrufa',
+  'pdf.error.xfaDynamic':
+    'Din hija formola XFA dinamika (LiveCycle): il-paġni tagħha jiġu ġġenerati mill-qarrej u ma tistax timtela hawn.',
   'pdf.error.unknownLetters':
     'Il-font ta’ dan it-test ma jgħidx liema ittri juża, għalhekk ma jistax jerġa’ jinkiteb. Jista’ jitħassar.',
   'pdf.edit.subsetShort': 'tipa sottosett',

@@ -245,7 +245,11 @@ export const nl: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Die gebruikersnaam is niet beschikbaar.',
   'recovery.username.recent': 'Je hebt je gebruikersnaam minder dan 30 dagen geleden gewijzigd.',
   'recovery.username.is_address':
-    'In een persoonlijk account is je gebruikersnaam je Sytue-adres; die kun je hier niet wijzigen.',
+    'Je gebruikersnaam is je Sytue-adres en de mailbox kon niet worden verhuisd, dus er is niets veranderd.',
+  'recovery.username.address_hint':
+    'Je gebruikersnaam is je Sytue-adres: als je hem wijzigt, wijzigt je adres. Mail naar het oude adres blijft bij je aankomen en niemand anders kan het overnemen. Je kunt hem eens per 30 dagen wijzigen.',
+  'recovery.username.address_changed':
+    'Je adres is nu {address}. Mail naar het oude adres komt nog steeds bij je aan.',
   'recovery.phone.none': 'Nog geen mobiel nummer: voeg er een toe om er ook mee in te loggen.',
   'recovery.phone.new': 'Nieuw mobiel nummer',
   'recovery.phone.format': 'Met landcode, bijvoorbeeld +31 6 00000000.',

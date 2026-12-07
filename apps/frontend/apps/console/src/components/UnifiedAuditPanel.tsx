@@ -44,6 +44,7 @@ const SOURCE_LABEL_KEY: Record<AuditSource, ConsoleMessageKey> = {
   calendar: 'audit.source.calendar',
   contacts: 'audit.source.contacts',
   hub: 'audit.source.hub',
+  analytics: 'audit.source.analytics',
   integrations: 'audit.source.integrations',
 };
 
@@ -58,6 +59,7 @@ const SOURCE_TONE: Record<AuditSource, BadgeTone> = {
   calendar: 'success',
   contacts: 'info',
   hub: 'neutral',
+  analytics: 'success',
   integrations: 'neutral',
 };
 
@@ -119,6 +121,7 @@ const SOURCE_OPTIONS: { value: '' | AuditSource; labelKey: ConsoleMessageKey }[]
   { value: 'calendar', labelKey: 'audit.source.calendar' },
   { value: 'contacts', labelKey: 'audit.source.contacts' },
   { value: 'hub', labelKey: 'audit.source.hub' },
+  { value: 'analytics', labelKey: 'audit.source.analytics' },
   { value: 'integrations', labelKey: 'audit.source.integrations' },
 ];
 

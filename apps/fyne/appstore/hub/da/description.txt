@@ -1,14 +1,15 @@
-Hele Sytue One ét klik væk, gennem den samme dør.
+Sytue One samler hele dit arbejdsområde i én app. Log ind én gang med dit Sytue ID, og skift mellem sektionerne; startsiden viser dagens kalender, ulæst mail, seneste arbejde og notifikationer.
 
-• En appstarter med alle dine apps og dem, din organisation forbinder.
-• Dagens program og ulæst mail på forsiden, ved siden af det seneste i pakken og dine notifikationer.
-• Forbind dine enheder, og download de native apps.
-• En appstarter med pakkens apps og de tredjepartsapps, din organisation forbinder.
-• Hurtige handlinger: skriv en mail, nyt dokument, upload til Drive, opret en begivenhed.
-• Seneste i pakken: det, du sidst har arbejdet med i Drive, Docus, Mail eller Rooms.
-• Notifikationscenter og tilstedeværelse delt på tværs af pakken.
-• Forbind dine enheder: en profil til iPhone og Mac, Android og computer, i to trin.
-• Download af de native apps til computer og mobil.
-• En velkomstguide, der gør organisationen klar uden manualer.
+• Docus: tekstdokumenter, der redigeres sammen i realtid.
+• Calcus: regneark med formler, betinget formatering og datavalidering.
+• Diapos: præsentationer med din organisations temaer.
+• CertiPDF: læs, kommentér og underskriv PDF’er med dit eget certifikat.
+• Notepads: noter, notesbøger og idéer.
+• Drive: upload, organisér og del filer med kontrollerede links.
+• Photos: fotogalleri og billedredigering, med originalerne gemt i Drive.
+• Bases: sammenkædede tabeller til kunder, ordrer eller lager.
+• ERP: kunder, salg, fakturering og regnskab for din organisation.
+
+Mail, Calendar, Rooms og Cast er separate apps med samme Sytue ID.
 
 Krypteret under overførsel (TLS 1.3). Sytues infrastruktur er i EU. Eksterne tjenesters placering afhænger af deres udbyder.

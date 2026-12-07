@@ -63,8 +63,8 @@ func (r *Repository) tieneUID(ctx context.Context, calendar, uid string) (bool, 
 	if err != nil {
 		return false, err
 	}
-	for _, row := range s.Rows() {
-		if row.Kind != "object" || s.Deleted(row) {
+	for _, row := range s.RowsOf("object") {
+		if s.Deleted(row) {
 			continue
 		}
 		var o struct {

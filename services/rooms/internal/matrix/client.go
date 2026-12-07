@@ -34,6 +34,8 @@ type Client struct {
 	http         *http.Client
 	users        sync.Map
 	identityGate IdentityGate
+	// Lo que BorrarSala espera a que Synapse termine; cero = lo de purga.go.
+	esperaBorrado, cadaBorrado time.Duration
 }
 
 func New(cfg Config) *Client {

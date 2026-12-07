@@ -269,6 +269,10 @@ type estadoVer struct {
 	// desde ahí («Empezar en…», el «?t=» de la web).
 	momento   time.Duration
 	enMomento bool
+	// descargas es el menú «Descargar» abierto (la hoja en el teléfono), y conv, el
+	// original y las conversiones que enseña (conversiones_app.go).
+	descargas *ui.Dialogo
+	conv      estadoConversiones
 	// La calidad (calidad_ver.go): la elegida en el menú (0, «Automática»), la del
 	// WebM que suena, si se está cambiando, cuándo cambió «Automática» por última vez,
 	// su espera tras un cambio de tamaño y el medidor del ritmo de descarga.
@@ -320,6 +324,8 @@ type estadoGestionar struct {
 	// solo se repinta cuando eso cambia.
 	cambiadoPintado bool
 	cal             estadoCalidades
+	// conv es la sección «Conversiones».
+	conv estadoConversiones
 }
 
 type estadoEmitir struct {
@@ -752,7 +758,17 @@ func (a *App) sondear(cada time.Duration, hace func() bool, f func()) {
 	if a.pararSondeo == nil {
 		a.pararSondeo = make(chan struct{})
 	}
-	gen, parar := a.gen, a.pararSondeo
+	a.sondearHasta(a.pararSondeo, cada, hace, f)
+}
+
+// sondearHasta es sondear con su propio `parar`: lo de un diálogo, que deja de
+// sondearse al cerrarlo aunque se siga en la misma pantalla. Cambiar de pantalla
+// también lo para.
+func (a *App) sondearHasta(parar chan struct{}, cada time.Duration, hace func() bool, f func()) {
+	if a.sinSondeo {
+		return
+	}
+	gen := a.gen
 	go func() {
 		t := time.NewTicker(cada)
 		defer t.Stop()
@@ -1040,16 +1056,9 @@ func (a *App) soltado(_ fyne.Position, us []fyne.URI) {
 	a.anadir(rutas)
 }
 
-// esVideo mira la extensión: lo que el transcodificador sabe leer.
-func esVideo(nombre string) bool {
-	n := strings.ToLower(nombre)
-	for _, e := range []string{".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".mpg", ".mpeg", ".ogv", ".3gp"} {
-		if strings.HasSuffix(n, e) {
-			return true
-		}
-	}
-	return false
-}
+// esVideo mira la extensión: lo que el transcodificador sabe leer
+// (api.CastExtensionesOriginal).
+func esVideo(nombre string) bool { return api.CastEsOriginal(nombre) }
 
 // AbrirEnlace atiende una dirección de la web de Cast o `sytue-cast:`: `/watch/<id>`,
 // `/manage/<id>`, `/c/<org>`, `/explore`, `/studio`, `/upload` y `/moderation` (a donde

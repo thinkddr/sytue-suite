@@ -9,6 +9,11 @@ package cifrado
 // un inicio de sesión desbloquea todas) y, si no abre, nunca deja a la persona
 // atrapada: volver a entrar en Sytue ID, o vaciar los datos cifrados con
 // confirmación y empezar con la bóveda nueva.
+//
+// Abrir no basta para entregarla. Si el producto lo pide (Retenida: Drive), antes se
+// mira si su fuente del servidor está retenida —la congeló la copia a Matrix de una app
+// nativa y la bóveda no tiene de dónde importarla—: entonces la puerta no entrega nada y
+// enseña la fuente retenida (NuevaFuenteRetenida), con su salida, que es soltarla.
 
 import (
 	"context"
@@ -43,6 +48,9 @@ const (
 	BovedaLista
 	// BovedaCerrada: la puerta se cerró o la cuenta cambió.
 	BovedaCerrada
+	// BovedaRetenida: la bóveda abre, pero la fuente del producto está retenida
+	// (PuertaBovedaConfig.Retenida). Se enseña la fuente retenida.
+	BovedaRetenida
 )
 
 // PuertaBovedaConfig une la puerta a la sesión y a la app.
@@ -70,6 +78,24 @@ type PuertaBovedaConfig struct {
 	// interfaz): Drive suelta ahí su fuente congelada, para que la bóveda nueva tenga
 	// de dónde importar. Si falla, no se vacía nada.
 	AntesDeVaciar func(context.Context) error
+	// Retenida, si está, corre con la bóveda recién abierta y antes de entregarla
+	// (fuera del hilo de la interfaz, con la intención de la cuenta): devuelve el modo
+	// de la fuente del servidor si está retenida, o "" si no. Con la fuente retenida
+	// la puerta cierra la bóveda sin entregarla y enseña la fuente retenida; un error
+	// es un fallo más (BovedaFallo, con «Reintentar»). Nil: nunca está retenida.
+	Retenida func(context.Context, *pqvault.Vault) (string, error)
+	// Soltar es la salida de la fuente retenida (fuera del hilo de la interfaz):
+	// la devuelve a `legacy` y dice si la bóveda guarda restos que hay que vaciar
+	// antes de importar. Si sale bien, la puerta abre otra vez (vaciando, si toca).
+	// Nil: la vista dice que se suelta desde la app del producto.
+	Soltar func(context.Context) (vaciar bool, err error)
+	// AlRetener, si está, sabe en el hilo de la interfaz que la puerta se paró en la
+	// fuente retenida (quien espera a que abra deja de esperar).
+	AlRetener func()
+	// SinVaciar: la puerta no vacía, ni con la clave que no abre ni ante un fallo: sin
+	// el botón «Vaciar», y Vaciar no hace nada. Para el Drive de paso (DriveOficina):
+	// vaciar su bóveda borra el Drive entero y se hace desde la app Drive (ADR 0091).
+	SinVaciar bool
 	// SoloConBoton: no ir sola a Sytue ID sin clave (o con una que no abre); se
 	// enseña el botón desde el principio. Para las pruebas de los botones.
 	SoloConBoton bool
@@ -100,6 +126,8 @@ type PuertaBoveda struct {
 	// fallo es el código corto del último fallo genérico (CodigoFallo), para
 	// enseñarlo debajo del aviso.
 	fallo string
+	// modo es el de la fuente retenida, mientras el estado es BovedaRetenida.
+	modo  string
 	vista *vistaBoveda
 }
 
@@ -126,7 +154,7 @@ func NuevaPuertaBoveda(cfg PuertaBovedaConfig) (*PuertaBoveda, error) {
 // la clave de desbloqueo que comparten las apps del dispositivo, los clientes de
 // Drive y Sytue ID con el token de la sesión, y volver a entrar en Sytue ID.
 func NuevaPuertaBovedaDeSesion(suite *sesion.Suite, product string, translate func(string) string, lista func(context.Context, *pqvault.Vault)) (*PuertaBoveda, error) {
-	if suite == nil || suite.Sesion == nil || !storage.Product(product) {
+	if suite.SinSesion() || !storage.Product(product) {
 		return nil, ErrPrivateResources
 	}
 	owner := suite.Sesion.SnapshotIdentity()
@@ -192,6 +220,11 @@ func (s sesionBovedaDeCuenta) Invalidate(rechazado string) {
 
 // Objeto es la vista de la puerta.
 func (p *PuertaBoveda) Objeto() fyne.CanvasObject { return p.vista.raiz }
+
+// Scope es la bóveda de la puerta: la cuenta para la que se creó y su producto. Quien
+// va a arrancarla vaciando (IniciarVaciando) mira con él que es la de la cuenta que lo
+// confirmó, y no la de la sesión de ahora, que puede haber cambiado.
+func (p *PuertaBoveda) Scope() storage.Scope { return p.cfg.Scope }
 
 // Estado es lo que enseña ahora.
 func (p *PuertaBoveda) Estado() EstadoBoveda {
@@ -287,8 +320,11 @@ type errAntesDeVaciar struct{ err error }
 func (e errAntesDeVaciar) Error() string { return e.err.Error() }
 func (e errAntesDeVaciar) Unwrap() error { return e.err }
 
-// PedirVaciado enseña la confirmación de vaciar.
+// PedirVaciado enseña la confirmación de vaciar (nada, con SinVaciar).
 func (p *PuertaBoveda) PedirVaciado() {
+	if p.cfg.SinVaciar {
+		return
+	}
 	p.mu.Lock()
 	p.confirmando = true
 	p.mu.Unlock()
@@ -307,7 +343,7 @@ func (p *PuertaBoveda) CancelarVaciado() {
 // de confirmación marcada: sin ella no hace nada.
 func (p *PuertaBoveda) Vaciar(confirmado bool) {
 	p.mu.Lock()
-	permitido := confirmado && p.confirmando && (p.estado == BovedaNoAbre || p.estado == BovedaFallo)
+	permitido := confirmado && p.confirmando && !p.cfg.SinVaciar && (p.estado == BovedaNoAbre || p.estado == BovedaFallo)
 	p.mu.Unlock()
 	if !permitido {
 		return
@@ -359,7 +395,62 @@ func (p *PuertaBoveda) abrirCon(life context.Context, open func(context.Context,
 	clave := p.cfg.Clave()
 	defer clear(clave)
 	vault, err := open(ctx, pqvault.Config{Scope: p.cfg.Scope, Server: p.cfg.Server, Registry: p.cfg.Registry, UnlockKey: clave})
-	return ctx, vault, err
+	if err != nil || p.cfg.Retenida == nil {
+		return ctx, vault, err
+	}
+	// Con la bóveda ya abierta (y vaciada, si se pidió), y antes de entregarla.
+	modo, err := p.cfg.Retenida(ctx, vault)
+	if err == nil && modo != "" {
+		err = errFuenteRetenida{modo}
+	}
+	if err != nil {
+		vault.Close()
+		return ctx, nil, err
+	}
+	return ctx, vault, nil
+}
+
+// errFuenteRetenida: la bóveda abrió, pero la fuente del producto está retenida.
+type errFuenteRetenida struct{ modo string }
+
+func (e errFuenteRetenida) Error() string {
+	return "cifrado: la fuente está retenida (" + e.modo + ")"
+}
+
+// soltarRetenida es el Soltar de la vista de la fuente retenida: corre fuera del
+// hilo de la interfaz y, si sale bien, abre otra vez —vaciando si quedaron restos—, que
+// ahora encuentra la fuente en `legacy` y entrega la bóveda para que la importe.
+func (p *PuertaBoveda) soltarRetenida(ctx context.Context) error {
+	if p.cfg.Intencion != nil {
+		var err error
+		if ctx, err = p.cfg.Intencion(ctx); err != nil {
+			return err
+		}
+	}
+	vaciar, err := p.cfg.Soltar(ctx)
+	if errors.Is(err, api.ErrFuenteCambiada) {
+		// La fuente ya no está en la época que se enseñó (otro dispositivo la soltó y
+		// empezó otra): no se soltó nada. Se vuelve a mirar, sin vaciar: enseña lo de
+		// ahora, con la casilla sin marcar, o abre si ya no está retenida.
+		p.cfg.Dispatch(func() { p.soltada(false) }) //nolint:contextcheck // abrir corre en p.life, como abajo.
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	p.cfg.Dispatch(func() { p.soltada(vaciar) }) //nolint:contextcheck // abrir corre en p.life, la vida de la puerta, no en la de esta petición.
+	return nil
+}
+
+// soltada: la fuente ya está en `legacy` (o cambió de época y hay que volver a
+// mirarla). Si la puerta sigue parada en ella, abre.
+func (p *PuertaBoveda) soltada(vaciar bool) {
+	p.mu.Lock()
+	retenida := p.estado == BovedaRetenida && !p.cerrada
+	p.mu.Unlock()
+	if retenida {
+		p.abrir(vaciar)
+	}
 }
 
 // correr hace una operación fuera del hilo de la interfaz, de una en una.
@@ -389,9 +480,39 @@ func (p *PuertaBoveda) terminar(life, ctx context.Context, vault *pqvault.Vault,
 		}
 		return
 	}
+	p.anotar(err)
+	estado := p.estado
+	retenida := estado == BovedaRetenida
+	// La clave es de la cuenta y vive en Sytue ID: sin ella aquí (o con una que no
+	// abre) se va a buscarla sin pedir a la persona que pulse nada, una vez.
+	sola := (estado == BovedaEntrar || estado == BovedaNoAbre) && !p.entroSola && p.cfg.Entrar != nil && !p.cfg.SoloConBoton
+	if sola {
+		p.entroSola = true
+	}
+	p.mu.Unlock()
+	if retenida {
+		p.vista.retener()
+	}
+	p.vista.pintar()
+	if estado == BovedaLista {
+		p.cfg.Lista(ctx, vault)
+	}
+	if retenida && p.cfg.AlRetener != nil {
+		p.cfg.AlRetener()
+	}
+	if sola {
+		p.VolverAEntrar() //nolint:contextcheck // VolverAEntrar corre en p.life, como todo lo de la puerta: life es ese mismo contexto.
+	}
+}
+
+// anotar pasa el resultado de abrir al estado de la puerta (con p.mu tomado).
+func (p *PuertaBoveda) anotar(err error) {
+	var fuente errFuenteRetenida
 	switch {
 	case err == nil:
 		p.estado, p.confirmando = BovedaLista, false
+	case errors.As(err, &fuente):
+		p.estado, p.confirmando, p.modo = BovedaRetenida, false, fuente.modo
 	case errors.Is(err, pqvault.ErrSignin):
 		p.estado = BovedaEntrar
 	case errors.Is(err, pqvault.ErrWrong):
@@ -405,21 +526,6 @@ func (p *PuertaBoveda) terminar(life, ctx context.Context, vault *pqvault.Vault,
 	p.fallo = ""
 	if p.estado == BovedaFallo {
 		p.fallo = avisarFallo("la bóveda de "+p.cfg.Scope.Product, err)
-	}
-	estado := p.estado
-	// La clave es de la cuenta y vive en Sytue ID: sin ella aquí (o con una que no
-	// abre) se va a buscarla sin pedir a la persona que pulse nada, una vez.
-	sola := (estado == BovedaEntrar || estado == BovedaNoAbre) && !p.entroSola && p.cfg.Entrar != nil && !p.cfg.SoloConBoton
-	if sola {
-		p.entroSola = true
-	}
-	p.mu.Unlock()
-	p.vista.pintar()
-	if estado == BovedaLista {
-		p.cfg.Lista(ctx, vault)
-	}
-	if sola {
-		p.VolverAEntrar() //nolint:contextcheck // VolverAEntrar corre en p.life, como todo lo de la puerta: life es ese mismo contexto.
 	}
 }
 
@@ -436,6 +542,9 @@ type vistaBoveda struct {
 	confirmar                  *fyne.Container
 	entiendo                   *widget.Check
 	vaciarYa, cancelar         *widget.Button
+	// puerta es todo lo de arriba; retenida, la vista de la fuente retenida, que la
+	// sustituye mientras la puerta está parada en ella.
+	puerta, retenida *fyne.Container
 }
 
 func nuevaVistaBoveda(p *PuertaBoveda) *vistaBoveda {
@@ -471,9 +580,26 @@ func nuevaVistaBoveda(p *PuertaBoveda) *vistaBoveda {
 		widget.NewLabelWithStyle(t("vault.emptyTitle"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		cuerpo, v.entiendo, container.NewHBox(v.cancelar, v.vaciarYa),
 	)
-	v.raiz = container.NewVBox(titulo, v.mensaje, v.codigo, v.progreso, container.NewHBox(v.entrar, v.otraVez, v.vaciar, v.reintenta), v.confirmar)
+	v.puerta = container.NewVBox(titulo, v.mensaje, v.codigo, v.progreso, container.NewHBox(v.entrar, v.otraVez, v.vaciar, v.reintenta), v.confirmar)
+	v.retenida = container.NewStack()
+	v.raiz = container.NewStack(v.puerta, v.retenida)
 	v.pintar()
 	return v
+}
+
+// retener monta, con el modo de ahora, la vista de la fuente retenida. Cada parada
+// la monta de nuevo: la casilla vuelve a estar sin marcar.
+func (v *vistaBoveda) retener() {
+	p := v.p
+	p.mu.Lock()
+	modo, life := p.modo, p.life
+	p.mu.Unlock()
+	cfg := FuenteRetenidaConfig{Translate: p.cfg.Translate, Modo: modo, Reintentar: p.Reintentar, Contexto: life}
+	if p.cfg.Soltar != nil {
+		cfg.Soltar = p.soltarRetenida
+	}
+	v.retenida.Objects = []fyne.CanvasObject{NuevaFuenteRetenida(cfg)}
+	v.retenida.Refresh()
 }
 
 func (v *vistaBoveda) pintar() {
@@ -506,10 +632,12 @@ func (v *vistaBoveda) pintar() {
 	mostrar(v.progreso, estado == BovedaAbriendo)
 	mostrar(v.entrar, estado == BovedaEntrar)
 	mostrar(v.otraVez, salida)
-	mostrar(v.vaciar, salida && !confirmando)
+	mostrar(v.vaciar, salida && !confirmando && !p.cfg.SinVaciar)
 	mostrar(v.reintenta, salida || estado == BovedaEntrar)
-	mostrar(v.confirmar, salida && confirmando)
+	mostrar(v.confirmar, salida && confirmando && !p.cfg.SinVaciar)
 	if !confirmando {
 		v.entiendo.SetChecked(false)
 	}
+	mostrar(v.puerta, estado != BovedaRetenida)
+	mostrar(v.retenida, estado == BovedaRetenida)
 }

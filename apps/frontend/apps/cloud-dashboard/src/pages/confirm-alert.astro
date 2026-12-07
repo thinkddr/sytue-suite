@@ -9,7 +9,7 @@
  */
 import '../styles/app.css';
 import { serverEnv } from '@sytue/auth/server';
-import { Button, Card, CardBody, SUFIJO_ICONOS, themeInitScript, withBase } from '@sytue/ui';
+import { Button, Card, CardBody, SUFIJO_ICONOS, withBase } from '@sytue/ui';
 import { htmlLangAttrs } from '@sytue/i18n';
 import { APP_VIEWPORT, brand } from '@sytue/config';
 import { cloudBaseUrl } from '../lib/auth.js';
@@ -75,7 +75,8 @@ if (Astro.request.method === 'POST') {
       rel="apple-touch-icon"
       href={withBase(prefijo, '/apple-touch-icon.png') + SUFIJO_ICONOS}
     />
-    <script is:inline set:html={themeInitScript}></script>
+    <!-- Tema guardado (y prefijo de /api): /arranque.js, no en línea, por la CSP. -->
+    <script is:inline src={withBase(prefijo, '/arranque.js')}></script>
   </head>
   <body class="bg-bg text-text grid min-h-full place-items-center p-6 antialiased">
     <main class="w-full max-w-md">

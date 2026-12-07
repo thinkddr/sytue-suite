@@ -6,15 +6,18 @@ package http
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sort"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
+	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/docs/internal/domain"
@@ -46,6 +49,7 @@ func TestLlamarDesdeElDocumentoAvisaAQuienColabora(t *testing.T) {
 	}
 	h := newHandler(fs)
 	h.hubNotifier, h.publicURL = hubnotify.New(hub.URL, "s"), "https://docs.sytue.eu"
+	h.avisosLlamada = &cuboDePrueba{}
 	pedir := func(sub string) int {
 		r := httptest.NewRequest(http.MethodPost, "/api/v1/documents/d1/call-notice", http.NoBody)
 		ctx := tenancy.Into(r.Context(), tenancy.Tenant{Slug: "acme"})
@@ -92,18 +96,40 @@ func TestLlamarDesdeElDocumentoAvisaAQuienColabora(t *testing.T) {
 	}
 }
 
-// La ventana calla el documento diez minutos y luego vuelve a avisar; un documento no
-// calla a otro.
-func TestLaVentanaDelAvisoDeLlamada(t *testing.T) {
-	ahora := time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
-	a := avisosDeLlamada{ahora: func() time.Time { return ahora }}
-	if !a.toca("d1") || a.toca("d1") || !a.toca("d2") {
-		t.Fatal("dentro de la ventana el mismo documento no avisa dos veces, y otro sí")
+// cuboDePrueba es el cubo de los avisos sin base: una ficha por clave, que no vuelve.
+// La ventana de verdad (la ficha que vuelve a los diez minutos, y que la comparten las
+// réplicas) la prueba llamada_aviso_integration_test.go contra PostgreSQL.
+type cuboDePrueba struct {
+	mu      sync.Mutex
+	gastada map[string]bool
+}
+
+func (c *cuboDePrueba) AllowN(_ context.Context, key string, _ int) (httpx.RateLimitResult, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.gastada == nil {
+		c.gastada = map[string]bool{}
 	}
-	ahora = ahora.Add(ventanaAvisoLlamada)
-	if !a.toca("d1") {
-		t.Fatal("pasada la ventana vuelve a avisar")
+	if c.gastada[key] {
+		return httpx.RateLimitResult{}, nil
 	}
+	c.gastada[key] = true
+	return httpx.RateLimitResult{Allowed: true}, nil
+}
+
+// Si el cubo no contesta, no se avisa (y la llamada sigue: 202).
+func TestSinCuboQueContesteNoSeAvisa(t *testing.T) {
+	h := newHandler(&fakeStore{})
+	h.avisosLlamada = cuboQueFalla{}
+	if h.tocaAvisarLlamada(context.Background(), "d1") {
+		t.Fatal("con la base caída se avisó")
+	}
+}
+
+type cuboQueFalla struct{}
+
+func (cuboQueFalla) AllowN(context.Context, string, int) (httpx.RateLimitResult, error) {
+	return httpx.RateLimitResult{Allowed: true}, errors.New("base caída")
 }
 
 // Como mucho maxAvisosDeLlamada personas, sin repetir al dueño que además tiene permiso.

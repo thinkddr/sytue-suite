@@ -2423,6 +2423,8 @@ export const is: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Marghyrningur',
   'pdf.kind.FreeText': 'Textareitur',
   'pdf.kind.Stamp': 'Stimpill',
+  'pdf.fields.xfaDynamic':
+    'Kvikt XFA-eyðublað: lesarinn býr til síðurnar og þær eru ekki sýndar hér. Það sem þú fyllir út er vistað og Acrobat eða Foxit sýna það á eyðublaðinu.',
   'pdf.fields.empty': 'Þetta skjal hefur enga eyðublaðsreiti.',
   'pdf.fields.checked': 'Hakað',
   'pdf.fields.choose': 'Velja…',
@@ -2458,12 +2460,19 @@ export const is: AppCatalog<typeof en> = {
   'pdf.verify.reason.sello_no_confiable': 'Útgefanda tímastimpilsins er ekki treyst.',
   'pdf.verify.reason.limite': 'Ekki staðfest: skjalið hefur fleiri undirskriftir en eru athugaðar.',
   'pdf.verify.reason.serie_negativa': 'Ógilt skilríki: neikvætt raðnúmer.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Notar gamalt reiknirit (SHA-1) sem telst ekki lengur öruggt: undirskriftin er athuguð en telst ekki fyllilega gild.',
+  'pdf.verify.reason.revocado': 'Skilríki undirritanda voru afturkölluð á viðkomandi tíma.',
+  'pdf.verify.reason.formulario_relleno':
+    'Eftir undirritun voru aðeins fylltir út reitir í eyðublaðinu.',
   'pdf.verify.reason.sin_atributos':
     'Undirskriftin hefur engin undirrituð eigindi (enginn undirritaður tími né efnistegund).',
   'pdf.verify.certificate': '{subject}, gefið út af {issuer}',
   'pdf.verify.validity': 'Skírteinið er í gildi frá {from} til {to}',
   'pdf.verify.timestamp': 'Tímastimpill: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Enginn tímastimpill',
+  'pdf.verify.notRevoked':
+    'Ekki afturkallað samkvæmt staðfestingargögnum sem felld eru inn í skjalið ({date}).',
   'pdf.verify.changesAllowed':
     'Eftir það var aðeins bætt við öðrum undirskriftum eða staðfestingargögnum.',
   'pdf.verify.changesPages': 'Breytt eftir undirritun: blaðsíður {pages}.',
@@ -2850,6 +2859,8 @@ export const is: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Ónefnt lag',
   'pdf.edit.fits': 'Passar í {pt} pt',
   'pdf.edit.unknownLettersShort': 'óþekktir stafir',
+  'pdf.error.xfaDynamic':
+    'Þetta er kvikt XFA-eyðublað (LiveCycle): lesarinn býr til síðurnar og ekki er hægt að fylla það út hér.',
   'pdf.error.unknownLetters':
     'Letrið í þessum texta segir ekki hvaða stafi það notar, svo ekki er hægt að endurskrifa hann. Það má eyða honum.',
   'pdf.edit.subsetShort': 'hlutmengi leturs',

@@ -33,6 +33,16 @@ var ErrPrivateCastOperation = errors.New("cast: operation unavailable through pr
 // repository, whose recipient sharing is not yet available.
 func (c *Cast) UsesPrivateData() bool { return c != nil && c.data != nil }
 
+// sinConversiones cierra convertir a otros formatos con los datos privados: se
+// convierte EN EL SERVIDOR a partir del original que guarda, y el de una cuenta en la
+// bóveda está congelado allí (PST01). Ni se pregunta: no sale ninguna petición.
+func (c *Cast) sinConversiones() error {
+	if c.UsesPrivateData() {
+		return ErrPrivateCastOperation
+	}
+	return nil
+}
+
 func (c *Cast) WithPrivateData(data CastData) (*Cast, error) {
 	if c == nil || c.c == nil || c.pub == nil || c.raiz == nil || c.data != nil || data == nil {
 		return nil, ErrPrivateCastOperation

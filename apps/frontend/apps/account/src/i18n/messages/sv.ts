@@ -239,7 +239,11 @@ export const sv: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Användarnamnet är inte ledigt.',
   'recovery.username.recent': 'Du bytte användarnamn för mindre än 30 dagar sedan.',
   'recovery.username.is_address':
-    'I ett personligt konto är användarnamnet din Sytue-adress, så det kan inte bytas här.',
+    'Ditt användarnamn är din Sytue-adress och dess brevlåda kunde inte flyttas, så inget har ändrats.',
+  'recovery.username.address_hint':
+    'Ditt användarnamn är din Sytue-adress: byter du det byter du adress. Den gamla tar fortfarande emot din post och ingen annan kan ta över den. Du kan byta det en gång var 30:e dag.',
+  'recovery.username.address_changed':
+    'Din adress är nu {address}. Post till den gamla når dig fortfarande.',
   'recovery.phone.none':
     'Inget mobilnummer än: lägg till ett för att kunna logga in med det också.',
   'recovery.phone.new': 'Nytt mobilnummer',

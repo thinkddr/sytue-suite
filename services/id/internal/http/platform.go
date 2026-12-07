@@ -966,6 +966,11 @@ func (s *Server) handlePlatformResumeMerge(w http.ResponseWriter, r *http.Reques
 // handlePlatformSetOrgEducation — POST /api/v1/platform/orgs/{id}/education —
 // marca (o desmarca) a una organización como institución educativa: su plan
 // Pro cuesta commerce.EducationDiscountPercent menos. Con motivo y auditado.
+//
+// Marcarla con un contrato Pro vivo le baja el precio desde su próxima
+// mensualidad, sin esperar a que vuelva a contratar (rebajarContratoEducativo).
+// Desmarcarla no se lo sube: lo firmado solo lo sube la revalorización
+// comprometida (ADR 0038).
 func (s *Server) handlePlatformSetOrgEducation(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Education bool   `json:"education"`
@@ -983,12 +988,68 @@ func (s *Server) handlePlatformSetOrgEducation(w http.ResponseWriter, r *http.Re
 		httpx.Fail(w, r, httpx.ErrNotFound)
 		return
 	}
+	c, _ := claimsFrom(r.Context())
+	precio := 0
+	if in.Education {
+		var err error
+		if precio, err = s.rebajarContratoEducativo(r.Context(), id); err != nil {
+			s.log.Error("no se pudo rebajar el contrato de la organización educativa", "org_id", id, "error", err)
+			httpx.Fail(w, r, httpx.ErrUnavailable.WithMessage(
+				"The contract price could not be lowered, so the organization was not marked. Try again."))
+			return
+		}
+		if precio > 0 {
+			_ = s.store.Audit(r.Context(), nil, auditEntry(c.Subject, id, "billing.subscription.price_lowered",
+				in.Reason+" ("+strconv.Itoa(precio)+" cents per seat)", r))
+		}
+	}
 	org, err := s.store.SetOrgEducation(r.Context(), id, in.Education)
 	if err != nil {
 		httpx.Fail(w, r, mapDomainErr(err))
 		return
 	}
-	c, _ := claimsFrom(r.Context())
 	_ = s.store.Audit(r.Context(), nil, auditEntry(c.Subject, org.ID, "platform.org.education", in.Reason, r))
-	httpx.JSON(w, r, http.StatusOK, map[string]any{"id": org.ID, "slug": org.Slug, "education": org.Education})
+	resp := map[string]any{"id": org.ID, "slug": org.Slug, "education": org.Education}
+	if precio > 0 {
+		resp["unit_price_cents"] = precio
+	}
+	httpx.JSON(w, r, http.StatusOK, resp)
+}
+
+// rebajarContratoEducativo baja al precio educativo el contrato vivo de la
+// organización, si lo tiene y su plan tiene descuento, y devuelve el precio por
+// usuario que le deja (0 si no había nada que rebajar).
+//
+// Primero en Mollie, que es quien cobra, y después en el contrato local, contra
+// el que el webhook juzga cada cobro. En ese orden porque los dos fallos no
+// cuestan lo mismo: si falla Mollie no ha cambiado nada y la marca no se pone; si
+// falla lo local, Mollie ya cobra lo nuevo y el webhook rechaza esas mensualidades
+// —Mollie reintenta el aviso durante horas— hasta que repetir la marca lo complete,
+// porque mandar a Mollie el mismo importe otra vez no cambia nada. La fecha del
+// cambio se toma DESPUÉS de Mollie: todo cobro creado antes sale con el precio de
+// antes (CobraLoFirmado).
+func (s *Server) rebajarContratoEducativo(ctx context.Context, orgID string) (int, error) {
+	sub, err := s.store.GetOrgSubscription(ctx, orgID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	precio, baja := sub.RebajaEducativa()
+	if !baja {
+		return 0, nil
+	}
+	if err := s.billing.CambiarImporteDeSuscripcion(ctx, sub.ProviderCustomerID, sub.ProviderSubscriptionID,
+		sub.Seats, sub.Seats*precio); err != nil {
+		return 0, err
+	}
+	cambiado, err := s.store.RebajarPrecioDeContrato(ctx, orgID, sub.UnitPriceCents, precio, time.Now().UTC())
+	if err != nil {
+		return 0, err
+	}
+	if !cambiado {
+		return 0, errors.New("el contrato cambió mientras se rebajaba")
+	}
+	return precio, nil
 }

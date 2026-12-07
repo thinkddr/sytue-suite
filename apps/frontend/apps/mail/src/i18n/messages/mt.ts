@@ -122,6 +122,7 @@ export const mt: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Il-ħin biex tikkanċella l-bgħit ġie ssejvjat',
   'settings.readingSaved': 'Is-settings tal-qari ġew issejvjati',
+  'settings.onThisDevice': 'Fuq dan l-apparat',
   'settings.readingTitle': 'Qari',
   'settings.autoAdvanceTitle': 'Wara l-arkivjar jew it-tħassir',
   'settings.autoAdvanceDescription':

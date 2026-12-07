@@ -204,6 +204,9 @@ export const nl: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 geselecteerd', other: '{count} geselecteerd' },
   'files.selection.move': 'Verplaatsen',
   'files.selection.download': 'Downloaden',
+  'files.zip.tooLarge':
+    'De selectie is groter dan 512 MB en past niet in een ZIP die in de browser wordt gemaakt. Ze kan in delen worden gedownload.',
+  'files.zip.failed': 'De ZIP kon niet worden gemaakt.',
   'files.selection.trash': 'Prullenbak',
   'files.selection.clear': 'Selectie wissen',
   'shortcuts.title': 'Sneltoetsen',

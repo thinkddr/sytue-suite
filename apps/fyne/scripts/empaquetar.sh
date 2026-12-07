@@ -100,6 +100,12 @@ iossimulator) shift ;;
 plist-simulador) shift ;;
 # `empaquetar.sh nombre-movil <app>` imprime el nombre bajo el icono en iOS y Android.
 nombre-movil) shift ;;
+# `empaquetar.sh nombre-apple <app>` imprime su nombre en las tiendas de Apple («Sytue One»
+# para el Hub, ver «SYTUE ONE EN LAS TIENDAS DE APPLE»), y `etiquetas-apple <app>`, sus
+# etiquetas de Go ahí (sin `tienda`, que añade la Mac App Store). Los usan generar.py,
+# play/generar.ts, ci_scripts/ci_post_clone.sh y el test. `plist-tienda <app> <ios|macos>`
+# imprime lo que plist_apple escribe de esquemas, documentos y permisos en esas tiendas.
+nombre-apple | etiquetas-apple | plist-tienda) shift ;;
 # Expone la copia de metadatos canónicos para probar el plist efectivo sin un Mac.
 cifrado-apple) shift ;;
 # `empaquetar.sh verificar <artefacto> <goarch>` expone SOLO el guardián de
@@ -124,6 +130,9 @@ esquemas) shift ;;
 # publican de ella. Los usan el test, los workflows y `traer-instaladores.sh`, para
 # que nadie repita la lista.
 paquetes | publicables) shift ;;
+# `empaquetar.sh java-android <android.jar>` compila el Java propio de Android contra ese
+# android.jar y corre sus pruebas en la JVM (`java_android`), sin compilar ninguna app.
+java-android) shift ;;
 # `empaquetar.sh derechos-tienda <app> <equipo>` imprime los derechos (entitlements) con
 # los que esa app se firma para la Mac App Store: el test los mira sin un Mac.
 derechos-tienda | derechos-sesion) shift ;;
@@ -163,6 +172,9 @@ xcode) shift ;;
   echo "     $0 widgets-apple   (si|no: SYTUE_WIDGETS_APPLE de apps/fyne/xcode/Sytue.xcconfig)" >&2
   echo "     $0 refresco-ios <app|directorio>" >&2
   echo "     $0 plist-simulador <app>" >&2
+  echo "     $0 nombre-apple <app|directorio>" >&2
+  echo "     $0 etiquetas-apple <app|directorio>" >&2
+  echo "     $0 plist-tienda <app> <ios|macos>" >&2
   echo "     $0 cifrado-apple <Info.plist canónico> <Info.plist del artefacto>" >&2
   echo "     $0 verificar <artefacto> <goarch>" >&2
   echo "     $0 verificar-pie <ejecutable|.tar.xz>" >&2
@@ -177,6 +189,14 @@ xcode) shift ;;
   echo "     $0 instalar-sh <nombre del bundle>" >&2
   exit 2
   ;;
+esac
+# Las tiendas de Apple (la App Store de iOS, su Simulador y la Mac App Store, por este guion
+# o por la fase de Xcode), donde una app puede llevar otras dentro (`conjunto_activo`, ver
+# «SYTUE ONE EN LAS TIENDAS DE APPLE»). Las órdenes que imprimen algo de esas tiendas —sus
+# derechos de sandbox, su refresco, su plist— también.
+tienda_apple=""
+case "$plataforma" in
+ios | iossimulator | macappstore | xcode | plist-simulador | derechos-tienda | refresco-ios | nombre-apple | etiquetas-apple | plist-tienda) tienda_apple=si ;;
 esac
 # La Mac App Store es macOS con otra firma y otra caja: todo lo que dice `macos` vale.
 tienda=""
@@ -200,6 +220,180 @@ metadato() { # <dir> <clave> [sección]
   fi
 }
 
+# --- SYTUE ONE EN LAS TIENDAS DE APPLE: UN BINARIO CON SECCIONES ----------------
+# Decisión del dueño (2026-12-06, apps/fyne/conjunto/LEEME.md): SOLO en la App Store de iOS
+# y en la Mac App Store, el Hub sale como «Sytue One» con Docus, Calcus, Diapos, CertiPDF,
+# Notes, Drive, Photos, Bases y ERP dentro, como secciones del mismo binario; y Mail, con
+# Contacts. Lo declara el anfitrión en su FyneApp.toml (`conjunto_apple = "docus,…"`) y, en
+# los empaquetados de esas tiendas (`tienda_apple`: ios, iossimulator, macappstore y la fase
+# de Xcode), quiere decir:
+#
+#   - la etiqueta de Go `conjunto` (`etiquetas_go`), con la que cmd/<anfitrión> monta sus
+#     secciones (cmd/hub/conjunto.go);
+#   - el nombre «Sytue <Clave>», el de su esquema (`nombre_apple`): «Sytue One» y no «Sytue
+#     Hub», en CFBundleName, CFBundleDisplayName y el .app;
+#   - lo que el sistema tiene que saber de cada sección, sumado al anfitrión
+#     (`con_secciones`): sus esquemas `sytue-<producto>` y sus `esquemas_extra` (lo que las
+#     demás apps ya mandan a Docus o a Drive llega a Sytue One), sus tipos de documento, la
+#     fototeca de Photos (las claves de uso del Info.plist y el derecho de sandbox) y sus
+#     derechos de sandbox (`derechos_tienda`): la unión, y nunca `network.server`, porque una
+#     app con llamadas no puede ir dentro (`conjunto_de`);
+#   - las contenidas no se publican solas (`publicables ios|macappstore`) ni se empaquetan
+#     sueltas para esas tiendas (`contenidas_apple`).
+#
+# LO QUE NO ENTRA, DE MOMENTO: la extensión File Provider de Drive (Drive en «Archivos» y en
+# el Finder, `archivos = "si"`). Va atada al App ID de Drive —su App Group `group.<App ID>`,
+# su grupo de llavero `.shared` y sus perfiles (`derechos_archivos`)— y llevarla a
+# `eu.sytue.one` es otra migración: dentro de Sytue One, Drive va sin ella. Tampoco se
+# suman `llamadas`, `enlaces` ni `archivos` de las secciones. En Developer ID la sigue
+# llevando Sytue Drive.
+#
+# El refresco del widget en segundo plano de iOS es UNO por binario, el del anfitrión
+# (`<App ID>.refresco`, `plist_refresco`): el fork registra el primero de
+# BGTaskSchedulerPermittedIdentifiers. Los widgets de las secciones van en la extensión de
+# WidgetKit del anfitrión (`SytueWidgetSecciones`, apps/fyne/xcode/generar.py).
+#
+# Android, el .dmg de Developer ID, Linux y Windows no cambian: ahí `tienda_apple` está
+# vacía y cada app es su binario, con su nombre, su esquema y sus derechos, como siempre.
+
+# Las apps que lleva dentro el anfitrión `<dir>` (su `conjunto_apple`), por nombre y una por
+# línea, en su orden; nada si no declara ninguna. Lo que no puede ir dentro es rojo, no se
+# salta: una app que no existe, la demo, ella misma, una que lleva otras (no se anidan),
+# una con llamadas (pediría `network.server`) o una repetida.
+conjunto_de() { # <dir del anfitrión>
+  local lista n d vistas=" "
+  lista="$(metadato "$1" conjunto_apple | tr -d ' ')"
+  [ -n "$lista" ] || return 0
+  for n in ${lista//,/ }; do
+    d="$FYNE/$ARBOL/$n"
+    if ! [[ "$n" =~ ^[a-z]+$ ]] || [ ! -f "$d/FyneApp.toml" ] || [ "$n" = demo ] || [ "$n" = "$(basename "$1")" ]; then
+      echo "::error::$(basename "$1"): «$n» no es una app de $ARBOL que pueda ir dentro (conjunto_apple)" >&2
+      return 1
+    fi
+    case "$vistas" in *" $n "*)
+      echo "::error::$(basename "$1"): $n está dos veces en conjunto_apple" >&2
+      return 1
+      ;;
+    esac
+    vistas="$vistas$n "
+    if [ -n "$(metadato "$d" conjunto_apple)" ]; then
+      echo "::error::$(basename "$1"): $n lleva a su vez otras apps; un conjunto no va dentro de otro" >&2
+      return 1
+    fi
+    if [ "$(metadato "$d" llamadas)" = si ]; then
+      echo "::error::$(basename "$1"): $n tiene llamadas y pediría network.server; no puede ir dentro" >&2
+      return 1
+    fi
+    printf '%s\n' "$n"
+  done
+}
+
+# Todas las apps que van dentro de otra en las tiendas de Apple, por nombre, una por línea.
+# Una app dentro de dos anfitriones es rojo: no se sabría a cuál se suma.
+contenidas_apple() {
+  local t c n vistas=" "
+  for t in "$FYNE"/"$ARBOL"/*/FyneApp.toml; do
+    [ -f "$t" ] || continue
+    c="$(conjunto_de "$(dirname "$t")")" || return 1
+    for n in $c; do
+      case "$vistas" in *" $n "*)
+        echo "::error::$n va dentro de dos apps (conjunto_apple): solo puede tener un anfitrión" >&2
+        return 1
+        ;;
+      esac
+      vistas="$vistas$n "
+      printf '%s\n' "$n"
+    done
+  done
+}
+
+# Si ESTE empaquetado lleva las secciones de la app: en las tiendas de Apple y si la app las
+# declara. Fuera de ellas, nunca.
+conjunto_activo() { # <dir de la app>
+  [ -n "${tienda_apple:-}" ] && [ -n "$(metadato "$1" conjunto_apple)" ]
+}
+
+# La app y, si `conjunto_activo`, sus secciones: un directorio por línea, la app primero.
+con_secciones() { # <dir de la app>
+  local c n
+  printf '%s\n' "$1"
+  conjunto_activo "$1" || return 0
+  c="$(conjunto_de "$1")" || return 1
+  for n in $c; do printf '%s\n' "$FYNE/$ARBOL/$n"; done
+}
+
+# «si» si la app o, con sus secciones (`con_secciones`), alguna de ellas declara `<clave> =
+# "si"`: los ficheros que elige la persona y la fototeca. Nada si ninguna.
+alguna_declara() { # <dir de la app> <clave>
+  local ds d
+  ds="$(con_secciones "$1")" || return 1
+  while IFS= read -r d; do
+    if [ "$(metadato "$d" "$2")" = si ]; then
+      printf 'si'
+      return 0
+    fi
+  done <<<"$ds"
+}
+
+# EL NOMBRE EN LAS TIENDAS DE APPLE. El de siempre (`Name`), salvo el de un anfitrión con sus
+# secciones, que es el de la suite que lleva dentro, por su esquema: `sytue-one` → «Sytue
+# One» (el Hub), `sytue-mail` → «Sytue Mail». Es el CFBundleName, el CFBundleDisplayName, el
+# nombre del .app y el de la ficha (apps/fyne/appstore/<app>/<locale>/name.txt).
+nombre_apple() { # <dir de la app>
+  local clave
+  if conjunto_activo "$1"; then
+    clave="$(metadato "$1" esquema)"
+    clave="${clave#sytue-}"
+    if [[ "$clave" =~ ^[a-z]+$ ]]; then
+      printf 'Sytue %s%s' "$(printf '%s' "${clave:0:1}" | tr '[:lower:]' '[:upper:]')" "${clave:1}"
+      return 0
+    fi
+    echo "::error::$1: el anfitrión de un conjunto necesita un esquema sytue-<clave>" >&2
+    return 1
+  fi
+  metadato "$1" Name
+}
+
+# Las etiquetas de Go de una app: las de toda compilación y, si `conjunto_activo`, `conjunto`.
+# La Mac App Store añade `tienda` donde compila (compilar_mac). Todo lo que compila para las
+# tiendas de Apple las saca de aquí, también ci_scripts/ci_post_clone.sh (`etiquetas-apple`).
+etiquetas_go() { # <dir de la app>
+  if conjunto_activo "$1"; then
+    printf '%s,conjunto' "${ETIQUETAS_BASE:-goolm}"
+  else
+    printf '%s' "${ETIQUETAS_BASE:-goolm}"
+  fi
+}
+
+# Una app que va dentro de otra no se empaqueta suelta para las tiendas de Apple: ahí no
+# existe. Rojo, con el nombre del anfitrión, si se pide.
+no_contenida_apple() { # <app>
+  local n t c
+  [ -n "${tienda_apple:-}" ] || return 0
+  for t in "$FYNE"/"$ARBOL"/*/FyneApp.toml; do
+    [ -f "$t" ] || continue
+    c="$(conjunto_de "$(dirname "$t")")" || return 1
+    for n in $c; do
+      if [ "$n" = "$1" ]; then
+        echo "::error::en las tiendas de Apple, $1 va dentro de $(basename "$(dirname "$t")") (conjunto_apple): empaqueta $(basename "$(dirname "$t")")" >&2
+        return 1
+      fi
+    done
+  done
+}
+if [ "$plataforma" = nombre-apple ] || [ "$plataforma" = etiquetas-apple ]; then
+  d="${1:?uso: $0 $plataforma <app|directorio>}"
+  [ -d "$d" ] || d="$FYNE/$ARBOL/$1"
+  [ -f "$d/FyneApp.toml" ] || {
+    echo "::error::$1 no es una app de apps/fyne/$ARBOL con FyneApp.toml" >&2
+    exit 1
+  }
+  con_secciones "$d" >/dev/null || exit 1
+  if [ "$plataforma" = nombre-apple ]; then valor="$(nombre_apple "$d")"; else valor="$(etiquetas_go "$d")"; fi
+  printf '%s\n' "$valor"
+  exit 0
+fi
+
 # EL NOMBRE BAJO EL ICONO EN EL TELÉFONO (CFBundleDisplayName en iOS, android:label en
 # Android). Ni iOS ni los lanzadores de Android dejan elegir letra, tamaño ni líneas: dan
 # ~12 caracteres en una línea y, si no caben, iOS APRIETA el espaciado hasta que el
@@ -208,10 +402,12 @@ metadato() { # <dir> <clave> [sección]
 # «Sytue CertiPDF», «Sytue Notepads») el espacio se cambia por un ESPACIO EN (U+2002), el
 # doble de ancho, que sigue viéndose apretado. Experimental, decidido por el dueño: en los
 # que caben se queda el espacio normal, que si no se vería más ancho que el resto, y en
-# escritorio, la tienda y Ajustes el nombre es el de siempre (`Name` del FyneApp.toml).
+# escritorio, la tienda y Ajustes el nombre es el de siempre (`Name` del FyneApp.toml),
+# salvo el de un anfitrión con secciones en las tiendas de Apple (`nombre_apple`).
 nombre_movil() { # <dir de la app>
   local n en
-  n="$(metadato "$1" Name)"
+  # En las tiendas de Apple, el de la tienda (`nombre_apple`: «Sytue One»); en Android, `Name`.
+  n="$(nombre_apple "$1")" || return 1
   # El espacio en se escribe por sus bytes UTF-8: así no depende del locale del runner
   # ni de que el editor lo conserve invisible en el fuente.
   printf -v en '\xe2\x80\x82'
@@ -277,9 +473,12 @@ sufijo() { # <plataforma> -> lo que va detrás de `sytue-<bundle>-`
 #   - app-sandbox: lo exige la tienda.
 #   - application-identifier y team-identifier: tienen que casar con el perfil embebido.
 #   - network.client: toda la suite habla con sus servicios por HTTPS.
-#   - network.server: el login vuelve del navegador a un puerto del propio equipo
-#     (127.0.0.1:8921, RFC 8252 §7.3, apps/nucleo/auth/oidc.go) y escuchar, aunque sea en
-#     loopback, es de este derecho. En Rooms y Cast lo usa además WebRTC.
+#   - network.server: SOLO las que tienen llamadas (`llamadas`, Rooms y Cast). WebRTC abre
+#     sockets UDP locales (los candidatos ICE de LiveKit) por los que ENTRA el audio y el
+#     vídeo, y abrirlos es de este derecho. El login de la tienda no escucha en ningún
+#     puerto: vuelve por el esquema propio de la app, como en iOS
+#     (apps/fyne/sesion/vuelta_tienda.go). Apple rechaza el derecho en una app que no lo
+#     usa (mensaje automático de revisión del 17/10/2026).
 #   - files.downloads.read-write: las quince guardan lo que se baja en Descargas
 #     (`ficheros.Carpeta`), que dentro del sandbox es un enlace a la de verdad.
 #   - application-groups y keychain-access-groups, las dos con `<equipo>.eu.sytue.suite`:
@@ -290,6 +489,10 @@ sufijo() { # <plataforma> -> lo que va detrás de `sytue-<bundle>-`
 #   - device.audio-input y device.camera: solo las que tienen llamadas (`llamadas`).
 #   - personal-information.photos-library: solo las que leen la fototeca de Fotos
 #     (`fototeca = "si"`, Photos y su copia de seguridad, apps/nucleo/carrete).
+#   - Sytue One (un anfitrión con sus secciones, «SYTUE ONE EN LAS TIENDAS DE APPLE»): los
+#     de arriba con lo que pida CUALQUIERA de sus secciones (`files.user-selected` y la
+#     fototeca). Ninguna sección trae llamadas ni File Provider: ni network.server, ni
+#     cámara y micrófono, ni el grupo `.shared` de Drive.
 #   - un SEGUNDO keychain-access-group, `<equipo>.<App ID>.shared`: solo las que llevan
 #     la extensión File Provider (`archivos = "si"`, Drive). Ahí deja la app la contraseña
 #     de aplicación con la que la extensión habla WebDAV, y es un grupo aparte para que la
@@ -371,19 +574,25 @@ grupos_sesion_apple() { # [equipo esperado]
 }
 
 derechos_tienda() { # <dir de la app> <equipo de Apple (Team ID)>
-  local appid equipo="${2:-}" clave
+  local appid equipo="${2:-}" clave ficheros fototeca
   appid="$(metadato "$1" ID)"
   [ -n "$appid" ] && [[ "$equipo" =~ ^[A-Z0-9]{10}$ ]] || {
     echo "::error::derechos de tienda: $1 no declara ID o «$equipo» no es un Team ID de Apple" >&2
     return 1
   }
+  # Sytue One: lo que pide cualquiera de sus secciones (`alguna_declara`). Las llamadas, el
+  # File Provider y los grupos son solo del anfitrión: ninguna sección los trae.
+  ficheros="$(alguna_declara "$1" ficheros)" || return 1
+  fototeca="$(alguna_declara "$1" fototeca)" || return 1
   grupos_sesion_apple "$equipo" || return 1
   printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n'
   printf '\t<key>com.apple.application-identifier</key><string>%s.%s</string>\n' "$equipo" "$appid"
   printf '\t<key>com.apple.developer.team-identifier</key><string>%s</string>\n' "$equipo"
-  for clave in app-sandbox network.client network.server files.downloads.read-write; do
+  for clave in app-sandbox network.client files.downloads.read-write; do
     printf '\t<key>com.apple.security.%s</key><true/>\n' "$clave"
   done
+  [ "$(metadato "$1" llamadas)" != si ] ||
+    printf '\t<key>com.apple.security.network.server</key><true/>\n'
   # Preferencias y estado de acceso de Drive son de la suite, también sin widgets.
   # Se conserva el grupo legado únicamente para migrar las preferencias de MAS.
   printf '\t<key>com.apple.security.application-groups</key><array><string>%s</string><string>%s</string>' "$GRUPO_CONTENEDOR_SUITE" "$GRUPO_LLAVERO_SUITE"
@@ -395,11 +604,11 @@ derechos_tienda() { # <dir de la app> <equipo de Apple (Team ID)>
   printf '\t<key>keychain-access-groups</key><array><string>%s.%s</string><string>%s</string>' "$equipo" "$appid" "$GRUPO_LLAVERO_SUITE"
   [ "$(metadato "$1" archivos)" != si ] || printf '<string>%s.%s.shared</string>' "$equipo" "$appid"
   printf '</array>\n'
-  [ "$(metadato "$1" ficheros)" != si ] ||
+  [ "$ficheros" != si ] ||
     printf '\t<key>com.apple.security.files.user-selected.read-write</key><true/>\n'
   [ "$(metadato "$1" llamadas)" != si ] ||
     printf '\t<key>com.apple.security.device.audio-input</key><true/>\n\t<key>com.apple.security.device.camera</key><true/>\n'
-  [ "$(metadato "$1" fototeca)" != si ] ||
+  [ "$fototeca" != si ] ||
     printf '\t<key>com.apple.security.personal-information.photos-library</key><true/>\n'
   printf '</dict></plist>\n'
 }
@@ -777,7 +986,8 @@ SH
 plist_simulador() { # <dir de la app>
   local appid nombre
   appid="$(metadato "$1" ID)"
-  nombre="$(metadato "$1" Name)"
+  # El de la tienda: el Simulador hace de iPhone (`nombre_apple`, «Sytue One» para el Hub).
+  nombre="$(nombre_apple "$1")" || return 1
   [ -n "$appid" ] && [ -n "$nombre" ] || {
     echo "::error::$1: FyneApp.toml sin ID o sin Name" >&2
     return 1
@@ -844,8 +1054,13 @@ if [ "$plataforma" = publicables ]; then
   # 6ab6cbfb40438575afb17ba6). Lo vigila empaquetar-test.sh.
   lista=paquetes
   case "$1" in android* | ios | macappstore) lista=apps_moviles ;; esac
+  # En las tiendas de Apple, las que van dentro de otra no salen solas (Docus y las demás
+  # van en Sytue One; ver «SYTUE ONE EN LAS TIENDAS DE APPLE»). Android, igual que siempre.
+  dentro=" "
+  case "$1" in ios | macappstore) dentro=" $(contenidas_apple | tr '\n' ' ')" || exit 1 ;; esac
   while read -r b _; do
     [ "$b" = demo ] && continue
+    case "$dentro" in *" $b "*) continue ;; esac
     # El bundle de escritorio ya lleva su nombre («sytue-office»); una app móvil va con
     # el prefijo de su árbol (`sytue-office-` en Sytue Office), como su ejecutable.
     if [ "$lista" = apps_moviles ]; then f="${PREFIJO:-sytue-}$b-$(sufijo "$1")"; else f="sytue-$b-$(sufijo "$1")"; fi
@@ -979,7 +1194,20 @@ uti_de() { # <extensión> -> UTI
 }
 
 extensiones_de() { # <dir de la app> -> extensiones separadas por espacios
-  sed -n 's/^[[:space:]]*extensiones[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$1/FyneApp.toml" | head -1 | tr ',' ' '
+  local ds d e todas=" "
+  if ! conjunto_activo "$1"; then
+    sed -n 's/^[[:space:]]*extensiones[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$1/FyneApp.toml" | head -1 | tr ',' ' '
+    return 0
+  fi
+  # Sytue One: las suyas y las de sus secciones (Docus, Calcus, Diapos, CertiPDF), sin repetir.
+  ds="$(con_secciones "$1")" || return 1
+  while IFS= read -r d; do
+    for e in $(sed -n 's/^[[:space:]]*extensiones[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$d/FyneApp.toml" | head -1 | tr ',' ' '); do
+      case "$todas" in *" $e "*) ;; *) todas="$todas$e " ;; esac
+    done
+  done <<<"$ds"
+  todas="${todas# }"
+  printf '%s\n' "${todas% }"
 }
 
 # UN SEGUNDO ESQUEMA (o más) por app: `[Development] esquemas_extra = "mailto"`. Mail de
@@ -1008,11 +1236,24 @@ esquemas_extra_de() { # <dir de la app> -> esquemas separados por espacios
   done
 }
 
+# Sytue One registra además los esquemas de sus secciones, `sytue-docs`, `sytue-notes`… y sus
+# `esquemas_extra`: los enlaces que las demás apps (y los widgets, y los avisos) mandan a un
+# producto que en las tiendas de Apple ya no es una app suelta llegan a ella.
 plist_esquemas() { # <dir de la app> -> órdenes de PlistBuddy de CFBundleURLTypes
-  local appid esquema extra e i=1
+  local appid esquema extra e i=1 ds d propio
   appid="$(metadato "$1" ID)"
   esquema="$(metadato "$1" esquema)"
   extra="$(esquemas_extra_de "$1")" || return 1
+  ds="$(con_secciones "$1")" || return 1
+  while IFS= read -r d; do
+    [ "$d" != "$1" ] || continue
+    propio="$(metadato "$d" esquema)"
+    [[ "$propio" =~ ^sytue-[a-z]+$ ]] || {
+      echo "::error::$d: una sección necesita su esquema sytue-<producto>" >&2
+      return 1
+    }
+    extra="$extra$propio $(esquemas_extra_de "$d")" || return 1
+  done <<<"$ds"
   printf '%s\n' "Add :CFBundleURLTypes array" "Add :CFBundleURLTypes:0 dict" \
     "Add :CFBundleURLTypes:0:CFBundleURLName string $appid" \
     "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \
@@ -1481,6 +1722,36 @@ proveedor_documentos() { # <appid> <si|""> -> <provider> o nada
   printf '\t</provider>'
 }
 
+# Los ajustes de la edición en Sytue Office para Android (nucleo/local/espacio,
+# compartir.go): cada app guarda su copia y al abrirse se trae lo más nuevo de las demás.
+# El permiso es de FIRMA: Android solo lo concede a las apps firmadas con la misma clave
+# que la que lo declara. Lo declaran las quince, y con otra clave la segunda no se instala
+# (INSTALL_FAILED_DUPLICATE_PERMISSION): las quince van con la misma clave de firma de Play.
+PERMISO_AJUSTES=eu.sytue.office.permission.AJUSTES
+
+# El permiso, pedirlo, y las demás apps de la edición en `<queries>`: desde Android 11,
+# PackageManager no enseña un paquete que no se declara, y sin verlas no se les pregunta.
+ajustes_queries() { # <appid> -> <permission>, <uses-permission> y <queries>
+  local t id
+  printf '\t<permission android:name="%s"\n\t\tandroid:protectionLevel="signature" />\n' "$PERMISO_AJUSTES"
+  printf '\t<uses-permission android:name="%s" />\n\t<queries>\n' "$PERMISO_AJUSTES"
+  for t in "$FYNE/$ARBOL"/*/FyneApp.toml; do
+    [ -f "$t" ] || continue
+    id="$(metadato "$(dirname "$t")" ID)"
+    [ -z "$id" ] || [ "$id" = "$1" ] || printf '\t\t<package android:name="%s" />\n' "$id"
+  done
+  printf '\t</queries>'
+}
+
+# El proveedor que sirve los ajustes de esta app (AjustesCompartidos.java). Exportado, para
+# que lleguen las demás, y con el permiso, para que solo lleguen ellas: el sistema lo exige
+# en `openFile`, pero NO en `call`, y por eso la clase mira además el paquete y la firma de
+# quien llama. Sin `grantUriPermissions`: nadie recibe acceso por un URI.
+ajustes_proveedor() { # <appid> -> <provider>
+  printf '\t<provider android:name="eu.sytue.nativo.AjustesCompartidos"\n\t\tandroid:authorities="%s.sytue.ajustes"\n' "$1"
+  printf '\t\tandroid:exported="true"\n\t\tandroid:grantUriPermissions="false"\n\t\tandroid:permission="%s" />' "$PERMISO_AJUSTES"
+}
+
 # Los permisos que el manifiesto PIDE: los `<uses-permission>` del volcado de aapt2, y no
 # cualquier `android.permission.*` que aparezca —el proveedor de Drive EXIGE uno a quien
 # lo llama (MANAGE_DOCUMENTS), y eso no es pedirlo—.
@@ -1588,6 +1859,45 @@ if [ "$plataforma" = refresco-ios ]; then
   plist_refresco "$d"
   exit $?
 fi
+# LOS PERMISOS QUE SE EXPLICAN en el Info.plist, `<clave del plist>=<clave del catálogo>`, uno
+# por línea: Face ID (iOS), micrófono y cámara (las apps con `llamadas`) y la fototeca
+# (`fototeca`: leerla para la copia de seguridad y guardar en ella lo que se baja; sin las
+# dos claves, iOS y macOS matan la app al pedir el permiso, apps/nucleo/carrete). En Sytue
+# One, la fototeca de cualquiera de sus secciones (Photos).
+usos_apple() { # <macos|ios|iossimulator> <dir de la app>
+  local fototeca
+  fototeca="$(alguna_declara "$2" fototeca)" || return 1
+  [ "$1" = macos ] || echo NSFaceIDUsageDescription=shell.lock.faceIdUsage
+  [ "$(metadato "$2" llamadas)" != "si" ] || printf '%s\n' NSMicrophoneUsageDescription=shell.call.microphoneUsage NSCameraUsageDescription=shell.call.cameraUsage
+  [ "$fototeca" != "si" ] || printf '%s\n' NSPhotoLibraryUsageDescription=shell.photos.libraryUsage NSPhotoLibraryAddUsageDescription=shell.photos.libraryAddUsage
+}
+
+# `empaquetar.sh plist-tienda <app> <ios|macos>`: lo que plist_apple escribe en el Info.plist
+# de esa app en las tiendas de Apple —el nombre, los esquemas, los tipos de documento, el
+# refresco (iOS) y las claves de los permisos (`uso <clave>`)—, con las mismas funciones y sin
+# un Mac: lo mira el test (y ahí se ve Sytue One con lo de sus secciones).
+if [ "$plataforma" = plist-tienda ]; then
+  d="$FYNE/$ARBOL/${1:?uso: $0 plist-tienda <app> <ios|macos>}"
+  case "${2:-}" in ios | macos) ;; *)
+    echo "uso: $0 plist-tienda <app> <ios|macos>" >&2
+    exit 2
+    ;;
+  esac
+  [ -f "$d/FyneApp.toml" ] || {
+    echo "::error::apps/fyne/$ARBOL/$1 no existe o no tiene FyneApp.toml" >&2
+    exit 1
+  }
+  no_contenida_apple "$1" || exit 1
+  valor="$(nombre_apple "$d")" || exit 1
+  printf 'nombre %s\n' "$valor"
+  plist_esquemas "$d" || exit 1
+  plist_documentos "$d" || exit 1
+  [ "$2" = macos ] || plist_refresco "$d" || exit 1
+  valor="$(usos_apple "$2" "$d")" || exit 1
+  while IFS= read -r o; do [ -z "$o" ] || printf 'uso %s\n' "${o%%=*}"; done <<<"$valor"
+  exit 0
+fi
+
 if [ "$plataforma" = documentos-mac ] || [ "$plataforma" = registro-windows ]; then
   d="${1:?uso: $0 $plataforma <app|directorio>}"
   [ -d "$d" ] || d="$FYNE/$ARBOL/$1"
@@ -1742,6 +2052,140 @@ if [ "$plataforma" = verificar-permisos-apple ]; then
   [ $# -eq 1 ] || { echo 'uso: empaquetar.sh verificar-permisos-apple <app>' >&2; exit 2; }
   verificar_permisos_apple "$1"
   exit $?
+fi
+
+# EL JAVA PROPIO DE ANDROID, compilado contra el android.jar de la API de destino y con sus
+# pruebas en la JVM. Lo llaman la compilación de Android (abajo, justo antes de d8) y
+# `empaquetar.sh java-android <android.jar>`, que ci-mobile corre en cada despacho sin NDK,
+# aapt2 ni bundletool: hasta ahora este Java solo se compilaba al empaquetar una release de
+# Android, y el de los widgets de las tandas del 2026-11-24 y 25 no lo había compilado
+# nadie. Deja las clases en <carpeta>/cls, que es de donde las toma d8.
+java_android() { # <android.jar> <carpeta>
+  local ANDROID_JAR="$1" dex_tmp="$2" fork_fyne fuente prueba_sesion
+  local java_propias
+  # `go list -m` da el directorio de un módulo solo si ya está en la caché: en una máquina
+  # recién hecha (Codemagic) salía VACÍO y javac buscaba `/internal/driver/mobile/app`
+  # (build 6ab946479c453db833436cc8). Se descarga antes, y un vacío para aquí.
+  # Desde vendor/ (un árbol autónomo de Sytue Office, con GOPROXY=off) no hay ni caché ni
+  # descarga: el fork está en vendor/ con el nombre de módulo de Fyne, que es lo que se
+  # compila, y `go mod download` fallaría.
+  if [ -n "$desde_vendor" ] && [ -d "$vendor_go/fyne.io/fyne/v2/internal/driver/mobile/app" ]; then
+    fork_fyne="$vendor_go/fyne.io/fyne/v2"
+  else
+    (cd "$FYNE" && go mod download fyne.io/fyne/v2)
+    fork_fyne="$(cd "$FYNE" && go list -m -f '{{with .Replace}}{{.Dir}}{{else}}{{.Dir}}{{end}}' fyne.io/fyne/v2)"
+  fi
+  [ -n "$fork_fyne" ] && [ -d "$fork_fyne/internal/driver/mobile/app" ] || {
+    echo "::error::no se encuentra el fork de Fyne en la caché de módulos ni en vendor/ («$fork_fyne»): sin él no hay dex." >&2
+    exit 1
+  }
+  # Listas en arrays y no `$(find …)` troceado: una ruta con espacios se partiría. Con
+  # `while read` y no mapfile, que bash 3.2 (el de macOS) no tiene.
+  java_propias=()
+  while IFS= read -r fuente; do java_propias+=("$fuente"); done < <(find "$FYNE/android/java" -name '*.java')
+  # Pins finales por paquete, no la firma de subida del AAB. La activación queda en
+  # el catálogo revisado; nunca la cambia un env del runner ni una preferencia.
+  # Sytue Office no tiene sesión que compartir (PLAN-EDICION-LOCAL §7.2): su SesionFirmas
+  # sale apagado y sin ningún paquete de confianza, sin el catálogo de la conectada ni sus
+  # cmd/*/FyneApp.toml, que un árbol autónomo de la edición no lleva. Lo mismo en sytue-one
+  # que en sytue-suite: el mismo dex de la misma fuente.
+  if [ "$ARBOL" = cmd-local ]; then
+    python3 "$AQUI/android-sesion.py" java "$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java" --edicion local
+  else
+    python3 "$AQUI/android-sesion.py" java "$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java"
+  fi
+  java_propias+=("$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java")
+  # `-encoding UTF-8`: los comentarios van en castellano, y un JDK con el locale en ASCII
+  # (el contenedor del frontal) no compila ni una clase sin él.
+  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -cp "$ANDROID_JAR" -d "$dex_tmp/cls" \
+    "$fork_fyne"/internal/driver/mobile/app/*.java ${java_propias[@]+"${java_propias[@]}"} >/dev/null
+  # El cliente WebDAV del proveedor de Drive es Java sin Android: su prueba corre aquí, en
+  # la JVM del mismo JDK, antes de meterlo en ninguna APK.
+  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
+    "$FYNE/android/java/eu/sytue/nativo/WebDAV.java" "$FYNE/android/prueba/eu/sytue/nativo/WebDAVPrueba.java" >/dev/null
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.WebDAVPrueba
+  # Las reglas de los ajustes compartidos de Sytue Office (quién pide, a quién se le pide y
+  # qué se sirve), y el estado de un árbol fijo, que es el fichero que lee Go
+  # (TestElEstadoDeAndroidEsElMismoEnGoYEnJava): las dos mitades dicen lo mismo.
+  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
+    "$FYNE/android/java/eu/sytue/nativo/AjustesReglas.java" "$FYNE/android/prueba/eu/sytue/nativo/AjustesCompartidosPrueba.java"
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.AjustesCompartidosPrueba \
+    "$FYNE/../nucleo/local/espacio/testdata/estado-android.json"
+  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
+    "$FYNE/android/java/eu/sytue/nativo/DocumentosIdentidad.java" "$FYNE/android/prueba/eu/sytue/nativo/DocumentosIdentidadPrueba.java"
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.DocumentosIdentidadPrueba
+  # La preferencia de Drive y la confianza del broker con el SesionFirmas que va en el dex:
+  # el de la conectada con sus firmas de Play (DrivePreferenciaPrueba) y el de Sytue Office,
+  # que no confía en nadie (SesionLocalPrueba).
+  prueba_sesion=DrivePreferenciaPrueba
+  if [ "$ARBOL" = cmd-local ]; then prueba_sesion=SesionLocalPrueba; fi
+  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
+    "$FYNE/android/java/eu/sytue/nativo/DrivePreferencia.java" "$FYNE/android/java/eu/sytue/nativo/SesionConfianza.java" \
+    "$FYNE/android/java/eu/sytue/nativo/RefrescoReglas.java" \
+    "$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java" "$FYNE/android/prueba/eu/sytue/nativo/$prueba_sesion.java"
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" "eu.sytue.nativo.$prueba_sesion"
+  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
+    "$FYNE/android/java/eu/sytue/nativo/WidgetSnapshot.java" "$FYNE/android/prueba/eu/sytue/nativo/WidgetSnapshotPrueba.java" \
+    "$FYNE/android/prueba/eu/sytue/nativo/WidgetsBloqueoPrueba.java"
+  # El contrato del formato 3 es el mismo fichero que corren Go y Swift.
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.WidgetSnapshotPrueba \
+    "$FYNE/../nucleo/widgets/testdata/contrato.tsv"
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.WidgetsBloqueoPrueba
+  # Las reglas del refresco del widget con la app cerrada y del relevo de One.
+  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
+    "$FYNE/android/java/eu/sytue/nativo/RefrescoReglas.java" "$FYNE/android/prueba/eu/sytue/nativo/RefrescoReglasPrueba.java"
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.RefrescoReglasPrueba
+  # Las de la tarea en segundo plano (la copia de seguridad de Photos con la app cerrada).
+  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
+    "$FYNE/android/java/eu/sytue/nativo/RefrescoReglas.java" "$FYNE/android/java/eu/sytue/nativo/TareaReglas.java" \
+    "$FYNE/android/prueba/eu/sytue/nativo/TareaReglasPrueba.java"
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.TareaReglasPrueba
+  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
+    "$FYNE/android/java/eu/sytue/nativo/GestosRegion.java" "$FYNE/android/prueba/eu/sytue/nativo/GestosRegionPrueba.java"
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.GestosRegionPrueba
+  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
+    "$FYNE/android/java/eu/sytue/nativo/SesionTrabajo.java" "$FYNE/android/prueba/eu/sytue/nativo/SesionTrabajoPrueba.java"
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.SesionTrabajoPrueba
+  # El puente con Gemini Nano contra un ML Kit de mentira (lo busca por reflexión; contra el
+  # de verdad lo mira IASistemaContrato, más abajo, cuando la APK lo lleva). Con android.jar
+  # porque IASistema nombra Context; las clases falsas de ML Kit están en android/prueba y
+  # no van en ninguna APK.
+  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -cp "$ANDROID_JAR" -d "$dex_tmp/prueba-ia" \
+    "$FYNE/android/java/eu/sytue/nativo/IASistema.java" "$FYNE/android/prueba/eu/sytue/nativo/IASistemaPrueba.java" \
+    "$FYNE/android/prueba/com/google/mlkit/genai/prompt/Generation.java" \
+    "$FYNE/android/prueba/com/google/mlkit/genai/prompt/java/GenerativeModelFutures.java" \
+    "$FYNE/android/prueba/com/google/mlkit/genai/common/DownloadCallback.java"
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba-ia" eu.sytue.nativo.IASistemaPrueba
+  # El vídeo del sistema de Sytue Office (VideoSistema: MediaExtractor + MediaCodec para el
+  # reproductor de Cast y Photos, y la miniatura de MediaMetadataRetriever) contra un
+  # android.media de mentira (android/prueba/android), SIN android.jar: esas clases ocupan su
+  # sitio en la JVM y ninguna va en una APK.
+  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba-video" \
+    "$FYNE/android/java/eu/sytue/nativo/VideoSistema.java" "$FYNE/android/prueba/eu/sytue/nativo/VideoSistemaPrueba.java" \
+    "$FYNE"/android/prueba/android/*/*.java
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba-video" eu.sytue.nativo.VideoSistemaPrueba
+  # La galería del teléfono (Carrete: fotos y vídeos de MediaStore, con la duración y los
+  # lados de los vídeos que lee `carrete.deLineas`) contra un MediaStore de mentira, igual:
+  # sin android.jar, con las clases de android/prueba/android a cualquier profundidad.
+  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba-carrete" \
+    "$FYNE/android/java/eu/sytue/nativo/Carrete.java" "$FYNE/android/prueba/eu/sytue/nativo/CarretePrueba.java" \
+    "$FYNE"/android/prueba/android/*.java "$FYNE"/android/prueba/android/*/*.java "$FYNE"/android/prueba/android/*/*/*.java
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba-carrete" eu.sytue.nativo.CarretePrueba
+  # La carpeta de Drive elegida con el selector (DR-12: ArbolDocumentos, ACTION_OPEN_DOCUMENT_TREE y
+  # DocumentsContract) contra un Android de mentira con un proveedor como el del teléfono sobre
+  # una carpeta temporal (android/prueba/arbol), también SIN android.jar.
+  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba-arbol" \
+    "$FYNE/android/java/eu/sytue/nativo/ArbolDocumentos.java" "$FYNE/android/prueba/eu/sytue/nativo/ArbolDocumentosPrueba.java" \
+    "$FYNE"/android/prueba/arbol/android/*/*.java
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba-arbol" eu.sytue.nativo.ArbolDocumentosPrueba
+}
+if [ "$plataforma" = java-android ]; then
+  [ $# -eq 1 ] && [ -f "$1" ] || { echo 'uso: empaquetar.sh java-android <android.jar>' >&2; exit 2; }
+  java_tmp="$(mktemp -d)"
+  java_android "$1" "$java_tmp"
+  rm -rf "$java_tmp"
+  echo "✓ el Java de Android ($ARBOL) compila contra $1 y pasan sus pruebas en la JVM"
+  exit 0
 fi
 
 # --- ANDROID: del APK al AAB de Google Play ------------------------------------
@@ -1926,10 +2370,11 @@ verificar_aab() { # <aab> <paquete> <esquema> [«clase:tipo …» de los servici
 }
 
 # Lo propio de un AAB de Sytue Office (SYTUE_ARBOL=cmd-local), leído del AAB: sin las piezas
-# de la conectada, los permisos justos (los de la app, `permisos_extra` del bucle, y el de
-# AICore si lleva ML Kit) y, con ML Kit, sus clases, su arranque y SIN el canal de métricas.
+# de la conectada, los permisos justos (los de la app, `permisos_extra` del bucle, el de los
+# ajustes compartidos y el de AICore si lleva ML Kit), los ajustes compartidos con su permiso
+# de firma y, con ML Kit, sus clases, su arranque y SIN el canal de métricas.
 verificar_office() { # <aab> <paquete> <manifiesto volcado>
-  local m="$3" pedidos justificados d f dex=0 ia=no
+  local m="$3" pedidos justificados d f t dex=0 ia=no
   for d in eu.sytue.nativo.Widgets eu.sytue.nativo.RefrescoWidgets eu.sytue.nativo.RelevoWidgets \
     eu.sytue.nativo.SesionProveedor eu.sytue.nativo.SesionDesbloqueo eu.sytue.nativo.Avisos eu.sytue.nativo.Documentos; do
     if grep -q "android:name=\"$d\"" <<<"$m"; then
@@ -1945,7 +2390,29 @@ verificar_office() { # <aab> <paquete> <manifiesto volcado>
     return 1
   fi
   rm -f "$f"
-  justificados="android.permission.INTERNET android.permission.POST_NOTIFICATIONS ${permisos_extra[*]+${permisos_extra[*]}}"
+  # Los ajustes compartidos (ajustes_queries, ajustes_proveedor). Sin el nivel de firma, los
+  # secretos de la edición irían a cualquier app que pidiera el permiso. Cómo escribe
+  # bundletool un `protectionLevel` o un booleano compilados (el nombre o el número) no se ha
+  # visto en un AAB de verdad: se admiten los dos.
+  d="$(grep -o '<permission [^>]*>' <<<"$m" | grep "android:name=\"$PERMISO_AJUSTES\"" || true)"
+  grep -Eq 'android:protectionLevel="(signature|0x0*2|2)"' <<<"$d" || {
+    echo "::error::$1 no declara $PERMISO_AJUSTES con protectionLevel=signature: los ajustes de la edición, secretos incluidos, quedarían al alcance de otras apps." >&2
+    return 1
+  }
+  d="$(grep -o '<provider [^>]*>' <<<"$m" | grep 'android:name="eu.sytue.nativo.AjustesCompartidos"' || true)"
+  { grep -q "android:authorities=\"$2.sytue.ajustes\"" <<<"$d" && grep -q "android:permission=\"$PERMISO_AJUSTES\"" <<<"$d" &&
+    grep -Eq 'android:exported="(true|-1|0xffffffff)"' <<<"$d"; } || {
+    echo "::error::$1 no declara AjustesCompartidos exportado, con la autoridad $2.sytue.ajustes y protegido con $PERMISO_AJUSTES." >&2
+    return 1
+  }
+  for t in "$FYNE/$ARBOL"/*/FyneApp.toml; do
+    f="$(metadato "$(dirname "$t")" ID)"
+    [ "$f" = "$2" ] || grep -q "<package android:name=\"$f\"" <<<"$m" || {
+      echo "::error::$1 no declara $f en <queries>: no vería sus ajustes." >&2
+      return 1
+    }
+  done
+  justificados="android.permission.INTERNET android.permission.POST_NOTIFICATIONS $PERMISO_AJUSTES ${permisos_extra[*]+${permisos_extra[*]}}"
   [ -z "${MLKIT:-}" ] || justificados="$justificados com.google.android.apps.aicore.service.BIND_SERVICE"
   justificados="$(tr -s ' ' '\n' <<<"$justificados" | sed '/^$/d' | sort -u | tr '\n' ' ')"
   pedidos="$(grep -o '<uses-permission [^>]*android:name="[^"]*"' <<<"$m" | sed 's/.*android:name="//; s/"$//' | sort -u | tr '\n' ' ')"
@@ -1993,11 +2460,17 @@ if [ "$#" -gt 0 ]; then
       echo "::error::apps/fyne/cmd/$a no existe o no tiene FyneApp.toml" >&2
       exit 1
     }
+    # En las tiendas de Apple, Docus y las demás de un conjunto no existen solas.
+    no_contenida_apple "$a" || exit 1
     apps+=("$a")
   done
 else
+  # Sin nombrarlas, todas; en las tiendas de Apple, menos las que van dentro de otra.
+  dentro=" "
+  [ -z "$tienda_apple" ] || dentro=" $(contenidas_apple | tr '\n' ' ')" || exit 1
   for t in "$FYNE"/"$ARBOL"/*/FyneApp.toml; do
     [ -f "$t" ] || continue
+    case "$dentro" in *" $(basename "$(dirname "$t")") "*) continue ;; esac
     apps+=("$(basename "$(dirname "$t")")")
   done
 fi
@@ -2057,6 +2530,50 @@ fi
 goflags_oauth() { local x; for x in ${oauth_x[@]+"${oauth_x[@]}"}; do printf ' -ldflags=%s' "$x"; done; }
 ldflags_oauth() { local x; for x in ${oauth_x[@]+"${oauth_x[@]}"}; do printf ' %s' "$x"; done; }
 
+# EN iOS, POR UN `go` DE PASO (2026-12-06). `fyne package --target ios` compila con su
+# propio `go build … -ldflags=-w` en la orden (build_iosapp.go de fyne.io/tools 1.7.4),
+# que pisa el de GOFLAGS, y no deja pasar otro: sin esto los identificadores no
+# llegaban al .ipa, que es el único ejecutable que va a la tienda (firmar_ipa ya no lo
+# recompila). La CLI busca `go` en el PATH (`exec.Command("go", …)`) y le pasa el
+# entorno del proceso (`environ` en runCmd), así que un `go` delante en el PATH puede
+# añadir los `-X` al `-ldflags` que trae cada `go build` y dejar pasar lo demás tal
+# cual. Mismo patrón que el `xcrun` de paso de más abajo. Los valores llegan por el
+# entorno (SYTUE_OAUTH_LDFLAGS), como en Android por GOFLAGS: no se escriben en el
+# guion que se genera.
+escribir_go_oauth() { # <carpeta>
+  mkdir -m 0700 -p "$1"
+  cat >"$1/go" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+real="${SYTUE_GO_REAL:?falta SYTUE_GO_REAL}"
+if [ "${1:-}" != build ] || [ -z "${SYTUE_OAUTH_LDFLAGS:-}" ]; then
+  exec "$real" "$@"
+fi
+shift
+x="${SYTUE_OAUTH_LDFLAGS# }"
+orden=(build)
+visto=0
+siguiente=0
+for a in "$@"; do
+  if [ "$siguiente" = 1 ]; then
+    orden+=("$a $x")
+    siguiente=0
+    continue
+  fi
+  case "$a" in
+  -ldflags=* | --ldflags=*) orden+=("$a $x"); visto=1 ;;
+  -ldflags | --ldflags) orden+=("$a"); siguiente=1; visto=1 ;;
+  *) orden+=("$a") ;;
+  esac
+done
+[ "$visto" = 0 ] || exec "$real" "${orden[@]}"
+# Sin -ldflags en la orden, uno con solo los identificadores, delante de los paquetes.
+# Sin recortar `orden`: con `set -u`, el bash 3.2 de macOS no es de fiar con las listas.
+exec "$real" build "-ldflags=$x" "$@"
+SH
+  chmod 0700 "$1/go"
+}
+
 # COMPILA LA CLI, NO `go build`: con `--executable`, `fyne package` no compila
 # (package.go:196 de fyne.io/tools) y por tanto no inyecta fyne_metadata_init.go
 # (build.go:127 solo corre dentro de su propio build). Sin él, Metadata().ID/Name/
@@ -2095,6 +2612,8 @@ preparar_widgets_apple() { # <fuentes> <ios|macos> <versión> <build>
   local opciones=() con_widgets=no
   if widgets_apple_activos && [ -n "$(metadato "$1" widget_acciones)" ]; then
     con_widgets=si
+    # Sytue One: la extensión con los widgets de sus secciones (SytueWidgetSecciones).
+    ! conjunto_activo "$1" || opciones=(--conjunto)
   elif [ "$(metadato "$1" archivos)" = si ]; then
     opciones=(--sin-widgets)
   else
@@ -2131,7 +2650,7 @@ permiso_enlace_widgets_apple() {
 incorporar_widgets_apple() { # <host .app> <fuentes> <ios|macappstore|developerid> <identidad>
   local opciones=() plataforma_widget=macos
   if widgets_apple_activos && [ -n "$(metadato "$2" widget_acciones)" ]; then
-    :
+    ! conjunto_activo "$2" || opciones=(--conjunto)
   elif [ "$(metadato "$2" archivos)" = si ]; then
     opciones=(--sin-widgets)
   else
@@ -2186,7 +2705,7 @@ compilar_ios() { # <iphoneos|iphonesimulator> <salida>
       CGO_LDFLAGS_ALLOW="$(permiso_enlace_widgets_apple)"
       export CGO_LDFLAGS_ALLOW
     fi
-    go build -tags "${ETIQUETAS_BASE:-goolm}${etiquetas:+,$etiquetas}" -o "$salida" .
+    go build -tags "$(etiquetas_go "$PWD")${etiquetas:+,$etiquetas}" -o "$salida" .
   ) || r=$?
   rm -f "$meta"
   return "$r"
@@ -2298,7 +2817,7 @@ compilar_mac() { # <salida> [--tags …]
 #     `llamadas`). El texto sale del catálogo común, en inglés en el plist y en cada idioma
 #     en su `InfoPlist.strings` (en macOS dentro de Contents/Resources).
 plist_apple() { # <macos|ios|iossimulator> <dir de la app> <Info.plist> <carpeta de recursos>
-  local p="$1" dir="$2" plist="$3" recursos="$4" appid esquema esquemas documentos o refresco
+  local p="$1" dir="$2" plist="$3" recursos="$4" appid esquema esquemas documentos o refresco nombre usos
   local claves=()
   appid="$(metadato "$dir" ID)"
   esquema="$(metadato "$dir" esquema)"
@@ -2318,6 +2837,17 @@ plist_apple() { # <macos|ios|iossimulator> <dir de la app> <Info.plist> <carpeta
   [ "$p" != macos ] || /usr/libexec/PlistBuddy \
     -c "Set :LSMinimumSystemVersion 13.0" \
     -c "Set :LSApplicationCategoryType public.app-category.productivity" "$plist"
+  # Sytue One: el nombre de la tienda (`nombre_apple`) y no el `Name` del FyneApp.toml, que
+  # es el que ponen la plantilla de la CLI y el PRODUCT_NAME de Xcode en el resto de apps.
+  if conjunto_activo "$dir"; then
+    nombre="$(nombre_apple "$dir")" || return 1
+    /usr/libexec/PlistBuddy -c "Delete :CFBundleName" "$plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy -c "Add :CFBundleName string $nombre" "$plist"
+    if [ "$p" = macos ]; then
+      /usr/libexec/PlistBuddy -c "Delete :CFBundleDisplayName" "$plist" >/dev/null 2>&1 || true
+      /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string $nombre" "$plist"
+    fi
+  fi
   if [ "$p" != macos ]; then
     # El nombre bajo el icono (ver nombre_movil). La plantilla de la CLI y la de Xcode
     # ponen el Name tal cual.
@@ -2336,12 +2866,10 @@ plist_apple() { # <macos|ios|iossimulator> <dir de la app> <Info.plist> <carpeta
     if [ -n "$refresco" ]; then
       while IFS= read -r o; do /usr/libexec/PlistBuddy -c "$o" "$plist"; done <<<"$refresco"
     fi
-    claves=(NSFaceIDUsageDescription=shell.lock.faceIdUsage)
   fi
-  [ "$(metadato "$dir" llamadas)" != "si" ] || claves+=(NSMicrophoneUsageDescription=shell.call.microphoneUsage NSCameraUsageDescription=shell.call.cameraUsage)
-  # La fototeca (`fototeca`): leerla para la copia de seguridad y guardar en ella lo que se
-  # baja. Sin las dos claves, iOS y macOS matan la app al pedir el permiso (apps/nucleo/carrete).
-  [ "$(metadato "$dir" fototeca)" != "si" ] || claves+=(NSPhotoLibraryUsageDescription=shell.photos.libraryUsage NSPhotoLibraryAddUsageDescription=shell.photos.libraryAddUsage)
+  usos="$(usos_apple "$p" "$dir")" || return 1
+  # Sin `read -a` de un `<(…)`: una clave por línea, a un array que el bash 3.2 del Mac lee.
+  while IFS= read -r o; do [ -z "$o" ] || claves+=("$o"); done <<<"$usos"
   [ "${#claves[@]}" -gt 0 ] || return 0
   python3 - "$RAIZ/apps/nucleo/i18n/locales" "$plist" "$recursos" "${claves[@]}" <<'PY'
 import json, os, subprocess, sys
@@ -2375,6 +2903,9 @@ PY
 if [ "$plataforma" = xcode ]; then
   dir="$FYNE/$ARBOL/${SYTUE_APP:?lo define cada target de Sytue.xcodeproj}"
   salida="${TARGET_BUILD_DIR:?esto solo lo lanza una fase de Xcode}/${EXECUTABLE_PATH:?}"
+  # Una app que va dentro de otra no tiene target (generar.py), y su conjunto tiene que valer.
+  no_contenida_apple "$SYTUE_APP" || exit 1
+  con_secciones "$dir" >/dev/null || exit 1
   mkdir -p "$(dirname "$salida")"
   # Las dependencias WidgetKit ya están compiladas por Xcode; el ejecutable Go
   # también debe cargarlas para que WidgetCenter reciba Notify/Clear.
@@ -2390,7 +2921,7 @@ if [ "$plataforma" = xcode ]; then
     destino_plist=ios
     ;;
   macosx)
-    (cd "$dir" && compilar_mac "$salida" --tags "tienda,${ETIQUETAS_BASE:-goolm}")
+    (cd "$dir" && compilar_mac "$salida" --tags "tienda,$(etiquetas_go "$dir")")
     destino_plist=macos
     ;;
   *)
@@ -2588,115 +3119,8 @@ android)
     echo "::error::falta d8 ($D8) o android.jar de la API $ANDROID_TARGET_SDK: sdkmanager 'platforms;android-$ANDROID_TARGET_SDK'." >&2
     exit 1
   }
-  # `go list -m` da el directorio de un módulo solo si ya está en la caché: en una máquina
-  # recién hecha (Codemagic) salía VACÍO y javac buscaba `/internal/driver/mobile/app`
-  # (build 6ab946479c453db833436cc8). Se descarga antes, y un vacío para aquí.
-  # Desde vendor/ (un árbol autónomo de Sytue Office, con GOPROXY=off) no hay ni caché ni
-  # descarga: el fork está en vendor/ con el nombre de módulo de Fyne, que es lo que se
-  # compila, y `go mod download` fallaría.
-  if [ -n "$desde_vendor" ] && [ -d "$vendor_go/fyne.io/fyne/v2/internal/driver/mobile/app" ]; then
-    fork_fyne="$vendor_go/fyne.io/fyne/v2"
-  else
-    (cd "$FYNE" && go mod download fyne.io/fyne/v2)
-    fork_fyne="$(cd "$FYNE" && go list -m -f '{{with .Replace}}{{.Dir}}{{else}}{{.Dir}}{{end}}' fyne.io/fyne/v2)"
-  fi
-  [ -n "$fork_fyne" ] && [ -d "$fork_fyne/internal/driver/mobile/app" ] || {
-    echo "::error::no se encuentra el fork de Fyne en la caché de módulos ni en vendor/ («$fork_fyne»): sin él no hay dex." >&2
-    exit 1
-  }
   dex_tmp="$(mktemp -d)"
-  # Listas en arrays y no `$(find …)` troceado: una ruta con espacios se partiría. Con
-  # `while read` y no mapfile, que bash 3.2 (el de macOS) no tiene.
-  java_propias=()
-  while IFS= read -r fuente; do java_propias+=("$fuente"); done < <(find "$FYNE/android/java" -name '*.java')
-  # Pins finales por paquete, no la firma de subida del AAB. La activación queda en
-  # el catálogo revisado; nunca la cambia un env del runner ni una preferencia.
-  # Sytue Office no tiene sesión que compartir (PLAN-EDICION-LOCAL §7.2): su SesionFirmas
-  # sale apagado y sin ningún paquete de confianza, sin el catálogo de la conectada ni sus
-  # cmd/*/FyneApp.toml, que un árbol autónomo de la edición no lleva. Lo mismo en sytue-one
-  # que en sytue-suite: el mismo dex de la misma fuente.
-  if [ "$ARBOL" = cmd-local ]; then
-    python3 "$AQUI/android-sesion.py" java "$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java" --edicion local
-  else
-    python3 "$AQUI/android-sesion.py" java "$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java"
-  fi
-  java_propias+=("$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java")
-  # `-encoding UTF-8`: los comentarios van en castellano, y un JDK con el locale en ASCII
-  # (el contenedor del frontal) no compila ni una clase sin él.
-  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -cp "$ANDROID_JAR" -d "$dex_tmp/cls" \
-    "$fork_fyne"/internal/driver/mobile/app/*.java ${java_propias[@]+"${java_propias[@]}"} >/dev/null
-  # El cliente WebDAV del proveedor de Drive es Java sin Android: su prueba corre aquí, en
-  # la JVM del mismo JDK, antes de meterlo en ninguna APK.
-  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
-    "$FYNE/android/java/eu/sytue/nativo/WebDAV.java" "$FYNE/android/prueba/eu/sytue/nativo/WebDAVPrueba.java" >/dev/null
-  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.WebDAVPrueba
-  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
-    "$FYNE/android/java/eu/sytue/nativo/DocumentosIdentidad.java" "$FYNE/android/prueba/eu/sytue/nativo/DocumentosIdentidadPrueba.java"
-  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.DocumentosIdentidadPrueba
-  # La preferencia de Drive y la confianza del broker con el SesionFirmas que va en el dex:
-  # el de la conectada con sus firmas de Play (DrivePreferenciaPrueba) y el de Sytue Office,
-  # que no confía en nadie (SesionLocalPrueba).
-  prueba_sesion=DrivePreferenciaPrueba
-  if [ "$ARBOL" = cmd-local ]; then prueba_sesion=SesionLocalPrueba; fi
-  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
-    "$FYNE/android/java/eu/sytue/nativo/DrivePreferencia.java" "$FYNE/android/java/eu/sytue/nativo/SesionConfianza.java" \
-    "$FYNE/android/java/eu/sytue/nativo/RefrescoReglas.java" \
-    "$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java" "$FYNE/android/prueba/eu/sytue/nativo/$prueba_sesion.java"
-  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" "eu.sytue.nativo.$prueba_sesion"
-  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
-    "$FYNE/android/java/eu/sytue/nativo/WidgetSnapshot.java" "$FYNE/android/prueba/eu/sytue/nativo/WidgetSnapshotPrueba.java" \
-    "$FYNE/android/prueba/eu/sytue/nativo/WidgetsBloqueoPrueba.java"
-  # El contrato del formato 3 es el mismo fichero que corren Go y Swift.
-  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.WidgetSnapshotPrueba \
-    "$FYNE/../nucleo/widgets/testdata/contrato.tsv"
-  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.WidgetsBloqueoPrueba
-  # Las reglas del refresco del widget con la app cerrada y del relevo de One.
-  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
-    "$FYNE/android/java/eu/sytue/nativo/RefrescoReglas.java" "$FYNE/android/prueba/eu/sytue/nativo/RefrescoReglasPrueba.java"
-  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.RefrescoReglasPrueba
-  # Las de la tarea en segundo plano (la copia de seguridad de Photos con la app cerrada).
-  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
-    "$FYNE/android/java/eu/sytue/nativo/RefrescoReglas.java" "$FYNE/android/java/eu/sytue/nativo/TareaReglas.java" \
-    "$FYNE/android/prueba/eu/sytue/nativo/TareaReglasPrueba.java"
-  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.TareaReglasPrueba
-  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
-    "$FYNE/android/java/eu/sytue/nativo/GestosRegion.java" "$FYNE/android/prueba/eu/sytue/nativo/GestosRegionPrueba.java"
-  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.GestosRegionPrueba
-  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
-    "$FYNE/android/java/eu/sytue/nativo/SesionTrabajo.java" "$FYNE/android/prueba/eu/sytue/nativo/SesionTrabajoPrueba.java"
-  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.SesionTrabajoPrueba
-  # El puente con Gemini Nano contra un ML Kit de mentira (lo busca por reflexión; contra el
-  # de verdad lo mira IASistemaContrato, más abajo, cuando la APK lo lleva). Con android.jar
-  # porque IASistema nombra Context; las clases falsas de ML Kit están en android/prueba y
-  # no van en ninguna APK.
-  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -cp "$ANDROID_JAR" -d "$dex_tmp/prueba-ia" \
-    "$FYNE/android/java/eu/sytue/nativo/IASistema.java" "$FYNE/android/prueba/eu/sytue/nativo/IASistemaPrueba.java" \
-    "$FYNE/android/prueba/com/google/mlkit/genai/prompt/Generation.java" \
-    "$FYNE/android/prueba/com/google/mlkit/genai/prompt/java/GenerativeModelFutures.java" \
-    "$FYNE/android/prueba/com/google/mlkit/genai/common/DownloadCallback.java"
-  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba-ia" eu.sytue.nativo.IASistemaPrueba
-  # El vídeo del sistema de Sytue Office (VideoSistema: MediaExtractor + MediaCodec para el
-  # reproductor de Cast y Photos, y la miniatura de MediaMetadataRetriever) contra un
-  # android.media de mentira (android/prueba/android), SIN android.jar: esas clases ocupan su
-  # sitio en la JVM y ninguna va en una APK.
-  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba-video" \
-    "$FYNE/android/java/eu/sytue/nativo/VideoSistema.java" "$FYNE/android/prueba/eu/sytue/nativo/VideoSistemaPrueba.java" \
-    "$FYNE"/android/prueba/android/*/*.java
-  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba-video" eu.sytue.nativo.VideoSistemaPrueba
-  # La galería del teléfono (Carrete: fotos y vídeos de MediaStore, con la duración y los
-  # lados de los vídeos que lee `carrete.deLineas`) contra un MediaStore de mentira, igual:
-  # sin android.jar, con las clases de android/prueba/android a cualquier profundidad.
-  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba-carrete" \
-    "$FYNE/android/java/eu/sytue/nativo/Carrete.java" "$FYNE/android/prueba/eu/sytue/nativo/CarretePrueba.java" \
-    "$FYNE"/android/prueba/android/*.java "$FYNE"/android/prueba/android/*/*.java "$FYNE"/android/prueba/android/*/*/*.java
-  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba-carrete" eu.sytue.nativo.CarretePrueba
-  # La carpeta de Drive elegida con el selector (DR-12: ArbolDocumentos, ACTION_OPEN_DOCUMENT_TREE y
-  # DocumentsContract) contra un Android de mentira con un proveedor como el del teléfono sobre
-  # una carpeta temporal (android/prueba/arbol), también SIN android.jar.
-  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba-arbol" \
-    "$FYNE/android/java/eu/sytue/nativo/ArbolDocumentos.java" "$FYNE/android/prueba/eu/sytue/nativo/ArbolDocumentosPrueba.java" \
-    "$FYNE"/android/prueba/arbol/android/*/*.java
-  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba-arbol" eu.sytue.nativo.ArbolDocumentosPrueba
+  java_android "$ANDROID_JAR" "$dex_tmp"
   SYTUE_AAPT2="$AAPT2" SYTUE_ANDROID_JAR="$ANDROID_JAR" python3 "$AQUI/android-widgets-test.py"
   clases=()
   while IFS= read -r fuente; do clases+=("$fuente"); done < <(find "$dex_tmp/cls" -name '*.class')
@@ -2846,7 +3270,9 @@ for app in "${apps[@]}"; do
   dir="$FYNE/$ARBOL/$app"
   [ -f "$dir/FyneApp.toml" ] && cp "$dir/FyneApp.toml" "$ESCENARIO/toml/$app"
   appid="$(metadato "$dir" ID)"
-  nombre="$(metadato "$dir" Name)"
+  # En las tiendas de Apple, el de la tienda («Sytue One», `nombre_apple`); en lo demás, `Name`.
+  nombre="$(nombre_apple "$dir")" || exit 1
+  con_secciones "$dir" >/dev/null || exit 1
   nombre_icono="$(nombre_movil "$dir")" # android:label, ver nombre_movil
   esquema="$(metadato "$dir" esquema)"
   # Las apps con LLAMADAS (Rooms, y Cast al emitir) usan el micrófono: piden su permiso en Android y
@@ -2988,10 +3414,14 @@ for app in "${apps[@]}"; do
     sesion_queries=""
     sesion_components=""
     # Sytue Office no tiene sesión que compartir (PLAN-EDICION-LOCAL §7.2): sin broker. Lo
-    # suyo (ML Kit, si va) lo añade `android-widgets.py --edicion local` al enlazar.
+    # suyo es compartir los ajustes de la edición entre sus apps (ajustes_queries); ML Kit,
+    # si va, lo añade `android-widgets.py --edicion local` al enlazar.
     if [ "$app" != demo ] && [ "$ARBOL" != cmd-local ]; then
       sesion_queries="$(python3 "$AQUI/android-sesion.py" queries - --package "$appid")"
       sesion_components="$(python3 "$AQUI/android-sesion.py" components - --package "$appid")"
+    elif [ "$ARBOL" = cmd-local ]; then
+      sesion_queries="$(ajustes_queries "$appid")"
+      sesion_components="$(ajustes_proveedor "$appid")"
     fi
     # `fyne package` solo admite GoNativeActivity en el manifiesto que lee (rechaza
     # cualquier segunda `<activity>`, como SesionDesbloqueo, y su codificador binres es
@@ -3092,7 +3522,7 @@ XML
         # La variante de la Mac App Store, con su etiqueta: sin actualizador propio y con
         # el llavero, la carpeta compartida y el panel de abrir que valen dentro del sandbox.
         etiquetas=()
-        [ -z "$tienda" ] || etiquetas=(--tags "tienda,${ETIQUETAS_BASE:-goolm}")
+        [ -z "$tienda" ] || etiquetas=(--tags "tienda,$(etiquetas_go "$dir")")
         compilar_mac "$exe" ${etiquetas[@]+"${etiquetas[@]}"}
         ;;
       esac
@@ -3168,13 +3598,21 @@ XML
       # -trimpath como el resto de binarios: sin él, las rutas del Mac que compila
       # quedan dentro del ejecutable que va a la tienda.
       entorno_movil=(GOFLAGS=-trimpath "XCODE_XCCONFIG_FILE=$ESCENARIO/ios.xcconfig")
-      [ -z "$xcrun_ios_previo" ] || entorno_movil+=("SYTUE_XCRUN_REAL=$xcrun_ios_previo" "PATH=$ESCENARIO/ios-xcrun:$PATH")
-      # Con `--release`, la CLI pone su propio `-ldflags -w` en la orden y pisa cualquiera
-      # de GOFLAGS: los identificadores OAuth no tienen por dónde entrar en el .ipa.
-      [ -z "${oauth_x[*]+x}" ] ||
-        echo "::warning::iOS: fyne package fija su -ldflags y los identificadores de cliente OAuth no entran en $app; la app pedirá los de la persona en Ajustes" >&2
+      ruta_ios="$PATH"
+      if [ -n "$xcrun_ios_previo" ]; then
+        entorno_movil+=("SYTUE_XCRUN_REAL=$xcrun_ios_previo")
+        ruta_ios="$ESCENARIO/ios-xcrun:$ruta_ios"
+      fi
+      # La CLI pone su propio `-ldflags=-w` en la orden y pisa el de GOFLAGS: los
+      # identificadores OAuth entran por el `go` de paso (escribir_go_oauth).
+      if [ -n "${oauth_x[*]+x}" ]; then
+        [ -x "$ESCENARIO/ios-go/go" ] || escribir_go_oauth "$ESCENARIO/ios-go"
+        entorno_movil+=("SYTUE_GO_REAL=$(command -v go)" "SYTUE_OAUTH_LDFLAGS=$(ldflags_oauth)")
+        ruta_ios="$ESCENARIO/ios-go:$ruta_ios"
+      fi
+      entorno_movil+=("PATH=$ruta_ios")
     fi
-    (cd "$dir" && env "${entorno_movil[@]}" "$CLI" package --tags "${ETIQUETAS_BASE:-goolm}" "${comunes[@]}" ${extra[@]+"${extra[@]}"})
+    (cd "$dir" && env "${entorno_movil[@]}" "$CLI" package --tags "$(etiquetas_go "$dir")" "${comunes[@]}" ${extra[@]+"${extra[@]}"})
     ;;
   esac
 

@@ -46,6 +46,12 @@ export const pl: Catalog = {
   'vault.releaseSignIn':
     'Aby potwierdzić tożsamość, Sytue ID najpierw poprosi o ponowne zalogowanie.',
   'vault.releaseFailed': 'Nie udało się wrócić do danych z serwera. Spróbuj ponownie.',
+  'vault.retiredBody':
+    'Dane tej aplikacji zostały zaszyfrowane w aplikacji na komputer lub telefon, a aplikacje nie używają już tego szyfrowania. Aby kontynuować, wróć do kopii zachowanej wtedy przez serwer. Wszystko, co zapisano później na dowolnym urządzeniu, zostanie utracone bez możliwości odzyskania.',
+  'vault.releaseElsewhere':
+    'Dane tej aplikacji zostały zaszyfrowane w aplikacji na komputer lub telefon, a aplikacje nie używają już tego szyfrowania. Aby wrócić do danych z serwera, otwórz aplikację, do której należą.',
+  'vault.releaseBuilding':
+    'Szyfrowanie danych tej aplikacji rozpoczęto na innym urządzeniu i jeszcze się nie zakończyło. Spróbuj ponownie później.',
   'vault.moveTitle': 'Przenieś Drive do zaszyfrowanego sejfu',
   'vault.moveOffer':
     'Twój Drive jest nadal przechowywany w poprzednim szyfrowaniu. Przenieś go do sejfu, którego używa sieć i twoje inne urządzenia.',
@@ -63,9 +69,9 @@ export const pl: Catalog = {
     'Inne urządzenie przenosi Twój Drive do zaszyfrowanego sejfu. Poczekaj, aż skończy, i spróbuj ponownie.',
   'vault.copyCancel': 'Anuluj kopiowanie',
   'vault.copyCancelHint':
-    'Jeśli kopiowanie utknęło, możesz je anulować: nic nie zostanie usunięte, a kopiowanie możesz powtórzyć z tamtego urządzenia.',
+    'Jeśli kopiowanie utknęło, możesz je anulować: nic nie zostanie usunięte.',
   'vault.releaseNotice':
-    'Dane tej aplikacji zostały zaszyfrowane w aplikacji na komputer lub telefon. Tutaj widać kopię zachowaną wtedy przez serwer; to, co zapisano później, jest tylko w zaszyfrowanych danych. Jeśli nie da się ich już otworzyć, możesz wrócić do danych z serwera.',
+    'Dane tej aplikacji zostały zaszyfrowane w aplikacji na komputer lub telefon, a aplikacje nie używają już tego szyfrowania. Tutaj widać kopię zachowaną wtedy przez serwer. Aby móc ją zmieniać, wróć do danych z serwera.',
   'notifications.kind.security.storage.released': '{name}: powrót do danych z serwera',
   'vault.signInAgain': 'Zaloguj się ponownie do Sytue ID',
   'vault.empty': 'Opróżnij zaszyfrowane dane',
@@ -75,6 +81,8 @@ export const pl: Catalog = {
   'vault.emptyUnderstood': 'Rozumiem, że dane zaszyfrowane utraconym kluczem zostaną usunięte',
   'vault.failed':
     'Nie udało się otworzyć zaszyfrowanych danych. Spróbuj ponownie lub zaloguj się ponownie do Sytue ID. Jeśli klucz został utracony, możesz opróżnić zaszyfrowane dane tej aplikacji.',
+  'vault.accessDenied':
+    'Twoje konto nie ma teraz dostępu do swoich zaszyfrowanych danych w tej organizacji. Jeśli uważasz, że to błąd, skontaktuj się z osobami zarządzającymi Twoją organizacją.',
   'vault.moreInfo': 'Więcej informacji',
   'vault.attention': 'Twoje zaszyfrowane dane wymagają uwagi',
   'matrix.incoming': 'Zweryfikuj to urządzenie',
@@ -133,6 +141,9 @@ export const pl: Catalog = {
   'shell.skipToContent': 'Przejdź do treści',
   'shell.appSwitcher': 'Sytue One — aplikacje pakietu',
   'shell.apps': 'Aplikacje Sytue One',
+  'shell.sections': 'Sekcje',
+  'shell.sections.home': 'Start',
+  'shell.sections.open': 'Przejdź do innej sekcji',
   'shell.shortcutHint': 'Skrót: {keys}',
   'shell.shortcuts.title': 'Skróty klawiszowe',
   'shell.shortcuts.group': 'Cały pakiet',
@@ -265,6 +276,8 @@ export const pl: Catalog = {
   },
   'notifications.markAllRead': 'Oznacz wszystkie jako przeczytane',
   'notifications.kind.mail.message.received': 'Nowy e-mail od {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Twoja nowa poczta czeka: otwórz Mail i przenieś ją do sejfu. W przeciwnym razie za kilka dni wróci jako niedoręczona.',
   'notifications.kind.calendar.invitation': 'Zaproszenie od {actor}: „{title}”',
   'notifications.kind.calendar.reminder.due': 'Przypomnienie: {title}',
   'notifications.kind.notes.reminder.due': 'Przypomnienie: {title}',
@@ -356,6 +369,7 @@ export const pl: Catalog = {
   'account.language': 'Język',
   'account.languageRestart': 'Zostanie zastosowane przy następnym otwarciu aplikacji',
   'account.myAccount': 'Moje konto (Sytue ID)',
+  'account.deleteAccount': 'Usuń moje konto',
   'account.signIn': 'Zaloguj się',
   'account.signedOutTitle': 'Nie jesteś zalogowany',
   'account.signedOutDescription': 'Zaloguj się kontem Sytue One, aby zobaczyć tutaj swoje dane.',
@@ -363,8 +377,11 @@ export const pl: Catalog = {
   'account.signOutFailed':
     'Nie udało się wylogować na tym urządzeniu. Drive może być nadal połączony. Spróbuj ponownie.',
   'account.signOutPending.title': 'Niewysłane notatki',
+  'account.signOutPending.titleMixed': 'Niewysłane zmiany',
   'account.signOutPending.body':
     'Notepads ma na tym urządzeniu notatki, które nie zostały jeszcze wysłane ({count}). Wylogowanie usuwa je z niego.',
+  'account.signOutPending.bodyMixed':
+    'Na tym urządzeniu są zmiany, które nie zostały jeszcze wysłane ({count}): notatki z Notepads, e-maile w kolejce lub przesyłane pliki. „Wyślij i wyloguj się” wysyła tylko notatki i nie może tego zrobić, dopóki Notes prosi o powrót do danych z serwera: najpierw trzeba to zrobić w Notes. Reszta zostanie wysłana po otwarciu jej aplikacji z połączeniem. Odrzucenie usuwa wszystko z tego urządzenia.',
   'account.signOutPending.upload': 'Wyślij i wyloguj się',
   'account.signOutPending.discard': 'Odrzuć i wyloguj się',
   'presence.online': 'Online',

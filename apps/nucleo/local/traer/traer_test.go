@@ -129,7 +129,8 @@ func cuadernos() map[string][]byte {
 		},
 		{ID: nota(2), NotebookID: idCasa, Kind: model.KindTodo, Title: "Comprar tejas", Checked: true, CheckedAt: &hecha, Position: 1, CreatedAt: creada, UpdatedAt: hecha},
 		{ID: nota(3), NotebookID: idCasa, Kind: model.KindImage, Title: "Plano", Data: json.RawMessage(`{"url":"https://ejemplo.invalid/plano.png"}`), Position: 2, CreatedAt: creada, UpdatedAt: creada},
-		// Un fichero de Drive: aquí no hay a qué apuntar.
+		// Un fichero de Drive: entra como texto, con un enlace a donde queda aquí (es el de
+		// Obras/planos.pdf: el título no respeta las mayúsculas del fichero).
 		{
 			ID: nota(4), NotebookID: idCasa, Kind: model.KindDrive, Title: "Planos.pdf", Position: 3, CreatedAt: creada, UpdatedAt: creada,
 			Links: []model.NoteLink{{TargetKind: model.TargetDriveFile, TargetID: uuid.NewString(), Label: "Planos.pdf"}},
@@ -286,13 +287,13 @@ func TestTraerRepartePorAlmacenes(t *testing.T) {
 	}
 	// Drive: planos.pdf, presupuesto.pdf y la copia de la playa de Copias/ (los demás
 	// originales los deja Photos).
-	for producto, quiero := range map[string]int{"calendar": 1, "contacts": 2, "notes": 4, "docs": 1, "mail": 1, "drive": 3, "photos": 6} {
+	for producto, quiero := range map[string]int{"calendar": 1, "contacts": 2, "notes": 5, "docs": 1, "mail": 1, "drive": 3, "photos": 6} {
 		if got := parte(inf, producto).Importados; got != quiero {
 			t.Errorf("%s: %d importados, quiero %d (%+v)", producto, got, quiero, inf.Partes)
 		}
 	}
-	if p := parte(inf, "notes"); p.Fallidos != 2 {
-		t.Errorf("la nota cifrada y la de Drive no cuentan como fallidas: %+v", p)
+	if p := parte(inf, "notes"); p.Fallidos != 1 {
+		t.Errorf("la nota cifrada no cuenta como fallida: %+v", p)
 	}
 	// La foto sin original falla; la AVIF (sin su decodificador en este proceso) se
 	// queda en Drive sin abrir.
@@ -307,7 +308,7 @@ func TestTraerRepartePorAlmacenes(t *testing.T) {
 		"Drive/Obras/planos.pdf", "Drive/Fotos/playa.jpg", "Drive/Copias/playa.jpg", "Drive/Fotos/clip.mp4",
 		"Drive/Fotos/paseo.webm", "Drive/Fotos/flor.avif", "Drive/Fotos/IMG_0001.heic",
 		"account/profile.json", "photos/photos.json", "summary.json", "calendar/events.json", "mail/messages.json",
-		"notes/notebooks/Secreto.html", "notes/notebooks/Casa.html", "notes/notes.json",
+		"notes/notebooks/Secreto.html", "notes/notes.json",
 	} {
 		if _, err := os.Stat(filepath.Join(carpeta, filepath.FromSlash(f))); err != nil {
 			t.Errorf("no se ha dejado %s: %v", f, err)
@@ -316,7 +317,7 @@ func TestTraerRepartePorAlmacenes(t *testing.T) {
 	// Lo que entró en su almacén no se copia además.
 	for _, f := range []string{
 		"calendar/calendars/Casa.ics", "contacts/contacts.vcf", "docs/documents/Carta.docx", "mail/messages/INBOX/1.eml",
-		"notes/notebooks/Presupuestos.html",
+		"notes/notebooks/Presupuestos.html", "notes/notebooks/Casa.html",
 	} {
 		if _, err := os.Stat(filepath.Join(carpeta, filepath.FromSlash(f))); err == nil {
 			t.Errorf("%s ya entró en su almacén y se ha copiado además", f)
@@ -348,7 +349,7 @@ func TestTraerRepartePorAlmacenes(t *testing.T) {
 	if p := parte(otra, "photos"); p.Importados != 0 || p.Repetidos != 6 {
 		t.Errorf("las fotos se repiten: %+v", p)
 	}
-	if p := parte(otra, "notes"); p.Importados != 0 || p.Repetidos != 4 {
+	if p := parte(otra, "notes"); p.Importados != 0 || p.Repetidos != 5 {
 		t.Errorf("las notas se repiten: %+v", p)
 	}
 	if p := parte(otra, "drive"); p.Importados != 0 || p.YaEnDrive != 4 { // y la tabla de Drive

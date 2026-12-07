@@ -2415,6 +2415,8 @@ export const et: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Hulknurk',
   'pdf.kind.FreeText': 'Tekstiväli',
   'pdf.kind.Stamp': 'Tempel',
+  'pdf.fields.xfaDynamic':
+    'Dünaamiline XFA-vorm: selle lehed loob lugeja ja neid siin ei kuvata. Täidetu salvestatakse ning Acrobat või Foxit kuvab selle vormil.',
   'pdf.fields.empty': 'Selles dokumendis pole vormivälju.',
   'pdf.fields.checked': 'Märgitud',
   'pdf.fields.choose': 'Vali…',
@@ -2449,12 +2451,18 @@ export const et: AppCatalog<typeof en> = {
   'pdf.verify.reason.sello_no_confiable': 'Ajatempli asutust ei usaldata.',
   'pdf.verify.reason.limite': 'Kontrollimata: dokumendil on rohkem allkirju, kui kontrollitakse.',
   'pdf.verify.reason.serie_negativa': 'Kehtetu sertifikaat: negatiivne seerianumber.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Kasutab vana algoritmi (SHA-1), mida ei peeta enam turvaliseks: allkirja kontrollitakse, kuid seda ei loeta täielikult kehtivaks.',
+  'pdf.verify.reason.revocado': 'Allkirjastaja sertifikaat oli asjakohasel hetkel tühistatud.',
+  'pdf.verify.reason.formulario_relleno': 'Pärast allkirjastamist täideti ainult vormivälju.',
   'pdf.verify.reason.sin_atributos':
     'Allkirjal pole allkirjastatud atribuute (allkirjastatud aega ega sisu tüüpi pole).',
   'pdf.verify.certificate': '{subject}, välja andnud {issuer}',
   'pdf.verify.validity': 'Sertifikaat kehtib {from} kuni {to}',
   'pdf.verify.timestamp': 'Ajatempel: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Ajatempel puudub',
+  'pdf.verify.notRevoked':
+    'Ei ole tühistatud dokumenti manustatud valideerimisandmete järgi ({date}).',
   'pdf.verify.changesAllowed': 'Pärast lisati ainult teisi allkirju või valideerimisandmeid.',
   'pdf.verify.changesPages': 'Muudetud pärast allkirjastamist: leheküljed {pages}.',
   'pdf.verify.changesObjects': 'Muud faili osad muutusid pärast allkirjastamist.',
@@ -2841,6 +2849,8 @@ export const et: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Nimeta kiht',
   'pdf.edit.fits': 'Mahub {pt} pt sisse',
   'pdf.edit.unknownLettersShort': 'tundmatud tähed',
+  'pdf.error.xfaDynamic':
+    'See on dünaamiline XFA-vorm (LiveCycle): selle lehed loob lugeja ja seda ei saa siin täita.',
   'pdf.error.unknownLetters':
     'Selle teksti font ei ütle, milliseid tähti see kasutab, seega ei saa teksti ümber kirjutada. Selle saab kustutada.',
   'pdf.edit.subsetShort': 'alamhulga font',

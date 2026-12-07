@@ -220,6 +220,7 @@
   "editor.quoteDesc": "Kiemelt idézet",
   "editor.readingTime": "{minutes} perc olvasás",
   "editor.redo": "Újra",
+  "editor.removeColumns": "Oszlopok megszüntetése",
   "editor.replace": "Csere",
   "editor.replaceAll": "Az összes cseréje",
   "editor.replaceWith": "Csere erre",

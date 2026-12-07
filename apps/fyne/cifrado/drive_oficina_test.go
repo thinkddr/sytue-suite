@@ -16,6 +16,7 @@ import (
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvault"
 )
 
 type cuentaOficina struct {
@@ -62,7 +63,8 @@ type datosDeDrive struct{ api.DriveData }
 func (datosDeDrive) PrivateStorageScope() storage.Scope { return scopeDriveBoveda }
 
 // driveDePaso es el Drive de paso de Mail sobre el anfitrión de pruebas: la puerta
-// es falsa, pero decidir, abrir la bóveda y montar son los de verdad.
+// es falsa (la prueba hace de ella: entrega la bóveda o se para en la fuente
+// retenida con d.alRetener), pero abrir la bóveda y montar son los de verdad.
 func driveDePaso(b *bancoAnfitrionDrive) *DriveOficina {
 	d := &DriveOficina{
 		slot:      container.NewStack(),
@@ -72,7 +74,7 @@ func driveDePaso(b *bancoAnfitrionDrive) *DriveOficina {
 		clave:     func() bool { return true },
 	}
 	d.app = &AplicacionDrive{host: b.host}
-	b.host.puede, b.host.alDecidir, b.host.estado = d.puedeEmpezar, d.alDecidir, d.alEstado
+	b.host.puede, b.host.estado = d.puedeEmpezar, d.alEstado
 	b.host.montar = func(_ context.Context, c Cuenta, _ *privateDrive.Repository) (ApplicationView, error) {
 		b.montajes++
 		return ApplicationView{Object: b.vista, Detach: d.abierto(&accesoOficina{datos: datosDeDrive{}, cuenta: c})}, nil
@@ -138,7 +140,6 @@ func esperandoA(t *testing.T, d *DriveOficina, n int) {
 // mandaba otra al hilo de la interfaz: «se pidió la puerta 2 veces».
 func TestElDriveDePasoEsperaAQueAbra(t *testing.T) {
 	b := nuevoBancoAnfitrionDrive(t)
-	b.elige["alice"] = DriveEnBoveda
 	d := driveDePaso(b)
 
 	primero := pedirDrive(t.Context(), d)
@@ -148,11 +149,10 @@ func TestElDriveDePasoEsperaAQueAbra(t *testing.T) {
 	if len(b.ui) != 1 {
 		t.Fatalf("se pidió la puerta %d veces", len(b.ui))
 	}
-	b.esperar() // pedir: la franja enseña el anfitrión, que decide.
+	b.esperar() // pedir: la franja enseña el anfitrión, con la puerta iniciada.
 	if len(d.slot.Objects) != 1 {
 		t.Fatal("no se enseña la puerta encima de la app")
 	}
-	b.esperar() // decidido: la cuenta va por la bóveda, puerta iniciada.
 	if len(b.puertas) != 1 || b.puertas[0].vida == nil {
 		t.Fatal("no se abrió la puerta de la bóveda")
 	}
@@ -185,14 +185,22 @@ func TestElDriveDePasoEsperaAQueAbra(t *testing.T) {
 
 // Cuando el Drive de la bóveda no puede abrir, Abierto lo dice con su motivo, y sin
 // mandar a nadie a desbloquear lo que no toca: sin clave en el dispositivo no se va a
-// Sytue ID, con el Drive aún en el servidor no se abre la bóveda (que lo importaría), y
-// con la cuenta en Matrix no arranca Matrix. Un fallo al abrir o el plazo cumplido
+// Sytue ID, y con el Drive aún en el servidor no se abre la bóveda (que lo importaría).
+// Con la fuente retenida, la puerta se queda arriba enseñándola (sin soltar: eso es de
+// Sytue Drive) y quien espera deja de esperar. Un fallo al abrir o el plazo cumplido
 // dejan la puerta arriba, con su «Reintentar».
 //
 // VISTO EN ROJO (2026-12-05): sin mirar la fuente del servidor ni la clave, «en el
 // servidor» y «sin clave» pedían la puerta y se quedaban esperando: «Abierto no
-// volvió». Sin avisar en alDecidir y en alEstado, igual con la cuenta en Matrix y con
-// el fallo de red: esperaban el plazo entero en vez de decir por qué.
+// volvió». Sin avisar en alEstado, igual con el fallo de red: esperaba el plazo entero
+// en vez de decir por qué.
+//
+// VISTO EN ROJO (2026-12-06), «con la fuente retenida»: sin avisar en alRetener, la
+// espera seguía hasta el plazo, «Abierto no volvió»; y sin olvidar la parada al
+// volver a pedirlo, el segundo pedido no abría aunque la fuente ya estaba suelta:
+// «= guardardrive: el Drive aún está pasando a la bóveda, quería el Drive abierto».
+// En «Guardar en Drive», sin olvidarla en Destinos.Boveda, «la parada de antes sigue
+// contando: guardardrive: el Drive aún está pasando a la bóveda».
 func TestElDriveDePasoDicePorQueNoAbre(t *testing.T) {
 	sinPuerta := []struct {
 		nombre  string
@@ -209,7 +217,6 @@ func TestElDriveDePasoDicePorQueNoAbre(t *testing.T) {
 	for _, c := range sinPuerta {
 		t.Run(c.nombre, func(t *testing.T) {
 			b := nuevoBancoAnfitrionDrive(t)
-			b.elige["alice"] = DriveEnBoveda
 			d := driveDePaso(b)
 			c.cambiar(d)
 			r := recibir(t, pedirDrive(t.Context(), d))
@@ -222,35 +229,59 @@ func TestElDriveDePasoDicePorQueNoAbre(t *testing.T) {
 		})
 	}
 
-	t.Run("en Matrix", func(t *testing.T) {
+	t.Run("con la fuente retenida", func(t *testing.T) {
 		b := nuevoBancoAnfitrionDrive(t)
-		b.elige["alice"] = DriveEnMatrix
 		d := driveDePaso(b)
 		fin := pedirDrive(t.Context(), d)
-		b.esperar() // pedir
-		b.esperar() // decidido: Matrix
-		if r := recibir(t, fin); !errors.Is(r.err, guardardrive.ErrBovedaPendiente) {
+		b.esperar() // pedir: puerta iniciada
+		d.alRetener()
+		r := recibir(t, fin)
+		if !errors.Is(r.err, guardardrive.ErrBovedaPendiente) || MotivoDriveDePaso(r.err) != "vault.moveOffer" {
 			t.Fatalf("= %v", r.err)
 		}
-		for _, arranco := range b.matrix.arranco {
-			if arranco {
-				t.Fatal("Matrix arrancó por pedir el Drive de paso")
-			}
+		if len(b.puertas) != 1 || len(d.slot.Objects) != 1 {
+			t.Fatal("la fuente retenida no se queda a la vista encima de la app")
 		}
-		if len(b.puertas) != 0 || len(d.slot.Objects) != 0 {
-			t.Fatal("se enseñó algo que desbloquear con la cuenta en Matrix")
+		// Sytue Drive la suelta e importa: pedirlo otra vez mira la puerta de nuevo
+		// y abre.
+		fin = pedirDrive(t.Context(), d)
+		b.esperar() // pedir: otra puerta
+		if len(b.puertas) != 2 || !b.puertas[0].cerrada {
+			t.Fatal("pedirlo otra vez no volvió a mirar la fuente")
+		}
+		b.puertas[1].lista(b.banco.ctx, b.banco.abrirBoveda(t))
+		b.esperar() // inicializada
+		if r := recibir(t, fin); r.err != nil || !r.drive.Privado() {
+			t.Fatalf("= %v, quería el Drive abierto", r.err)
+		}
+	})
+
+	t.Run("«Guardar en Drive» con la fuente retenida", func(t *testing.T) {
+		b := nuevoBancoAnfitrionDrive(t)
+		d := driveDePaso(b)
+		d.alRetener()
+		if _, err := d.boveda(alicia)(t.Context()); !errors.Is(err, guardardrive.ErrBovedaPendiente) {
+			t.Fatalf("= %v", err)
+		}
+		// Igualmente pide la puerta, que vuelve a mirar la fuente.
+		b.esperar()
+		if len(b.puertas) != 1 || len(d.slot.Objects) != 1 {
+			t.Fatal("no se volvió a mirar la fuente retenida")
+		}
+		if _, err := d.boveda(alicia)(t.Context()); !errors.Is(err, guardardrive.ErrBovedaCerrada) {
+			t.Fatalf("la parada de antes sigue contando: %v", err)
 		}
 	})
 
 	t.Run("falla al abrir", func(t *testing.T) {
 		b := nuevoBancoAnfitrionDrive(t)
-		b.fallo = errors.New("sin red")
+		fallo := errors.New("sin red")
+		b.host.puerta = func(func(context.Context, *pqvault.Vault)) (puertaDrive, error) { return nil, fallo }
 		d := driveDePaso(b)
 		fin := pedirDrive(t.Context(), d)
-		b.esperar() // pedir
-		b.esperar() // decidido: falla
+		b.esperar() // pedir: la puerta falla
 		r := recibir(t, fin)
-		if !errors.Is(r.err, guardardrive.ErrBovedaCerrada) || !errors.Is(r.err, b.fallo) || MotivoDriveDePaso(r.err) != "vault.failed" {
+		if !errors.Is(r.err, guardardrive.ErrBovedaCerrada) || !errors.Is(r.err, fallo) || MotivoDriveDePaso(r.err) != "vault.failed" {
 			t.Fatalf("= %v", r.err)
 		}
 		if len(d.slot.Objects) != 1 {
@@ -263,7 +294,6 @@ func TestElDriveDePasoDicePorQueNoAbre(t *testing.T) {
 		esperaDriveBoveda = 20 * time.Millisecond
 		t.Cleanup(func() { esperaDriveBoveda = antes })
 		b := nuevoBancoAnfitrionDrive(t)
-		b.elige["alice"] = DriveEnBoveda
 		d := driveDePaso(b)
 		if r := recibir(t, pedirDrive(t.Context(), d)); !errors.Is(r.err, guardardrive.ErrBovedaCerrada) {
 			t.Fatalf("= %v", r.err)

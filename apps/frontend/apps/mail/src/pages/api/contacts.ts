@@ -13,10 +13,19 @@
  * ficha en la libreta por defecto (POST /api/v1/address-books/{id}/contacts). Si la
  * dirección ya estaba, no crea otra: devuelve la que hay con `created: false`, que es
  * lo que hace falta cuando se pulsa dos veces o desde dos pestañas.
+ *
+ * Con la fuente de Contacts de la persona fuera de `legacy` (ADR 0091), Contacts sigue
+ * contestando las lecturas con la copia congelada —las sugerencias son de solo lectura
+ * y se quedan— pero rechaza toda escritura en la libreta. Ese rechazo llega al lector
+ * como 409 con el código del servicio (`codigoFuenteRetenida`) y no como el 502 de
+ * «Contacts no contesta»: tiene salida, que es soltar la fuente en Sytue Contacts, y el
+ * lector la ofrece. Mail no la suelta: solo hay un sitio que suelta por producto.
  */
 import type { APIRoute } from 'astro';
 import { getApiSession } from '../../lib/session.js';
 import { serverEnv } from '@sytue/auth/server';
+import { HttpError } from '@sytue/api-clients';
+import { codigoFuenteRetenida, esFuenteRetenida } from '@sytue/config/matrix';
 import {
   contactoConCorreo,
   nombreDelContacto,
@@ -125,7 +134,12 @@ export const POST: APIRoute = async (ctx) => {
     );
     if (!creado.id) return json({ error: 'contacts_unavailable' }, 502);
     return json({ id: creado.id, created: true }, 201);
-  } catch {
+  } catch (e) {
+    // Choca igual al crear la ficha que al listar, si el servicio tenía que crear antes
+    // la libreta por defecto: las dos son escrituras en la fuente congelada.
+    if (e instanceof HttpError && esFuenteRetenida(e.status, e.code)) {
+      return json({ error: 'contacts_source_retained', code: codigoFuenteRetenida }, 409);
+    }
     return json({ error: 'contacts_unavailable' }, 502);
   }
 };
@@ -139,7 +153,11 @@ async function buscarPorCorreo(token: string, correo: string): Promise<string | 
   return contactoConCorreo(data.contacts ?? [], correo);
 }
 
-/** Una llamada a Contacts con el token de la sesión: GET, o POST si lleva cuerpo. */
+/**
+ * Una llamada a Contacts con el token de la sesión: GET, o POST si lleva cuerpo. Un
+ * rechazo se lanza como `HttpError` con el cuerpo, que conserva el `code` del sobre de
+ * error del servicio: sin él, la fuente retenida y la red caída eran el mismo fallo.
+ */
 async function servicio<T>(token: string, ruta: string, cuerpo?: unknown): Promise<T> {
   const res = await fetch(`${CONTACTS_BASE_URL}${ruta}`, {
     method: cuerpo === undefined ? 'GET' : 'POST',
@@ -150,7 +168,9 @@ async function servicio<T>(token: string, ruta: string, cuerpo?: unknown): Promi
     },
     ...(cuerpo === undefined ? {} : { body: JSON.stringify(cuerpo) }),
   });
-  if (!res.ok) throw new Error(`contacts ${res.status}`);
+  if (!res.ok) {
+    throw new HttpError(res.status, res.statusText, ruta, await res.text().catch(() => ''));
+  }
   return (await res.json()) as T;
 }
 

@@ -40,6 +40,11 @@ describe('verificación de firmas', () => {
       'sello_invalido',
       'sello_no_confiable',
       'limite',
+      'serie_negativa',
+      'sin_atributos',
+      'algoritmo_debil',
+      'revocado',
+      'formulario_relleno',
     ];
     for (const m of motivos) expect(claveDeMotivo(m) in en).toBe(true);
     expect(new Set(motivos.map(claveDeMotivo)).size).toBe(motivos.length);

@@ -220,6 +220,7 @@
   "editor.quoteDesc": "Een uitgelicht citaat",
   "editor.readingTime": "{minutes} min lezen",
   "editor.redo": "Opnieuw",
+  "editor.removeColumns": "Kolommen opheffen",
   "editor.replace": "Vervangen",
   "editor.replaceAll": "Alles vervangen",
   "editor.replaceWith": "Vervangen door",

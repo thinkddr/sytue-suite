@@ -82,6 +82,15 @@ export const de: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Frist verlängert',
   'privacidad.evento.erasureStarted': 'Löschung gestartet',
   'privacidad.evento.erasureCompleted': 'Löschung abgeschlossen',
+  'privacidad.copia.titulo': 'Kopie ihrer Daten',
+  'privacidad.copia.explica':
+    'Die Person erstellt die Kopie selbst unter „Ihre Daten“, mit ihrer eigenen Anmeldung: So enthält sie auch Ende-zu-Ende-Verschlüsseltes, das sich nur auf ihren Geräten öffnen lässt, und niemand in der Organisation sieht sie. Sie erhält eine E-Mail mit dem Link, und der Verlauf vermerkt, wann sie die Kopie erstellt.',
+  'privacidad.copia.pedir': 'Kopie bei der Person anfordern',
+  'privacidad.copia.pedida': 'E-Mail gesendet: Die Person kann ihre Kopie jetzt erstellen.',
+  'privacidad.copia.sinCuenta':
+    'Diese Person hat kein Konto in Ihrer Organisation: Erstellen Sie die Kopie manuell und halten Sie in der Antwort fest, was ihr übergeben wurde.',
+  'privacidad.evento.copyRequested': 'Person um Erstellung der Kopie gebeten',
+  'privacidad.evento.copyExported': 'Person hat ihre Kopie erstellt',
   'privacidad.supresion.titulo': 'Konto löschen',
   'privacidad.supresion.explica':
     'Das Konto wird sofort und unwiderruflich geschlossen, und seine Anmeldemethoden werden gelöscht. Innerhalb weniger Minuten wird sein Profil anonymisiert und gelöscht, was andere Dienste über die Person speichern. Was die Person für die Organisation erstellt hat (Postfach, Dateien, Termine), bleibt bei der Organisation.',

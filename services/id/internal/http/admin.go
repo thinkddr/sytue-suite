@@ -51,6 +51,8 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	// El slug de la organización ACTIVA (el claim `tenant` de este token), para
 	// que el selector sepa cuál marcar sin adivinarlo por el orden.
 	out["active_org"] = c.Tenant
+	// Si el @usuario es su dirección, cambiarlo la cambia: «Mi cuenta» lo avisa ANTES.
+	out["username_is_address"] = s.esSuDireccion(r.Context(), user)
 	// Los requisitos de contraseña que se le van a exigir al cambiarla, para que
 	// «Mi cuenta» los enseñe ANTES de enviar y no tras un 400. Solo lectura; si
 	// la consulta falla se omite el campo (la pantalla calla y el servidor sigue

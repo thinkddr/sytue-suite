@@ -75,7 +75,7 @@ func ApplyFormOperation(doc *PDFDoc, input FormOperationInput) (FormOperationRes
 	}
 	switch operation {
 	case "", "leer":
-		return formJSONResult(map[string]any{"campos": doc.CamposDelFormulario()})
+		return formJSONResult(map[string]any{"campos": doc.CamposDelFormulario(), "xfa": doc.FormularioXFA()})
 	case "detectar":
 		page, err := ParseOptionalInteger(input.Fields["pagina"], 1, doc.NumPaginas())
 		if err != nil {
@@ -87,6 +87,10 @@ func ApplyFormOperation(doc *PDFDoc, input FormOperationInput) (FormOperationRes
 		}
 		return formJSONResult(map[string]any{"propuestas": proposals})
 	case "exportar-datos":
+		if input.Fields["formato"] == "fdf" {
+			data, err := doc.ExportarFDF(UploadedDocumentName(input.Filename))
+			return FormOperationResult{Data: data, ContentType: "application/vnd.fdf"}, err
+		}
 		data, err := doc.ExportarXFDF(UploadedDocumentName(input.Filename))
 		return FormOperationResult{Data: data, ContentType: "application/vnd.adobe.xfdf"}, err
 	case "crear":
@@ -129,7 +133,11 @@ func importFormOperation(doc *PDFDoc, input FormOperationInput) (FormOperationRe
 	if len(input.Data) > MaxOperationFileBytes {
 		return FormOperationResult{}, inputError(`The "datos" file is too large.`)
 	}
-	values, err := ImportarXFDF(input.Data)
+	importar := ImportarXFDF
+	if EsFDF(input.Data) {
+		importar = ImportarFDF
+	}
+	values, err := importar(input.Data)
 	if err != nil {
 		return FormOperationResult{}, err
 	}

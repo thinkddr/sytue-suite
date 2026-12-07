@@ -1,14 +1,15 @@
-Celý Sytue One na jedno kliknutí, jedněmi dveřmi.
+Sytue One spojuje celý váš pracovní prostor do jedné aplikace. Přihlaste se jednou svým Sytue ID a přecházejte mezi sekcemi; úvodní stránka shromažďuje dnešní program, nepřečtenou poštu, nedávnou práci a oznámení.
 
-• Spouštěč se všemi vašimi aplikacemi i těmi, které připojí vaše organizace.
-• Dnešní program a nepřečtená pošta na úvodní stránce, vedle novinek z celé sady a vašich oznámení.
-• Připojte svá zařízení a stáhněte si nativní aplikace.
-• Spouštěč s aplikacemi sady a aplikacemi třetích stran, které připojí vaše organizace.
-• Rychlé akce: napsat e-mail, nový dokument, nahrát do Drive, vytvořit událost.
-• Nedávno v celé sadě: poslední položky z Drive, Docus, Mail nebo Rooms.
-• Centrum oznámení a přítomnost sdílené v celé sadě.
-• Připojení zařízení: profil pro iPhone a Mac, Android a počítač, ve dvou krocích.
-• Ke stažení nativní aplikace pro počítač a mobil.
-• Uvítací průvodce, který připraví organizaci bez manuálů.
+• Docus: textové dokumenty upravované společně v reálném čase.
+• Calcus: tabulky se vzorci, podmíněným formátováním a ověřováním dat.
+• Diapos: prezentace s motivy vaší organizace.
+• CertiPDF: čtěte, anotujte a podepisujte PDF vlastním certifikátem.
+• Notepads: poznámky, sešity a nápady.
+• Drive: nahrávejte, uspořádejte a sdílejte soubory pomocí kontrolovaných odkazů.
+• Photos: galerie a editor fotografií, originály zůstávají na Drivu.
+• Bases: propojené tabulky pro zákazníky, objednávky nebo zásoby.
+• ERP: zákazníci, prodej, fakturace a účetnictví vaší organizace.
+
+Mail, Calendar, Rooms a Cast jsou samostatné aplikace se stejným Sytue ID.
 
 Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.

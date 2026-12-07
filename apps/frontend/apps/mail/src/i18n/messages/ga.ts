@@ -124,6 +124,7 @@ export const ga: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Sábháladh an t-am chun an seoladh a chealú',
   'settings.readingSaved': 'Socruithe léitheoireachta sábháilte',
+  'settings.onThisDevice': 'Ar an ngléas seo',
   'settings.readingTitle': 'Léitheoireacht',
   'settings.autoAdvanceTitle': 'Tar éis cartlannú nó scriosadh',
   'settings.autoAdvanceDescription':

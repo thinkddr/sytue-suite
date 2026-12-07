@@ -213,6 +213,9 @@ export const cs: AppCatalog<typeof en> = {
   },
   'files.selection.move': 'Přesunout',
   'files.selection.download': 'Stáhnout',
+  'files.zip.tooLarge':
+    'Výběr má přes 512 MB a nevejde se do ZIP připraveného v prohlížeči. Lze ho stáhnout po částech.',
+  'files.zip.failed': 'ZIP se nepodařilo připravit.',
   'files.selection.trash': 'Koš',
   'files.selection.clear': 'Zrušit výběr',
   'shortcuts.title': 'Klávesové zkratky',

@@ -79,6 +79,15 @@ export const cs: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Lhůta prodloužena',
   'privacidad.evento.erasureStarted': 'Výmaz zahájen',
   'privacidad.evento.erasureCompleted': 'Výmaz dokončen',
+  'privacidad.copia.titulo': 'Kopie údajů',
+  'privacidad.copia.explica':
+    'Kopii si osoba vytvoří sama v sekci „Vaše data“ pod svým přihlášením: obsahuje tak i to, co je šifrováno end-to-end a otevře se jen na jejích zařízeních, a nikdo v organizaci ji neuvidí. Přijde jí e-mail s odkazem a historie zaznamená, kdy kopii vytvoří.',
+  'privacidad.copia.pedir': 'Požádat o kopii',
+  'privacidad.copia.pedida': 'E-mail odeslán: osoba si nyní může vytvořit kopii.',
+  'privacidad.copia.sinCuenta':
+    'Tato osoba nemá ve vaší organizaci účet: připravte kopii ručně a do vyřízení napište, co jí bylo předáno.',
+  'privacidad.evento.copyRequested': 'Požádáno o vytvoření kopie',
+  'privacidad.evento.copyExported': 'Osoba si vytvořila kopii',
   'privacidad.supresion.titulo': 'Vymazat účet',
   'privacidad.supresion.explica':
     'Účet se okamžitě a nevratně uzavře a jeho způsoby přihlášení se smažou. Během několika minut se profil anonymizuje a smaže se to, co o osobě uchovávají ostatní služby. To, co osoba vytvořila pro organizaci (schránka, soubory, události), zůstává organizaci.',

@@ -174,6 +174,13 @@ export const lt: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     'Ištrinti „{name}“ visiems? Jo žinutės nebebus pasiekiamos. Šio veiksmo atšaukti negalima.',
   'channel.deleteFailed': 'Nepavyko ištrinti kanalo.',
+  'channel.makePrivate': 'Paversti privačiu kanalu',
+  'channel.confirmMakePrivate':
+    'Paversti „{name}“ privačiu kanalu? Nuo šiol jį matys ir paieškoje ras tik jame esantys asmenys; likusi komanda jo nebematys ir negalės prie jo prisijungti. Žinutės išlieka. Privataus kanalo nebegalima vėl padaryti viešu.',
+  'channel.makePrivateFailed': 'Nepavyko paversti kanalo privačiu.',
+  'channel.makePrivateDefault':
+    'Numatytieji komandos kanalai lieka vieši: į juos įtraukiamas kiekvienas, prisijungęs prie komandos.',
+  'channel.nowPrivate': '„{name}“ dabar privatus: jį mato tik jame esantys asmenys.',
   'dm.delete': 'Ištrinti pokalbį',
   'dm.confirmDelete':
     'Ištrinti pokalbį su {name}? Jis ištrinamas tik jums: kiti jį išsaugo. Jei kas nors vėl parašys, jis vėl atsiras tik su naujomis žinutėmis.',

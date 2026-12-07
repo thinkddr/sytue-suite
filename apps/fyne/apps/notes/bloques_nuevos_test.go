@@ -70,11 +70,11 @@ func TestElOrdenDeLosAtributosNoQuitaLaFidelidad(t *testing.T) {
 }
 
 // TestColumnasMalFormadasSeAbrenEnSoloLectura: lo que no es la forma de la web no se
-// adivina.
+// adivina. (Dentro de una celda o de un panel van opacas y se escriben tal como vinieron:
+// columnas_anidadas_test.go.)
 func TestColumnasMalFormadasSeAbrenEnSoloLectura(t *testing.T) {
 	for _, s := range []string{
 		`<div data-columnas="2"><p>suelto</p><div data-columna=""><p>a</p></div></div>`,
-		`<table><tbody><tr><td><div data-columnas="2"><div data-columna=""><p>a</p></div></div></td></tr></tbody></table>`,
 	} {
 		if Leer(s).Fiel() {
 			t.Errorf("%s se tiene por fiel", s)
@@ -241,15 +241,25 @@ func TestElMaquetadorPintaLosBloquesNuevos(t *testing.T) {
 		return out
 	}
 	t.Run("código numerado", func(t *testing.T) {
-		m := Maquetar(Leer("<pre data-lineas=\"\">uno\n"+strings.Repeat("larga ", 40)+"\ntres</pre>"), 400, tema.Claro)
-		if got := adornos(m, adornoLineas); !slices.Equal(got, []string{"1", "2", "3"}) {
+		codigo := "uno\n" + strings.Repeat("larga ", 40) + "\ntres</pre>"
+		// Sin ajuste la línea larga no se parte: el bloque se desplaza de lado (codigo.go).
+		m := Maquetar(Leer("<pre data-lineas=\"\">"+codigo), 400, tema.Claro)
+		if got := adornos(m, adornoLineas); !slices.Equal(got, []string{"1", "2", "3"}) || len(m.Lineas) != 3 {
 			t.Fatalf("números %v en %d líneas", got, len(m.Lineas))
 		}
-		if len(m.Lineas) <= 3 {
-			t.Fatal("la línea larga no se parte")
+		if len(m.Lados) != 1 {
+			t.Fatalf("%d bloques que se desplazan de lado", len(m.Lados))
 		}
 		if x := m.Lineas[0].X0; x < sangriaCodigoLineas {
 			t.Fatalf("el código empieza en %v, encima de los números", x)
+		}
+		// Con ajuste se parte, con un número por línea del código.
+		m = Maquetar(Leer("<pre data-lineas=\"\" data-ajuste=\"\">"+codigo), 400, tema.Claro)
+		if got := adornos(m, adornoLineas); !slices.Equal(got, []string{"1", "2", "3"}) || len(m.Lineas) <= 3 {
+			t.Fatalf("con ajuste, números %v en %d líneas", got, len(m.Lineas))
+		}
+		if len(m.Lados) != 0 {
+			t.Fatal("con ajuste se desplaza de lado")
 		}
 	})
 	t.Run("tabla numerada", func(t *testing.T) {

@@ -22,7 +22,7 @@ import (
 // `App.Atajo` aunque la fila tenga el foco.
 
 // appConLibreta monta la app con n contactos cargados y el lienzo escuchando las letras,
-// como `cmd/contacts`.
+// como `secciones/contacts`.
 func appConLibreta(t *testing.T, n int) (*App, fyne.Canvas) {
 	t.Helper()
 	cs := make([]api.Contact, n)

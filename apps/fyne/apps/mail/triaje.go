@@ -218,23 +218,28 @@ func (b *Buzon) quitarDeLaVista(cs []Conversacion) (antes, antesR []api.MailMess
 	return antes, antesR
 }
 
-// siguienteTrasQuitar es `conversacionTrasQuitar` de la web en su modo por defecto,
-// «la más antigua»: si la abierta se va, la que queda debajo de ella en la lista que se
-// ve, saltando las que se van a la vez. Vacío si la abierta se queda o si no queda
-// ninguna debajo: entonces se vuelve a la lista, no a la de arriba, que sería saltar a
-// un correo que no se pidió. Fyne no tiene «Ajustes → Lectura» para elegir otro modo:
-// esas preferencias son del servicio, que las congela con el correo en la bóveda.
-func siguienteTrasQuitar(lista []Conversacion, abierta string, quitadas map[string]bool) string {
-	if abierta == "" || !quitadas[abierta] {
+// siguienteTrasQuitar es `conversacionTrasQuitar` de la web: si la abierta se va, la que
+// queda debajo de ella en la lista que se ve («la más antigua», el modo por defecto) o
+// encima («la más reciente»), saltando las que se van a la vez. Vacío si la abierta se
+// queda, con «Volver a la lista» o si no queda ninguna en ese sentido: entonces se
+// vuelve a la lista, no a la del otro lado, que sería saltar a un correo que no se
+// pidió. El modo se elige en Ajustes → Lectura y se guarda en el dispositivo
+// (preferencias.go).
+func siguienteTrasQuitar(lista []Conversacion, abierta string, quitadas map[string]bool, modo string) string {
+	if abierta == "" || !quitadas[abierta] || modo == AvanceALista {
 		return ""
 	}
 	i := slices.IndexFunc(lista, func(c Conversacion) bool { return c.HiloID == abierta })
 	if i < 0 {
 		return ""
 	}
-	for _, c := range lista[i+1:] {
-		if !quitadas[c.HiloID] {
-			return c.HiloID
+	paso := 1
+	if modo == AvanceMasReciente {
+		paso = -1
+	}
+	for j := i + paso; j >= 0 && j < len(lista); j += paso {
+		if !quitadas[lista[j].HiloID] {
+			return lista[j].HiloID
 		}
 	}
 	return ""
@@ -249,7 +254,7 @@ func (b *Buzon) quitarYAvanzar(cs []Conversacion) (antes, antesR []api.MailMessa
 	for _, c := range cs {
 		quitadas[c.HiloID] = true
 	}
-	siguiente := siguienteTrasQuitar(b.P.Bandeja.Conversaciones, b.hiloID, quitadas)
+	siguiente := siguienteTrasQuitar(b.P.Bandeja.Conversaciones, b.hiloID, quitadas, b.modoAvance())
 	antes, antesR = b.quitarDeLaVista(cs)
 	if siguiente == "" {
 		return antes, antesR

@@ -4,6 +4,7 @@
 package pruebasfyne
 
 import (
+	"archive/zip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -159,6 +160,103 @@ func TestEmpaquetarOfficeEnAndroidSinLaSesionDeLaSuite(t *testing.T) {
 	}
 	if !empaquetarExiste(empaquetarUnir(d.fyne, "android/prueba/eu/sytue/nativo/SesionLocalPrueba.java")) {
 		t.Error("falta la prueba Java de la sesión de Sytue Office")
+	}
+}
+
+// --- SYTUE OFFICE EN ANDROID: los ajustes de la edición -----------------------------
+// Cada AAB de la edición declara el permiso de FIRMA de los ajustes compartidos, lo pide, ve
+// a las otras catorce en `<queries>` y sirve sus ajustes con un proveedor exportado y
+// protegido con ese permiso (nucleo/local/espacio/compartir.go). Y verificar_office rechaza
+// el AAB al que le falte cualquiera de esas piezas: sin el nivel de firma, los secretos de
+// la edición quedarían al alcance de cualquier app.
+// VISTO EN ROJO quitando `android:protectionLevel="signature"` de ajustes_queries: «docus no
+// pasa verificar_office: … no declara eu.sytue.office.permission.AJUSTES con
+// protectionLevel=signature». Y cambiando en verificar_office la expresión de
+// `protectionLevel` por `.*`: «verificar_office acepta un permiso sin nivel de firma». Y sin
+// el `[ "$id" = "$1" ]` de ajustes_queries: «Docus ve 15 apps de la edición».
+func TestEmpaquetarOfficeAndroidCompartirLosAjustes(t *testing.T) {
+	guiontest.Necesita(t, "unzip")
+	d := empaquetarDirs(t)
+	guion := empaquetarLeer(d.guion)
+	permiso := empaquetarLineas(guion, `^PERMISO_AJUSTES=`)
+	if len(permiso) != 1 || permiso[0] != "PERMISO_AJUSTES=eu.sytue.office.permission.AJUSTES" {
+		t.Fatalf("empaquetar.sh no define el permiso de los ajustes: %v", permiso)
+	}
+	funciones := permiso[0] + "\n" + empaquetarExtraerFunciones(guion, false, "metadato", "ajustes_queries", "ajustes_proveedor", "verificar_office")
+	env := guiontest.Opciones{Env: []string{"MLKIT="}}
+	r := guiontest.Bash(t, env, `eval "$1"; FYNE="$2"; ARBOL=cmd-local; ajustes_queries "$3"; echo; echo ---; ajustes_proveedor "$3"`,
+		funciones, d.fyne, "eu.sytue.office.docus")
+	queries, proveedor, ok := strings.Cut(r.Salida, "\n---\n")
+	if r.Codigo != 0 || !ok {
+		t.Fatalf("ajustes_queries o ajustes_proveedor fallan: %s", r.Todo())
+	}
+	otras := 0
+	for _, app := range empaquetarAppsOffice(t) {
+		id := "eu.sytue.office." + app
+		hay := strings.Contains(queries, `<package android:name="`+id+`" />`)
+		if hay == (app == "docus") {
+			t.Errorf("<queries> de Docus con %s: %v", id, hay)
+		}
+		if hay {
+			otras++
+		}
+	}
+	if otras != 14 {
+		t.Errorf("Docus ve %d apps de la edición y son 14 más ella", otras)
+	}
+	// El manifiesto como lo vuelca bundletool: un elemento por línea, con sus atributos.
+	volcado := func(q, c string) string {
+		m := "<manifest package=\"eu.sytue.office.docus\">\n" +
+			"<uses-permission android:name=\"android.permission.INTERNET\" />\n" +
+			"<uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />\n" + q +
+			"\n<application>\n" + c + "\n</application>\n</manifest>\n"
+		return regexp.MustCompile(`\n\t+android:`).ReplaceAllString(m, " android:")
+	}
+	aab := filepath.Join(t.TempDir(), "docus.aab")
+	f, err := os.Create(aab)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := zip.NewWriter(f)
+	w, err := z.Create("base/dex/classes.dex")
+	if err == nil {
+		_, err = w.Write([]byte("dex\nLeu/sytue/nativo/VideoSistema;\n"))
+	}
+	if err != nil || z.Close() != nil || f.Close() != nil {
+		t.Fatalf("no se escribe el AAB de prueba: %v", err)
+	}
+	verificar := func(m string) guiontest.Resultado {
+		return guiontest.Bash(t, env, `eval "$1"; FYNE="$2"; ARBOL=cmd-local; permisos_extra=(); verificar_office "$3" "$4" "$5"`,
+			funciones, d.fyne, aab, "eu.sytue.office.docus", m)
+	}
+	if r := verificar(volcado(queries, proveedor)); r.Codigo != 0 {
+		t.Fatalf("docus no pasa verificar_office: %s", r.Todo())
+	}
+	for caso, cambio := range map[string][2]string{
+		"acepta un permiso sin nivel de firma":         {`android:protectionLevel="signature"`, `android:protectionLevel="normal"`},
+		"acepta un permiso que no se declara":          {`<permission android:name`, `<permiso android:name`},
+		"acepta un proveedor sin el permiso":           {`android:permission="eu.sytue.office.permission.AJUSTES"`, ``},
+		"acepta un proveedor que no se exporta":        {`android:exported="true"`, `android:exported="false"`},
+		"acepta la autoridad de otra app":              {`eu.sytue.office.docus.sytue.ajustes`, `eu.sytue.office.notes.sytue.ajustes`},
+		"acepta que una app de la edición no se vea":   {`<package android:name="eu.sytue.office.notes" />`, ``},
+		"acepta un permiso pedido que no se justifica": {`<uses-permission android:name="eu.sytue.office.permission.AJUSTES" />`, `<uses-permission android:name="eu.sytue.office.permission.OTRO" />`},
+	} {
+		q, c := queries, proveedor
+		switch {
+		case strings.Contains(q, cambio[0]):
+			q = strings.Replace(q, cambio[0], cambio[1], 1)
+		case strings.Contains(c, cambio[0]):
+			c = strings.Replace(c, cambio[0], cambio[1], 1)
+		default:
+			t.Errorf("%s: el manifiesto no tiene «%s»", caso, cambio[0])
+			continue
+		}
+		if r := verificar(volcado(q, c)); r.Codigo == 0 {
+			t.Errorf("verificar_office %s", caso)
+		}
+	}
+	if !strings.Contains(guion, `sesion_queries="$(ajustes_queries "$appid")"`) || !strings.Contains(guion, `sesion_components="$(ajustes_proveedor "$appid")"`) {
+		t.Error("el manifiesto de Sytue Office no lleva los ajustes compartidos")
 	}
 }
 

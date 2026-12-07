@@ -34,7 +34,9 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/events"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/log"
+	"git.sytue.eu/sytue/one/platform/pkg/objectstore"
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
+	"git.sytue.eu/sytue/one/platform/pkg/purgatenant"
 	"git.sytue.eu/sytue/one/platform/pkg/telemetry"
 
 	"git.sytue.eu/sytue/one/services/cloud/internal/config"
@@ -102,17 +104,21 @@ func run() error {
 	// Kapsule. La selección es puramente de configuración (paridad dev/prod, §15).
 	var platform controller.Platform
 	var provisioner controller.ServiceProvisioner
+	// kp y buckets también los usa la purga de tenants (abajo); nil en el modo stub.
+	var kp *controller.KubePlatform
+	var buckets controller.BucketProvisioner
 	if cfg.UseKubeRunner() {
-		kp, perr := controller.NewKubePlatform(cfg)
+		var perr error
+		kp, perr = controller.NewKubePlatform(cfg)
 		if perr != nil {
 			return fmt.Errorf("plataforma Kapsule: %w", perr)
 		}
-		prov, verr := controller.NewKubeProvisioner(cfg, controller.NewS3BucketProvisioner(cfg),
-			controller.NewServiceCredsResolver(st, sealer))
+		s3b := controller.NewS3BucketProvisioner(cfg)
+		prov, verr := controller.NewKubeProvisioner(cfg, s3b, controller.NewServiceCredsResolver(st, sealer))
 		if verr != nil {
 			return fmt.Errorf("provisioner Kapsule: %w", verr)
 		}
-		platform, provisioner = kp, prov
+		platform, provisioner, buckets = kp, prov, s3b
 		logger.Info("controller en modo Kapsule (client-go)")
 	} else {
 		platform = controller.NewStubPlatform()
@@ -120,6 +126,27 @@ func run() error {
 		logger.Info("controller en modo stub (dev, sin clúster)")
 	}
 	ctrl := controller.New(cfg, svc, platform, provisioner)
+
+	// Purga de tenant (ADR 0054): lo que Cloud tiene fuera de su base —el namespace
+	// del tenant, su caché de builds, los buckets de sus servicios, sus logs de build
+	// y las copias de sus Postgres—. Corre aquí y no en cloud-api porque es el
+	// controlador quien tiene las credenciales del clúster y de Scaleway, y la orden
+	// la cumple UN trabajador: con dos, el primero que la reclamara la cerraría sin
+	// lo que solo sabe hacer el otro.
+	var objetos purgatenant.Almacen = purgatenant.SinAlmacen{}
+	if blobs, berr := objectstore.New(objectstore.Config{
+		Endpoint: cfg.S3Endpoint, Region: cfg.S3Region,
+		AccessKey: cfg.S3AccessKey, SecretKey: cfg.S3SecretKey,
+		UseSSL: cfg.S3UseSSL, Bucket: cfg.S3Bucket,
+	}); berr != nil {
+		logger.Warn("Object Storage no disponible; la purga de tenants no borrará logs ni copias", "error", berr)
+	} else {
+		objetos = blobs
+	}
+	go purgatenant.Trabajador{
+		DB: pool, Almacen: controller.NewAlmacenDePurga(cfg, kp, buckets, objetos),
+		Prefijos: controller.PrefijosDePurga, Log: logger,
+	}.Ejecutar(ctx, purgatenant.Cada)
 
 	// Suscriptor de eventos: despierta una reconciliación inmediata al recibir un
 	// NOTIFY del canal "cloud" (build encolada, deploy solicitado, rollback, etc.).

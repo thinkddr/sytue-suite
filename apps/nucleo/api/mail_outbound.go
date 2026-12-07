@@ -23,12 +23,34 @@ type MailOutgoingAttempt struct {
 	Operation string        `json:"operation"`
 }
 
+// MailEnvioSaltado es un envío que no sale desde aquí porque no vale en este
+// repositorio (de otra época o de otro ámbito, o algo que no se entiende), y que el
+// trabajador salta sin enviarlo. Lleva lo que se pudo leer de él, con la forma de
+// un programado para que la persona lo reconozca; puede no haber más que el id.
+//
+// Descartable: es una fila del diario de este dispositivo. Cuenta como trabajo
+// pendiente al cerrar sesión, y la persona puede retirarla sola
+// (mail.Repository.DescartarEnvioSaltado) en vez de «Descartar y cerrar», que tira
+// también lo que sí vale. Si no, es un trabajo compartido del catálogo que no vale
+// aquí: no hay nada suyo en este dispositivo que retirar.
+type MailEnvioSaltado struct {
+	MailScheduled
+	Descartable bool `json:"descartable"`
+}
+
 type MailOutgoingStatus struct {
 	Attempt   MailOutgoingAttempt
 	Receipt   model.SubmissionReceipt
 	ReleaseAt time.Time
 	Queued    bool
 }
+
+// MailOutboundMessageID es el id del mensaje de un envío de la bóveda: el que se ve en
+// «Programados» mientras espera su hora y el que vuelve a Borradores, entero, si se
+// cancela. Es parte del contrato, y no solo del núcleo (`mail.OutboundMessageID`), porque
+// el redactor de Fyne reabre ESE borrador tras «Deshacer», como la web con el que le
+// devuelve `scheduled.cancel`; con otro id, guardarlo dejaba dos borradores.
+func MailOutboundMessageID(operation string) string { return "outgoing_" + operation }
 
 type PrivateMailOutbound interface {
 	PrepareOutbound(context.Context, MailOutgoing) (MailOutgoingAttempt, error)

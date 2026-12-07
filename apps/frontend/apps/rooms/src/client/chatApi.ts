@@ -598,6 +598,12 @@ export function updateChannel(
   return postJson('/api/channel', { channelId, ...patch });
 }
 
+/** Pasa un canal público a privado (admin del canal o del equipo que esté dentro).
+ *  Solo en ese sentido. 409 `default_channel` en los canales por defecto del equipo. */
+export function makeChannelPrivate(channelId: string): Promise<{ channel: Channel }> {
+  return postJson('/api/channel', { channelId, private: true });
+}
+
 /** Abre (o reutiliza) un DM (1:1 o de grupo) con otros miembros del team; `subjects`
  *  son los subs de los OTROS participantes. Devuelve el canal directo. */
 export function openDirect(subjects: string[]): Promise<{ channel: Channel }> {
@@ -989,6 +995,9 @@ export type ChatEvent =
     }
   // El canal se ha borrado: sale de la barra y se cierra si estaba abierto.
   | { type: 'channel.deleted'; channelId: string }
+  // Un canal público ha pasado a privado: los miembros lo ven con el candado; a quien
+  // no lo es le llega antes de que el servidor le corte la suscripción, y lo cierra.
+  | { type: 'channel.private'; channelId: string }
   | { type: 'typing'; channelId: string; subject: string; name: string }
   // Llamada del canal. Antes esto se descubría SONDEANDO cada ~25 s: quien
   // llamaba esperaba media conversación a que al otro le saliera el aviso.
@@ -1248,6 +1257,12 @@ export function toChatEvent(f: WireFrame, userId: string): ChatEvent | null {
       const canal = p?.channel_id ?? f.channel_id ?? '';
       if (!canal) return null;
       return { type: 'channel.deleted', channelId: canal };
+    }
+    case 'channel_made_private': {
+      const p = f.payload as { channel_id?: string } | undefined;
+      const canal = p?.channel_id ?? f.channel_id ?? '';
+      if (!canal) return null;
+      return { type: 'channel.private', channelId: canal };
     }
     case 'typing': {
       // "escribiendo…": subject + name viajan como campos de primer nivel del frame

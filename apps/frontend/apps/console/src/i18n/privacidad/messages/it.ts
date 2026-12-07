@@ -80,6 +80,15 @@ export const it: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Termine prorogato',
   'privacidad.evento.erasureStarted': 'Cancellazione avviata',
   'privacidad.evento.erasureCompleted': 'Cancellazione completata',
+  'privacidad.copia.titulo': 'Copia dei suoi dati',
+  'privacidad.copia.explica':
+    'La copia la genera la persona in «I tuoi dati», con la propria sessione: così include ciò che è cifrato end-to-end, che si apre solo sui suoi dispositivi, e nessuno dell’organizzazione la vede. Riceve un’email con il link, e la cronologia annota quando la genera.',
+  'privacidad.copia.pedir': 'Chiedi la copia alla persona',
+  'privacidad.copia.pedida': 'Email inviata: ora può generare la sua copia.',
+  'privacidad.copia.sinCuenta':
+    'Questa persona non ha un account nella tua organizzazione: prepara la copia a mano e scrivi nella risposta cosa le è stato consegnato.',
+  'privacidad.evento.copyRequested': 'Le è stato chiesto di generare la sua copia',
+  'privacidad.evento.copyExported': 'Ha generato la sua copia',
   'privacidad.supresion.titulo': "Cancella l'account",
   'privacidad.supresion.explica':
     "L'account viene chiuso subito, senza possibilità di ripristino, e i suoi metodi di accesso vengono eliminati. In pochi minuti il profilo viene anonimizzato e si elimina ciò che gli altri servizi conservano sulla persona. Ciò che la persona ha creato per l'organizzazione (casella di posta, file, eventi) resta all'organizzazione.",

@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"io"
 	"slices"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/jsonleer"
 )
 
 const (
@@ -105,7 +107,7 @@ func atomicKind(entry RecordEntry, scope Scope) (string, error) {
 	var tag struct {
 		Kind string `json:"kind"`
 	}
-	if json.Unmarshal(entry.Record.Payload, &tag) != nil {
+	if jsonleer.Leer(entry.Record.Payload, &tag) != nil {
 		return "", ErrRecord
 	}
 	return tag.Kind, nil
@@ -139,13 +141,32 @@ func DecodeAtomicBatch(entry RecordEntry, scope Scope) (AtomicBatchCommit, error
 // ValidateCatalogEntry validates the transport's complete index inventory. It
 // does not make prepared entries visible; only LoadAtomicCatalog may do that.
 func ValidateCatalogEntry(entry RecordEntry, scope Scope) error {
+	_, _, err := validateCatalogEntry(entry, scope)
+	return err
+}
+
+// validateCatalogEntry es ValidateCatalogEntry, y da además, si entry es un objeto
+// suelto (ObjectKind), la versión que da DecodeObject al validarlo: quien valida para
+// proyectar después (LoadAtomicCatalogFrom) no lo descodifica otra vez. La versión no
+// comparte memoria con entry salvo cadenas, que no cambian.
+//
+// Casi todas las entradas son objetos sueltos, y DecodeObject comprueba todo lo que mira
+// atomicKind (la referencia, el registro, el rol y que el contenido es JSON con su kind,
+// que tiene que ser ObjectKind) y además lo suyo: si la acepta, atomicKind habría dicho
+// ObjectKind, así que no se mira dos veces. Si no la acepta, se mira por su tipo, como
+// siempre, y un objeto suelto da el error de DecodeObject.
+func validateCatalogEntry(entry RecordEntry, scope Scope) (ObjectVersion, bool, error) {
+	version, decodeErr := DecodeObject(entry, scope)
+	if decodeErr == nil {
+		return version, true, nil
+	}
 	kind, err := atomicKind(entry, scope)
 	if err != nil {
-		return err
+		return ObjectVersion{}, false, err
 	}
 	switch kind {
 	case ObjectKind:
-		_, err = DecodeObject(entry, scope)
+		err = decodeErr
 	case ObjectPreparedKind:
 		_, _, err = DecodeAtomicPrepared(entry, scope)
 	case ObjectBatchKind:
@@ -153,7 +174,7 @@ func ValidateCatalogEntry(entry RecordEntry, scope Scope) error {
 	default:
 		err = ErrRecord
 	}
-	return err
+	return ObjectVersion{}, false, err
 }
 
 type AtomicCatalogReader interface {
@@ -176,6 +197,15 @@ type AtomicCatalogSnapshot struct {
 	// plain tiene la versión descodificada de cada entrada ObjectKind suelta de
 	// Entries, para LoadAtomicCatalogFrom. No se modifica nunca.
 	plain map[Reference]ObjectVersion
+	// Para extender el resultado con lo añadido (atomic_tail.go): la marca de lo leído,
+	// si el lector la da; por cada versión de History, la posición de la que la puso en
+	// la cola (historyTriggers); y, si se extendió, de qué carga (por su número) y qué
+	// objetos tienen versiones nuevas.
+	tail     *TailMark
+	triggers []int
+	serial   uint64
+	base     uint64
+	changed  []string
 }
 
 func LoadAtomicCatalog(ctx context.Context, reader AtomicCatalogReader, scope Scope) (AtomicCatalogSnapshot, error) {
@@ -188,7 +218,17 @@ func LoadAtomicCatalog(ctx context.Context, reader AtomicCatalogReader, scope Sc
 // descodifica otra vez, porque las dos cosas dependen solo de la entrada y del alcance.
 // Las demás entradas, los lotes y el grafo entero se comprueban como siempre, así que
 // el resultado es el mismo. previous solo se lee; uno vacío no reutiliza nada.
+//
+// Con un lector que da solo lo añadido (CatalogTailReader), previous se extiende con
+// ello si se puede, sin rehacerlo (atomic_tail.go); el resultado también es el mismo, y
+// puede compartir con previous los datos que no cambian, que nadie modifica.
 func LoadAtomicCatalogFrom(ctx context.Context, reader AtomicCatalogReader, scope Scope, previous AtomicCatalogSnapshot) (AtomicCatalogSnapshot, error) {
+	tail, _ := reader.(CatalogTailReader)
+	if tail != nil {
+		if extended, ok := extendAtomicCatalog(ctx, reader, tail, scope, previous); ok {
+			return extended, nil
+		}
+	}
 	var same func(RecordEntry) bool
 	if previous.Binding.Scope == scope && len(previous.Entries) > 0 {
 		same = func(entry RecordEntry) bool {
@@ -196,14 +236,18 @@ func LoadAtomicCatalogFrom(ctx context.Context, reader AtomicCatalogReader, scop
 			return found && sameRecordEntry(prior, entry)
 		}
 	}
-	binding, entries, known, err := loadCatalogEntriesKnown(ctx, reader, scope, same)
+	// Las versiones de los objetos sueltos que se validan ahora, para proyectarlos sin
+	// descodificarlos otra vez; acaba siendo snapshot.plain.
+	decoded := map[Reference]ObjectVersion{}
+	binding, entries, known, mark, err := loadCatalogEntriesKnown(ctx, reader, scope, same, tail, decoded)
 	if err != nil {
 		return AtomicCatalogSnapshot{}, err
 	}
-	snapshot, err := projectAtomicCatalog(ctx, reader, binding, entries, known, previous.plain)
+	snapshot, err := projectAtomicCatalog(ctx, reader, binding, entries, known, previous.plain, decoded)
 	if err != nil {
 		return AtomicCatalogSnapshot{}, err
 	}
+	snapshot.tail, snapshot.serial = mark, nextCatalogSerial()
 	current, err := reader.StorageBindings(ctx)
 	if err != nil {
 		return AtomicCatalogSnapshot{}, err
@@ -224,9 +268,11 @@ type atomicPreparedEntry struct {
 }
 
 // projectAtomicCatalog proyecta entries; known son las idénticas a una entrada de una
-// carga anterior, cuyas versiones ObjectKind sueltas son previousPlain.
-func projectAtomicCatalog(ctx context.Context, reader AtomicCatalogReader, binding Binding, entries map[Reference]RecordEntry, known map[Reference]bool, previousPlain map[Reference]ObjectVersion) (AtomicCatalogSnapshot, error) {
-	snapshot := AtomicCatalogSnapshot{Binding: binding, Entries: entries, Pages: map[Reference]RecordEntry{}, Batches: map[string]Reference{}, plain: map[Reference]ObjectVersion{}}
+// carga anterior, cuyas versiones ObjectKind sueltas son previousPlain, y decoded, las
+// versiones de las ObjectKind sueltas que se acaban de validar. decoded, que no es nil,
+// pasa a ser el plain del resultado: quien lo da no lo vuelve a tocar.
+func projectAtomicCatalog(ctx context.Context, reader AtomicCatalogReader, binding Binding, entries map[Reference]RecordEntry, known map[Reference]bool, previousPlain, decoded map[Reference]ObjectVersion) (AtomicCatalogSnapshot, error) {
+	snapshot := AtomicCatalogSnapshot{Binding: binding, Entries: entries, Pages: map[Reference]RecordEntry{}, Batches: map[string]Reference{}, plain: decoded}
 	// Las versiones sueltas ya descodificadas: CatalogHistory sobre estas entradas las
 	// volvería a descodificar en las mismas versiones.
 	visible := []ObjectVersion{}
@@ -243,7 +289,7 @@ func projectAtomicCatalog(ctx context.Context, reader AtomicCatalogReader, bindi
 			return AtomicCatalogSnapshot{}, ErrRecord
 		}
 		events[ref.EventID] = true
-		version, plain, err := plainVersion(entry, binding.Scope, previousPlain, known[ref])
+		version, plain, err := plainVersion(entry, binding.Scope, previousPlain, known[ref], decoded)
 		if err != nil {
 			return AtomicCatalogSnapshot{}, err
 		}
@@ -292,20 +338,24 @@ func projectAtomicCatalog(ctx context.Context, reader AtomicCatalogReader, bindi
 		}
 		batched = append(batched, members...)
 	}
-	history, heads, err := atomicHistory(binding.Scope, visible, batched)
+	history, heads, triggers, err := atomicHistory(binding.Scope, visible, batched)
 	if err != nil {
 		return AtomicCatalogSnapshot{}, err
 	}
-	snapshot.History, snapshot.Heads = history, heads
+	snapshot.History, snapshot.Heads, snapshot.triggers = history, heads, triggers
 	return snapshot, nil
 }
 
 // plainVersion es la versión de entry si es un objeto suelto (ObjectKind): la de
-// previousPlain si known (es la misma entrada que ya lo era), o la que da
-// descodificarla. false si es de otro tipo, que se mira aparte.
-func plainVersion(entry RecordEntry, scope Scope, previousPlain map[Reference]ObjectVersion, known bool) (ObjectVersion, bool, error) {
+// previousPlain si known (es la misma entrada que ya lo era), la de decoded si se
+// acaba de validar, o la que da descodificarla. false si es de otro tipo, que se mira
+// aparte.
+func plainVersion(entry RecordEntry, scope Scope, previousPlain map[Reference]ObjectVersion, known bool, decoded map[Reference]ObjectVersion) (ObjectVersion, bool, error) {
 	if prior, found := previousPlain[entry.Reference]; found && known {
 		return cloneAcceptedObjectVersion(prior), true, nil
+	}
+	if version, found := decoded[entry.Reference]; found {
+		return version, true, nil
 	}
 	kind, err := atomicKind(entry, scope)
 	if err != nil || kind != ObjectKind {
@@ -321,27 +371,27 @@ func plainVersion(entry RecordEntry, scope Scope, previousPlain map[Reference]Ob
 // atomicHistory son CatalogHistory y CatalogHeads sobre las entradas sueltas, ya
 // descodificadas en visible, y los miembros de los lotes, que se descodifican aquí como
 // lo harían. Las cabezas salen de la misma historia (es determinista) con sus propios
-// buffers, como antes.
-func atomicHistory(scope Scope, visible []ObjectVersion, batched []RecordEntry) ([]ObjectVersion, []ObjectVersion, error) {
+// buffers, como antes. Da también las posiciones de historyTriggers.
+func atomicHistory(scope Scope, visible []ObjectVersion, batched []RecordEntry) ([]ObjectVersion, []ObjectVersion, []int, error) {
 	if !scope.Valid() {
-		return nil, nil, ErrRecord
+		return nil, nil, nil, ErrRecord
 	}
 	for _, entry := range batched {
 		version, err := DecodeObject(entry, scope)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		visible = append(visible, version)
 	}
-	history, err := historyOf(visible)
+	history, triggers, err := historyTriggers(visible)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	heads := headsOf(history)
 	for i := range heads {
 		heads[i] = cloneAcceptedObjectVersion(heads[i])
 	}
-	return history, heads, nil
+	return history, heads, triggers, nil
 }
 
 func recordPreparedCatalogEntry(entry RecordEntry, scope Scope, ref Reference, ordinals map[string]map[uint64]Reference, objects map[string]map[string]bool, prepared map[Reference]atomicPreparedEntry) error {

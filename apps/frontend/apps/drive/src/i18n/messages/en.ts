@@ -235,6 +235,9 @@ export const en = {
   'files.selection.count': { one: '1 selected', other: '{count} selected' },
   'files.selection.move': 'Move',
   'files.selection.download': 'Download',
+  'files.zip.tooLarge':
+    'The selection is over 512 MB and won’t fit in a ZIP prepared in the browser. It can be downloaded in parts.',
+  'files.zip.failed': 'The ZIP could not be prepared.',
   'files.selection.trash': 'Trash',
   'files.selection.clear': 'Clear selection',
   'shortcuts.title': 'Keyboard shortcuts',

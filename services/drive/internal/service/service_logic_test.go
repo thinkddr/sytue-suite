@@ -380,7 +380,11 @@ func (f *fakeStore) ListSharesForFile(context.Context, uuid.UUID) ([]domain.Shar
 func (f *fakeStore) ListSharesForFolder(context.Context, uuid.UUID) ([]domain.Share, error) {
 	return nil, f.shareErr
 }
-func (f *fakeStore) RevokeShare(context.Context, uuid.UUID) error { return f.shareErr }
+
+func (f *fakeStore) RevokeShare(context.Context, uuid.UUID) (domain.Share, error) {
+	return f.share, f.shareErr
+}
+
 func (f *fakeStore) ResolveLink(context.Context, string) (domain.Share, string, string, error) {
 	return f.resolveSh, f.resolveTn, f.resolveHash, f.resolveErr
 }
@@ -861,6 +865,40 @@ func TestCreateShareValidation(t *testing.T) {
 	// Ambos a la vez.
 	if _, err := s.CreateShare(ctx, CreateShareInput{FileID: &fid, FolderID: &folderID}); !errors.Is(err, domain.ErrInvalidName) {
 		t.Fatalf("share con ambos objetivos: %v", err)
+	}
+}
+
+// TestCompartirAvisaAQuienRecibe: compartir con una persona o un grupo, y revocarlo,
+// suma a la señal de cambios a quien recibe o pierde la compartición —al grupo como
+// destinatario colectivo—; un enlace, a nadie.
+//
+// VISTO EN ROJO (2026-12-05) con avisarAQuienRecibe vacía: no se avisó a nadie al
+// compartir ni al revocar.
+func TestCompartirAvisaAQuienRecibe(t *testing.T) {
+	fid := uuid.New()
+	for _, c := range []struct {
+		sh     domain.Share
+		quiero []string
+	}{
+		{domain.Share{Kind: domain.ShareUser, Subject: "bea"}, []string{"bea"}},
+		{domain.Share{Kind: domain.ShareGroup, Subject: "ventas"}, []string{"grupo:ventas"}},
+		{domain.Share{Kind: domain.ShareLink}, []string{}},
+	} {
+		s := newSvc(&fakeStore{share: c.sh}, &fakeBlobs{}, nil)
+		ctx, avisados := hubnotify.EscrituraDePrueba(tenantCtx(t))
+		if _, err := s.CreateShare(ctx, CreateShareInput{FileID: &fid, Kind: c.sh.Kind, Subject: c.sh.Subject}); err != nil {
+			t.Fatal(err)
+		}
+		if got := avisados(); !slices.Equal(got, c.quiero) {
+			t.Errorf("compartir %s %q avisa a %v; quiero %v", c.sh.Kind, c.sh.Subject, got, c.quiero)
+		}
+		ctx, avisados = hubnotify.EscrituraDePrueba(tenantCtx(t))
+		if err := s.RevokeShare(ctx, uuid.New()); err != nil {
+			t.Fatal(err)
+		}
+		if got := avisados(); !slices.Equal(got, c.quiero) {
+			t.Errorf("revocar %s %q avisa a %v; quiero %v", c.sh.Kind, c.sh.Subject, got, c.quiero)
+		}
 	}
 }
 

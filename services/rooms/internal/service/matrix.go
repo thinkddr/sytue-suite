@@ -9,10 +9,19 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/platform/pkg/peticiones"
+	"git.sytue.eu/sytue/one/platform/pkg/purgatenant"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/rooms/internal/domain"
+	matrixclient "git.sytue.eu/sytue/one/services/rooms/internal/matrix"
 	"git.sytue.eu/sytue/one/services/rooms/internal/store"
 )
+
+// AlmacenDePurga es el almacén del trabajador de purga de tenant (ADR 0054): los
+// objetos (las grabaciones) van a `objetos`, y las salas de Matrix que el gancho
+// de la base anotó, a Synapse con el cliente de este servicio.
+func (s *Service) AlmacenDePurga(objetos purgatenant.Almacen) purgatenant.Almacen {
+	return matrixclient.NuevoAlmacenDePurga(objetos, s.matrix)
+}
 
 type MatrixBootstrap struct {
 	SourceURL              string                  `json:"source_url,omitempty"`

@@ -2569,6 +2569,8 @@ export const de: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Polygon',
   'pdf.kind.FreeText': 'Textfeld',
   'pdf.kind.Stamp': 'Stempel',
+  'pdf.fields.xfaDynamic':
+    'Dynamisches XFA-Formular: Seine Seiten erzeugt das Anzeigeprogramm, hier werden sie nicht angezeigt. Ihre Eingaben werden gespeichert und in Acrobat oder Foxit im Formular angezeigt.',
   'pdf.fields.empty': 'Dieses Dokument hat keine Formularfelder.',
   'pdf.fields.checked': 'Angekreuzt',
   'pdf.fields.choose': 'Auswählen…',
@@ -2610,12 +2612,20 @@ export const de: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite':
     'Nicht geprüft: Das Dokument hat mehr Signaturen, als geprüft werden.',
   'pdf.verify.reason.serie_negativa': 'Ungültiges Zertifikat: negative Seriennummer.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Verwendet einen alten Algorithmus (SHA-1), der nicht mehr als sicher gilt: Die Signatur wird geprüft, aber nicht als vollständig gültig gewertet.',
+  'pdf.verify.reason.revocado':
+    'Das Zertifikat des Unterzeichners war zum maßgeblichen Zeitpunkt widerrufen.',
+  'pdf.verify.reason.formulario_relleno':
+    'Nach dem Signieren wurden nur Formularfelder ausgefüllt.',
   'pdf.verify.reason.sin_atributos':
     'Die Signatur enthält keine signierten Attribute (keine signierte Uhrzeit und kein signierter Inhaltstyp).',
   'pdf.verify.certificate': '{subject}, ausgestellt von {issuer}',
   'pdf.verify.validity': 'Zertifikat gültig von {from} bis {to}',
   'pdf.verify.timestamp': 'Zeitstempel: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Kein Zeitstempel',
+  'pdf.verify.notRevoked':
+    'Nicht widerrufen, laut den im Dokument eingebetteten Validierungsdaten ({date}).',
   'pdf.verify.changesAllowed':
     'Danach wurden nur weitere Signaturen oder Validierungsdaten hinzugefügt.',
   'pdf.verify.changesPages': 'Nach dem Signieren geändert: Seiten {pages}.',
@@ -3014,6 +3024,8 @@ export const de: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Ebene ohne Namen',
   'pdf.edit.fits': 'Passt in {pt} pt',
   'pdf.edit.unknownLettersShort': 'unbekannte Buchstaben',
+  'pdf.error.xfaDynamic':
+    'Dies ist ein dynamisches XFA-Formular (LiveCycle): Seine Seiten erzeugt das Anzeigeprogramm, und es kann hier nicht ausgefüllt werden.',
   'pdf.error.unknownLetters':
     'Die Schrift dieses Textes gibt nicht an, welche Buchstaben sie verwendet, daher kann er nicht neu geschrieben werden. Löschen ist möglich.',
   'pdf.edit.subsetShort': 'Teilschrift',

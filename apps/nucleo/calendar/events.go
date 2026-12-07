@@ -483,8 +483,8 @@ func (r *Repository) AmendRecurrence(ctx context.Context, calendar, uid string, 
 		if _, err := ownCalendar(s, calendar, true); err != nil {
 			return model.Aggregate{}, err
 		}
-		for _, row := range s.Rows() {
-			if row.Kind != "object" || s.Deleted(row) {
+		for _, row := range s.RowsOf("object") {
+			if s.Deleted(row) {
 				continue
 			}
 			var value event.CalendarObject
@@ -517,8 +517,8 @@ func (r *Repository) AmendRecurrence(ctx context.Context, calendar, uid string, 
 // serieGuardada es el iCalendar del objeto con ese UID en el calendario, tal como está
 // ahora; "" si no lo hay.
 func serieGuardada(s *model.Snapshot, calendar, uid string) (string, error) {
-	for _, row := range s.Rows() {
-		if row.Kind != "object" || s.Deleted(row) {
+	for _, row := range s.RowsOf("object") {
+		if s.Deleted(row) {
 			continue
 		}
 		var value event.CalendarObject

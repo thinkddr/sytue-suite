@@ -7,7 +7,8 @@ import { sytueHealthEndpoint } from '@sytue/config/astro-health';
 import { sytuePrecarga } from '@sytue/config/astro-precarga';
 import { sytueNoEncontrada } from '@sytue/config/astro-404';
 import { sytueArranque } from '@sytue/config/astro-arranque';
-import { sytueSecurity } from '@sytue/config/astro-security';
+import { sytueCsp, sytueSecurity } from '@sytue/config/astro-security';
+import { GUION_SANDBOX } from './src/lib/scripts/sandbox';
 
 /**
  * Sytue Bases — Astro 7 + Preact 10 (islands), SSR para el BFF.
@@ -17,7 +18,9 @@ import { sytueSecurity } from '@sytue/config/astro-security';
 export default defineConfig({
   output: 'server',
   base: '/bases',
-  security: sytueSecurity,
+  // Scripts sin 'unsafe-inline' (`sytueCsp`): los de arranque llegan de /arranque.js y
+  // el del sandbox de scripts va firmado, porque su iframe `srcdoc` hereda la política.
+  security: { ...sytueSecurity, csp: sytueCsp({ enLinea: [GUION_SANDBOX] }) },
   adapter: node({ mode: 'standalone' }),
   integrations: [
     sytuePrecarga(),

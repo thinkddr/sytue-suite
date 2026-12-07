@@ -15,7 +15,11 @@ Codemagic y pone el esquema y los permisos en el Info.plist; Xcode pone el icono
 archiva y sube.
 
 QUÉ APPS HAY LO DICE EL ÁRBOL, como en empaquetar.sh: cada `apps/fyne/cmd/<app>/FyneApp.toml`
-menos la demo. Lo que sale de aquí no se edita a mano: se cambia el FyneApp.toml (o este
+menos la demo. En las tiendas de Apple, una app que va DENTRO de otra (`conjunto_apple` del
+FyneApp.toml del anfitrión: Docus, Notes, Drive… en Sytue One) no tiene target de app ni
+esquema; sus extensiones siguen aquí para el .dmg de Developer ID, y el anfitrión lleva su
+nombre de tienda, sus derechos y documentos unidos (empaquetar.sh) y una extensión de
+widgets con los de sus secciones (`<app>-widgets-conjunto`). Lo que sale de aquí no se edita a mano: se cambia el FyneApp.toml (o este
 guion) y se vuelve a generar. Los derechos de macOS son los de `empaquetar.sh
 derechos-tienda`, la tabla que vigila empaquetar-test.sh. Lo común va en Sytue.xcconfig.
 """
@@ -68,6 +72,21 @@ def metadato(toml, clave):
 
 
 def apps():
+    """Las apps de cmd/, con `conjunto` (las que lleva dentro en las tiendas de Apple) y
+    `contenida_en` (su anfitrión allí, o vacío)."""
+    lista = list(_apps())
+    por_clave = {a["clave"]: a for a in lista}
+    for a in lista:
+        for n in a["conjunto"]:
+            dentro = por_clave.get(n)
+            if (dentro is None or n == a["clave"] or dentro["conjunto"] or dentro["contenida_en"]
+                    or a["conjunto"].count(n) != 1):
+                sys.exit("apps/fyne/cmd/%s/FyneApp.toml: «%s» no puede ir dentro (conjunto_apple)" % (a["clave"], n))
+            dentro["contenida_en"] = a["clave"]
+    return lista
+
+
+def _apps():
     for d in sorted(os.listdir(os.path.join(FYNE, "cmd"))):
         ruta = os.path.join(FYNE, "cmd", d, "FyneApp.toml")
         if d == "demo" or not os.path.isfile(ruta):
@@ -78,7 +97,9 @@ def apps():
                "icono": metadato(toml, "Icon"), "enlaces": metadato(toml, "enlaces"),
                "archivos": metadato(toml, "archivos") == "si",
                "ficheros": metadato(toml, "ficheros") == "si", "extensiones": metadato(toml, "extensiones"),
-               "marca": metadato(toml, "esquema").removeprefix("sytue-")}
+               "marca": metadato(toml, "esquema").removeprefix("sytue-"),
+               "conjunto": [n for n in metadato(toml, "conjunto_apple").replace(" ", "").split(",") if n],
+               "contenida_en": ""}
         if not (app["nombre"] and app["id"] and app["icono"] and app["marca"]):
             sys.exit("apps/fyne/cmd/%s/FyneApp.toml no declara Name, ID, Icon o esquema" % d)
         acciones = metadato(toml, "widget_acciones")
@@ -92,6 +113,55 @@ def apps():
                 or (acciones and "open" not in app["widget_acciones"])):
             sys.exit("apps/fyne/cmd/%s/FyneApp.toml declara acciones de widget no admitidas" % d)
         yield app
+
+
+# LAS SECCIONES CON WIDGET DENTRO DE UN CONJUNTO: un tipo de Swift por producto
+# (SytueWidgetSection en widgets/Widgets.swift) y sus indicadores SYTUE_WIDGET_SECCION_*.
+# Una sección que no esté aquí no tendría widget: el generador se para.
+SECCIONES_WIDGET = ("docs", "sheets", "slides", "pdf", "notes", "drive", "photos", "bases", "erp", "contacts")
+# WidgetBundleBuilder admite diez por bloque y el de las secciones lleva una cada una.
+MAX_SECCIONES_WIDGET = 10
+
+
+def secciones(a, lista):
+    """Las apps que `a` lleva dentro en las tiendas de Apple, en el orden de su TOML."""
+    por_clave = {b["clave"]: b for b in lista}
+    return [por_clave[n] for n in a["conjunto"]]
+
+
+def nombre_tienda(a):
+    """El nombre en las tiendas de Apple: el de empaquetar.sh (`nombre-apple`), que para
+    un conjunto es el de su esquema («Sytue One») y para las demás, su Name."""
+    if not a["conjunto"]:
+        return a["nombre"]
+    return subprocess.run(["bash", os.path.join(FYNE, "scripts", "empaquetar.sh"), "nombre-apple",
+                           os.path.join(FYNE, "cmd", a["clave"])],
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def indicadores_widgets(a, lista=None):
+    """Los SWIFT_ACTIVE_COMPILATION_CONDITIONS de la extensión de widgets de `a`: sus
+    acciones y, con `lista` (la extensión de un conjunto), las de cada sección."""
+    indicadores = ["SYTUE_WIDGET_ACTION_" + accion.upper() for accion in a["widget_acciones"] if accion != "open"]
+    if lista is not None:
+        indicadores.append("SYTUE_WIDGET_CONJUNTO")
+        for s in secciones_widget(a, lista):
+            indicadores.append("SYTUE_WIDGET_SECCION_" + s["marca"].upper())
+            if any(accion != "open" for accion in s["widget_acciones"]):
+                indicadores.append("SYTUE_WIDGET_SECCION_" + s["marca"].upper() + "_ACCION")
+    return "$(inherited) " + " ".join(indicadores)
+
+
+def secciones_widget(a, lista):
+    """Las secciones de `a` que tienen widget, comprobadas contra Widgets.swift."""
+    con_widget = [s for s in secciones(a, lista) if s["widget_acciones"]]
+    for s in con_widget:
+        if s["marca"] not in SECCIONES_WIDGET:
+            sys.exit("%s: la sección %s (%s) no tiene tipo en Widgets.swift (SECCIONES_WIDGET)"
+                     % (a["clave"], s["clave"], s["marca"]))
+    if not con_widget or len(con_widget) > MAX_SECCIONES_WIDGET:
+        sys.exit("%s: la extensión de un conjunto lleva de 1 a %d secciones con widget" % (a["clave"], MAX_SECCIONES_WIDGET))
+    return con_widget
 
 
 def widgets_apple():
@@ -220,10 +290,17 @@ def datos_recogidos(clave):
     return sorted(datos, key=lambda d: d["NSPrivacyCollectedDataType"])
 
 
-def privacidad_app(a):
-    """El PrivacyInfo.xcprivacy de una app host (arriba, API_PRIVACIDAD)."""
+def privacidad_app(a, lista=()):
+    """El PrivacyInfo.xcprivacy de una app host (arriba, API_PRIVACIDAD).
+
+    El de un conjunto (Sytue One) es el de todo lo que lleva dentro: los ficheros que
+    eligen sus secciones y los datos de su etiqueta, que ya es la unión
+    (appstore/<app>/privacidad.txt, play/generar.ts). El .dmg de Developer ID usa el mismo
+    fichero; declarar de más ahí no cambia nada.
+    """
     api = {k: list(v) for k, v in API_PRIVACIDAD.items()}
-    if a["ficheros"] or a["extensiones"] or a["archivos"]:
+    todas = [a] + (secciones(a, lista) if lista else [])
+    if any(b["ficheros"] or b["extensiones"] or b["archivos"] for b in todas):
         api["NSPrivacyAccessedAPICategoryFileTimestamp"].append("3B52.1")
     return plist_widgets({
         "NSPrivacyTracking": False, "NSPrivacyTrackingDomains": [],
@@ -259,6 +336,19 @@ def info_widgets(a):
         "SytueWidgetGroup": grupo_widgets(), "SytueWidgetScheme": "sytue-" + a["marca"],
         "SytueWidgetActions": a["widget_acciones"],
     })
+
+
+def info_widgets_conjunto(a, lista):
+    """El Info.plist de la extensión de widgets de un conjunto: la del anfitrión con su
+    nombre de tienda y `SytueWidgetSecciones`, lo que Widgets.swift lee de cada sección
+    (SytueWidgetConfiguration(section:)). El `kind` de cada una es
+    `<id>.widgets.<producto>[.<acción>]`; el del anfitrión no cambia (`<id>.widgets`)."""
+    datos = plistlib.loads(info_widgets(a).encode())
+    datos["CFBundleDisplayName"] = nombre_tienda(a)
+    datos["SytueWidgetSecciones"] = [{"product": s["marca"], "scheme": "sytue-" + s["marca"],
+                                      "actions": s["widget_acciones"], "name": s["nombre"]}
+                                     for s in secciones_widget(a, lista)]
+    return plist_widgets(datos)
 
 
 def derechos_widgets(a, plataforma):
@@ -459,15 +549,29 @@ def pbxproj(lista):
                                       "targetProxy": ident("proxy", e)}
         dependencias.append(ident("dependencia", e))
 
-    def widgets(a, hijos):
+    def widgets(a, hijos, conjunto=None):
+        """El target de la extensión de widgets de `a`. Devuelve su clave.
+
+        Con `conjunto` (la lista de apps), el de un anfitrión en las tiendas de Apple
+        (`<app>-widgets-conjunto`): el mismo identificador, derechos e icono, con su
+        Info.plist (SytueWidgetSecciones) y los widgets de sus secciones. El de siempre
+        sigue para el .dmg de Developer ID, que no lleva secciones.
+        """
         c = a["clave"]
         e = c + "-widgets"
         producto = "Sytue-" + c + "-Widgets"
-        hijos.extend([fichero(e + "/info", "widgets/Info.plist", "text.plist.xml"),
-                      fichero(e + "/macos", "widgets/macos.entitlements", "text.plist.entitlements"),
-                      fichero(e + "/ios", "widgets/ios.entitlements", "text.plist.entitlements")])
-        imagen = fichero(e + "/icono", "../../cmd/%s/%s" % (c, a["icono"]), "image.png")
-        hijos.append(imagen)
+        info = c + "/widgets/Info.plist"
+        if conjunto is None:
+            hijos.extend([fichero(e + "/info", "widgets/Info.plist", "text.plist.xml"),
+                          fichero(e + "/macos", "widgets/macos.entitlements", "text.plist.entitlements"),
+                          fichero(e + "/ios", "widgets/ios.entitlements", "text.plist.entitlements"),
+                          fichero(e + "/icono", "../../cmd/%s/%s" % (c, a["icono"]), "image.png")])
+        else:
+            e += "-conjunto"
+            producto += "-Conjunto"
+            info = c + "/widgets-conjunto/Info.plist"
+            hijos.append(fichero(e + "/info", "widgets-conjunto/Info.plist", "text.plist.xml"))
+        imagen = ident("ref", c + "-widgets/icono")
         o[ident("producto", e)] = {"isa": "PBXFileReference", "explicitFileType": "wrapper.app-extension",
                                    "includeInIndex": 0, "path": producto + ".appex", "sourceTree": "BUILT_PRODUCTS_DIR"}
         productos.append(ident("producto", e))
@@ -487,12 +591,11 @@ def pbxproj(lista):
         o[ident("recursos", e)] = {"isa": "PBXResourcesBuildPhase", "buildActionMask": 2147483647,
                                    "files": recursos, "runOnlyForDeploymentPostprocessing": 0}
         ajustes = {"PRODUCT_NAME": producto, "PRODUCT_BUNDLE_IDENTIFIER": a["id"] + ".widgets",
-                   "INFOPLIST_FILE": c + "/widgets/Info.plist", "INFOPLIST_FILE[sdk=macosx*]": c + "/widgets/Info.plist",
+                   "INFOPLIST_FILE": info, "INFOPLIST_FILE[sdk=macosx*]": info,
                    "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": c + "/widgets/macos.entitlements",
                    "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": c + "/widgets/ios.entitlements",
                    "SWIFT_VERSION": "5.0", "APPLICATION_EXTENSION_API_ONLY": "YES", "SKIP_INSTALL": "YES",
-                   "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) " + " ".join(
-                       "SYTUE_WIDGET_ACTION_" + accion.upper() for accion in a["widget_acciones"] if accion != "open"),
+                   "SWIFT_ACTIVE_COMPILATION_CONDITIONS": indicadores_widgets(a, conjunto),
                    "ASSETCATALOG_COMPILER_APPICON_NAME": "",
                    "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/../../Frameworks /usr/lib/swift",
                    "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift"}
@@ -549,10 +652,23 @@ def pbxproj(lista):
         objetivos.append(ident("target", e))
     for a in lista:
         c = a["clave"]
+        if a["contenida_en"]:
+            # Va dentro de su anfitrión en las tiendas de Apple: ni target de app ni esquema.
+            # Sus extensiones siguen, para el .dmg de Developer ID (widgetkit-apple.py).
+            hijos = []
+            if a["archivos"]:
+                extension(a, hijos)
+            if a["widget_acciones"]:
+                widgets(a, hijos)
+            if hijos:
+                o[ident("grupo", c)] = {"isa": "PBXGroup", "children": hijos, "path": c, "sourceTree": "<group>"}
+                grupos.append(ident("grupo", c))
+            continue
+        nombre = nombre_tienda(a)
         hijos = [fichero(c + "/assets", "AppIcon.icon", "folder.iconcomposer.icon"),
                  fichero(c + "/tienda", "tienda.entitlements", "text.plist.entitlements"),
                  fichero(c + "/privacidad", "PrivacyInfo.xcprivacy", "text.xml")]
-        ajustes = {"PRODUCT_NAME": a["nombre"], "EXECUTABLE_NAME": "sytue-" + c,
+        ajustes = {"PRODUCT_NAME": nombre, "EXECUTABLE_NAME": "sytue-" + c,
                    "PRODUCT_BUNDLE_IDENTIFIER": a["id"], "SYTUE_APP": c,
                    "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": c + "/tienda.entitlements"}
         hijos.append(fichero(c + "/ios", "ios.entitlements", "text.plist.entitlements"))
@@ -564,6 +680,9 @@ def pbxproj(lista):
             incluir(c, e, fases, dependencias, c, 13, "Embed Foundation Extensions", True)
         if a["widget_acciones"]:
             e = widgets(a, hijos)
+            # Un conjunto lleva dentro la extensión con los widgets de sus secciones.
+            if a["conjunto"]:
+                e = widgets(a, hijos, lista)
             # El target existe siempre; el host lo lleva dentro solo con el interruptor.
             if widgets_apple():
                 ajustes["ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES"] = "YES"
@@ -572,7 +691,7 @@ def pbxproj(lista):
         o[ident("grupo", c)] = {"isa": "PBXGroup", "children": hijos, "path": c, "sourceTree": "<group>"}
         grupos.append(ident("grupo", c))
         o[ident("producto", c)] = {"isa": "PBXFileReference", "explicitFileType": "wrapper.application",
-                                   "includeInIndex": 0, "path": a["nombre"] + ".app",
+                                   "includeInIndex": 0, "path": nombre + ".app",
                                    "sourceTree": "BUILT_PRODUCTS_DIR"}
         productos.append(ident("producto", c))
         o[ident("bf", c)] = {"isa": "PBXBuildFile", "fileRef": hijos[0]}
@@ -620,7 +739,7 @@ def pbxproj(lista):
 def esquema(a):
     ref = ('<BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "%s" '
            'BuildableName = "%s.app" BlueprintName = "%s" ReferencedContainer = "container:%s">'
-           '</BuildableReference>') % (ident("target", a["clave"]), a["nombre"], a["clave"], PROYECTO)
+           '</BuildableReference>') % (ident("target", a["clave"]), nombre_tienda(a), a["clave"], PROYECTO)
     return """<?xml version="1.0" encoding="UTF-8"?>
 <Scheme LastUpgradeVersion = "%(x)s" version = "1.7">
    <BuildAction parallelizeBuildables = "YES" buildImplicitDependencies = "YES">
@@ -657,7 +776,7 @@ def plist(cuerpo):
 
 
 def info_plist(plataforma):
-    """Los dos Info.plist compartidos de los quince targets.
+    """Los dos Info.plist compartidos de los targets de app.
 
     Algoritmos estándar y distribución sin Francia: FALSE indica exención de
     documentación, no ausencia de cifrado. Revisar antes de habilitar Francia.
@@ -701,7 +820,7 @@ def info_plist(plataforma):
 """}
     aviso = ("<!--\n  SPDX-License-Identifier: Apache-2.0\n"
              "  Copyright (c) 2026 Daniel Delgado Ramos\n\n"
-             "  GENERADO por generar.py para las quince apps de Sytue.xcodeproj.\n"
+             "  GENERADO por generar.py para los targets de app de Sytue.xcodeproj.\n"
              "  plist_apple añade los esquemas, documentos y permisos de cada app.\n"
              "  Cifrado estándar sin distribución en Francia: exento de documentación (FALSE).\n"
              "  Ver apps/fyne/appstore/README.md, «Cifrado».\n-->\n")
@@ -771,8 +890,21 @@ def generar(destino):
              '   <FileRef\n      location = "self:">\n   </FileRef>\n</Workspace>\n')
     for a in lista:
         c = a["clave"]
+        if a["contenida_en"]:
+            # Sin target en las tiendas de Apple: solo lo que usan el .dmg de Developer ID y
+            # la CLI (empaquetar.sh lee el manifiesto de aquí) y sus extensiones.
+            if a["archivos"]:
+                for plataforma in ("macos", "ios"):
+                    escribir("%s/archivos/%s.entitlements" % (c, plataforma), derechos_archivos(c, plataforma))
+                escribir(c + "/archivos/Info.plist", info_archivos())
+            escribir(c + "/PrivacyInfo.xcprivacy", privacidad_app(a))
+            if a["widget_acciones"]:
+                escribir(c + "/widgets/Info.plist", info_widgets(a))
+                for plataforma in ("ios", "macos"):
+                    escribir(c + "/widgets/%s.entitlements" % plataforma, derechos_widgets(a, plataforma))
+            continue
         escribir("%s/xcshareddata/xcschemes/%s.xcscheme" % (PROYECTO, c), esquema(a))
-        # Una composición nativa común para las quince, con sus vectores y colores
+        # Una composición nativa común para todas, con sus vectores y colores
         # de branding/marks. Los Icon.png de cmd siguen sirviendo a los otros sistemas.
         descriptor, capas = icono_apple(a)
         escribir(c + "/AppIcon.icon/icon.json", json.dumps(descriptor, ensure_ascii=False, indent=2) + "\n")
@@ -797,9 +929,11 @@ def generar(destino):
                 escribir("%s/archivos/%s.entitlements" % (c, plataforma), derechos_archivos(c, plataforma))
             escribir(c + "/archivos/Info.plist", info_archivos())
         escribir(c + "/ios.entitlements", plist(ios))
-        escribir(c + "/PrivacyInfo.xcprivacy", privacidad_app(a))
+        escribir(c + "/PrivacyInfo.xcprivacy", privacidad_app(a, lista))
         if a["widget_acciones"]:
             escribir(c + "/widgets/Info.plist", info_widgets(a))
+            if a["conjunto"]:
+                escribir(c + "/widgets-conjunto/Info.plist", info_widgets_conjunto(a, lista))
             for plataforma in ("ios", "macos"):
                 escribir(c + "/widgets/%s.entitlements" % plataforma, derechos_widgets(a, plataforma))
     return hechos, [a["clave"] for a in lista]

@@ -20,6 +20,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 	"git.sytue.eu/sytue/one/platform/pkg/objectstore"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/drive/internal/domain"
@@ -52,7 +53,32 @@ func (s *Service) teamAccess(ctx context.Context, driveID uuid.UUID, subject str
 	if !role.AtLeast(need) {
 		return domain.TeamDrive{}, domain.ErrPermission
 	}
+	// Lo que se escribe en la unidad lo ven todos sus miembros: la señal de cambios del
+	// widget (ADR 0078) les llega a todos, no solo a quien escribe (2026-12-05). Una
+	// consulta por unidad y petición, y solo dentro de una escritura con señal: una
+	// lectura (o listar los miembros, que también pide manager) no consulta nada.
+	hubnotify.AvisarQuienesVen(ctx, "drive/equipo/"+driveID.String(), func() ([]string, error) {
+		return s.miembrosAvisados(ctx, driveID)
+	})
 	return drive, nil
+}
+
+// maxMiembrosAvisados acota a cuántos miembros de una unidad se lleva la señal de una
+// escritura: cada uno es una petición al Hub por ventana. ponytail: en una unidad más
+// grande, los de después se enteran en el latido del widget, como antes.
+const maxMiembrosAvisados = 200
+
+// miembrosAvisados son los `sub` de los miembros de la unidad, hasta maxMiembrosAvisados.
+func (s *Service) miembrosAvisados(ctx context.Context, driveID uuid.UUID) ([]string, error) {
+	ms, err := s.team.ListTeamDriveMembers(ctx, driveID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, min(len(ms), maxMiembrosAvisados))
+	for _, m := range ms[:min(len(ms), maxMiembrosAvisados)] {
+		out = append(out, m.Subject)
+	}
+	return out, nil
 }
 
 // CreateTeamDrive crea una unidad de equipo con el creador como manager. Cualquier
@@ -126,6 +152,9 @@ func (s *Service) PutTeamDriveMember(ctx context.Context, driveID uuid.UUID, act
 	if err != nil {
 		return domain.TeamMember{}, err
 	}
+	// Quien entra no estaba en la lista que vio teamAccess: la unidad le aparece en el
+	// widget. (Quien sale sí estaba: RemoveTeamDriveMember ya lo avisa.)
+	hubnotify.AvisarTambien(ctx, subject)
 	s.publish(ctx, "drive.team_drive.member_set", map[string]any{"team_drive_id": driveID, "subject": subject, "role": string(role)})
 	return m, nil
 }

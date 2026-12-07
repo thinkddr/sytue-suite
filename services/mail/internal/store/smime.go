@@ -15,7 +15,7 @@ import (
 )
 
 // Persistencia del material S/MIME: la autoridad de cada organización y el
-// certificado de cada buzón. Las claves privadas llegan aquí YA SELLADAS por el
+// certificado de cada dirección de cada buzón. Las claves privadas llegan aquí YA SELLADAS por el
 // servicio (AES-256-GCM con la KEK): este código nunca ve material en claro.
 
 // Authority devuelve el certificado y la clave sellada de la autoridad.
@@ -44,22 +44,23 @@ func (s *Store) SaveAuthority(ctx context.Context, tenant, certPEM, keyEnc strin
 	})
 }
 
-// IdentityOf devuelve el material S/MIME de un buzón ("" si aún no tiene).
-func (s *Store) IdentityOf(ctx context.Context, accountID uuid.UUID) (
-	address, certPEM, keyEnc string, notAfter time.Time, err error,
-) {
+// IdentityOf devuelve el material S/MIME de una dirección de la cuenta, la
+// principal o un alias ("" si aún no tiene). Cada dirección tiene el suyo: con el
+// de otra, el cliente de quien recibe avisa de que no coincide con el remitente.
+func (s *Store) IdentityOf(ctx context.Context, accountID uuid.UUID, address string) (certPEM, keyEnc string, err error) {
 	err = s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx,
-			`SELECT address, cert_pem, key_enc, not_after FROM smime_identities WHERE tenant = current_setting('app.tenant', true) AND account_id = $1`,
-			accountID).Scan(&address, &certPEM, &keyEnc, &notAfter)
+		return tx.QueryRow(ctx, `
+			SELECT cert_pem, key_enc FROM smime_identities
+			WHERE tenant = current_setting('app.tenant', true) AND account_id = $1 AND address = lower($2)`,
+			accountID, address).Scan(&certPEM, &keyEnc)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", "", "", time.Time{}, nil
+		return "", "", nil
 	}
-	return address, certPEM, keyEnc, notAfter, err
+	return certPEM, keyEnc, err
 }
 
-// SaveIdentity guarda (o renueva) el certificado de un buzón.
+// SaveIdentity guarda (o renueva) el certificado de una dirección de la cuenta.
 func (s *Store) SaveIdentity(
 	ctx context.Context, accountID uuid.UUID, tenant, address, certPEM, keyEnc string, notAfter time.Time,
 ) error {
@@ -69,10 +70,10 @@ func (s *Store) SaveIdentity(
 	return s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
 			INSERT INTO smime_identities (account_id, tenant, address, cert_pem, key_enc, not_after)
-			VALUES ($1, $2, $3, $4, $5, $6)
-			ON CONFLICT (account_id) DO UPDATE
-			SET address = EXCLUDED.address, cert_pem = EXCLUDED.cert_pem,
-			    key_enc = EXCLUDED.key_enc, not_after = EXCLUDED.not_after, updated_at = now()`,
+			VALUES ($1, $2, lower($3), $4, $5, $6)
+			ON CONFLICT (account_id, address) DO UPDATE
+			SET cert_pem = EXCLUDED.cert_pem, key_enc = EXCLUDED.key_enc,
+			    not_after = EXCLUDED.not_after, updated_at = now()`,
 			accountID, tenant, address, certPEM, keyEnc, notAfter)
 		return err
 	})

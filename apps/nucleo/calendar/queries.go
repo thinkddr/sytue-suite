@@ -2,6 +2,7 @@
 package calendar
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -12,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
@@ -60,8 +63,8 @@ func (r *Repository) List(ctx context.Context) ([]api.Calendar, error) {
 		return nil, err
 	}
 	result := []api.Calendar{}
-	for _, row := range s.Rows() {
-		if row.Kind != "calendar" || s.Deleted(row) {
+	for _, row := range s.RowsOf("calendar") {
+		if s.Deleted(row) {
 			continue
 		}
 		if _, err := ownCalendar(s, row.ID, false); err != nil {
@@ -88,49 +91,55 @@ func (r *Repository) List(ctx context.Context) ([]api.Calendar, error) {
 	return result, nil
 }
 
+// events son los eventos no borrados de los calendarios propios (o solo de calendar),
+// con sus asistentes, por su inicio y su id. Los da la instantánea ya descodificados
+// (model.Snapshot.Eventos); cada calendario se comprueba una vez y no una por evento.
 func events(s *model.Snapshot, calendar string) ([]event.Event, error) {
-	result := []event.Event{}
-	index := map[string]int{}
-	for _, row := range s.Rows() {
-		if row.Kind != "event" || s.Deleted(row) {
-			continue
+	return eventsDonde(s, calendar, nil)
+}
+
+// eventsDonde es events con solo los eventos que cumplen f (model.EventosDonde): se mira
+// cada uno sin copiarlo y se copian solo los que la cumplen.
+func eventsDonde(s *model.Snapshot, calendar string, f func(ev *event.Event, texto func() string) bool) ([]event.Event, error) {
+	var deEse uuid.UUID
+	if calendar != "" {
+		id, ok := uuidExacto(calendar)
+		if !ok {
+			// Ningún evento es de ese calendario: el suyo se escribe así (ev.CalendarID.String()).
+			return []event.Event{}, nil
 		}
-		var ev event.Event
-		if json.Unmarshal(row.JSON, &ev) != nil {
-			return nil, model.ErrSnapshot
-		}
-		if calendar != "" && ev.CalendarID.String() != calendar {
-			continue
-		}
-		if _, err := ownCalendar(s, ev.CalendarID.String(), false); err != nil {
-			continue
-		}
-		ev.Attendees = nil
-		index[row.ID] = len(result)
-		result = append(result, ev)
+		deEse = id
 	}
-	for _, row := range s.Rows() {
-		if row.Kind != "attendee" || s.Deleted(row) {
-			continue
+	propio := map[uuid.UUID]bool{}
+	result := s.EventosDonde(func(ev *event.Event, texto func() string) bool {
+		if calendar != "" && ev.CalendarID != deEse {
+			return false
 		}
-		var a struct {
-			event.Attendee
-			Event string `json:"event_id"`
+		ok, visto := propio[ev.CalendarID]
+		if !visto {
+			_, err := ownCalendar(s, ev.CalendarID.String(), false)
+			ok = err == nil
+			propio[ev.CalendarID] = ok
 		}
-		if json.Unmarshal(row.JSON, &a) != nil {
-			return nil, model.ErrSnapshot
-		}
-		if i, ok := index[a.Event]; ok {
-			result[i].Attendees = append(result[i].Attendees, a.Attendee)
-		}
-	}
+		return ok && (f == nil || f(ev, texto))
+	})
+	// Por el id en bytes: el mismo orden que su texto (hexadecimal en minúsculas, con los
+	// guiones siempre en el mismo sitio), sin escribirlo en cada comparación.
 	slices.SortFunc(result, func(a, b event.Event) int {
 		if n := a.DTStart.Compare(b.DTStart); n != 0 {
 			return n
 		}
-		return strings.Compare(a.ID.String(), b.ID.String())
+		return bytes.Compare(a.ID[:], b.ID[:])
 	})
 	return result, nil
+}
+
+// uuidExacto es el UUID que se escribe exactamente como s, si lo hay: antes se comparaba
+// el calendario como texto, y un UUID en mayúsculas o entre llaves no era el de ningún
+// evento aunque uuid.Parse lo acepte.
+func uuidExacto(s string) (uuid.UUID, bool) {
+	id, err := uuid.Parse(s)
+	return id, err == nil && id.String() == s
 }
 
 func eventView(ev event.Event) (api.Event, error) {
@@ -146,17 +155,16 @@ func eventView(ev event.Event) (api.Event, error) {
 	return v, nil
 }
 
+// findEvent es el evento id de events(s, ""), sin leer los demás.
 func findEvent(s *model.Snapshot, id string) (event.Event, error) {
-	all, err := events(s, "")
-	if err != nil {
-		return event.Event{}, err
+	ev, ok := s.Evento(id)
+	if !ok {
+		return event.Event{}, missing()
 	}
-	for _, ev := range all {
-		if ev.ID.String() == id {
-			return ev, nil
-		}
+	if _, err := ownCalendar(s, ev.CalendarID.String(), false); err != nil {
+		return event.Event{}, missing()
 	}
-	return event.Event{}, missing()
+	return ev, nil
 }
 
 func objectData(row model.Row) (string, error) {
@@ -231,7 +239,8 @@ func (r *Repository) Instances(ctx context.Context, calendar string, from, to ti
 	if _, err := ownCalendar(s, calendar, false); err != nil {
 		return nil, err
 	}
-	all, err := events(s, calendar)
+	// Solo los que cuentan en la ventana: lo mismo que expandirlos todos.
+	all, err := eventsDonde(s, calendar, func(ev *event.Event, _ func() string) bool { return ev.CuentaEnLaVentana(from, to) })
 	if err != nil {
 		return nil, err
 	}
@@ -266,11 +275,14 @@ func (r *Repository) SearchEventsPage(ctx context.Context, text string, limit in
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
-	all, err := events(s, "")
+	// Solo se copian los que casan, mirando su texto ya plegado (model.EventosDonde), y
+	// las excepciones de una serie no salen: casa la serie.
+	matches, err := eventsDonde(s, "", func(ev *event.Event, texto func() string) bool {
+		return ev.RecurrenceID == nil && strings.Contains(texto(), text)
+	})
 	if err != nil {
 		return api.Busqueda{}, err
 	}
-	matches := matchingEvents(all, text)
 
 	sum := sha256.Sum256([]byte(r.scope.Tenant + "\x00" + r.scope.Subject + "\x00" + text))
 	binding := hex.EncodeToString(sum[:]) + ":"
@@ -322,8 +334,8 @@ func (r *Repository) ExportICS(ctx context.Context, calendar string) ([]byte, er
 		return nil, err
 	}
 	objects := []string{}
-	for _, row := range s.Rows() {
-		if row.Kind != "object" || s.Deleted(row) {
+	for _, row := range s.RowsOf("object") {
+		if s.Deleted(row) {
 			continue
 		}
 		var rel struct {
@@ -389,23 +401,6 @@ func (r *Repository) SuggestSlots(ctx context.Context, from, to time.Time, minut
 		result[i] = api.Hueco{Start: v.Start, End: v.End}
 	}
 	return result, nil
-}
-
-func matchingEvents(all []event.Event, text string) []event.Event {
-	matches := []event.Event{}
-	for _, ev := range all {
-		if ev.RecurrenceID != nil {
-			continue
-		}
-		terms := ev.Summary + " " + ev.Description + " " + ev.Location + " " + ev.Organizer
-		for _, a := range ev.Attendees {
-			terms += " " + a.Email + " " + a.CommonName
-		}
-		if strings.Contains(buscar.Plegar(terms), text) {
-			matches = append(matches, ev)
-		}
-	}
-	return matches
 }
 
 func parseClock(value string) (int, error) {

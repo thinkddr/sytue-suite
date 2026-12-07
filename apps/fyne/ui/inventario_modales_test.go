@@ -54,7 +54,7 @@ var capasPropias = []string{
 	"apps/photos/app_visor.go: Overlays().Add",
 	// Los selectores de ficheros del SISTEMA en el teléfono: el `dialog` de Fyne abre ahí
 	// el del sistema, que se cierra con su propio «atrás».
-	"cmd/drive/selector_movil.go: dialog.ShowFileOpenMultiple",
+	"secciones/drive/selector_movil.go: dialog.ShowFileOpenMultiple",
 }
 
 // aperturasSuite son las llamadas de `ui` que ponen algo encima.

@@ -550,6 +550,7 @@ export const mt: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Taqsima li tinfetaħ u tingħalaq',
   'editor.tableDesc': 'Ringieli u kolonni',
   'editor.columnsDesc': 'Qassam il-kontenut f’kolonni',
+  'editor.removeColumns': 'Neħħi l-kolonni',
   'editor.hrDesc': 'Issepara t-taqsimiet b’linja',
   'editor.statusDesc': 'Tikketta bil-kulur għall-istatus',
   'editor.dateDesc': 'Data magħżula mill-kalendarju',

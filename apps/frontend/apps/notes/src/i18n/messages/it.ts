@@ -550,6 +550,7 @@ export const it: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Una sezione che si apre e si chiude',
   'editor.tableDesc': 'Righe e colonne',
   'editor.columnsDesc': 'Distribuisci il contenuto in colonne',
+  'editor.removeColumns': 'Rimuovi colonne',
   'editor.hrDesc': 'Separa le sezioni con una linea',
   'editor.statusDesc': 'Un’etichetta colorata per lo stato',
   'editor.dateDesc': 'Una data scelta dal calendario',

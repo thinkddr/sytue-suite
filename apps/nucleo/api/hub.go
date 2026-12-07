@@ -300,6 +300,10 @@ type HubHit struct {
 	SizeBytes *int64     `json:"size_bytes,omitempty"`
 	URL       string     `json:"url"`
 	Timestamp *time.Time `json:"timestamp"`
+	// DelDispositivo: no viene del Hub, sino del repositorio privado que este dispositivo
+	// tiene abierto (HubConPrivados). Se abre en la app del producto, que es quien lo
+	// tiene: su web, con la cuenta fuera del servidor, no lo ve.
+	DelDispositivo bool `json:"-"`
 }
 
 // HubOrigen es lo que ha contestado UN origen. `Error` no vacío es que ese producto no
@@ -309,6 +313,11 @@ type HubOrigen struct {
 	Source string   `json:"source"`
 	Hits   []HubHit `json:"hits"`
 	Error  string   `json:"error"`
+	// Private: en la actividad, la fuente de este producto ya no es la del servidor (ADR
+	// 0086) y el Hub no da nada de él: vive en su repositorio privado. DelDispositivo:
+	// este dispositivo lo ha leído de allí (MezclarRecientes).
+	Private        bool `json:"private"`
+	DelDispositivo bool `json:"-"`
 }
 
 // HubBusqueda es la respuesta de la búsqueda federada (`domain.SearchResponse`).
@@ -325,6 +334,19 @@ func (b HubBusqueda) Fallidos() []string {
 	var out []string
 	for _, s := range b.Sources {
 		if s.Error != "" {
+			out = append(out, s.Source)
+		}
+	}
+	return out
+}
+
+// SinLeer son los productos cuya actividad está en su repositorio privado y este
+// dispositivo no ha leído: faltan, y hay que decirlo (el «Hoy» lo hace con un calendario
+// que no contestó).
+func (b HubBusqueda) SinLeer() []string {
+	var out []string
+	for _, s := range b.Sources {
+		if s.Private && !s.DelDispositivo {
 			out = append(out, s.Source)
 		}
 	}

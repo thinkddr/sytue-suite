@@ -237,7 +237,11 @@ export const et: AppCatalog<typeof en> = {
   'recovery.username.taken': 'See kasutajanimi pole saadaval.',
   'recovery.username.recent': 'Muutsid kasutajanime vähem kui 30 päeva tagasi.',
   'recovery.username.is_address':
-    'Isiklikul kontol on kasutajanimi sinu Sytue aadress, seega siin seda muuta ei saa.',
+    'Sinu kasutajanimi on sinu Sytue aadress ja selle postkasti ei õnnestunud ümber kolida, seega midagi ei muutunud.',
+  'recovery.username.address_hint':
+    'Sinu kasutajanimi on sinu Sytue aadress: selle muutmine muudab su aadressi. Vana aadressi kirjad jõuavad sinuni edasi ja keegi teine ei saa seda endale võtta. Seda saab muuta kord 30 päeva jooksul.',
+  'recovery.username.address_changed':
+    'Sinu aadress on nüüd {address}. Vanale aadressile saadetud kirjad jõuavad sinuni endiselt.',
   'recovery.phone.none': 'Mobiilinumbrit veel pole: lisa see, et saaksid ka sellega sisse logida.',
   'recovery.phone.new': 'Uus mobiilinumber',
   'recovery.phone.format': 'Riigikoodiga, näiteks +372 5000 0000.',

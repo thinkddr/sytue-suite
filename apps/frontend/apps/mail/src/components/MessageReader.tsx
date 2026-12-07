@@ -54,6 +54,7 @@ import {
   senderLogoUrl,
   anadirAContactos,
   contactoDelRemitente,
+  contactosRetenidos,
 } from '../client/mailApi.js';
 import { nombreDelContacto, ofrecerContacto } from '../lib/contactoRemitente.js';
 import { ofrecerBloqueo } from '../lib/bloqueoRemitente.js';
@@ -406,16 +407,17 @@ export function MessageReader({
     }
   }
 
-  function verContacto(id: string): void {
+  /** Sytue Contacts en otra pestaña: la ficha `ruta`, o su portada con `''`. */
+  function abrirContactos(ruta: string): void {
     window.open(
-      appUrl(
-        'contacts',
-        `/contacts/${encodeURIComponent(id)}`,
-        orgActual(import.meta.env.BASE_URL),
-      ),
+      appUrl('contacts', ruta, orgActual(import.meta.env.BASE_URL)),
       '_blank',
       'noopener',
     );
+  }
+
+  function verContacto(id: string): void {
+    abrirContactos(`/contacts/${encodeURIComponent(id)}`);
   }
 
   async function handleAnadirContacto(): Promise<void> {
@@ -433,8 +435,25 @@ export function MessageReader({
         title: t('reader.addedToContacts'),
         action: { label: t('reader.viewContact'), onClick: () => verContacto(id) },
       });
-    } catch {
-      toast.notify({ tone: 'danger', title: t('reader.addToContactsFailed') });
+    } catch (err) {
+      if (contactosRetenidos(err)) {
+        // La fuente de Contacts está retenida (ADR 0091): la libreta es la copia
+        // congelada y no admite altas. Se dice por qué con el texto de las vistas que no
+        // sueltan, y se lleva a Contacts, cuya portada ofrece soltar con su casilla. Mail
+        // no suelta: solo hay un sitio que suelta por producto. Aviso de advertencia, que
+        // se queda hasta cerrarlo: hay que leerlo entero.
+        toast.notify({
+          tone: 'warning',
+          title: t('reader.addToContactsFailed'),
+          description: t('vault.releaseElsewhere'),
+          action: {
+            label: t('compose.addressBookOpenContacts'),
+            onClick: () => abrirContactos(''),
+          },
+        });
+      } else {
+        toast.notify({ tone: 'danger', title: t('reader.addToContactsFailed') });
+      }
     } finally {
       setAnadiendoContacto(false);
     }

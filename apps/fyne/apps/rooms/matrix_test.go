@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Daniel Delgado Ramos
 
+//go:build !edicionlocal
+
 package rooms
 
 import (
+	"context"
+	"fmt"
 	"strings"
 	"testing"
+
+	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
@@ -54,5 +60,25 @@ func TestNativeChannelsLoadWithoutAwaitingMatrixVerification(t *testing.T) {
 	}
 	if sa.P.Lateral.Canales[0].Nombre != "general" {
 		t.Fatalf("canal inesperado: %v", sa.P.Lateral.Canales[0].Nombre)
+	}
+}
+
+// TestLaBusquedaRechazadaPorElServicioCifradoNoEsUnFallo: el servicio cifrado de
+// producción (`mx.RoomsService`) ni pregunta al servidor, lo rechaza con
+// `mx.ErrUnsupported`, y la búsqueda acaba como con el 409 de
+// TestLaBusquedaConCifradoNoEsUnFallo: explicada, sin «Falló la búsqueda».
+// VISTO EN ROJO con rechazadoPorCifrado devolviendo siempre false.
+func TestLaBusquedaRechazadaPorElServicioCifradoNoEsUnFallo(t *testing.T) {
+	s := servicioConDos()
+	s.errBuscar = fmt.Errorf("buscar: %w", mx.ErrUnsupported)
+	sa, relojes := salaDePrueba(t, s)
+	sa.Arrancar(context.Background())
+	sa.AbrirPanel(PanelBusqueda)
+	l := sa.lista
+	test.WidgetRenderer(l)
+	l.PonerConsulta("hola")
+	relojes[EsperaBusqueda]()
+	if !s.pidio("Search(hola)") || l.Estado != SinPermiso || l.textoEstado() == "Falló la búsqueda" {
+		t.Errorf("mx.ErrUnsupported deja %v, %q (%v)", l.Estado, l.textoEstado(), s.llamadas)
 	}
 }

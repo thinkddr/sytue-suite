@@ -173,6 +173,13 @@ export const hr: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     'Izbrisati „{name}” za sve? Njegove poruke više neće biti dostupne. Ovo se ne može poništiti.',
   'channel.deleteFailed': 'Kanal se nije mogao izbrisati.',
+  'channel.makePrivate': 'Pretvori u privatni kanal',
+  'channel.confirmMakePrivate':
+    'Pretvoriti „{name}” u privatni kanal? Od sada će ga vidjeti i pronaći u pretraživanju samo njegovi članovi; ostatak tima ga više neće vidjeti niti mu se moći pridružiti. Poruke ostaju. Privatni kanal ne može ponovno postati javan.',
+  'channel.makePrivateFailed': 'Kanal se nije mogao pretvoriti u privatni.',
+  'channel.makePrivateDefault':
+    'Zadani kanali tima ostaju javni: u njih se dodaje svatko tko se pridruži timu.',
+  'channel.nowPrivate': '„{name}” je sada privatan: vide ga samo njegovi članovi.',
   'dm.delete': 'Izbriši razgovor',
   'dm.confirmDelete':
     'Izbrisati razgovor s korisnikom {name}? Briše se samo za vas: ostali ga zadržavaju. Ako netko ponovno napiše, vratit će se samo s novim porukama.',

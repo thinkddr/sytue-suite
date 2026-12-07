@@ -654,6 +654,35 @@ func (a *Agregador) DeleteChannel(ctx context.Context, canal string) error {
 	return g.BorrarCanal(ctx, c)
 }
 
+// PuedeHacerPrivado dice si se ofrece pasar el canal a privado: solo con un proveedor
+// que lo sabe hacer (Cerrador) y donde quien mira tiene con qué. En Sytue Office los
+// permisos viven en cada proveedor, no en un equipo de Rooms, así que lo decide él.
+func (a *Agregador) PuedeHacerPrivado(canal string) bool {
+	p, _, c, err := a.deCanal(canal)
+	if err != nil {
+		return false
+	}
+	x, ok := p.(Cerrador)
+	return ok && x.PuedeHacerPrivado(c)
+}
+
+// MakeChannelPrivate pasa el canal a privado con la cuenta que lo tiene.
+func (a *Agregador) MakeChannelPrivate(ctx context.Context, canal string) (api.RoomsChannel, error) {
+	p, cuenta, c, err := a.deCanal(canal)
+	if err != nil {
+		return api.RoomsChannel{}, err
+	}
+	x, ok := p.(Cerrador)
+	if !ok {
+		return api.RoomsChannel{}, ErrNoDisponible
+	}
+	out, err := x.HacerPrivado(ctx, c)
+	if err != nil {
+		return api.RoomsChannel{}, err
+	}
+	return prefijarCanal(cuenta, out), nil
+}
+
 // LeaveChannel sale del canal.
 func (a *Agregador) LeaveChannel(ctx context.Context, canal string) error {
 	p, _, c, err := a.deCanal(canal)

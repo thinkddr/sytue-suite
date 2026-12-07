@@ -71,6 +71,9 @@ type Mailer interface {
 	// SendVaultKeyReset avisa de que la bóveda cifrada de `producto` se vació y se
 	// registró una clave nueva (generación `generacion`, ADR 0087). Sin enlaces.
 	SendVaultKeyReset(ctx context.Context, to, producto string, generacion int64) error
+	// SendDataCopyRequest pide a la persona que se baje su copia de «Tus datos»
+	// (`link`) porque `org` atiende su solicitud de acceso o de portabilidad.
+	SendDataCopyRequest(ctx context.Context, to, org, link string) error
 }
 
 // newMailer elige la implementación según la configuración: con SMTP_ADDR ⇒ envío
@@ -198,6 +201,31 @@ func buildVaultKeyResetEmail(from, to, producto string, generacion int64) []byte
 		textoCorreo(producto), generacion)
 	b.WriteString("porque la anterior ya no se podia abrir. Lo cifrado con la anterior no se recupera.\r\n\r\n")
 	b.WriteString("Si no has sido tu, cambia ya tu contrasena en Sytue ID y revisa tus sesiones abiertas.\r\n")
+	return []byte(b.String())
+}
+
+func (m logMailer) SendDataCopyRequest(ctx context.Context, to, org, link string) error {
+	m.log.WarnContext(ctx, "SMTP no configurado: petición de copia RGPD SOLO en el log (dev)",
+		"to", logsafe.Text(to), "org", logsafe.Text(org), "link", logsafe.Text(link))
+	return nil
+}
+
+func (m *smtpMailer) SendDataCopyRequest(_ context.Context, to, org, link string) error {
+	return m.send(to, buildDataCopyEmail(m.from, to, org, link))
+}
+
+// buildDataCopyEmail pide a la persona que se baje su copia. El enlace no lleva
+// nada secreto: es la página «Tus datos» del portal, que pide su sesión como
+// siempre, así que reenviado no le da nada a nadie.
+func buildDataCopyEmail(from, to, org, link string) []byte {
+	var b strings.Builder
+	mailHeaders(&b, from, to, "Tu copia de tus datos en Sytue")
+	fmt.Fprintf(&b, "%s esta atendiendo tu solicitud de acceso a tus datos.\r\n\r\n", textoCorreo(org))
+	b.WriteString("La copia la descargas tu, con tu sesion, en \"Tus datos\": asi incluye lo cifrado,\r\n")
+	b.WriteString("que solo se abre en tus dispositivos, y nadie de la organizacion la ve.\r\n\r\n")
+	fmt.Fprintf(&b, "%s\r\n\r\n", textoCorreo(link))
+	b.WriteString("Cuando la generes, tu solicitud lo anotara sola. Si no la pediste, avisa a quien\r\n")
+	b.WriteString("administra tu organizacion.\r\n")
 	return []byte(b.String())
 }
 

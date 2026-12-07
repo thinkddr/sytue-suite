@@ -206,6 +206,9 @@ export const hu: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 kijelölve', other: '{count} kijelölve' },
   'files.selection.move': 'Áthelyezés',
   'files.selection.download': 'Letöltés',
+  'files.zip.tooLarge':
+    'A kijelölés nagyobb 512 MB-nál, és nem fér el a böngészőben készített ZIP-ben. Részletekben tölthető le.',
+  'files.zip.failed': 'Nem sikerült elkészíteni a ZIP-et.',
   'files.selection.trash': 'Kuka',
   'files.selection.clear': 'Kijelölés törlése',
   'shortcuts.title': 'Billentyűparancsok',

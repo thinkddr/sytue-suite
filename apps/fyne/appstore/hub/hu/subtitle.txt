@@ -1,1 +1,1 @@
-A csomag portálja és indítója
+Munkacsomag egy alkalmazásban

@@ -82,10 +82,7 @@ func NewRouter(d Deps) http.Handler {
 			api.With(d.Verifier.RequireRole("owner", "admin")).Get("/admin/audit-log", d.Traza.Lectura("contacts"))
 		}
 
-		api.Get("/private-storage/migration", h.PrivateStorageState)
-		api.Post("/private-storage/migration", h.BeginPrivateStorageMigration)
-		api.Get("/private-storage/migration/{epoch}/rows", h.PrivateStorageSourcePage)
-		api.Get("/private-storage/migration/{epoch}/blobs/{kind}/{id}", h.OpenPrivateStorageSource)
+		h.montarFuentePrivada(api)
 		soltarfuente.Montar(api, soltarfuente.Config{Product: "contacts", Soltar: d.Store.ReleasePrivateStorage, Avisar: d.Hub.Send})
 
 		// «Exportar tus datos»: la entrega de la agenda (platform/pkg/portabilidad).

@@ -220,6 +220,7 @@
   "editor.quoteDesc": "Ein hervorgehobenes Zitat",
   "editor.readingTime": "{minutes} Min. Lesezeit",
   "editor.redo": "Wiederholen",
+  "editor.removeColumns": "Spalten aufheben",
   "editor.replace": "Ersetzen",
   "editor.replaceAll": "Alle ersetzen",
   "editor.replaceWith": "Ersetzen durch",

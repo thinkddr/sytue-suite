@@ -176,6 +176,13 @@ export const mt: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     'Tħassar “{name}” għal kulħadd? Il-messaġġi tiegħu mhux se jibqgħu disponibbli. Dan ma jistax jitreġġa’ lura.',
   'channel.deleteFailed': 'Il-kanal ma setax jitħassar.',
+  'channel.makePrivate': 'Agħmel il-kanal privat',
+  'channel.confirmMakePrivate':
+    'Tagħmel “{name}” privat? Minn issa ’l quddiem jarawh u jsibuh fit-tfittxija biss il-persuni li jinsabu fih; il-bqija tat-tim ma jarawhx aktar u ma jkunux jistgħu jingħaqdu. Il-messaġġi jibqgħu. Kanal privat ma jistax jerġa’ jsir pubbliku.',
+  'channel.makePrivateFailed': 'Il-kanal ma setax isir privat.',
+  'channel.makePrivateDefault':
+    'Il-kanali awtomatiċi tat-tim jibqgħu pubbliċi: kull min jingħaqad mat-tim jiżdied magħhom.',
+  'channel.nowPrivate': '“{name}” issa privat: jarawh biss il-persuni li jinsabu fih.',
   'dm.delete': 'Ħassar iċ-chat',
   'dm.confirmDelete':
     'Tħassar iċ-chat ma’ {name}? Titħassar għalik biss: l-oħrajn iżommuha. Jekk xi ħadd jerġa’ jikteb, terġa’ tidher bil-messaġġi l-ġodda biss.',

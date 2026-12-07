@@ -13,10 +13,14 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 )
 
-// puertosDeNotas son los dos puertos sobre los que corre el repositorio de Notepads: el
-// de las pruebas en memoria de la edición conectada (el publicador privado de mentira,
-// tras importar la instantánea) y el almacén en claro de Sytue Office en disco
-// (`local/almacen`, con NewLocal, como lo abre `cmd-local/notes`).
+// puertosDeNotas son los puertos sobre los que corre el repositorio de Notepads: el de
+// las pruebas en memoria de la edición conectada (el publicador privado de mentira, tras
+// importar la instantánea), el almacén en claro de Sytue Office en disco
+// (`local/almacen`, con NewLocal, como lo abría `cmd-local/notes`) y, desde el
+// 2026-12-06, la base SQLite de Sytue Office (`local/cuadernos`, el plan B de §5.6), que
+// no es un puerto del motor sino otro almacén de filas debajo del MISMO repositorio
+// (NewSobre). Ese lo pone contrato_cuadernos_test.go (PonerPuertoDeNotas): local/cuadernos
+// importa este paquete y no se puede abrir desde dentro.
 var puertosDeNotas = map[string]func(t *testing.T) *Repository{
 	"en memoria": func(t *testing.T) *Repository {
 		r, _, _ := notesFixture(t)
@@ -43,18 +47,27 @@ var puertosDeNotas = map[string]func(t *testing.T) *Repository{
 	},
 }
 
+// PonerPuertoDeNotas añade al contrato el puerto nombre, desde las pruebas de fuera del
+// paquete.
+func PonerPuertoDeNotas(nombre string, abrir func(t *testing.T) *Repository) {
+	puertosDeNotas[nombre] = abrir
+}
+
 // TestContratoDeNotas (§8.2 del plan de la edición local): el MISMO juego de pruebas del
-// repositorio de dominio de Notepads sobre los dos puertos. Es lo que hace segura la
+// repositorio de dominio de Notepads sobre todos los puertos. Es lo que hace segura la
 // decisión D-06 —Sytue Office usa el repositorio de la conectada sin tocarlo—: crear,
 // normalizar, editar, mover, archivar, mandar a la papelera, restaurar y borrar del todo
-// se comportan igual en memoria que en el almacén en claro.
+// se comportan igual en memoria, en el almacén en claro y en SQLite.
 //
 // Los de los demás: Photos en `photos/contrato`, Contacts en
 // `local/libreta/contrato_test.go`, y Calendar y Bases en su `contrato_test.go`, sobre
 // el puerto en memoria del motor (`storage/storagetest.Memoria`) y el almacén en disco.
 //
 // VISTO EN ROJO (2026-11-25): esperando otro título tras editar, y sin borrar del todo,
-// falló en los dos puertos con el mismo mensaje.
+// falló en los dos puertos con el mismo mensaje. El de SQLite (2026-12-06): guardando
+// tras escribir la foto de ANTES de la escritura, «crear nota: … private resource not
+// found» solo en él. Y buscar (2026-12-06): pasando a la fila nueva de una nota editada
+// lo buscable de la de antes, «buscar tras editar: [] <nil>» solo en SQLite.
 func TestContratoDeNotas(t *testing.T) {
 	for nombre, abrir := range puertosDeNotas {
 		t.Run(nombre, func(t *testing.T) { contratoDeNotas(t, abrir(t)) })
@@ -87,6 +100,10 @@ func contratoDeNotas(t *testing.T, r *Repository) {
 	if _, err := r.CreateNote(ctx, libro.ID, api.NoteInput{Width: &ancho}); err == nil {
 		t.Error("un ancho imposible entra")
 	}
+	// Buscar, antes y después de editar: lo que se busca es lo de ahora.
+	if hits, err := r.Search(ctx, "PAN", 10, false); err != nil || len(hits) != 1 || hits[0].ID != nota.ID || hits[0].Title != "Lista" {
+		t.Fatalf("buscar antes de editar: %+v %v", hits, err)
+	}
 	// Editar.
 	in := nota.Input()
 	in.Title, in.Content = "Lista de la compra", "<p>pan y aceite</p>"
@@ -97,6 +114,9 @@ func contratoDeNotas(t *testing.T, r *Repository) {
 	ns, err := r.ListNotes(ctx, libro.ID)
 	if err != nil || len(ns) != 1 || ns[0].ID != nota.ID || ns[0].Title != "Lista de la compra" || !strings.Contains(ns[0].Content, "pan y aceite") {
 		t.Fatalf("listar tras editar: %+v %v", ns, err)
+	}
+	if hits, err := r.Search(ctx, "aceite", 10, false); err != nil || len(hits) != 1 || hits[0].Title != "Lista de la compra" || hits[0].Snippet != "pan y aceite" {
+		t.Fatalf("buscar tras editar: %+v %v", hits, err)
 	}
 	// Mover a otro cuaderno.
 	if err := r.MoveNoteToNotebook(ctx, nota.ID, otro.ID); err != nil {

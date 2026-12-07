@@ -33,8 +33,8 @@ y las referencias @file:/@env: de codemagic-cli-tools. Un valor ilegible se rech
 llamar a Apple, sin imprimirlo.
 
 `--revision` NO se dispara por accidente: exige APPSTORE_CONFIRMAR_REVISION con la frase
-exacta `ENVIAR_<n>_APPS_A_REVISION`, donde <n> es el número de apps que se envían (15 si
-no se nombra ninguna), y no cancela ni pisa una revisión que ya esté en curso. Tampoco
+exacta `ENVIAR_<n>_APPS_A_REVISION`, donde <n> es el número de apps que se envían (5 si
+no se nombra ninguna: Sytue One, Mail, Calendar, Rooms y Cast), y no cancela ni pisa una revisión que ya esté en curso. Tampoco
 declara el cifrado: si el build no tiene contestado el cuestionario, se niega.
 
 `--plataformas "IOS MAC_OS"` (por defecto las dos) acota a una.
@@ -124,8 +124,18 @@ def bundle_de(app):
     return m.group(1) if m else ""
 
 
-def las_quince():
-    return sorted(d for d in os.listdir(CMD) if d != "demo" and os.path.isfile(os.path.join(CMD, d, "FyneApp.toml")))
+def las_de_la_tienda():
+    """Las apps que Apple ve: las de cmd/ menos las que van dentro de otra como secciones
+    (`conjunto_apple` de su FyneApp.toml: Sytue One lleva Docus, Drive…; Mail, Contacts).
+    Las de dentro siguen en ficha.json y en appstore/ por si se nombran, pero ya no se
+    publican por su cuenta."""
+    todas = sorted(d for d in os.listdir(CMD) if d != "demo" and os.path.isfile(os.path.join(CMD, d, "FyneApp.toml")))
+    dentro = set()
+    for app in todas:
+        m = re.search(r'^\s*conjunto_apple\s*=\s*"([^"]*)"', leer(os.path.join(CMD, app, "FyneApp.toml")), re.M)
+        if m:
+            dentro.update(n.strip() for n in m.group(1).split(",") if n.strip())
+    return [app for app in todas if app not in dentro]
 
 
 def png(ruta):
@@ -1030,7 +1040,7 @@ def main(argv):
     if version and not re.fullmatch(r"\d+\.\d+\.\d+", version):
         print(f"appstore-publicar: la versión tiene que ser X.Y.Z y es «{version}»", file=sys.stderr)
         return 2
-    apps = apps or las_quince()
+    apps = apps or las_de_la_tienda()
 
     if modo == "notas":
         if not version:

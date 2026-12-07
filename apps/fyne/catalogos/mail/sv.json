@@ -688,6 +688,7 @@
   "settings.install": "Installera",
   "settings.mailClientsDescription": "Thunderbird, Outlook, Apple Mail eller telefonen loggar in med ett applösenord, som du skapar i Sytue ID.",
   "settings.manage": "Hantera",
+  "settings.onThisDevice": "På den här enheten",
   "settings.openId": "Öppna Sytue ID",
   "settings.readingSaved": "Läsinställningarna har sparats",
   "settings.readingTitle": "Läsning",

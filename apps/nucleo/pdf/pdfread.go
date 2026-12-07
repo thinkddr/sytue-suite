@@ -37,6 +37,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -109,6 +110,8 @@ type PDFDoc struct {
 	reparado bool
 	// invalidarFirmas autoriza a reescribir aunque haya firmas. Ver pdfanexo.go.
 	invalidarFirmas bool
+	// flujosAbiertos son los últimos ObjStm descomprimidos. Ver flujoDeObjetos.
+	flujosAbiertos []*flujoDeObjetosAbierto
 }
 
 // xrefEntrada localiza un objeto: o está suelto en un offset del fichero, o vive
@@ -200,7 +203,7 @@ func LeerPDFConClave(datos []byte, contrasena string) (*PDFDoc, error) {
 	// que se vuelva a leer ya en claro. Sin esto, un /Root cacheado en crudo deja
 	// el catálogo ilegible y el documento «no tiene páginas».
 	if d.cripto != nil {
-		d.objs = map[int]pdfObj{}
+		d.objs, d.flujosAbiertos = map[int]pdfObj{}, nil
 	}
 	if err := d.cargarPaginas(); err != nil {
 		// El índice se leyó, pero el árbol de páginas no sale. Pasa cuando los
@@ -512,6 +515,50 @@ func (d *PDFDoc) objeto(num int) (pdfObj, error) {
 // No recibe el índice que anota la xref (/flujoIdx) porque no se usa: se busca
 // por número, ver el comentario del bucle.
 func (d *PDFDoc) objetoDeFlujo(flujoNum, num int) (pdfObj, error) {
+	fl, err := d.flujoDeObjetos(flujoNum)
+	if err != nil {
+		return nil, err
+	}
+	// Se busca por número y no por índice: /Index y el orden del flujo pueden
+	// no coincidir, y fiarse del índice devolvería OTRO objeto sin error.
+	desplazamiento, ok := fl.offsets[num]
+	if !ok {
+		return nil, fmt.Errorf("%w: objeto %d no está en el ObjStm %d", ErrPDFCorrupto, num, flujoNum)
+	}
+	inicio := int(fl.primero + desplazamiento)
+	if inicio < 0 || inicio > len(fl.datos) {
+		return nil, fmt.Errorf("%w: offset fuera del ObjStm", ErrPDFCorrupto)
+	}
+	lx2 := &pdfLexer{buf: fl.datos, pos: inicio}
+	return d.parsearObjeto(lx2)
+}
+
+// flujoDeObjetosAbierto es un ObjStm ya descomprimido, con su cabecera leída.
+type flujoDeObjetosAbierto struct {
+	num     int
+	datos   []byte
+	primero int64
+	offsets map[int]int64 // número de objeto → desplazamiento desde /First
+}
+
+// maxFlujosDeObjetosAbiertos acota cuántos ObjStm descomprimidos se guardan.
+const maxFlujosDeObjetosAbiertos = 4
+
+// flujoDeObjetos descomprime un ObjStm y lee su cabecera UNA vez. Sin guardarlo,
+// cada objeto que se resolvía volvía a descomprimir el flujo entero: un PDF con
+// veinte mil objetos en un flujo de varios megas tardaba minutos en listar sus
+// anotaciones (pdf.js bug1978317.pdf: más de tres minutos; ahora, un segundo). Se
+// guardan los últimos, no todos: los objetos ya resueltos quedan en d.objs, y un
+// fichero de 100 MiB no tiene por qué quedarse descomprimido en memoria.
+func (d *PDFDoc) flujoDeObjetos(flujoNum int) (*flujoDeObjetosAbierto, error) {
+	for i, f := range d.flujosAbiertos {
+		if f.num == flujoNum {
+			if i != len(d.flujosAbiertos)-1 { // el usado va al final: se desaloja el más viejo
+				d.flujosAbiertos = append(append(d.flujosAbiertos[:i:i], d.flujosAbiertos[i+1:]...), f)
+			}
+			return f, nil
+		}
+	}
 	cont, err := d.objeto(flujoNum)
 	if err != nil {
 		return nil, err
@@ -526,31 +573,24 @@ func (d *PDFDoc) objetoDeFlujo(flujoNum, num int) (pdfObj, error) {
 	}
 	n, _ := comoEntero(d.resolver(st.Dict["N"]))
 	primero, _ := comoEntero(d.resolver(st.Dict["First"]))
-
+	fl := &flujoDeObjetosAbierto{num: flujoNum, datos: datos, primero: primero, offsets: map[int]int64{}}
 	lx := &pdfLexer{buf: datos}
-	desplazamiento := int64(-1)
 	for i := int64(0); i < n; i++ {
 		objNum, ok1 := lx.entero()
 		off, ok2 := lx.entero()
 		if !ok1 || !ok2 {
 			break
 		}
-		// Se busca por número y no por índice: /Index y el orden del flujo pueden
-		// no coincidir, y fiarse del índice devolvería OTRO objeto sin error.
-		if int(objNum) == num {
-			desplazamiento = off
-			break
+		// Si un número se repite manda el primero, como cuando se buscaba en orden.
+		if _, ya := fl.offsets[int(objNum)]; !ya {
+			fl.offsets[int(objNum)] = off
 		}
 	}
-	if desplazamiento < 0 {
-		return nil, fmt.Errorf("%w: objeto %d no está en el ObjStm %d", ErrPDFCorrupto, num, flujoNum)
+	if len(d.flujosAbiertos) >= maxFlujosDeObjetosAbiertos {
+		d.flujosAbiertos = append(d.flujosAbiertos[:0:0], d.flujosAbiertos[1:]...)
 	}
-	inicio := int(primero + desplazamiento)
-	if inicio < 0 || inicio > len(datos) {
-		return nil, fmt.Errorf("%w: offset fuera del ObjStm", ErrPDFCorrupto)
-	}
-	lx2 := &pdfLexer{buf: datos, pos: inicio}
-	return d.parsearObjeto(lx2)
+	d.flujosAbiertos = append(d.flujosAbiertos, fl)
+	return fl, nil
 }
 
 // parsearObjetoIndirectoEn lee «n g obj … endobj» en un offset del fichero.
@@ -663,6 +703,7 @@ func (d *PDFDoc) datosDeFlujoHasta(st *pdfStream) (datos []byte, terminal pdfNam
 		}
 	}
 	for i, f := range filtros {
+		f = filtroCanonico(f)
 		if esFiltroDeImagen(f) {
 			return datos, f, nil
 		}
@@ -700,6 +741,29 @@ func (d *PDFDoc) datosDeFlujoHasta(st *pdfStream) (datos []byte, terminal pdfNam
 		}
 	}
 	return datos, "", nil
+}
+
+// filtrosConocidos son los nombres de filtro de la norma (Tabla 6), largos y
+// abreviados.
+var filtrosConocidos = func() map[string]pdfName {
+	m := map[string]pdfName{}
+	for _, f := range []pdfName{
+		"ASCIIHexDecode", "ASCII85Decode", "LZWDecode", "FlateDecode", "RunLengthDecode", "CCITTFaxDecode",
+		"JBIG2Decode", "DCTDecode", "JPXDecode", "Crypt", "AHx", "A85", "LZW", "Fl", "RL", "CCF", "DCT",
+	} {
+		m[strings.ToLower(string(f))] = f
+	}
+	return m
+}()
+
+// filtroCanonico corrige la mayúscula de un nombre de filtro: «/Flatedecode» lo
+// escriben algunos generadores, y Acrobat y Foxit lo leen. Lo que no se parece a
+// ninguno se deja como está (y falla donde tenga que fallar).
+func filtroCanonico(f pdfName) pdfName {
+	if c, ok := filtrosConocidos[strings.ToLower(string(f))]; ok {
+		return c
+	}
+	return f
 }
 
 // listaDeNombres normaliza /Filter, que puede ser un nombre o un array de ellos.
@@ -876,6 +940,12 @@ func aplicarPredictor(datos []byte, predictor, columnas, colores, bpc int) []byt
 	fila := columnas * colores * bpc / 8
 	if fila < 1 {
 		return datos
+	}
+	// Una fila no puede ser más larga que los datos. Sin este tope, un fichero de
+	// medio kilobyte que declara /Columns 1431655765 reservaba cuatro gigas para la
+	// «fila anterior» (qpdf issue-1688c.pdf).
+	if fila > len(datos) {
+		fila = len(datos)
 	}
 	var out []byte
 	anterior := make([]byte, fila)

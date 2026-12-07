@@ -243,7 +243,11 @@ export const hu: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Ez a felhasználónév nem elérhető.',
   'recovery.username.recent': 'Kevesebb mint 30 napja módosítottad a felhasználóneved.',
   'recovery.username.is_address':
-    'Személyes fiókban a felhasználóneved a Sytue-címed, ezért itt nem módosítható.',
+    'A felhasználóneved a Sytue-címed, és a postafiókját nem sikerült áthelyezni, így semmi sem változott.',
+  'recovery.username.address_hint':
+    'A felhasználóneved a Sytue-címed: ha megváltoztatod, a címed is megváltozik. A régi címre küldött levelek továbbra is megérkeznek hozzád, és senki más nem veheti át. 30 naponta egyszer módosítható.',
+  'recovery.username.address_changed':
+    'A címed mostantól {address}. A régi címre küldött levelek továbbra is megérkeznek hozzád.',
   'recovery.phone.none': 'Még nincs mobilszámod: adj meg egyet, hogy azzal is be tudj jelentkezni.',
   'recovery.phone.new': 'Új mobilszám',
   'recovery.phone.format': 'Országhívószámmal, például +36 30 000 0000.',

@@ -8,10 +8,12 @@ package storage
 import (
 	"bytes"
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 )
 
@@ -114,11 +116,41 @@ func (r Record) Validate(scope Scope) error {
 		}
 		seen[prev] = true
 	}
+	// Lo que se comprueba es lo que ocupa serializado, pero serializar cada registro solo
+	// para medirlo pesaba: con 20.000 registros, ~13 % de la CPU de abrir Bases (el
+	// catálogo se valida entero al abrir, 2026-12-06). Si la cota ya dice que cabe, cabe;
+	// si no, se mide como siempre, y el límite sigue siendo el exacto.
+	if r.cotaJSON() <= MaxRecordBytes {
+		return nil
+	}
 	raw, err := json.Marshal(r)
 	if err != nil || len(raw) > MaxRecordBytes {
 		return ErrRecord
 	}
 	return nil
+}
+
+// registroVacio es lo que ocupa serializado un registro sin nada: las claves, las
+// comillas de cada cadena, el payload vacío ("") y la versión 1.
+var registroVacio = sync.OnceValue(func() int {
+	raw, _ := json.Marshal(Record{Version: 1, Payload: []byte{}})
+	return len(raw)
+})
+
+// cotaJSON es una cota superior de len(json.Marshal(r)) sin serializarlo, para una r con
+// Version 1: cada byte de una cadena ocupa como mucho seis al escaparse (\u00XX, o
+// \ufffd por cada byte que no es UTF-8), el payload va en base64 con su longitud exacta
+// y los anteriores, si los hay, añaden su clave, sus corchetes y una coma entre cada dos.
+func (r Record) cotaJSON() int {
+	cadenas := len(r.Scope.Tenant) + len(r.Scope.Subject) + len(r.Scope.Product) + len(r.ObjectID) + len(r.RevisionID) + len(r.Role)
+	n := registroVacio() + 6*cadenas + base64.StdEncoding.EncodedLen(len(r.Payload))
+	if len(r.Previous) > 0 {
+		n += len(`,"previous":[]`)
+		for _, p := range r.Previous {
+			n += 6*len(p) + len(`"",`)
+		}
+	}
+	return n
 }
 
 // MatchesExact compares two valid private application records without parsing

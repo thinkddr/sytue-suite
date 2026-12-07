@@ -94,6 +94,21 @@ type Gestor interface {
 	Archivados(ctx context.Context) ([]api.RoomsChannel, error)
 }
 
+// Cerrador pasa un canal público a privado, como «Convertir en canal privado» de Sytue
+// Rooms: solo en ese sentido. PuedeHacerPrivado dice, sin ir a la red, si se ofrece en
+// ese canal (el proveedor lo permite y quien mira tiene con qué); HacerPrivado lo hace y
+// devuelve el canal ya privado.
+//
+// Solo lo cumple Matrix. Slack lo deja a la API de administración de Enterprise Grid,
+// que no es la de una cuenta; un canal de Teams no cambia de privacidad después de
+// creado; Google Chat no tiene canales públicos y privados sino espacios con audiencia,
+// que esta edición no lee; y en Notas no hay nadie más a quien cerrarle nada. Ofrecerlo
+// ahí sería un botón que siempre falla.
+type Cerrador interface {
+	PuedeHacerPrivado(canal string) bool
+	HacerPrivado(ctx context.Context, canal string) (api.RoomsChannel, error)
+}
+
 // Abandonador sale de un canal.
 type Abandonador interface {
 	Salir(ctx context.Context, canal string) error

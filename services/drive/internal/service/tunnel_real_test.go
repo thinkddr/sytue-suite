@@ -55,4 +55,19 @@ func TestTunelContraElProxyReal(t *testing.T) {
 	if !strings.Contains(c.comandoAgente(newtID, secret), "--endpoint https://pangolin.sytue.eu") {
 		t.Fatal("el comando del agente no apunta al proxy")
 	}
+	// La purga (purga.go) solo desmonta lo que se sigue llamando nas-<slug>: con
+	// otro slug no toca nada, con el suyo lo quita todo. Esto comprueba que el
+	// proxy devuelve el nombre donde la purga lo lee.
+	if err := c.desmontarDePurga(ctx, "otra-organizacion", siteID, resourceID); err != nil {
+		t.Fatalf("desmontar con otro slug: %v", err)
+	}
+	if _, err := c.sitioEnLinea(ctx, siteID); err != nil {
+		t.Fatalf("la purga de otra organización se llevó el sitio: %v", err)
+	}
+	if err := c.desmontarDePurga(ctx, "prueba-conector", siteID, resourceID); err != nil {
+		t.Fatalf("desmontar en la purga: %v", err)
+	}
+	if _, err := c.sitioEnLinea(ctx, siteID); !esNoEncontrado(err) {
+		t.Fatalf("tras la purga el sitio sigue: %v", err)
+	}
 }

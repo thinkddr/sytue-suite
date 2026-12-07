@@ -847,6 +847,7 @@ export const en = {
   'audit.source.calendar': 'Calendar',
   'audit.source.contacts': 'Contacts',
   'audit.source.hub': 'Hub',
+  'audit.source.analytics': 'Analytics',
   'audit.source.integrations': 'Integrations',
   'audit.filterService': 'Filter by service',
   'audit.filterAction': 'Filter by action',

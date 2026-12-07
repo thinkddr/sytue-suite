@@ -2480,6 +2480,8 @@ export const sl: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Mnogokotnik',
   'pdf.kind.FreeText': 'Polje z besedilom',
   'pdf.kind.Stamp': 'Žig',
+  'pdf.fields.xfaDynamic':
+    'Dinamični obrazec XFA: njegove strani ustvari bralnik in tukaj niso prikazane. Kar izpolnite, se shrani, Acrobat ali Foxit pa bosta to prikazala v obrazcu.',
   'pdf.fields.empty': 'Ta dokument nima polj obrazca.',
   'pdf.fields.checked': 'Označeno',
   'pdf.fields.choose': 'Izberi …',
@@ -2515,12 +2517,18 @@ export const sl: AppCatalog<typeof en> = {
   'pdf.verify.reason.sello_no_confiable': 'Izdajatelju časovnih žigov se ne zaupa.',
   'pdf.verify.reason.limite': 'Ni preverjeno: dokument ima več podpisov, kot jih preverjamo.',
   'pdf.verify.reason.serie_negativa': 'Neveljavno potrdilo: negativna serijska številka.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Uporablja star algoritem (SHA-1), ki ne velja več za varnega: podpis se preveri, vendar se ne šteje za povsem veljavnega.',
+  'pdf.verify.reason.revocado': 'Potrdilo podpisnika je bilo v ustreznem trenutku preklicano.',
+  'pdf.verify.reason.formulario_relleno': 'Po podpisu so bila izpolnjena samo polja obrazca.',
   'pdf.verify.reason.sin_atributos':
     'Podpis nima podpisanih atributov (ni podpisanega časa ne vrste vsebine).',
   'pdf.verify.certificate': '{subject}, izdal {issuer}',
   'pdf.verify.validity': 'Potrdilo velja od {from} do {to}',
   'pdf.verify.timestamp': 'Časovni žig: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Brez časovnega žiga',
+  'pdf.verify.notRevoked':
+    'Ni preklicano glede na podatke za preverjanje, vdelane v dokument ({date}).',
   'pdf.verify.changesAllowed':
     'Pozneje so bili dodani samo drugi podpisi ali podatki za preverjanje.',
   'pdf.verify.changesPages': 'Spremenjeno po podpisu: strani {pages}.',
@@ -2903,6 +2911,8 @@ export const sl: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Plast brez imena',
   'pdf.edit.fits': 'Prilega se v {pt} pt',
   'pdf.edit.unknownLettersShort': 'neznane črke',
+  'pdf.error.xfaDynamic':
+    'To je dinamični obrazec XFA (LiveCycle): njegove strani ustvari bralnik in ga tukaj ni mogoče izpolniti.',
   'pdf.error.unknownLetters':
     'Pisava tega besedila ne pove, katere črke uporablja, zato ga ni mogoče prepisati. Lahko ga izbrišete.',
   'pdf.edit.subsetShort': 'podnabor pisave',

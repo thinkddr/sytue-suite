@@ -146,6 +146,17 @@ type Lector struct {
 	// telefono es la VENTANA por debajo de `sm:` (640): lo pone el renderer antes de
 	// montar la barra. Ahí el triaje va sin hueco y «Etiquetar» y «Mover a» sin galón.
 	telefono bool
+	// desplaza es el desplazador del hilo, que pone el renderer (ver pagina).
+	desplaza *container.Scroll
+}
+
+// pagina es el desplazador del hilo, o nil si aún no se ha pintado: se lleva la rueda
+// vertical que cae en un `<pre>` de un correo, que se desplaza de lado (notes.Prosa).
+func (l *Lector) pagina() fyne.Scrollable {
+	if l.desplaza == nil {
+		return nil
+	}
+	return l.desplaza
 }
 
 // Respuesta es el modo con el que se abre el redactor.
@@ -240,6 +251,7 @@ func (x *Lector) CreateRenderer() fyne.WidgetRenderer {
 	// él el final del último mensaje se quedaba debajo (`sytue-reserva-flotante` en
 	// MessageReader.tsx).
 	r.desplaza = container.NewVScroll(ui.ConReservaFlotante(r.pila))
+	x.desplaza = r.desplaza
 	r.vacio = ui.NuevoVacio("", "")
 	r.Refresh()
 	return r

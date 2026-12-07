@@ -533,6 +533,7 @@ export const et: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Jaotis, mis avaneb ja sulgub',
   'editor.tableDesc': 'Read ja veerud',
   'editor.columnsDesc': 'Paigutage sisu veergudesse',
+  'editor.removeColumns': 'Eemalda veerud',
   'editor.hrDesc': 'Eraldage jaotised joonega',
   'editor.statusDesc': 'Värviline silt oleku jaoks',
   'editor.dateDesc': 'Kalendrist valitud kuupäev',

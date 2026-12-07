@@ -60,6 +60,7 @@ export type PqVaultGateMessage =
   | 'vault.emptyTitle'
   | 'vault.emptyBody'
   | 'vault.emptyUnderstood'
+  | 'vault.releaseUnderstood'
   | 'vault.failed'
   | 'vault.copyInProgress'
   | 'vault.copyCancel'
@@ -311,6 +312,8 @@ export function PqVaultGate({
   const [show, setShow] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [understood, setUnderstood] = useState(false);
+  // Vaciar que suelta la fuente (Drive): la casilla de lo que se pierde al soltarla.
+  const [releaseUnderstood, setReleaseUnderstood] = useState(false);
   const [tick, setTick] = useState(0);
   // La apertura lleva ya un rato: toca enseñar la franja sobre el esqueleto.
   const [tarda, setTarda] = useState(false);
@@ -721,6 +724,7 @@ export function PqVaultGate({
               leadingIcon={<Icon name="trash" size={16} />}
               onClick={() => {
                 setUnderstood(false);
+                setReleaseUnderstood(false);
                 setResetting(true);
               }}
             >
@@ -805,6 +809,12 @@ export function PqVaultGate({
     </Modal>
   );
 
+  // Con fuente en el servidor (Drive), vaciar la suelta antes (`emptyVault`): se
+  // vuelve a la copia de cuando pasó al cifrado y se pierde lo escrito después,
+  // también lo que no era de Matrix. Lo dice la casilla de soltar (ADR 0091), la
+  // misma que la de la fuente retenida; la de vaciar solo habla de la clave.
+  const sueltaFuente = releaser !== null && releaseOwner !== null;
+  const confirmado = understood && (!sueltaFuente || releaseUnderstood);
   const vaciar = (
     <Modal open={resetting} onClose={() => setResetting(false)} title={t('vault.emptyTitle')}>
       <div class="flex flex-col gap-4">
@@ -814,13 +824,21 @@ export function PqVaultGate({
           onChange={(event) => setUnderstood(event.currentTarget.checked)}
           label={t('vault.emptyUnderstood')}
         />
+        {sueltaFuente ? (
+          <Checkbox
+            checked={releaseUnderstood}
+            onChange={(event) => setReleaseUnderstood(event.currentTarget.checked)}
+            label={t('vault.releaseUnderstood')}
+          />
+        ) : null}
         <Button
           variant="danger"
-          disabled={!understood || busy}
+          disabled={!confirmado || busy}
           onClick={() => {
-            if (!understood) return;
+            if (!confirmado) return;
             setResetting(false);
             setUnderstood(false);
+            setReleaseUnderstood(false);
             void emptyVault();
           }}
         >

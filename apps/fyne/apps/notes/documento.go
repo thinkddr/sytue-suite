@@ -319,8 +319,17 @@ func (d *Documento) recorrer(n *html.Node, e Tramo, nivel int) {
 			d.abrirTarea(n)
 			break
 		}
-		if esColumnas(n) && !d.celda.EnTabla() && d.caja == nil {
-			d.leerColumnas(n)
+		if esColumnas(n) {
+			if !d.celda.EnTabla() && d.caja == nil {
+				d.leerColumnas(n)
+				return
+			}
+			// Unas columnas dentro de una celda, de otra columna o de un panel: la web las
+			// mete ahí (inserta su plantilla con `insertHTML` donde esté el cursor), y el
+			// modelo no anida tablas. Van opacas y verbatim, como la tabla de dentro de
+			// una celda, y columnas.go las pinta con su rejilla: la nota sigue siendo fiel
+			// y se edita todo lo demás.
+			d.abrirOpaco(n, opacoColumnas)
 			return
 		}
 		if c := cajaDe(n); c != nil && d.admiteCaja() {
@@ -367,8 +376,7 @@ func (d *Documento) recorrer(n *html.Node, e Tramo, nivel int) {
 			// Una tabla DENTRO de una celda (la barra de la web la mete si se pulsa
 			// «Tabla» con el cursor en una) no se aplana: va opaca y verbatim, con su
 			// texto para buscar y copiar, y tabla.go la pinta con la misma rejilla.
-			d.abrir(Bloque{Tipo: BloqueOpaco, Etiqueta: "table", Crudo: serializar(n)})
-			d.añadirTexto(htmltext.Text(interior(n)), Tramo{})
+			d.abrirOpaco(n, "table")
 			return
 		}
 		d.leerTabla(n)
@@ -404,6 +412,13 @@ func (d *Documento) recorrer(n *html.Node, e Tramo, nivel int) {
 	for h := n.FirstChild; h != nil; h = h.NextSibling {
 		d.recorrer(h, e, nivel)
 	}
+}
+
+// abrirOpaco guarda el elemento `n` entero en un bloque opaco, con su texto para buscar
+// y copiar. `etiqueta` dice cómo se pinta: "table" o opacoColumnas.
+func (d *Documento) abrirOpaco(n *html.Node, etiqueta string) {
+	d.abrir(Bloque{Tipo: BloqueOpaco, Etiqueta: etiqueta, Crudo: serializar(n)})
+	d.añadirTexto(htmltext.Text(interior(n)), Tramo{})
 }
 
 // abrirTarea lee un `div.task-row` con su casilla y deja el bloque abierto para el

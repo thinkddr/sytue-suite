@@ -194,6 +194,10 @@ type EditorNota struct {
 	// aloja el editor los guarda como adjuntos de la nota y vuelve con InsertarAdjunto
 	// (adjuntos_cuerpo.go). Sin él (Mail), «Imagen» y «Archivo» no se ofrecen.
 	AlAdjuntar func(imagen bool)
+	// AlPegarImagen pega la imagen del portapapeles (una captura) cuando Ctrl/⌘+V no
+	// trae texto, como la web: quien aloja el editor la guarda como adjunto y la pone con
+	// InsertarAdjunto. Sin él, pegar sin texto no hace nada.
+	AlPegarImagen func()
 	// AlCrecer avisa de que el alto ha cambiado, para que quien la contiene recoloque.
 	AlCrecer func()
 	// Tecla y Atajo ven las teclas y las combinaciones ANTES que el editor y devuelven
@@ -254,6 +258,10 @@ type EditorNota struct {
 	// portal es donde van el menú y la burbuja para que nada los tape (flotante.go); sin
 	// él (Mail, las pruebas), van con el editor.
 	portal *portal
+	// Pagina es el desplazador de la página en que va el editor: se lleva la rueda
+	// vertical que cae sobre un bloque de código que se desplaza de lado (codigo.go). En
+	// Notepads lo pone la tarjeta; sin él, esa rueda desplaza el bloque.
+	Pagina func() fyne.Scrollable
 	// tecladoAlto es lo que tapa el teclado del teléfono mientras se escribe: con él, la
 	// barra de formato va pegada encima (barra_teclado.go).
 	tecladoAlto float32
@@ -268,6 +276,12 @@ func NuevoEditorNota(tr *i18n.Translator, d *Documento, marcaDeAgua string) *Edi
 	e.ExtendBaseWidget(e)
 	e.zona = &zonaEdicion{e: e, encima: -1, llevando: -1, soltar: -1}
 	e.zona.ExtendBaseWidget(e.zona)
+	e.zona.lados = ladosCodigo{raton: e.zona, repintar: e.zona.Refresh, pagina: func() fyne.Scrollable {
+		if e.Pagina == nil {
+			return nil
+		}
+		return e.Pagina()
+	}}
 	e.cur = e.fin()
 	e.ancla = e.cur
 	e.barra = e.armarBarra()
@@ -938,8 +952,14 @@ func (e *EditorNota) atajo(s fyne.Shortcut) {
 		// Ver la cabecera de RichText.tsx: el portapapeles entra como TEXTO PLANO, salvo
 		// que parezca Markdown, que llega con su formato (markdown.go). Ctrl+Mayús+V,
 		// en atajoPropio, lo pega plano siempre.
+		// Sin texto, lo que haya es una imagen (o nada): la de una captura. Solo sin texto,
+		// también como la web: Word y Excel pegan, junto al texto, una imagen de él.
 		if x.Clipboard != nil {
-			e.PegarConMarkdown(x.Clipboard.Content())
+			if texto := x.Clipboard.Content(); texto != "" || e.AlPegarImagen == nil {
+				e.PegarConMarkdown(texto)
+			} else {
+				e.AlPegarImagen()
+			}
 		}
 	case *fyne.ShortcutSelectAll:
 		if len(e.doc.Bloques) > 0 {
@@ -1277,6 +1297,11 @@ type zonaEdicion struct {
 	ySoltar          float32
 	// contexto es el doble toque y el menú contextual (editor_menu.go).
 	contexto contextoZona
+	// lados son los bloques de código que se desplazan de lado, y seguido, la posición
+	// del cursor que ya se ha llevado a la vista en ellos: se sigue al cursor cuando se
+	// mueve, no cuando la persona desplaza el bloque con la rueda (codigo.go).
+	lados   ladosCodigo
+	seguido Pos
 	// El parpadeo del cursor (cursor_parpadeo.go): la raya pintada, si está en su fase
 	// apagada, desde cuándo cuenta, la animación que lo mueve y el reloj de las pruebas.
 	raya     *canvas.Rectangle
@@ -1445,7 +1470,7 @@ func (z *zonaEdicion) posEn(p fyne.Position) (Pos, bool) {
 		return Pos{}, false
 	}
 	l := m.Lineas[mejor]
-	return z.e.acotar(Pos{l.Bloque, l.PosEn(x)}), true
+	return z.e.acotar(Pos{l.Bloque, l.PosEn(m.xEnLinea(l, x))}), true
 }
 
 // MouseDown pone el foco y el cursor donde se pulsa, antes de soltar: es lo que usa
@@ -1533,6 +1558,9 @@ func (z *zonaEdicion) CreateRenderer() fyne.WidgetRenderer { return &zonaRendere
 type zonaRenderer struct {
 	z       *zonaEdicion
 	objetos []fyne.CanvasObject
+	// deLado apunta lo pintado en cada bloque de código que se desplaza de lado: va
+	// dentro de su desplazador (codigo.go).
+	deLado deLado
 }
 
 func (r *zonaRenderer) MinSize() fyne.Size {
@@ -1545,7 +1573,18 @@ func (r *zonaRenderer) Layout(t fyne.Size) {
 	z := r.z
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	z.ancho = t.Width
-	z.maq = z.maquetar(t.Width, v)
+	m := z.maquetar(t.Width, v)
+	xs := z.lados.colocar(m, fyne.NewPos(PXZonaEd, PYZonaEd))
+	if z.enfocado && z.e.cur != z.seguido {
+		// El cursor se ha movido: el bloque de código en que está lo lleva a la vista.
+		z.seguido = z.e.cur
+		if i := z.e.lineaDe(m, z.e.cur); i >= 0 && m.Lineas[i].lado > 0 {
+			l, k := m.Lineas[i], m.Lineas[i].lado-1
+			xs[k] = z.lados.mostrar(k, l.XDe(z.e.cur.O)-m.Lados[k].X-pxCodigo, 2*pxCodigo)
+		}
+	}
+	z.maq = m.corrido(xs)
+	r.deLado = deLado{}
 	var objs []fyne.CanvasObject
 	if z.enfocado && !z.e.SinAro {
 		// `.sytue-focus-ring`: 2 px de `focus-ring` por fuera de la caja. La esquina es la
@@ -1559,7 +1598,7 @@ func (r *zonaRenderer) Layout(t fyne.Size) {
 	// Los velos de la búsqueda y la selección van sobre los fondos de la prosa (el del
 	// código, el del `<mark>`) y bajo el texto, como en la web; si no, una coincidencia
 	// en un bloque de código no se vería.
-	fondos, delante := pintarProsaEnCapas(z.maq, v)
+	fondos, delante := pintarProsaEnCapas(z.maq, v, r.deLado)
 	for _, o := range append(fondos, delante...) {
 		o.Move(o.Position().Add(fyne.NewPos(PXZonaEd, PYZonaEd)))
 	}
@@ -1588,7 +1627,7 @@ func (r *zonaRenderer) Layout(t fyne.Size) {
 	if a := z.contexto.ancla; a != nil {
 		objs = append(objs, a) // de donde cuelga el menú contextual (editor_menu.go)
 	}
-	r.objetos = objs
+	r.objetos = z.lados.repartir(objs, r.deLado, xs)
 }
 
 // cursor es la raya de 1 px del alto de la letra, en la tinta del texto.
@@ -1596,7 +1635,11 @@ func (r *zonaRenderer) Layout(t fyne.Size) {
 // sin volver a maquetar.
 func (r *zonaRenderer) cursor(v tema.Variante) *canvas.Rectangle {
 	x, arriba, alto := r.z.cajaCursor()
-	return rect(tema.Color("text", v), PXZonaEd+x, PYZonaEd+arriba, 1, alto, 0)
+	raya := rect(tema.Color("text", v), PXZonaEd+x, PYZonaEd+arriba, 1, alto, 0)
+	if i := r.z.e.lineaDe(r.z.maq, r.z.e.cur); i >= 0 {
+		r.deLado.de(r.z.maq.Lineas[i], raya)
+	}
+	return raya
 }
 
 // cajaCursor es dónde va la raya del cursor en lo maquetado (sin el relleno de la zona):
@@ -1642,7 +1685,7 @@ func (r *zonaRenderer) seleccion(v tema.Variante) []fyne.CanvasObject {
 		if (Pos{l.Bloque, l.Hasta}).antes(b) {
 			x1 += escalonCuerpo.Tam * 0.3
 		}
-		out = append(out, rect(tinte, PXZonaEd+x0, PYZonaEd+l.Y, max(x1-x0, 0), l.Alto, 0))
+		out = append(out, r.deLado.de(l, rect(tinte, PXZonaEd+x0, PYZonaEd+l.Y, max(x1-x0, 0), l.Alto, 0))...)
 	}
 	return out
 }

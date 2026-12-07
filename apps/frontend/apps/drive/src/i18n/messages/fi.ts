@@ -204,6 +204,9 @@ export const fi: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 valittu', other: '{count} valittu' },
   'files.selection.move': 'Siirrä',
   'files.selection.download': 'Lataa',
+  'files.zip.tooLarge':
+    'Valinta on yli 512 Mt eikä mahdu selaimessa tehtyyn ZIP-tiedostoon. Sen voi ladata osissa.',
+  'files.zip.failed': 'ZIP-tiedostoa ei voitu valmistella.',
   'files.selection.trash': 'Roskakori',
   'files.selection.clear': 'Tyhjennä valinta',
   'shortcuts.title': 'Pikanäppäimet',

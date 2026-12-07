@@ -237,12 +237,31 @@ final class SesionTrabajo {
         boolean limpio() { return pendientes == 0 && !incierto; }
     }
 
+    /**
+     * Los productos cuyas apps siguen escribiendo en su diario de Matrix: Mail y Rooms
+     * (ADR 0091). Es la misma lista que sesion.ProductoConMatrix en Go, y
+     * TestElIntermediarioCuentaLosMismosDiariosQueGo la compara con esta.
+     */
+    static final String[] PRODUCTOS_CON_DIARIO = {"mail", "rooms"};
+
+    static boolean diarioCuenta(String producto) {
+        for (String conDiario : PRODUCTOS_CON_DIARIO) {
+            if (conDiario.equals(producto)) { return true; }
+        }
+        return false;
+    }
+
     static Resumen resumir(Iterable<Trabajo> registros, String identidad, String cicloCierre) {
         exigir(hash(identidad), "Invalid pending-work identity");
         int total = 0;
         boolean incierto = false, todoConDesecho = true;
         for (Trabajo trabajo : registros) {
             if (!identidad.equals(trabajo.identidad)) { continue; }
+            // El registro de un producto que ya no abre diario de Matrix no retiene el
+            // cierre: su app ya no lo reconcilia ni aplica su desecho (solo ella puede),
+            // y su recuento en Go es siempre cero (contarAmbitoPrivadoUID). Si contara,
+            // cada salida pediría «Descartar», que borra también lo pendiente de verdad.
+            if (!diarioCuenta(trabajo.producto)) { continue; }
             total = Math.addExact(total, trabajo.pendientes);
             incierto |= trabajo.incierto();
             if (trabajo.pendientes > 0 || trabajo.incierto()) { todoConDesecho &= nonce(cicloCierre) && trabajo.desecho.equals(cicloCierre) && !trabajo.desechoAplicado; }

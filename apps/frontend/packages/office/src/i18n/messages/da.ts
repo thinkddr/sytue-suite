@@ -2428,6 +2428,8 @@ export const da: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Polygon',
   'pdf.kind.FreeText': 'Tekstfelt',
   'pdf.kind.Stamp': 'Stempel',
+  'pdf.fields.xfaDynamic':
+    'Dynamisk XFA-formular: dens sider genereres af læseren og vises ikke her. Det, du udfylder, gemmes, og Acrobat eller Foxit viser det i formularen.',
   'pdf.fields.empty': 'Dette dokument har ingen formularfelter.',
   'pdf.fields.checked': 'Afkrydset',
   'pdf.fields.choose': 'Vælg…',
@@ -2467,12 +2469,19 @@ export const da: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite':
     'Ikke bekræftet: dokumentet har flere signaturer, end der kontrolleres.',
   'pdf.verify.reason.serie_negativa': 'Ugyldigt certifikat: negativt serienummer.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Bruger en gammel algoritme (SHA-1), som ikke længere anses for sikker: signaturen kontrolleres, men regnes ikke som fuldt gyldig.',
+  'pdf.verify.reason.revocado':
+    'Underskriverens certifikat var tilbagekaldt på det relevante tidspunkt.',
+  'pdf.verify.reason.formulario_relleno': 'Efter signeringen blev der kun udfyldt formularfelter.',
   'pdf.verify.reason.sin_atributos':
     'Signaturen har ingen signerede attributter (ingen signeret tid eller indholdstype).',
   'pdf.verify.certificate': '{subject}, udstedt af {issuer}',
   'pdf.verify.validity': 'Certifikatet er gyldigt fra {from} til {to}',
   'pdf.verify.timestamp': 'Tidsstempel: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Intet tidsstempel',
+  'pdf.verify.notRevoked':
+    'Ikke tilbagekaldt ifølge de valideringsdata, der er indlejret i dokumentet ({date}).',
   'pdf.verify.changesAllowed':
     'Bagefter blev der kun tilføjet andre signaturer eller valideringsdata.',
   'pdf.verify.changesPages': 'Ændret efter underskrivelsen: side {pages}.',
@@ -2861,6 +2870,8 @@ export const da: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Unavngivet lag',
   'pdf.edit.fits': 'Passer i {pt} pkt.',
   'pdf.edit.unknownLettersShort': 'ukendte bogstaver',
+  'pdf.error.xfaDynamic':
+    'Dette er en dynamisk XFA-formular (LiveCycle): dens sider genereres af læseren, og den kan ikke udfyldes her.',
   'pdf.error.unknownLetters':
     'Skrifttypen i denne tekst angiver ikke, hvilke bogstaver den bruger, så teksten kan ikke omskrives. Den kan dog slettes.',
   'pdf.edit.subsetShort': 'delmængdeskrifttype',

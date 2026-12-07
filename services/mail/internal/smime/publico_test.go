@@ -40,6 +40,13 @@ func pemDe(tipo string, der []byte) string {
 // de este paquete no sabía usar—.
 func comoUnaCAPublica(t *testing.T, addr string) (raizPEM, bundlePEM string) {
 	t.Helper()
+	return comoUnaCAPublicaCon(t, addr, nil)
+}
+
+// comoUnaCAPublicaCon es comoUnaCAPublica con un retoque al certificado del buzón
+// antes de firmarlo: caducado, sin un uso, con más direcciones.
+func comoUnaCAPublicaCon(t *testing.T, addr string, retocar func(*x509.Certificate)) (raizPEM, bundlePEM string) {
+	t.Helper()
 	clave := func() *rsa.PrivateKey {
 		k, err := rsa.GenerateKey(rand.Reader, 2048)
 		if err != nil {
@@ -76,7 +83,7 @@ func comoUnaCAPublica(t *testing.T, addr string) (raizPEM, bundlePEM string) {
 	raizTmpl := autoridad(1, "Raíz de prueba")
 	raiz, raizDER := firmar(raizTmpl, raizTmpl, &raizKey.PublicKey, raizKey)
 	inter, interDER := firmar(autoridad(2, "Intermedia de prueba"), raiz, &interKey.PublicKey, raizKey)
-	_, hojaDER := firmar(&x509.Certificate{
+	hoja := &x509.Certificate{
 		SerialNumber:          big.NewInt(3),
 		Subject:               pkix.Name{CommonName: "Ana Ruiz"},
 		EmailAddresses:        []string{addr},
@@ -85,7 +92,11 @@ func comoUnaCAPublica(t *testing.T, addr string) (raizPEM, bundlePEM string) {
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageEmailProtection},
 		BasicConstraintsValid: true,
-	}, inter, &hojaKey.PublicKey, interKey)
+	}
+	if retocar != nil {
+		retocar(hoja)
+	}
+	_, hojaDER := firmar(hoja, inter, &hojaKey.PublicKey, interKey)
 
 	keyDER, err := x509.MarshalPKCS8PrivateKey(hojaKey)
 	if err != nil {

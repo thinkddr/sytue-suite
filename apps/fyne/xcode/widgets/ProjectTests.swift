@@ -107,20 +107,32 @@ struct WidgetProjectTests {
         var products = Set<String>()
         var widgetProducts = Set<String>()
         let commands = root.appendingPathComponent("apps/fyne/cmd")
+        // Sytue One en las tiendas de Apple: el anfitrión de cada app que va dentro
+        // (`conjunto_apple` de su FyneApp.toml), que allí no tiene target de app propio.
+        var metadataOf = [String: String]()
         for directory in try FileManager.default.contentsOfDirectory(at: commands, includingPropertiesForKeys: nil) {
             if directory.lastPathComponent == "demo" { continue }
-            guard let metadata = try? String(contentsOf: directory.appendingPathComponent("FyneApp.toml"), encoding: .utf8) else { continue }
-            let actions = quoted("widget_acciones", metadata)
-            if actions.isEmpty { continue }
-            // «Buscar» se quitó de los widgets (2026-11-24); Mail aún lo declara en su
-            // FyneApp.toml (otra rama) y generar.py lo ignora.
-            require(!actions.components(separatedBy: ",").contains("search") || directory.lastPathComponent == "mail",
-                    "no search widget declared for " + directory.lastPathComponent)
-            widgetApps += 1
-            let app = directory.lastPathComponent
+            if let metadata = try? String(contentsOf: directory.appendingPathComponent("FyneApp.toml"), encoding: .utf8) {
+                metadataOf[directory.lastPathComponent] = metadata
+            }
+        }
+        var hostOf = [String: String]()
+        var sectionsOf = [String: [String]]()
+        for (app, metadata) in metadataOf {
+            let sections = quoted("conjunto_apple", metadata).components(separatedBy: ",").filter { !$0.isEmpty }
+            sectionsOf[app] = sections
+            for section in sections {
+                require(metadataOf[section] != nil && hostOf[section] == nil, "contained app exists and has one host " + section)
+                hostOf[section] = app
+            }
+        }
+        // Un target de app de las tiendas: su sesión, su App Group y la extensión de widgets
+        // que lleva dentro. La de un conjunto es `<app>-widgets-conjunto`, con los widgets de
+        // sus secciones; la suya de siempre queda para el .dmg de Developer ID.
+        func checkHost(app: String, metadata: String, widgetID: String, product: String) throws {
             let bundle = quoted("ID", metadata)
             let scheme = quoted("esquema", metadata)
-            let (widgetID, widget) = target(app + "-widgets")
+            let actions = quoted("widget_acciones", metadata)
             let (_, host) = target(app)
             require(settings(host).allSatisfy { $0["CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]"] as? String == app + "/ios.entitlements" },
                     "every iOS host signs its shared session rights " + app)
@@ -139,7 +151,88 @@ struct WidgetProjectTests {
             let access = hostRights["keychain-access-groups"] as? [String] ?? []
             require(access.first == team + "." + bundle && access.contains(keychain),
                     "host keeps original and suite session Keychain access " + app)
+            let dependencies = (host["dependencies"] as! [String]).compactMap { objects[$0]?["target"] as? String }
+            var embedded = product
+            var embeddedID = widgetID
+            let sections = sectionsOf[app] ?? []
+            if !sections.isEmpty {
+                let (setID, set) = target(app + "-widgets-conjunto")
+                embedded = set["productReference"] as! String
+                embeddedID = setID
+                require(products.insert(objects[embedded]!["path"] as! String).inserted, "unique set appex output for " + app)
+                require(set["productType"] as? String == "com.apple.product-type.app-extension", "set widget product type " + app)
+                require(settings(set).allSatisfy { $0["PRODUCT_BUNDLE_IDENTIFIER"] as? String == bundle + ".widgets" },
+                        "set widget keeps the host widget identifier " + app)
+                require(settings(set).allSatisfy { $0["CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]"] as? String == app + "/widgets/ios.entitlements"
+                            && $0["CODE_SIGN_ENTITLEMENTS[sdk=macosx*]"] as? String == app + "/widgets/macos.entitlements" },
+                        "set widget signs with the host widget rights " + app)
+                require(resources(set).contains("PrivacyInfo.xcprivacy"), "set widget ships its privacy manifest " + app)
+                let info = try plist(xcode.appendingPathComponent(app + "/widgets-conjunto/Info.plist"))
+                require(info["SytueWidgetBundle"] as? String == bundle && info["SytueWidgetScheme"] as? String == scheme
+                            && info["SytueWidgetGroup"] as? String == group,
+                        "set widget metadata matches its host " + app)
+                let entries = info["SytueWidgetSecciones"] as? [[String: Any]] ?? []
+                var expected = Set(actions.components(separatedBy: ",").filter { $0 != "open" }.map { "SYTUE_WIDGET_ACTION_" + $0.uppercased() })
+                expected.insert("SYTUE_WIDGET_CONJUNTO")
+                var described = [String]()
+                for section in sections {
+                    let sectionMetadata = metadataOf[section] ?? ""
+                    let sectionActions = quoted("widget_acciones", sectionMetadata).components(separatedBy: ",").filter { !$0.isEmpty }
+                    if sectionActions.isEmpty { continue }
+                    let sectionScheme = quoted("esquema", sectionMetadata)
+                    let key = String(sectionScheme.dropFirst("sytue-".count))
+                    described.append(key)
+                    let entry = entries.first { $0["product"] as? String == key } ?? [:]
+                    require(sectionScheme == "sytue-" + key && entry["scheme"] as? String == sectionScheme
+                                && entry["name"] as? String == quoted("Name", sectionMetadata)
+                                && entry["actions"] as? [String] == sectionActions,
+                            "set widget describes section " + section + " of " + app)
+                    widgetProducts.insert(key)
+                    expected.insert("SYTUE_WIDGET_SECCION_" + key.uppercased())
+                    if sectionActions.contains(where: { $0 != "open" }) {
+                        expected.insert("SYTUE_WIDGET_SECCION_" + key.uppercased() + "_ACCION")
+                    }
+                }
+                require(entries.compactMap { $0["product"] as? String } == described, "set widget lists exactly its sections " + app)
+                require(!described.isEmpty && described.count <= 10, "set widget sections fit one builder block " + app)
+                require(settings(set).allSatisfy {
+                    let declared = ($0["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] as? String ?? "").components(separatedBy: " ")
+                    return declared.contains("$(inherited)") && Set(declared.filter { $0.hasPrefix("SYTUE_WIDGET_") }) == expected
+                }, "set widget exports the host and section widgets their TOMLs declare " + app)
+                require(!dependencies.contains(widgetID) && !embeds(host, "Embed WidgetKit", product),
+                        "store host neither builds nor embeds its Developer ID widget " + app)
+            }
+            require((dependencies.contains(embeddedID) && dependencies.contains(bridgeID)) == enabled, "host builds widget and bridge only when enabled " + app)
+            require(embeds(host, "Embed WidgetKit", embedded) == enabled, "host embeds signed widget only when enabled " + app)
+            require(embeds(host, "Embed WidgetKit Bridge", bridge["productReference"] as! String) == enabled, "host embeds signed public bridge only when enabled " + app)
+        }
+        for directory in try FileManager.default.contentsOfDirectory(at: commands, includingPropertiesForKeys: nil) {
+            if directory.lastPathComponent == "demo" { continue }
+            guard let metadata = try? String(contentsOf: directory.appendingPathComponent("FyneApp.toml"), encoding: .utf8) else { continue }
+            let actions = quoted("widget_acciones", metadata)
+            if actions.isEmpty { continue }
+            // «Buscar» se quitó de los widgets (2026-11-24); Mail aún lo declara en su
+            // FyneApp.toml (otra rama) y generar.py lo ignora.
+            require(!actions.components(separatedBy: ",").contains("search") || directory.lastPathComponent == "mail",
+                    "no search widget declared for " + directory.lastPathComponent)
+            widgetApps += 1
+            let app = directory.lastPathComponent
+            let bundle = quoted("ID", metadata)
+            let scheme = quoted("esquema", metadata)
+            let (widgetID, widget) = target(app + "-widgets")
             let product = widget["productReference"] as! String
+            if let host = hostOf[app] {
+                // Va dentro de su anfitrión en las tiendas: sin target de app; su extensión
+                // sigue, para el .dmg de Developer ID, pero ningún host la lleva dentro.
+                require(targets.filter { $0.value["name"] as? String == app }.isEmpty, "contained app has no app target " + app + " in " + host)
+                require(!FileManager.default.fileExists(atPath: xcode.appendingPathComponent(app + "/ios.entitlements").path),
+                        "contained app has no host rights " + app)
+                for (_, other) in targets where other["productType"] as? String == "com.apple.product-type.application" {
+                    require(!embeds(other, "Embed WidgetKit", product), "no store host embeds the separate widget of " + app)
+                }
+            } else {
+                try checkHost(app: app, metadata: metadata, widgetID: widgetID, product: product)
+            }
             require(products.insert(objects[product]!["path"] as! String).inserted, "unique appex output for " + app)
             require(widget["productType"] as? String == "com.apple.product-type.app-extension", "widget product type " + app)
             require(settings(widget).allSatisfy { $0["PRODUCT_BUNDLE_IDENTIFIER"] as? String == bundle + ".widgets" }, "widget identifier from TOML " + app)
@@ -149,10 +242,6 @@ struct WidgetProjectTests {
                 let declared = ($0["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] as? String ?? "").components(separatedBy: " ")
                 return declared.contains("$(inherited)") && Set(declared.filter { $0.hasPrefix("SYTUE_WIDGET_ACTION_") }) == expectedFlags
             }, "bundle exports only action widgets declared by the containing app " + app)
-            let dependencies = (host["dependencies"] as! [String]).compactMap { objects[$0]?["target"] as? String }
-            require((dependencies.contains(widgetID) && dependencies.contains(bridgeID)) == enabled, "host builds widget and bridge only when enabled " + app)
-            require(embeds(host, "Embed WidgetKit", product) == enabled, "host embeds signed widget only when enabled " + app)
-            require(embeds(host, "Embed WidgetKit Bridge", bridge["productReference"] as! String) == enabled, "host embeds signed public bridge only when enabled " + app)
             require(resources(widget).contains("PrivacyInfo.xcprivacy"), "widget ships its privacy manifest " + app)
             let info = try plist(xcode.appendingPathComponent(app + "/widgets/Info.plist"))
             let widgetProduct = info["SytueWidgetProduct"] as? String ?? ""

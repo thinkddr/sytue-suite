@@ -120,6 +120,7 @@ export const da: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Fortrydelsestiden er gemt',
   'settings.readingSaved': 'Læseindstillinger gemt',
+  'settings.onThisDevice': 'På denne enhed',
   'settings.readingTitle': 'Læsning',
   'settings.autoAdvanceTitle': 'Efter arkivering eller sletning',
   'settings.autoAdvanceDescription': 'Hvad der åbnes, når samtalen, du læser, forlader mappen.',

@@ -88,6 +88,7 @@ export const sv: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Aviseringar från {app} efter typ',
   'inbox.prefsKindCritical': 'Alltid på: de kräver att du agerar',
   'inbox.prefsKind.messages': 'Nya mejl',
+  'inbox.prefsKind.heldMail': 'E-post som väntar på flytten till valvet',
   'inbox.prefsKind.directMessages': 'Direktmeddelanden',
   'inbox.prefsKind.mentions': 'Omnämnanden',
   'inbox.prefsKind.invitations': 'Inbjudningar',
@@ -744,6 +745,8 @@ export const sv: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} svarade inte, så vissa resultat kan saknas. Försök igen om en stund.',
   'search.partialJoin': ' och ',
+  'recent.onDevice':
+    'Aktiviteten från {sources} är krypterad på dina enheter och visas inte här: du ser den i respektive app.',
   'search.showing': 'Visar {count} av {total} resultat.',
   'search.loadMore': 'Läs in fler resultat',
   'search.loadMoreFailed': 'Det gick inte att läsa in fler resultat. Försök igen.',

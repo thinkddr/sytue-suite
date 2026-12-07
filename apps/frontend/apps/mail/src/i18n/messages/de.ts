@@ -135,6 +135,7 @@ export const de: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Zeitfenster zum Rückgängigmachen gespeichert',
   'settings.readingSaved': 'Leseeinstellungen gespeichert',
+  'settings.onThisDevice': 'Auf diesem Gerät',
   'settings.readingTitle': 'Lesen',
   'settings.autoAdvanceTitle': 'Nach dem Archivieren oder Löschen',
   'settings.autoAdvanceDescription':

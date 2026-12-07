@@ -69,7 +69,16 @@ var (
 	// organización, o su cuenta personal). Esa parte no es suya: la persona la
 	// borra ella misma o se lo pide a quien corresponda.
 	ErrCuentaDeFuera = errors.New("la cuenta se usa fuera de esta organización")
+	// ErrCopiaNoAdmitida: la solicitud no es de acceso ni de portabilidad, o su
+	// persona no tiene una cuenta activa en la organización con la que bajársela.
+	ErrCopiaNoAdmitida = errors.New("la solicitud no admite pedir la copia a la persona")
+	// ErrCopiaYaPedida: se le pidió hace menos de EsperaCopiaRGPD.
+	ErrCopiaYaPedida = errors.New("la copia ya se pidió hace poco")
 )
+
+// EsperaCopiaRGPD es lo que hay que esperar para volver a escribir a la persona por
+// la misma solicitud: insistir no la hace llegar antes, y llenarle el buzón sí molesta.
+const EsperaCopiaRGPD = 24 * time.Hour
 
 // SolicitudRGPD es una fila del registro.
 type SolicitudRGPD struct {
@@ -409,6 +418,77 @@ func (s *Store) PurgarSolicitudesRGPDVencidas(ctx context.Context) (int64, error
 	tag, err := s.DB().Exec(ctx, `DELETE FROM dsr_requests WHERE closed_at < $1`, time.Now().Add(-RetencionSolicitudesRGPD))
 	if err != nil {
 		return 0, errf("PurgarSolicitudesRGPDVencidas", err)
+	}
+	return tag.RowsAffected(), nil
+}
+
+// PedirCopiaRGPD pide a la persona de una solicitud de acceso o de portabilidad
+// (arts. 15 y 20) que se baje su copia desde «Tus datos», y lo deja en la historia
+// (`copy.requested`). La copia la hace la propia persona, con su sesión: lo cifrado
+// de extremo a extremo solo se abre en sus dispositivos, y quien administra la
+// organización no se lleva el buzón de otro (ADR 0089).
+//
+// `escribir` recibe la dirección con la que entra la persona y le manda el aviso
+// DENTRO de la transacción: si no sale, no queda escrito que se le pidió, que es lo
+// que se enseña como prueba. La fila queda bloqueada mientras tanto, así que dos
+// clics a la vez no mandan dos correos.
+func (s *Store) PedirCopiaRGPD(ctx context.Context, orgID, id, actorID string, now time.Time, escribir func(ctx context.Context, direccion string) error) (SolicitudRGPD, error) {
+	var out SolicitudRGPD
+	err := s.InTx(ctx, func(q pg.Querier) error {
+		sol, err := solicitudParaCambiar(ctx, q, orgID, id)
+		if err != nil {
+			return err
+		}
+		if (sol.Kind != SolicitudAcceso && sol.Kind != SolicitudPortabilidad) || sol.SubjectUserID == "" {
+			return ErrCopiaNoAdmitida
+		}
+		var direccion string
+		err = q.QueryRow(ctx, `SELECT u.email FROM users u
+			JOIN memberships m ON m.user_id = u.id AND m.org_id = $2
+			WHERE u.id = $1 AND u.status = 'active'`, sol.SubjectUserID, orgID).Scan(&direccion)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrCopiaNoAdmitida
+		}
+		if err != nil {
+			return errf("PedirCopiaRGPD.persona", err)
+		}
+		var reciente bool
+		if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM dsr_request_events
+			WHERE request_id = $1::uuid AND action = 'copy.requested' AND at > $2)`,
+			id, now.Add(-EsperaCopiaRGPD)).Scan(&reciente); err != nil {
+			return errf("PedirCopiaRGPD.reciente", err)
+		}
+		if reciente {
+			return ErrCopiaYaPedida
+		}
+		row := q.QueryRow(ctx, `UPDATE dsr_requests SET updated_at = now(),
+			    status = CASE WHEN status = 'received' THEN 'in_progress' ELSE status END
+			WHERE id = $1::uuid AND org_id = $2 RETURNING `+columnasSolicitudRGPD, id, orgID)
+		if out, err = escanearSolicitud(row); err != nil {
+			return errf("PedirCopiaRGPD", err)
+		}
+		if err := eventoSolicitud(ctx, q, id, actorID, "copy.requested", map[string]any{}); err != nil {
+			return err
+		}
+		return escribir(ctx, direccion)
+	})
+	return out, err
+}
+
+// AnotarCopiaExportada deja `copy.exported` en las solicitudes abiertas de acceso o
+// de portabilidad de esa persona en esa organización a las que se pidió la copia:
+// la persona acaba de generarla en «Tus datos». Lo llama la parte de la cuenta de
+// la exportación (`GET /me/export`), que Hub pide en cada una. Prueba que se generó,
+// no que se descargara entera: eso solo lo sabe el navegador de la persona.
+func (s *Store) AnotarCopiaExportada(ctx context.Context, orgID, userID string) (int64, error) {
+	tag, err := s.DB().Exec(ctx, `INSERT INTO dsr_request_events (request_id, actor_id, action, detail)
+		SELECT r.id, $2::uuid, 'copy.exported', '{}'::jsonb FROM dsr_requests r
+		WHERE r.org_id = $1::uuid AND r.subject_user_id = $2::uuid AND r.closed_at IS NULL
+		  AND r.kind IN ('access', 'portability')
+		  AND EXISTS (SELECT 1 FROM dsr_request_events e WHERE e.request_id = r.id AND e.action = 'copy.requested')`,
+		orgID, userID)
+	if err != nil {
+		return 0, errf("AnotarCopiaExportada", err)
 	}
 	return tag.RowsAffected(), nil
 }

@@ -140,10 +140,11 @@ func TamanoMaximo(tipo string) int64 { return tamanoMaximo(tipo) }
 // PosterNeutro es el póster de un vídeo del que no se sabe sacar ningún fotograma.
 func PosterNeutro(ancho, alto int) []byte { return posterNeutro(ancho, alto) }
 
-// HuellaDeFichero lee entero el fichero de ruta una vez: su información, su SHA-256 y
-// su cabecera (para medirlo).
-func HuellaDeFichero(ctx context.Context, ruta string) (os.FileInfo, string, []byte, error) {
-	return huellaDeFichero(ctx, ruta)
+// HuellaDeFichero da la información del fichero de ruta, su SHA-256 y su cabecera (para
+// medirlo): lo lee entero una vez, o solo la cabecera si conocida sigue siendo su huella
+// (HuellaLeida).
+func HuellaDeFichero(ctx context.Context, ruta string, conocida HuellaLeida) (os.FileInfo, string, []byte, error) {
+	return huellaDeFichero(ctx, ruta, conocida)
 }
 
 // CopiarExterno copia a out el original externo de ruta comprobando su tamaño y su

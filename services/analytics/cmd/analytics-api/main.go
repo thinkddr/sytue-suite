@@ -24,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	"git.sytue.eu/sytue/one/platform/pkg/auditlog"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/keycrypto"
@@ -105,6 +106,12 @@ func run() error {
 	}
 	st := store.New(pool)
 
+	// La traza de acceso (docs/security.md §1.7): en lotes, sin bloquear la
+	// petición, con la retención de doce meses de acceso.*.
+	traza := auditlog.NuevoRegistro(pool, logger)
+	go traza.Ejecutar(ctx)
+	go traza.Retener(ctx, 0)
+
 	router := analyticshttp.NewAPIRouter(analyticshttp.APIDeps{
 		Cfg:      cfg,
 		Verifier: verifier,
@@ -112,6 +119,7 @@ func run() error {
 		ReadyCheckers: []httpx.Checker{
 			httpx.CheckerFunc{Label: "postgres", Fn: pool.Healthz},
 		},
+		Traza: traza,
 	})
 
 	salts := store.NewSalts(pool, cipher, pg.MaintenanceSettingKey)

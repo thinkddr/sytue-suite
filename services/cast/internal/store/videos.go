@@ -320,6 +320,17 @@ type Estado struct {
 	// recomendada): si al terminar ya es otra —alguien la cambió mientras—,
 	// Terminar encola otra pasada.
 	Elegidas []int32
+	// BytesDelta es, en vez de BytesTotal, lo que cambia bytes_total (un póster
+	// que sustituye a otro): se aplica sobre lo que haya al terminar, sin pisar lo
+	// que otro trabajo sumó mientras. Nunca baja de bytes_original.
+	BytesDelta *int64
+	// HasAudio y OriginalType: lo que el trabajo supo del original (si tiene
+	// pista de audio, y su Content-Type por el contenedor). OriginalType no pisa
+	// el que se guardó al subirlo.
+	HasAudio     *bool
+	OriginalType *string
+	// Conversion es el resultado de un trabajo `convert`.
+	Conversion *ResultadoConversion
 }
 
 const sqlCambiarEstado = `
@@ -338,6 +349,8 @@ const sqlCambiarEstado = `
 	       live_egress_id  = COALESCE($13, live_egress_id),
 	       hls_qualities   = COALESCE($15, hls_qualities),
 	       webm_qualities  = COALESCE($16, webm_qualities),
+	       has_audio       = COALESCE($18, has_audio),
+	       original_type   = COALESCE(original_type, $19),
 	       failure         = CASE WHEN $2 = 'failed' THEN COALESCE($14, failure) ELSE '' END,
 	       live_started_at = CASE WHEN $2 = 'live'  AND live_started_at IS NULL THEN now() ELSE live_started_at END,
 	       live_ended_at   = CASE WHEN $2 = 'ended' AND live_ended_at   IS NULL THEN now() ELSE live_ended_at   END,
@@ -350,7 +363,7 @@ func argsEstado(tenant string, id uuid.UUID, e Estado) []any {
 	return []any{
 		id, e.A, e.DurationMS, e.Width, e.Height, e.OriginalKey, e.HlsKey, e.WebmKey, e.PosterKey,
 		e.BytesOriginal, e.BytesTotal, e.LiveRoom, e.LiveEgressID, e.Failure, e.HlsQualities, e.WebmQualities,
-		tenant,
+		tenant, e.HasAudio, e.OriginalType,
 	}
 }
 

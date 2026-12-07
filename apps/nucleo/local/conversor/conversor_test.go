@@ -68,6 +68,80 @@ func TestArgumentosVisionadoEsLoQueLeeElReproductor(t *testing.T) {
 	}
 }
 
+func TestDestinosDeLaEdicionConectada(t *testing.T) {
+	// La edición conectada enseña Nombre y sirve con ContentType: ninguno vacío, y
+	// M4A es nuevo y solo de audio.
+	for _, d := range Destinos() {
+		if d.Nombre == "" || d.ContentType == "" || !strings.HasPrefix(d.Extension, ".") {
+			t.Errorf("%s: destino incompleto %+v", d.Formato, d)
+		}
+	}
+	m4a, ok := DestinoDe(M4A)
+	if !ok || !m4a.SoloAudio || m4a.Extension != ".m4a" || m4a.ContentType != "audio/mp4" {
+		t.Errorf("M4A: %+v", m4a)
+	}
+	if mkv, _ := DestinoDe(MKV); !mkv.Remux {
+		t.Error("MKV cambia de contenedor sin recodificar")
+	}
+	args, _ := Argumentos("in.mov", "out.m4a", M4A)
+	o := strings.Join(args, " ")
+	for _, x := range []string{"-vn", "-map 0:a:0", "-c:a aac", "-b:a 192k", "-movflags +faststart", "-f ipod"} {
+		if !strings.Contains(o, x) {
+			t.Errorf("M4A: falta %q en %s", x, o)
+		}
+	}
+}
+
+func TestArgumentosConOpciones(t *testing.T) {
+	// Sin opciones es exactamente lo de la edición local.
+	for _, d := range Destinos() {
+		a, _ := Argumentos("in.mov", "out"+d.Extension, d.Formato)
+		b, err := ArgumentosCon("in.mov", "out"+d.Extension, d.Formato, Opciones{})
+		if err != nil || !slices.Equal(a, b) {
+			t.Errorf("%s: sin opciones cambia la orden: %v / %v (%v)", d.Formato, a, b, err)
+		}
+	}
+	o := Opciones{
+		AntesDeEntrada: []string{"-threads", "2", "-protocol_whitelist", "file", "-format_whitelist", "mov,mp4"},
+		Hilos:          2,
+		MaxDuracion:    time.Minute,
+	}
+	args, err := ArgumentosCon("/tmp/original", "/tmp/salida.gif", GIF, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.Index(args, "-i")
+	antes := strings.Join(args[:i], " ")
+	for _, x := range []string{"-protocol_whitelist file", "-format_whitelist mov,mp4", "-threads 2", "-t 60.000"} {
+		if !strings.Contains(antes, x) {
+			t.Errorf("falta %q delante de -i: %v", x, args)
+		}
+	}
+	despues := args[i+2:]
+	if j := slices.Index(despues, "-threads"); j < 0 || despues[j+1] != "2" {
+		t.Errorf("sin -threads en la salida: %v", args)
+	}
+	if args[len(args)-1] != "/tmp/salida.gif" {
+		t.Errorf("la salida no va al final: %v", args)
+	}
+	// La lista blanca: nada que abra otra entrada, cambie la salida o venga sin valor.
+	for _, mal := range [][]string{
+		{"-i", "/etc/passwd"},
+		{"-f", "concat"},
+		{"-protocol_whitelist"},
+		{"-protocol_whitelist", "-i"},
+		{"-format_whitelist", ""},
+		{"-y", "x"},
+	} {
+		if _, err := ArgumentosCon("a", "b.mp4", MP4, Opciones{AntesDeEntrada: mal}); !errors.Is(err, ErrOpcion) {
+			t.Errorf("%v: quiero ErrOpcion, sale %v", mal, err)
+		}
+	}
+	if _, err := ArgumentosCon("a", "b.mp4", MP4, Opciones{Hilos: -1}); !errors.Is(err, ErrOpcion) {
+		t.Errorf("hilos negativos: %v", err)
+	}
+}
+
 func TestLeerProgreso(t *testing.T) {
 	salida := strings.Join([]string{
 		"frame=10", "out_time_us=500000", "out_time_ms=500000", "out_time=00:00:00.500000", "speed=2.5x", "progress=continue",
@@ -303,7 +377,7 @@ func TestIntegracionConvertirConFFmpeg(t *testing.T) {
 			t.Errorf("sondeo del clip: %+v", info)
 		}
 	}
-	for _, f := range []Formato{Visionado, MP4, MKV, GIF, Opus} {
+	for _, f := range []Formato{Visionado, MP4, MKV, GIF, M4A, Opus} {
 		d, _ := DestinoDe(f)
 		if !d.Posible(cods) {
 			t.Logf("%s: este ffmpeg no trae %v", f, d.Necesita)

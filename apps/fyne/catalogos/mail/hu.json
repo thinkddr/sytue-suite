@@ -688,6 +688,7 @@
   "settings.install": "Telepítés",
   "settings.mailClientsDescription": "A Thunderbird, az Outlook, az Apple Mail vagy a telefonod alkalmazásjelszóval lép be, amelyet a Sytue ID-ban hozol létre.",
   "settings.manage": "Kezelés",
+  "settings.onThisDevice": "Ezen az eszközön",
   "settings.openId": "Sytue ID megnyitása",
   "settings.readingSaved": "Olvasási beállítások mentve",
   "settings.readingTitle": "Olvasás",

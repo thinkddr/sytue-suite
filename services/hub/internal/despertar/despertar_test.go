@@ -136,15 +136,22 @@ func TestOneSeDespiertaConLoQueEnsenaSuWidget(t *testing.T) {
 	}
 }
 
+// VISTO EN ROJO (2026-12-05) para los colectivos, con la comprobación de antes (solo
+// `persona:`): `grupo:ventas`, `rol:admin` y `organizacion:*` se reservaron como si
+// fueran sujetos.
 func TestLoQueNoSePuedeDespertarNoSeReserva(t *testing.T) {
 	al := &almacenFalso{}
 	d := sincrono(al, &enviadorFalso{})
 	d.Cambio(context.Background(), "acme", hubnotify.PorCorreo("ana@acme.eu"), "calendar")
+	d.Cambio(context.Background(), "acme", hubnotify.ALaPersona("ana"), "pdf")
+	d.Cambio(context.Background(), "acme", hubnotify.AlGrupo("ventas"), "bases")
+	d.Cambio(context.Background(), "acme", hubnotify.AlRol("admin"), "docs")
+	d.Cambio(context.Background(), "acme", hubnotify.ATodaLaOrganizacion, "notes")
 	d.Cambio(context.Background(), "acme", "ana", "inventado")
 	d.Cambio(context.Background(), "", "ana", "mail")
 	d.Cambio(context.Background(), "acme", " ", "mail")
 	if len(al.pedidos) != 0 {
-		t.Fatalf("pedidos = %v: ni por correo, ni otro producto, ni sin organización o sujeto", al.pedidos)
+		t.Fatalf("pedidos = %v: ni por correo, ni a la persona o a un colectivo, ni otro producto, ni sin organización o sujeto", al.pedidos)
 	}
 	var nada *Despertador
 	nada.Cambio(context.Background(), "acme", "ana", "mail") // sin credenciales: no-op

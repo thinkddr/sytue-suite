@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,6 +15,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/bases/dominio"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
+	"git.sytue.eu/sytue/one/apps/nucleo/paralelo"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/records"
 )
@@ -26,15 +28,24 @@ var (
 type Config = records.Config
 
 type Repository struct {
-	core  *records.Repository
+	core *records.Repository
+	// filas, si no es nil, es el almacén de filas sobre el que va en vez del motor
+	// (filas.go, NewSobre); core es nil.
+	filas Filas
 	scope storage.Scope
 	// Actividad es el registro de actividad local (B-06, actividad.go). nil, lo de
 	// siempre: no se anota nada y ListAudit falla cerrado.
 	Actividad *Actividad
 	// SoltarAdjuntos: borrar un adjunto suelta además su fichero (la ficha queda en la
-	// papelera sin él), y la próxima compactación del almacén lo quita del disco. Es
-	// para Sytue Office, donde un adjunto borrado no se recupera. Falso, lo de siempre.
+	// papelera sin él), y la próxima compactación del almacén lo quita del disco (sobre
+	// filas, el almacén de filas al escribir la ficha). Es para Sytue Office, donde un
+	// adjunto borrado no se recupera. Falso, lo de siempre.
 	SoltarAdjuntos bool
+	// fotos guarda lo último leído del catálogo con su revisión (foto.go).
+	fotos records.PorRevision[foto]
+	// leyendo y escribiendo, sobre filas: una sola lectura entera a la vez, y una
+	// escritura a la vez que no se cruza con cerrar (filas.go).
+	leyendo, escribiendo sync.Mutex
 }
 
 func SourceKind(kind string) bool {
@@ -75,23 +86,38 @@ func recordsConfiguration(cfg Config) (Config, error) {
 		if err != nil {
 			return err
 		}
-		for _, entry := range entries {
-			if entry.Binary || !SourceKind(entry.Kind) {
-				return ErrBases
-			}
-			raw, err := catalog.ReadJSON(ctx, entry)
+		// Leer cada entrada no depende de las demás: se reparten entre los núcleos, como al
+		// abrir Calendar, y el error es el de la primera en su orden, el mismo que cuando se
+		// leían una a una. Con 20.000 registros, leerlas en serie era la tercera parte de
+		// preparar el motor (prueba de carga del almacén, §5.6).
+		fallos := make([]error, len(entries))
+		paralelo.Repartir(len(entries), func(i int) { fallos[i] = validarEntrada(ctx, catalog, entries[i]) })
+		for _, err := range fallos {
 			if err != nil {
 				return err
-			}
-			valid := json.Valid(raw)
-			clear(raw)
-			if !valid {
-				return ErrBases
 			}
 		}
 		return nil
 	}
 	return cfg, nil
+}
+
+// validarEntrada comprueba una entrada del catálogo al abrirlo: una fila de la fuente,
+// no binaria, cuyo JSON se lee y es válido.
+func validarEntrada(ctx context.Context, catalog records.Catalog, entry records.Entry) error {
+	if entry.Binary || !SourceKind(entry.Kind) {
+		return ErrBases
+	}
+	raw, err := catalog.ReadJSON(ctx, entry)
+	if err != nil {
+		return err
+	}
+	valid := json.Valid(raw)
+	clear(raw)
+	if !valid {
+		return ErrBases
+	}
+	return nil
 }
 
 func New(cfg Config) (*Repository, error) {
@@ -106,19 +132,62 @@ func New(cfg Config) (*Repository, error) {
 	return &Repository{core: core, scope: configuration.Scope}, nil
 }
 
-func (r *Repository) PrivateStorageScope() storage.Scope   { return r.scope }
-func (r *Repository) Initialize(ctx context.Context) error { return r.core.Initialize(ctx) }
+// Sobre filas no hay catálogo que preparar, importar ni refrescar, ni nada pendiente de
+// subir (filas.go): lo del ciclo de vida del motor no hace nada.
+
+func (r *Repository) PrivateStorageScope() storage.Scope { return r.scope }
+
+func (r *Repository) Initialize(ctx context.Context) error {
+	if r.filas != nil {
+		return nil
+	}
+	return r.core.Initialize(ctx)
+}
+
 func (r *Repository) ImportLegacySnapshot(ctx context.Context) error {
+	if r.filas != nil {
+		return nil
+	}
 	return r.core.ImportLegacySnapshot(ctx)
 }
 
 func (r *Repository) RefreshPrivateData(ctx context.Context) error {
+	if r.filas != nil {
+		return nil
+	}
 	return r.core.RefreshPrivateData(ctx)
 }
-func (r *Repository) Close()                          { r.core.Close() }
-func (r *Repository) Drain(ctx context.Context) error { return r.core.Drain(ctx) }
-func (r *Repository) Resume() error                   { return r.core.Resume() }
+
+func (r *Repository) Close() {
+	if r.filas != nil {
+		// Después de la escritura en curso, si la hay: no se cierra debajo de ella.
+		r.escribiendo.Lock()
+		r.filas.Close()
+		r.escribiendo.Unlock()
+	} else {
+		r.core.Close()
+	}
+	r.fotos.Olvidar()
+}
+
+func (r *Repository) Drain(ctx context.Context) error {
+	if r.filas != nil {
+		return nil
+	}
+	return r.core.Drain(ctx)
+}
+
+func (r *Repository) Resume() error {
+	if r.filas != nil {
+		return nil
+	}
+	return r.core.Resume()
+}
+
 func (r *Repository) Pending(ctx context.Context) (offline.PendingWork, error) {
+	if r.filas != nil {
+		return r.pendienteDeFilas(), nil
+	}
 	return r.core.Pending(ctx)
 }
 
@@ -131,6 +200,9 @@ func (r *Repository) IdentityCutover(cfg records.IdentityCutoverConfig) (*record
 }
 
 func (r *Repository) readByKind(parent context.Context, kind string) ([][]byte, error) {
+	if r.filas != nil {
+		return r.vivasDeFilas(parent, kind)
+	}
 	ctx, done, err := r.core.Start(parent)
 	if err != nil {
 		return nil, err
@@ -203,7 +275,7 @@ func (r *Repository) CreateBase(ctx context.Context, nombre string) (api.BasesBa
 }
 
 func (r *Repository) GetBase(ctx context.Context, id string) (api.BasesBase, error) {
-	raw, err := r.core.ReadRaw(ctx, "base", id)
+	raw, err := r.leerCrudo(ctx, "base", id)
 	if err != nil {
 		return api.BasesBase{}, err
 	}
@@ -224,7 +296,7 @@ func (r *Repository) GetBase(ctx context.Context, id string) (api.BasesBase, err
 func (r *Repository) UpdateBase(ctx context.Context, id, nombre, descripcion string) error {
 	entrada := []string{id, nombre, descripcion}
 	raw, err := r.mutar(ctx, "base-update", entrada, func(ctx context.Context) (string, string, string, []byte, error) {
-		existing, err := r.core.ReadRaw(ctx, "base", id)
+		existing, err := r.leerCrudo(ctx, "base", id)
 		if err != nil {
 			return "", "", "", nil, err
 		}
@@ -245,7 +317,7 @@ func (r *Repository) UpdateBase(ctx context.Context, id, nombre, descripcion str
 
 func (r *Repository) trashRow(ctx context.Context, op, kind, id string, quitar ...string) error {
 	raw, err := r.mutar(ctx, op, id, func(ctx context.Context) (string, string, string, []byte, error) {
-		existing, err := r.core.ReadRaw(ctx, kind, id)
+		existing, err := r.leerCrudo(ctx, kind, id)
 		if err != nil {
 			return "", "", "", nil, err
 		}
@@ -312,7 +384,7 @@ func (r *Repository) ListTables(ctx context.Context, base string) ([]api.BasesTa
 
 func (r *Repository) RenameTable(ctx context.Context, tabla, nombre string) error {
 	raw, err := r.mutar(ctx, "table-rename", []string{tabla, nombre}, func(ctx context.Context) (string, string, string, []byte, error) {
-		existing, err := r.core.ReadRaw(ctx, "table", tabla)
+		existing, err := r.leerCrudo(ctx, "table", tabla)
 		if err != nil {
 			return "", "", "", nil, err
 		}
@@ -335,7 +407,7 @@ func (r *Repository) DeleteTable(ctx context.Context, tabla string) error {
 
 func (r *Repository) RenameField(ctx context.Context, campo, nombre string) error {
 	raw, err := r.mutar(ctx, "field-rename", []string{campo, nombre}, func(ctx context.Context) (string, string, string, []byte, error) {
-		existing, err := r.core.ReadRaw(ctx, "field", campo)
+		existing, err := r.leerCrudo(ctx, "field", campo)
 		if err != nil {
 			return "", "", "", nil, err
 		}

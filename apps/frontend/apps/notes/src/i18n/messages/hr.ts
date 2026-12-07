@@ -557,6 +557,7 @@ export const hr: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Odjeljak koji se otvara i zatvara',
   'editor.tableDesc': 'Retci i stupci',
   'editor.columnsDesc': 'Rasporedite sadržaj u stupce',
+  'editor.removeColumns': 'Ukloni stupce',
   'editor.hrDesc': 'Odvojite odjeljke crtom',
   'editor.statusDesc': 'Obojena oznaka za status',
   'editor.dateDesc': 'Datum odabran u kalendaru',

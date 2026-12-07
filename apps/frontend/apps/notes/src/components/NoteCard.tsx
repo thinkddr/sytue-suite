@@ -43,7 +43,7 @@ import { conHashtags, conMenciones } from '../client/hashtags.js';
 import type { FuentesDeEnlace } from './LinkTool.js';
 import { RichText } from './RichText.js';
 import { numerarCodigo } from './bloques.js';
-import { leerAdjuntos, pintarAdjuntos } from './adjuntos-texto.js';
+import { adjuntosDe, leerAdjuntos, pintarAdjuntos } from './adjuntos-texto.js';
 import { convertirNota, resumenNota, terminada, vecesTrasladada } from '../client/diario.js';
 import { rotuloRecordatorio, yaPaso } from '../client/recordatorios.js';
 import { textoDeNota } from '../client/extracto.js';
@@ -85,9 +85,6 @@ export interface NoteAttachment {
   type: string;
   dataUrl: string;
 }
-
-/** Ningún adjunto, siempre la misma lista: el cuerpo no se vuelve a pintar por ella. */
-const SIN_ADJUNTOS: readonly NoteAttachment[] = [];
 
 interface Props {
   t: T;
@@ -261,9 +258,7 @@ export function NoteCard({
     onChange({ data: anchoLectura ? resto : { ...resto, [CLAVE_ANCHO_LECTURA]: true } });
   };
 
-  const adjuntos: readonly NoteAttachment[] = Array.isArray(note.data?.attachments)
-    ? (note.data.attachments as NoteAttachment[])
-    : SIN_ADJUNTOS;
+  const adjuntos = adjuntosDe(note);
 
   const alSubirArchivos = (e: Event) => {
     const files = (e.target as HTMLInputElement).files;
@@ -1103,9 +1098,7 @@ function Cuerpo({
         return true;
       };
       const html = conMenciones(conHashtags(conAnclas(contenido || '')));
-      const adjuntos = Array.isArray(note.data?.attachments)
-        ? (note.data.attachments as NoteAttachment[])
-        : SIN_ADJUNTOS;
+      const adjuntos = adjuntosDe(note);
       return onEdit ? (
         <CuerpoEditable
           t={t}

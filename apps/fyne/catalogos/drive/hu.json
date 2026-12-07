@@ -239,6 +239,8 @@
   "files.viewGrid": "Rácsnézet",
   "files.viewLabel": "Fájlnézet",
   "files.viewList": "Listanézet",
+  "files.zip.failed": "Nem sikerült elkészíteni a ZIP-et.",
+  "files.zip.tooLarge": "A kijelölés nagyobb 512 MB-nál, és nem fér el a böngészőben készített ZIP-ben. Részletekben tölthető le.",
   "label.applied": "Besorolás: „{name}”.",
   "label.blocks": "Megakadályozza nyilvános hivatkozások létrehozását ehhez a fájlhoz",
   "label.cleared": "A besorolás eltávolítva.",

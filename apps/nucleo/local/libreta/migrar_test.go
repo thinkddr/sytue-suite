@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/libreta"
 )
 
@@ -315,9 +316,9 @@ func TestOtraAppLeeMientrasContactsEscribe(t *testing.T) {
 
 // «Eliminar para siempre» quita al contacto del disco (la base y su diario) sin cerrar.
 func TestEliminarParaSiempreSeVaDelDisco(t *testing.T) {
-	antes := libreta.EsperaVaciar
-	libreta.EsperaVaciar = 10 * time.Millisecond
-	t.Cleanup(func() { libreta.EsperaVaciar = antes })
+	antes := almacen.EsperaVaciar
+	almacen.EsperaVaciar = 10 * time.Millisecond
+	t.Cleanup(func() { almacen.EsperaVaciar = antes })
 	dir := t.TempDir()
 	x, err := libreta.Abrir(t.Context(), dir, sujeto)
 	if err != nil {

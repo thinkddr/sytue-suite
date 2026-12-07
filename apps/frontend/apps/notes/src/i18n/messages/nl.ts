@@ -538,6 +538,7 @@ export const nl: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Een sectie die open- en dichtklapt',
   'editor.tableDesc': 'Rijen en kolommen',
   'editor.columnsDesc': 'Verdeel de inhoud over kolommen',
+  'editor.removeColumns': 'Kolommen opheffen',
   'editor.hrDesc': 'Scheid secties met een lijn',
   'editor.statusDesc': 'Een gekleurd label voor de status',
   'editor.dateDesc': 'Een datum uit de kalender',

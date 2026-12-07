@@ -542,6 +542,7 @@ export const ga: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Rannán a osclaítear agus a dhúntar',
   'editor.tableDesc': 'Rónna agus colúin',
   'editor.columnsDesc': 'Leag amach an t-ábhar i gcolúin',
+  'editor.removeColumns': 'Bain na colúin',
   'editor.hrDesc': 'Scar rannáin le líne',
   'editor.statusDesc': 'Lipéad daite don stádas',
   'editor.dateDesc': 'Dáta a roghnaítear ón bhféilire',

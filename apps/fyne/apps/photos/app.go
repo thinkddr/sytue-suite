@@ -426,7 +426,8 @@ func (a *App) Arrancar() {
 	a.desviarCifradas()
 	if a.w != nil {
 		a.w.Canvas().SetOnTypedKey(a.teclaSuelta)
-		a.w.Canvas().SetOnTypedRune(a.runaSuelta)
+		// «?» fuera de la galería y del visor (álbumes, personas…) es de la suite.
+		ui.RanuraDeRunas(a.w.Canvas(), a.runaSuelta)
 		ui.AlAtras(a.w.Canvas(), a.atras)
 		a.w.SetOnDropped(a.soltado)
 	}

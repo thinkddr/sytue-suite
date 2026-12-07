@@ -4,7 +4,6 @@
 package almacen
 
 import (
-	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -79,7 +78,7 @@ func Leer(dir string) ([]Fila, error) {
 	fechas := map[storage.Reference]time.Time{}
 	ficheros := map[storage.Reference]fichero{}
 	var indices []storage.Reference
-	lector := bufio.NewReader(f)
+	lector := lectorDelDiario(f)
 	for {
 		raw, err := lector.ReadBytes('\n')
 		if len(raw) > 0 && raw[len(raw)-1] == '\n' {

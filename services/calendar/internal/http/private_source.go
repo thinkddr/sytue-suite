@@ -21,7 +21,6 @@ import (
 
 type calendarPrivateStore interface {
 	PrivateStorageState(context.Context, string) (storage.AppMigrationState, error)
-	BeginPrivateStorageMigration(context.Context, string, uuid.UUID) (storage.AppMigrationState, error)
 	PrivateStorageSourcePage(context.Context, string, uuid.UUID, storage.LegacySourceCursor, int) (storage.StreamSourcePage, error)
 	OpenPrivateStorageSource(context.Context, string, uuid.UUID, string, string) (storage.StreamSourceRow, io.ReadCloser, error)
 }
@@ -42,14 +41,6 @@ func (s calendarPrivateSource) State(ctx context.Context, scope storage.Scope) (
 		return storage.AppMigrationState{}, err
 	}
 	return s.store.PrivateStorageState(ctx, owner)
-}
-
-func (s calendarPrivateSource) Begin(ctx context.Context, scope storage.Scope, epoch uuid.UUID) (storage.AppMigrationState, error) {
-	owner, err := calendarSourceOwner(ctx, scope)
-	if err != nil {
-		return storage.AppMigrationState{}, err
-	}
-	return s.store.BeginPrivateStorageMigration(ctx, owner, epoch)
 }
 
 func (s calendarPrivateSource) Page(ctx context.Context, scope storage.Scope, epoch uuid.UUID, after storage.LegacySourceCursor, limit int) (storage.StreamSourcePage, error) {
@@ -108,7 +99,10 @@ func mountCalendarPrivateSource(api chi.Router, source calendarPrivateStore) {
 		panic(err)
 	}
 	api.Get("/private-storage/migration", handlers.State)
-	api.Post("/private-storage/migration", handlers.Begin)
+	// Congelar la fuente solo lo pedía el importador a Matrix de las apps nativas
+	// antiguas (ADR 0091): ya no se acepta. Leer, terminar una copia ya congelada y
+	// soltarla, sí.
+	api.Post("/private-storage/migration", httpx.PrivateStorageMatrixRetired)
 	api.Get("/private-storage/migration/{epoch}/rows", handlers.Page)
 	api.Get("/private-storage/migration/{epoch}/source/{kind}/{source}", handlers.Body)
 }

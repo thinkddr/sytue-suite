@@ -22,7 +22,7 @@ func TestSesionVinculadaNoReabreUnPresentadorCerradoAunqueVuelvaLaMismaCuenta(t 
 	defer app.Quit()
 	ajustes.MarcarSesion()
 	tokens := auth.Tokens{Access: "synthetic-a", Refresh: "synthetic-r", Expiry: time.Now().Add(time.Hour), Issuer: "https://id.example", Cliente: "native", Subject: "owner", Organizacion: "org"}
-	s := &Suite{app: app, Sesion: auth.NewSession(tokens, nil, nil), generacionSesion: ajustes.Leer().Sesion}
+	s := &Suite{compartida: &compartida{app: app, Sesion: auth.NewSession(tokens, nil, nil), generacionSesion: ajustes.Leer().Sesion}}
 	vida, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	bound := s.SesionVinculada(vida)

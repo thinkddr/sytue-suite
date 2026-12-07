@@ -71,6 +71,8 @@ func (s *Service) matrixNativeActor(ctx context.Context, actor string) error {
 	if !slices.Contains(orgs, tenant.Slug) && (!personal || !tenant.Personal()) {
 		return domain.ErrForbidden
 	}
+	// El espejo, el último: ambitoDeLaBoveda (matrix_storage_authority.go) da por
+	// hecho que, si lo que falla es él, Sytue ID ya ha dicho que sí.
 	return s.pstore.MatrixActorAllowed(ctx, actor)
 }
 

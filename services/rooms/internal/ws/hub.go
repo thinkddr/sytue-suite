@@ -114,12 +114,53 @@ func (h *Hub) Expulsar(tenant string, channel uuid.UUID, subject string) {
 		}
 	}
 	r.mu.RUnlock()
+	h.darDeBaja(tenant, channel, fuera)
+}
+
+// darDeBaja quita esas conexiones de la sala y de su lista de suscripciones.
+func (h *Hub) darDeBaja(tenant string, channel uuid.UUID, fuera []*Client) {
 	for _, c := range fuera {
 		c.mu.Lock()
 		delete(c.subs, channel)
 		c.mu.Unlock()
 		h.unsubscribe(tenant, channel, c)
 	}
+}
+
+// Reautorizar vuelve a pasar por la verja de suscribirse (Authorizer) cada conexión
+// de la sala, y da de baja las que ya no pueden leer el canal o lo leerían desde otra
+// organización. Es para cuando cambia la regla y no una persona: un canal público
+// que pasa a privado deja fuera a todo el que solo lo leía por ser del equipo, y de
+// esos no hay lista, porque nunca tuvieron fila en el canal.
+//
+// Pregunta una vez por conexión de ESTA réplica suscrita al canal (las demás réplicas
+// hacen lo suyo con el mismo evento), y nunca con el cerrojo de la sala cogido: la
+// pregunta va a la base. Una conexión sin verja (no pasa fuera de las pruebas) se da
+// de baja: sin poder preguntar, no se sigue entregando.
+func (h *Hub) Reautorizar(ctx context.Context, tenant string, channel uuid.UUID) {
+	h.mu.RLock()
+	r := h.rooms[roomKey{tenant, channel}]
+	h.mu.RUnlock()
+	if r == nil {
+		return
+	}
+	r.mu.RLock()
+	todos := make([]*Client, 0, len(r.clients))
+	for c := range r.clients {
+		todos = append(todos, c)
+	}
+	r.mu.RUnlock()
+	var fuera []*Client
+	for _, c := range todos {
+		if c.auth == nil {
+			fuera = append(fuera, c)
+			continue
+		}
+		if donde, ok := c.auth.CanAccessChannel(ctx, c.tenant, channel, c.subject); !ok || donde != tenant {
+			fuera = append(fuera, c)
+		}
+	}
+	h.darDeBaja(tenant, channel, fuera)
 }
 
 // Deliver difunde un frame a todos los clientes suscritos a (tenant, canal),

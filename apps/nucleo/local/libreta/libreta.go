@@ -49,17 +49,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
-	"net/url"
-	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3" // el motor de SQLite de la libreta
-
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/basesqlite"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
@@ -88,7 +85,7 @@ type Libreta struct {
 	// ahora es el reloj de las escrituras; las pruebas lo fijan.
 	ahora func() time.Time
 
-	vaciado vaciado
+	vaciado almacen.Vaciado
 }
 
 var (
@@ -140,14 +137,13 @@ func AbrirCon(ctx context.Context, dir, sujeto string, o Opciones) (*Libreta, er
 // mientras sigue escribiendo. ErrSinMigrar si aún no hay libreta (o no tiene lo de antes).
 func AbrirLectura(ctx context.Context, dir, sujeto string) (*Libreta, error) {
 	ruta := filepath.Join(dir, Fichero)
-	if fi, err := os.Stat(ruta); err != nil || !fi.Mode().IsRegular() {
+	leer, err := basesqlite.Lectura(ruta, 5*time.Second, 2)
+	if errors.Is(err, basesqlite.ErrSinBase) {
 		return nil, ErrSinMigrar
 	}
-	leer, err := sql.Open("sqlite3", dsn(ruta, "mode=ro&_busy_timeout=5000"))
 	if err != nil {
 		return nil, err
 	}
-	leer.SetMaxOpenConns(2)
 	x := &Libreta{ruta: ruta, scope: Alcance(sujeto), leer: leer, ahora: time.Now}
 	if ok, err := x.migrada(ctx, leer); err != nil || !ok {
 		_ = leer.Close()
@@ -159,47 +155,18 @@ func AbrirLectura(ctx context.Context, dir, sujeto string) (*Libreta, error) {
 	return x, nil
 }
 
-// dsn es la dirección de SQLite del fichero ruta con esas opciones.
-func dsn(ruta, opciones string) string {
-	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(ruta), RawQuery: opciones}).String()
-}
-
 // abrirBase abre (o crea) la base de dir y su esquema, sin migrar nada.
 func abrirBase(ctx context.Context, dir string, scope storage.Scope) (*Libreta, error) {
 	if !scope.Valid() || scope.Product != "contacts" {
 		return nil, contacts.ErrSnapshot
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
 	ruta := filepath.Join(dir, Fichero)
-	// Solo para la persona: SQLite crea el diario (-wal) y su índice (-shm) con los
-	// permisos de la base, así que la base tiene que existir ya así antes de abrirla.
-	f, err := os.OpenFile(ruta, os.O_RDWR|os.O_CREATE, 0o600) //nolint:gosec // G304: la carpeta de datos de la edición
-	if err != nil {
-		return nil, err
-	}
-	_ = f.Close()
-	if err := os.Chmod(ruta, 0o600); err != nil {
-		slog.Debug("libreta: no se pudieron ajustar los permisos de la base", "error", err)
-	}
 	// secure_delete: lo que se borra (un contacto eliminado para siempre) se sobrescribe
 	// con ceros en la base; el diario WAL se vacía después (vaciado.go).
-	db, err := sql.Open("sqlite3", dsn(ruta, "_journal_mode=WAL&_busy_timeout=10000&_txlock=immediate&_synchronous=FULL&_secure_delete=true"))
+	db, leer, err := basesqlite.Abrir(ctx, ruta, esquema)
 	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
-	if _, err := db.ExecContext(ctx, esquema); err != nil {
-		_ = db.Close()
 		return nil, fmt.Errorf("libreta: preparar la base: %w", err)
 	}
-	leer, err := sql.Open("sqlite3", dsn(ruta, "_busy_timeout=10000&_query_only=true"))
-	if err != nil {
-		_ = db.Close()
-		return nil, err
-	}
-	leer.SetMaxOpenConns(4)
 	return &Libreta{ruta: ruta, scope: scope, db: db, leer: leer, ahora: time.Now}, nil
 }
 
@@ -215,7 +182,7 @@ func (x *Libreta) Cerrar() error {
 	}
 	if x.db != nil {
 		// El escritor, el último: es el que vuelca el diario al cerrarse.
-		x.vaciado.parar()
+		x.vaciado.Parar()
 		x.mu.Lock() // que no quede ninguna escritura ni vaciado a medias
 		errs = append(errs, x.db.Close())
 		x.mu.Unlock()

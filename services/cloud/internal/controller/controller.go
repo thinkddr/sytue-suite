@@ -66,6 +66,8 @@ type storeAPI interface {
 	PublishCohorts(ctx context.Context, cohorts []domain.Cohort) error
 	ListProjectsToPurge(ctx context.Context, limit int) ([]store.ProjectToPurge, error)
 	MarkProjectPurged(ctx context.Context, id uuid.UUID) error
+	SlugsPurgadosConImagenes(ctx context.Context, limit int) ([]string, error)
+	MarcarImagenesDeSlugPurgadoBorradas(ctx context.Context, slug string) error
 }
 
 // Controller reconcilia el estado del control plane con Kapsule.

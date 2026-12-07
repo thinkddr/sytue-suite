@@ -2564,6 +2564,8 @@ export const fr: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Polygone',
   'pdf.kind.FreeText': 'Zone de texte',
   'pdf.kind.Stamp': 'Tampon',
+  'pdf.fields.xfaDynamic':
+    "Formulaire XFA dynamique : ses pages sont générées par le lecteur et ne s'affichent pas ici. Ce que vous remplissez est enregistré, et Acrobat ou Foxit l'afficheront dans le formulaire.",
   'pdf.fields.empty': 'Ce document ne comporte aucun champ de formulaire.',
   'pdf.fields.checked': 'Coché',
   'pdf.fields.choose': 'Choisir…',
@@ -2605,12 +2607,19 @@ export const fr: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite':
     'Non vérifiée : le document comporte plus de signatures que celles qui sont contrôlées.',
   'pdf.verify.reason.serie_negativa': 'Certificat non valide : numéro de série négatif.',
+  'pdf.verify.reason.algoritmo_debil':
+    "Utilise un ancien algorithme (SHA-1) qui n'est plus considéré comme sûr : la signature est vérifiée, mais n'est pas tenue pour pleinement valide.",
+  'pdf.verify.reason.revocado': 'Le certificat du signataire était révoqué au moment pertinent.',
+  'pdf.verify.reason.formulario_relleno':
+    'Après la signature, seuls des champs du formulaire ont été remplis.',
   'pdf.verify.reason.sin_atributos':
     'La signature ne comporte pas d’attributs signés (ni heure ni type de contenu signés).',
   'pdf.verify.certificate': '{subject}, émis par {issuer}',
   'pdf.verify.validity': 'Certificat valide du {from} au {to}',
   'pdf.verify.timestamp': 'Horodatage : {authority}, {date}',
   'pdf.verify.noTimestamp': 'Aucun horodatage',
+  'pdf.verify.notRevoked':
+    "Non révoqué, d'après les données de validation intégrées au document ({date}).",
   'pdf.verify.changesAllowed':
     "Ensuite, seules d'autres signatures ou des données de validation ont été ajoutées.",
   'pdf.verify.changesPages': 'Modifié après signature : pages {pages}.',
@@ -3003,6 +3012,8 @@ export const fr: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Calque sans nom',
   'pdf.edit.fits': 'Tient en {pt} pt',
   'pdf.edit.unknownLettersShort': 'lettres inconnues',
+  'pdf.error.xfaDynamic':
+    "Il s'agit d'un formulaire XFA dynamique (LiveCycle) : ses pages sont générées par le lecteur et il ne peut pas être rempli ici.",
   'pdf.error.unknownLetters':
     'La police de ce texte n’indique pas quelles lettres elle utilise : il ne peut pas être réécrit, mais il peut être supprimé.',
   'pdf.edit.subsetShort': 'police partielle',

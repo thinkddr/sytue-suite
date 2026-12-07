@@ -2450,6 +2450,8 @@ export const nl: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Veelhoek',
   'pdf.kind.FreeText': 'Tekstvak',
   'pdf.kind.Stamp': 'Stempel',
+  'pdf.fields.xfaDynamic':
+    "Dynamisch XFA-formulier: de pagina's worden door de lezer gegenereerd en worden hier niet getoond. Wat je invult wordt opgeslagen en Acrobat of Foxit toont het in het formulier.",
   'pdf.fields.empty': 'Dit document heeft geen formuliervelden.',
   'pdf.fields.checked': 'Aangevinkt',
   'pdf.fields.choose': 'Kiezen…',
@@ -2491,12 +2493,20 @@ export const nl: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite':
     'Niet gecontroleerd: het document heeft meer handtekeningen dan er gecontroleerd worden.',
   'pdf.verify.reason.serie_negativa': 'Ongeldig certificaat: negatief serienummer.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Gebruikt een oud algoritme (SHA-1) dat niet meer als veilig geldt: de handtekening wordt gecontroleerd, maar niet als volledig geldig beschouwd.',
+  'pdf.verify.reason.revocado':
+    'Het certificaat van de ondertekenaar was op het relevante moment ingetrokken.',
+  'pdf.verify.reason.formulario_relleno':
+    'Na het ondertekenen zijn alleen formuliervelden ingevuld.',
   'pdf.verify.reason.sin_atributos':
     'De handtekening bevat geen ondertekende attributen (geen ondertekende tijd of inhoudstype).',
   'pdf.verify.certificate': '{subject}, uitgegeven door {issuer}',
   'pdf.verify.validity': 'Certificaat geldig van {from} tot {to}',
   'pdf.verify.timestamp': 'Tijdstempel: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Geen tijdstempel',
+  'pdf.verify.notRevoked':
+    'Niet ingetrokken, volgens de validatiegegevens die in het document zijn ingesloten ({date}).',
   'pdf.verify.changesAllowed':
     'Daarna zijn alleen andere handtekeningen of validatiegegevens toegevoegd.',
   'pdf.verify.changesPages': "Gewijzigd na ondertekenen: pagina's {pages}.",
@@ -2890,6 +2900,8 @@ export const nl: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Naamloze laag',
   'pdf.edit.fits': 'Past in {pt} pt',
   'pdf.edit.unknownLettersShort': 'onbekende letters',
+  'pdf.error.xfaDynamic':
+    "Dit is een dynamisch XFA-formulier (LiveCycle): de pagina's worden door de lezer gegenereerd en het kan hier niet worden ingevuld.",
   'pdf.error.unknownLetters':
     'Het lettertype van deze tekst geeft niet aan welke letters het gebruikt, dus de tekst kan niet worden herschreven. Verwijderen kan wel.',
   'pdf.edit.subsetShort': 'subset-lettertype',

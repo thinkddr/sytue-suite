@@ -10,6 +10,7 @@
  */
 import { resolverReto, type RetoAltcha } from '@sytue/config';
 import { withBase } from '@sytue/ui';
+import { tipoDeSubida } from '../lib/cola.js';
 import { peticionDeDenuncia } from '../lib/denuncia.js';
 import { FalloDelServicio } from '../lib/fallo.js';
 import type {
@@ -20,6 +21,8 @@ import type {
   ClaveDeEmision,
   Comentario,
   ConexionDirecto,
+  Conversion,
+  Conversiones,
   Cuota,
   Denuncia,
   ErrorDelServicio,
@@ -183,6 +186,30 @@ export const elegirCalidades = (id: string, calidades: number[]) =>
     json('PUT', { qualities: calidades }),
   );
 
+// ── Conversiones ────────────────────────────────────────────────────────────
+
+/**
+ * Los formatos a los que se puede convertir el original y lo que ya se ha
+ * convertido. Pide lo mismo que descargar el original (y sesión).
+ */
+export const conversiones = (id: string) =>
+  pedir<Conversiones>(`/videos/${encodeURIComponent(id)}/conversions`);
+/**
+ * Pide una conversión: 202 si la encola (también si había fallado), 200 con la que
+ * ya había si está en curso o lista. 507 sin espacio en el plan, 422 si es de solo
+ * audio y el vídeo no tiene sonido.
+ */
+export const convertir = (id: string, formato: string) =>
+  pedir<Conversion>(
+    `/videos/${encodeURIComponent(id)}/conversions`,
+    json('POST', { format: formato }),
+  );
+/** Solo quien puede editar el vídeo; 409 mientras se está convirtiendo. */
+export const borrarConversion = (id: string, formato: string) =>
+  pedir<void>(`/videos/${encodeURIComponent(id)}/conversions/${encodeURIComponent(formato)}`, {
+    method: 'DELETE',
+  });
+
 // ── Personas ────────────────────────────────────────────────────────────────
 
 export const personas = (id: string) =>
@@ -304,7 +331,7 @@ export function subirOriginal(
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', api(`/videos/${encodeURIComponent(id)}/original`));
     xhr.withCredentials = true;
-    xhr.setRequestHeader('content-type', fichero.type || 'video/mp4');
+    xhr.setRequestHeader('content-type', tipoDeSubida(fichero.name, fichero.type));
     xhr.setRequestHeader('accept', 'application/json');
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) alProgresar(e.loaded / e.total);

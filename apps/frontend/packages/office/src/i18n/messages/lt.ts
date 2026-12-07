@@ -2484,6 +2484,8 @@ export const lt: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Daugiakampis',
   'pdf.kind.FreeText': 'Teksto laukas',
   'pdf.kind.Stamp': 'Antspaudas',
+  'pdf.fields.xfaDynamic':
+    'Dinaminė XFA forma: jos puslapius generuoja skaitytuvė ir čia jie nerodomi. Tai, ką užpildysite, išsaugoma, o „Acrobat“ arba „Foxit“ tai parodys formoje.',
   'pdf.fields.empty': 'Šiame dokumente nėra formos laukų.',
   'pdf.fields.checked': 'Pažymėta',
   'pdf.fields.choose': 'Pasirinkti…',
@@ -2520,12 +2522,17 @@ export const lt: AppCatalog<typeof en> = {
   'pdf.verify.reason.sello_no_confiable': 'Laiko žymos institucija nėra patikima.',
   'pdf.verify.reason.limite': 'Nepatikrinta: dokumente yra daugiau parašų, nei tikrinama.',
   'pdf.verify.reason.serie_negativa': 'Netinkamas sertifikatas: neigiamas serijos numeris.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Naudoja seną algoritmą (SHA-1), kuris nebelaikomas saugiu: parašas patikrinamas, bet nelaikomas visiškai galiojančiu.',
+  'pdf.verify.reason.revocado': 'Pasirašiusiojo sertifikatas atitinkamu metu buvo atšauktas.',
+  'pdf.verify.reason.formulario_relleno': 'Po pasirašymo buvo užpildyti tik formos laukai.',
   'pdf.verify.reason.sin_atributos':
     'Parašas neturi pasirašytų atributų (nėra pasirašyto laiko ar turinio tipo).',
   'pdf.verify.certificate': '{subject}, išdavė {issuer}',
   'pdf.verify.validity': 'Sertifikatas galioja nuo {from} iki {to}',
   'pdf.verify.timestamp': 'Laiko žymė: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Nėra laiko žymės',
+  'pdf.verify.notRevoked': 'Neatšauktas pagal dokumente įterptus patvirtinimo duomenis ({date}).',
   'pdf.verify.changesAllowed': 'Vėliau buvo pridėti tik kiti parašai arba patvirtinimo duomenys.',
   'pdf.verify.changesPages': 'Pakeista po pasirašymo: puslapiai {pages}.',
   'pdf.verify.changesObjects': 'Kitos failo dalys pasikeitė po pasirašymo.',
@@ -2911,6 +2918,8 @@ export const lt: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Sluoksnis be pavadinimo',
   'pdf.edit.fits': 'Telpa į {pt} pt',
   'pdf.edit.unknownLettersShort': 'nežinomos raidės',
+  'pdf.error.xfaDynamic':
+    'Tai dinaminė XFA forma (LiveCycle): jos puslapius generuoja skaitytuvė ir čia jos užpildyti negalima.',
   'pdf.error.unknownLetters':
     'Šio teksto šriftas nenurodo, kokias raides naudoja, todėl teksto negalima perrašyti. Jį galima ištrinti.',
   'pdf.edit.subsetShort': 'šrifto poaibis',

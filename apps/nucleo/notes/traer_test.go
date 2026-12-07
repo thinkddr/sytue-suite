@@ -214,3 +214,80 @@ func TestTraerUnCuadernoDelDiarioEntraComoDiario(t *testing.T) {
 		t.Errorf("cuadernos (solo los dos diarios): %+v", libros)
 	}
 }
+
+// HU-07: una nota que apunta a un fichero de Drive o a un documento de Docs entra en
+// Sytue Office como nota de texto —con su título, su texto y el nombre de lo que
+// enlazaba— en vez de descartarse: el fichero de Drive que vino en la copia, con un
+// enlace `file:///` a donde ha quedado; el que no vino (o una dirección que no es un
+// fichero de este equipo), y el documento de Docs, solo por su nombre. Una nota de texto
+// con un enlace a Drive además de otros conserva los otros y su tipo.
+// VISTO EN ROJO sin convertirlas (las cinco descartadas) y enlazando lo que no es un
+// fichero de este equipo.
+func TestTraerLasNotasQueApuntanADriveODocs(t *testing.T) {
+	ctx := t.Context()
+	repo, cerrar := abrirEnEquipo(t, t.TempDir())
+	defer cerrar()
+	creado := time.Date(2025, 3, 1, 9, 0, 0, 0, time.UTC)
+	nb := model.Notebook{ID: uuid.New(), Title: "Obra", Layout: model.LayoutTree, CreatedAt: creado, UpdatedAt: creado}
+	enlace := func(tipo, nombre string) []model.NoteLink {
+		return []model.NoteLink{{TargetKind: tipo, TargetID: uuid.NewString(), Label: nombre, URL: "https://drive.sytue.invalid/f/1"}}
+	}
+	nota := func(tipo model.Kind, titulo, contenido string, enlaces []model.NoteLink) model.Note {
+		return model.Note{ID: uuid.New(), NotebookID: nb.ID, Kind: tipo, Title: titulo, Content: contenido, Links: enlaces, CreatedAt: creado, UpdatedAt: creado}
+	}
+	evento := model.NoteLink{TargetKind: model.TargetCalendarEvent, TargetID: uuid.NewString(), Label: "Visita"}
+	notas := []model.Note{
+		nota(model.KindDrive, "Planos", "Los de la reforma", enlace(model.TargetDriveFile, "planos.pdf")),
+		nota(model.KindDrive, "Factura", "", enlace(model.TargetDriveFile, "factura.pdf")),
+		nota(model.KindDoc, "Memoria", "", enlace(model.TargetDocsDocument, "Memoria de calidades")),
+		nota(model.KindText, "Pendiente", "<p>Revisar con el <b>arquitecto</b></p>", append(enlace(model.TargetDriveFile, "planos.pdf"), evento)),
+		nota(model.KindDrive, "Otro", "", enlace(model.TargetDriveFile, "otro.pdf")),
+	}
+	traidos, err := repo.LoTraido(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const planos = "file:///home/ana/Sytue%20Office/Drive/Obras/planos.pdf"
+	traidos.FicheroDeDrive = func(nombre string) string {
+		switch nombre {
+		case "planos.pdf":
+			return planos
+		case "otro.pdf":
+			return "https://drive.sytue.invalid/f/2" // no es un fichero de este equipo
+		}
+		return ""
+	}
+	res, err := repo.TraerCuaderno(ctx, traidos, cuadernoDeSytue(t, nb, notas), "Obra.html", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Importadas != 5 || res.Descartadas != 0 {
+		t.Fatalf("importadas %d, descartadas %d", res.Importadas, res.Descartadas)
+	}
+	ns, err := repo.ListNotes(ctx, res.Notebook.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	por := map[string]api.Note{}
+	for _, n := range ns {
+		por[n.Title] = n
+	}
+	for titulo, quiero := range map[string]struct {
+		tipo, contenido string
+		enlaces         int
+	}{
+		"Planos":    {"text", `<p>Los de la reforma</p><p><a href="` + planos + `">planos.pdf</a></p>`, 0},
+		"Factura":   {"text", "<p>factura.pdf</p>", 0},
+		"Memoria":   {"text", "<p>Memoria de calidades</p>", 0},
+		"Pendiente": {"text", `<p>Revisar con el <b>arquitecto</b></p><p><a href="` + planos + `">planos.pdf</a></p>`, 1},
+		"Otro":      {"text", "<p>otro.pdf</p>", 0},
+	} {
+		n := por[titulo]
+		if n.Kind != quiero.tipo || n.Content != quiero.contenido || len(n.Links) != quiero.enlaces {
+			t.Errorf("%s: %s %q con %d enlaces; quiero %s %q con %d", titulo, n.Kind, n.Content, len(n.Links), quiero.tipo, quiero.contenido, quiero.enlaces)
+		}
+	}
+	if l := por["Pendiente"].Links; len(l) != 1 || l[0].TargetKind != model.TargetCalendarEvent {
+		t.Errorf("la nota de texto pierde el enlace al evento: %+v", l)
+	}
+}

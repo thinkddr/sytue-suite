@@ -5,6 +5,7 @@ package storage
 
 import (
 	"encoding/json"
+	"math/rand/v2"
 	"strings"
 	"testing"
 )
@@ -110,5 +111,82 @@ func TestPrivateRecordExactReadbackKeepsEveryFieldAndOriginalNumericBytes(t *tes
 	}
 	if (Record{}).MatchesExact(Record{}) {
 		t.Fatal("two invalid empty records matched")
+	}
+}
+
+// VISTO EN ROJO contando cada byte de cadena como uno, sin el escape: «caso 1: la cota
+// (495) se queda por debajo de lo serializado (1033)»; y sin los anteriores: «caso 247: la
+// cota (1162) se queda por debajo de lo serializado (1321)».
+//
+// La cota de lo que ocupa un registro serializado (cotaJSON) nunca se queda por debajo de
+// lo que ocupa de verdad: si se quedara, Validate daría por bueno un registro que no cabe.
+// Se prueba con lo que más crece al escaparse —<, >, &, controles, U+2028, bytes que no
+// son UTF-8—, con payloads de cada longitud módulo 3 (el relleno del base64) y con
+// anteriores.
+func TestLaCotaDeUnRegistroNoSeQuedaCorta(t *testing.T) {
+	malos := []string{"", "a", "<>&", "\x01\x1f", "  ", "\xff\xfe", "ñ€😀", `"\`}
+	rng := rand.New(rand.NewPCG(1, 2))
+	cadena := func() string {
+		var b strings.Builder
+		for range rng.IntN(40) {
+			b.WriteString(malos[rng.IntN(len(malos))])
+		}
+		return b.String()
+	}
+	for i := range 2000 {
+		payload := make([]byte, rng.IntN(300))
+		for j := range payload {
+			payload[j] = byte(rng.IntN(256))
+		}
+		r := Record{
+			Version:    1,
+			Scope:      Scope{Tenant: cadena(), Subject: cadena(), Product: cadena()},
+			ObjectID:   cadena(),
+			RevisionID: cadena(),
+			Role:       cadena(),
+			Payload:    payload,
+		}
+		for range rng.IntN(4) {
+			r.Previous = append(r.Previous, cadena())
+		}
+		raw, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cota := r.cotaJSON(); len(raw) > cota {
+			t.Fatalf("caso %d: la cota (%d) se queda por debajo de lo serializado (%d): %q", i, cota, len(raw), raw)
+		}
+	}
+}
+
+// VISTO EN ROJO contando el payload por sus bytes y no por su base64: «payload de 30607
+// bytes (40962 serializado): Validate no dice si cabe (cabe=false)». Con Validate sin
+// medir nunca, ya fallaba TestPrivateRecordRejectsAmbiguousOrOversizedContent.
+//
+// Y en el límite, Validate acepta un registro si y solo si lo serializado cabe en
+// MaxRecordBytes: la cota no deja pasar el primero que no cabe, con un payload cuyo base64
+// es lo que lo lleva por encima.
+func TestValidateAceptaHastaElLimiteExacto(t *testing.T) {
+	scope := Scope{Tenant: "org", Subject: "person", Product: "drive"}
+	r := Record{Version: 1, Scope: scope, ObjectID: "object_1", RevisionID: "revision-1", Role: "manifest"}
+	aceptados, rechazados := 0, 0
+	for k := MaxRecordBytes*3/4 - 400; k < MaxRecordBytes*3/4+100; k++ {
+		r.Payload = []byte(`"` + strings.Repeat("x", k) + `"`)
+		raw, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cabe := len(raw) <= MaxRecordBytes
+		if (r.Validate(scope) == nil) != cabe {
+			t.Fatalf("payload de %d bytes (%d serializado): Validate no dice si cabe (cabe=%v)", len(r.Payload), len(raw), cabe)
+		}
+		if cabe {
+			aceptados++
+		} else {
+			rechazados++
+		}
+	}
+	if aceptados == 0 || rechazados == 0 {
+		t.Fatalf("la prueba no cruzó el límite: %d aceptados, %d rechazados", aceptados, rechazados)
 	}
 }

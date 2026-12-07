@@ -3,8 +3,9 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
  * Ver (/cast/watch/<id>): el reproductor (bajo demanda o directo), el título, quién
- * lo subió y cuándo, la descripción, Compartir, Descargar si procede, Gestionar si
- * se puede, y debajo los comentarios; en directo, el chat al lado.
+ * lo subió y cuándo, la descripción, Compartir, Descargar si procede (el original y
+ * las conversiones a otros formatos: DownloadDialog), Gestionar si se puede, y debajo
+ * los comentarios; en directo, el chat al lado.
  *
  * La ficha llega del servidor (con la sesión o, sin ella, la pública); lo que hace
  * falta para reproducir —las URL firmadas de /media o el token de LiveKit— se pide
@@ -39,11 +40,13 @@ import { ChatPanel } from '../components/ChatPanel.js';
 import { Comments } from '../components/Comments.js';
 import { Diapositivas } from '../components/Diapositivas.js';
 import { ShareDialog } from '../components/ShareDialog.js';
+import { DownloadDialog } from '../components/DownloadDialog.js';
 import { Capitulos, ConMarcas } from '../components/ConMarcas.js';
 import { useModeracion, type Moderacion } from '../components/Moderacion.js';
 import { ICONO_VISIBILIDAD } from '../components/VideoCard.js';
 import { reproducir, video as pedirVideo } from '../client/castApi.js';
 import { tipoDeFallo, type TipoDeFallo } from '../lib/fallo.js';
+import { conNombre, nombreDeDescarga } from '../lib/conversiones.js';
 import { ruta, urlDeMedia } from '../lib/rutas.js';
 import { capitulosDe, inicioDeUrl } from '../lib/marcas.js';
 import type { Reproduccion, Video } from '../lib/tipos.js';
@@ -89,6 +92,7 @@ function Pagina({ locale, user, wsBase, inicial, fallo }: Props): JSX.Element {
     inicial?.live?.viewers_now ?? null,
   );
   const [compartir, setCompartir] = useState(false);
+  const [descargar, setDescargar] = useState(false);
   const moderacion = useModeracion(t, locale, conSesion);
   // El `<video>` de la grabación, para saltar al capítulo de una diapositiva.
   const elVideo = useRef<HTMLVideoElement | null>(null);
@@ -259,10 +263,23 @@ function Pagina({ locale, user, wsBase, inicial, fallo }: Props): JSX.Element {
                 >
                   {t('watch.share')}
                 </Button>
-                {descarga ? (
+                {/* Con sesión, el menú con el original y las conversiones; sin ella no
+                    se convierte (el servicio pide a alguien), así que el original va
+                    directo, con su nombre. */}
+                {descarga && conSesion ? (
                   <Button
                     variant="secondary"
-                    href={descarga}
+                    aria-haspopup="dialog"
+                    aria-expanded={descargar}
+                    leadingIcon={<Icon name="download" size={16} />}
+                    onClick={() => setDescargar(true)}
+                  >
+                    {t('watch.download')}
+                  </Button>
+                ) : descarga ? (
+                  <Button
+                    variant="secondary"
+                    href={conNombre(descarga, nombreDeDescarga(v.title, ''))}
                     leadingIcon={<Icon name="download" size={16} />}
                   >
                     {t('watch.download')}
@@ -333,6 +350,16 @@ function Pagina({ locale, user, wsBase, inicial, fallo }: Props): JSX.Element {
         abierto={compartir}
         cerrar={() => setCompartir(false)}
       />
+      {descarga && conSesion ? (
+        <DownloadDialog
+          t={t}
+          locale={locale}
+          video={v}
+          original={descarga}
+          abierto={descargar}
+          cerrar={() => setDescargar(false)}
+        />
+      ) : null}
       {moderacion.dialogos}
     </>
   );

@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvault"
@@ -49,17 +50,16 @@ type bancoAnfitrionDrive struct {
 	t        *testing.T
 	banco    *bancoDriveBoveda
 	host     *anfitrionDrive
-	matrix   *matrixFalsa
 	ui       chan func()
 	owner    auth.IdentitySnapshot
-	elige    map[string]AlmacenDrive
-	fallo    error
+	puede    bool
 	puertas  []*puertaFalsa
 	repos    []*repoBovedaFalso
 	recursos []*RecursosBoveda
 	montajes int
 	detaches int
 	vista    fyne.CanvasObject
+	fuera    fyne.CanvasObject
 	estados  []ApplicationState
 }
 
@@ -67,14 +67,11 @@ func nuevoBancoAnfitrionDrive(t *testing.T) *bancoAnfitrionDrive {
 	t.Helper()
 	fynetest.NewTempApp(t)
 	alice := auth.IdentitySnapshot{Issuer: "https://id.example.test", Client: "suite", Subject: "alice", Organization: "acme"}
-	b := &bancoAnfitrionDrive{t: t, banco: nuevoBancoDriveBoveda(t), ui: make(chan func(), 8), owner: alice, elige: map[string]AlmacenDrive{}, vista: widget.NewLabel("drive")}
-	b.matrix = &matrixFalsa{objeto: widget.NewLabel("matrix")}
+	b := &bancoAnfitrionDrive{t: t, banco: nuevoBancoDriveBoveda(t), ui: make(chan func(), 8), owner: alice, puede: true, vista: widget.NewLabel("drive"), fuera: widget.NewLabel("sin sesión")}
 	b.host = &anfitrionDrive{
 		translate: func(k string) string { return k },
 		identity:  func() (auth.IdentitySnapshot, bool) { return b.owner, b.owner.Subject != "" },
-		elegir: func(_ context.Context, owner auth.IdentitySnapshot) (AlmacenDrive, error) {
-			return b.elige[owner.Subject], b.fallo
-		},
+		puede:     func() bool { return b.puede },
 		puerta: func(lista func(context.Context, *pqvault.Vault)) (puertaDrive, error) {
 			p := &puertaFalsa{objeto: widget.NewLabel("puerta"), lista: lista}
 			b.puertas = append(b.puertas, p)
@@ -97,12 +94,11 @@ func nuevoBancoAnfitrionDrive(t *testing.T) *bancoAnfitrionDrive {
 			b.montajes++
 			return ApplicationView{Object: b.vista, Detach: func() { b.detaches++ }}, nil
 		},
-		estado:   func(s ApplicationState, _ error) { b.estados = append(b.estados, s) },
-		dispatch: func(f func()) { b.ui <- f },
-		slot:     container.NewStack(),
+		estado:    func(s ApplicationState, _ error) { b.estados = append(b.estados, s) },
+		dispatch:  func(f func()) { b.ui <- f },
+		slot:      container.NewStack(),
+		sinSesion: func() fyne.CanvasObject { return b.fuera },
 	}
-	b.host.matrix = b.matrix
-	b.matrix.arrancar = b.host.matrixPuedeEmpezar
 	t.Cleanup(func() {
 		b.host.cerrar()
 		for _, r := range b.recursos {
@@ -129,23 +125,17 @@ func (b *bancoAnfitrionDrive) enseña() fyne.CanvasObject {
 	return b.host.slot.Objects[0]
 }
 
-// Una cuenta cuya bóveda ya tiene datos va por la bóveda: puerta, repositorio
-// sobre la bóveda y vista; Matrix no arranca. Cambiar de cuenta lo suelta todo
-// (la bóveda se cierra) y la cuenta nueva, sin bóveda, va por Matrix.
+// Cada cuenta va por la bóveda, sin decidir nada antes: puerta, repositorio sobre
+// la bóveda y vista. Cambiar de cuenta lo suelta todo (la bóveda se cierra) y abre
+// la puerta de la nueva; salir enseña «Iniciar sesión», no una puerta.
+//
+// VISTO EN ROJO (2026-12-06): con adoptar abriendo la puerta también sin sesión,
+// «sin sesión se enseña una puerta, no Iniciar sesión».
 func TestAnfitrionDriveVaPorLaBovedaYSueltaAlCambiarDeCuenta(t *testing.T) {
 	b := nuevoBancoAnfitrionDrive(t)
-	b.elige["alice"] = DriveEnBoveda
-	b.elige["bob"] = DriveEnMatrix
 	b.host.adoptar()
-	if b.host.matrixPuedeEmpezar() {
-		t.Fatal("Matrix puede arrancar antes de decidir")
-	}
-	b.esperar()
 	if len(b.puertas) != 1 || b.enseña() != b.puertas[0].objeto || b.puertas[0].vida == nil {
-		t.Fatal("la cuenta de la bóveda no enseña la puerta iniciada")
-	}
-	if b.matrix.retries != 0 || b.host.matrixPuedeEmpezar() {
-		t.Fatal("Matrix arrancó para una cuenta de la bóveda")
+		t.Fatal("la cuenta no enseña la puerta de la bóveda iniciada")
 	}
 	// La puerta abre con la clave de Sytue ID y entrega la bóveda.
 	vault := b.banco.abrirBoveda(t)
@@ -174,41 +164,53 @@ func TestAnfitrionDriveVaPorLaBovedaYSueltaAlCambiarDeCuenta(t *testing.T) {
 	if b.repos[0].cierres.Load() != 1 || !vault.Closed() {
 		t.Fatal("el repositorio o la bóveda de la cuenta anterior siguen abiertos")
 	}
-	b.esperar()
-	if b.enseña() != b.matrix.objeto || b.matrix.retries != 1 || !b.matrix.arranco[0] {
-		t.Fatal("la cuenta sin bóveda no va por Matrix", b.matrix.arranco)
+	if len(b.puertas) != 2 || b.enseña() != b.puertas[1].objeto || b.puertas[1].vida == nil {
+		t.Fatal("la cuenta nueva no va por su puerta de la bóveda")
 	}
-	if len(b.puertas) != 1 {
-		t.Fatal("se abrió una puerta para una cuenta de Matrix")
+
+	b.owner = auth.IdentitySnapshot{}
+	b.host.adoptar()
+	if !b.puertas[1].cerrada {
+		t.Fatal("la puerta de quien salió sigue abierta")
+	}
+	if len(b.puertas) != 2 || b.enseña() != b.fuera {
+		t.Fatal("sin sesión se enseña una puerta, no Iniciar sesión")
 	}
 }
 
-// Sin poder decidir no se abre ni Matrix ni la bóveda; reintentar vuelve a decidir.
-func TestAnfitrionDriveSinDecidirNoAbreNada(t *testing.T) {
+// Quien usa el Drive solo cuando hace falta (Photos, la ofimática) no abre nada hasta
+// que CanStart lo deja; entonces reintentar abre la puerta.
+//
+// VISTO EN ROJO (2026-12-06): con adoptar abriendo la puerta sin preguntar a
+// CanStart, «se abrió la puerta antes de que hiciera falta».
+func TestAnfitrionDriveNoAbreHastaQueHaceFalta(t *testing.T) {
 	b := nuevoBancoAnfitrionDrive(t)
-	b.fallo = errors.New("sin red")
+	b.puede = false
 	b.host.adoptar()
-	b.esperar()
-	if b.host.matrixPuedeEmpezar() || b.matrix.retries != 0 || len(b.puertas) != 0 {
-		t.Fatal("se abrió algo sin saber dónde viven los datos")
+	if len(b.puertas) != 0 {
+		t.Fatal("se abrió la puerta antes de que hiciera falta")
 	}
-	if len(b.estados) != 1 || b.estados[0] != ApplicationFailed {
-		t.Fatal("el fallo no se avisó", b.estados)
+	if len(b.estados) != 0 {
+		t.Fatal("sin abrir nada se avisó un estado", b.estados)
 	}
-	b.fallo = nil
-	b.elige["alice"] = DriveEnMatrix
 	b.host.reintentar()
-	b.esperar()
-	if !b.host.matrixPuedeEmpezar() || b.matrix.retries != 1 {
-		t.Fatal("reintentar no volvió a decidir")
+	if len(b.puertas) != 0 {
+		t.Fatal("reintentar abrió la puerta sin que hiciera falta")
+	}
+	b.puede = true
+	b.host.reintentar()
+	if len(b.puertas) != 1 || b.enseña() != b.puertas[0].objeto || b.puertas[0].vida == nil {
+		t.Fatal("reintentar no abrió la puerta cuando ya hacía falta")
 	}
 }
 
 // Si el repositorio de la bóveda no inicializa (p. ej. sin recibo de migración en
 // la bóveda), no se monta nada y la bóveda se cierra.
+//
+// VISTO EN ROJO (2026-12-06): sin cerrar el repositorio en inicializada, «la bóveda o
+// el repositorio quedaron abiertos tras el fallo».
 func TestAnfitrionDriveFalloAlInicializarCierraLaBoveda(t *testing.T) {
 	b := nuevoBancoAnfitrionDrive(t)
-	b.elige["alice"] = DriveEnBoveda
 	abrir := b.host.abrir
 	b.host.abrir = func(ctx context.Context, vault *pqvault.Vault) (*RecursosBoveda, repositorioBoveda, error) {
 		recursos, repo, err := abrir(ctx, vault)
@@ -218,12 +220,11 @@ func TestAnfitrionDriveFalloAlInicializarCierraLaBoveda(t *testing.T) {
 		return recursos, repo, err
 	}
 	b.host.adoptar()
-	b.esperar()
 	vault := b.banco.abrirBoveda(t)
 	b.puertas[0].lista(b.banco.ctx, vault)
 	b.esperar()
-	if b.montajes != 0 || b.host.matrixPuedeEmpezar() {
-		t.Fatal("se montó una bóveda sin inicializar, o se pasó a Matrix")
+	if b.montajes != 0 {
+		t.Fatal("se montó una bóveda sin inicializar")
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for !vault.Closed() && time.Now().Before(deadline) {
@@ -239,11 +240,14 @@ func TestAnfitrionDriveFalloAlInicializarCierraLaBoveda(t *testing.T) {
 }
 
 // Una bóveda que abre pero cuyo Drive no carga (recién vaciada, con la fuente ya
-// `private`) no se queda en «reintentar»: deja vaciar, con casilla, y vacía con una
-// puerta nueva (que suelta antes la fuente, AntesDeVaciar).
+// `private`; o con restos de una copia a medias) no se queda en «reintentar»: deja
+// vaciar, con casilla, y vacía con una puerta nueva (que suelta antes la fuente,
+// AntesDeVaciar).
+//
+// VISTO EN ROJO (2026-12-06): sin la acción de vaciar en fallarAbierta, «el fallo de
+// carga no ofrece vaciar».
 func TestAnfitrionDriveFalloAlInicializarDejaVaciarConConfirmacion(t *testing.T) {
 	b := nuevoBancoAnfitrionDrive(t)
-	b.elige["alice"] = DriveEnBoveda
 	abrir := b.host.abrir
 	b.host.abrir = func(ctx context.Context, vault *pqvault.Vault) (*RecursosBoveda, repositorioBoveda, error) {
 		recursos, repo, err := abrir(ctx, vault)
@@ -253,7 +257,6 @@ func TestAnfitrionDriveFalloAlInicializarDejaVaciarConConfirmacion(t *testing.T)
 		return recursos, repo, err
 	}
 	b.host.adoptar()
-	b.esperar()
 	b.puertas[0].lista(b.banco.ctx, b.banco.abrirBoveda(t))
 	b.esperar()
 	vacio, ok := b.enseña().(*ui.Vacio)
@@ -300,8 +303,66 @@ func TestAnfitrionDriveFalloAlInicializarDejaVaciarConConfirmacion(t *testing.T)
 	if len(b.puertas) != 2 || !b.puertas[1].vaciando || b.puertas[1].vida == nil {
 		t.Fatal("vaciar no abrió una puerta nueva vaciando")
 	}
-	if !b.puertas[0].cerrada || b.host.matrixPuedeEmpezar() {
-		t.Fatal("la puerta anterior sigue o se pasó a Matrix")
+	if !b.puertas[0].cerrada {
+		t.Fatal("la puerta anterior sigue")
+	}
+}
+
+// En Photos y PDF, un fallo pasajero al cargar el Drive de la bóveda ya abierta (un
+// 503 al leer la fuente, sin red) deja reintentar y nada más: «Vaciar» ahí soltaba la
+// fuente descartando lo escrito desde la migración y estrenaba la bóveda del Drive
+// entero, y lo ofrecía ante cualquier fallo, también los que reintentar arregla.
+//
+// VISTO EN ROJO (2026-12-06): «un 503 al cargar ofrece vaciar el Drive entero».
+func TestAnfitrionDriveFalloPasajeroNoOfreceVaciar(t *testing.T) {
+	b := nuevoBancoAnfitrionDrive(t)
+	abrir := b.host.abrir
+	b.host.abrir = func(ctx context.Context, vault *pqvault.Vault) (*RecursosBoveda, repositorioBoveda, error) {
+		recursos, repo, err := abrir(ctx, vault)
+		if repo != nil {
+			repo.(*repoBovedaFalso).inicializar = &api.Error{Status: 503}
+		}
+		return recursos, repo, err
+	}
+	b.host.adoptar()
+	b.puertas[0].lista(b.banco.ctx, b.banco.abrirBoveda(t))
+	b.esperar()
+	vacio, ok := b.enseña().(*ui.Vacio)
+	if !ok || vacio.Accion == nil {
+		t.Fatal("el fallo pasajero no deja reintentar")
+	}
+	if vacio.AccionSecundaria != nil {
+		t.Fatal("un 503 al cargar ofrece vaciar el Drive entero")
+	}
+}
+
+// El Drive de paso (DriveOficina: «Guardar en Drive» de Docus, Calcus y Diapos, y
+// «Adjuntar de Drive» de Mail) no vacía. Su bóveda abrió y su Drive no cargó: vaciar
+// desde ahí soltaba la fuente y borraba el Drive entero —originales de Photos, PDF,
+// adjuntos— desde un botón de la ofimática que dice «los datos de esta app». La ADR
+// 0091 lo remite a la app Drive, que es la que enseña el Drive entero.
+//
+// VISTO EN ROJO (2026-12-06): «el Drive de paso ofrece vaciar el Drive entero».
+func TestAnfitrionDriveDePasoNoOfreceVaciar(t *testing.T) {
+	b := nuevoBancoAnfitrionDrive(t)
+	b.host.sinVaciar = true
+	abrir := b.host.abrir
+	b.host.abrir = func(ctx context.Context, vault *pqvault.Vault) (*RecursosBoveda, repositorioBoveda, error) {
+		recursos, repo, err := abrir(ctx, vault)
+		if repo != nil {
+			repo.(*repoBovedaFalso).inicializar = privateDrive.ErrSource
+		}
+		return recursos, repo, err
+	}
+	b.host.adoptar()
+	b.puertas[0].lista(b.banco.ctx, b.banco.abrirBoveda(t))
+	b.esperar()
+	vacio, ok := b.enseña().(*ui.Vacio)
+	if !ok || vacio.Accion == nil {
+		t.Fatal("el fallo de carga del Drive de paso no deja reintentar")
+	}
+	if vacio.AccionSecundaria != nil {
+		t.Fatal("el Drive de paso ofrece vaciar el Drive entero")
 	}
 }
 

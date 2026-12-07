@@ -26,10 +26,14 @@ test('el borrador guarda la CCO y reabrirlo la enseña', async () => {
   expect(fuente).toContain("setBcc(initial?.bcc ?? '')");
   expect(fuente).toContain('setShowCcBcc(Boolean(initial?.cc || initial?.bcc))');
 
+  // Reabrir un borrador (y «Deshacer» un envío con la bóveda) pasa por `comoBorrador`.
   const app = await Bun.file(join(import.meta.dir, 'MailApp.tsx')).text();
   const abrir = app.slice(
     app.indexOf('function openDraft('),
     app.indexOf('.catch(', app.indexOf('function openDraft(')),
   );
-  expect(abrir).toContain('bcc: d.bcc');
+  expect(abrir).toContain('comoBorrador(d)');
+  const desdeComo = app.indexOf('function comoBorrador(');
+  expect(desdeComo).toBeGreaterThan(0);
+  expect(app.slice(desdeComo, app.indexOf('\n}\n', desdeComo))).toContain('bcc: d.bcc');
 });

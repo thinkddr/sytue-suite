@@ -2489,6 +2489,8 @@ export const pl: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Wielokąt',
   'pdf.kind.FreeText': 'Pole tekstowe',
   'pdf.kind.Stamp': 'Pieczątka',
+  'pdf.fields.xfaDynamic':
+    'Dynamiczny formularz XFA: jego strony generuje czytnik i nie są tu wyświetlane. To, co wypełnisz, zostanie zapisane, a Acrobat lub Foxit pokażą to w formularzu.',
   'pdf.fields.empty': 'Ten dokument nie ma pól formularza.',
   'pdf.fields.checked': 'Zaznaczone',
   'pdf.fields.choose': 'Wybierz…',
@@ -2524,12 +2526,18 @@ export const pl: AppCatalog<typeof en> = {
   'pdf.verify.reason.sello_no_confiable': 'Urząd znakowania czasem nie jest zaufany.',
   'pdf.verify.reason.limite': 'Niezweryfikowano: dokument ma więcej podpisów, niż się sprawdza.',
   'pdf.verify.reason.serie_negativa': 'Nieprawidłowy certyfikat: ujemny numer seryjny.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Używa starego algorytmu (SHA-1), który nie jest już uznawany za bezpieczny: podpis jest sprawdzany, ale nie jest uznawany za w pełni ważny.',
+  'pdf.verify.reason.revocado': 'Certyfikat podpisującego był unieważniony w odpowiednim momencie.',
+  'pdf.verify.reason.formulario_relleno': 'Po podpisaniu wypełniono tylko pola formularza.',
   'pdf.verify.reason.sin_atributos':
     'Podpis nie zawiera podpisanych atrybutów (brak podpisanego czasu i typu treści).',
   'pdf.verify.certificate': '{subject}, wystawiony przez {issuer}',
   'pdf.verify.validity': 'Certyfikat ważny od {from} do {to}',
   'pdf.verify.timestamp': 'Znacznik czasu: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Brak znacznika czasu',
+  'pdf.verify.notRevoked':
+    'Nieunieważniony według danych walidacyjnych osadzonych w dokumencie ({date}).',
   'pdf.verify.changesAllowed': 'Później dodano tylko inne podpisy lub dane walidacyjne.',
   'pdf.verify.changesPages': 'Zmieniono po podpisaniu: strony {pages}.',
   'pdf.verify.changesObjects': 'Inne części pliku zmieniły się po podpisaniu.',
@@ -2919,6 +2927,8 @@ export const pl: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Warstwa bez nazwy',
   'pdf.edit.fits': 'Mieści się w {pt} pt',
   'pdf.edit.unknownLettersShort': 'nieznane litery',
+  'pdf.error.xfaDynamic':
+    'To dynamiczny formularz XFA (LiveCycle): jego strony generuje czytnik i nie można go tutaj wypełnić.',
   'pdf.error.unknownLetters':
     'Czcionka tego tekstu nie określa, jakich liter używa, więc nie można go przepisać. Można go usunąć.',
   'pdf.edit.subsetShort': 'czcionka podzbioru',

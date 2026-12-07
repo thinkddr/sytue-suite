@@ -2487,25 +2487,32 @@ func (s *Store) listShares(ctx context.Context, cond string, id uuid.UUID) ([]do
 	return out, err
 }
 
-// RevokeShare revoca (soft) una compartición.
-func (s *Store) RevokeShare(ctx context.Context, id uuid.UUID) error {
+// RevokeShare revoca (soft) una compartición y devuelve su clase y a quién era, para
+// que la señal de cambios llegue a quien la pierde.
+func (s *Store) RevokeShare(ctx context.Context, id uuid.UUID) (domain.Share, error) {
 	t := tenancy.MustFrom(ctx)
-	return s.inTx(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx,
+	sh := domain.Share{ID: id, Tenant: t.Slug}
+	err := s.inTx(ctx, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx,
 			`UPDATE shares s SET revoked_at=now()
 			 WHERE s.tenant=$1 AND s.id=$2 AND s.revoked_at IS NULL
 			   AND (
 			     (s.file_id IS NOT NULL AND EXISTS (SELECT 1 FROM files f WHERE f.tenant=$1 AND `+ambitoF+` AND f.id=s.file_id))
 			     OR (s.folder_id IS NOT NULL AND EXISTS (SELECT 1 FROM folders f WHERE f.tenant=$1 AND `+ambitoF+` AND f.id=s.folder_id))
-			   )`, t.Slug, id)
+			   )
+			 RETURNING s.kind, coalesce(s.subject, '')`, t.Slug, id).Scan(&sh.Kind, &sh.Subject)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ErrNotFound
+		}
 		if err != nil {
 			return fmt.Errorf("store: revocar share: %w", err)
 		}
-		if tag.RowsAffected() == 0 {
-			return domain.ErrNotFound
-		}
 		return nil
 	})
+	if err != nil {
+		return domain.Share{}, err
+	}
+	return sh, nil
 }
 
 // ResolveLink resuelve un token de enlace público a su share (vivo y no

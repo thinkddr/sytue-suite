@@ -565,6 +565,7 @@ export const sk: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Sekcia, ktorá sa otvára a zatvára',
   'editor.tableDesc': 'Riadky a stĺpce',
   'editor.columnsDesc': 'Rozdeľte obsah do stĺpcov',
+  'editor.removeColumns': 'Zrušiť stĺpce',
   'editor.hrDesc': 'Oddeľte sekcie čiarou',
   'editor.statusDesc': 'Farebný štítok pre stav',
   'editor.dateDesc': 'Dátum vybraný z kalendára',

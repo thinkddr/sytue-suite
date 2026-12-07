@@ -18,12 +18,15 @@ import (
 	"git.sytue.eu/sytue/one/services/syphotos/internal/store"
 )
 
+// photoPrivateSource es lo que queda de la fuente retenida de Photos para quien ya
+// la congeló: el modo, el plan aceptado (GET /private-storage/plan, que una app
+// antigua lee para terminar su copia) y las lecturas de la instantánea y del
+// inventario del preflight. Lo que escribía camino de la congelación (el preflight,
+// aceptar el plan y el comienzo) contesta 410 (ADR 0091): el plan era un evento de
+// Matrix y solo servía al importador de las apps nativas antiguas.
 type photoPrivateSource interface {
 	httpx.PrivateSourcePort
-	Preflight(context.Context, storage.Scope, string) (model.SourcePreflight, error)
 	PlanRouting(context.Context, storage.Scope) (model.SourcePlanRouting, error)
-	AcceptPlan(context.Context, storage.Scope, string, string, storage.Reference) (model.SourcePlanReference, error)
-	StartPreflight(context.Context, storage.Scope, string) (model.SourcePreflightInfo, error)
 	PreflightPage(context.Context, storage.Scope, string, string, storage.LegacySourceCursor, int) (storage.StreamSourcePage, error)
 	OpenPreflightJSON(context.Context, storage.Scope, string, string, string, string) (storage.StreamSourceRow, io.ReadCloser, error)
 }
@@ -66,13 +69,16 @@ func mountPhotosPrivateSource(api chi.Router, source photoPrivateSource) {
 	}
 	h := photoSourceHandlers{guard: guard, port: source}
 	api.Get("/private-storage/migration", guard.State)
-	api.Post("/private-storage/migration", guard.Begin)
 	api.Get("/private-storage/migration/{epoch}/rows", guard.Page)
 	api.Get("/private-storage/migration/{epoch}/source/{kind}/{source}", guard.Body)
-	api.Post("/private-storage/preflight", h.preflight)
 	api.Get("/private-storage/plan", h.routing)
-	api.Post("/private-storage/plan", h.accept)
-	api.Post("/private-storage/preflight/paged", h.startPreflight)
+	// Congelar la fuente, y lo que la preparaba (el preflight y aceptar el plan en
+	// Matrix), solo lo pedía el importador de las apps nativas antiguas (ADR 0091):
+	// ya no se acepta. El preflight y el plan escribían con la fuente aún en legacy y
+	// solo servían para llegar al comienzo; sin él no llevan a ningún sitio.
+	for _, retired := range []string{"/private-storage/migration", "/private-storage/preflight", "/private-storage/preflight/paged", "/private-storage/plan"} {
+		api.Post(retired, httpx.PrivateStorageMatrixRetired)
+	}
 	if source != nil {
 		cfg.Port = photoPreflightPort{photoPrivateSource: source}
 	} else {
@@ -113,58 +119,10 @@ func photoPreflightTicket(next http.Handler) http.Handler {
 	})
 }
 
-func (h photoSourceHandlers) startPreflight(w http.ResponseWriter, r *http.Request) {
-	scope, ok := h.guard.AuthenticatedScope(w, r)
-	if !ok {
-		return
-	}
-	var input struct {
-		Epoch string `json:"epoch"`
-	}
-	if httpx.DecodeJSONLimit(w, r, &input, 128) != nil || !storage.MigrationEpoch(input.Epoch) {
-		httpx.Fail(w, r, httpx.ErrBadRequest)
-		return
-	}
-	value, err := h.port.StartPreflight(r.Context(), scope, input.Epoch)
-	if err != nil {
-		photoControlFailure(w, r, err)
-		return
-	}
-	if value.Validate(scope, input.Epoch) != nil {
-		httpx.Fail(w, r, httpx.ErrInternal)
-		return
-	}
-	httpx.JSON(w, r, http.StatusOK, value)
-}
-
 func photoControlFailure(w http.ResponseWriter, r *http.Request, err error) {
 	failure := photoSourceError(err)
 	// Keep legacy data, object keys and provider error text out of API failures.
 	httpx.Fail(w, r, httpx.NewError(failure.Status, failure.Code, http.StatusText(failure.Status)))
-}
-
-func (h photoSourceHandlers) preflight(w http.ResponseWriter, r *http.Request) {
-	scope, ok := h.guard.AuthenticatedScope(w, r)
-	if !ok {
-		return
-	}
-	var input struct {
-		Epoch string `json:"epoch"`
-	}
-	if httpx.DecodeJSONLimit(w, r, &input, 128) != nil || !storage.MigrationEpoch(input.Epoch) {
-		httpx.Fail(w, r, httpx.ErrBadRequest)
-		return
-	}
-	value, err := h.port.Preflight(r.Context(), scope, input.Epoch)
-	if err != nil {
-		photoControlFailure(w, r, err)
-		return
-	}
-	if value.Validate(scope, input.Epoch) != nil {
-		httpx.Fail(w, r, httpx.ErrInternal)
-		return
-	}
-	httpx.JSON(w, r, http.StatusOK, value)
 }
 
 func (h photoSourceHandlers) routing(w http.ResponseWriter, r *http.Request) {
@@ -178,32 +136,6 @@ func (h photoSourceHandlers) routing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if value.Validate(scope) != nil {
-		httpx.Fail(w, r, httpx.ErrInternal)
-		return
-	}
-	httpx.JSON(w, r, http.StatusOK, value)
-}
-
-func (h photoSourceHandlers) accept(w http.ResponseWriter, r *http.Request) {
-	scope, ok := h.guard.AuthenticatedScope(w, r)
-	if !ok {
-		return
-	}
-	var input struct {
-		Epoch string            `json:"epoch"`
-		CAS   string            `json:"cas"`
-		Link  storage.Reference `json:"link"`
-	}
-	if httpx.DecodeJSONLimit(w, r, &input, 8192) != nil || !storage.MigrationEpoch(input.Epoch) || !storage.MigrationEpoch(input.CAS) || !input.Link.Valid() {
-		httpx.Fail(w, r, httpx.ErrBadRequest)
-		return
-	}
-	value, err := h.port.AcceptPlan(r.Context(), scope, input.Epoch, input.CAS, input.Link)
-	if err != nil {
-		photoControlFailure(w, r, err)
-		return
-	}
-	if !value.Valid() || value.Epoch != input.Epoch || value.Link != input.Link {
 		httpx.Fail(w, r, httpx.ErrInternal)
 		return
 	}

@@ -113,7 +113,7 @@ func TestElBundleSeBajaUnaVezParaTodasSusApps(t *testing.T) {
 	bundle := api.Instalador{Fichero: "sytue-one-linux-amd64.tar.xz", Version: "3.7.0", SHA256: hex.EncodeToString(h[:]), URL: srv.URL + "/b"}
 	mail, notes := bundle, bundle
 	mail.App, notes.App = "mail", "notes"
-	s := &Suite{Hub: api.NewHub(srv.URL, nil, nil)}
+	s := &Suite{compartida: &compartida{Hub: api.NewHub(srv.URL, nil, nil)}}
 	// Los destinos no existen: ponerlas falla, que aquí da igual; lo que se mide es la bajada.
 	_ = s.Actualizar(context.Background(), []Pendiente{
 		{Instalador: mail, Destino: filepath.Join(cache, "no", "sytue-mail")},
@@ -148,7 +148,7 @@ func TestLaActualizacionSeDejaEnLaCampanaUnaVez(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 	}))
 	defer srv.Close()
-	s := &Suite{app: a, apex: "sytue.eu", Hub: api.NewHub(srv.URL, nil, nil)}
+	s := &Suite{compartida: &compartida{app: a, apex: "sytue.eu", Hub: api.NewHub(srv.URL, nil, nil)}}
 
 	falla.Store(true)
 	s.avisarEnLaCampana("Sytue Drive", "3.7.0")

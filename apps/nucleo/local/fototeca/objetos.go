@@ -18,6 +18,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/photos"
 )
 
 // # Los ficheros
@@ -47,22 +49,13 @@ func (f *Fototeca) ruta(sha string) string {
 	return filepath.Join(f.dir, "objetos", sha[:2], sha)
 }
 
-// esHuella dice si s es una huella SHA-256 en hexadecimal (minúsculas).
-func esHuella(s string) bool {
-	if len(s) != 2*sha256.Size {
-		return false
-	}
-	_, err := hex.DecodeString(s)
-	return err == nil && strings.ToLower(s) == s
-}
-
 // RutaEnClaro es dónde está en el disco el fichero con esa huella, si está: para dárselo
 // por su ruta a quien solo sabe leer ficheros (el reproductor de vídeo del sistema) sin
 // copiar un vídeo de varios GB. SOLO para leer: escribir ahí estropea la fototeca, y
 // borrar la foto para siempre lo quita.
 func (f *Fototeca) RutaEnClaro(sha string) (string, bool) {
 	sha = strings.ToLower(sha)
-	if !esHuella(sha) {
+	if !photos.EsHuella(sha) {
 		return "", false
 	}
 	ruta := f.ruta(sha)
@@ -148,7 +141,7 @@ func (f *Fototeca) colocar(ctx context.Context, tx *sql.Tx, s *subida) error {
 // apuntarParaBorrar anota en tx que esos ficheros pueden dejar de citarse.
 func apuntarParaBorrar(ctx context.Context, tx *sql.Tx, shas ...string) error {
 	for _, sha := range shas {
-		if !esHuella(sha) {
+		if !photos.EsHuella(sha) {
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO por_borrar (sha) VALUES (?)`, sha); err != nil {
@@ -279,7 +272,7 @@ func (f *Fototeca) barrerCarpeta(ctx context.Context, vivos map[string]bool, des
 // sobra dice si un fichero de objetos/ con ese nombre no lo cita nadie: una huella que no
 // está entre las vivas o un temporal.
 func sobra(nombre string, vivos map[string]bool) bool {
-	if esHuella(nombre) {
+	if photos.EsHuella(nombre) {
 		return !vivos[nombre]
 	}
 	return strings.HasPrefix(nombre, prefijoSubida) || strings.HasPrefix(nombre, ".compactando-")
@@ -287,7 +280,7 @@ func sobra(nombre string, vivos map[string]bool) bool {
 
 // abrirObjeto abre el fichero de esa huella para leerlo.
 func (f *Fototeca) abrirObjeto(sha string) (*os.File, error) {
-	if !esHuella(sha) {
+	if !photos.EsHuella(sha) {
 		return nil, ErrSource
 	}
 	o, err := os.Open(f.ruta(sha))

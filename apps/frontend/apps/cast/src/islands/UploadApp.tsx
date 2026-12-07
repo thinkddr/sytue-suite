@@ -52,6 +52,7 @@ import {
 import { medir } from '../client/medir.js';
 import { recomendada, sumar } from '../lib/calidades.js';
 import {
+  ACEPTA,
   cambiar,
   nuevo,
   progresoTotal,
@@ -312,7 +313,7 @@ function SubirFicheros({ locale, user, hubBaseUrl }: Omit<Props, 'drive'>): JSX.
               <input
                 ref={selector}
                 type="file"
-                accept="video/*,.mkv,.mov,.m4v,.webm"
+                accept={ACEPTA}
                 multiple
                 class="hidden"
                 aria-hidden="true"

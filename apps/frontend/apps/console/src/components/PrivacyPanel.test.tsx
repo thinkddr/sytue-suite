@@ -4,8 +4,9 @@
  *
  * El panel del registro RGPD contra un BFF falso: lo que se pinta de cada solicitud
  * (plazo vencido incluido), que el alta de alguien de fuera manda su correo y no una
- * cuenta, y que la supresión no se puede pulsar hasta escribir el correo de la
- * persona, ni sin decir antes qué borra y qué no. Ejecutar: `bun test`.
+ * cuenta, que la supresión no se puede pulsar hasta escribir el correo de la
+ * persona, ni sin decir antes qué borra y qué no, y que la copia de una solicitud
+ * de acceso se le pide a la persona (ADR 0089). Ejecutar: `bun test`.
  */
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, expect, test } from 'bun:test';
@@ -145,4 +146,67 @@ test('la supresión dice qué borra y no se pulsa hasta escribir el correo', asy
   await esperar();
   const post = peticiones.find((p) => p.url.endsWith('/erase'));
   expect(post?.body).toEqual({ confirm: 'PABLO@acme.test' });
+});
+
+async function abrir(detalle: DetalleRGPD, locale: 'en' | 'es' = 'en'): Promise<void> {
+  const lista: ListadoRGPD = { requests: [detalle.request], summary: { open: 1, overdue: 0 } };
+  bffFalso(detalle);
+  await act(async () => {
+    render(<PrivacyPanel locale={locale} personas={[]} inicial={lista} />, document.body);
+  });
+  const fila = [...document.querySelectorAll('button')].find((b) =>
+    b.textContent?.startsWith(detalle.request.subject_name || detalle.request.subject_email),
+  ) as HTMLButtonElement;
+  await act(async () => fila.click());
+  await esperar();
+}
+
+const acceso: SolicitudRGPD = { ...vencida, id: 'sol-2', kind: 'access', status: 'received' };
+
+// La de alguien de fuera: sin `subject_user_id`, que con exactOptionalPropertyTypes
+// se quita, no se pone a undefined.
+const { subject_user_id: _sinCuenta, ...accesoDeFuera } = acceso;
+
+// VISTO EN ROJO con el panel de antes: no había botón para pedir la copia.
+test('la copia de una solicitud de acceso se le pide a la persona, y la historia lo cuenta', async () => {
+  await abrir({
+    request: acceso,
+    events: [
+      { id: 1, at: '2026-09-01T09:00:00Z', action: 'created' },
+      { id: 2, at: '2026-09-02T09:00:00Z', action: 'copy.requested' },
+      { id: 3, at: '2026-09-03T09:00:00Z', action: 'copy.exported' },
+    ],
+    erasure: { available: false },
+  });
+  const texto = document.body.textContent ?? '';
+  expect(texto).toContain('only opens on their devices');
+  expect(texto).toContain('They were asked to generate their copy');
+  expect(texto).toContain('They generated their copy');
+  await act(async () => boton('Ask them for their copy').click());
+  await esperar();
+  expect(peticiones.find((p) => p.method === 'POST')?.url).toBe(
+    '/api/admin/privacy/requests/sol-2/copy',
+  );
+});
+
+// VISTO EN ROJO con el panel de antes: no decía nada de la copia.
+test('sin cuenta en la organización, la copia se prepara a mano', async () => {
+  await abrir({
+    request: {
+      ...accesoDeFuera,
+      subject_email: 'cliente@fuera.test',
+      subject_name: '',
+    },
+    events: [],
+    erasure: { available: false },
+  });
+  expect(document.body.textContent).toContain('prepare the copy by hand');
+  expect(() => boton('Ask them for their copy')).toThrow();
+});
+
+// VISTO EN ROJO quitando del panel la condición del tipo: la supresión enseñaba el botón.
+test('una supresión no ofrece la copia', async () => {
+  await abrir({ request: vencida, events: [], erasure: { available: true } });
+  expect(() => boton('Ask them for their copy')).toThrow();
+  expect(document.body.textContent).not.toContain('prepare the copy by hand');
 });

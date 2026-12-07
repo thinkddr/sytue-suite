@@ -46,7 +46,7 @@ func TestSiguienteTrasQuitarEsLaDeLaWeb(t *testing.T) {
 		{"sin abierta, nada", "", fuera("a"), ""},
 		{"la abierta no está en la lista (otra vista)", "x", fuera("x"), ""},
 	} {
-		if got := siguienteTrasQuitar(lista, c.abierta, c.quitadas); got != c.quiero {
+		if got := siguienteTrasQuitar(lista, c.abierta, c.quitadas, AvanceMasAntigua); got != c.quiero {
 			t.Errorf("%s: abre %q y la web abre %q", c.motivo, got, c.quiero)
 		}
 	}

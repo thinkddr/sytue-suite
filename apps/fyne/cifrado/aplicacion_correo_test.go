@@ -6,7 +6,10 @@ package cifrado
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/url"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -15,8 +18,10 @@ import (
 	fynetest "fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
+	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/ingress/matrixproof"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/ingress/vaultproof"
@@ -33,6 +38,10 @@ func (f autoridadFalsa) MatrixStorageAuthority(ctx context.Context, scope storag
 var scopeCorreo = storage.Scope{Tenant: "acme", Subject: "alice", Product: "mail"}
 
 // La misma regla que `elegirAlmacenCorreo` de la web, caso por caso.
+//
+// VISTO EN ROJO (2026-12-06), antes de leer el 403 `storage_access_denied`: «sin
+// acceso (403 en el sobre de httpx)» y «sin acceso (403 suelto)»: «eligió 3,
+// quería 5».
 func TestElegirAlmacenCorreo(t *testing.T) {
 	boveda := matrixproof.Authority{Version: 1, Scope: scopeCorreo, UserID: vaultproof.UserID(scopeCorreo), RootKey: "raiz", Generation: 6, Status: "active"}
 	matrix := boveda
@@ -53,6 +62,10 @@ func TestElegirAlmacenCorreo(t *testing.T) {
 		{"autoridad de Matrix confirmada", responde(matrix, nil), scopeCorreo, CorreoEnMatrix},
 		{"Matrix retirada (409 en el sobre de httpx)", responde(matrixproof.Authority{}, conflicto(`{"error":{"code":"storage_matrix_retired"}}`)), scopeCorreo, CorreoRetirado},
 		{"Matrix retirada (409 suelto)", responde(matrixproof.Authority{}, conflicto(`{"code":"storage_matrix_retired"}`)), scopeCorreo, CorreoRetirado},
+		{"sin acceso (403 en el sobre de httpx)", responde(matrixproof.Authority{}, &api.Error{Status: 403, Body: `{"error":{"code":"storage_access_denied"}}`}), scopeCorreo, CorreoSinAcceso},
+		{"sin acceso (403 suelto)", responde(matrixproof.Authority{}, &api.Error{Status: 403, Body: `{"code":"storage_access_denied"}`}), scopeCorreo, CorreoSinAcceso},
+		{"otro 403: la duda", responde(matrixproof.Authority{}, &api.Error{Status: 403, Body: `{"error":{"code":"forbidden"}}`}), scopeCorreo, CorreoDudoso},
+		{"el código de sin acceso sin 403: la duda", responde(matrixproof.Authority{}, conflicto(`{"code":"storage_access_denied"}`)), scopeCorreo, CorreoDudoso},
 		{"el código de la retirada sin 409: la duda", responde(matrixproof.Authority{}, &api.Error{Status: 503, Body: `{"code":"storage_matrix_retired"}`}), scopeCorreo, CorreoDudoso},
 		{"otro 409: la duda", responde(matrixproof.Authority{}, conflicto(`{"code":"otra_cosa"}`)), scopeCorreo, CorreoDudoso},
 		{"5xx: la duda", responde(matrixproof.Authority{}, &api.Error{Status: 503}), scopeCorreo, CorreoDudoso},
@@ -70,8 +83,15 @@ func TestElegirAlmacenCorreo(t *testing.T) {
 	}
 }
 
-// `destinoCorreo` de la web: la bóveda gana siempre; después, un traspaso pedido;
-// con Matrix retirada, solo pasar, y la duda sabiéndolo no abre Matrix.
+// `destinoCorreo` de la web: la bóveda gana siempre; sin acceso se explica; la
+// duda nunca lleva a vaciar (Matrix sin la salida, o «Reintentar» si Matrix no
+// abriría o hay un traspaso pedido a medias); con una respuesta clara, un traspaso
+// pedido; con Matrix retirada, solo pasar.
+//
+// VISTO EN ROJO (2026-12-06), con la regla de antes: «3/false/false/false: 2,
+// quería 7», «3/false/true/false: 2, quería 7», «3/true/false/false: 3, quería
+// 6», «5/false/false/false: 2, quería 8», «5/true/true/true: 3, quería 8» y
+// «3/true/false/true: 3, quería 6».
 func TestDestinoCorreo(t *testing.T) {
 	casos := []struct {
 		almacen                   AlmacenCorreo
@@ -84,15 +104,18 @@ func TestDestinoCorreo(t *testing.T) {
 		{CorreoEnMatrix, false, false, false, correoElegir},
 		{CorreoEnMatrix, false, true, false, correoMatrix},
 		{CorreoEnMatrix, true, true, false, correoTraspaso},
-		{CorreoDudoso, false, false, false, correoMatrix},
-		{CorreoDudoso, true, false, false, correoTraspaso},
+		{CorreoDudoso, false, false, false, correoMatrixDudoso},
+		{CorreoDudoso, false, true, false, correoMatrixDudoso},
+		{CorreoDudoso, true, false, false, correoSinComprobar},
+		{CorreoSinAcceso, false, false, false, correoSinAcceso},
+		{CorreoSinAcceso, true, true, true, correoSinAcceso},
 		// Matrix retirada (entrega 5).
 		{CorreoRetirado, false, false, true, correoPasar},
 		{CorreoRetirado, false, true, true, correoPasar},
 		{CorreoRetirado, true, false, true, correoTraspaso},
 		{CorreoDudoso, false, false, true, correoSinComprobar},
 		{CorreoDudoso, false, true, true, correoSinComprobar},
-		{CorreoDudoso, true, false, true, correoTraspaso},
+		{CorreoDudoso, true, false, true, correoSinComprobar},
 	}
 	for _, c := range casos {
 		if got := elegirDestinoCorreo(c.almacen, c.traspaso, c.sigue, c.retirada); got != c.quiero {
@@ -171,6 +194,26 @@ type repoCorreoFalso struct {
 func (r *repoCorreoFalso) Initialize(context.Context) error        { return r.inicializar }
 func (r *repoCorreoFalso) Close()                                  { r.cierres.Add(1) }
 func (r *repoCorreoFalso) Application() *MailApplicationRepository { return nil }
+
+// matrixFalsa hace de app de Matrix en los anfitriones que todavía pueden ir por ella:
+// el del correo y el de Drive, Photos y PDF.
+type matrixFalsa struct {
+	objeto   fyne.CanvasObject
+	retries  int
+	retiros  int
+	arrancar func() bool
+	arranco  []bool
+}
+
+func (m *matrixFalsa) Retire() { m.retiros++ }
+
+func (m *matrixFalsa) Objeto() fyne.CanvasObject { return m.objeto }
+
+// Retry es lo que haría PrivateApplication: preguntar a CanStart antes de abrir Matrix.
+func (m *matrixFalsa) Retry() {
+	m.retries++
+	m.arranco = append(m.arranco, m.arrancar())
+}
 
 type bancoCorreo struct {
 	t          *testing.T
@@ -358,8 +401,12 @@ func esperarCierre(n *atomic.Int32) bool {
 	return false
 }
 
-// Ante la duda, Matrix sin proponer vaciar; la salida «¿No puedes abrir tu
-// correo?» está debajo mientras Matrix no abre, y desaparece al abrir.
+// Ante la duda, Matrix sin proponer vaciar: ni la pantalla de elegir ni la
+// salida «¿No puedes abrir tu correo?» debajo, que vacía la bóveda. La duda puede
+// ocultar una bóveda que ya es la autoridad y tiene correo.
+//
+// VISTO EN ROJO (2026-12-06), con la salida debajo de Matrix en la duda: «ante
+// la duda se ofrece vaciar».
 func TestAnfitrionCorreoAnteLaDudaVaPorMatrix(t *testing.T) {
 	b := nuevoBancoCorreo(t)
 	b.elige = CorreoDudoso
@@ -368,6 +415,91 @@ func TestAnfitrionCorreoAnteLaDudaVaPorMatrix(t *testing.T) {
 	if len(b.puertas) != 0 || len(b.matrix.arranco) != 1 || !b.matrix.arranco[0] {
 		t.Fatal("ante la duda no va por Matrix")
 	}
+	if b.oferta != nil || b.enseña() != b.matrix.objeto {
+		t.Fatal("ante la duda se ofrece vaciar")
+	}
+	b.host.estadoMatrix(ApplicationFailed)
+	if b.oferta != nil {
+		t.Fatal("con Matrix sin abrir, la duda ofrece vaciar")
+	}
+}
+
+// Ante la duda se fue por Matrix y Matrix no abre: puede que la duda fuera solo la
+// red y que la autoridad ya sea de la bóveda (con el correo en la bóveda y Matrix
+// sin retirar, Matrix no abre: RootConsent.Ensure da ErrUnverified). Su
+// «Reintentar» no puede quedarse en Matrix: vuelve a preguntar a Rooms, y con la
+// respuesta clara va donde está el correo. Sin esto solo salía cerrar la app.
+//
+// VISTO EN ROJO (2026-12-06): «con Matrix sin abrir en la duda, la única
+// «Reintentar» es la de Matrix, que no vuelve a preguntar a Rooms».
+func TestAnfitrionCorreoDudaConMatrixQueNoAbreVuelveAPreguntar(t *testing.T) {
+	b := nuevoBancoCorreo(t)
+	b.elige = CorreoDudoso
+	b.host.adoptar()
+	b.esperar()
+	if !b.host.va(correoMatrix) || len(b.matrix.arranco) != 1 {
+		t.Fatal("ante la duda no va por Matrix")
+	}
+	b.host.estadoMatrix(ApplicationFailed)
+	if b.sinComprobar == nil || b.enseña() != b.sinComprobar || b.reintentar == nil {
+		t.Fatal("con Matrix sin abrir en la duda, la única «Reintentar» es la de Matrix, que no vuelve a preguntar a Rooms")
+	}
+	if b.oferta != nil || len(b.puertas) != 0 {
+		t.Fatal("con Matrix sin abrir en la duda se ofrece vaciar o se abre la bóveda")
+	}
+
+	// Vuelve la red: Rooms dice que el correo está en la bóveda.
+	b.elige = CorreoEnBoveda
+	b.reintentar()
+	b.esperar()
+	if b.matrix.retiros != 1 || b.host.matrixPuedeEmpezar() {
+		t.Fatal("al volver a preguntar, Matrix no se soltó")
+	}
+	if len(b.puertas) != 1 || b.ultimaPuerta().modo != puertaNormal || b.enseña() != b.ultimaPuerta().objeto {
+		t.Fatal("«Reintentar» no llevó a la bóveda que Rooms dio por autoridad")
+	}
+}
+
+// En la duda, «Reintentar» de la app (AplicacionCorreo.Retry) también vuelve a
+// preguntar mientras Matrix no abre; con Matrix ya abierta no la toca.
+//
+// VISTO EN ROJO (2026-12-06): «en la duda, Retry solo reintentó Matrix».
+func TestAnfitrionCorreoDudaRetryVuelveAPreguntar(t *testing.T) {
+	b := nuevoBancoCorreo(t)
+	b.elige = CorreoDudoso
+	b.host.adoptar()
+	b.esperar()
+	b.elige = CorreoRetirado
+	b.host.reintentar()
+	if b.matrix.retries != 1 || !b.host.ocupado {
+		t.Fatal("en la duda, Retry solo reintentó Matrix")
+	}
+	b.esperar()
+	if !b.host.va(correoPasar) || b.enseña() != b.pasar {
+		t.Fatal("al volver a preguntar no se ofrece pasar a la bóveda")
+	}
+
+	// Con el correo de Matrix abierto en la duda, Retry no lo suelta.
+	b.elige = CorreoDudoso
+	b.host.retirada.recordar(b.owner, false)
+	b.host.decidir()
+	b.esperar()
+	b.host.estadoMatrix(ApplicationReady)
+	retiros := b.matrix.retiros
+	b.host.reintentar()
+	if b.host.ocupado || b.matrix.retiros != retiros || !b.host.va(correoMatrix) {
+		t.Fatal("Retry soltó el correo de Matrix ya abierto")
+	}
+}
+
+// Con autoridad de Matrix confirmada y «seguir por ahora», la salida «¿No puedes
+// abrir tu correo?» está debajo mientras Matrix no abre, y desaparece al abrir.
+func TestAnfitrionCorreoMatrixConfirmadaConSalida(t *testing.T) {
+	b := nuevoBancoCorreo(t)
+	b.elige = CorreoEnMatrix
+	b.host.adoptar()
+	b.esperar()
+	b.seguir()
 	borde, ok := b.enseña().(*fyne.Container)
 	if !ok || b.oferta == nil || !contiene(borde, b.matrix.objeto) || !contiene(borde, b.oferta) {
 		t.Fatal("Matrix sin la salida del traspaso mientras no abre")
@@ -376,6 +508,184 @@ func TestAnfitrionCorreoAnteLaDudaVaPorMatrix(t *testing.T) {
 	if b.enseña() != b.matrix.objeto {
 		t.Fatal("con el correo de Matrix abierto se sigue ofreciendo vaciar")
 	}
+}
+
+// Rooms dice que la cuenta no tiene acceso (Sytue ID no la da por activa en la
+// organización): se explica, con «Reintentar», sin abrir Matrix ni la bóveda.
+//
+// VISTO EN ROJO (2026-12-06): «sin acceso no se explica: *fyne.Container».
+func TestAnfitrionCorreoSinAccesoLoExplica(t *testing.T) {
+	b := nuevoBancoCorreo(t)
+	b.elige = CorreoSinAcceso
+	b.host.adoptar()
+	b.esperar()
+	vacio, ok := b.enseña().(*ui.Vacio)
+	if !ok {
+		t.Fatalf("sin acceso no se explica: %T", b.enseña())
+	}
+	if vacio.Titulo != "vault.accessDenied" || vacio.Accion == nil || vacio.AccionSecundaria != nil {
+		t.Fatalf("sin acceso: %q, %v, %v", vacio.Titulo, vacio.Accion, vacio.AccionSecundaria)
+	}
+	if len(b.puertas) != 0 || len(b.matrix.arranco) != 0 || b.host.matrixPuedeEmpezar() || b.oferta != nil {
+		t.Fatal("sin acceso se abrió Matrix o la bóveda")
+	}
+	// «Reintentar» vuelve a preguntar.
+	b.elige = CorreoEnBoveda
+	vacio.Accion.(*ui.Boton).AlPulsar()
+	b.esperar()
+	if len(b.puertas) != 1 || b.ultimaPuerta().modo != puertaNormal {
+		t.Fatal("«Reintentar» no volvió a preguntar a Rooms")
+	}
+}
+
+// La bóveda abre pero el correo no arranca: además de «Reintentar», deja vaciar
+// como la web (`vault.failed`), con casilla, y vacía con una puerta nueva.
+//
+// VISTO EN ROJO (2026-12-06): «el fallo del correo no ofrece vaciar».
+func TestAnfitrionCorreoFalloAlArrancarDejaVaciarConConfirmacion(t *testing.T) {
+	b := nuevoBancoCorreo(t)
+	b.elige = CorreoEnBoveda
+	abrir := b.host.abrir
+	b.host.abrir = func(ctx context.Context, vault *pqvault.Vault) (recursosCorreo, repositorioCorreo, error) {
+		recursos, repo, err := abrir(ctx, vault)
+		if repo != nil {
+			repo.(*repoCorreoFalso).inicializar = errors.New("la importación no cuadra")
+		}
+		return recursos, repo, err
+	}
+	b.host.adoptar()
+	b.esperar()
+	b.entregar(b.ultimaPuerta())
+	b.esperar()
+	vacio, ok := b.enseña().(*ui.Vacio)
+	if !ok || vacio.Accion == nil || vacio.AccionSecundaria == nil {
+		t.Fatal("el fallo del correo no ofrece vaciar")
+	}
+	vaciar := vacio.AccionSecundaria.(*ui.Boton)
+	if vaciar.Texto != "vault.empty" {
+		t.Fatal("la salida no es vaciar:", vaciar.Texto)
+	}
+	vaciar.AlPulsar()
+	_, peligro, volver := confirmacionVaciarDe(t, b.enseña())
+	// Sin la casilla no se vacía nada; «Volver» vuelve al aviso.
+	peligro.Tapped(nil)
+	if len(b.puertas) != 1 {
+		t.Fatal("vació sin la casilla")
+	}
+	volver.AlPulsar()
+	if v, ok := b.enseña().(*ui.Vacio); !ok || v.AccionSecundaria == nil {
+		t.Fatal("«Volver» no vuelve al aviso con vaciar")
+	}
+	v, _ := b.enseña().(*ui.Vacio)
+	v.AccionSecundaria.(*ui.Boton).AlPulsar()
+	casilla, peligro, _ := confirmacionVaciarDe(t, b.enseña())
+	casilla.Marcada = true
+	casilla.AlCambiar(true)
+	if peligro.Inerte {
+		t.Fatal("la casilla no habilita vaciar")
+	}
+	peligro.Tapped(nil)
+	if len(b.puertas) != 2 || !b.puertas[1].vaciando || b.puertas[1].vida == nil || b.puertas[1].modo != puertaNormal {
+		t.Fatal("vaciar no abrió una puerta nueva vaciando")
+	}
+	if !b.puertas[0].cerrada || b.host.matrixPuedeEmpezar() || !b.host.va(correoBoveda) {
+		t.Fatal("la puerta anterior sigue o se pasó a Matrix")
+	}
+}
+
+// La bóveda abre y el correo no arranca por algo que no está en lo guardado: sin
+// red, el servidor caído o saturado, un plazo vencido, la sesión que caducó, el
+// trabajo en pausa, otro dispositivo copiando o una cuenta sin acceso. Ahí solo
+// «Reintentar»: vaciar no lo arregla y borraría el correo que solo está en la
+// bóveda, el recibido desde que la cuenta pasó a ella (sus secretos de entrada son
+// registros de la bóveda; sin ellos, los sobres que guarda el servidor no se
+// abren). Lo que sí falla en lo guardado sigue ofreciendo vaciar.
+//
+// VISTO EN ROJO (2026-12-06): «sin red: un fallo que no está en lo guardado ofrece
+// vaciar el correo de la bóveda», y lo mismo con «503», «429», «401», «403 sin
+// acceso», «plazo vencido», «trabajo en pausa», «sesión caducada» y «otro
+// dispositivo copiando».
+func TestAnfitrionCorreoFalloAjenoALoGuardadoNoOfreceVaciar(t *testing.T) {
+	falla := func(t *testing.T, err error) *ui.Vacio {
+		t.Helper()
+		b := nuevoBancoCorreo(t)
+		b.elige = CorreoEnBoveda
+		b.fallaAbrir = err
+		b.host.adoptar()
+		b.esperar()
+		b.entregar(b.ultimaPuerta())
+		b.esperar()
+		vacio, ok := b.enseña().(*ui.Vacio)
+		if !ok || vacio.Accion == nil {
+			t.Fatal("el fallo no deja reintentar")
+		}
+		return vacio
+	}
+	ajenos := []struct {
+		nombre string
+		err    error
+	}{
+		{"sin red", &url.Error{Op: "Get", URL: "https://rooms.example.test", Err: syscall.ECONNREFUSED}},
+		{"503", &api.Error{Status: 503}},
+		{"429", &api.Error{Status: 429}},
+		{"401", &api.Error{Status: 401}},
+		{"403 sin acceso", &api.Error{Status: 403, Body: `{"error":{"code":"storage_access_denied"}}`}},
+		{"plazo vencido", fmt.Errorf("preparar: %w", context.DeadlineExceeded)},
+		{"trabajo en pausa", offline.ErrWorkPaused},
+		{"sesión caducada", auth.ErrLoginRequired},
+		{"otro dispositivo copiando", pqvault.ErrCopyInProgress},
+	}
+	for _, c := range ajenos {
+		t.Run(c.nombre, func(t *testing.T) {
+			if falla(t, c.err).AccionSecundaria != nil {
+				t.Errorf("%s: un fallo que no está en lo guardado ofrece vaciar el correo de la bóveda", c.nombre)
+			}
+		})
+	}
+	guardados := []struct {
+		nombre string
+		err    error
+	}{
+		{"registro que no cuadra", storage.ErrRecord},
+		{"409", &api.Error{Status: 409, Body: `{"error":{"code":"private_storage_snapshot_changed"}}`}},
+		{"sin código", errors.New("la importación no cuadra")},
+	}
+	for _, c := range guardados {
+		t.Run(c.nombre, func(t *testing.T) {
+			if falla(t, c.err).AccionSecundaria == nil {
+				t.Errorf("%s: lo que falla en lo guardado se queda sin vaciar", c.nombre)
+			}
+		})
+	}
+}
+
+// confirmacionVaciarDe busca la casilla, el botón de vaciar y «Volver».
+func confirmacionVaciarDe(t *testing.T, o fyne.CanvasObject) (*ui.Eleccion, *ui.Boton, *ui.Boton) {
+	t.Helper()
+	confirmacion, ok := o.(*fyne.Container)
+	if !ok {
+		t.Fatalf("vaciar no pidió confirmación: %T", o)
+	}
+	var casilla *ui.Eleccion
+	var peligro, volver *ui.Boton
+	for _, o := range confirmacion.Objects {
+		switch v := o.(type) {
+		case *ui.Eleccion:
+			casilla = v
+		case *fyne.Container:
+			for _, b := range v.Objects {
+				if boton, ok := b.(*ui.Boton); ok && boton.Variante == ui.Peligro {
+					peligro = boton
+				} else if ok {
+					volver = boton
+				}
+			}
+		}
+	}
+	if casilla == nil || peligro == nil || volver == nil || !peligro.Inerte {
+		t.Fatal("la confirmación no tiene casilla, botón de peligro inerte y «Volver»")
+	}
+	return casilla, peligro, volver
 }
 
 func contiene(c *fyne.Container, o fyne.CanvasObject) bool {
@@ -503,9 +813,10 @@ func TestAnfitrionCorreoTraspasoTrasUnFalloNoVaciaOtraVez(t *testing.T) {
 // La salida debajo de Matrix suelta Matrix y abre la bóveda nueva del traspaso.
 func TestAnfitrionCorreoSalidaDesdeMatrix(t *testing.T) {
 	b := nuevoBancoCorreo(t)
-	b.elige = CorreoDudoso
+	b.elige = CorreoEnMatrix
 	b.host.adoptar()
 	b.esperar()
+	b.seguir()
 	if b.confirmarDesdeMatrix == nil {
 		t.Fatal("sin salida debajo de Matrix")
 	}

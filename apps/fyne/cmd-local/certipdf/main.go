@@ -106,8 +106,8 @@ func main() {
 	firma.pantalla(p, propio(idioma, "anclasTitulo"))
 	// La autoridad de sellado y las anclas, también en Ajustes (la pestaña de CertiPDF).
 	l.AjustesDeLaApp("CertiPDF", func(fyne.Window) fyne.CanvasObject { return p.AjustesLocales() })
-	ocr := &reconocedor{asistir: ia.leer, buscar: buscarTesseract, sistema: ocrWindows{}}
-	p.NotaOCR = func() string { return ocr.descripcion(idioma) }
+	ocr := nuevoReconocedor(ia.leer)
+	p.NotaOCR = func() string { return notaOCR(ocr, idioma) }
 	pdf.ConLocal(api.PDFLocal{Sello: firma.opcionesSello, Anclas: firma.pool, Reconocedor: ocr})
 
 	c := &control{a: a, l: l, w: w, t: tr, pdf: pdf, disco: disco, p: p}

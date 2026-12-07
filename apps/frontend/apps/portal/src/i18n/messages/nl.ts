@@ -92,6 +92,7 @@ export const nl: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Meldingen van {app} per type',
   'inbox.prefsKindCritical': 'Altijd aan: hier moet je iets mee doen',
   'inbox.prefsKind.messages': 'Nieuwe e-mails',
+  'inbox.prefsKind.heldMail': 'E-mail die wacht op het overzetten naar de kluis',
   'inbox.prefsKind.directMessages': 'Directe berichten',
   'inbox.prefsKind.mentions': 'Vermeldingen',
   'inbox.prefsKind.invitations': 'Uitnodigingen',
@@ -758,6 +759,8 @@ export const nl: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} reageerde niet, dus er kunnen resultaten ontbreken. Probeer het zo meteen opnieuw.',
   'search.partialJoin': ' en ',
+  'recent.onDevice':
+    'De activiteit van {sources} is versleuteld op je apparaten en wordt hier niet getoond: je ziet hem in de app zelf.',
   'search.showing': '{count} van {total} resultaten weergegeven.',
   'search.loadMore': 'Meer resultaten laden',
   'search.loadMoreFailed': 'Er konden geen extra resultaten worden geladen. Probeer het opnieuw.',

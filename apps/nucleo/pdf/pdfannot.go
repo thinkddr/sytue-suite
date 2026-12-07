@@ -108,7 +108,7 @@ func AnadirAnotacionesPDF(doc *PDFDoc, anots []Anotacion) ([]byte, error) {
 		porPagina[a.Pagina] = append(porPagina[a.Pagina], a)
 	}
 
-	if doc.conservaFirmas() {
+	if doc.conservaFirmas() || doc.anexaPorAdjuntos(anexoAnotaciones) {
 		return anexarAnotaciones(doc, porPagina)
 	}
 

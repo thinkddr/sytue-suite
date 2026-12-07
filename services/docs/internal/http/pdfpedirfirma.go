@@ -206,7 +206,7 @@ func (h *Handler) pedirFirma(w http.ResponseWriter, r *http.Request) {
 		enlace, token, cuerpo = hubnotify.EnlacePDF(h.publicURL, "", ""), "", ""
 	}
 	if !p.Silenciada {
-		h.avisoDeFirma(r, p.ID, destinatario, "docs.signature.requested", quien+" asks you to sign “"+nombre+"”",
+		h.avisoDeFirma(r, p.ID, destinatario, externo, "docs.signature.requested", quien+" asks you to sign “"+nombre+"”",
 			enlace, map[string]string{"actor": quien, "name": nombre}, token, conPie(cuerpo, "Open the PDF to sign it:"))
 	}
 	httpx.JSON(w, r, http.StatusCreated, p.ParaQuienPide())
@@ -406,7 +406,7 @@ func (h *Handler) firmarPeticion(w http.ResponseWriter, r *http.Request) {
 	} else {
 		token = ""
 	}
-	h.avisoDeFirma(r, p.ID, p.Solicitante, "docs.signature.completed", actor+" signed “"+nombre+"”",
+	h.avisoDeFirma(r, p.ID, p.Solicitante, false, "docs.signature.completed", actor+" signed “"+nombre+"”",
 		h.enlacePDF(r, firmadoRuta), map[string]string{"actor": actor, "name": nombre}, token, cuerpo)
 	if p.Siguiente != nil {
 		// En una cadena, ahora le toca a la siguiente, sobre lo que se acaba de firmar.
@@ -428,7 +428,7 @@ func (h *Handler) rechazarPeticionFirma(w http.ResponseWriter, r *http.Request) 
 	}
 	actor := h.actorDeFirma(r, p)
 	nombre := nombreDeRuta(p.Ruta)
-	h.avisoDeFirma(r, p.ID, p.Solicitante, "docs.signature.declined", actor+" declined to sign “"+nombre+"”",
+	h.avisoDeFirma(r, p.ID, p.Solicitante, false, "docs.signature.declined", actor+" declined to sign “"+nombre+"”",
 		h.enlacePDF(r, p.Ruta), map[string]string{"actor": actor, "name": nombre}, "", "")
 	httpx.JSON(w, r, http.StatusOK, p.ParaQuienFirma())
 }
@@ -447,11 +447,23 @@ func (h *Handler) cancelarPeticionFirma(w http.ResponseWriter, r *http.Request) 
 	h.revocarSiSobra(r.Context(), authn.Token(r), p)
 	// Sale de los pendientes de quien tenía que firmar.
 	if p.Destinatario != "" {
-		hubnotify.AvisarTambien(r.Context(), p.Destinatario)
+		hubnotify.AvisarTambien(r.Context(), senalDeFirma(p.Destinatario, p.Externo))
 	} else if p.DestinatarioCorreo != "" {
 		hubnotify.AvisarTambien(r.Context(), hubnotify.PorCorreo(p.DestinatarioCorreo))
 	}
 	httpx.NoContent(w)
+}
+
+// senalDeFirma es a quién va la señal de cambios para `sub`. Quien firma desde OTRA
+// organización ve la petición en la suya (docs_firmas_de_fuera la lista desde
+// cualquiera), no en la de quien pidió, que es donde se escribe: la señal le va a
+// todas sus sesiones (hubnotify.ALaPersona). Sin esto salía en la organización de
+// quien pidió y su widget no se enteraba.
+func senalDeFirma(sub string, deFuera bool) string {
+	if deFuera {
+		return hubnotify.ALaPersona(sub)
+	}
+	return sub
 }
 
 // peticionDeLaRuta es quien llama y el id de la ruta, ya validado como UUID.
@@ -553,17 +565,18 @@ func (h *Handler) enlacePDF(r *http.Request, ruta string) string {
 }
 
 // avisoDeFirma deja el aviso del Hub (origen `pdf`: lo abre CertiPDF) con `enlace` y,
-// con `cuerpo`, el correo desde avisos@.
-func (h *Handler) avisoDeFirma(r *http.Request, id, para, tipo, titulo, enlace string, params map[string]string, token, cuerpo string) {
+// con `cuerpo`, el correo desde avisos@. `deFuera`: `para` firma desde otra
+// organización (senalDeFirma).
+func (h *Handler) avisoDeFirma(r *http.Request, id, para string, deFuera bool, tipo, titulo, enlace string, params map[string]string, token, cuerpo string) {
 	t, _ := tenancy.From(r.Context())
-	h.avisarDeFirma(r.Context(), t.Slug, id, para, tipo, titulo, enlace, params, token, cuerpo)
+	h.avisarDeFirma(r.Context(), t.Slug, id, para, deFuera, tipo, titulo, enlace, params, token, cuerpo)
 }
 
 // avisarDeFirma es [Handler.avisoDeFirma] sin petición: el barrido de cada hora
 // también avisa, y dice él de qué organización.
-func (h *Handler) avisarDeFirma(ctx context.Context, tenant, id, para, tipo, titulo, enlace string, params map[string]string, token, cuerpo string) {
+func (h *Handler) avisarDeFirma(ctx context.Context, tenant, id, para string, deFuera bool, tipo, titulo, enlace string, params map[string]string, token, cuerpo string) {
 	// Lo pendiente de la otra parte ha cambiado: su widget de CertiPDF también.
-	hubnotify.AvisarTambien(ctx, para)
+	hubnotify.AvisarTambien(ctx, senalDeFirma(para, deFuera))
 	asunto := ""
 	if cuerpo != "" {
 		asunto = titulo

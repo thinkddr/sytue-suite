@@ -88,6 +88,7 @@ export const da: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Notifikationer fra {app} efter type',
   'inbox.prefsKindCritical': 'Altid slået til: de kræver handling fra dig',
   'inbox.prefsKind.messages': 'Nye e-mails',
+  'inbox.prefsKind.heldMail': 'Mail, der venter på flytningen til boksen',
   'inbox.prefsKind.directMessages': 'Direkte beskeder',
   'inbox.prefsKind.mentions': 'Omtaler',
   'inbox.prefsKind.invitations': 'Invitationer',
@@ -740,6 +741,8 @@ export const da: AppCatalog<typeof en> = {
   'recent.hubDown': 'Hub svarer ikke lige nu. Dit arbejde er i sikkerhed; prøv igen.',
   'search.partial': '{sources} svarede ikke, så der kan mangle resultater. Prøv igen om lidt.',
   'search.partialJoin': ' og ',
+  'recent.onDevice':
+    'Aktiviteten fra {sources} er krypteret på dine enheder og vises ikke her: du kan se den i den pågældende app.',
   'search.showing': 'Viser {count} af {total} resultater.',
   'search.loadMore': 'Indlæs flere resultater',
   'search.loadMoreFailed': 'Flere resultater kunne ikke indlæses. Prøv igen.',

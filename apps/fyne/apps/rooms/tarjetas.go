@@ -50,6 +50,14 @@ type Voto struct {
 	Subs  []string
 }
 
+// relojTarjetas es el «ahora» de «Fuera de plazo»; los tests lo congelan.
+var relojTarjetas = time.Now
+
+// FueraDePlazo es la tarea con fecha que venció sin hacerse: «Fuera de plazo», en rojo.
+func (t *Tarjeta) FueraDePlazo(ahora time.Time) bool {
+	return t.Tipo == "task" && !t.Vence.IsZero() && t.VotoDe("done").Veces == 0 && t.Vence.Before(ahora)
+}
+
 // tarjetaDe es la tarjeta del servicio vista por `yo`.
 func tarjetaDe(c *api.RoomsCard, yo string) *Tarjeta {
 	if c == nil || c.Kind == "" {
@@ -146,7 +154,7 @@ type VistaTarjeta struct {
 
 // NuevaVistaTarjeta crea la vista.
 func NuevaVistaTarjeta(t *i18n.Translator, l i18n.Locale, c *Tarjeta, alVotar func(string, bool)) *VistaTarjeta {
-	v := &VistaTarjeta{T: t, Locale: l, Tarjeta: c, AlVotar: alVotar, Ahora: time.Now}
+	v := &VistaTarjeta{T: t, Locale: l, Tarjeta: c, AlVotar: alVotar, Ahora: relojTarjetas}
 	v.ExtendBaseWidget(v)
 	return v
 }
@@ -262,7 +270,7 @@ func (v *VistaTarjeta) tarea() fyne.CanvasObject {
 		objs = append(objs, ui.NuevoRotulo(t.T("card.taskAssignee", i18n.Vars{"name": c.Asignado}), escalonMeta, ui.Normal, "text-subtle"))
 	}
 	if !c.Vence.IsZero() {
-		fuera := !hecha && c.Vence.Before(v.Ahora())
+		fuera := c.FueraDePlazo(v.Ahora())
 		s := t.T("card.taskDue", i18n.Vars{"date": i18n.FormatDate(v.Locale, c.Vence.Local())})
 		token := "text-subtle"
 		if fuera {
@@ -583,6 +591,7 @@ func (sa *Sala) EnviarTarjeta(texto string, card *api.RoomsCard) {
 		}
 		if canal == sa.abierto && !slices.ContainsFunc(sa.mensajes, func(x api.RoomsMessage) bool { return x.ID == m.ID }) {
 			sa.mensajes = append(sa.mensajes, m)
+			sa.recortarAbajo()
 			sa.pintarMensajes()
 			sa.P.Canal.Historial.Refresh()
 		}

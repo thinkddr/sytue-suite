@@ -99,6 +99,9 @@ func TestPrivateCastFacadeUsesDeviceMediaAndBlocksAllLegacyDoors(t *testing.T) {
 		},
 		func() error { _, err := private.Update(t.Context(), "video", CastChanges{}); return err },
 		func() error { return private.Delete(t.Context(), "video") },
+		func() error { _, err := private.Conversions(t.Context(), "video"); return err },
+		func() error { _, err := private.Convert(t.Context(), "video", "mp4"); return err },
+		func() error { return private.DeleteConversion(t.Context(), "video", "mp4") },
 	}
 	for _, check := range checks {
 		if err := check(); !errors.Is(err, ErrPrivateCastOperation) {

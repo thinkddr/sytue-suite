@@ -396,7 +396,9 @@ func TestMedirCompatibilidad(t *testing.T) {
 func valoresDePrueba(campos []CampoFormulario) map[string]string {
 	v := map[string]string{}
 	for _, c := range campos {
-		if c.SoloLectura || c.Nombre == "" {
+		// Un campo calculado no lo rellena nadie: su valor lo pone el cálculo, y
+		// medir si se relee el de la sonda sería medir que el cálculo no corrió.
+		if c.SoloLectura || c.Nombre == "" || c.Calculado {
 			continue
 		}
 		switch c.Tipo {

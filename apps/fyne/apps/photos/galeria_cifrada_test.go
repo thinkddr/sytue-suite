@@ -129,11 +129,19 @@ func TestSiElDriveCifradoNoAbreSeDiceYSeReintenta(t *testing.T) {
 	}
 
 	a.Ir(RutaFotos)
-	test.Tap(boton(mostrar))
-	if pedidas.Load() != 1 {
-		t.Fatalf("sin la clave, al entrar se pidió abrir (%d) o «Mostrar» no lo pidió", pedidas.Load())
+	ofrece := boton(mostrar)
+	if n := pedidas.Load(); n != 0 {
+		t.Fatalf("sin la clave, al entrar ya se pidió abrir (%d veces)", n)
 	}
+	test.Tap(ofrece)
+	// Pedir abrir va en la rutina de la sesión: se espera, no se cuenta en el acto.
+	// INTERMITENTE (2026-12-06) al contarlo en el acto: con los paquetes en paralelo salió
+	// «se pidió abrir (0)», la rutina aún no había corrido.
+	esperar(t, "«Mostrar» no pidió abrir el Drive de la bóveda", func() bool { return pedidas.Load() > 0 })
 	b := boton(reintentar)
+	if n := pedidas.Load(); n != 1 {
+		t.Fatalf("«Mostrar» pidió abrir %d veces, no una", n)
+	}
 	if a.cif.fallo != a.v.Traduce("gallery.encrypted.failed") || slices.Contains(rotulosDeBotones(a.seccionCifradas()), mostrar) {
 		t.Fatalf("sin abrir a tiempo: fallo %q, botones %q", a.cif.fallo, rotulosDeBotones(a.seccionCifradas()))
 	}

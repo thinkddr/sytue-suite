@@ -10,6 +10,10 @@
  *
  * Se reenvía `Range` y se devuelve `206` con su `Content-Range`: sin eso el
  * reproductor no puede buscar en el WebM ni pedir un segmento a medias.
+ *
+ * De la consulta solo pasa `?download=<nombre>` (el original y las conversiones): con
+ * él el servicio contesta `Content-Disposition: attachment` con ese nombre ya
+ * saneado, y esa cabecera vuelve tal cual. Lo demás de la consulta no llega.
  */
 import type { APIRoute } from 'astro';
 import { rutaQueEscapa } from '@sytue/auth/server';
@@ -24,15 +28,18 @@ const HACIA_FUERA = [
   'accept-ranges',
   'cache-control',
   'last-modified',
+  'content-disposition',
 ];
 
 const media: APIRoute = async (ctx) => {
   const ruta = ctx.params.ruta ?? '';
   if (rutaQueEscapa(ruta)) return new Response(null, { status: 400 });
   const rango = ctx.request.headers.get('range');
+  const descarga = ctx.url.searchParams.get('download');
+  const consulta = descarga ? `?download=${encodeURIComponent(descarga)}` : '';
   let res: Response;
   try {
-    res = await fetch(`${DESTINO}/media/${ruta}`, {
+    res = await fetch(`${DESTINO}/media/${ruta}${consulta}`, {
       method: ctx.request.method,
       headers: rango ? { range: rango } : {},
     });

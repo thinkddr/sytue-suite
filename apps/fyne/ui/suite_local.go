@@ -99,3 +99,6 @@ func avisoDeRespaldo(a fyne.App, titulo, cuerpo string) { anfitrion.AvisoDeRespa
 
 // appAbierta: sin enchufes de la suite, ninguna.
 func appAbierta(string) bool { return false }
+
+// pendientesNotepads: sin sesión no hay cola de Notepads.
+func pendientesNotepads() int { return 0 }

@@ -212,7 +212,7 @@ func TestEntrarSinEscenaCargaUnaVez(t *testing.T) {
 	aparte(t)
 	app := test.NewApp()
 	defer app.Quit()
-	s := &Suite{app: widgetApp{app}, Sesion: auth.NewSession(auth.Tokens{}, nil, nil)}
+	s := &Suite{compartida: &compartida{app: widgetApp{app}, Sesion: auth.NewSession(auth.Tokens{}, nil, nil)}}
 	s.visto = ajustes.Leer()
 	e := s.ProbarSinEscena()
 	var cargas atomic.Int32

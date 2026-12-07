@@ -20,6 +20,7 @@ import (
 
 	imapserver "github.com/emersion/go-imap/v2/imapserver"
 
+	"git.sytue.eu/sytue/one/platform/pkg/auditlog"
 	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 	"git.sytue.eu/sytue/one/platform/pkg/objectstore"
 	"git.sytue.eu/sytue/one/services/mail/internal/store"
@@ -56,13 +57,16 @@ type Deps struct {
 	// Hub recibe la señal de cambios del widget de Mail (hubnotify.AvisarCambio) de lo
 	// que se marca, mueve o borra por IMAP. nil = sin señal.
 	Hub *hubnotify.Client
+	// Traza anota cada correo que se entrega por FETCH (docs/security.md §1.7): el
+	// IMAP no pasa por el middleware HTTP de la traza. nil = sin traza.
+	Traza *auditlog.Registro
 }
 
 // New construye el servidor IMAP con el backend de Sytue Mail.
 func New(d Deps) *Server {
 	be := &backend{
 		store: d.Store, blobs: d.Blobs, auth: d.Auth, hostname: d.Hostname, logger: d.Logger,
-		maxAuthFailPerMin: d.MaxAuthFailuresPerMinPerIP, hub: d.Hub,
+		maxAuthFailPerMin: d.MaxAuthFailuresPerMinPerIP, hub: d.Hub, traza: d.Traza,
 	}
 	srv := imapserver.New(&imapserver.Options{
 		NewSession:   be.newSession,

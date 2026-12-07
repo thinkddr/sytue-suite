@@ -104,6 +104,9 @@ type cuentaBarra struct {
 
 	// cuenta es el cliente de Sytue ID; nil, el de la sesión. Lo cambian las pruebas.
 	cuenta *api.Account
+	// pendientes cuenta lo que hay sin subir antes de salir; nil, PendientesSalida de
+	// la sesión. Lo cambian las pruebas, para hacerlo fallar.
+	pendientes func() (int, error)
 }
 
 func nuevaCuentaBarra(t *i18n.Translator, s *suiteSesion) *cuentaBarra {
@@ -334,7 +337,7 @@ func (c *cuentaBarra) contenido() []fyne.CanvasObject {
 		e.menu = c.menu
 		out = append(out, e)
 	}
-	out = append(out, NuevoSeparadorMenu(), c.preferencias(estado), c.miCuenta(),
+	out = append(out, NuevoSeparadorMenu(), c.preferencias(estado), c.miCuenta(), c.borrarCuenta(),
 		NuevoSeparadorMenu(), c.entrarOSalir(estado))
 	return out
 }
@@ -655,6 +658,25 @@ func (c *cuentaBarra) miCuenta() fyne.CanvasObject {
 	return e
 }
 
+// borrarCuenta lleva directamente a la baja de Sytue ID (`/account/delete`, ADR 0054),
+// que reautentica, dice qué se borra y pide confirmarlo. Como «Mi cuenta», es la web y
+// no una pantalla nativa. Está aquí, a un toque desde cualquier app, porque la App Store
+// exige que borrar la cuenta sea fácil de encontrar dentro de la app (directriz
+// 5.1.1(v)); antes había que pasar por «Mi cuenta» y buscarlo en la página. Es la
+// entrada que tiene AccountMenu.tsx en el mismo sitio.
+func (c *cuentaBarra) borrarCuenta() fyne.CanvasObject {
+	e := NuevoElementoMenu(c.t.T("account.deleteAccount", nil), iconos.Papelera, func() {
+		base := api.ServiceURL(api.ApexProd, "id")
+		if c.s != nil {
+			base = c.s.URL("id")
+		}
+		_ = api.AbrirFuera(fyne.CurrentApp(), base+"/account/delete")
+	})
+	e.TamIcono = 18 // `<Icon name="trash" size={18} />`
+	e.menu = c.menu
+	return e
+}
+
 // entrarOSalir es «Cerrar sesión» —en rojo y separado— o, sin sesión, la entrada para
 // iniciarla.
 //
@@ -679,25 +701,41 @@ func (c *cuentaBarra) entrarOSalir(e estadoSesion) fyne.CanvasObject {
 		entrar.menu = c.menu
 		return entrar
 	}
-	salir := NuevoElementoMenu(c.t.T("account.signOut", nil), iconos.Salir, func() {
-		if c.s != nil {
-			captured, err := c.s.AutorizarSalida()
-			if err != nil {
-				c.mostrarFalloCierre()
-				return
-			}
-			pending, err := c.s.PendientesSalida()
-			if err != nil {
-				c.mostrarFalloCierre(intentoCierre{autorizacion: captured})
-				return
-			}
-			c.salirAutorizado(pending, captured)
-		}
-	})
+	salir := NuevoElementoMenu(c.t.T("account.signOut", nil), iconos.Salir, c.pedirSalida)
 	salir.Peligro = true
 	salir.TamIcono = 18
 	salir.menu = c.menu
 	return salir
+}
+
+// pedirSalida es «Cerrar sesión» del menú: captura la cuenta, cuenta lo que hay sin
+// subir y pregunta. Si no se puede contar, el aviso del fallo ofrece también
+// descartarlo: sin esa salida, un diario que no se deja leer dejaba la sesión sin
+// poder cerrarse nunca.
+func (c *cuentaBarra) pedirSalida() {
+	if c.s == nil {
+		return
+	}
+	captured, err := c.s.AutorizarSalida()
+	if err != nil {
+		c.mostrarFalloCierre()
+		return
+	}
+	pending, err := c.contarPendientes()
+	if err != nil {
+		c.mostrarFalloCierre(intentoCierre{autorizacion: captured, sinContar: true})
+		return
+	}
+	c.salirAutorizado(pending, captured)
+}
+
+// contarPendientes es lo que hay sin subir antes de salir: c.pendientes o, sin él,
+// PendientesSalida.
+func (c *cuentaBarra) contarPendientes() (int, error) {
+	if c.pendientes != nil {
+		return c.pendientes()
+	}
+	return c.s.PendientesSalida()
 }
 
 // salir avisa, antes de cerrar sesión, de lo que hay sin subir en este equipo
@@ -720,12 +758,27 @@ func (c *cuentaBarra) salir(pendientes int) {
 // elige subirlo, descartarlo o no salir. Si al subir queda algo (sin red, rechazado,
 // diario sin origen o de otra organización), se vuelve a preguntar con lo que quede.
 func (c *cuentaBarra) salirAutorizado(pendientes int, captured autorizacionSalida) {
+	c.avisarPendientes(pendientes, captured, false)
+}
+
+// avisarPendientes es el diálogo de salirAutorizado. El texto de Notepads solo vale
+// si todo lo pendiente es suyo y «Subir» puede enviarlo: la cifra incluye también los
+// diarios de la bóveda de las demás apps (un correo en cola, una subida a Drive), y
+// con la fuente de Notes retenida (fuera de `legacy`, ADR 0091) «Subir» no envía nada,
+// porque la cola no sale en claro hacia una fuente congelada. En esos dos casos
+// (atascado: «Subir» no bajó la cifra) se dice qué hay y cómo salir sin perderlo, en
+// vez de dejar «Descartar» como lo único que hace algo.
+func (c *cuentaBarra) avisarPendientes(pendientes int, captured autorizacionSalida, atascado bool) {
 	if captured.Vigente() != nil {
 		return
 	}
 	if pendientes == 0 {
 		c.cerrarSesionAutorizada(&captured, false)
 		return
+	}
+	titulo, cuerpoClave := "account.signOutPending.title", "account.signOutPending.body"
+	if atascado || pendientes > pendientesNotepads() {
+		titulo, cuerpoClave = "account.signOutPending.titleMixed", "account.signOutPending.bodyMixed"
 	}
 	lienzo := fyne.CurrentApp().Driver().CanvasForObject(c.boton)
 	if lienzo == nil {
@@ -744,15 +797,15 @@ func (c *cuentaBarra) salirAutorizado(pendientes int, captured autorizacionSalid
 			parar()
 			fyne.Do(func() {
 				d.Cerrar()
-				c.salirAutorizado(quedan, captured)
+				c.avisarPendientes(quedan, captured, quedan >= pendientes)
 			})
 		}()
 	}).Con(Primario, TallaMD)
 	cancelar := NuevoBoton(c.t.T("ui.cancel", nil), func() { d.Cerrar() }).Con(Fantasma, TallaMD)
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	escalon := tema.Escalon{Tam: tema.TextoSM.Tam, Linea: 1.625 * tema.TextoSM.Tam} // el párrafo de useConfirm
-	cuerpo := NuevoParrafo(c.t.T("account.signOutPending.body", map[string]any{"count": pendientes}), escalon, Normal, "text", v)
-	d = NuevoDialogo(c.t.T("account.signOutPending.title", nil), cuerpo).
+	cuerpo := NuevoParrafo(c.t.T(cuerpoClave, map[string]any{"count": pendientes}), escalon, Normal, "text", v)
+	d = NuevoDialogo(c.t.T(titulo, nil), cuerpo).
 		Con(DialogoSM, container.New(Fila{Hueco: HuecoPieDialogo}, cancelar, descartar, subir))
 	d.cancelar, d.confirmar = cancelar, subir // para Ocupado
 	d.RotuloCerrar = c.t.T("ui.close", nil)
@@ -765,6 +818,9 @@ func (c *cuentaBarra) salirAutorizado(pendientes int, captured autorizacionSalid
 type intentoCierre struct {
 	autorizacion autorizacionSalida
 	descartar    bool
+	// sinContar: no se pudo saber qué hay sin subir (PendientesSalida falló). El
+	// aviso ofrece entonces descartarlo, como el diálogo de lo pendiente.
+	sinContar bool
 }
 
 func (c *cuentaBarra) cerrarSesion(descartar ...bool) {
@@ -772,6 +828,14 @@ func (c *cuentaBarra) cerrarSesion(descartar ...bool) {
 }
 
 func (c *cuentaBarra) cerrarSesionAutorizada(captured *autorizacionSalida, discard bool) {
+	c.cerrarConIntento(captured, intentoCierre{descartar: discard})
+}
+
+// cerrarConIntento es cerrarSesionAutorizada con lo que el aviso de un fallo tiene que
+// recordar al reintentar (sinContar): un reintento que vuelve a fallar sigue
+// ofreciendo descartar.
+func (c *cuentaBarra) cerrarConIntento(captured *autorizacionSalida, intento intentoCierre) {
+	discard := intento.descartar
 	c.mu.Lock()
 	if c.cerrando {
 		c.mu.Unlock()
@@ -799,7 +863,8 @@ func (c *cuentaBarra) cerrarSesionAutorizada(captured *autorizacionSalida, disca
 		fyne.Do(func() {
 			defer func() { c.mu.Lock(); c.cerrando = false; c.mu.Unlock() }()
 			if err != nil {
-				c.mostrarFalloCierre(intentoCierre{authorization, discard})
+				intento.autorizacion = authorization
+				c.mostrarFalloCierre(intento)
 			}
 		})
 	}()
@@ -816,16 +881,35 @@ func (c *cuentaBarra) mostrarFalloCierre(previous ...intentoCierre) {
 		d.Cerrar()
 		if len(previous) > 0 {
 			old := previous[0]
-			c.cerrarSesionAutorizada(&old.autorizacion, old.descartar)
+			c.cerrarConIntento(&old.autorizacion, old)
 		} else {
 			c.cerrarSesion()
 		}
 	}).Con(Primario, TallaMD)
+	botones := []fyne.CanvasObject{cerrar}
+	if len(previous) > 0 && previous[0].sinContar && !previous[0].descartar {
+		// El mismo botón, con el mismo texto, que el descarte del diálogo de lo
+		// pendiente: borra lo de esta cuenta que haya sin subir y cierra.
+		old := previous[0]
+		botones = append(botones, NuevoBoton(c.t.T("account.signOutPending.discard", nil), func() {
+			d.Cerrar()
+			// Antes de borrar a ciegas se vuelve a contar: si el fallo era pasajero, lo
+			// que hay (un correo en cola, una subida) se enseña con su cifra en el
+			// diálogo de lo pendiente, y es ahí donde se elige descartarlo. Solo si
+			// sigue sin poder contarse, se descarta sin cifra: es la salida.
+			if pending, err := c.contarPendientes(); err == nil {
+				c.salirAutorizado(pending, old.autorizacion)
+				return
+			}
+			c.cerrarSesionAutorizada(&old.autorizacion, true)
+		}).Con(Peligro, TallaMD))
+	}
+	botones = append(botones, reintentar)
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	escalon := tema.Escalon{Tam: tema.TextoSM.Tam, Linea: 1.625 * tema.TextoSM.Tam}
 	cuerpo := NuevoParrafo(c.t.T("account.signOutFailed", nil), escalon, Normal, "text", v)
 	d = NuevoDialogo(c.t.T("account.signOut", nil), cuerpo).
-		Con(DialogoSM, container.New(Fila{Hueco: HuecoPieDialogo}, cerrar, reintentar))
+		Con(DialogoSM, container.New(Fila{Hueco: HuecoPieDialogo}, botones...))
 	d.RotuloCerrar = c.t.T("ui.close", nil)
 	cuerpo.A(AnchoCuerpoDialogo(d, lienzo.Size()))
 	d.Mostrar(lienzo)

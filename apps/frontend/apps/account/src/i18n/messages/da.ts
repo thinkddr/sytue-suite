@@ -238,7 +238,11 @@ export const da: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Det brugernavn er ikke ledigt.',
   'recovery.username.recent': 'Du ændrede dit brugernavn for under 30 dage siden.',
   'recovery.username.is_address':
-    'I en personlig konto er dit brugernavn din Sytue-adresse, så det kan ikke ændres her.',
+    'Dit brugernavn er din Sytue-adresse, og dens postkasse kunne ikke flyttes, så intet er ændret.',
+  'recovery.username.address_hint':
+    'Dit brugernavn er din Sytue-adresse: Når du ændrer det, ændres din adresse. Den gamle modtager stadig din post, og ingen andre kan overtage den. Du kan ændre det én gang hver 30. dag.',
+  'recovery.username.address_changed':
+    'Din adresse er nu {address}. Post til den gamle når stadig frem til dig.',
   'recovery.phone.none': 'Intet mobilnummer endnu: tilføj et, så du også kan logge ind med det.',
   'recovery.phone.new': 'Nyt mobilnummer',
   'recovery.phone.format': 'Med landekode, for eksempel +45 20 00 00 00.',

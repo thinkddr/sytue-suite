@@ -45,6 +45,12 @@ export const fi: Catalog = {
   'vault.releaseSignIn':
     'Henkilöllisyyden vahvistamiseksi Sytue ID pyytää ensin kirjautumaan uudelleen.',
   'vault.releaseFailed': 'Palvelimen tietoihin palaaminen epäonnistui. Yritä uudelleen.',
+  'vault.retiredBody':
+    'Tämän sovelluksen tiedot salattiin tietokone- tai mobiilisovelluksesta, eivätkä sovellukset enää käytä tätä salausta. Jatka palaamalla kopioon, jonka palvelin säilytti silloin. Kaikki myöhemmin millä tahansa laitteella kirjoitettu katoaa, eikä sitä voi palauttaa.',
+  'vault.releaseElsewhere':
+    'Tämän sovelluksen tiedot salattiin tietokone- tai mobiilisovelluksesta, eivätkä sovellukset enää käytä tätä salausta. Palaa palvelimen tietoihin avaamalla sovellus, johon ne kuuluvat.',
+  'vault.releaseBuilding':
+    'Tämän sovelluksen tietojen salaus aloitettiin toisella laitteella, eikä se ole vielä valmis. Yritä myöhemmin uudelleen.',
   'vault.moveTitle': 'Siirrä Drive salattuun holviin',
   'vault.moveOffer':
     'Drivesi on yhä tallennettu aiempaan salaukseen. Siirrä se holviin, jota verkko ja muut laitteesi käyttävät.',
@@ -61,10 +67,9 @@ export const fi: Catalog = {
   'vault.copyInProgress':
     'Toinen laite siirtää Driveasi salattuun holviin. Odota, että se valmistuu, ja yritä uudelleen.',
   'vault.copyCancel': 'Peruuta kopiointi',
-  'vault.copyCancelHint':
-    'Jos kopiointi on jumittunut, voit perua sen: mitään ei poisteta, ja voit toistaa sen siltä laitteelta.',
+  'vault.copyCancelHint': 'Jos kopiointi on jumittunut, voit perua sen: mitään ei poisteta.',
   'vault.releaseNotice':
-    'Tämän sovelluksen tiedot salattiin tietokone- tai mobiilisovelluksesta. Tässä näkyy kopio, jonka palvelin säilytti silloin; myöhemmin kirjoitettu on vain salatuissa tiedoissa. Jos et enää pysty avaamaan niitä, voit palata palvelimen tietoihin.',
+    'Tämän sovelluksen tiedot salattiin tietokone- tai mobiilisovelluksesta, eivätkä sovellukset enää käytä tätä salausta. Tässä näkyy kopio, jonka palvelin säilytti silloin. Jotta voit muokata sitä, palaa palvelimen tietoihin.',
   'notifications.kind.security.storage.released': '{name} palasi palvelimella oleviin tietoihisi',
   'vault.signInAgain': 'Kirjaudu uudelleen Sytue ID:hen',
   'vault.empty': 'Tyhjennä salatut tiedot',
@@ -74,6 +79,8 @@ export const fi: Catalog = {
   'vault.emptyUnderstood': 'Ymmärrän, että kadonneella avaimella salatut tiedot poistetaan',
   'vault.failed':
     'Salattuja tietoja ei voitu avata. Yritä uudelleen tai kirjaudu uudelleen Sytue ID:hen. Jos avain on kadonnut, voit tyhjentää sovelluksen salatut tiedot.',
+  'vault.accessDenied':
+    'Tililläsi ei ole juuri nyt pääsyä salattuihin tietoihinsa tässä organisaatiossa. Jos tämä on mielestäsi virhe, ota yhteyttä organisaatiosi ylläpitoon.',
   'vault.moreInfo': 'Lisätietoja',
   'vault.attention': 'Salatut tietosi vaativat huomiota',
   'matrix.incoming': 'Vahvista tämä laite',
@@ -132,6 +139,9 @@ export const fi: Catalog = {
   'shell.skipToContent': 'Siirry sisältöön',
   'shell.appSwitcher': 'Sytue One — paketin sovellukset',
   'shell.apps': 'Sytue One -sovellukset',
+  'shell.sections': 'Osiot',
+  'shell.sections.home': 'Etusivu',
+  'shell.sections.open': 'Siirry toiseen osioon',
   'shell.shortcutHint': 'Pikanäppäin: {keys}',
   'shell.shortcuts.title': 'Pikanäppäimet',
   'shell.shortcuts.group': 'Koko ohjelmisto',
@@ -249,6 +259,8 @@ export const fi: Catalog = {
   },
   'notifications.markAllRead': 'Merkitse kaikki luetuiksi',
   'notifications.kind.mail.message.received': 'Uusi sähköposti lähettäjältä {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Uusi postisi odottaa: avaa Mail ja siirrä postisi holviin. Muuten se palautetaan lähettäjille muutaman päivän kuluttua.',
   'notifications.kind.calendar.invitation': '{actor} kutsui sinut: ”{title}”',
   'notifications.kind.calendar.reminder.due': 'Muistutus: {title}',
   'notifications.kind.notes.reminder.due': 'Muistutus: {title}',
@@ -344,6 +356,7 @@ export const fi: Catalog = {
   'account.language': 'Kieli',
   'account.languageRestart': 'Tulee voimaan, kun avaat sovelluksen seuraavan kerran',
   'account.myAccount': 'Oma tili (Sytue ID)',
+  'account.deleteAccount': 'Poista tilini',
   'account.signIn': 'Kirjaudu sisään',
   'account.signedOutTitle': 'Et ole kirjautunut sisään',
   'account.signedOutDescription': 'Kirjaudu sisään Sytue One -tililläsi nähdäksesi tietosi täällä.',
@@ -351,8 +364,11 @@ export const fi: Catalog = {
   'account.signOutFailed':
     'Uloskirjautuminen ei onnistunut tällä laitteella. Drive voi olla yhä yhdistettynä. Yritä uudelleen.',
   'account.signOutPending.title': 'Lataamattomat muistiinpanot',
+  'account.signOutPending.titleMixed': 'Lähettämättömiä muutoksia',
   'account.signOutPending.body':
     'Notepadsissa on tällä laitteella muistiinpanoja, joita ei ole vielä ladattu ({count}). Uloskirjautuminen poistaa ne siltä.',
+  'account.signOutPending.bodyMixed':
+    'Tällä laitteella on muutoksia, joita ei ole vielä lähetetty ({count}): Notepadsin muistiinpanoja, jonossa olevia sähköposteja tai latauksia. ”Lataa ja kirjaudu ulos” lähettää vain muistiinpanot, eikä se onnistu niin kauan kuin Notes pyytää palaamaan palvelimen tietoihin: se on tehtävä ensin Notesissa. Muut lähtevät, kun niiden sovellus avataan verkkoyhteyden kanssa. Hylkääminen poistaa kaiken tältä laitteelta.',
   'account.signOutPending.upload': 'Lataa ja kirjaudu ulos',
   'account.signOutPending.discard': 'Hylkää ja kirjaudu ulos',
   'presence.online': 'Paikalla',

@@ -231,3 +231,19 @@ func TestLosRitmosDeLaCopiaSonLosAcordados(t *testing.T) {
 		t.Fatalf("espera %v, cada %v, tope %d", esperaPrimeraCopia, cadaCopia, topeFicheroCopia)
 	}
 }
+
+// La copia de iOS va a ~/Documents entera, salvo que la app la comparta con otras
+// secciones (Sytue One): entonces a su subcarpeta, y nunca fuera de Documents.
+func TestCarpetaCopiaIOS(t *testing.T) {
+	casa := "/var/mobile/Containers/Data/Application/X"
+	for _, c := range []struct{ sub, quiere string }{
+		{"", casa + "/Documents"},
+		{"Drive", casa + "/Documents/Drive"},
+		{"../../etc", casa + "/Documents/etc"},
+		{"/", casa + "/Documents"},
+	} {
+		if got := carpetaCopiaIOS(casa, Textos{Subcarpeta: c.sub}); got != c.quiere {
+			t.Errorf("Subcarpeta %q: %s; se quería %s", c.sub, got, c.quiere)
+		}
+	}
+}

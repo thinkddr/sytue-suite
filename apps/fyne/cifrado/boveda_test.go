@@ -10,8 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"fyne.io/fyne/v2"
 	fynetest "fyne.io/fyne/v2/test"
 
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	"git.sytue.eu/sytue/one/apps/nucleo/recoverywrap"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
@@ -214,6 +217,34 @@ func TestPuertaBovedaClaveQueNoAbreOfreceEntrarOVaciar(t *testing.T) {
 	}
 }
 
+// La puerta del Drive de paso (SinVaciar: «Guardar en Drive» de la ofimática,
+// «Adjuntar de Drive» de Mail) no vacía: con la clave que no abre o ante un fallo
+// ofrece volver a entrar y reintentar, pero no «Vaciar», que borraría el Drive entero
+// desde un botón que habla de «los datos de esta app». Se vacía desde la app Drive.
+//
+// VISTO EN ROJO (2026-12-06): «la puerta del Drive de paso ofrece vaciar».
+func TestPuertaBovedaSinVaciarNoOfreceNiVacia(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	b.puerta.cfg.SinVaciar = true
+	b.sembrar(claveBoveda(9))
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaNoAbre {
+		t.Fatalf("con datos, una clave que no abre no se da por buena: %v", got)
+	}
+	v := b.puerta.vista
+	if !v.otraVez.Visible() || !v.reintenta.Visible() {
+		t.Fatal("sin vaciar, sigue ofreciendo volver a entrar y reintentar")
+	}
+	if v.vaciar.Visible() {
+		t.Fatal("la puerta del Drive de paso ofrece vaciar")
+	}
+	b.puerta.PedirVaciado()
+	b.puerta.Vaciar(true)
+	if v.confirmar.Visible() || b.puerta.Estado() != BovedaNoAbre || b.fake.RecordCount() != 1 {
+		t.Fatal("la puerta del Drive de paso vació")
+	}
+}
+
 func TestPuertaBovedaVaciaSeReiniciaSola(t *testing.T) {
 	b := nuevoBancoBoveda(t)
 	old, err := pqvault.Open(t.Context(), pqvault.Config{Scope: scopeBoveda, Server: b.puerta.cfg.Server, UnlockKey: claveBoveda(9)})
@@ -366,5 +397,158 @@ func TestPuertaBovedaIniciarVaciando(t *testing.T) {
 	b.puerta.IniciarVaciando(t.Context())
 	if got := b.esperar(); got != BovedaLista || antes != 1 || b.fake.RecordCount() != 0 {
 		t.Fatalf("iniciar vaciando suelta la fuente, vacía y entrega: %v %d %d", got, antes, b.fake.RecordCount())
+	}
+}
+
+// descripcionRetenida es el texto de la vista de la fuente retenida que enseña la
+// puerta: dice si se suelta aquí o desde la app del producto.
+func descripcionRetenida(t *testing.T, v *vistaBoveda) string {
+	t.Helper()
+	if len(v.retenida.Objects) != 1 {
+		t.Fatal("la puerta no tiene vista de la fuente retenida")
+	}
+	raiz, ok := v.retenida.Objects[0].(*fyne.Container)
+	if !ok || len(raiz.Objects) != 1 {
+		t.Fatalf("la fuente retenida no es la vista común: %#v", v.retenida.Objects[0])
+	}
+	vacio, ok := raiz.Objects[0].(*ui.Vacio)
+	if !ok {
+		t.Fatalf("la fuente retenida no es la vista común: %#v", raiz.Objects[0])
+	}
+	return vacio.Descripcion
+}
+
+// La fuente retenida (Retenida): la bóveda abre pero no se entrega; se cierra y la
+// puerta enseña, en su lugar, la fuente retenida con su salida. Si soltar falla, se
+// queda ahí y no se vacía nada; si sale, abre otra vez vaciando los restos y entrega
+// la bóveda nueva.
+//
+// VISTO EN ROJO (2026-12-06): sin cerrar la bóveda retenida en abrirCon, «la bóveda
+// que no se entrega quedó abierta». Con soltada abriendo sin vaciar, «tras soltar no
+// se vació y entregó la bóveda: 4, 1 entregas, 1 registros».
+func TestPuertaBovedaFuenteRetenida(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	b.sembrar(claveBoveda(1))
+	modo := "frozen"
+	var miradas []*pqvault.Vault
+	b.puerta.cfg.Retenida = func(_ context.Context, v *pqvault.Vault) (string, error) {
+		miradas = append(miradas, v)
+		return modo, nil
+	}
+	falla := errors.New("sin red")
+	soltar := falla
+	b.puerta.cfg.Soltar = func(context.Context) (bool, error) { return true, soltar }
+	avisos := 0
+	b.puerta.cfg.AlRetener = func() { avisos++ }
+
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaRetenida || len(b.listas) != 0 || avisos != 1 {
+		t.Fatalf("con la fuente retenida se entregó la bóveda: %v, %d entregas, %d avisos", got, len(b.listas), avisos)
+	}
+	if len(miradas) != 1 || !miradas[0].Closed() {
+		t.Fatal("la bóveda que no se entrega quedó abierta")
+	}
+	v := b.puerta.vista
+	if v.puerta.Visible() || !v.retenida.Visible() {
+		t.Fatal("no se enseña la fuente retenida en lugar de la puerta")
+	}
+	if d := descripcionRetenida(t, v); d != "vault.retiredBody vault.releaseSignIn" {
+		t.Fatalf("la fuente retenida no ofrece soltarla aquí: %q", d)
+	}
+
+	if err := b.puerta.soltarRetenida(t.Context()); !errors.Is(err, falla) {
+		t.Fatal(err)
+	}
+	if len(b.ui) != 0 || b.puerta.Estado() != BovedaRetenida || b.fake.RecordCount() != 1 {
+		t.Fatal("soltar falló y aun así se abrió o se vació")
+	}
+
+	soltar, modo = nil, ""
+	if err := b.puerta.soltarRetenida(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	b.esperar() // soltada: abre vaciando
+	if got := b.esperar(); got != BovedaLista || len(b.listas) != 1 || b.fake.RecordCount() != 0 {
+		t.Fatalf("tras soltar no se vació y entregó la bóveda: %v, %d entregas, %d registros", got, len(b.listas), b.fake.RecordCount())
+	}
+	if !v.puerta.Visible() || v.retenida.Visible() {
+		t.Fatal("abierta, la fuente retenida sigue a la vista")
+	}
+}
+
+// Si la fuente cambió de época mientras la persona miraba la fuente retenida, soltar no
+// suelta nada (api.ErrFuenteCambiada) y la puerta vuelve a mirar: enseña lo de ahora,
+// con la casilla sin marcar, o abre si ya no está retenida. Sin eso se quedaba en «no
+// se ha podido volver» para siempre: la época vista ya no vuelve.
+//
+// VISTO EN ROJO (2026-12-06): «una época cambiada es volver a mirar, no un fallo: api:
+// la fuente del servidor ha cambiado».
+func TestPuertaBovedaFuenteRetenidaCambiadaVuelveAMirar(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	modo := "frozen"
+	b.puerta.cfg.Retenida = func(context.Context, *pqvault.Vault) (string, error) { return modo, nil }
+	sueltas := 0
+	b.puerta.cfg.Soltar = func(context.Context) (bool, error) {
+		sueltas++
+		return false, api.ErrFuenteCambiada
+	}
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaRetenida {
+		t.Fatalf("no se paró en la fuente retenida: %v", got)
+	}
+	modo = ""
+	if err := b.puerta.soltarRetenida(t.Context()); err != nil {
+		t.Fatalf("una época cambiada es volver a mirar, no un fallo: %v", err)
+	}
+	b.esperar() // vuelve a mirar
+	if got := b.esperar(); got != BovedaLista || len(b.listas) != 1 || sueltas != 1 {
+		t.Fatalf("con la época cambiada no volvió a mirar la fuente: %v, %d entregas, %d sueltas", got, len(b.listas), sueltas)
+	}
+}
+
+// Sin Soltar (quien usa el Drive de paso), la fuente retenida dice que se suelta
+// desde la app del producto; reintentar vuelve a mirarla, y si ya no está retenida,
+// entrega la bóveda.
+//
+// VISTO EN ROJO (2026-12-06): con la vista recibiendo siempre soltarRetenida, «la
+// fuente retenida ofrece soltarla aquí: "vault.retiredBody vault.releaseSignIn"».
+func TestPuertaBovedaFuenteRetenidaSinSalidaAqui(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	modo := "private"
+	b.puerta.cfg.Retenida = func(context.Context, *pqvault.Vault) (string, error) { return modo, nil }
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaRetenida {
+		t.Fatalf("no se paró en la fuente retenida: %v", got)
+	}
+	if d := descripcionRetenida(t, b.puerta.vista); d != "vault.releaseElsewhere" {
+		t.Fatalf("la fuente retenida ofrece soltarla aquí: %q", d)
+	}
+	modo = ""
+	b.puerta.Reintentar()
+	if got := b.esperar(); got != BovedaLista || len(b.listas) != 1 {
+		t.Fatalf("reintentar no volvió a mirar la fuente: %v", got)
+	}
+}
+
+// Si no se sabe si la fuente está retenida (sin red, una fuente que no vale), es un
+// fallo más: la bóveda se cierra y se ofrece reintentar, nunca la entrega a ciegas.
+//
+// VISTO EN ROJO (2026-12-06): devolviendo la bóveda aunque Retenida fallara, «sin
+// saber si está retenida se entregó la bóveda: 4».
+func TestPuertaBovedaRetenidaFallaEsUnFallo(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	var mirada *pqvault.Vault
+	b.puerta.cfg.Retenida = func(_ context.Context, v *pqvault.Vault) (string, error) {
+		mirada = v
+		return "", errors.New("sin red")
+	}
+	avisos := 0
+	b.puerta.cfg.AlRetener = func() { avisos++ }
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaFallo || len(b.listas) != 0 {
+		t.Fatalf("sin saber si está retenida se entregó la bóveda: %v", got)
+	}
+	if mirada == nil || !mirada.Closed() || avisos != 0 || !b.puerta.vista.reintenta.Visible() {
+		t.Fatal("el fallo dejó la bóveda abierta, avisó de una fuente retenida o no ofrece reintentar")
 	}
 }

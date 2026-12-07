@@ -12,6 +12,9 @@ struct SytueWidgetConfiguration {
     let group: String
     let scheme: String
     let actions: [String: URL]
+    // Vacía en el producto principal del binario. En Sytue One (las tiendas de Apple), la
+    // clave del producto de una sección que lleva dentro (Docus, Notes…).
+    let section: String
 
     init(bundle source: Bundle = .main) {
         let metadata = source.infoDictionary ?? [:]
@@ -22,7 +25,36 @@ struct SytueWidgetConfiguration {
         scheme = metadata["SytueWidgetScheme"] as? String ?? ""
         actions = SytueWidgetActions.routes(product: product, scheme: scheme,
                                           declared: metadata["SytueWidgetActions"] as? [String] ?? [])
+        section = ""
     }
+
+    // Una sección del conjunto, de `SytueWidgetSecciones` (generar.py): el paquete y el
+    // grupo son los del binario; el producto, el esquema, el nombre y las acciones, los de
+    // la sección. Una que no esté en el Info.plist firmado no tiene rutas ni datos.
+    init(section key: String, bundle source: Bundle = .main) {
+        let metadata = source.infoDictionary ?? [:]
+        let entries = metadata["SytueWidgetSecciones"] as? [[String: Any]] ?? []
+        let entry = entries.first { $0["product"] as? String == key } ?? [:]
+        bundle = metadata["SytueWidgetBundle"] as? String ?? ""
+        group = metadata["SytueWidgetGroup"] as? String ?? ""
+        product = key
+        section = key
+        name = entry["name"] as? String ?? "Sytue"
+        scheme = entry["scheme"] as? String ?? ""
+        actions = SytueWidgetActions.routes(product: product, scheme: scheme,
+                                          declared: entry["actions"] as? [String] ?? [])
+    }
+
+    var isSection: Bool { !section.isEmpty }
+
+    // El `kind` del widget de resumen: el de siempre en el producto principal y, en una
+    // sección, con su clave detrás (`eu.sytue.one.widgets.notes`). El de una acción lleva
+    // además la acción (`eu.sytue.one.widgets.notes.create`).
+    var kind: String { bundle + ".widgets" + (isSection ? "." + section : "") }
+
+    // La acción rápida de la sección (crear, añadir), si declara una: cada producto tiene
+    // como mucho una (SytueWidgetActions.allowed).
+    var quickAction: String? { SytueWidgetActions.order.first { $0 != "open" && actions[$0] != nil } }
 
     var descriptionKey: String { "app." + product + ".description" }
 
@@ -52,7 +84,7 @@ struct SytueWidgetConfiguration {
         guard !group.isEmpty,
               let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { return .hidden }
         return SytueWidgetSnapshots.reading(directory: container.appendingPathComponent("sytue"), bundle: bundle,
-                                            product: product, now: Int64(date.timeIntervalSince1970))
+                                            product: product, section: section, now: Int64(date.timeIntervalSince1970))
     }
 }
 
@@ -365,7 +397,7 @@ struct SytueWidgetEntry: TimelineEntry {
 }
 
 struct SytueWidgetProvider: TimelineProvider {
-    let configuration = SytueWidgetConfiguration()
+    var configuration = SytueWidgetConfiguration()
 
     func placeholder(in context: Context) -> SytueWidgetEntry {
         SytueWidgetEntry(date: Date(), snapshot: nil)
@@ -1268,10 +1300,33 @@ private struct SytueWidgetBackground: ViewModifier {
     }
 }
 
+// El icono de la cabecera: el de la app (Icon, en los recursos de la extensión). Una
+// sección de Sytue One no lleva el suyo: su símbolo, en blanco sobre su color.
+private struct SytueWidgetIcon: View {
+    let configuration: SytueWidgetConfiguration
+
+    var body: some View {
+        if configuration.isSection {
+            ZStack {
+                configuration.brandColor
+                Image(systemName: configuration.productSymbol)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(3)
+                    .foregroundStyle(Color.white)
+            }
+        } else {
+            Image("Icon")
+                .resizable()
+                .scaledToFit()
+        }
+    }
+}
+
 struct SytueWidgetView: View {
     @Environment(\.widgetFamily) var family
     let entry: SytueWidgetEntry
-    let configuration = SytueWidgetConfiguration()
+    var configuration = SytueWidgetConfiguration()
 
     private var isExtraLarge: Bool {
         #if os(iOS)
@@ -1321,9 +1376,7 @@ struct SytueWidgetView: View {
 
     private func headerBar(compact: Bool = false, showActions: Bool = false, chips: Bool = false) -> some View {
         HStack(spacing: 7) {
-            Image("Icon")
-                .resizable()
-                .scaledToFit()
+            SytueWidgetIcon(configuration: configuration)
                 .frame(width: compact ? 20 : 22, height: compact ? 20 : 22)
                 .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                 .accessibilityHidden(true)
@@ -1393,9 +1446,7 @@ struct SytueWidgetView: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 2)
-                Image("Icon")
-                    .resizable()
-                    .scaledToFit()
+                SytueWidgetIcon(configuration: configuration)
                     .frame(width: 15, height: 15)
                     .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
                     .accessibilityHidden(true)
@@ -1426,9 +1477,7 @@ struct SytueWidgetView: View {
                     .minimumScaleFactor(0.75)
                     .sytueAccentable()
                 Spacer(minLength: 2)
-                Image("Icon")
-                    .resizable()
-                    .scaledToFit()
+                SytueWidgetIcon(configuration: configuration)
                     .frame(width: 15, height: 15)
                     .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
                     .accessibilityHidden(true)
@@ -1465,9 +1514,7 @@ struct SytueWidgetView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
-                    Image("Icon")
-                        .resizable()
-                        .scaledToFit()
+                    SytueWidgetIcon(configuration: configuration)
                         .frame(width: 18, height: 18)
                         .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                         .accessibilityHidden(true)
@@ -1521,9 +1568,7 @@ struct SytueWidgetView: View {
         let next = SytueWidgetDates.nextIndex(in: items, at: entry.date)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Image("Icon")
-                    .resizable()
-                    .scaledToFit()
+                SytueWidgetIcon(configuration: configuration)
                     .frame(width: 22, height: 22)
                     .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                     .accessibilityHidden(true)
@@ -1581,9 +1626,7 @@ struct SytueWidgetView: View {
         return HStack(alignment: .top, spacing: 18) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    Image("Icon")
-                        .resizable()
-                        .scaledToFit()
+                    SytueWidgetIcon(configuration: configuration)
                         .frame(width: 24, height: 24)
                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                         .accessibilityHidden(true)
@@ -2123,7 +2166,7 @@ struct SytueWidgetView: View {
 struct SytueActionWidgetView: View {
     @Environment(\.widgetFamily) var family
     let action: String
-    let configuration = SytueWidgetConfiguration()
+    var configuration = SytueWidgetConfiguration()
 
     private var title: some View {
         SytueWidgetActionLabel(action: action, product: configuration.product).lineLimit(2).minimumScaleFactor(0.8)
@@ -2155,9 +2198,7 @@ struct SytueActionWidgetView: View {
     private var regular: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image("Icon")
-                    .resizable()
-                    .scaledToFit()
+                SytueWidgetIcon(configuration: configuration)
                     .frame(width: 24, height: 24)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .accessibilityHidden(true)
@@ -2219,26 +2260,29 @@ private func actionFamilies() -> [WidgetFamily] {
     return [.systemSmall, .systemMedium]
 }
 
-struct SytueSummaryWidget: Widget {
-    private let configuration = SytueWidgetConfiguration()
+// El widget de resumen de un producto: el del binario o el de una sección de Sytue One.
+private func summaryConfiguration(_ configuration: SytueWidgetConfiguration) -> some WidgetConfiguration {
+    // Keep the installed kind stable when adding action widgets to the bundle.
+    StaticConfiguration(kind: configuration.kind, provider: SytueWidgetProvider(configuration: configuration)) { entry in
+        SytueWidgetView(entry: entry, configuration: configuration)
+    }
+    .configurationDisplayName(Text(configuration.name))
+    .description(Text(LocalizedStringKey(configuration.descriptionKey)))
+    .supportedFamilies(summaryFamilies())
+}
 
+struct SytueSummaryWidget: Widget {
     init() {}
 
     var body: some WidgetConfiguration {
-        // Keep the installed kind stable when adding action widgets to the bundle.
-        StaticConfiguration(kind: configuration.bundle + ".widgets", provider: SytueWidgetProvider()) { entry in
-            SytueWidgetView(entry: entry)
-        }
-        .configurationDisplayName(Text(configuration.name))
-        .description(Text(LocalizedStringKey(configuration.descriptionKey)))
-        .supportedFamilies(summaryFamilies())
+        summaryConfiguration(SytueWidgetConfiguration())
     }
 }
 
-private func actionConfiguration(_ action: String) -> some WidgetConfiguration {
-    let configuration = SytueWidgetConfiguration()
-    return StaticConfiguration(kind: configuration.bundle + ".widgets." + action, provider: SytueWidgetActionProvider()) { _ in
-        SytueActionWidgetView(action: action)
+private func actionConfiguration(_ action: String,
+                                 _ configuration: SytueWidgetConfiguration = SytueWidgetConfiguration()) -> some WidgetConfiguration {
+    StaticConfiguration(kind: configuration.kind + "." + action, provider: SytueWidgetActionProvider()) { _ in
+        SytueActionWidgetView(action: action, configuration: configuration)
     }
     .configurationDisplayName(Text(LocalizedStringKey(SytueWidgetActions.label(for: action, product: configuration.product))))
     .description(Text(configuration.name))
@@ -2267,6 +2311,108 @@ struct SytueUploadWidget: Widget {
     }
 }
 
+// LOS WIDGETS DE LAS SECCIONES DE SYTUE ONE (solo en las tiendas de Apple). Un binario,
+// una extensión: la de Sytue One lleva los widgets del Hub y los de cada sección
+// (Docus, Notes, Drive…), cada uno con su `kind` (`eu.sytue.one.widgets.<producto>`), su
+// nombre, sus acciones y su snapshot (`eu.sytue.one.<producto>.json`). Qué secciones y
+// qué acciones lo dicen los indicadores que pone generar.py en el target
+// `<app>-widgets-conjunto` (SYTUE_WIDGET_SECCION_<PRODUCTO> y …_ACCION); los datos, el
+// `SytueWidgetSecciones` de su Info.plist. Un tipo por sección porque WidgetKit crea cada
+// widget con `init()`.
+protocol SytueWidgetSection {
+    static var product: String { get }
+}
+
+enum SytueSectionDocs: SytueWidgetSection { static let product = "docs" }
+enum SytueSectionSheets: SytueWidgetSection { static let product = "sheets" }
+enum SytueSectionSlides: SytueWidgetSection { static let product = "slides" }
+enum SytueSectionPDF: SytueWidgetSection { static let product = "pdf" }
+enum SytueSectionNotes: SytueWidgetSection { static let product = "notes" }
+enum SytueSectionDrive: SytueWidgetSection { static let product = "drive" }
+enum SytueSectionPhotos: SytueWidgetSection { static let product = "photos" }
+enum SytueSectionBases: SytueWidgetSection { static let product = "bases" }
+enum SytueSectionERP: SytueWidgetSection { static let product = "erp" }
+enum SytueSectionContacts: SytueWidgetSection { static let product = "contacts" }
+
+struct SytueSectionSummaryWidget<S: SytueWidgetSection>: Widget {
+    init() {}
+
+    var body: some WidgetConfiguration {
+        summaryConfiguration(SytueWidgetConfiguration(section: S.product))
+    }
+}
+
+// La acción rápida de la sección (Nuevo documento, Nueva nota, Añadir fotos…).
+struct SytueSectionActionWidget<S: SytueWidgetSection>: Widget {
+    init() {}
+
+    var body: some WidgetConfiguration {
+        let configuration = SytueWidgetConfiguration(section: S.product)
+        return actionConfiguration(configuration.quickAction ?? "open", configuration)
+    }
+}
+
+// Una sección con acción: su resumen y su acción, juntos para que el bloque de las
+// secciones no pase de diez.
+struct SytueSectionWithActionWidgets<S: SytueWidgetSection>: WidgetBundle {
+    var body: some Widget {
+        SytueSectionSummaryWidget<S>()
+        SytueSectionActionWidget<S>()
+    }
+}
+
+// WidgetBundleBuilder admite diez por bloque: una por sección, con su acción dentro. Una
+// sección más pide otro bloque. Solo en la extensión de un conjunto, que siempre tiene
+// alguna sección: un bloque vacío no compila.
+#if SYTUE_WIDGET_CONJUNTO
+struct SytueSectionWidgets: WidgetBundle {
+    var body: some Widget {
+        #if SYTUE_WIDGET_SECCION_DOCS_ACCION
+        SytueSectionWithActionWidgets<SytueSectionDocs>().body
+        #elseif SYTUE_WIDGET_SECCION_DOCS
+        SytueSectionSummaryWidget<SytueSectionDocs>()
+        #endif
+        #if SYTUE_WIDGET_SECCION_SHEETS_ACCION
+        SytueSectionWithActionWidgets<SytueSectionSheets>().body
+        #elseif SYTUE_WIDGET_SECCION_SHEETS
+        SytueSectionSummaryWidget<SytueSectionSheets>()
+        #endif
+        #if SYTUE_WIDGET_SECCION_SLIDES_ACCION
+        SytueSectionWithActionWidgets<SytueSectionSlides>().body
+        #elseif SYTUE_WIDGET_SECCION_SLIDES
+        SytueSectionSummaryWidget<SytueSectionSlides>()
+        #endif
+        #if SYTUE_WIDGET_SECCION_PDF
+        SytueSectionSummaryWidget<SytueSectionPDF>()
+        #endif
+        #if SYTUE_WIDGET_SECCION_NOTES_ACCION
+        SytueSectionWithActionWidgets<SytueSectionNotes>().body
+        #elseif SYTUE_WIDGET_SECCION_NOTES
+        SytueSectionSummaryWidget<SytueSectionNotes>()
+        #endif
+        #if SYTUE_WIDGET_SECCION_DRIVE
+        SytueSectionSummaryWidget<SytueSectionDrive>()
+        #endif
+        #if SYTUE_WIDGET_SECCION_PHOTOS_ACCION
+        SytueSectionWithActionWidgets<SytueSectionPhotos>().body
+        #elseif SYTUE_WIDGET_SECCION_PHOTOS
+        SytueSectionSummaryWidget<SytueSectionPhotos>()
+        #endif
+        #if SYTUE_WIDGET_SECCION_BASES
+        SytueSectionSummaryWidget<SytueSectionBases>()
+        #endif
+        #if SYTUE_WIDGET_SECCION_ERP
+        SytueSectionSummaryWidget<SytueSectionERP>()
+        #endif
+        #if SYTUE_WIDGET_SECCION_CONTACTS_ACCION
+        SytueSectionWithActionWidgets<SytueSectionContacts>().body
+        #elseif SYTUE_WIDGET_SECCION_CONTACTS
+        SytueSectionSummaryWidget<SytueSectionContacts>()
+        #endif
+    }
+}
+#endif
+
 @main
 struct SytueWidgets: WidgetBundle {
     var body: some Widget {
@@ -2281,6 +2427,9 @@ struct SytueWidgets: WidgetBundle {
         #endif
         #if SYTUE_WIDGET_ACTION_UPLOAD
         SytueUploadWidget()
+        #endif
+        #if SYTUE_WIDGET_CONJUNTO
+        SytueSectionWidgets().body
         #endif
     }
 }

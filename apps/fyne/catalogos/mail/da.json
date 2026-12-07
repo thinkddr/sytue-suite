@@ -688,6 +688,7 @@
   "settings.install": "Installer",
   "settings.mailClientsDescription": "Thunderbird, Outlook, Apple Mail eller din telefon logger ind med en app-adgangskode, som du opretter i Sytue ID.",
   "settings.manage": "Administrer",
+  "settings.onThisDevice": "På denne enhed",
   "settings.openId": "Åbn Sytue ID",
   "settings.readingSaved": "Læseindstillinger gemt",
   "settings.readingTitle": "Læsning",

@@ -25,13 +25,13 @@ func tokensAperturaDrive() auth.Tokens {
 func TestAperturaDriveConIntencionNoAdoptaOtraCuentaNiInstancia(t *testing.T) {
 	a := auth.NewSession(tokensAperturaDrive(), nil, nil)
 	ctx := a.WithAuthorizationIntent(context.Background())
-	s := &Suite{Sesion: a}
+	s := &Suite{compartida: &compartida{Sesion: a}}
 	i, err := s.prepararAperturaDrive(ctx)
 	if err != nil || i != auth.RequestAuthorizationIntent(ctx).Identity() {
 		t.Fatal("no se usa la identidad capturada al mostrar la cuenta")
 	}
 	b := auth.NewSession(tokensAperturaDrive(), nil, nil) // Misma identidad, otra instancia.
-	if _, err := (&Suite{Sesion: b}).prepararAperturaDrive(ctx); !errors.Is(err, auth.ErrAuthorizationChanged) {
+	if _, err := (&Suite{compartida: &compartida{Sesion: b}}).prepararAperturaDrive(ctx); !errors.Is(err, auth.ErrAuthorizationChanged) {
 		t.Fatal("la apertura adoptó otra instancia de Session")
 	}
 	tokens := tokensAperturaDrive()
@@ -48,7 +48,7 @@ func TestAperturaDriveRevalidaLaIntencionTrasEsperasAntesDeAbrir(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			t.Setenv("HOME", t.TempDir())
 			tokens := tokensAperturaDrive()
-			s := &Suite{Sesion: auth.NewSession(tokens, nil, nil)}
+			s := &Suite{compartida: &compartida{Sesion: auth.NewSession(tokens, nil, nil)}}
 			ctx, cancelar := context.WithCancel(s.Sesion.WithAuthorizationIntent(context.Background()))
 			defer cancelar()
 			if _, err := s.prepararAperturaDrive(ctx); err != nil {
@@ -94,7 +94,7 @@ func TestAperturaDriveRevalidaLaIntencionTrasEsperasAntesDeAbrir(t *testing.T) {
 func TestAperturaDriveNoRehabilitaLaPreferenciaDesactivada(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
-	s := &Suite{Sesion: auth.NewSession(tokensAperturaDrive(), nil, nil)}
+	s := &Suite{compartida: &compartida{Sesion: auth.NewSession(tokensAperturaDrive(), nil, nil)}}
 	ctx := s.Sesion.WithAuthorizationIntent(context.Background())
 	if _, err := s.prepararAperturaDrive(ctx); err != nil {
 		t.Fatal(err)

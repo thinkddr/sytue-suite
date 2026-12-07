@@ -2432,6 +2432,8 @@ export const fi: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Monikulmio',
   'pdf.kind.FreeText': 'Tekstiruutu',
   'pdf.kind.Stamp': 'Leima',
+  'pdf.fields.xfaDynamic':
+    'Dynaaminen XFA-lomake: sen sivut luo lukuohjelma, eikä niitä näytetä täällä. Täyttämäsi tiedot tallennetaan, ja Acrobat tai Foxit näyttää ne lomakkeessa.',
   'pdf.fields.empty': 'Tässä asiakirjassa ei ole lomakekenttiä.',
   'pdf.fields.checked': 'Valittu',
   'pdf.fields.choose': 'Valitse…',
@@ -2469,12 +2471,19 @@ export const fi: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite':
     'Ei tarkistettu: asiakirjassa on enemmän allekirjoituksia kuin tarkistetaan.',
   'pdf.verify.reason.serie_negativa': 'Virheellinen varmenne: negatiivinen sarjanumero.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Käyttää vanhaa algoritmia (SHA-1), jota ei enää pidetä turvallisena: allekirjoitus tarkistetaan, mutta sitä ei pidetä täysin pätevänä.',
+  'pdf.verify.reason.revocado': 'Allekirjoittajan varmenne oli peruutettu kyseisenä ajankohtana.',
+  'pdf.verify.reason.formulario_relleno':
+    'Allekirjoittamisen jälkeen täytettiin vain lomakekenttiä.',
   'pdf.verify.reason.sin_atributos':
     'Allekirjoituksessa ei ole allekirjoitettuja attribuutteja (ei allekirjoitettua aikaa eikä sisältötyyppiä).',
   'pdf.verify.certificate': '{subject}, myöntäjä {issuer}',
   'pdf.verify.validity': 'Varmenne on voimassa {from}–{to}',
   'pdf.verify.timestamp': 'Aikaleima: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Ei aikaleimaa',
+  'pdf.verify.notRevoked':
+    'Ei peruutettu asiakirjaan upotettujen vahvistustietojen mukaan ({date}).',
   'pdf.verify.changesAllowed':
     'Sen jälkeen lisättiin vain muita allekirjoituksia tai validointitietoja.',
   'pdf.verify.changesPages': 'Muutettu allekirjoituksen jälkeen: sivut {pages}.',
@@ -2865,6 +2874,8 @@ export const fi: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Nimetön taso',
   'pdf.edit.fits': 'Mahtuu {pt} pt:hen',
   'pdf.edit.unknownLettersShort': 'tuntemattomat kirjaimet',
+  'pdf.error.xfaDynamic':
+    'Tämä on dynaaminen XFA-lomake (LiveCycle): sen sivut luo lukuohjelma, eikä sitä voi täyttää täällä.',
   'pdf.error.unknownLetters':
     'Tämän tekstin fontti ei kerro, mitä kirjaimia se käyttää, joten tekstiä ei voi kirjoittaa uudelleen. Sen voi poistaa.',
   'pdf.edit.subsetShort': 'osajoukkofontti',

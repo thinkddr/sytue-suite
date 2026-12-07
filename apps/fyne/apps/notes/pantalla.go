@@ -46,7 +46,10 @@ type Pantalla struct {
 	avisoBorradorBloqueado bool // solo se accede en el hilo de la interfaz
 	avisoCapturaBloqueada  bool // solo se accede en el hilo de la interfaz
 	prepararSuite          func(context.Context) context.Context
-	verificarSuite         func(context.Context) error
+	// imagenDelPortapapeles lee la imagen que se pega en el texto; nil es la del sistema
+	// (portapapeles.ImagenPNG). Las pruebas ponen la suya.
+	imagenDelPortapapeles func(context.Context) ([]byte, error)
+	verificarSuite        func(context.Context) error
 	// peticion es la franja de «Pedir acceso de edición» del cuaderno abierto, y
 	// cuadernoDelAviso el del aviso de una petición que atiende su dueño (peticiones.go).
 	peticion         pet.Estado
@@ -280,8 +283,9 @@ func NuevaPantallaConContexto(parent context.Context, tr *i18n.Translator, l i18
 func nuevaPantalla(parent context.Context, work *colaNotas.LocalWork, tr *i18n.Translator, l i18n.Locale, svc *api.Notes, red *offline.Monitor, win fyne.Window) *Pantalla {
 	// Notepads es una libreta: marco, menú y barra en el fondo de la página, la hoja en
 	// blanco con su filete y los glifos de una sola tinta (el `data-cromo="papel"` de la
-	// web, ADR 0079). Antes de construir nada: los colores se leen al pintar.
-	tema.ElegirCromo(tema.CromoPapel)
+	// web, ADR 0079). El cromo «papel» lo elige quien abre la ventana (`conjunto.Solo`,
+	// Sytue One, `cmd-local/notes`), no la pantalla: es de toda la app, y una sección no
+	// toca el tema global.
 	p := &Pantalla{
 		svc: svc, tr: tr, loc: l, red: red, win: win,
 		lifetime: vidaPantalla{parent: parent, work: work},
@@ -519,6 +523,14 @@ func (p *Pantalla) desplazar(o fyne.CanvasObject, libre bool) fyne.CanvasObject 
 	if libre {
 		p.desplazador.Direction = container.ScrollBoth
 	}
+	// Conservar el desplazador no bastaba: lo nuevo aún no tiene tamaño, y con el
+	// contenido más pequeño que la vista Fyne pone el desplazamiento a cero al
+	// refrescar (Scroll.updateOffset). Elegir una nota, que repinta, devolvía la lista
+	// arriba. Se le da ya el tamaño que le dará su Layout.
+	if tam := p.desplazador.Size(); tam.Height > 0 {
+		m := o.MinSize()
+		o.Resize(fyne.NewSize(max(m.Width, tam.Width), max(m.Height, tam.Height)))
+	}
 	p.desplazador.Refresh()
 	refresco := p.refrescoNotas()
 	refresco.Arriba = func() bool { return p.desplazador.Offset.Y <= 0.5 }
@@ -581,6 +593,9 @@ func (p *Pantalla) Repintar() {
 	}
 	p.raiz.Refresh()
 	soltarArboles(viejos, p.conservados()...)
+	if p.win != nil {
+		p.lienzo.devolverFoco(p.win.Canvas())
+	}
 	// En el pintado en que la nota ya está —la de otro cuaderno llega después—, al título.
 	if a := p.ancla; a != "" {
 		if _, ok := p.nota(p.lienzo.Seleccionada); ok {

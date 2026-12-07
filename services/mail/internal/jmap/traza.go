@@ -15,8 +15,9 @@ import (
 // dar acceso a un buzón. El objetivo es el id del mensaje, del blob, del hilo o
 // de la cuenta; nunca el asunto, el remitente ni el cuerpo.
 //
-// Lo que NO pasa por aquí, dicho para que nadie lo dé por cubierto: el lote JMAP
-// (POST /jmap, cuyo Email/get va dentro del cuerpo) y el IMAP, que no es HTTP.
+// Lo que la ruta no dice lo anota quien lo atiende: el Email/get del lote JMAP
+// (POST /jmap, emailGet) y el FETCH del IMAP, que no es HTTP (imap.session). Los
+// dos, una vez al día por correo y por equipo: un cliente vuelve a pedir lo mismo.
 // TestReglasDeTrazaExisten comprueba que cada regla sigue casando con una ruta.
 var ReglasDeTraza = []auditlog.Regla{
 	{Metodo: http.MethodGet, Ruta: "/api/v1/messages/{messageID}", Accion: "mail.message.read", Param: "messageID"},

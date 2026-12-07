@@ -40,15 +40,96 @@ func TestPersonalNuncaSeQuedaFuera(t *testing.T) {
 	if !edu.Paid(ahora) || edu.UnitPriceCents != 250 {
 		t.Fatalf("educativa: %+v", edu)
 	}
-	edu.UnitPriceCents = commerce.ProSeatPriceCents
-	if edu.Paid(ahora) {
-		t.Fatal("una educativa que paga el precio completo no coincide con su contrato")
+	// Marcar o desmarcar a la organización como educativa no toca un contrato vivo:
+	// sigue pagando lo que firmó, y sigue dentro.
+	edu.Education = false
+	if !edu.Paid(ahora) {
+		t.Fatal("desmarcar a una educativa con el contrato vivo le cerraba el acceso")
+	}
+	edu.Education, edu.UnitPriceCents = true, commerce.ProSeatPriceCents
+	if !edu.Paid(ahora) {
+		t.Fatal("marcar como educativa a quien firmó a precio completo le cerraba el acceso")
 	}
 	// Un precio manipulado no es un pago.
 	pro.PaidUntil = ahora.Add(time.Hour)
 	pro.UnitPriceCents = 1
 	if pro.Paid(ahora) {
 		t.Fatal("el precio se comprueba contra el del plan")
+	}
+	// Ni el de otro plan: un Enterprise a precio de Pro daría 1 TB a 5 EUR.
+	pro.UnitPriceCents = commerce.ProSeatPriceCents
+	if pro.Paid(ahora) {
+		t.Fatal("un Enterprise a precio de Pro no es su contrato")
+	}
+}
+
+// Una tarifa que cambia no toca los contratos vivos: Enterprise subió de 20 a 25 EUR
+// el 2026-09-22, y quien lo firmó a 20 sigue dentro pagando 20.
+func TestUnContratoVivoConservaSuPrecio(t *testing.T) {
+	ahora := time.Now()
+	firmado := OrgSubscription{
+		Plan: commerce.PlanEnterprise, Status: SubscriptionActive, Seats: 10,
+		UnitPriceCents: 2000, Currency: SuiteCurrency, PaidUntil: ahora.Add(time.Hour),
+	}
+	if !firmado.Paid(ahora) || !firmado.Entitled(ahora, 10, 0) {
+		t.Fatalf("el Enterprise firmado a 20 EUR se quedaba fuera al subir la tarifa: %+v", firmado)
+	}
+	if firmado.ImporteContratado() != 20000 {
+		t.Fatalf("importe contratado = %d, quiero 10 × 2000", firmado.ImporteContratado())
+	}
+}
+
+// Marcar como educativa a una organización con un contrato vivo le baja el Pro a
+// mitad desde su próxima mensualidad; Enterprise no tiene descuento, uno que aún
+// no ha pagado se queda como está, y lo que ya va a mitad no baja más.
+func TestLaRebajaEducativaSoloBajaUnProVivo(t *testing.T) {
+	vivo := OrgSubscription{
+		Plan: commerce.PlanPro, Status: SubscriptionActive, Seats: 4, UnitPriceCents: commerce.ProSeatPriceCents,
+		Currency: SuiteCurrency, ProviderCustomerID: "cst_colegio01", ProviderSubscriptionID: "sub_colegio01",
+	}
+	if precio, baja := vivo.RebajaEducativa(); !baja || precio != 250 {
+		t.Fatalf("un Pro vivo a 5 EUR baja a 2,50: %d %v", precio, baja)
+	}
+	pendiente := vivo
+	pendiente.Status, pendiente.ProviderSubscriptionID = SubscriptionPending, ""
+	enterprise := vivo
+	enterprise.Plan, enterprise.UnitPriceCents = commerce.PlanEnterprise, 2000
+	yaRebajado := vivo
+	yaRebajado.UnitPriceCents = 250
+	for nombre, s := range map[string]OrgSubscription{
+		"pendiente de su primer pago": pendiente, "Enterprise": enterprise, "ya a mitad": yaRebajado,
+	} {
+		if _, baja := s.RebajaEducativa(); baja {
+			t.Errorf("%s: no se rebaja", nombre)
+		}
+	}
+}
+
+// Tras la rebaja, la mensualidad que Mollie creó antes (un adeudo SEPA tarda días)
+// cobra el precio de antes y se acepta; una creada después, solo el de ahora.
+func TestCobraLoFirmadoJuzgaPorCuandoSeCreo(t *testing.T) {
+	rebaja := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	s := OrgSubscription{
+		Plan: commerce.PlanPro, Status: SubscriptionActive, Seats: 4, UnitPriceCents: 250, Currency: SuiteCurrency,
+		PrecioAnteriorCents: commerce.ProSeatPriceCents, PrecioRebajadoEn: rebaja,
+	}
+	antes, despues := rebaja.Add(-48*time.Hour), rebaja.Add(time.Hour)
+	if !s.CobraLoFirmado(1000, despues) || !s.CobraLoFirmado(1000, antes) {
+		t.Fatal("el precio de ahora siempre vale")
+	}
+	if !s.CobraLoFirmado(2000, antes) {
+		t.Fatal("la mensualidad creada antes de la rebaja se rechazaba")
+	}
+	if s.CobraLoFirmado(2000, despues) || s.CobraLoFirmado(2000, time.Time{}) {
+		t.Fatal("el precio de antes no vale para lo creado después, ni sin fecha")
+	}
+	if s.CobraLoFirmado(3000, antes) {
+		t.Fatal("un importe que el contrato nunca tuvo no vale")
+	}
+	// Sin rebaja, el de antes no existe.
+	s.PrecioAnteriorCents, s.PrecioRebajadoEn = 0, time.Time{}
+	if s.CobraLoFirmado(2000, antes) {
+		t.Fatal("sin rebaja solo vale el precio de ahora")
 	}
 }
 

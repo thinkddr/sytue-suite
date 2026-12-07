@@ -273,7 +273,7 @@ func (h *Handler) pdfAnotar(w http.ResponseWriter, r *http.Request) {
 // pdfFormulario atiende POST /api/v1/pdf/form.
 //
 //	op       leer | detectar | crear | rellenar | aplanar
-//	         | exportar-datos | importar-datos   (XFDF, ISO 19444-1)
+//	         | exportar-datos | importar-datos   (XFDF, ISO 19444-1, o FDF con formato=fdf)
 //	valores  JSON {"nombre del campo": "valor"} (op=rellenar)
 //	campos   JSON [{tipo,nombre,pagina,rect,…}] (op=crear)
 func (h *Handler) pdfFormulario(w http.ResponseWriter, r *http.Request) {
@@ -313,8 +313,11 @@ func (h *Handler) pdfFormulario(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", result.ContentType)
 	w.Header().Set("Content-Length", strconv.Itoa(len(result.Data)))
 	w.Header().Set("Cache-Control", "no-store")
-	if result.ContentType == "application/vnd.adobe.xfdf" {
+	switch result.ContentType {
+	case "application/vnd.adobe.xfdf":
 		w.Header().Set("Content-Disposition", `attachment; filename="datos.xfdf"`)
+	case "application/vnd.fdf":
+		w.Header().Set("Content-Disposition", `attachment; filename="datos.fdf"`)
 	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(result.Data)

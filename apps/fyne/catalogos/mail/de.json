@@ -688,6 +688,7 @@
   "settings.install": "Installieren",
   "settings.mailClientsDescription": "Thunderbird, Outlook, Apple Mail oder Ihr Telefon melden sich mit einem App-Passwort an, das Sie in Sytue ID erstellen.",
   "settings.manage": "Verwalten",
+  "settings.onThisDevice": "Auf diesem Gerät",
   "settings.openId": "Sytue ID öffnen",
   "settings.readingSaved": "Leseeinstellungen gespeichert",
   "settings.readingTitle": "Lesen",

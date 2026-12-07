@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -545,6 +546,222 @@ func (c *Cast) SetQualities(ctx context.Context, id string, calidades []int) (Ca
 	})
 }
 
+// ---- Convertir a otros formatos ----
+
+// Los estados de una conversión (§ «Convertir» de ADR 0061): en cola, en marcha, lista
+// para descargar o fallida (y entonces se puede volver a pedir).
+const (
+	CastConversionPending = "pending"
+	CastConversionRunning = "running"
+	CastConversionReady   = "ready"
+	CastConversionFailed  = "failed"
+)
+
+// Los códigos de error de convertir que la interfaz distingue; la cuota (507) se lee
+// con CastQuotaAvailable.
+const (
+	// CastErrNoAudio (422): se pidió un formato de solo audio de un vídeo sin sonido.
+	CastErrNoAudio = "no_audio"
+	// CastErrConversionRunning (409): no se borra una conversión que está en marcha.
+	CastErrConversionRunning = "conversion_running"
+	// CastErrVideoNotReady (409): el vídeo aún no se puede convertir (se procesa, está
+	// en directo o programado).
+	CastErrVideoNotReady = "video_not_ready"
+	// CastErrPrivateStorageFrozen (409): la cuenta de quien lo subió pasó a la bóveda y
+	// el servidor ya no escribe nada suyo.
+	CastErrPrivateStorageFrozen = "private_storage_frozen"
+)
+
+// CastFormat es un formato al que se puede convertir. Name es técnico («MP4») y no se
+// traduce. En CastConversions.Original solo vienen Extension y Name, y los dos vacíos
+// si el servicio no sabe de qué tipo es el original.
+type CastFormat struct {
+	Format    string `json:"format"`
+	Extension string `json:"extension"`
+	Name      string `json:"name"`
+	// AudioOnly: se queda solo el sonido (MP3, M4A, Opus).
+	AudioOnly bool `json:"audio_only"`
+	// Remux: se cambia el contenedor sin recodificar (MKV).
+	Remux bool `json:"remux"`
+	// MaxSeconds es lo que se convierte como mucho, desde el principio (los 60 s del
+	// GIF); 0, todo.
+	MaxSeconds int `json:"max_seconds"`
+}
+
+// CastConversion es una conversión pedida de un vídeo: una por formato.
+type CastConversion struct {
+	Format string `json:"format"`
+	Status string `json:"status"`
+	Bytes  int64  `json:"bytes"`
+	// Failure es el motivo corto, solo en una fallida.
+	Failure   string    `json:"failure"`
+	UpdatedAt time.Time `json:"updated_at"`
+	// DownloadURL, relativa a la raíz del servicio como las de CastPlay, solo en una
+	// lista y si quien pregunta puede descargar. Se abre con Media.
+	DownloadURL string `json:"download_url"`
+}
+
+// EnCurso dice si aún se está convirtiendo (en cola o en marcha).
+func (c CastConversion) EnCurso() bool {
+	return c.Status == CastConversionPending || c.Status == CastConversionRunning
+}
+
+// CastConversions es lo que se puede convertir un vídeo y lo que ya se ha pedido
+// (`GET /videos/{id}/conversions`).
+type CastConversions struct {
+	// Formats son los formatos de salida, en el orden en que se ofrecen.
+	Formats  []CastFormat     `json:"formats"`
+	Original CastFormat       `json:"original"`
+	Items    []CastConversion `json:"items"`
+	// HasAudio es false si el original no tiene pista de sonido: entonces no se ofrecen
+	// los de solo audio. Si el servicio no lo dice, se da por hecho que sí.
+	HasAudio bool `json:"has_audio"`
+}
+
+// UnmarshalJSON da HasAudio por cierto cuando no viene: «no se sabe» no desactiva nada.
+func (c *CastConversions) UnmarshalJSON(datos []byte) error {
+	type cable CastConversions
+	x := cable{HasAudio: true}
+	if err := json.Unmarshal(datos, &x); err != nil {
+		return err
+	}
+	*c = CastConversions(x)
+	return nil
+}
+
+// Item es la conversión pedida a ese formato, si la hay.
+func (c CastConversions) Item(formato string) (CastConversion, bool) {
+	for _, it := range c.Items {
+		if it.Format == formato {
+			return it, true
+		}
+	}
+	return CastConversion{}, false
+}
+
+// Formato es la descripción de ese formato, si se ofrece.
+func (c CastConversions) Formato(formato string) (CastFormat, bool) {
+	for _, f := range c.Formats {
+		if f.Format == formato {
+			return f, true
+		}
+	}
+	return CastFormat{}, false
+}
+
+// EnCurso dice si alguna se está convirtiendo todavía: mientras tanto, la lista se
+// vuelve a pedir.
+func (c CastConversions) EnCurso() bool {
+	return slices.ContainsFunc(c.Items, CastConversion.EnCurso)
+}
+
+// Poner deja `it` en la lista en el sitio de la de su formato, o al final.
+func (c *CastConversions) Poner(it CastConversion) {
+	for i := range c.Items {
+		if c.Items[i].Format == it.Format {
+			c.Items[i] = it
+			return
+		}
+	}
+	c.Items = append(c.Items, it)
+}
+
+// Quitar saca de la lista la de ese formato.
+func (c *CastConversions) Quitar(formato string) {
+	c.Items = slices.DeleteFunc(c.Items, func(it CastConversion) bool { return it.Format == formato })
+}
+
+// Conversions es lo que se puede convertir el vídeo y lo que ya se ha pedido. Puede
+// quien puede descargar el original (403 si no; 409 `video_not_ready` si aún no está).
+func (c *Cast) Conversions(ctx context.Context, videoID string) (CastConversions, error) {
+	if err := c.sinConversiones(); err != nil {
+		return CastConversions{}, err
+	}
+	return JSON[CastConversions](ctx, c.c, Request{Path: "/videos/" + url.PathEscape(videoID) + "/conversions"})
+}
+
+// Convert pide la conversión del original a `format`. Vuelve en cola (202), o como
+// esté si ya se había pedido (200); una fallida se vuelve a encolar. 400
+// `invalid_format`, 422 CastErrNoAudio, 507 sin sitio (CastQuotaAvailable) y 409
+// CastErrPrivateStorageFrozen.
+func (c *Cast) Convert(ctx context.Context, videoID, format string) (CastConversion, error) {
+	if err := c.sinConversiones(); err != nil {
+		return CastConversion{}, err
+	}
+	return PostJSON[CastConversion](ctx, c.c, "/videos/"+url.PathEscape(videoID)+"/conversions", map[string]string{"format": format})
+}
+
+// DeleteConversion borra una conversión y libera su espacio (solo quien edita el
+// vídeo; 409 CastErrConversionRunning si está en marcha).
+func (c *Cast) DeleteConversion(ctx context.Context, videoID, format string) error {
+	if err := c.sinConversiones(); err != nil {
+		return err
+	}
+	_, err := JSON[struct{}](ctx, c.c, Request{
+		Method: http.MethodDelete, Path: "/videos/" + url.PathEscape(videoID) + "/conversions/" + url.PathEscape(format),
+	})
+	return err
+}
+
+// ---- Los originales que se pueden subir ----
+
+// castTipos es el Content-Type de cada extensión de vídeo que lee el transcodificador
+// (su lista blanca de demultiplexores: mov, mp4, matroska, webm, avi, asf, flv, mpegts,
+// mpeg, ogg, mxf, dv, h264, hevc…). El servicio acepta `video/*` o
+// `application/octet-stream`; MXF va como este último porque el suyo registrado,
+// `application/mxf`, no es `video/*`, y del contenedor ya se entera ffprobe.
+var castTipos = map[string]string{
+	".mp4": "video/mp4", ".m4v": "video/x-m4v", ".mov": "video/quicktime", ".qt": "video/quicktime",
+	".mkv": "video/x-matroska", ".webm": "video/webm", ".avi": "video/x-msvideo",
+	".wmv": "video/x-ms-wmv", ".asf": "video/x-ms-asf", ".flv": "video/x-flv",
+	".ts": "video/mp2t", ".mts": "video/mp2t", ".m2ts": "video/mp2t",
+	".mpg": "video/mpeg", ".mpeg": "video/mpeg", ".m2v": "video/mpeg", ".vob": "video/mpeg",
+	".ogv": "video/ogg", ".3gp": "video/3gpp", ".3g2": "video/3gpp2",
+	".mxf": "application/octet-stream", ".dv": "video/dv",
+	".h264": "video/h264", ".264": "video/h264", ".hevc": "video/h265", ".265": "video/h265",
+}
+
+// CastExtensionesOriginal son las extensiones que se ofrecen al elegir qué subir, con
+// su punto y en el orden de `upload.hint`.
+var CastExtensionesOriginal = []string{
+	".mp4", ".m4v", ".mov", ".qt", ".mkv", ".webm", ".avi", ".wmv", ".asf", ".flv", ".ts", ".mts",
+	".m2ts", ".mpg", ".mpeg", ".m2v", ".vob", ".ogv", ".3gp", ".3g2", ".mxf", ".dv", ".h264",
+	".264", ".hevc", ".265",
+}
+
+// CastEsOriginal dice si un nombre de fichero es de un vídeo que se puede subir.
+func CastEsOriginal(nombre string) bool {
+	_, ok := castTipos[strings.ToLower(filepath.Ext(nombre))]
+	return ok
+}
+
+// CastTipoOriginal es el Content-Type con el que se sube un fichero, por su extensión:
+// `application/octet-stream` si no se sabe (el servicio lo acepta y lo mira ffprobe).
+func CastTipoOriginal(nombre string) string {
+	if t, ok := castTipos[strings.ToLower(filepath.Ext(nombre))]; ok {
+		return t
+	}
+	return "application/octet-stream"
+}
+
+// castExtensiones es lo contrario de castTipos, con los de las conversiones (una
+// conversión se sirve con el suyo) y los nombres que dan otros sistemas al mismo tipo.
+var castExtensiones = map[string]string{
+	"video/mp4": ".mp4", "video/x-m4v": ".m4v", "video/quicktime": ".mov", "video/x-matroska": ".mkv",
+	"video/webm": ".webm", "video/x-msvideo": ".avi", "video/avi": ".avi", "video/x-ms-wmv": ".wmv",
+	"video/x-ms-asf": ".asf", "video/x-flv": ".flv", "video/mp2t": ".ts", "video/mpeg": ".mpg",
+	"video/ogg": ".ogv", "video/3gpp": ".3gp", "video/3gpp2": ".3g2", "application/mxf": ".mxf",
+	"video/dv": ".dv", "video/x-dv": ".dv", "video/h264": ".h264", "video/h265": ".hevc",
+	"image/gif": ".gif", "audio/mpeg": ".mp3", "audio/mp4": ".m4a", "audio/ogg": ".opus",
+}
+
+// CastExtensionDeTipo es la extensión de un fichero servido por su Content-Type (sin
+// parámetros ni mayúsculas que importen); "" si no es uno de los de Cast.
+func CastExtensionDeTipo(tipo string) string {
+	base, _, _ := strings.Cut(tipo, ";")
+	return castExtensiones[strings.ToLower(strings.TrimSpace(base))]
+}
+
 // ---- Emitir ----
 
 // StreamKey es la clave de OBS de quien llama; se crea la primera vez que se pide.
@@ -820,7 +1037,7 @@ func (c *Cast) Media(ctx context.Context, ruta string) (*CastMedia, error) {
 	if resp.ContentLength < 0 {
 		return nil, fmt.Errorf("cast: %s no dice su tamaño", ruta)
 	}
-	return &CastMedia{c: c, ctx: ctx, ruta: ruta, tamano: resp.ContentLength}, nil
+	return &CastMedia{c: c, ctx: ctx, ruta: ruta, tamano: resp.ContentLength, tipo: resp.Header.Get("Content-Type")}, nil
 }
 
 // CastMedia es un fichero remoto leído por rangos. No es seguro para varias rutinas.
@@ -830,6 +1047,7 @@ type CastMedia struct {
 	ctx     context.Context //nolint:containedctx // vive lo que vive la reproducción
 	ruta    string
 	tamano  int64
+	tipo    string
 	pos     int64
 	// El cuerpo abierto y dónde acaba: mientras se lee seguido se sigue del mismo; un
 	// salto lo cierra y pide otro rango.
@@ -843,6 +1061,10 @@ const TramoMedia = 1 << 20
 
 // Size es el tamaño del fichero.
 func (m *CastMedia) Size() int64 { return m.tamano }
+
+// Type es el Content-Type con el que lo sirve el servicio; "" si no lo dice (o si sale
+// del repositorio privado, que no lo guarda aquí).
+func (m *CastMedia) Type() string { return m.tipo }
 
 // Read lee de donde esté.
 func (m *CastMedia) Read(p []byte) (int, error) {

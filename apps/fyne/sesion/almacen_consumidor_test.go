@@ -4,7 +4,6 @@
 package sesion
 
 import (
-	"errors"
 	"path/filepath"
 	"testing"
 
@@ -17,7 +16,16 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 )
 
-func TestClosedConsumerJournalsBlockLogoutAndDiscardOnlyCurrentOwner(t *testing.T) {
+// Los consumidores de Drive (PDF, Docus…) guardaban en su diario de Matrix el trabajo
+// del Drive de Matrix. Drive ya no usa Matrix: eso no se enviará nunca, así que no
+// bloquea la salida y se va con ella, pero solo el de la cuenta que sale.
+//
+// VISTO EN ROJO (2026-12-06) contándolo como antes (sin saltar en pendientesPrivados
+// los productos que ya no usan Matrix): «el diario de Matrix de Drive de un consumidor
+// cerrado sigue contando 2 <nil>». Y sin borrarlo al salir (sin
+// descartarDiariosMatrixRetirados en la limpieza): «la salida no se llevó el diario de
+// Matrix de Drive del consumidor 1 <nil>».
+func TestClosedConsumerMatrixJournalsOfDriveLeaveWithTheLogout(t *testing.T) {
 	suite, _, _ := privateSuiteFixture(t)
 	base, err := ajustes.Carpeta()
 	if err != nil {
@@ -36,19 +44,16 @@ func TestClosedConsumerJournalsBlockLogoutAndDiscardOnlyCurrentOwner(t *testing.
 			}
 		}
 	}
-	if count, err := suite.PendientesSalida(); err != nil || count != 2 {
-		t.Fatal("closed consumers disappeared from global pending count", count, err)
+	if count, err := suite.PendientesSalida(); err != nil || count != 0 {
+		t.Fatal("el diario de Matrix de Drive de un consumidor cerrado sigue contando", count, err)
 	}
-	if err = suite.SalirConError(); !errors.Is(err, ErrTrabajoPendiente) {
-		t.Fatal("logout passed closed native consumer work", err)
-	}
-	if err = suite.SalirDescartando(t.Context()); err != nil {
-		t.Fatal(err)
+	if err = suite.SalirConError(); err != nil {
+		t.Fatal("el diario de Matrix de Drive de un consumidor cerrado no deja salir", err)
 	}
 	for _, consumer := range []string{"pdf", "docs"} {
 		dir := filepath.Join(base, "private-work", consumer, "offline")
 		if count, err := offline.CountDirectoryOwner(dir, "acme\x00ana\x00drive", "drive-private-migration-v1"); err != nil || count != 0 {
-			t.Fatal("current consumer work was not explicitly discarded", count, err)
+			t.Fatal("la salida no se llevó el diario de Matrix de Drive del consumidor", count, err)
 		}
 		if count, err := offline.CountDirectoryOwner(dir, "acme\x00bea\x00drive", "drive-private-migration-v1"); err != nil || count != 1 {
 			t.Fatal("consumer discard erased another person", count, err)
@@ -68,7 +73,7 @@ func TestNativeConsumerComesFromTheRegisteredReturnScheme(t *testing.T) {
 		{"drive", "sytue-pdf ", "", false},
 		{"mail", "sytue-pdf", "", false},
 	} {
-		suite := Suite{app: consentApp{metadata: fyne.AppMetadata{Custom: map[string]string{"esquema": tc.scheme}}}}
+		suite := Suite{compartida: &compartida{app: consentApp{metadata: fyne.AppMetadata{Custom: map[string]string{"esquema": tc.scheme}}}}}
 		got, err := suite.ConsumidorAlmacenamiento(tc.product)
 		if (err == nil) != tc.valid || got != tc.want {
 			t.Fatal("recipient did not match installed scheme", tc, got, err)

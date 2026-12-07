@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -24,6 +23,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/erp/catalogo"
 	"git.sytue.eu/sytue/one/apps/nucleo/erp/dominio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/basesqlite"
 )
 
 var (
@@ -84,11 +84,14 @@ type Almacen struct {
 
 // Abrir abre (o crea) la base en `dir`.
 func Abrir(dir string, cat *catalogo.Catalogo) (*Almacen, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	// Solo para la persona, con su diario y su índice, como las demás bases de la edición
+	// (basesqlite). Sin secure_delete, como estaba: lo que cambia en un registro se queda
+	// de todos modos en su historial, con su valor de antes.
+	ruta := filepath.Join(dir, Fichero)
+	if err := basesqlite.PrepararFichero(ruta); err != nil {
 		return nil, err
 	}
-	dsn := "file:" + filepath.Join(dir, Fichero) + "?_journal_mode=WAL&_busy_timeout=5000&_txlock=immediate&_synchronous=FULL"
-	db, err := sql.Open("sqlite3", dsn)
+	db, err := sql.Open("sqlite3", basesqlite.Direccion(ruta, "_journal_mode=WAL&_busy_timeout=5000&_txlock=immediate&_synchronous=FULL"))
 	if err != nil {
 		return nil, err
 	}

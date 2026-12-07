@@ -727,6 +727,7 @@
   "settings.install": "Suiteáil",
   "settings.mailClientsDescription": "Síníonn Thunderbird, Outlook, Apple Mail nó do ghuthán isteach le pasfhocal aipe, a chruthaíonn tú in Sytue ID.",
   "settings.manage": "Bainistigh",
+  "settings.onThisDevice": "Ar an ngléas seo",
   "settings.openId": "Oscail Sytue ID",
   "settings.readingSaved": "Socruithe léitheoireachta sábháilte",
   "settings.readingTitle": "Léitheoireacht",

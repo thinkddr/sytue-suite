@@ -123,6 +123,7 @@ export const ro: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Intervalul de anulare a fost salvat',
   'settings.readingSaved': 'Setările de citire au fost salvate',
+  'settings.onThisDevice': 'Pe acest dispozitiv',
   'settings.readingTitle': 'Citire',
   'settings.autoAdvanceTitle': 'După arhivare sau ștergere',
   'settings.autoAdvanceDescription':

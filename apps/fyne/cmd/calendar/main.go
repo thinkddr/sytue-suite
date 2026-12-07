@@ -32,7 +32,6 @@ import (
 	privateCalendar "git.sytue.eu/sytue/one/apps/nucleo/calendar"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
-	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 
 	"git.sytue.eu/sytue/one/apps/fyne/calendario"
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
@@ -142,7 +141,7 @@ func main() {
 			Suite: s, Application: a, Window: w, Product: "calendar",
 			Translate: func(key string) string { return t.T(key, nil) },
 			Build: func(ctx context.Context, resources *cifrado.Resources[*mx.Client]) (cifrado.ApplicationPlan[*privateCalendar.Repository], error) {
-				return calendarPlan(ctx, resources, s)
+				return cifrado.NewCalendarApplicationPlan(ctx, resources, s, s.AvisarEscritura)
 			},
 			Mount: func(_ context.Context, resources *cifrado.Resources[*mx.Client], repository *privateCalendar.Repository) (cifrado.ApplicationView, error) {
 				facade, err := api.NewCalendars(s.URL("calendar"), resources.HTTP(), nil).WithPrivateData(repository)
@@ -158,10 +157,7 @@ func main() {
 			},
 		},
 		Soltar: cifrado.SoltarEn(s.URL("calendar")),
-		Modo: func(ctx context.Context, session api.Session, scope storage.Scope) (string, error) {
-			state, err := api.NewCalendars(s.URL("calendar"), session, nil).PrivateStorageState(ctx, scope)
-			return state.Mode, err
-		},
+		Modo:   cifrado.ModoCalendar(s),
 		API: func(cuenta cifrado.Cuenta) (cifrado.ApplicationView, error) {
 			return mount(cuenta, api.NewCalendars(s.URL("calendar"), cuenta.HTTP(), s.ClienteConAviso(nil))), nil
 		},
@@ -170,7 +166,8 @@ func main() {
 		w.SetContent(ui.NuevoVacioError(t.T("matrix.failed", nil), ""))
 	} else {
 		w.SetContent(ui.NuevaBarraSuite(t, s, iconos.Calendar).Montar(private.Objeto()))
-		w.Canvas().SetOnTypedRune(func(r rune) {
+		// Sin vista montada (la bóveda cerrada) «?» es de la suite (`ui.RanuraDeRunas`).
+		ui.RanuraDeRunas(w.Canvas(), func(r rune) {
 			if len(w.Canvas().Overlays().List()) == 0 && current != nil {
 				current.Atajo(r)
 			}

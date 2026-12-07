@@ -79,6 +79,55 @@ func (o OpcionesRender) escala() float64 {
 	return o.Escala
 }
 
+// escalaQueCabe baja la escala lo justo para que la página quepa en el tope de
+// píxeles, en vez de negarse a pintarla: un plano de 5 m de lado (los hay, y
+// PDF admite hasta 14 400 pt por /UserUnit) se ve igual que en Foxit o pdf.js, a
+// menos resolución. El tope de memoria sigue siendo el mismo.
+func escalaQueCabe(ancho, alto, escala float64) float64 {
+	if ancho <= 0 || alto <= 0 {
+		return escala
+	}
+	if tope := math.Sqrt(float64(maxPixelesRaster) / (ancho * alto)); escala > tope {
+		// Un poco por debajo: el redondeo hacia arriba de cada lado no puede
+		// devolverla al otro lado del tope.
+		return tope * 0.999
+	}
+	return escala
+}
+
+// contenidoParaPintar es el contenido de la página para DIBUJARLA: un flujo que
+// no se puede decodificar (dañado, con un filtro que no existe) se salta y se
+// pinta el resto, que es lo que hacen Foxit y pdf.js. Solo para pintar: censurar
+// o editar sobre un contenido a medias sí sería peligroso, y siguen con
+// contenidoDePagina, que falla. Una bomba de descompresión sigue fallando.
+func (d *PDFDoc) contenidoParaPintar(p PDFPagina) ([]byte, error) {
+	var flujos []*pdfStream
+	switch v := d.resolver(p.dict["Contents"]).(type) {
+	case *pdfStream:
+		flujos = append(flujos, v)
+	case pdfArray:
+		for _, e := range v {
+			if st, ok := d.resolver(e).(*pdfStream); ok {
+				flujos = append(flujos, st)
+			}
+		}
+	}
+	partes := make([][]byte, 0, len(flujos))
+	for _, st := range flujos {
+		b, err := d.datosDeFlujo(st)
+		switch {
+		case errors.Is(err, errFlujoDemasiadoGrande):
+			return nil, err
+		case err != nil:
+			// Un trozo ilegible podría cortar un q/Q o un BT/ET a medias, pero el
+			// intérprete ya tolera un contenido desequilibrado.
+			continue
+		}
+		partes = append(partes, b)
+	}
+	return bytes.Join(partes, []byte("\n")), nil
+}
+
 // --- Matrices ----------------------------------------------------------------
 
 // matriz es la matriz de transformación de PDF [a b c d e f], que representa
@@ -313,7 +362,7 @@ func (d *PDFDoc) recorrerPagina(i int, opts OpcionesRender, r *rasterizador) (*l
 	if err != nil {
 		return nil, PDFPagina{}, err
 	}
-	contenido, err := d.contenidoDePagina(p)
+	contenido, err := d.contenidoParaPintar(p)
 	if err != nil {
 		return nil, PDFPagina{}, err
 	}
@@ -370,7 +419,7 @@ func (d *PDFDoc) RenderizarPaginaRGBA(i int, opts OpcionesRender) (*image.RGBA, 
 	if err != nil {
 		return nil, err
 	}
-	r, err := nuevoRasterizador(p.Ancho, p.Alto, opts.escala())
+	r, err := nuevoRasterizador(p.Ancho, p.Alto, escalaQueCabe(p.Ancho, p.Alto, opts.escala()))
 	if err != nil {
 		return nil, err
 	}

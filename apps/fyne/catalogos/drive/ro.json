@@ -250,6 +250,8 @@
   "files.viewGrid": "Vizualizare grilă",
   "files.viewLabel": "Vizualizare fișiere",
   "files.viewList": "Vizualizare listă",
+  "files.zip.failed": "Arhiva ZIP nu a putut fi pregătită.",
+  "files.zip.tooLarge": "Selecția depășește 512 MB și nu încape într-o arhivă ZIP pregătită în browser. Se poate descărca pe bucăți.",
   "label.applied": "Clasificat ca „{name}”.",
   "label.blocks": "Împiedică crearea de linkuri publice către acest fișier",
   "label.cleared": "Clasificarea a fost eliminată.",

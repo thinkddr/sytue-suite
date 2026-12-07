@@ -102,6 +102,7 @@ export const mt: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'In-notifiki ta’ {app} skont it-tip',
   'inbox.prefsKindCritical': 'Dejjem attivi: jeħtieġu li tieħu azzjoni',
   'inbox.prefsKind.messages': 'Emails ġodda',
+  'inbox.prefsKind.heldMail': 'Posta miżmuma sakemm tittrasferixxi lejn il-kaxxaforti',
   'inbox.prefsKind.directMessages': 'Messaġġi diretti',
   'inbox.prefsKind.mentions': 'Fejn issemmejt',
   'inbox.prefsKind.invitations': 'Stediniet',
@@ -788,6 +789,8 @@ export const mt: AppCatalog<typeof en> = {
   'search.partial':
     "L-ebda tweġiba minn: {sources}. Għalhekk jista' jkun li xi riżultati huma neqsin. Erġa' pprova fi ftit mumenti.",
   'search.partialJoin': ' u ',
+  'recent.onDevice':
+    'Ma jidhirx hawn: {sources}. L-attività hija kriptata fuq l-apparati tiegħek; taraha fl-app rispettiva.',
   'search.showing': 'Qed jintwerew {count} minn {total} riżultat.',
   'search.loadMore': 'Għabbi aktar riżultati',
   'search.loadMoreFailed': 'Ma setgħux jitgħabbew aktar riżultati. Erġa’ pprova.',

@@ -258,10 +258,11 @@ type MailSource interface {
 	OpenMessage(ctx context.Context, id string) ([]byte, error)
 }
 
-// MailDestination es Sytue Mail. Escribe por su API pública (JMAP), así que la
+// MailDestination es Sytue Mail. Escribe por su API pública, así que la
 // migración hereda sus cuotas, su indexado de hilos y su auditoría.
 type MailDestination interface {
-	// EnsureFolder devuelve el id de la carpeta destino, creándola si hace falta.
+	// EnsureFolder devuelve la referencia de la carpeta destino que ImportMessage
+	// entiende (en Sytue Mail, la carpeta se elige o se crea al importar).
 	EnsureFolder(ctx context.Context, f MailFolder) (string, error)
 	// ImportMessage guarda el mensaje conservando fecha, estado y carpeta.
 	ImportMessage(ctx context.Context, folderID string, raw []byte, m MailMessage) (string, error)
@@ -1097,9 +1098,10 @@ func (r *run) mail(ctx context.Context) error {
 	}
 }
 
-// mailFolders crea en destino las carpetas del origen y devuelve su equivalencia.
-// Se hace ANTES de traer un solo mensaje: sin carpeta a la que ir, un correo
-// acabaría en la bandeja de entrada aunque en origen estuviera archivado.
+// mailFolders resuelve en destino las carpetas del origen y devuelve su
+// equivalencia. Se hace ANTES de traer un solo mensaje: sin carpeta a la que ir, un
+// correo acabaría en la bandeja de entrada aunque en origen estuviera archivado.
+// Con Sytue Mail la carpeta se crea al importar su primer mensaje (dest_mail.go).
 func (r *run) mailFolders(ctx context.Context, src MailSource) (map[string]string, error) {
 	list, err := src.ListFolders(ctx)
 	if err != nil {

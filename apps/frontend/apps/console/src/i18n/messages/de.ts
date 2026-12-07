@@ -878,6 +878,7 @@ export const de: AppCatalog<typeof en> = {
   'audit.source.calendar': 'Kalender',
   'audit.source.contacts': 'Kontakte',
   'audit.source.hub': 'Hub',
+  'audit.source.analytics': 'Analytics',
   'audit.source.integrations': 'Integrationen',
   'audit.filterService': 'Nach Dienst filtern',
   'audit.filterAction': 'Nach Aktion filtern',

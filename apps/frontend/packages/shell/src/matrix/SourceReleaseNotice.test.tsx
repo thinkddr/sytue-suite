@@ -101,7 +101,15 @@ test('frozen source: confirmation is required, reauthentication is asked and the
   const { seen, nav } = navigation();
   const root = await mount(fetchImpl, nav);
   await until(() => (root.textContent ?? '').includes('moved to encryption'));
+  // Sin Matrix en las apps (ADR 0091) ya no se abre en ningún sitio: ni el aviso ni el
+  // diálogo pueden ofrecer soltar «si ya no puedes abrirlo», como si fuera opcional.
+  // VISTO EN ROJO (2026-12-06) con el aviso y el diálogo de antes: «Expected to
+  // contain: "the apps no longer use that encryption"».
+  expect(root.textContent).toContain('the apps no longer use that encryption');
+  expect(root.textContent).not.toContain('no longer open');
   await act(() => button('Empty and go back to the server data').click());
+  expect(document.body.textContent).not.toContain('can’t open the encrypted data');
+  expect(document.body.textContent).toContain('To continue, go back to the copy');
   const danger = button('Empty and go back to the server data');
   expect(danger.disabled).toBe(true);
   await act(() => danger.click());

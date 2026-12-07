@@ -43,6 +43,9 @@ const (
 	ffVariasLineas = 1 << 12 // 4096
 	ffContrasena   = 1 << 13 // 8192
 	ffDesplegable  = 1 << 17 // 131072, /Ch con caja de edición
+	ffSeleccionN   = 1 << 21 // MultiSelect, en listas
+	ffPeine        = 1 << 24 // Comb: cada letra en su casilla, /MaxLen casillas
+	ffRadiosAUna   = 1 << 25 // RadiosInUnison: los radios con el mismo valor van juntos
 )
 
 // AnadirCamposPDF crea los campos indicados y devuelve el documento resultante.

@@ -105,9 +105,11 @@ func TestCalendarSourceRemoteFixture(t *testing.T) {
 	if err != nil || int64(len(raw)) != row.Size || hex.EncodeToString(sum[:]) != row.SHA256 || json.Unmarshal(raw, &original) != nil || original.UID != "http-source" {
 		t.Fatal("disposable original bytes or synthetic identity changed")
 	}
+	// Desde el ADR 0091 el comienzo de la copia a Matrix contesta 410 sin tocar
+	// la fuente: una época congelada tampoco abre por ahí entrada continua.
 	_, err = client.BeginPrivateStorageMigration(ctx, scope, epoch)
 	var failure *Error
-	if !errors.As(err, &failure) || failure.Status != http.StatusServiceUnavailable || failure.Code() != "private_calendar_ingress_required" {
+	if !errors.As(err, &failure) || failure.Status != http.StatusGone || failure.Code() != "private_storage_matrix_retired" {
 		t.Fatal("frozen history enabled public continuing ingress")
 	}
 	other := NewCalendars(base.String(), calendarRemoteFixtureSession("other-verified-account"), transport)

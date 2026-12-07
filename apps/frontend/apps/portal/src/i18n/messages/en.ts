@@ -96,6 +96,7 @@ export const en = {
   'inbox.prefsKindsOf': '{app} notifications by type',
   'inbox.prefsKindCritical': 'Always on: these need you to act',
   'inbox.prefsKind.messages': 'New emails',
+  'inbox.prefsKind.heldMail': 'Mail held until you move to the vault',
   'inbox.prefsKind.directMessages': 'Direct messages',
   'inbox.prefsKind.mentions': 'Mentions',
   'inbox.prefsKind.invitations': 'Invitations',
@@ -794,6 +795,8 @@ export const en = {
   'search.partial':
     '{sources} did not respond, so some results may be missing. Try again in a moment.',
   'search.partialJoin': ' and ',
+  'recent.onDevice':
+    'Activity from {sources} is encrypted on your devices and isn’t shown here: you can see it in its app.',
   'search.showing': 'Showing {count} of {total} results.',
   'search.loadMore': 'Load more results',
   'search.loadMoreFailed': 'More results could not be loaded. Try again.',

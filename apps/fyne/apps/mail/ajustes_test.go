@@ -46,8 +46,9 @@ func TestElLateralTieneUnaSolaPuertaALosAjustes(t *testing.T) {
 }
 
 // TestLaPaginaDeAjustesOcupaLaListaYDiceElEstado: Cmd+, abre la página en lugar de la
-// lista y el lector, con las ocho filas en sus cinco secciones; la firma y la
-// autorespuesta dicen su estado sin abrir nada, y cada botón abre su editor.
+// lista y el lector, con las ocho filas que abren un editor; la firma y la
+// autorespuesta dicen su estado sin abrir nada, y cada botón abre su editor. Las que se
+// eligen en la propia fila están en `preferencias_test.go`.
 func TestLaPaginaDeAjustesOcupaLaListaYDiceElEstado(t *testing.T) {
 	s := servicioConTodas()
 	fin := time.Now().AddDate(0, 0, 10)
@@ -147,10 +148,10 @@ func TestLaPaginaDeAjustesNoDesbordaEnElTelefono(t *testing.T) {
 				t.Fatalf("una sección es %T y tiene que ser la de la suite", o)
 			}
 			for _, f := range s.Cuerpo.(*fyne.Container).Layout.(*listaAjustes).filas {
-				// El botón, en la página: lo pone su sección, que pone el marco.
-				der := marco.Position().X + s.Position().X + s.Cuerpo.Position().X + f.boton.Position().X + f.boton.Size().Width
+				// El botón (o el selector), en la página: lo pone su sección, que pone el marco.
+				der := marco.Position().X + s.Position().X + s.Cuerpo.Position().X + f.control.Position().X + f.control.Size().Width
 				if der <= canalon || der > ancho-canalon+0.5 {
-					t.Errorf("%v: el botón de %q acaba en %v y la página en %v", ancho, f.clave, der, ancho-canalon)
+					t.Errorf("%v: el control de %q acaba en %v y la página en %v", ancho, f.clave, der, ancho-canalon)
 				}
 				if f.apilada != (ancho < ui.CorteSM) {
 					t.Errorf("%v: la fila %q apilada=%v", ancho, f.clave, f.apilada)

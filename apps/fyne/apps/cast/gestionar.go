@@ -38,6 +38,9 @@ type Gestionar struct {
 	// Calidades es la tarjeta de calidades (ManageQualities.tsx); nil, no se enseña
 	// (un directo programado o en curso).
 	Calidades *TarjetaCalidades
+	// Conversiones es la sección «Conversiones» (los otros formatos que se han pedido);
+	// nil, no se enseña (el vídeo no está listo, o los datos son privados).
+	Conversiones *TarjetaConversiones
 
 	// AlVisibilidad y los tres interruptores guardan al momento, como la web.
 	AlVisibilidad              func(string)
@@ -96,6 +99,9 @@ func PantallaGestionar(v Vista, d Gestionar) *fyne.Container {
 	derechaB := []ui.Bloque{{Obj: poster, Margen: hueco}}
 	if d.Calidades != nil {
 		derechaB = append(derechaB, ui.Bloque{Obj: tarjetaCalidades(v, *d.Calidades), Margen: hueco})
+	}
+	if d.Conversiones != nil {
+		derechaB = append(derechaB, ui.Bloque{Obj: tarjetaConversiones(v, *d.Conversiones), Margen: hueco})
 	}
 	derecha := ui.PilaBloques(append(derechaB,
 		ui.Bloque{Obj: interaccion, Margen: hueco},

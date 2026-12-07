@@ -18,6 +18,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
+	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/pgtest"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/notes/db"
@@ -87,7 +88,7 @@ func TestPrivateNotesPostgresHTTPToSDKAndFreshDevice(t *testing.T) {
 	}
 	if consumer == "notepads" {
 		fixture.Module = "../../../../apps/fyne"
-		fixture.Package = "./cmd/notes"
+		fixture.Package = "./secciones/notes"
 		fixture.Test = "TestPrivateNotepadsApplicationAgainstPostgresAndFreshDevice"
 		fixture.Marker = "NOTEPADS_NATIVE_PG_HTTP_SDK_FRESH_PASS"
 		fixture.Timeout = 6 * time.Minute
@@ -124,7 +125,25 @@ func notesSDKSourceServer(t *testing.T, st *store.Store, scope storage.Scope) *h
 	})
 	router.Route("/api/v1/private-storage/migration", func(r chi.Router) {
 		r.Get("/", handler.PrivateStorageState)
-		r.Post("/", handler.BeginPrivateStorage)
+		// La ruta pública del comienzo contesta 410 desde el 2026-12-06 (ADR 0091),
+		// pero este fixture es el importador nativo a Matrix y congela antes de
+		// leer. Se congela por el almacén, como hacía la ruta, hasta que el fixture
+		// se retire con el importador.
+		r.Post("/", func(w http.ResponseWriter, r *http.Request) {
+			var input struct {
+				Epoch uuid.UUID `json:"epoch"`
+			}
+			if httpx.DecodeJSONLimit(w, r, &input, 128) != nil || input.Epoch == uuid.Nil {
+				httpx.Fail(w, r, httpx.ErrBadRequest)
+				return
+			}
+			state, err := st.BeginPrivateStorageMigration(r.Context(), scope.Subject, input.Epoch)
+			if err != nil {
+				httpx.Fail(w, r, traducir(err))
+				return
+			}
+			httpx.JSON(w, r, http.StatusOK, state)
+		})
 		r.Get("/{epoch}/rows", handler.PrivateStoragePage)
 		r.Get("/{epoch}/source/{kind}/{source}", handler.PrivateStorageBody)
 	})

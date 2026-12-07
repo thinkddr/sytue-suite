@@ -98,6 +98,12 @@ func contarAmbitoPrivadoUID(scope storage.Scope) (int, error) {
 	if !scope.Valid() {
 		return 0, auth.ErrTrabajoSesion
 	}
+	// Este diario es el de Matrix. Lo de un producto que ya no lo usa no se enviará
+	// nunca: para el intermediario de Android no está pendiente, igual que para
+	// pendientesPrivados (diario_matrix_retirado.go). Desechar sigue borrándolo.
+	if !ProductoConMatrix(scope.Product) {
+		return 0, nil
+	}
 	dir, err := directorioAlmacen()
 	if err != nil {
 		return 0, err

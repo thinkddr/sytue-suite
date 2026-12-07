@@ -60,8 +60,11 @@ var registradas = map[string]Fabrica{
 	"notes": func(c Comunes, url func(string) string, s api.Session) widgets.Fuente {
 		return conModo("notes", c, url, s, Notes(c, api.NewNotes(url("notes"), s, nil)))
 	},
+	// La agenda de One es la de Calendar: con su cuenta en Matrix el servidor está
+	// congelado y One la lee del calendario que abre (Privados); aquí, sin él, solo si
+	// Calendar sigue `legacy`.
 	"one": func(c Comunes, url func(string) string, s api.Session) widgets.Fuente {
-		return Hub(c, api.NewHub(url("hub"), s, nil), api.NewCalendars(url("calendar"), s, nil), api.NewMail(url("mail"), s, nil))
+		return conModo("calendar", c, url, s, Hub(c, api.NewHub(url("hub"), s, nil), api.NewCalendars(url("calendar"), s, nil), api.NewMail(url("mail"), s, nil)))
 	},
 	"pdf": func(Comunes, func(string) string, api.Session) widgets.Fuente {
 		return sinDatosPrivados()

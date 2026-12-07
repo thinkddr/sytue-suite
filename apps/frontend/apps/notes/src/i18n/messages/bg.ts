@@ -539,6 +539,7 @@ export const bg: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Раздел, който се отваря и затваря',
   'editor.tableDesc': 'Редове и колони',
   'editor.columnsDesc': 'Подрежда съдържанието в колони',
+  'editor.removeColumns': 'Премахване на колоните',
   'editor.hrDesc': 'Разделя раздели с линия',
   'editor.statusDesc': 'Цветен етикет за статус',
   'editor.dateDesc': 'Дата, избрана от календара',

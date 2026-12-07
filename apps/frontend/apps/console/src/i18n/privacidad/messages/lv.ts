@@ -81,6 +81,15 @@ export const lv: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Termiņš pagarināts',
   'privacidad.evento.erasureStarted': 'Dzēšana sākta',
   'privacidad.evento.erasureCompleted': 'Dzēšana pabeigta',
+  'privacidad.copia.titulo': 'Datu kopija',
+  'privacidad.copia.explica':
+    'Kopiju persona izveido pati sadaļā “Jūsu dati”, ar savu pieteikšanos: tā tajā iekļauts arī pilnīgi šifrētais saturs, kas atveras tikai tās ierīcēs, un neviens organizācijā to neredz. Persona saņem e-pasta ziņojumu ar saiti, un vēsture atzīmē, kad kopija izveidota.',
+  'privacidad.copia.pedir': 'Lūdziet kopiju',
+  'privacidad.copia.pedida': 'E-pasts nosūtīts: persona tagad var izveidot kopiju.',
+  'privacidad.copia.sinCuenta':
+    'Šai personai nav konta jūsu organizācijā: sagatavojiet kopiju manuāli un risinājumā ierakstiet, kas tai nodots.',
+  'privacidad.evento.copyRequested': 'Lūgts izveidot kopiju',
+  'privacidad.evento.copyExported': 'Persona izveidoja kopiju',
   'privacidad.supresion.titulo': 'Dzēst kontu',
   'privacidad.supresion.explica':
     'Konts tiek nekavējoties un neatgriezeniski slēgts, un tā pieteikšanās veidi tiek dzēsti. Dažu minūšu laikā profils tiek anonimizēts un dzēsts tas, ko citi pakalpojumi glabā par personu. Tas, ko persona izveidoja organizācijai (pastkaste, faili, notikumi), paliek organizācijai.',

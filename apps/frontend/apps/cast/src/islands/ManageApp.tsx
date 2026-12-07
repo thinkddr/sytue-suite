@@ -5,7 +5,8 @@
  * Gestionar (/cast/manage/<id>): título y descripción, quién puede verlo (con las
  * personas por @usuario si es «personas concretas»), el póster (subir una imagen o
  * elegir un fotograma con el reproductor), las calidades en que se puede ver
- * (ManageQualities), comentarios, chat y descarga, y borrar.
+ * (ManageQualities), las conversiones a otros formatos (ManageConversions),
+ * comentarios, chat y descarga, y borrar.
  *
  * Los interruptores y la visibilidad se guardan al tocarlos (es lo que se espera
  * de un interruptor); título y descripción, con su botón, porque se escriben.
@@ -35,6 +36,7 @@ import { Player } from '../components/Player.js';
 import { PeoplePicker } from '../components/PeoplePicker.js';
 import { VisibilityPicker } from '../components/VisibilityPicker.js';
 import { ManageQualities } from '../components/ManageQualities.js';
+import { ManageConversions } from '../components/ManageConversions.js';
 import {
   actualizar,
   borrar,
@@ -311,6 +313,9 @@ function Formulario({ t, locale, inicial }: { t: T; locale: Locale; inicial: Vid
             </Card>
             {v.status !== 'scheduled' && v.status !== 'live' ? (
               <ManageQualities t={t} locale={locale} videoId={v.id} />
+            ) : null}
+            {v.status === 'ready' ? (
+              <ManageConversions t={t} locale={locale} videoId={v.id} />
             ) : null}
             <Card class="flex flex-col gap-3 p-5">
               <h2 class="text-text text-base font-semibold">{t('manage.options')}</h2>

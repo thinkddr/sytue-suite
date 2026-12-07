@@ -2541,6 +2541,8 @@ export const it: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Poligono',
   'pdf.kind.FreeText': 'Casella di testo',
   'pdf.kind.Stamp': 'Timbro',
+  'pdf.fields.xfaDynamic':
+    'Modulo XFA dinamico: le sue pagine sono generate dal lettore e qui non vengono mostrate. Ciò che compili viene salvato e Acrobat o Foxit lo mostreranno nel modulo.',
   'pdf.fields.empty': 'Questo documento non ha campi modulo.',
   'pdf.fields.checked': 'Selezionato',
   'pdf.fields.choose': 'Scegli…',
@@ -2579,12 +2581,20 @@ export const it: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite':
     'Non verificata: il documento ha più firme di quelle che si controllano.',
   'pdf.verify.reason.serie_negativa': 'Certificato non valido: numero di serie negativo.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Usa un vecchio algoritmo (SHA-1) che non è più considerato sicuro: la firma viene verificata, ma non è ritenuta pienamente valida.',
+  'pdf.verify.reason.revocado':
+    'Il certificato del firmatario era revocato nel momento di riferimento.',
+  'pdf.verify.reason.formulario_relleno':
+    'Dopo la firma sono stati compilati solo campi del modulo.',
   'pdf.verify.reason.sin_atributos':
     'La firma non contiene attributi firmati (né ora né tipo di contenuto firmati).',
   'pdf.verify.certificate': '{subject}, emesso da {issuer}',
   'pdf.verify.validity': 'Certificato valido dal {from} al {to}',
   'pdf.verify.timestamp': 'Marca temporale: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Nessuna marca temporale',
+  'pdf.verify.notRevoked':
+    'Non revocato, secondo i dati di convalida incorporati nel documento ({date}).',
   'pdf.verify.changesAllowed': 'Dopo sono state aggiunte solo altre firme o dati di convalida.',
   'pdf.verify.changesPages': 'Modificato dopo la firma: pagine {pages}.',
   'pdf.verify.changesObjects': 'Altre parti del file sono cambiate dopo la firma.',
@@ -2972,6 +2982,8 @@ export const it: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Livello senza nome',
   'pdf.edit.fits': 'Ci sta in {pt} pt',
   'pdf.edit.unknownLettersShort': 'lettere sconosciute',
+  'pdf.error.xfaDynamic':
+    'È un modulo XFA dinamico (LiveCycle): le sue pagine sono generate dal lettore e qui non può essere compilato.',
   'pdf.error.unknownLetters':
     'Il carattere di questo testo non indica quali lettere usa, quindi non può essere riscritto. Si può comunque eliminare.',
   'pdf.edit.subsetShort': 'font parziale',

@@ -42,7 +42,7 @@ func TestNativeFixtureRejectsRemoteEndpointsAndCredentialsBeforeExecution(t *tes
 	if native.validate() == nil {
 		t.Fatal("native application fixture escaped its maintained module")
 	}
-	native.Module, native.Package, native.Test = "../../../../apps/fyne", "./cmd/notes", "TestPrivateNotepadsApplicationAgainstPostgresAndFreshDevice"
+	native.Module, native.Package, native.Test = "../../../../apps/fyne", "./secciones/notes", "TestPrivateNotepadsApplicationAgainstPostgresAndFreshDevice"
 	if err := native.validate(); err != nil {
 		t.Fatal("exact Notepads native application fixture rejected", err)
 	}

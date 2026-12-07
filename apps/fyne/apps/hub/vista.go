@@ -176,6 +176,9 @@ type Vista struct {
 	portapapeles func() fyne.Clipboard
 	// orgs son mis organizaciones y el cambio de la activa (la sesión transversal).
 	orgs Organizador
+	// dentro son las claves de producto que este binario lleva dentro, las únicas con
+	// tesela en Inicio (ConContenidos); nil, el Hub suelto: todas.
+	dentro map[string]bool
 }
 
 // Organizador es lo que «Tus datos» necesita para elegir de qué organización es la
@@ -207,6 +210,7 @@ func NuevaVista(t *i18n.Translator, a fyne.App, ahora time.Time) *Vista {
 	v.lanzador.Reciente.Estado = Cargando
 	v.lanzador.AlAbrir = v.Saltar
 	v.lanzador.AlAbrirURL = v.AbrirURL
+	v.lanzador.AlAbrirHit = v.AbrirHit
 	v.lanzador.AlIr = v.Ir
 	v.lanzador.AlConectarAlmacen = v.conectarAlmacen
 	v.lanzador.AlConectarApps = v.conectarApp
@@ -217,6 +221,7 @@ func NuevaVista(t *i18n.Translator, a fyne.App, ahora time.Time) *Vista {
 	v.actividad = NuevaActividad(t, ahora)
 	v.actividad.Estado = Cargando
 	v.actividad.AlAbrirURL = v.AbrirURL
+	v.actividad.AlAbrirHit = v.AbrirHit
 	v.actividad.AlFiltrar = v.Filtrar
 
 	v.buscar = NuevoBuscar(t)
@@ -399,8 +404,70 @@ func (v *Vista) AbrirURL(crudo string) {
 	}
 }
 
+// AbrirHit abre un resultado de la actividad. El del Hub, en la web, como AbrirURL. El
+// leído del repositorio privado de este dispositivo (api.HubHit.DelDispositivo), en la
+// app de su producto, que es quien lo tiene: su web, con la cuenta fuera del servidor, no
+// lo ve. Sin la app instalada, la web de respaldo (api.AbrirURL), como un aviso.
+func (v *Vista) AbrirHit(h api.HubHit) {
+	if !h.DelDispositivo {
+		v.AbrirURL(h.URL)
+		return
+	}
+	if v.abrir == nil || h.URL == "" {
+		return
+	}
+	clave := h.Source
+	if p, ok := ProductoDe(h.Source); ok {
+		clave = p.Marca.Clave()
+	}
+	_ = api.AbrirURL(v.abrir, clave, h.URL)
+}
+
+// RecargarReciente vuelve a pedir la actividad reciente: lo llama quien abre o cierra
+// el repositorio privado de un producto (cmd/hub, api.HubConPrivados.AlCambiar), que
+// llega después de la primera carga.
+func (v *Vista) RecargarReciente() {
+	go v.cargarReciente()
+	// Y la pantalla de actividad, si es la que se ve, con su filtro.
+	v.enUI(func() {
+		if v.destino == AActividad {
+			go v.cargarActividad(v.actividad.Origen)
+		}
+	})
+}
+
 // ConAgenda conecta la tarjeta «Hoy» con sus dos fuentes.
 func (v *Vista) ConAgenda(a Agendable) *Vista { v.agenda = a; return v }
+
+// ConContenidos deja en la rejilla de Inicio solo los productos que ESTE binario lleva
+// dentro (`productos`, sus claves: "docs", "sheets", "pdf"…). Es Sytue One en las
+// tiendas de Apple (`apps/fyne/conjunto`, `secciones/hub`): ahí Mail, Calendar,
+// Contacts, Cast y Rooms son apps aparte de la tienda, y una tesela que las abriera haría
+// de la portada un lanzador (App Review 4.2). La tesela de lo que va dentro abre su
+// sección por el camino de siempre (Saltar, `api.AbrirEn`), que el conjunto recoge antes
+// de que llegue al sistema (`api.EnElConjunto`).
+//
+// Vale también para lo que llegue después de `/api/v1/apps`: dentro Y desplegado
+// (SoloDentro de Presentables). Con nil —el Hub suelto, en todas las demás plataformas—
+// la rejilla es la de siempre; con una lista vacía, ninguna tesela.
+func (v *Vista) ConContenidos(productos []string) *Vista {
+	var dentro map[string]bool
+	if productos != nil {
+		dentro = make(map[string]bool, len(productos))
+		for _, p := range productos {
+			dentro[p] = true
+		}
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.dentro = dentro
+	v.lanzador.Apps = SoloDentro(v.lanzador.Apps, dentro)
+	return v
+}
+
+// RecargarAgenda vuelve a pedir la agenda del día: lo llama quien abre o cierra el
+// calendario de la cuenta (cmd/hub), que llega después de la primera carga.
+func (v *Vista) RecargarAgenda() { go v.cargarAgenda() }
 
 // ConExportador conecta «Tus datos» con el Hub.
 func (v *Vista) ConExportador(e Exportador) *Vista { v.exportar = e; return v }
@@ -764,7 +831,7 @@ func (v *Vista) cargarDesplegadas() {
 	if err != nil {
 		return
 	}
-	v.enUI(func() { v.lanzador.Apps = Presentables(apps) })
+	v.enUI(func() { v.lanzador.Apps = SoloDentro(Presentables(apps), v.dentro) })
 }
 
 // cargarAgenda pide la agenda del día y el correo sin leer. Cada mitad falla por su
@@ -816,6 +883,7 @@ func (v *Vista) cargarReciente() {
 	res, err := v.hub.RecentDe(ctx, nil, MaxRecientes)
 	v.enUI(func() {
 		v.lanzador.Reciente.Items = res.Hits
+		v.lanzador.Reciente.SinLeer = res.SinLeer()
 		switch e := EstadoDe(err); {
 		case e != Listo:
 			v.lanzador.Reciente.Estado = e

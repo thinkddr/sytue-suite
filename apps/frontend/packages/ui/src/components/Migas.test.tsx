@@ -10,7 +10,7 @@ import { render } from 'preact';
 import type { VNode } from 'preact';
 import { act } from 'preact/test-utils';
 import { I18nProvider } from '@sytue/i18n/preact';
-import { Migas, pliegueDeMigas, type Miga } from './Migas.js';
+import { Migas, pliegueDeMigas, SUELO_EN_EM, topeDelActual, type Miga } from './Migas.js';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
 
@@ -164,13 +164,127 @@ test('una ruta que cabe no se pliega, y se despliega al ensancharse el hueco', a
   expect(leido(h)).toEqual(NOMBRES);
 });
 
-test('una ruta corta no lleva copia de medida ni cambia su marcado', async () => {
+test('una ruta de tres niveles no se pliega aunque no quepa', async () => {
   hueco = 50;
   natural = 820;
   const h = await montar(<Migas label="Ruta" migas={ruta(3)} />);
   expect(leido(h)).toEqual(['Mi unidad', 'Proyectos', 'Clientes']);
+});
+
+test('una ruta de dos niveles no lleva copia de medida ni cambia su marcado', async () => {
+  // Con dos niveles el padre es la raíz, que no cede: no hay reparto que medir.
+  // VISTO EN ROJO (2026-12-05) midiendo desde dos niveles: salía la copia.
+  hueco = 50;
+  natural = 820;
+  const h = await montar(<Migas label="Ruta" migas={ruta(2)} />);
+  expect(leido(h)).toEqual(['Mi unidad', 'Proyectos']);
   expect(h.querySelector('[aria-hidden="true"] .w-max')).toBeNull();
   expect(h.querySelector('nav')!.classList.contains('relative')).toBe(false);
+  const actual = h.querySelector('nav button[aria-current="page"]')!.parentElement!;
+  expect(actual.classList.contains('min-w-0')).toBe(true);
+});
+
+// VISTO EN ROJO (2026-12-05) quitando el `Math.min(padre, suelo)`: con un padre más corto
+// que su suelo salía 70 y no 80.
+test('el tope del actual: primero cede el padre hasta su suelo, luego el actual', () => {
+  // El padre da hasta 110 (150 sobre un suelo de 40): con 30 de déficit, no se acota.
+  expect(topeDelActual(30, 150, 60, 40)).toBeNull();
+  expect(topeDelActual(110, 150, 60, 40)).toBeNull();
+  // Con 150, el padre se queda en 40 y el actual pone los 40 que faltan.
+  expect(topeDelActual(150, 150, 200, 40)).toBe(160);
+  // Un padre más corto que el suelo no da nada: todo lo pone el actual.
+  expect(topeDelActual(20, 30, 100, 40)).toBe(80);
+  // Y el actual no baja de cero.
+  expect(topeDelActual(500, 150, 100, 40)).toBe(0);
+});
+
+/**
+ * Anchos fingidos de la copia invisible con la letra de la suite: un rótulo es su `px-2`
+ * (7 + 7) y 7 px por letra; un nivel, su rótulo más el galón (14) y el hueco (2) si no es
+ * la raíz; el «…», 40.
+ */
+const rotuloDe = (nombre: string): number => 14 + 7 * nombre.length;
+const PUNTOS = 40;
+const estiloFingido = {
+  fontSize: '12px',
+  paddingLeft: '7px',
+  paddingRight: '7px',
+  columnGap: '2px',
+} as CSSStyleDeclaration;
+
+async function conAnchosFingidos(
+  prueba: (rect: typeof HTMLElement.prototype.getBoundingClientRect) => Promise<void>,
+): Promise<void> {
+  const rectPrevio = HTMLElement.prototype.getBoundingClientRect;
+  const estiloPrevio = globalThis.getComputedStyle;
+  const rect = function (this: HTMLElement): DOMRect {
+    const r = rectPrevio.call(this);
+    const nivel = this.closest<HTMLElement>('[data-nivel]');
+    if (nivel === this) {
+      const i = Number(this.dataset.nivel);
+      const w = rotuloDe(this.textContent ?? '') + (i > 0 ? 16 : 0);
+      return { ...r.toJSON(), width: w } as DOMRect;
+    }
+    if (nivel && this === nivel.lastElementChild) {
+      return { ...r.toJSON(), width: rotuloDe(this.textContent ?? '') } as DOMRect;
+    }
+    if (this.classList.contains('inline-flex') && this.closest('[aria-hidden="true"]')) {
+      return { ...r.toJSON(), width: PUNTOS } as DOMRect;
+    }
+    return r;
+  };
+  HTMLElement.prototype.getBoundingClientRect = rect;
+  globalThis.getComputedStyle = (() => estiloFingido) as typeof getComputedStyle;
+  try {
+    await prueba(rect);
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = rectPrevio;
+    globalThis.getComputedStyle = estiloPrevio;
+  }
+}
+
+/** Lo que pide la ruta entera con esos anchos: sus niveles y los huecos de 2 entre ellos. */
+const naturalDe = (nombres: string[]): number =>
+  nombres.reduce((s, n, i) => s + rotuloDe(n) + (i > 0 ? 16 : 0), 0) + 2 * (nombres.length - 1);
+
+// VISTO EN ROJO (2026-12-05) con el reparto de antes: el actual llevaba `min-w-0` y
+// cedía con el padre en proporción, sin tope.
+test('plegada, el actual no cede mientras el padre pueda: es `shrink-0` y sin tope', async () => {
+  await conAnchosFingidos(async () => {
+    // Visible: «Mi unidad» 77, «…» 40, «Firmados» 86, «Anexos» 72 y tres huecos: 281.
+    // En 260 faltan 21, y el padre puede dar 32 (70 sobre su suelo de 14 + 2 em = 38).
+    hueco = 260;
+    natural = naturalDe(NOMBRES);
+    const h = await montar(<Migas label="Ruta" migas={ruta(8)} />);
+    expect(leido(h)).toEqual(['Mi unidad', '…', 'Firmados', 'Anexos']);
+    const actual = h.querySelector<HTMLElement>('nav button[aria-current="page"]')!;
+    expect(actual.parentElement!.classList.contains('shrink-0')).toBe(true);
+    expect(actual.style.maxWidth).toBe('');
+    const padre = [...h.querySelectorAll('nav button')].find((b) => b.textContent === 'Firmados')!;
+    expect(padre.parentElement!.classList.contains('min-w-0')).toBe(true);
+  });
+});
+
+// VISTO EN ROJO (2026-12-05) con el reparto de antes: sin tope, el padre seguía cediendo
+// por debajo de su suelo.
+test('si ni con el padre en su suelo cabe, el actual se acota a lo que queda', async () => {
+  await conAnchosFingidos(async () => {
+    // En 220 faltan 61: el padre da 32 y el actual (56) los otros 29, así que mide 27.
+    hueco = 220;
+    natural = naturalDe(NOMBRES);
+    expect(SUELO_EN_EM).toBe(2);
+    const h = await montar(<Migas label="Ruta" migas={ruta(8)} />);
+    const actual = h.querySelector<HTMLElement>('nav button[aria-current="page"]')!;
+    expect(actual.style.maxWidth).toBe('27px');
+
+    // Al ensancharse el hueco, el tope se va.
+    hueco = 2000;
+    await act(async () => {
+      observadores.forEach((cb) => cb());
+      await tick();
+    });
+    expect(actual.style.maxWidth).toBe('');
+  });
 });
 
 test('la copia de medida no se anuncia ni se puede pulsar', async () => {

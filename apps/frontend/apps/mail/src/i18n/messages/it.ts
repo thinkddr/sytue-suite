@@ -132,6 +132,7 @@ export const it: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Intervallo di annullamento salvato',
   'settings.readingSaved': 'Impostazioni di lettura salvate',
+  'settings.onThisDevice': 'Su questo dispositivo',
   'settings.readingTitle': 'Lettura',
   'settings.autoAdvanceTitle': 'Dopo l’archiviazione o l’eliminazione',
   'settings.autoAdvanceDescription':

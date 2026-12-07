@@ -38,11 +38,12 @@ import (
 // # Por qué NO hay virtualizador
 //
 // Porque la web tampoco lo necesita: `HISTORY_CAP` en `ChatApp.tsx` recorta el
-// histórico a **200 mensajes** en memoria y pagina hacia atrás. Doscientas filas caben
-// en un `container.Scroll` sin reciclar, y reciclar aquí costaría lo de siempre —el
-// hueco de 7 px que `widget.List` mete entre filas, que en un historial son 1.400—
-// para ahorrar lo que no hace falta. Si algún día el tope sube, `ui.EnvolverLista` es
-// el camino; está escrito en el informe.
+// histórico a **200 mensajes** en memoria y pagina hacia atrás (aquí, recortarAbajo).
+// Doscientas filas caben en un `container.Scroll` sin virtualizar, y virtualizar aquí
+// costaría lo de siempre —el hueco de 7 px que `widget.List` mete entre filas, que en un
+// historial son 1.400— para ahorrar lo que no hace falta. Lo que sí se hace es no
+// rehacer en cada pintado las filas que no han cambiado (filasguardadas.go). Si algún día
+// el tope sube, `ui.EnvolverLista` es el camino; está escrito en el informe.
 var (
 	// TopeHistorial es `HISTORY_CAP` de la web: cuántos mensajes se tienen a la vez.
 	TopeHistorial = 200
@@ -185,6 +186,9 @@ type Historial struct {
 	// el cursor). Es lo mismo que hace el panel del hilo.
 	borrador  *string
 	reenfocar bool
+	// guardadas son las filas de mensaje del último pintado, por ID, para reutilizar las
+	// que no cambian (filasguardadas.go).
+	guardadas map[string]filaGuardada
 }
 
 var _ fyne.Widget = (*Historial)(nil)
@@ -235,6 +239,10 @@ func (h *Historial) CreateRenderer() fyne.WidgetRenderer {
 func (h *Historial) construir() fyne.CanvasObject {
 	t := h.T
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	if h.Estado != Listo {
+		// Sin lista no queda fila que reutilizar: la próxima lista se hace entera.
+		h.guardadas = nil
+	}
 	switch h.Estado {
 	case Cargando:
 		return NuevoEsqueletoMensajes(t.T("message.loading", nil))
@@ -281,6 +289,10 @@ func (h *Historial) filas() []fyne.CanvasObject {
 		filas = append(filas, NuevoBloqueInicio(t, h.Locale, *h.Inicio, false))
 	}
 	ahora := h.Ahora()
+	// Las filas de mensaje del pintado anterior que no han cambiado pasan tal cual
+	// (filasguardadas.go). reloj es el de las tarjetas, que no es el de los días.
+	antes, comun, reloj := h.guardadas, h.rasgosComunes(), relojTarjetas()
+	h.guardadas = make(map[string]filaGuardada, len(h.Mensajes))
 	for i, m := range h.Mensajes {
 		if CambiaElDia(h.Mensajes, i) {
 			filas = append(filas, NuevoSeparador(
@@ -294,17 +306,7 @@ func (h *Historial) filas() []fyne.CanvasObject {
 				m.ID == h.UltimaLlamadaID, h.AlEntrarEnLlamada))
 			continue
 		}
-		f := NuevaFilaMensaje(h.T, h.Locale, m, Agrupado(h.Mensajes, i), h.AlReaccionar)
-		f.AlCambiarAlto = h.recolocar
-		f.AlAbrirHilo, f.Menu, f.AlEmojis, f.AlAcusar = h.AlAbrirHilo, h.Menu, h.AlEmojis, h.AlAcusar
-		f.AlVotar, f.AdjuntosDe, f.EnlacesDe = h.AlVotar, h.AdjuntosDe, h.EnlacesDe
-		f.Cifrado = h.Cifrado != nil && h.Cifrado()
-		f.Resaltada = m.ID != "" && m.ID == h.Resaltado
-		if m.ID != "" && m.ID == h.EditandoID {
-			f.Editando, f.AlGuardarEdicion, f.AlCancelarEdicion = true, h.AlGuardarEdicion, h.AlCancelarEdicion
-			f.borradorEdicion = h.borrador
-		}
-		filas = append(filas, f)
+		filas = append(filas, h.filaDe(m, Agrupado(h.Mensajes, i), comun, reloj, antes))
 	}
 	return filas
 }
@@ -790,6 +792,12 @@ func (h *Historial) QuitarResalte() {
 			f.pintarHover()
 		}
 	}
+}
+
+// Abajo dice si la vista está en el final de la lista (o no hay lista que desplazar).
+func (h *Historial) Abajo() bool {
+	s, ok := h.cuerpo.(*container.Scroll)
+	return !ok || alFondo(s)
 }
 
 // alFondo dice si la vista está abajo del todo, con un píxel de holgura por el

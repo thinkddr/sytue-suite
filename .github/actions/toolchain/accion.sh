@@ -537,6 +537,29 @@ instalar_android_sdk() {
   fi
 }
 
+# EL android.jar DE LA API DE DESTINO, sin NDK ni build-tools: con él `empaquetar.sh
+# java-android` compila en ci-mobile el Java propio de Android, que si no solo se compilaba
+# al empaquetar una release. Es el zip de la plataforma que pone sdkmanager en
+# `platforms;android-<api>`, fijado por sha256; la API sale de empaquetar.sh, así que subirla
+# sin poner el sha nuevo falla aquí. Deja ANDROID_JAR en $GITHUB_ENV.
+instalar_android_jar() {
+  local api rev sha zip destino
+  api="$(sed -n 's/^ANDROID_TARGET_SDK=//p' "$RAIZ/apps/fyne/scripts/empaquetar.sh")"
+  rev="${ANDROID_PLATFORM_REVISION:?falta ANDROID_PLATFORM_REVISION en versions.env}"
+  sha="${ANDROID_PLATFORM_SHA256:?falta ANDROID_PLATFORM_SHA256 en versions.env}"
+  instalar_zip
+  zip="$(mktemp -d)/plataforma.zip"
+  bajar_verificado "https://dl.google.com/android/repository/platform-${api:?empaquetar.sh no fija ANDROID_TARGET_SDK}_r${rev}.zip" \
+    "$sha" "$zip"
+  destino="${RUNNER_TEMP:-$(mktemp -d)}/android-$api"
+  rm -rf "$destino" && mkdir -p "$destino"
+  unzip -q -j "$zip" "android-$api/android.jar" -d "$destino"
+  rm -rf "$(dirname "$zip")"
+  export ANDROID_JAR="$destino/android.jar"
+  [ -z "${GITHUB_ENV:-}" ] || printf 'ANDROID_JAR=%s\n' "$ANDROID_JAR" >>"$GITHUB_ENV"
+  echo "android.jar de la API $api (r$rev): $ANDROID_JAR"
+}
+
 # EL EMULADOR DE ANDROID, para `android-emulador.yml`: adb, el Android Emulator y la
 # imagen del sistema con Google APIs de la API a la que apuntan las apps
 # (ANDROID_TARGET_SDK de empaquetar.sh), de la arquitectura del anfitrión. Va después
@@ -962,7 +985,7 @@ instalar_crane() {
   crane version
 }
 
-[ "$#" -gt 0 ] || { echo "uso: accion.sh [go] [bun] [helm] [crane] [buildctl] [envsubst] [jq] [trivy] [docker] [syft] [govulncheck] [osv-scanner] [golangci-lint] [escritorio] [escritorio-amd64] [ventana] [cosign] [jdk] [bundletool] [android-sdk] [android-emulador] [jsign] [osslsigncode] [psql] [python-venv] [ruby] [zip] [imagemagick]" >&2; exit 2; }
+[ "$#" -gt 0 ] || { echo "uso: accion.sh [go] [bun] [helm] [crane] [buildctl] [envsubst] [jq] [trivy] [docker] [syft] [govulncheck] [osv-scanner] [golangci-lint] [escritorio] [escritorio-amd64] [ventana] [cosign] [jdk] [bundletool] [android-jar] [android-sdk] [android-emulador] [jsign] [osslsigncode] [psql] [python-venv] [ruby] [zip] [imagemagick]" >&2; exit 2; }
 
 # `/usr/local/bin` SE ANUNCIA SIEMPRE, aunque no se instale nada ahí en esta
 # llamada. Varias herramientas van a ese directorio con `GOBIN=/usr/local/bin go
@@ -1005,6 +1028,7 @@ for h in "$@"; do
     cosign) instalar_cosign ;;
     jdk)    instalar_jdk ;;
     bundletool) instalar_bundletool ;;
+    android-jar) instalar_android_jar ;;
     android-sdk) instalar_android_sdk ;;
     android-emulador) instalar_android_emulador ;;
     jsign)  instalar_jsign ;;

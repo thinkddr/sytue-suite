@@ -6,10 +6,11 @@
 // respuestas: menos dependencias y sin convertir URLs de entrada en SSRF.
 //
 // Lo usan dos: Sytue ID, para el cobro recurrente de la suite (CreateCheckout,
-// GetPayment, EnsureSubscription; vivía en `services/id/internal/billing`), y la
-// tienda de Sytue Web, que cobra en la cuenta de CADA organización con la clave
-// que esta pega (Mollie implementa pagos.Pasarela). Nunca Mollie Connect ni
-// comisiones de plataforma: el dinero no pasa por Sytue.
+// GetPayment, EnsureSubscription, CambiarImporteDeSuscripcion; vivía en
+// `services/id/internal/billing`), y la tienda de Sytue Web, que cobra en la
+// cuenta de CADA organización con la clave que esta pega (Mollie implementa
+// pagos.Pasarela). Nunca Mollie Connect ni comisiones de plataforma: el dinero
+// no pasa por Sytue.
 package mollie
 
 import (
@@ -87,6 +88,10 @@ type Payment struct {
 	Currency       string
 	AmountCents    int
 	PaidAt         time.Time
+	// CreatedAt es cuándo Mollie creó el cobro. Un adeudo SEPA tarda días en
+	// cobrarse, y una mensualidad creada antes de rebajar el contrato cobra el
+	// precio de antes: el webhook la juzga por el que regía al crearla.
+	CreatedAt time.Time
 }
 
 type customerResponse struct {
@@ -111,6 +116,7 @@ type paymentResponse struct {
 	AmountRefunded *amount `json:"amountRefunded"`    //nolint:tagliatelle // Contrato de la API Mollie.
 	AmountCharged  *amount `json:"amountChargedBack"` //nolint:tagliatelle // Contrato de la API Mollie.
 	PaidAt         string  `json:"paidAt"`            //nolint:tagliatelle // Contrato de la API Mollie.
+	CreatedAt      string  `json:"createdAt"`         //nolint:tagliatelle // Contrato de la API Mollie.
 	Links          struct {
 		Checkout struct {
 			Href string `json:"href"`
@@ -167,9 +173,12 @@ func (m *Mollie) CreateCheckout(ctx context.Context, customerID, orgID, email, n
 		"redirectUrl":  redirectURL,
 		"webhookUrl":   webhookURL,
 		"metadata": map[string]any{
-			"org_id": orgID, "seats": seats, "unit_price_cents": commerce.ProSeatPriceCents,
+			"org_id": orgID, "seats": seats, "unit_price_cents": amountCents / seats,
 		},
-	}, &payment, fmt.Sprintf("sytue-first-payment-%s-%d", orgID, seats))
+		// La clave lleva el IMPORTE, no solo los asientos: con «organización y
+		// asientos», pedir el Enterprise justo después de haber abierto el Pro con
+		// las mismas plazas devolvía el pago del Pro, que Mollie guarda por clave.
+	}, &payment, fmt.Sprintf("sytue-first-payment-%s-%d-%d", orgID, seats, amountCents))
 	if err != nil {
 		return Checkout{}, err
 	}
@@ -198,6 +207,13 @@ func (m *Mollie) GetPayment(ctx context.Context, id string) (Payment, error) {
 			return Payment{}, fmt.Errorf("%w: fecha de pago inválida", ErrUnavailable)
 		}
 	}
+	var createdAt time.Time
+	if p.CreatedAt != "" {
+		createdAt, err = time.Parse(time.RFC3339, p.CreatedAt)
+		if err != nil {
+			return Payment{}, fmt.Errorf("%w: fecha de creación inválida", ErrUnavailable)
+		}
+	}
 	status := p.Status
 	if !validPaymentStatus(status) {
 		return Payment{}, fmt.Errorf("%w: estado de pago desconocido", ErrUnavailable)
@@ -213,7 +229,7 @@ func (m *Mollie) GetPayment(ctx context.Context, id string) (Payment, error) {
 	return Payment{
 		ID: p.ID, Status: status, CustomerID: p.CustomerID,
 		SubscriptionID: p.SubscriptionID, Currency: p.Amount.Currency,
-		AmountCents: cents, PaidAt: paidAt,
+		AmountCents: cents, PaidAt: paidAt, CreatedAt: createdAt,
 	}, nil
 }
 
@@ -244,10 +260,10 @@ func (m *Mollie) EnsureSubscription(ctx context.Context, customerID, orgID, init
 		"amount":      amount{Currency: commerce.SytueOneCurrency, Value: centsValue(int64(amountCents))},
 		"interval":    "1 month",
 		"startDate":   addMonthClamped(firstPaidAt).Format(time.DateOnly),
-		"description": fmt.Sprintf("Sytue One — %d usuario(s)", seats),
+		"description": descripcionDeSuscripcion(seats),
 		"webhookUrl":  webhookURL,
 		"metadata": map[string]any{
-			"org_id": orgID, "seats": seats, "unit_price_cents": commerce.ProSeatPriceCents,
+			"org_id": orgID, "seats": seats, "unit_price_cents": amountCents / seats,
 			"initial_payment_id": initialPaymentID,
 		},
 	}, &sub, "sytue-subscription-"+initialPaymentID)
@@ -258,6 +274,59 @@ func (m *Mollie) EnsureSubscription(ctx context.Context, customerID, orgID, init
 		return "", fmt.Errorf("%w: id de suscripción inválido", ErrUnavailable)
 	}
 	return sub.ID, nil
+}
+
+// CambiarImporteDeSuscripcion cambia lo que cobra una suscripción recurrente a
+// partir de su próxima mensualidad; la que Mollie ya haya creado sale con el
+// importe de antes. Es como se le baja el precio a un contrato vivo sin que
+// tenga que volver a contratar (ADR 0038).
+//
+// Los metadatos se leen y se mandan enteros porque el PATCH de Mollie los
+// SUSTITUYE, y EnsureSubscription encuentra la suscripción por su
+// initial_payment_id: perderlo haría que un webhook repetido del primer pago
+// creara otra suscripción y cobrara dos veces.
+func (m *Mollie) CambiarImporteDeSuscripcion(ctx context.Context, customerID, subscriptionID string,
+	seats, amountCents int,
+) error {
+	if !validMollieID(customerID, "cst_") || !validMollieID(subscriptionID, "sub_") {
+		return errors.New("mollie: cliente o suscripción inválidos")
+	}
+	if seats < 1 || !importeDeContrato(seats, amountCents) {
+		return errors.New("mollie: contrato de precio inválido")
+	}
+	ruta := "/customers/" + url.PathEscape(customerID) + "/subscriptions/" + url.PathEscape(subscriptionID)
+	var actual struct {
+		ID       string         `json:"id"`
+		Metadata map[string]any `json:"metadata"`
+	}
+	if err := m.do(ctx, http.MethodGet, ruta, &actual); err != nil {
+		return err
+	}
+	if actual.ID != subscriptionID {
+		return fmt.Errorf("%w: suscripción distinta de la pedida", ErrUnavailable)
+	}
+	metadatos := actual.Metadata
+	if metadatos == nil {
+		metadatos = map[string]any{}
+	}
+	metadatos["seats"] = seats
+	metadatos["unit_price_cents"] = amountCents / seats
+	var cambiada subscriptionResponse
+	if err := m.doWithKey(ctx, http.MethodPatch, ruta, map[string]any{
+		"amount":      amount{Currency: commerce.SytueOneCurrency, Value: centsValue(int64(amountCents))},
+		"description": descripcionDeSuscripcion(seats),
+		"metadata":    metadatos,
+	}, &cambiada, fmt.Sprintf("sytue-subscription-%s-%d", subscriptionID, amountCents)); err != nil {
+		return err
+	}
+	if cambiada.ID != subscriptionID {
+		return fmt.Errorf("%w: suscripción distinta de la pedida", ErrUnavailable)
+	}
+	return nil
+}
+
+func descripcionDeSuscripcion(seats int) string {
+	return fmt.Sprintf("Sytue One — %d usuario(s)", seats)
 }
 
 // CrearPago abre un pago de la tienda en la cuenta de la organización. La caducidad

@@ -261,6 +261,8 @@
   "files.viewGrid": "Tinklelio rodinys",
   "files.viewLabel": "Failų rodinys",
   "files.viewList": "Sąrašo rodinys",
+  "files.zip.failed": "Nepavyko paruošti ZIP.",
+  "files.zip.tooLarge": "Pasirinkti elementai viršija 512 MB ir netelpa į naršyklėje paruoštą ZIP. Juos galima atsisiųsti dalimis.",
   "label.applied": "Klasifikuota kaip „{name}“.",
   "label.blocks": "Neleidžia kurti viešų nuorodų į šį failą",
   "label.cleared": "Klasifikacija pašalinta.",

@@ -41,6 +41,12 @@ var _ domain.Store = (*Store)(nil)
 // New construye un Store sobre el pool dado.
 func New(pool *pg.Pool) *Store { return &Store{rol: pg.NewAppRole(appRole), pool: pool} }
 
+// Limitador es un cubo de fichas COMPARTIDO entre réplicas sobre platform_rate_limits
+// (mig 0054), fuera de RLS: sus claves no son datos de ninguna organización.
+func (s *Store) Limitador(cfg pg.RateLimiterConfig) *pg.RateLimiter {
+	return pg.NewRateLimiter(s.pool, cfg)
+}
+
 // Healthz verifica la conectividad con PostgreSQL (sondas /readyz).
 //
 // Ya NO comprueba aquí el rol de aplicación: eso lo decide ResolveAppRole una vez

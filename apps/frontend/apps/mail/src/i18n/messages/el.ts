@@ -122,6 +122,7 @@ export const el: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Το διάστημα αναίρεσης αποθηκεύτηκε',
   'settings.readingSaved': 'Οι ρυθμίσεις ανάγνωσης αποθηκεύτηκαν',
+  'settings.onThisDevice': 'Σε αυτή τη συσκευή',
   'settings.readingTitle': 'Ανάγνωση',
   'settings.autoAdvanceTitle': 'Μετά την αρχειοθέτηση ή τη διαγραφή',
   'settings.autoAdvanceDescription':

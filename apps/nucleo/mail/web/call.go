@@ -592,6 +592,26 @@ func invokeOutboundAndRetained(ctx context.Context, r *privateMail.Repository, c
 		}
 		value, err := r.PendingOutbound(ctx)
 		return value, nil, err
+	case "outbound.skipped":
+		// Los envíos que no valen aquí y que no salen, con la forma de un programado,
+		// para que la interfaz pueda decir cuáles son.
+		if _, err := parameters[struct{}](call.Params); err != nil {
+			return nil, nil, err
+		}
+		value, err := r.EnviosSaltados(ctx)
+		if value == nil {
+			value = []api.MailEnvioSaltado{}
+		}
+		return value, nil, err
+	case "outbound.skipped.discard":
+		// La persona retira uno de ellos (los `descartable`), sin tirar nada más.
+		input, err := parameters[struct {
+			ID string `json:"id"`
+		}](call.Params)
+		if err != nil {
+			return nil, nil, err
+		}
+		return struct{}{}, nil, r.DescartarEnvioSaltado(ctx, input.ID)
 	case "outbound.cancel-attempt":
 		input, err := parameters[struct {
 			Attempt api.MailOutgoingAttempt `json:"attempt"`
@@ -620,7 +640,14 @@ func invokeScheduledAndRetained(ctx context.Context, r *privateMail.Repository, 
 		if err != nil {
 			return nil, nil, err
 		}
-		return struct{}{}, nil, r.CancelOutbound(ctx, input.ID)
+		if err := r.CancelOutbound(ctx, input.ID); err != nil {
+			return nil, nil, err
+		}
+		// Lo cancelado vuelve entero a Borradores: se dice cuál es para que «Deshacer»
+		// reabra ese borrador y no una copia sin adjuntos.
+		return struct {
+			Draft string `json:"draft"`
+		}{privateMail.OutboundMessageID(input.ID)}, nil, nil
 	case "scheduled.reschedule":
 		input, err := parameters[struct {
 			ID   string    `json:"id"`

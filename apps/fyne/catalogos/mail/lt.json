@@ -714,6 +714,7 @@
   "settings.install": "Įdiegti",
   "settings.mailClientsDescription": "Thunderbird, Outlook, Apple Mail ar telefonas jungiasi programos slaptažodžiu, kurį sukuriate Sytue ID.",
   "settings.manage": "Tvarkyti",
+  "settings.onThisDevice": "Šiame įrenginyje",
   "settings.openId": "Atidaryti Sytue ID",
   "settings.readingSaved": "Skaitymo nustatymai įrašyti",
   "settings.readingTitle": "Skaitymas",

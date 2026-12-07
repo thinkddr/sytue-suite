@@ -11,11 +11,19 @@ import (
 )
 
 // En el móvil con App Group, los ajustes son los mismos para todas las apps: la primera
-// que llega lleva los suyos y la segunda no los pisa; los datos siguen siendo de cada una.
+// que llega lleva los suyos y la segunda no los pisa; los datos siguen siendo de cada una,
+// y también la instalación, que es el sujeto de sus almacenes: la de Notes no cambia al
+// entrar en el grupo, o dejaría de leer lo que guardó antes.
+// VISTO EN ROJO leyendo la instalación de la carpeta del grupo, como antes: «Notes cambió
+// de instalación al entrar en el grupo», con la de Docus.
 func TestLosAjustesDelMovilSeCompartenPorElGrupo(t *testing.T) {
 	t.Setenv("SYTUE_OFFICE_DATOS", "")
 	grupo := t.TempDir()
 	docus, notes := t.TempDir(), t.TempDir()
+	antes, err := AbrirMovil(notes, "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(filepath.Join(docus, "ajustes"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -39,8 +47,14 @@ func TestLosAjustesDelMovilSeCompartenPorElGrupo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e2.Perfil.Nombre != "Ana" || e2.ID != e1.ID || e2.Rutas.Datos != filepath.Join(notes, "datos") {
+	if e2.Perfil.Nombre != "Ana" || e2.Rutas.Datos != filepath.Join(notes, "datos") {
 		t.Fatalf("la segunda app no comparte los ajustes: %+v %+v", e2.Rutas, e2.Perfil)
+	}
+	if e2.ID != antes.ID || e2.ID == e1.ID {
+		t.Fatalf("Notes cambió de instalación al entrar en el grupo: %q, antes %q, Docus %q", e2.ID, antes.ID, e1.ID)
+	}
+	if otra, err := AbrirMovil(docus, grupo); err != nil || otra.ID != e1.ID {
+		t.Fatalf("Docus cambió de instalación al volver a abrir: %+v %v", otra, err)
 	}
 	// Sin grupo (perfil sin registrar), cada app tiene los suyos, como antes.
 	e3, err := AbrirMovil(notes, "")

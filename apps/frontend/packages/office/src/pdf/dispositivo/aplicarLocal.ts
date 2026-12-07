@@ -105,6 +105,15 @@ function imagenDe(valor: unknown): Uint8Array<ArrayBuffer> | undefined {
   }
 }
 
+/** base64 o dataURL → bytes; lo que no lo es se rechaza como dato que falta. */
+function datosEnBase64(valor: string): Uint8Array<ArrayBuffer> {
+  try {
+    return Uint8Array.from(atob(valor.slice(valor.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+  } catch {
+    throw new ErrorPDF('missing_data', 'missing_data', 400);
+  }
+}
+
 /** Los `campos` del cuerpo como texto, que es como los lee el motor (y el BFF). */
 function camposDe(cuerpo: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};
@@ -145,9 +154,13 @@ export async function aplicarEnDispositivo(options: {
       // quiere como fichero: aquí, sus bytes.
       let xfdf: Uint8Array | undefined;
       if (op === 'importar-datos') {
+        // Un FDF llega en base64 (es binario); un XFDF, como texto. El motor los
+        // distingue por la cabecera.
+        const fdf = typeof cuerpo.fdf === 'string' ? cuerpo.fdf.trim() : '';
         const texto = typeof cuerpo.xfdf === 'string' ? cuerpo.xfdf.trim() : '';
-        if (texto === '') throw new ErrorPDF('missing_data', 'missing_data', 400);
-        xfdf = new TextEncoder().encode(texto);
+        if (fdf !== '') xfdf = datosEnBase64(fdf);
+        else if (texto !== '') xfdf = new TextEncoder().encode(texto);
+        else throw new ErrorPDF('missing_data', 'missing_data', 400);
       }
       edicion = await motor.formulario(doc, campos, options.nombre, xfdf);
       break;

@@ -30,7 +30,7 @@ var (
 	errUsernameInvalido  = httpx.NewError(http.StatusBadRequest, "username_invalid", "The username is not valid.")
 	errUsernameOcupado   = httpx.NewError(http.StatusConflict, "username_taken", "That username is not available.")
 	errUsernameReciente  = httpx.NewError(http.StatusTooManyRequests, "username_recent", "The username was changed less than 30 days ago.")
-	errUsernameDireccion = httpx.NewError(http.StatusConflict, "username_is_address", "This username is your Sytue address and cannot be changed here.")
+	errUsernameDireccion = httpx.NewError(http.StatusConflict, "username_is_address", "This username is your Sytue address and its mailbox could not be moved.")
 	errMovilInvalido     = httpx.NewError(http.StatusBadRequest, "phone_invalid", "The mobile number is not valid.")
 	errMovilIgual        = httpx.NewError(http.StatusConflict, "phone_same", "That is already your mobile number.")
 	errSMSLimite         = httpx.NewError(http.StatusTooManyRequests, "sms_limit", "Too many codes requested. Try again later.")
@@ -68,8 +68,8 @@ func (s *Server) usuarioConContrasena(w http.ResponseWriter, r *http.Request, pa
 }
 
 // esSuDireccion: el @usuario es la parte local de SU dirección del dominio raíz (la
-// de una cuenta personal, ana@sytue.eu). Cambiarlo sería cambiar de dirección, y eso
-// no se hace desde aquí.
+// de una cuenta personal, ana@sytue.eu). Cambiarlo es cambiar de dirección: lo hace
+// store.CambiarDireccionPersonal, y la anterior se queda como alias.
 func (s *Server) esSuDireccion(ctx context.Context, u domain.User) bool {
 	if u.Username == "" {
 		return false
@@ -88,7 +88,8 @@ type cambioUsernameRequest struct {
 }
 
 // handleMeUsername — PUT /api/v1/me/username — cambia el @usuario. El anterior queda
-// reservado para la misma persona 30 días, y no se puede volver a cambiar antes.
+// reservado para la misma persona 30 días, y no se puede volver a cambiar antes. Si es
+// su dirección (cuenta personal), cambia también la dirección y lo dice en `address`.
 func (s *Server) handleMeUsername(w http.ResponseWriter, r *http.Request) {
 	var req cambioUsernameRequest
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
@@ -109,10 +110,7 @@ func (s *Server) handleMeUsername(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, r, http.StatusOK, map[string]any{"username": user.Username})
 		return
 	}
-	if s.esSuDireccion(ctx, user) {
-		httpx.Fail(w, r, errUsernameDireccion)
-		return
-	}
+	direccion := s.esSuDireccion(ctx, user)
 	// Reservado se dice igual que ocupado, como en el alta.
 	if domain.UsernameReservado(nuevo) {
 		httpx.Fail(w, r, errUsernameOcupado)
@@ -127,8 +125,15 @@ func (s *Server) handleMeUsername(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, errUsernameOcupado)
 		return
 	}
-	anterior, err := s.store.CambiarUsername(ctx, user.ID, nuevo, time.Now())
+	cambiar := s.store.CambiarUsername
+	if direccion {
+		cambiar = s.store.CambiarDireccionPersonal
+	}
+	anterior, err := cambiar(ctx, user.ID, nuevo, time.Now())
 	switch {
+	case errors.Is(err, store.ErrSinBuzonDeLaDireccion):
+		httpx.Fail(w, r, errUsernameDireccion)
+		return
 	case errors.Is(err, store.ErrCambioDeUsernameReciente):
 		httpx.Fail(w, r, errUsernameReciente)
 		return
@@ -141,7 +146,13 @@ func (s *Server) handleMeUsername(w http.ResponseWriter, r *http.Request) {
 	}
 	c, _ := claimsFrom(ctx)
 	_ = s.store.Audit(ctx, nil, auditEntry(user.ID, c.Tenant, "user.username.changed", anterior+" → "+nuevo, r))
-	httpx.JSON(w, r, http.StatusOK, map[string]any{"username": nuevo})
+	out := map[string]any{"username": nuevo}
+	if direccion {
+		dominio := "@" + strings.ToLower(suiteDomain(s.cfg.Issuer))
+		out["address"] = nuevo + dominio
+		_ = s.store.Audit(ctx, nil, auditEntry(user.ID, c.Tenant, "user.address.changed", anterior+dominio+" → "+nuevo+dominio, r))
+	}
+	httpx.JSON(w, r, http.StatusOK, out)
 }
 
 type cambioMovilRequest struct {
@@ -175,6 +186,19 @@ func (s *Server) handleMePhone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	ahora := time.Now()
+	// La espera del minuto, antes que el cupo: como el reenvío del alta. Al revés, cada
+	// «espera un minuto» gastaba un SMS del cupo sin mandarlo, y a los tres el código
+	// que sí tocaba salía como «demasiados SMS».
+	espera, err := s.store.CambioDeMovilEnEspera(ctx, user.ID, ahora)
+	if err != nil {
+		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
+		return
+	}
+	if espera {
+		httpx.Fail(w, r, errCodigoEspera)
+		return
+	}
 	if !s.smsPermitido(r, phone) {
 		httpx.Fail(w, r, errSMSLimite)
 		return
@@ -184,7 +208,7 @@ func (s *Server) handleMePhone(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 		return
 	}
-	if err := s.store.PedirCambioDeMovil(ctx, user.ID, phone, domain.HashSignupCode(user.ID, code), time.Now()); err != nil {
+	if err := s.store.PedirCambioDeMovil(ctx, user.ID, phone, domain.HashSignupCode(user.ID, code), ahora); err != nil {
 		if errors.Is(err, domain.ErrConflict) {
 			httpx.Fail(w, r, errCodigoEspera)
 			return

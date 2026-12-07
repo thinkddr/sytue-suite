@@ -220,6 +220,7 @@
   "editor.quoteDesc": "A highlighted quotation",
   "editor.readingTime": "{minutes} min read",
   "editor.redo": "Redo",
+  "editor.removeColumns": "Remove columns",
   "editor.replace": "Replace",
   "editor.replaceAll": "Replace all",
   "editor.replaceWith": "Replace with",

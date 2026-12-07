@@ -404,6 +404,12 @@ func (r *Repository) ImportLegacySnapshot(parent context.Context) error {
 	})
 }
 
+// EstadoDe es el estado con el que el motor guarda una fila con ese contenido («live» o
+// «trash», por su deleted_at), que es el de su entrada en el catálogo. Es para quien
+// aplica una escritura propia a lo que ya leyó del catálogo (PorRevision, PublishedSince):
+// decide si la fila sigue viva con la misma regla que el motor.
+func EstadoDe(raw []byte) (string, error) { return rawState(raw) }
+
 func rawState(raw []byte) (string, error) {
 	var row struct {
 		DeletedAt *time.Time `json:"deleted_at"`

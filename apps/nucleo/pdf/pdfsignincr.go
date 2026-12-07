@@ -68,7 +68,9 @@ func admiteIncremental(doc *PDFDoc, opts OpcionesFirma) error {
 	// documento, y las cadenas de la firma (/Contents entre otras) NO se cifran.
 	// Mezclar las dos reglas en un anexo es la clase de detalle que produce un
 	// fichero que abre en un lector y no en otro.
-	if doc.cripto != nil {
+	// La excepción es el documento que solo cifra sus adjuntos: cadenas y flujos
+	// van en claro, así que las dos reglas coinciden.
+	if doc.cripto != nil && !doc.soloAdjuntosCifrados() {
 		return fmt.Errorf("%w: está cifrado", ErrNoIncremental)
 	}
 	// Un fichero cuya xref hubo que reconstruir barriendo (pdfrepair.go) no tiene
@@ -241,6 +243,11 @@ func escribirAnexo(doc *PDFDoc, nuevos map[int]objetoSalida, siguiente int,
 	}
 	if id, ok := doc.trailer["ID"]; ok {
 		trailer["ID"] = id
+	}
+	// Solo llega aquí cifrado el que cifra nada más que sus adjuntos: su /Encrypt
+	// sigue haciendo falta para abrirlos.
+	if cifrado, ok := doc.trailer["Encrypt"]; ok {
+		trailer["Encrypt"] = cifrado
 	}
 	// El /Info vive en el TRAILER y no en el catálogo, así que un anexo que
 	// cambie los metadatos tiene que reescribirlo aquí. Se arrastra el que

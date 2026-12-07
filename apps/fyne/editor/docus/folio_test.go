@@ -75,7 +75,7 @@ func muestraReal(t *testing.T) string {
 }
 
 // folioCon monta un folio editable con ese HTML, sin ventana y sin reloj.
-func folioCon(t *testing.T, html string) *Folio {
+func folioCon(t testing.TB, html string) *Folio {
 	t.Helper()
 	ctx := &editor.Contexto{Tipo: editor.Documento, Zoom: 100, Regla: true}
 	f := NuevoFolio(ctx)

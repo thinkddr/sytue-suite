@@ -551,6 +551,7 @@ export const es: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Una sección que se abre y se cierra',
   'editor.tableDesc': 'Filas y columnas',
   'editor.columnsDesc': 'Reparte el contenido en columnas',
+  'editor.removeColumns': 'Quitar columnas',
   'editor.hrDesc': 'Separa secciones con una línea',
   'editor.statusDesc': 'Una etiqueta de color para el estado',
   'editor.dateDesc': 'Una fecha que se elige en el calendario',

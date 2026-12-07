@@ -425,15 +425,7 @@ func (c *KubeJobClient) buildJob(spec JobSpec) *batchv1.Job {
 	// única credencial del contenedor que ejecuta el RUN del tenant, y no alcanza nada
 	// que no sea su propia caché.
 	if spec.CacheSecret != "" {
-		volumes = append(volumes, corev1.Volume{
-			Name: "cache-docker-config",
-			VolumeSource: corev1.VolumeSource{
-				Secret: &corev1.SecretVolumeSource{
-					SecretName: spec.CacheSecret,
-					Items:      []corev1.KeyToPath{{Key: ".dockerconfigjson", Path: "config.json"}},
-				},
-			},
-		})
+		volumes = append(volumes, volumenCredencialCache(spec.CacheSecret))
 		container.VolumeMounts = append(container.VolumeMounts, corev1.VolumeMount{
 			Name: "cache-docker-config", MountPath: cacheDockerConfigDir, ReadOnly: true,
 		})

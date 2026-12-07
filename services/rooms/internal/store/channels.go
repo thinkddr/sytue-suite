@@ -535,6 +535,90 @@ func (s *Store) DeleteChannel(ctx context.Context, id uuid.UUID, actor string) e
 	})
 }
 
+// esCanalPorDefecto dice si el slug es el de uno de los canales por defecto del
+// equipo: los mismos a los que joinDefaultChannels mete a quien llega.
+func esCanalPorDefecto(slug string) bool {
+	for _, d := range defaultChannels {
+		if d.slug == slug {
+			return true
+		}
+	}
+	return false
+}
+
+// MakeChannelPrivate convierte un canal PÚBLICO en privado, como «Cambiar a canal
+// privado» de Slack: solo en ese sentido, y solo quien lo administra (el canal o el
+// equipo) y está dentro. Devuelve el canal y si ha cambiado algo: un canal que ya era
+// privado vuelve tal cual y sin cambio, para que un segundo clic o un reintento no
+// anuncie dos veces lo mismo.
+//
+// Qué significa, consulta a consulta, que es lo que lo hace tan corto: ninguna verja
+// guarda «quién podía leerlo»; todas preguntan por `kind` en el momento.
+//
+//   - Siguen dentro quienes tienen fila en channel_members (incluida la gente de
+//     fuera, ADR 0040). Quien solo lo leía por ser del equipo deja de verlo en la
+//     búsqueda, los no leídos, los guardados, los hilos, los adjuntos de Drive
+//     (services/drive pregunta aquí en cada petición) y «Explorar canales», y ya no
+//     puede unirse (JoinChannel rechaza los privados) ni entrar escribiendo.
+//   - En Matrix la sala ya era privada y por invitación: lo público lo hacía Rooms
+//     invitando a todo el equipo. revokeMatrixTx la reconcilia con el ACL nuevo antes
+//     del commit (si Synapse falla, el cambio no se hace) y saca de la sala y de la
+//     llamada en curso a quien ya no está.
+//
+// El actor ha de ser miembro: un admin del equipo que no está en el canal se
+// quedaría fuera de lo que acaba de cerrar. Y los canales por defecto no se
+// convierten (ErrDefaultChannel).
+func (s *Store) MakeChannelPrivate(ctx context.Context, id uuid.UUID, actor string) (domain.Channel, bool, error) {
+	t := tenancy.MustFrom(ctx)
+	var ch domain.Channel
+	cambiado := false
+	err := s.enMantenimientoDe(ctx, func(tx pgx.Tx, _ string) error {
+		if err := lockMatrixChannelTx(ctx, tx, t.Slug, id); err != nil {
+			return err
+		}
+		cur, err := getChannelTx(ctx, tx, t.Slug, id)
+		if err != nil {
+			return err
+		}
+		if cur.Kind == domain.ChannelDirect {
+			return domain.ErrForbidden
+		}
+		if err := requireChannelAccess(ctx, tx, t.Slug, cur, actor); err != nil {
+			return err
+		}
+		if err := requireChannelMember(ctx, tx, t.Slug, id, actor); err != nil {
+			return err
+		}
+		if err := requireChannelAdmin(ctx, tx, t.Slug, cur, actor); err != nil {
+			return err
+		}
+		if cur.Kind == domain.ChannelPrivate {
+			ch = cur
+			return nil
+		}
+		if esCanalPorDefecto(cur.Slug) {
+			return domain.ErrDefaultChannel
+		}
+		ch, err = scanChannel(tx.QueryRow(ctx,
+			`UPDATE channels SET kind='private', updated_at=now()
+			 WHERE tenant=$1 AND id=$2 AND deleted_at IS NULL AND kind='public'
+			 RETURNING `+channelCols,
+			t.Slug, id), t.Slug)
+		if err != nil {
+			return err
+		}
+		cambiado = true
+		return s.revokeMatrixTx(ctx, tx, t.Slug, id)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Channel{}, false, domain.ErrNotFound
+	}
+	if err != nil {
+		return domain.Channel{}, false, err
+	}
+	return ch, cambiado, nil
+}
+
 // HideDirect borra un mensaje directo SOLO para subject, como en WhatsApp: sale de
 // su barra lateral (hidden_at) y su historial anterior deja de verse para él
 // (cleared_before). Los demás conservan el suyo. Si alguien vuelve a escribir, el

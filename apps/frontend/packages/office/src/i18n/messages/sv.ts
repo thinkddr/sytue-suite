@@ -2429,6 +2429,8 @@ export const sv: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Polygon',
   'pdf.kind.FreeText': 'Textruta',
   'pdf.kind.Stamp': 'Stämpel',
+  'pdf.fields.xfaDynamic':
+    'Dynamiskt XFA-formulär: dess sidor genereras av läsaren och visas inte här. Det du fyller i sparas, och Acrobat eller Foxit visar det i formuläret.',
   'pdf.fields.empty': 'Det här dokumentet har inga formulärfält.',
   'pdf.fields.checked': 'Markerad',
   'pdf.fields.choose': 'Välj…',
@@ -2467,12 +2469,19 @@ export const sv: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite':
     'Inte verifierad: dokumentet har fler signaturer än de som kontrolleras.',
   'pdf.verify.reason.serie_negativa': 'Ogiltigt certifikat: negativt serienummer.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Använder en gammal algoritm (SHA-1) som inte längre anses säker: signaturen kontrolleras men räknas inte som fullt giltig.',
+  'pdf.verify.reason.revocado':
+    'Undertecknarens certifikat var återkallat vid den relevanta tidpunkten.',
+  'pdf.verify.reason.formulario_relleno': 'Efter signeringen fylldes endast formulärfält i.',
   'pdf.verify.reason.sin_atributos':
     'Signaturen saknar signerade attribut (ingen signerad tid eller innehållstyp).',
   'pdf.verify.certificate': '{subject}, utfärdat av {issuer}',
   'pdf.verify.validity': 'Certifikatet är giltigt från {from} till {to}',
   'pdf.verify.timestamp': 'Tidsstämpel: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Ingen tidsstämpel',
+  'pdf.verify.notRevoked':
+    'Inte återkallat enligt de valideringsdata som är inbäddade i dokumentet ({date}).',
   'pdf.verify.changesAllowed': 'Efteråt lades bara andra signaturer eller valideringsdata till.',
   'pdf.verify.changesPages': 'Ändrat efter signering: sidorna {pages}.',
   'pdf.verify.changesObjects': 'Andra delar av filen ändrades efter signeringen.',
@@ -2861,6 +2870,8 @@ export const sv: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Namnlöst lager',
   'pdf.edit.fits': 'Får plats i {pt} pt',
   'pdf.edit.unknownLettersShort': 'okända bokstäver',
+  'pdf.error.xfaDynamic':
+    'Detta är ett dynamiskt XFA-formulär (LiveCycle): dess sidor genereras av läsaren och det kan inte fyllas i här.',
   'pdf.error.unknownLetters':
     'Teckensnittet i den här texten anger inte vilka bokstäver det använder, så texten kan inte skrivas om. Den kan raderas.',
   'pdf.edit.subsetShort': 'delmängdsteckensnitt',

@@ -123,6 +123,7 @@ export const nl: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Tijd om ongedaan te maken opgeslagen',
   'settings.readingSaved': 'Leesinstellingen opgeslagen',
+  'settings.onThisDevice': 'Op dit apparaat',
   'settings.readingTitle': 'Lezen',
   'settings.autoAdvanceTitle': 'Na archiveren of verwijderen',
   'settings.autoAdvanceDescription': 'Wat er opent als het gesprek dat je leest de map verlaat.',

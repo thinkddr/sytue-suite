@@ -79,11 +79,11 @@ interface Props {
    * (la autorespuesta), y no se queda diciendo «apagada» justo después de encenderla.
    */
   version: number;
-  /** La ventana de deshacer de la cuenta; null mientras no se ha leído. */
+  /** La ventana de deshacer (de la cuenta o, con la bóveda, del dispositivo); null mientras no se ha leído. */
   undoSend: UndoSendSeconds | null;
   /** Se elige aquí mismo, sin diálogo: es un valor de cuatro, no un formulario. */
   onUndoSendChange: (seconds: UndoSendSeconds) => void;
-  /** Lectura (auto-avance y gestos) de la cuenta; null mientras no se ha leído. */
+  /** Lectura (auto-avance y gestos), como la ventana de deshacer; null mientras no se ha leído. */
   lectura?: ReadingPrefs | null;
   onLecturaChange?: (cambio: Partial<ReadingPrefs>) => void;
   /** Remitentes cuyas imágenes se enseñan sin preguntar; null mientras no se ha leído. */
@@ -126,7 +126,13 @@ export function MailSettings({
   const { getVacation } = usePrivateMailApi();
   // Con el buzón en la bóveda, un cliente IMAP lee el buzón del SERVIDOR, al que ya no
   // llega nada: «Clientes de correo» no se ofrece (como en la app de Fyne).
-  const sinClientes = useCorreoEnBoveda();
+  const enBoveda = useCorreoEnBoveda();
+  // Y «Deshacer el envío» y «Lectura» se guardan en este dispositivo, no en la cuenta
+  // (`ajustesDelDispositivo.ts`): en otro equipo se eligen otra vez, y esas filas lo
+  // dicen. Sin la bóveda son de la cuenta y no llevan nada.
+  const enEsteDispositivo: Status | null = enBoveda
+    ? { tone: 'neutral', label: t('settings.onThisDevice'), detail: '' }
+    : null;
 
   useEffect(() => {
     let vivo = true;
@@ -233,6 +239,7 @@ export function MailSettings({
           ajuste: 'undo-send',
           titulo: 'settings.undoSendTitle',
           descripcion: 'settings.undoSendDescription',
+          estado: enEsteDispositivo,
           // Sin el valor guardado el selector se queda deshabilitado en vez de enseñar
           // un 10 que quizá no es el de la cuenta (y que, al tocarlo, lo pisaría).
           control: (
@@ -266,6 +273,7 @@ export function MailSettings({
           ajuste: 'auto-advance',
           titulo: 'settings.autoAdvanceTitle',
           descripcion: 'settings.autoAdvanceDescription',
+          estado: enEsteDispositivo,
           control: selectorLectura(
             'autoAdvance',
             'settings.autoAdvanceTitle',
@@ -277,6 +285,7 @@ export function MailSettings({
           ajuste: 'swipe-right',
           titulo: 'settings.swipeRightTitle',
           descripcion: 'settings.swipeDescription',
+          estado: enEsteDispositivo,
           control: selectorLectura(
             'swipeRight',
             'settings.swipeRightTitle',
@@ -288,6 +297,7 @@ export function MailSettings({
           ajuste: 'swipe-left',
           titulo: 'settings.swipeLeftTitle',
           descripcion: 'settings.swipeDescription',
+          estado: enEsteDispositivo,
           control: selectorLectura(
             'swipeLeft',
             'settings.swipeLeftTitle',
@@ -361,7 +371,7 @@ export function MailSettings({
       ],
     },
   ];
-  const visibles = sinClientes
+  const visibles = enBoveda
     ? secciones.filter((s) => s.titulo !== 'settings.clientsTitle')
     : secciones;
 

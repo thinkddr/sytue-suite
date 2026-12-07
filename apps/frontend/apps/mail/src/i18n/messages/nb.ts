@@ -121,6 +121,7 @@ export const nb: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Angretiden er lagret',
   'settings.readingSaved': 'Leseinnstillinger lagret',
+  'settings.onThisDevice': 'På denne enheten',
   'settings.readingTitle': 'Lesing',
   'settings.autoAdvanceTitle': 'Etter arkivering eller sletting',
   'settings.autoAdvanceDescription': 'Hva som åpnes når samtalen du leser, forlater mappen.',

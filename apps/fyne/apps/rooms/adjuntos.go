@@ -449,6 +449,10 @@ func (sa *Sala) miniatura(canal string) func(Adjunto, func(image.Image)) {
 			}
 			fyne.Do(func() {
 				sa.miniaturas[a.ID] = img
+				// La fila la pinta al hacerse: si estaba guardada, se rehace.
+				sa.P.Canal.Historial.RehacerFilas(func(m Mensaje) bool {
+					return slices.ContainsFunc(m.Adjuntos, func(x Adjunto) bool { return x.ID == a.ID })
+				})
 				// Fuera de este pintado: la petición se hace mientras se construye el
 				// historial, y rehacerlo desde dentro lo pisaría a medias.
 				sa.Esperar(0, sa.P.Canal.Historial.Refresh)

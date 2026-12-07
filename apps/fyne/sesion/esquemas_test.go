@@ -90,17 +90,15 @@ func TestCadaAppDeclaraLasExtensionesDeSuProducto(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		principal, err := os.ReadFile(filepath.Join("..", "cmd", dir, "main.go"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		// El `main` y, si ya la tiene, su sección (`secciones/<app>`).
+		principal := codigoDeApp(t, dir)
 		declaradas := ""
 		for _, linea := range strings.Split(string(toml), "\n") {
 			if v, ok := strings.CutPrefix(strings.TrimSpace(linea), "extensiones = "); ok {
 				declaradas = strings.Trim(v, `"`)
 			}
 		}
-		atiende := strings.Contains(string(principal), ".AceptarFicheros(")
+		atiende := strings.Contains(principal, ".AceptarFicheros(")
 		switch {
 		case declaradas == "" && atiende:
 			t.Errorf("cmd/%s acepta ficheros y su FyneApp.toml no declara extensiones: el sistema nunca se la ofrecerá", dir)

@@ -18,6 +18,7 @@ import (
 	_ "golang.org/x/image/webp" // y WebP, las cuatro que deja el saneador
 	"golang.org/x/net/html"
 
+	"git.sytue.eu/sytue/one/apps/fyne/portapapeles"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 )
@@ -133,15 +134,50 @@ func (p *Pantalla) adjuntarEnCuerpo(id string, ed *EditorNota, imagen bool) {
 			}
 			nuevos = append(nuevos, a)
 		}
-		if p.cambiarAdjuntos(id, func(as []Adjunto) []Adjunto { return append(as, nuevos...) }) != nil {
+		p.ponerEnCuerpo(id, ed, nuevos)
+	})
+}
+
+// ponerEnCuerpo guarda los adjuntos nuevos en la nota y, guardados, pone cada uno en el
+// cursor del editor. Fuera del hilo de la interfaz.
+func (p *Pantalla) ponerEnCuerpo(id string, ed *EditorNota, nuevos []Adjunto) {
+	if p.cambiarAdjuntos(id, func(as []Adjunto) []Adjunto { return append(as, nuevos...) }) != nil {
+		return
+	}
+	p.enHilo(func() {
+		for _, a := range nuevos {
+			ed.InsertarAdjunto(a)
+		}
+		ed.reenfocar()
+	})
+}
+
+// pegarImagenEnCuerpo es pegar una captura en el texto (EditorNota.AlPegarImagen): la
+// imagen del portapapeles, en PNG, va a los adjuntos de la nota como «Imagen…» y,
+// guardada, al cursor. Sin imagen (o en el teléfono, donde no se lee) no pasa nada; una
+// que no cabe en la nota se dice, como un fichero demasiado grande.
+func (p *Pantalla) pegarImagenEnCuerpo(id string, ed *EditorNota) {
+	leer := p.imagenDelPortapapeles
+	if leer == nil {
+		leer = portapapeles.ImagenPNG
+	}
+	p.iniciar(func() {
+		ctx, cancel := p.ctx()
+		defer cancel()
+		b, err := leer(ctx)
+		if err != nil || len(b) == 0 {
 			return
 		}
-		p.enHilo(func() {
-			for _, a := range nuevos {
-				ed.InsertarAdjunto(a)
-			}
-			ed.reenfocar()
-		})
+		if len(b) > MaxDatosNota {
+			p.avisar(ui.AvisoPeligro, p.tr.T("editor.attachTooLarge", nil), "")
+			return
+		}
+		a := Adjunto{
+			ID:   idAdjunto(time.Now()),
+			Name: p.tr.T("editor.image", nil) + ".png", Size: int64(len(b)), Type: "image/png",
+			DataURL: urlDeDatos("image/png", b),
+		}
+		p.ponerEnCuerpo(id, ed, []Adjunto{a})
 	})
 }
 

@@ -121,6 +121,7 @@ export const sv: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Ångertiden har sparats',
   'settings.readingSaved': 'Läsinställningarna har sparats',
+  'settings.onThisDevice': 'På den här enheten',
   'settings.readingTitle': 'Läsning',
   'settings.autoAdvanceTitle': 'Efter arkivering eller borttagning',
   'settings.autoAdvanceDescription': 'Vad som öppnas när konversationen du läser lämnar mappen.',

@@ -5,38 +5,28 @@
 	};
 	objectVersion = 56;
 	objects = {
-		044B2BBF3C893A843660D6A0 = {
-			fileRef = B899E16011D404AC806CAC42;
+		01245B2582962E9465428069 = {
+			fileRef = 0C9C4195AE9C25B255FD18C5;
 			isa = PBXBuildFile;
 		};
 		059A6538D88A54EDBC36C79F = {
 			fileRef = DBFEA6F95F279A024A54B16C;
 			isa = PBXBuildFile;
 		};
-		05D90B62044B3EC4C3210038 = {
-			fileRef = 7D88E6F89B1AA92641A2357A;
-			isa = PBXBuildFile;
-		};
 		090439908A834FED2F4D6C6E = {
 			fileRef = 99BCFFFD4C49393862661B4C;
 			isa = PBXBuildFile;
 		};
-		0B6A252A5DF6121587F4D279 = {
-			fileRef = A873764A21CC15F2E644F221;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
-		};
-		0C4B3796702FCC6CA94C7716 = {
-			fileRef = 39DD8A0CB33503AE9CA4B825;
-			isa = PBXBuildFile;
-		};
 		0D9A6E84817EC9DB9DE9F209 = {
 			fileRef = 0329DE900086071AF357FB72;
+			isa = PBXBuildFile;
+		};
+		0F61B35AC227D03DA2CB03A1 = {
+			fileRef = 0C9C4195AE9C25B255FD18C5;
+			isa = PBXBuildFile;
+		};
+		10F53443DEFB36C40A1E6CAD = {
+			fileRef = 99BCFFFD4C49393862661B4C;
 			isa = PBXBuildFile;
 		};
 		132BF23A7B343F1EF12F6249 = {
@@ -57,29 +47,9 @@
 			fileRef = 99BCFFFD4C49393862661B4C;
 			isa = PBXBuildFile;
 		};
-		1A24BDF49EB8A8B2006A91B6 = {
-			fileRef = BBBD34C73DFAA5B36EC4C16C;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
-		};
 		1A9D2D4BD9ACA5E17ABBDCC3 = {
 			fileRef = 0C9C4195AE9C25B255FD18C5;
 			isa = PBXBuildFile;
-		};
-		1AECC2BABAF735192790DE54 = {
-			fileRef = DE44BA8126A12179BF31B1E2;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
 		};
 		2246F892302014F4C91E36BB = {
 			fileRef = C5C45E2AD7B62CDBAEEB36B2;
@@ -103,10 +73,6 @@
 		};
 		2D0F1246E3ED952E221E2644 = {
 			fileRef = C5C45E2AD7B62CDBAEEB36B2;
-			isa = PBXBuildFile;
-		};
-		2D69CB427F51ABAB436574EB = {
-			fileRef = 8CF5356CB0FF988012A5E65A;
 			isa = PBXBuildFile;
 		};
 		2EBB114E036F5F99A932ED4D = {
@@ -147,12 +113,12 @@
 				);
 			};
 		};
-		3B55B4FA89E31F5EC15E3D1A = {
-			fileRef = 8380A44D092F260A3C780F53;
-			isa = PBXBuildFile;
-		};
 		3C179607F6596509CC3DC618 = {
 			fileRef = 99BCFFFD4C49393862661B4C;
+			isa = PBXBuildFile;
+		};
+		3D1AB4AB3507E0E04ABFE33B = {
+			fileRef = 1ADE6C21131CFD2496E90E32;
 			isa = PBXBuildFile;
 		};
 		3EBDB7D1F142F356BB20A1CD = {
@@ -179,16 +145,6 @@
 			fileRef = 1ADE6C21131CFD2496E90E32;
 			isa = PBXBuildFile;
 		};
-		43D9A48C02107F1034789B5F = {
-			fileRef = 4582BF030622666F41AF0C74;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
-		};
 		4456EF280BCB5A481E672DA1 = {
 			fileRef = C5C45E2AD7B62CDBAEEB36B2;
 			isa = PBXBuildFile;
@@ -197,12 +153,12 @@
 			fileRef = DC103898193FCAA55EA569E2;
 			isa = PBXBuildFile;
 		};
-		4950A5A137901E34816220F6 = {
-			fileRef = FE0C6FFB9D4EB49061F392E0;
-			isa = PBXBuildFile;
-		};
 		4AC2068ED829BF4A2DF05357 = {
 			fileRef = 99BCFFFD4C49393862661B4C;
+			isa = PBXBuildFile;
+		};
+		4D56F0141AE11BC32C48638B = {
+			fileRef = 96CA1EACAA25AE4C70F80889;
 			isa = PBXBuildFile;
 		};
 		4DA1E732AFCFBB7C5837529D = {
@@ -221,6 +177,10 @@
 			fileRef = 537260548F1E03C736D62990;
 			isa = PBXBuildFile;
 		};
+		58F0CE8385E3195B33555194 = {
+			fileRef = 537260548F1E03C736D62990;
+			isa = PBXBuildFile;
+		};
 		5A7570F8D52050F201E1FF11 = {
 			fileRef = DE44BA8126A12179BF31B1E2;
 			isa = PBXBuildFile;
@@ -234,16 +194,6 @@
 		5BA6FB7DA3B8EE8F40F4A968 = {
 			fileRef = 99BCFFFD4C49393862661B4C;
 			isa = PBXBuildFile;
-		};
-		5C827F43B4201938BB8D18C5 = {
-			fileRef = DE44BA8126A12179BF31B1E2;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
 		};
 		5D6E451B87E9B3E171BEC024 = {
 			fileRef = 0C9C4195AE9C25B255FD18C5;
@@ -259,6 +209,10 @@
 		};
 		635D4C570F9DE15320C59FF5 = {
 			fileRef = 0C9C4195AE9C25B255FD18C5;
+			isa = PBXBuildFile;
+		};
+		667DD33E5C05193EE1E7E321 = {
+			fileRef = 537260548F1E03C736D62990;
 			isa = PBXBuildFile;
 		};
 		68AB0366C60925BABEADDAF4 = {
@@ -301,26 +255,8 @@
 			fileRef = 0C9C4195AE9C25B255FD18C5;
 			isa = PBXBuildFile;
 		};
-		72FDE0C87EF432852BD47D15 = {
-			fileRef = 28D300416683E4D241C0EAF6;
-			isa = PBXBuildFile;
-		};
-		733503C2703526DC4B2B8160 = {
-			fileRef = DE44BA8126A12179BF31B1E2;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
-		};
 		74C08AA6CA2DDB589742EC6C = {
 			fileRef = 0C9C4195AE9C25B255FD18C5;
-			isa = PBXBuildFile;
-		};
-		7819338305A89922D21EC128 = {
-			fileRef = F3F4665779662816DDE5F676;
 			isa = PBXBuildFile;
 		};
 		78986F894EE8ED4F73B7031B = {
@@ -331,8 +267,8 @@
 			fileRef = 537260548F1E03C736D62990;
 			isa = PBXBuildFile;
 		};
-		82AEA709E0B10F41856F67F3 = {
-			fileRef = B4CA25E18C0EB3404420E824;
+		7A515F24C7ECC5B54F3F4573 = {
+			fileRef = C5C45E2AD7B62CDBAEEB36B2;
 			isa = PBXBuildFile;
 		};
 		832DABD14EAEB49C29737139 = {
@@ -344,10 +280,6 @@
 					CodeSignOnCopy,
 				);
 			};
-		};
-		85DE1B3B9A0F8DF2AAC04643 = {
-			fileRef = 6D343627CDA7A2C504FDE333;
-			isa = PBXBuildFile;
 		};
 		8793FFD2AF0EDCF962070006 = {
 			fileRef = AD8FCF764A01F9B9BA43A5A6;
@@ -361,44 +293,16 @@
 			fileRef = 10697E5552CBC790C9EAF43C;
 			isa = PBXBuildFile;
 		};
-		8A41AB5F8D89F3D1685C7FDD = {
-			fileRef = B4F352CE7FB141377867068C;
-			isa = PBXBuildFile;
-		};
 		8AAC904511866BEC107AFE10 = {
 			fileRef = 99BCFFFD4C49393862661B4C;
 			isa = PBXBuildFile;
-		};
-		8B23FA665CAB476B563CEAD0 = {
-			fileRef = DE44BA8126A12179BF31B1E2;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
 		};
 		8E5DF73CB4D77800284B6049 = {
 			fileRef = 1015BB1CE3A1E75A8B5270C6;
 			isa = PBXBuildFile;
 		};
-		8EE3ADCDF7E98CCA5B06E67D = {
-			fileRef = 33363A2F782AC752DA011D03;
-			isa = PBXBuildFile;
-		};
 		8F237C27AB6990B7D6A898CC = {
-			fileRef = D7014C2B343D9ED08C32753E;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
-		};
-		93F7FF44955E50499AE3B0E4 = {
-			fileRef = DE44BA8126A12179BF31B1E2;
+			fileRef = 5FDDB7DD09389BDEA9465EC5;
 			isa = PBXBuildFile;
 			settings = {
 				ATTRIBUTES = (
@@ -411,10 +315,6 @@
 			fileRef = 99BCFFFD4C49393862661B4C;
 			isa = PBXBuildFile;
 		};
-		967559358608448B582C58AD = {
-			fileRef = 6D3020E1BC6FA6B844C00A23;
-			isa = PBXBuildFile;
-		};
 		96EE5C004E1F4DA8B8899E28 = {
 			fileRef = B7AB8BF9FAF3106CA75C66E3;
 			isa = PBXBuildFile;
@@ -423,26 +323,6 @@
 			fileRef = A64F99D1AF6F4B39B35292EA;
 			isa = PBXBuildFile;
 		};
-		988F698264BF32FDE1E089D4 = {
-			fileRef = 33E9A64412996F717A19E03C;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
-		};
-		992BD23104E66DC74B3377A6 = {
-			fileRef = 93D9A4FB1917D41D8B8A420F;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
-		};
 		9A144A23C03089DC59945D95 = {
 			fileRef = 537260548F1E03C736D62990;
 			isa = PBXBuildFile;
@@ -450,16 +330,6 @@
 		9D6DBEEAC5CD0C0B79EE9912 = {
 			fileRef = 0C9C4195AE9C25B255FD18C5;
 			isa = PBXBuildFile;
-		};
-		A0F47798F064230533B562B1 = {
-			fileRef = DE44BA8126A12179BF31B1E2;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
 		};
 		A2A8D8B38CDB20A2E7D92471 = {
 			fileRef = C5C45E2AD7B62CDBAEEB36B2;
@@ -481,6 +351,10 @@
 			fileRef = B7AB8BF9FAF3106CA75C66E3;
 			isa = PBXBuildFile;
 		};
+		AB777ADA76588A95BB2BE26B = {
+			fileRef = B7AB8BF9FAF3106CA75C66E3;
+			isa = PBXBuildFile;
+		};
 		AC307F255573C19E1287AA02 = {
 			fileRef = 99BCFFFD4C49393862661B4C;
 			isa = PBXBuildFile;
@@ -488,36 +362,6 @@
 		AE8A1A55F6E48913B604E47C = {
 			fileRef = B7AB8BF9FAF3106CA75C66E3;
 			isa = PBXBuildFile;
-		};
-		AEAE071C3D60407B9D078001 = {
-			fileRef = 0554D14727D930DA1F946A43;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
-		};
-		AEBEA251AABA070683AF2620 = {
-			fileRef = C5F346890E8660EE77B4194F;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
-		};
-		B08D8BF7E870A47703957204 = {
-			fileRef = 7A7402F59BB0A891EF9AF3A7;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
 		};
 		B1A4719F61E63904F98603A7 = {
 			fileRef = C5C45E2AD7B62CDBAEEB36B2;
@@ -531,19 +375,13 @@
 			fileRef = B7AB8BF9FAF3106CA75C66E3;
 			isa = PBXBuildFile;
 		};
+		B3E7C2AB977DFBBA5C2A0B45 = {
+			fileRef = 99BCFFFD4C49393862661B4C;
+			isa = PBXBuildFile;
+		};
 		B43FE5B516780DE367917BBC = {
 			fileRef = C5C45E2AD7B62CDBAEEB36B2;
 			isa = PBXBuildFile;
-		};
-		B6408D5392F98D5360BC6198 = {
-			fileRef = 4E33C91F80929A9A02CC6ABE;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
 		};
 		B6CB1A062D057760F1B1A761 = {
 			fileRef = C5C45E2AD7B62CDBAEEB36B2;
@@ -557,27 +395,9 @@
 			fileRef = C5C45E2AD7B62CDBAEEB36B2;
 			isa = PBXBuildFile;
 		};
-		BA657B93E04FE033DB08AE56 = {
-			fileRef = 974B5142004F97FAF54FD709;
-			isa = PBXBuildFile;
-		};
-		C13A894A3E0AF2699747D383 = {
-			fileRef = EF8609826161792799CEE630;
-			isa = PBXBuildFile;
-		};
 		C323B772F8CC7B4A50FEE0BB = {
 			fileRef = C5C45E2AD7B62CDBAEEB36B2;
 			isa = PBXBuildFile;
-		};
-		C5E585076B66AFDF62FEEF2F = {
-			fileRef = DE44BA8126A12179BF31B1E2;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
 		};
 		C74C7E98436E173D4D4E2DD6 = {
 			fileRef = 0C9C4195AE9C25B255FD18C5;
@@ -585,6 +405,10 @@
 		};
 		C7DB7D0EA7FA86654B6134A0 = {
 			fileRef = 6590C48B333D98558B31F777;
+			isa = PBXBuildFile;
+		};
+		C899D4E417C6BA8972647422 = {
+			fileRef = B7AB8BF9FAF3106CA75C66E3;
 			isa = PBXBuildFile;
 		};
 		CA5641172A361F7ED7AF059D = {
@@ -617,10 +441,6 @@
 			fileRef = 5AD11396492DC2713A925C5D;
 			isa = PBXBuildFile;
 		};
-		CEFCB5757C9F405ABBD83408 = {
-			fileRef = 298C2F47E9E1A6F528F6DC75;
-			isa = PBXBuildFile;
-		};
 		D013CA3553437D1C2D6B3726 = {
 			fileRef = B7AB8BF9FAF3106CA75C66E3;
 			isa = PBXBuildFile;
@@ -640,27 +460,7 @@
 			isa = PBXBuildFile;
 		};
 		D3823747018FC42FF99D5A5A = {
-			fileRef = 7843A6CFB0C39758711E3423;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
-		};
-		D52DE199C1D3B253CE68A016 = {
-			fileRef = DE44BA8126A12179BF31B1E2;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
-		};
-		D8042BCE7C884EE9E75E13B7 = {
-			fileRef = AF37333825D9088295EB9C8B;
+			fileRef = 8E576E1B47D28E38CB7D7487;
 			isa = PBXBuildFile;
 			settings = {
 				ATTRIBUTES = (
@@ -677,16 +477,6 @@
 			fileRef = C5C45E2AD7B62CDBAEEB36B2;
 			isa = PBXBuildFile;
 		};
-		DC2ADFD795F4070907610878 = {
-			fileRef = DE44BA8126A12179BF31B1E2;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
-		};
 		DC9004D31C76468C5B0DDCF5 = {
 			fileRef = B7AB8BF9FAF3106CA75C66E3;
 			isa = PBXBuildFile;
@@ -695,22 +485,12 @@
 			fileRef = 0C9C4195AE9C25B255FD18C5;
 			isa = PBXBuildFile;
 		};
-		DE870539006027B5EDA67232 = {
-			fileRef = FF82EC8FF4B4777571AC6713;
-			isa = PBXBuildFile;
-		};
-		DEE00B56214B1DDFAB996E0C = {
-			fileRef = 02F6BE639529171C5FF425D2;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
-		};
 		DFB0A00AB33F8891BD77B5E0 = {
 			fileRef = 06D440E1FCA6EDC85C85909A;
+			isa = PBXBuildFile;
+		};
+		E36A25051CD4068420C5AE03 = {
+			fileRef = C5C45E2AD7B62CDBAEEB36B2;
 			isa = PBXBuildFile;
 		};
 		E7EF426E3F72102F5DA9B0C3 = {
@@ -721,30 +501,12 @@
 			fileRef = B7AB8BF9FAF3106CA75C66E3;
 			isa = PBXBuildFile;
 		};
-		ECC8A6063B659573C18588F0 = {
-			fileRef = BEF95F3A46E28318148FA29F;
-			isa = PBXBuildFile;
-		};
 		ECF8BB8C798D1935CBDC5432 = {
 			fileRef = C5C45E2AD7B62CDBAEEB36B2;
 			isa = PBXBuildFile;
 		};
 		F1EFD4BE5FA294BFC119B61F = {
 			fileRef = C91B5759BECBE23E89501059;
-			isa = PBXBuildFile;
-		};
-		F4AC282E414992F33EA0BA39 = {
-			fileRef = DE44BA8126A12179BF31B1E2;
-			isa = PBXBuildFile;
-			settings = {
-				ATTRIBUTES = (
-					RemoveHeadersOnCopy,
-					CodeSignOnCopy,
-				);
-			};
-		};
-		F58BC07BD4469EC229ACB912 = {
-			fileRef = 06C0CFE740451AE53FAC661A;
 			isa = PBXBuildFile;
 		};
 		F67BD8EE77EE430707E807FA = {
@@ -781,10 +543,6 @@
 			fileRef = 537260548F1E03C736D62990;
 			isa = PBXBuildFile;
 		};
-		FECF532C0B0454A81A080855 = {
-			fileRef = BE7043A1DC308CD283E769B1;
-			isa = PBXBuildFile;
-		};
 		FF7CFC50AF892F4AAD8B7DFD = {
 			fileRef = 0C9C4195AE9C25B255FD18C5;
 			isa = PBXBuildFile;
@@ -803,75 +561,12 @@
 			fileRef = 537260548F1E03C736D62990;
 			isa = PBXBuildFile;
 		};
-		2A66037EFD87E0C92CD20285 = {
-			containerPortal = 7B6581EE30595C57D6133265;
-			isa = PBXContainerItemProxy;
-			proxyType = 1;
-			remoteGlobalIDString = E9D3FD74FD589738B0619DDD;
-			remoteInfo = "contacts-widgets";
-		};
-		39E4C40578A8EF6B5AD4B524 = {
-			containerPortal = 7B6581EE30595C57D6133265;
-			isa = PBXContainerItemProxy;
-			proxyType = 1;
-			remoteGlobalIDString = ED2A2375524E3E93BD249B5A;
-			remoteInfo = "hub-widgets";
-		};
-		3A848BE91BF9F14971517367 = {
-			containerPortal = 7B6581EE30595C57D6133265;
-			isa = PBXContainerItemProxy;
-			proxyType = 1;
-			remoteGlobalIDString = 5023BB233ACF9D561845E566;
-			remoteInfo = "notes-widgets";
-		};
-		3F7FE6C313F14EB4384EA793 = {
-			containerPortal = 7B6581EE30595C57D6133265;
-			isa = PBXContainerItemProxy;
-			proxyType = 1;
-			remoteGlobalIDString = BF01097A37B388FFFAD8C7BB;
-			remoteInfo = "docus-widgets";
-		};
 		49DF22A260B92D722F98ED47 = {
 			containerPortal = 7B6581EE30595C57D6133265;
 			isa = PBXContainerItemProxy;
 			proxyType = 1;
 			remoteGlobalIDString = 194FABC42E3073C4235CAF12;
 			remoteInfo = SytueWidgetBridge;
-		};
-		5BCCD29ABBE5F948A6506348 = {
-			containerPortal = 7B6581EE30595C57D6133265;
-			isa = PBXContainerItemProxy;
-			proxyType = 1;
-			remoteGlobalIDString = 4771506CF7ED207168121EEE;
-			remoteInfo = "bases-widgets";
-		};
-		5DF4BB687CF0A666E4FA2B64 = {
-			containerPortal = 7B6581EE30595C57D6133265;
-			isa = PBXContainerItemProxy;
-			proxyType = 1;
-			remoteGlobalIDString = BA74C91E95366EEBF0315EB6;
-			remoteInfo = "certipdf-widgets";
-		};
-		6CE81780B4012F81F26F8C09 = {
-			containerPortal = 7B6581EE30595C57D6133265;
-			isa = PBXContainerItemProxy;
-			proxyType = 1;
-			remoteGlobalIDString = CBCC48BD7DE7AAD51536A6B4;
-			remoteInfo = "erp-widgets";
-		};
-		76B2176C1FB6BCBE42F99485 = {
-			containerPortal = 7B6581EE30595C57D6133265;
-			isa = PBXContainerItemProxy;
-			proxyType = 1;
-			remoteGlobalIDString = 42B3B6338F0ACEAD1C97DBA1;
-			remoteInfo = "calcus-widgets";
-		};
-		7AE551105BE4E787686B0EF5 = {
-			containerPortal = 7B6581EE30595C57D6133265;
-			isa = PBXContainerItemProxy;
-			proxyType = 1;
-			remoteGlobalIDString = 2FD8068A1966674483EA9E0C;
-			remoteInfo = "mail-widgets";
 		};
 		7F0A488AC5A8279CEC27D63F = {
 			containerPortal = 7B6581EE30595C57D6133265;
@@ -880,12 +575,19 @@
 			remoteGlobalIDString = 70ED7EBB1E2FB088EF662800;
 			remoteInfo = "calendar-widgets";
 		};
-		9AA3D09E6D86BB8A4D29C808 = {
+		85A7DC27B7C7E6A1CC7EF939 = {
 			containerPortal = 7B6581EE30595C57D6133265;
 			isa = PBXContainerItemProxy;
 			proxyType = 1;
-			remoteGlobalIDString = 781BAF139D02B448B51AC782;
-			remoteInfo = "drive-widgets";
+			remoteGlobalIDString = FF037D3BE6D0ECF32FC35752;
+			remoteInfo = "hub-widgets-conjunto";
+		};
+		A4957E2DA4A641A1E033495C = {
+			containerPortal = 7B6581EE30595C57D6133265;
+			isa = PBXContainerItemProxy;
+			proxyType = 1;
+			remoteGlobalIDString = 0734FBDD2E77EB702987ADD1;
+			remoteInfo = "mail-widgets-conjunto";
 		};
 		AF5B535FC39B381D08901E54 = {
 			containerPortal = 7B6581EE30595C57D6133265;
@@ -901,55 +603,12 @@
 			remoteGlobalIDString = 6C3C618A2C4F872614A934C1;
 			remoteInfo = "cast-widgets";
 		};
-		DB841A544DC75D3966AE1710 = {
-			containerPortal = 7B6581EE30595C57D6133265;
-			isa = PBXContainerItemProxy;
-			proxyType = 1;
-			remoteGlobalIDString = 26FA2B47A8C639F4FA71C9B5;
-			remoteInfo = "drive-archivos";
-		};
-		DC19FFFA1F8D800CC7DB031A = {
-			containerPortal = 7B6581EE30595C57D6133265;
-			isa = PBXContainerItemProxy;
-			proxyType = 1;
-			remoteGlobalIDString = CB3879BC27B337D96B96E90E;
-			remoteInfo = "diapos-widgets";
-		};
-		F243A4FF85F66A93DAC661E1 = {
-			containerPortal = 7B6581EE30595C57D6133265;
-			isa = PBXContainerItemProxy;
-			proxyType = 1;
-			remoteGlobalIDString = 8FA4D4F6E1F27FD94CEAEA6A;
-			remoteInfo = "photos-widgets";
-		};
-		03BDC5E738827D3588B7B9C2 = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				AEBEA251AABA070683AF2620,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed Foundation Extensions";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		06A816FEC8CC7D616F514D70 = {
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 10;
 			files = (
 				CA5641172A361F7ED7AF059D,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit Bridge";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		0BEF7C359403847E2D991782 = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-				93F7FF44955E50499AE3B0E4,
 			);
 			isa = PBXCopyFilesBuildPhase;
 			name = "Embed WidgetKit Bridge";
@@ -966,28 +625,6 @@
 			name = "Embed WidgetKit";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		157DE4D8E048C81E00155E7C = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-				DC2ADFD795F4070907610878,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit Bridge";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		222283EBF90D985C4FEB374D = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-				C5E585076B66AFDF62FEEF2F,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit Bridge";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		27A7F5F6FAAFC876534617FF = {
 			buildActionMask = 2147483647;
 			dstPath = "";
@@ -999,72 +636,6 @@
 			name = "Embed WidgetKit";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		31FC99FF96D6A1BF529087BD = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-				8B23FA665CAB476B563CEAD0,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit Bridge";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		34DBAD5F25C76CFF04E8D906 = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				B6408D5392F98D5360BC6198,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		38521B728E839088742A09AD = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-				D52DE199C1D3B253CE68A016,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit Bridge";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		3954729CE432D1A7BF6C5948 = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-				A0F47798F064230533B562B1,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit Bridge";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		4F3BC735845964DDF13B2B5F = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				AEAE071C3D60407B9D078001,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		5362337C747A4FFC410F335A = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-				F4AC282E414992F33EA0BA39,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit Bridge";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		65F5448AD153CFD6146E9F65 = {
 			buildActionMask = 2147483647;
 			dstPath = "";
@@ -1074,105 +645,6 @@
 			);
 			isa = PBXCopyFilesBuildPhase;
 			name = "Embed WidgetKit Bridge";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		6C9ABA16914E0A08638602D3 = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-				733503C2703526DC4B2B8160,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit Bridge";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		7AFDD484533D5F7BE3159D07 = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				DEE00B56214B1DDFAB996E0C,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		7ED4C0F4E3FFE8395AA023C8 = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-				1AECC2BABAF735192790DE54,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit Bridge";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		8347B64DD3D0945FD2FA27FB = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				D8042BCE7C884EE9E75E13B7,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		85AE12FE28C7DCDDEB4413EA = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				1A24BDF49EB8A8B2006A91B6,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		9347F911A79F623422ED0289 = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				992BD23104E66DC74B3377A6,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		99A5D737CDEF56FC90679ADC = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				B08D8BF7E870A47703957204,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		A715220105F2EA018906BC11 = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-				5C827F43B4201938BB8D18C5,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit Bridge";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		B9E61B67A578E32EF4DE2DF4 = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				0B6A252A5DF6121587F4D279,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		C046F7AEC024AC287E09D14A = {
@@ -1192,28 +664,6 @@
 			dstSubfolderSpec = 13;
 			files = (
 				D03CDBCCAB8014D61580E7CD,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		C9D93F3B40A6AB78A9E52070 = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				43D9A48C02107F1034789B5F,
-			);
-			isa = PBXCopyFilesBuildPhase;
-			name = "Embed WidgetKit";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		D7224E11B156EA34ACBB7668 = {
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				988F698264BF32FDE1E089D4,
 			);
 			isa = PBXCopyFilesBuildPhase;
 			name = "Embed WidgetKit";
@@ -1315,12 +765,6 @@
 			path = locales/ro.lproj/Localizable.stringsdict;
 			sourceTree = "<group>";
 		};
-		06C0CFE740451AE53FAC661A = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.xml;
-			path = PrivacyInfo.xcprivacy;
-			sourceTree = "<group>";
-		};
 		06D440E1FCA6EDC85C85909A = {
 			isa = PBXFileReference;
 			lastKnownFileType = folder.iconcomposer.icon;
@@ -1389,13 +833,6 @@
 			path = locales/hr.lproj/Localizable.strings;
 			sourceTree = "<group>";
 		};
-		135DCE7E76750246B4A2E5E4 = {
-			explicitFileType = wrapper.application;
-			includeInIndex = 0;
-			isa = PBXFileReference;
-			path = "Sytue ERP.app";
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
 		15DB5D7876615A98FAD15E46 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
@@ -1421,12 +858,6 @@
 			path = tienda.entitlements;
 			sourceTree = "<group>";
 		};
-		1CA7CA234171B3C3ED15D39D = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = ios.entitlements;
-			sourceTree = "<group>";
-		};
 		1CC6328102BCF8AFB68B220B = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.xml;
@@ -1435,18 +866,6 @@
 			sourceTree = "<group>";
 		};
 		1D38518CDD4F019E3BCAF315 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = tienda.entitlements;
-			sourceTree = "<group>";
-		};
-		1FE936E0401B694B1EF9F88A = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = ios.entitlements;
-			sourceTree = "<group>";
-		};
-		2063DE4CBA4D6CE860B88AFE = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
 			path = tienda.entitlements;
@@ -1472,22 +891,10 @@
 			path = locales/sv.lproj/Localizable.strings;
 			sourceTree = "<group>";
 		};
-		28D300416683E4D241C0EAF6 = {
+		2B92CA9D5509F6F983C22E71 = {
 			isa = PBXFileReference;
-			lastKnownFileType = text.xml;
-			path = PrivacyInfo.xcprivacy;
-			sourceTree = "<group>";
-		};
-		298C2F47E9E1A6F528F6DC75 = {
-			isa = PBXFileReference;
-			lastKnownFileType = folder.iconcomposer.icon;
-			path = AppIcon.icon;
-			sourceTree = "<group>";
-		};
-		2AF58A8A5348BCF9C2DA747B = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = tienda.entitlements;
+			lastKnownFileType = text.plist.xml;
+			path = "widgets-conjunto/Info.plist";
 			sourceTree = "<group>";
 		};
 		2E2E4AF59D12F9DCE79B8C5F = {
@@ -1502,10 +909,10 @@
 			path = ../../cmd/rooms/Icon.png;
 			sourceTree = "<group>";
 		};
-		33363A2F782AC752DA011D03 = {
+		32E94671B74753788F4FF03A = {
 			isa = PBXFileReference;
-			lastKnownFileType = folder.iconcomposer.icon;
-			path = AppIcon.icon;
+			lastKnownFileType = text.plist.xml;
+			path = "widgets-conjunto/Info.plist";
 			sourceTree = "<group>";
 		};
 		33828DAFCA36F745AC73AA09 = {
@@ -1522,12 +929,6 @@
 			path = "Sytue-calcus-Widgets.appex";
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
-		375065B9BBC60111ADD2CAD3 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = tienda.entitlements;
-			sourceTree = "<group>";
-		};
 		390A2CFB2175622FC17DB059 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
@@ -1538,12 +939,6 @@
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
 			path = ios.entitlements;
-			sourceTree = "<group>";
-		};
-		39DD8A0CB33503AE9CA4B825 = {
-			isa = PBXFileReference;
-			lastKnownFileType = folder.iconcomposer.icon;
-			path = AppIcon.icon;
 			sourceTree = "<group>";
 		};
 		3BC364DC32D051EAB7B35DDA = {
@@ -1570,24 +965,6 @@
 			lastKnownFileType = text.plist.strings;
 			name = el;
 			path = locales/el.lproj/Localizable.strings;
-			sourceTree = "<group>";
-		};
-		3E205BB21FCADEED54CDD505 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = tienda.entitlements;
-			sourceTree = "<group>";
-		};
-		4098CAE3E6A020A70A6DE36C = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = ios.entitlements;
-			sourceTree = "<group>";
-		};
-		4251EC1E99C65CF8B820E427 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = ios.entitlements;
 			sourceTree = "<group>";
 		};
 		4582BF030622666F41AF0C74 = {
@@ -1741,19 +1118,19 @@
 			path = ../../cmd/docus/Icon.png;
 			sourceTree = "<group>";
 		};
+		5FDDB7DD09389BDEA9465EC5 = {
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			isa = PBXFileReference;
+			path = "Sytue-hub-Widgets-Conjunto.appex";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
 		642AEF1FAA438DC47C405AC6 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.strings;
 			name = nl;
 			path = locales/nl.lproj/Localizable.strings;
 			sourceTree = "<group>";
-		};
-		64B018ED028FF6E0616849C7 = {
-			explicitFileType = wrapper.application;
-			includeInIndex = 0;
-			isa = PBXFileReference;
-			path = "Sytue Photos.app";
-			sourceTree = BUILT_PRODUCTS_DIR;
 		};
 		64F6B4AA4BED47A7FFC7D503 = {
 			isa = PBXFileReference;
@@ -1772,26 +1149,6 @@
 			lastKnownFileType = text.plist.entitlements;
 			path = ios.entitlements;
 			sourceTree = "<group>";
-		};
-		671D748E14D16122B8877227 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = ios.entitlements;
-			sourceTree = "<group>";
-		};
-		6A55FC72D717F9B425527348 = {
-			explicitFileType = wrapper.application;
-			includeInIndex = 0;
-			isa = PBXFileReference;
-			path = "Sytue CertiPDF.app";
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
-		6A9B844FE9AEE3F0FFC62167 = {
-			explicitFileType = wrapper.application;
-			includeInIndex = 0;
-			isa = PBXFileReference;
-			path = "Sytue Contacts.app";
-			sourceTree = BUILT_PRODUCTS_DIR;
 		};
 		6AF628445FE652D0A5FAE1C0 = {
 			isa = PBXFileReference;
@@ -1812,29 +1169,11 @@
 			path = tienda.entitlements;
 			sourceTree = "<group>";
 		};
-		6D3020E1BC6FA6B844C00A23 = {
-			isa = PBXFileReference;
-			lastKnownFileType = folder.iconcomposer.icon;
-			path = AppIcon.icon;
-			sourceTree = "<group>";
-		};
-		6D343627CDA7A2C504FDE333 = {
-			isa = PBXFileReference;
-			lastKnownFileType = folder.iconcomposer.icon;
-			path = AppIcon.icon;
-			sourceTree = "<group>";
-		};
-		6E29171EBECA223C8ABE815A = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = ios.entitlements;
-			sourceTree = "<group>";
-		};
 		6EF72787472F3872090724B6 = {
 			explicitFileType = wrapper.application;
 			includeInIndex = 0;
 			isa = PBXFileReference;
-			path = "Sytue Hub.app";
+			path = "Sytue One.app";
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
 		6FBFEBE79F4AF6F9D28A1AD5 = {
@@ -1895,22 +1234,10 @@
 			path = locales/bg.lproj/Localizable.stringsdict;
 			sourceTree = "<group>";
 		};
-		7C88A446A443F4CE83E252A4 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = ios.entitlements;
-			sourceTree = "<group>";
-		};
 		7D2E1CFC7710D2111DBA1FD3 = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
 			path = ../../cmd/photos/Icon.png;
-			sourceTree = "<group>";
-		};
-		7D88E6F89B1AA92641A2357A = {
-			isa = PBXFileReference;
-			lastKnownFileType = folder.iconcomposer.icon;
-			path = AppIcon.icon;
 			sourceTree = "<group>";
 		};
 		7FC124E73CB477C8E0FA3CDB = {
@@ -1947,19 +1274,6 @@
 			path = locales/mt.lproj/Localizable.strings;
 			sourceTree = "<group>";
 		};
-		8380A44D092F260A3C780F53 = {
-			isa = PBXFileReference;
-			lastKnownFileType = folder.iconcomposer.icon;
-			path = AppIcon.icon;
-			sourceTree = "<group>";
-		};
-		8676E0B97EBD3E5887D4EA81 = {
-			explicitFileType = wrapper.application;
-			includeInIndex = 0;
-			isa = PBXFileReference;
-			path = "Sytue Calcus.app";
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
 		89BDF058D83A0FC7638466BD = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.xml;
@@ -1974,11 +1288,12 @@
 			path = locales/da.lproj/Localizable.stringsdict;
 			sourceTree = "<group>";
 		};
-		8CF5356CB0FF988012A5E65A = {
+		8E576E1B47D28E38CB7D7487 = {
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
 			isa = PBXFileReference;
-			lastKnownFileType = text.xml;
-			path = PrivacyInfo.xcprivacy;
-			sourceTree = "<group>";
+			path = "Sytue-mail-Widgets-Conjunto.appex";
+			sourceTree = BUILT_PRODUCTS_DIR;
 		};
 		934CFD06DDABE331232325C3 = {
 			isa = PBXFileReference;
@@ -1993,22 +1308,10 @@
 			path = "Sytue-contacts-Widgets.appex";
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
-		9576D0B3B3E85D4750802290 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = tienda.entitlements;
-			sourceTree = "<group>";
-		};
 		96CA1EACAA25AE4C70F80889 = {
 			isa = PBXFileReference;
 			lastKnownFileType = image.png;
 			path = ../../cmd/hub/Icon.png;
-			sourceTree = "<group>";
-		};
-		974B5142004F97FAF54FD709 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.xml;
-			path = PrivacyInfo.xcprivacy;
 			sourceTree = "<group>";
 		};
 		97BE80E7D4CA86BAB355872B = {
@@ -2017,19 +1320,6 @@
 			name = el;
 			path = locales/el.lproj/Localizable.stringsdict;
 			sourceTree = "<group>";
-		};
-		97EDF7BCE7EBD7373C00F5D7 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = tienda.entitlements;
-			sourceTree = "<group>";
-		};
-		98EAC928D85492A5C9F0479B = {
-			explicitFileType = wrapper.application;
-			includeInIndex = 0;
-			isa = PBXFileReference;
-			path = "Sytue Diapos.app";
-			sourceTree = BUILT_PRODUCTS_DIR;
 		};
 		998F2D180E5B7A3EB2AC6D42 = {
 			isa = PBXFileReference;
@@ -2151,13 +1441,6 @@
 			path = locales/en.lproj/Localizable.stringsdict;
 			sourceTree = "<group>";
 		};
-		ACFDF13B1C397098C92B3F83 = {
-			explicitFileType = wrapper.application;
-			includeInIndex = 0;
-			isa = PBXFileReference;
-			path = "Sytue Bases.app";
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
 		AD8FCF764A01F9B9BA43A5A6 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.xml;
@@ -2192,30 +1475,6 @@
 			path = locales/hu.lproj/Localizable.strings;
 			sourceTree = "<group>";
 		};
-		B4CA25E18C0EB3404420E824 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.xml;
-			path = PrivacyInfo.xcprivacy;
-			sourceTree = "<group>";
-		};
-		B4F352CE7FB141377867068C = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.xml;
-			path = PrivacyInfo.xcprivacy;
-			sourceTree = "<group>";
-		};
-		B7A1A1026D6329CC11C5CF06 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = tienda.entitlements;
-			sourceTree = "<group>";
-		};
-		B899E16011D404AC806CAC42 = {
-			isa = PBXFileReference;
-			lastKnownFileType = folder.iconcomposer.icon;
-			path = AppIcon.icon;
-			sourceTree = "<group>";
-		};
 		B9106839592669D273280B83 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.xml;
@@ -2241,22 +1500,10 @@
 			path = archivos/Info.plist;
 			sourceTree = "<group>";
 		};
-		BE7043A1DC308CD283E769B1 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.xml;
-			path = PrivacyInfo.xcprivacy;
-			sourceTree = "<group>";
-		};
 		BED0EEEE763680CA54B76388 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
 			path = ios.entitlements;
-			sourceTree = "<group>";
-		};
-		BEF95F3A46E28318148FA29F = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.xml;
-			path = PrivacyInfo.xcprivacy;
 			sourceTree = "<group>";
 		};
 		C0364B853A49157D661D0C69 = {
@@ -2265,24 +1512,11 @@
 			path = widgets/ios.entitlements;
 			sourceTree = "<group>";
 		};
-		C06280201005586BC9D22862 = {
-			explicitFileType = wrapper.application;
-			includeInIndex = 0;
-			isa = PBXFileReference;
-			path = "Sytue Drive.app";
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
 		C0B81F3448E5CFB7DE90D4D2 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.xml;
 			name = ga;
 			path = locales/ga.lproj/Localizable.stringsdict;
-			sourceTree = "<group>";
-		};
-		C1F41500CF6E05E475A2E126 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = tienda.entitlements;
 			sourceTree = "<group>";
 		};
 		C297B013F7F196276A9F77BE = {
@@ -2296,12 +1530,6 @@
 			lastKnownFileType = text.plist.strings;
 			name = sk;
 			path = locales/sk.lproj/Localizable.strings;
-			sourceTree = "<group>";
-		};
-		C41E75BC6AE24DD66FBABCC6 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = ios.entitlements;
 			sourceTree = "<group>";
 		};
 		C44F45E202A652F4271F91DF = {
@@ -2336,34 +1564,16 @@
 			path = widgets/ios.entitlements;
 			sourceTree = "<group>";
 		};
-		CBA91E9FB64052BC52343259 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = ios.entitlements;
-			sourceTree = "<group>";
-		};
 		CD1F622C72746AED0AD7EEED = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
 			path = widgets/macos.entitlements;
 			sourceTree = "<group>";
 		};
-		CE4E9414FB5605A7DDD98AD8 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = ios.entitlements;
-			sourceTree = "<group>";
-		};
 		CE7CD50ED5F40198AF4B55ED = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.xml;
 			path = widgets/Info.plist;
-			sourceTree = "<group>";
-		};
-		CE7D3F642542BE4970DB6067 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = tienda.entitlements;
 			sourceTree = "<group>";
 		};
 		CEFC0B574BBBC1B5C73C83DD = {
@@ -2395,13 +1605,6 @@
 			lastKnownFileType = text.plist.entitlements;
 			path = widgets/macos.entitlements;
 			sourceTree = "<group>";
-		};
-		D591B5A98B2F57FFB27EABFF = {
-			explicitFileType = wrapper.application;
-			includeInIndex = 0;
-			isa = PBXFileReference;
-			path = "Sytue Docus.app";
-			sourceTree = BUILT_PRODUCTS_DIR;
 		};
 		D7014C2B343D9ED08C32753E = {
 			explicitFileType = "wrapper.app-extension";
@@ -2485,13 +1688,6 @@
 			path = widgets/macos.entitlements;
 			sourceTree = "<group>";
 		};
-		E1D57173773E995188BA0B62 = {
-			explicitFileType = wrapper.application;
-			includeInIndex = 0;
-			isa = PBXFileReference;
-			path = "Sytue Notepads.app";
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
 		E1DC8C9B7BD311879A8074B4 = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.xml;
@@ -2556,28 +1752,10 @@
 			path = ios.entitlements;
 			sourceTree = "<group>";
 		};
-		EF8609826161792799CEE630 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.xml;
-			path = PrivacyInfo.xcprivacy;
-			sourceTree = "<group>";
-		};
 		F22292538468FA43F95716BE = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.entitlements;
 			path = widgets/macos.entitlements;
-			sourceTree = "<group>";
-		};
-		F3F4665779662816DDE5F676 = {
-			isa = PBXFileReference;
-			lastKnownFileType = folder.iconcomposer.icon;
-			path = AppIcon.icon;
-			sourceTree = "<group>";
-		};
-		F541B3C403588D77938C41E8 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.plist.entitlements;
-			path = tienda.entitlements;
 			sourceTree = "<group>";
 		};
 		F57A2D84B16FF15A50FCEA76 = {
@@ -2631,18 +1809,6 @@
 			path = widgets/macos.entitlements;
 			sourceTree = "<group>";
 		};
-		FE0C6FFB9D4EB49061F392E0 = {
-			isa = PBXFileReference;
-			lastKnownFileType = folder.iconcomposer.icon;
-			path = AppIcon.icon;
-			sourceTree = "<group>";
-		};
-		FF82EC8FF4B4777571AC6713 = {
-			isa = PBXFileReference;
-			lastKnownFileType = text.xml;
-			path = PrivacyInfo.xcprivacy;
-			sourceTree = "<group>";
-		};
 		136C5885A38A987140307CA9 = {
 			children = (
 				537260548F1E03C736D62990,
@@ -2659,10 +1825,6 @@
 		};
 		1393FD55875442DCECE7FA15 = {
 			children = (
-				8380A44D092F260A3C780F53,
-				B7A1A1026D6329CC11C5CF06,
-				BEF95F3A46E28318148FA29F,
-				CE4E9414FB5605A7DDD98AD8,
 				57F8CAD851A322590A62272E,
 				FC1F257A352A32368D9A9DEF,
 				EBEEA53DFE275B93498A98E8,
@@ -2731,10 +1893,6 @@
 		};
 		4B243F573991DD13943DFB10 = {
 			children = (
-				F3F4665779662816DDE5F676,
-				2063DE4CBA4D6CE860B88AFE,
-				06C0CFE740451AE53FAC661A,
-				1FE936E0401B694B1EF9F88A,
 				D1D3856BF97A9E370D239995,
 				128B13569F6253A33E134500,
 				0913603E5C3409122C99931B,
@@ -2746,10 +1904,6 @@
 		};
 		4C987F0E05857E4B8D7CC9A3 = {
 			children = (
-				298C2F47E9E1A6F528F6DC75,
-				F541B3C403588D77938C41E8,
-				EF8609826161792799CEE630,
-				4251EC1E99C65CF8B820E427,
 				CE7CD50ED5F40198AF4B55ED,
 				F22292538468FA43F95716BE,
 				71BCA059B5C5390A9A8A2E09,
@@ -2761,10 +1915,6 @@
 		};
 		70893ACC14263BB1D3B303A5 = {
 			children = (
-				33363A2F782AC752DA011D03,
-				CE7D3F642542BE4970DB6067,
-				8CF5356CB0FF988012A5E65A,
-				1CA7CA234171B3C3ED15D39D,
 				BC4B1494E3FA7B2CFF2943D2,
 				5E3349ABAA41FE41CA8D9D10,
 				9A7B27000655867FCCDFD9CA,
@@ -2779,10 +1929,6 @@
 		};
 		790426A285C8F1977CE440A1 = {
 			children = (
-				39DD8A0CB33503AE9CA4B825,
-				3E205BB21FCADEED54CDD505,
-				28D300416683E4D241C0EAF6,
-				CBA91E9FB64052BC52343259,
 				E294FFF67C35AFF0A537E07B,
 				CD1F622C72746AED0AD7EEED,
 				C297B013F7F196276A9F77BE,
@@ -2796,34 +1942,26 @@
 			children = (
 				DE44BA8126A12179BF31B1E2,
 				A873764A21CC15F2E644F221,
-				ACFDF13B1C397098C92B3F83,
 				33E9A64412996F717A19E03C,
-				8676E0B97EBD3E5887D4EA81,
 				3C5829931C3C1A881B36055F,
 				AFA4CDFA9226081B8636A12D,
 				33828DAFCA36F745AC73AA09,
 				AE861445B1E3E3F28F4BE529,
 				4E33C91F80929A9A02CC6ABE,
-				6A55FC72D717F9B425527348,
 				93D9A4FB1917D41D8B8A420F,
-				6A9B844FE9AEE3F0FFC62167,
 				7A7402F59BB0A891EF9AF3A7,
-				98EAC928D85492A5C9F0479B,
 				AF37333825D9088295EB9C8B,
-				D591B5A98B2F57FFB27EABFF,
 				C5F346890E8660EE77B4194F,
 				0554D14727D930DA1F946A43,
-				C06280201005586BC9D22862,
 				02F6BE639529171C5FF425D2,
-				135DCE7E76750246B4A2E5E4,
 				D7014C2B343D9ED08C32753E,
+				5FDDB7DD09389BDEA9465EC5,
 				6EF72787472F3872090724B6,
 				7843A6CFB0C39758711E3423,
+				8E576E1B47D28E38CB7D7487,
 				9CA6931ED3272A5F680372DA,
 				4582BF030622666F41AF0C74,
-				E1D57173773E995188BA0B62,
 				BBBD34C73DFAA5B36EC4C16C,
-				64B018ED028FF6E0616849C7,
 				6C4DDEBC0D806ADAC4DF0EEA,
 				0367CE6A6274292999DC6798,
 			);
@@ -2833,10 +1971,6 @@
 		};
 		8DBB20D66642DB51B3555F95 = {
 			children = (
-				6D3020E1BC6FA6B844C00A23,
-				2AF58A8A5348BCF9C2DA747B,
-				B4F352CE7FB141377867068C,
-				C41E75BC6AE24DD66FBABCC6,
 				035A29B550F37EB41788B4D0,
 				CEFC0B574BBBC1B5C73C83DD,
 				E66FFAD4DDDC484C94A726DD,
@@ -2856,6 +1990,7 @@
 				48EDACDA7B5547C6DB325919,
 				C9B2EBA2C5A8DD2E982CF376,
 				96CA1EACAA25AE4C70F80889,
+				32E94671B74753788F4FF03A,
 			);
 			isa = PBXGroup;
 			path = hub;
@@ -2871,10 +2006,6 @@
 		};
 		A48676C33649907358A4ED23 = {
 			children = (
-				FE0C6FFB9D4EB49061F392E0,
-				9576D0B3B3E85D4750802290,
-				B4CA25E18C0EB3404420E824,
-				7C88A446A443F4CE83E252A4,
 				9CC656AA7BA44481A576B6AD,
 				FD56297C75AC88BD98EF7DA2,
 				390A2CFB2175622FC17DB059,
@@ -2886,10 +2017,6 @@
 		};
 		B5FBB8400344EB6A9043FE23 = {
 			children = (
-				6D343627CDA7A2C504FDE333,
-				C1F41500CF6E05E475A2E126,
-				BE7043A1DC308CD283E769B1,
-				6E29171EBECA223C8ABE815A,
 				096CA058F72ABC97C1E1928D,
 				DDB9C76D0AED3214DEBC1AB3,
 				64F6B4AA4BED47A7FFC7D503,
@@ -2909,6 +2036,7 @@
 				0A2D13B12F39B39988860864,
 				6FBFEBE79F4AF6F9D28A1AD5,
 				1ADE6C21131CFD2496E90E32,
+				2B92CA9D5509F6F983C22E71,
 			);
 			isa = PBXGroup;
 			path = mail;
@@ -2931,10 +2059,6 @@
 		};
 		E1B628BF541346967F7D66E3 = {
 			children = (
-				7D88E6F89B1AA92641A2357A,
-				375065B9BBC60111ADD2CAD3,
-				974B5142004F97FAF54FD709,
-				4098CAE3E6A020A70A6DE36C,
 				DA45B58E042CAB72DD432D43,
 				D508F1AD7B591D7DDE7BBD3A,
 				CFB20C1A6627680DA6246B00,
@@ -2946,10 +2070,6 @@
 		};
 		E8788318AECC56217D8376AB = {
 			children = (
-				B899E16011D404AC806CAC42,
-				97EDF7BCE7EBD7373C00F5D7,
-				FF82EC8FF4B4777571AC6713,
-				671D748E14D16122B8877227,
 				BADBD76EBBD19FC992FD910C,
 				DF84CEE534C7E2F5DE860104,
 				053F5F89B2DA1F37CE885701,
@@ -2958,6 +2078,22 @@
 			isa = PBXGroup;
 			path = erp;
 			sourceTree = "<group>";
+		};
+		0734FBDD2E77EB702987ADD1 = {
+			buildConfigurationList = 65CF7A4512BBFF7B10809DF4;
+			buildPhases = (
+				7AFD4ED44B7FD981C6981F83,
+				4B418CE9425469BA4CD38E38,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			isa = PBXNativeTarget;
+			name = "mail-widgets-conjunto";
+			productName = "Sytue-mail-Widgets-Conjunto";
+			productReference = 8E576E1B47D28E38CB7D7487;
+			productType = "com.apple.product-type.app-extension";
 		};
 		0BEE626670F8D45BFB140A9E = {
 			buildConfigurationList = BFC3517E16C3AA8A99D5CAD9;
@@ -2970,7 +2106,7 @@
 			buildRules = (
 			);
 			dependencies = (
-				5F950DD1A83BB347BA155011,
+				1DD24FE34550A330FB84AD77,
 				40F5EB1BF98426102D2BD753,
 			);
 			isa = PBXNativeTarget;
@@ -3008,26 +2144,6 @@
 			productName = "drive-archivos";
 			productReference = C5F346890E8660EE77B4194F;
 			productType = "com.apple.product-type.app-extension";
-		};
-		295D6F447ED49E6D3E0611C6 = {
-			buildConfigurationList = 818769A4F4B7CB10757236A2;
-			buildPhases = (
-				338ACF6A7A3312952AF18F47,
-				199888C968A797370702D79A,
-				8347B64DD3D0945FD2FA27FB,
-				222283EBF90D985C4FEB374D,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				A9E59FEFE2A75B5A61C4EE03,
-				40F5EB1BF98426102D2BD753,
-			);
-			isa = PBXNativeTarget;
-			name = docus;
-			productName = docus;
-			productReference = D591B5A98B2F57FFB27EABFF;
-			productType = "com.apple.product-type.application";
 		};
 		2FD8068A1966674483EA9E0C = {
 			buildConfigurationList = B1DB9FA6EF96BD19E069F0B5;
@@ -3077,26 +2193,6 @@
 			productReference = A873764A21CC15F2E644F221;
 			productType = "com.apple.product-type.app-extension";
 		};
-		4AD004CEB7B3BBF1123C1A2E = {
-			buildConfigurationList = A5B12CA1B6C4B730DCD74320;
-			buildPhases = (
-				59EB5CFAD45C17D8D465C5D0,
-				35D95616CA23CA47ED6596B5,
-				7AFDD484533D5F7BE3159D07,
-				A715220105F2EA018906BC11,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				81E76E3D669BC2E28D1D1C6E,
-				40F5EB1BF98426102D2BD753,
-			);
-			isa = PBXNativeTarget;
-			name = erp;
-			productName = erp;
-			productReference = 135DCE7E76750246B4A2E5E4;
-			productType = "com.apple.product-type.application";
-		};
 		5023BB233ACF9D561845E566 = {
 			buildConfigurationList = 71A25576582E5EB9A3E9AA23;
 			buildPhases = (
@@ -3112,68 +2208,6 @@
 			productName = "Sytue-notes-Widgets";
 			productReference = 4582BF030622666F41AF0C74;
 			productType = "com.apple.product-type.app-extension";
-		};
-		56C70729E7485334DDA432CA = {
-			buildConfigurationList = 9CF91AD315BBCBBF1473B0F8;
-			buildPhases = (
-				8748B183CF3B00E4603790B7,
-				CE30D9A44F74E837EC27E599,
-				34DBAD5F25C76CFF04E8D906,
-				3954729CE432D1A7BF6C5948,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				8A6EDEE5038B217EC4636CAB,
-				40F5EB1BF98426102D2BD753,
-			);
-			isa = PBXNativeTarget;
-			name = certipdf;
-			productName = certipdf;
-			productReference = 6A55FC72D717F9B425527348;
-			productType = "com.apple.product-type.application";
-		};
-		5A8247F5E48398E776A04CC0 = {
-			buildConfigurationList = 33EA5B8BC5163FB6588DF42E;
-			buildPhases = (
-				A63C59ABC7E970A5C6A7DBAF,
-				67C3B55D8E64379A0C877BCD,
-				03BDC5E738827D3588B7B9C2,
-				4F3BC735845964DDF13B2B5F,
-				157DE4D8E048C81E00155E7C,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				36FF1361793A4861B44AE0E5,
-				CFB25F1F63644F47F6767DFE,
-				40F5EB1BF98426102D2BD753,
-			);
-			isa = PBXNativeTarget;
-			name = drive;
-			productName = drive;
-			productReference = C06280201005586BC9D22862;
-			productType = "com.apple.product-type.application";
-		};
-		64763D4B386E6390ACF67E42 = {
-			buildConfigurationList = 00B96F77A909C4C449A798B3;
-			buildPhases = (
-				2DA03321C0069AC81F0508E3,
-				DFAADB5182BCFE92C9958C99,
-				85AE12FE28C7DCDDEB4413EA,
-				7ED4C0F4E3FFE8395AA023C8,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				50A0DA786A0B13A55FFD978C,
-				40F5EB1BF98426102D2BD753,
-			);
-			isa = PBXNativeTarget;
-			name = photos;
-			productName = photos;
-			productReference = 64B018ED028FF6E0616849C7;
-			productType = "com.apple.product-type.application";
 		};
 		6C3C618A2C4F872614A934C1 = {
 			buildConfigurationList = 61D47CF10DE4EEFADA99F5C4;
@@ -3239,26 +2273,6 @@
 			productReference = 0554D14727D930DA1F946A43;
 			productType = "com.apple.product-type.app-extension";
 		};
-		7CCA2E8C34B34F3DC9C0FFCA = {
-			buildConfigurationList = 868CEFAC090F825139AB25B0;
-			buildPhases = (
-				3774E1E177D68046713D75B9,
-				E1F395F7365B46B783F3AB81,
-				B9E61B67A578E32EF4DE2DF4,
-				38521B728E839088742A09AD,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				BB1F6F4465E09CEEEB5C9635,
-				40F5EB1BF98426102D2BD753,
-			);
-			isa = PBXNativeTarget;
-			name = bases;
-			productName = bases;
-			productReference = ACFDF13B1C397098C92B3F83;
-			productType = "com.apple.product-type.application";
-		};
 		8FA4D4F6E1F27FD94CEAEA6A = {
 			buildConfigurationList = ABC0CFDF18F73239A082477D;
 			buildPhases = (
@@ -3274,46 +2288,6 @@
 			productName = "Sytue-photos-Widgets";
 			productReference = BBBD34C73DFAA5B36EC4C16C;
 			productType = "com.apple.product-type.app-extension";
-		};
-		A101EF58F1E1A22452633DAF = {
-			buildConfigurationList = 2B6B5EC6603780A089744B30;
-			buildPhases = (
-				F8032A5E306F39DD01DDC652,
-				BAEF8322870C058D1825AC6B,
-				99A5D737CDEF56FC90679ADC,
-				0BEF7C359403847E2D991782,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				268A58AAD5E58CB60C5A7DB2,
-				40F5EB1BF98426102D2BD753,
-			);
-			isa = PBXNativeTarget;
-			name = diapos;
-			productName = diapos;
-			productReference = 98EAC928D85492A5C9F0479B;
-			productType = "com.apple.product-type.application";
-		};
-		A1770318C346C6FE80CF9D1D = {
-			buildConfigurationList = 84E86FF6184886C9527190C6;
-			buildPhases = (
-				9E52ABDCE66211FDB182F47F,
-				BDBF1D7A5A17FCAD493BBB19,
-				D7224E11B156EA34ACBB7668,
-				6C9ABA16914E0A08638602D3,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				316642996ADA41AF61A4E0D9,
-				40F5EB1BF98426102D2BD753,
-			);
-			isa = PBXNativeTarget;
-			name = calcus;
-			productName = calcus;
-			productReference = 8676E0B97EBD3E5887D4EA81;
-			productType = "com.apple.product-type.application";
 		};
 		A27770FD4A2413408A89580C = {
 			buildConfigurationList = E0B897DD29ADFDB78100B560;
@@ -3333,26 +2307,6 @@
 			name = calendar;
 			productName = calendar;
 			productReference = AFA4CDFA9226081B8636A12D;
-			productType = "com.apple.product-type.application";
-		};
-		B1CADAC5096E32508486437D = {
-			buildConfigurationList = 6B375AB7898DC909495761B9;
-			buildPhases = (
-				7E4AF7B180649792BF6BA306,
-				101C0DF6A6A723DA5A8A9055,
-				C9D93F3B40A6AB78A9E52070,
-				5362337C747A4FFC410F335A,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				C54B6BC3A3370E5A8607FEDF,
-				40F5EB1BF98426102D2BD753,
-			);
-			isa = PBXNativeTarget;
-			name = notes;
-			productName = notes;
-			productReference = E1D57173773E995188BA0B62;
 			productType = "com.apple.product-type.application";
 		};
 		B24755742182C86AB7824962 = {
@@ -3486,33 +2440,13 @@
 			buildRules = (
 			);
 			dependencies = (
-				64F7535D1BF1C9468FBC05A8,
+				91C0637B5DB213D615115641,
 				40F5EB1BF98426102D2BD753,
 			);
 			isa = PBXNativeTarget;
 			name = hub;
 			productName = hub;
 			productReference = 6EF72787472F3872090724B6;
-			productType = "com.apple.product-type.application";
-		};
-		ED1C9F95410B13D3B70B4A02 = {
-			buildConfigurationList = 283BEA14DAE065CA446083E1;
-			buildPhases = (
-				0C5D006D1AD84E9F4F6AE2BA,
-				726C3FA21EDA74923844A569,
-				9347F911A79F623422ED0289,
-				31FC99FF96D6A1BF529087BD,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				2A8749D64B2EE342CC616881,
-				40F5EB1BF98426102D2BD753,
-			);
-			isa = PBXNativeTarget;
-			name = contacts;
-			productName = contacts;
-			productReference = 6A9B844FE9AEE3F0FFC62167;
 			productType = "com.apple.product-type.application";
 		};
 		ED2A2375524E3E93BD249B5A = {
@@ -3529,6 +2463,22 @@
 			name = "hub-widgets";
 			productName = "Sytue-hub-Widgets";
 			productReference = D7014C2B343D9ED08C32753E;
+			productType = "com.apple.product-type.app-extension";
+		};
+		FF037D3BE6D0ECF32FC35752 = {
+			buildConfigurationList = 10A0295D79DD5F18F7745596;
+			buildPhases = (
+				5C04EF23E171272C0F71EF96,
+				AF67981C6BF146ECFC1655AF,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			isa = PBXNativeTarget;
+			name = "hub-widgets-conjunto";
+			productName = "Sytue-hub-Widgets-Conjunto";
+			productReference = 5FDDB7DD09389BDEA9465EC5;
 			productType = "com.apple.product-type.app-extension";
 		};
 		7B6581EE30595C57D6133265 = {
@@ -3577,34 +2527,26 @@
 			targets = (
 				194FABC42E3073C4235CAF12,
 				4771506CF7ED207168121EEE,
-				7CCA2E8C34B34F3DC9C0FFCA,
 				42B3B6338F0ACEAD1C97DBA1,
-				A1770318C346C6FE80CF9D1D,
 				70ED7EBB1E2FB088EF662800,
 				A27770FD4A2413408A89580C,
 				6C3C618A2C4F872614A934C1,
 				C51AAAC07A58441CF2AB0617,
 				BA74C91E95366EEBF0315EB6,
-				56C70729E7485334DDA432CA,
 				E9D3FD74FD589738B0619DDD,
-				ED1C9F95410B13D3B70B4A02,
 				CB3879BC27B337D96B96E90E,
-				A101EF58F1E1A22452633DAF,
 				BF01097A37B388FFFAD8C7BB,
-				295D6F447ED49E6D3E0611C6,
 				26FA2B47A8C639F4FA71C9B5,
 				781BAF139D02B448B51AC782,
-				5A8247F5E48398E776A04CC0,
 				CBCC48BD7DE7AAD51536A6B4,
-				4AD004CEB7B3BBF1123C1A2E,
 				ED2A2375524E3E93BD249B5A,
+				FF037D3BE6D0ECF32FC35752,
 				EA36099F724208588755C7A5,
 				2FD8068A1966674483EA9E0C,
+				0734FBDD2E77EB702987ADD1,
 				0BEE626670F8D45BFB140A9E,
 				5023BB233ACF9D561845E566,
-				B1CADAC5096E32508486437D,
 				8FA4D4F6E1F27FD94CEAEA6A,
-				64763D4B386E6390ACF67E42,
 				6E68C3BDC31C78623E6BA080,
 				B24755742182C86AB7824962,
 			);
@@ -3616,15 +2558,6 @@
 				A62B7D023A63EECE70A97A8A,
 				6DFD3A7F1B2A92A08E770AC7,
 				6D085D6C2FAA4A35F983E368,
-			);
-			isa = PBXResourcesBuildPhase;
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		0C5D006D1AD84E9F4F6AE2BA = {
-			buildActionMask = 2147483647;
-			files = (
-				CEFCB5757C9F405ABBD83408,
-				C13A894A3E0AF2699747D383,
 			);
 			isa = PBXResourcesBuildPhase;
 			runOnlyForDeploymentPostprocessing = 0;
@@ -3649,38 +2582,11 @@
 			isa = PBXResourcesBuildPhase;
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		2DA03321C0069AC81F0508E3 = {
-			buildActionMask = 2147483647;
-			files = (
-				0C4B3796702FCC6CA94C7716,
-				72FDE0C87EF432852BD47D15,
-			);
-			isa = PBXResourcesBuildPhase;
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		338ACF6A7A3312952AF18F47 = {
-			buildActionMask = 2147483647;
-			files = (
-				85DE1B3B9A0F8DF2AAC04643,
-				FECF532C0B0454A81A080855,
-			);
-			isa = PBXResourcesBuildPhase;
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		3417054A02821EAD8014014B = {
 			buildActionMask = 2147483647;
 			files = (
 				384845A0313441A749187CE5,
 				8793FFD2AF0EDCF962070006,
-			);
-			isa = PBXResourcesBuildPhase;
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		3774E1E177D68046713D75B9 = {
-			buildActionMask = 2147483647;
-			files = (
-				967559358608448B582C58AD,
-				8A41AB5F8D89F3D1685C7FDD,
 			);
 			isa = PBXResourcesBuildPhase;
 			runOnlyForDeploymentPostprocessing = 0;
@@ -3696,11 +2602,13 @@
 			isa = PBXResourcesBuildPhase;
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		59EB5CFAD45C17D8D465C5D0 = {
+		4B418CE9425469BA4CD38E38 = {
 			buildActionMask = 2147483647;
 			files = (
-				044B2BBF3C893A843660D6A0,
-				DE870539006027B5EDA67232,
+				3D1AB4AB3507E0E04ABFE33B,
+				01245B2582962E9465428069,
+				AB777ADA76588A95BB2BE26B,
+				7A515F24C7ECC5B54F3F4573,
 			);
 			isa = PBXResourcesBuildPhase;
 			runOnlyForDeploymentPostprocessing = 0;
@@ -3747,24 +2655,6 @@
 			isa = PBXResourcesBuildPhase;
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		7E4AF7B180649792BF6BA306 = {
-			buildActionMask = 2147483647;
-			files = (
-				3B55B4FA89E31F5EC15E3D1A,
-				ECC8A6063B659573C18588F0,
-			);
-			isa = PBXResourcesBuildPhase;
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		8748B183CF3B00E4603790B7 = {
-			buildActionMask = 2147483647;
-			files = (
-				4950A5A137901E34816220F6,
-				82AEA709E0B10F41856F67F3,
-			);
-			isa = PBXResourcesBuildPhase;
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		901F5B206A8C0FF49288E7C6 = {
 			buildActionMask = 2147483647;
 			files = (
@@ -3785,20 +2675,13 @@
 			isa = PBXResourcesBuildPhase;
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		9E52ABDCE66211FDB182F47F = {
+		AF67981C6BF146ECFC1655AF = {
 			buildActionMask = 2147483647;
 			files = (
-				7819338305A89922D21EC128,
-				F58BC07BD4469EC229ACB912,
-			);
-			isa = PBXResourcesBuildPhase;
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		A63C59ABC7E970A5C6A7DBAF = {
-			buildActionMask = 2147483647;
-			files = (
-				8EE3ADCDF7E98CCA5B06E67D,
-				2D69CB427F51ABAB436574EB,
+				4D56F0141AE11BC32C48638B,
+				0F61B35AC227D03DA2CB03A1,
+				C899D4E417C6BA8972647422,
+				E36A25051CD4068420C5AE03,
 			);
 			isa = PBXResourcesBuildPhase;
 			runOnlyForDeploymentPostprocessing = 0;
@@ -3900,121 +2783,7 @@
 			isa = PBXResourcesBuildPhase;
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		F8032A5E306F39DD01DDC652 = {
-			buildActionMask = 2147483647;
-			files = (
-				05D90B62044B3EC4C3210038,
-				BA657B93E04FE033DB08AE56,
-			);
-			isa = PBXResourcesBuildPhase;
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		101C0DF6A6A723DA5A8A9055 = {
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
-			);
-			isa = PBXShellScriptBuildPhase;
-			name = "Compilar el Go";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/bash;
-			shellScript = "# La fase de apps/fyne/scripts/empaquetar.sh: el Go de la app (SYTUE_APP) y su Info.plist.\n# Xcode arranca las fases con un PATH mínimo: Go y la CLI de Fyne donde los deja\n# ci_scripts/ci_post_clone.sh en Xcode Cloud, o donde estén en un Mac de desarrollo.\nexport PATH=\"$HOME/.sytue-toolchain/go/bin:/usr/local/go/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport GOPRIVATE='github.com/thinkddr/*'\nexec bash \"$SRCROOT/../scripts/empaquetar.sh\" xcode\n";
-		};
-		199888C968A797370702D79A = {
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
-			);
-			isa = PBXShellScriptBuildPhase;
-			name = "Compilar el Go";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/bash;
-			shellScript = "# La fase de apps/fyne/scripts/empaquetar.sh: el Go de la app (SYTUE_APP) y su Info.plist.\n# Xcode arranca las fases con un PATH mínimo: Go y la CLI de Fyne donde los deja\n# ci_scripts/ci_post_clone.sh en Xcode Cloud, o donde estén en un Mac de desarrollo.\nexport PATH=\"$HOME/.sytue-toolchain/go/bin:/usr/local/go/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport GOPRIVATE='github.com/thinkddr/*'\nexec bash \"$SRCROOT/../scripts/empaquetar.sh\" xcode\n";
-		};
-		35D95616CA23CA47ED6596B5 = {
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
-			);
-			isa = PBXShellScriptBuildPhase;
-			name = "Compilar el Go";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/bash;
-			shellScript = "# La fase de apps/fyne/scripts/empaquetar.sh: el Go de la app (SYTUE_APP) y su Info.plist.\n# Xcode arranca las fases con un PATH mínimo: Go y la CLI de Fyne donde los deja\n# ci_scripts/ci_post_clone.sh en Xcode Cloud, o donde estén en un Mac de desarrollo.\nexport PATH=\"$HOME/.sytue-toolchain/go/bin:/usr/local/go/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport GOPRIVATE='github.com/thinkddr/*'\nexec bash \"$SRCROOT/../scripts/empaquetar.sh\" xcode\n";
-		};
 		5BED49F0B86AA83445F9E7B6 = {
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
-			);
-			isa = PBXShellScriptBuildPhase;
-			name = "Compilar el Go";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/bash;
-			shellScript = "# La fase de apps/fyne/scripts/empaquetar.sh: el Go de la app (SYTUE_APP) y su Info.plist.\n# Xcode arranca las fases con un PATH mínimo: Go y la CLI de Fyne donde los deja\n# ci_scripts/ci_post_clone.sh en Xcode Cloud, o donde estén en un Mac de desarrollo.\nexport PATH=\"$HOME/.sytue-toolchain/go/bin:/usr/local/go/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport GOPRIVATE='github.com/thinkddr/*'\nexec bash \"$SRCROOT/../scripts/empaquetar.sh\" xcode\n";
-		};
-		67C3B55D8E64379A0C877BCD = {
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
-			);
-			isa = PBXShellScriptBuildPhase;
-			name = "Compilar el Go";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/bash;
-			shellScript = "# La fase de apps/fyne/scripts/empaquetar.sh: el Go de la app (SYTUE_APP) y su Info.plist.\n# Xcode arranca las fases con un PATH mínimo: Go y la CLI de Fyne donde los deja\n# ci_scripts/ci_post_clone.sh en Xcode Cloud, o donde estén en un Mac de desarrollo.\nexport PATH=\"$HOME/.sytue-toolchain/go/bin:/usr/local/go/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport GOPRIVATE='github.com/thinkddr/*'\nexec bash \"$SRCROOT/../scripts/empaquetar.sh\" xcode\n";
-		};
-		726C3FA21EDA74923844A569 = {
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
@@ -4077,48 +2846,6 @@
 			shellPath = /bin/bash;
 			shellScript = "# La fase de apps/fyne/scripts/empaquetar.sh: el Go de la app (SYTUE_APP) y su Info.plist.\n# Xcode arranca las fases con un PATH mínimo: Go y la CLI de Fyne donde los deja\n# ci_scripts/ci_post_clone.sh en Xcode Cloud, o donde estén en un Mac de desarrollo.\nexport PATH=\"$HOME/.sytue-toolchain/go/bin:/usr/local/go/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport GOPRIVATE='github.com/thinkddr/*'\nexec bash \"$SRCROOT/../scripts/empaquetar.sh\" xcode\n";
 		};
-		BAEF8322870C058D1825AC6B = {
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
-			);
-			isa = PBXShellScriptBuildPhase;
-			name = "Compilar el Go";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/bash;
-			shellScript = "# La fase de apps/fyne/scripts/empaquetar.sh: el Go de la app (SYTUE_APP) y su Info.plist.\n# Xcode arranca las fases con un PATH mínimo: Go y la CLI de Fyne donde los deja\n# ci_scripts/ci_post_clone.sh en Xcode Cloud, o donde estén en un Mac de desarrollo.\nexport PATH=\"$HOME/.sytue-toolchain/go/bin:/usr/local/go/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport GOPRIVATE='github.com/thinkddr/*'\nexec bash \"$SRCROOT/../scripts/empaquetar.sh\" xcode\n";
-		};
-		BDBF1D7A5A17FCAD493BBB19 = {
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
-			);
-			isa = PBXShellScriptBuildPhase;
-			name = "Compilar el Go";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/bash;
-			shellScript = "# La fase de apps/fyne/scripts/empaquetar.sh: el Go de la app (SYTUE_APP) y su Info.plist.\n# Xcode arranca las fases con un PATH mínimo: Go y la CLI de Fyne donde los deja\n# ci_scripts/ci_post_clone.sh en Xcode Cloud, o donde estén en un Mac de desarrollo.\nexport PATH=\"$HOME/.sytue-toolchain/go/bin:/usr/local/go/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport GOPRIVATE='github.com/thinkddr/*'\nexec bash \"$SRCROOT/../scripts/empaquetar.sh\" xcode\n";
-		};
 		BECF58A5F3F7BF931F122500 = {
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -4141,69 +2868,6 @@
 			shellScript = "# La fase de apps/fyne/scripts/empaquetar.sh: el Go de la app (SYTUE_APP) y su Info.plist.\n# Xcode arranca las fases con un PATH mínimo: Go y la CLI de Fyne donde los deja\n# ci_scripts/ci_post_clone.sh en Xcode Cloud, o donde estén en un Mac de desarrollo.\nexport PATH=\"$HOME/.sytue-toolchain/go/bin:/usr/local/go/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport GOPRIVATE='github.com/thinkddr/*'\nexec bash \"$SRCROOT/../scripts/empaquetar.sh\" xcode\n";
 		};
 		C101F9321C449A7BBBE69B46 = {
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
-			);
-			isa = PBXShellScriptBuildPhase;
-			name = "Compilar el Go";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/bash;
-			shellScript = "# La fase de apps/fyne/scripts/empaquetar.sh: el Go de la app (SYTUE_APP) y su Info.plist.\n# Xcode arranca las fases con un PATH mínimo: Go y la CLI de Fyne donde los deja\n# ci_scripts/ci_post_clone.sh en Xcode Cloud, o donde estén en un Mac de desarrollo.\nexport PATH=\"$HOME/.sytue-toolchain/go/bin:/usr/local/go/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport GOPRIVATE='github.com/thinkddr/*'\nexec bash \"$SRCROOT/../scripts/empaquetar.sh\" xcode\n";
-		};
-		CE30D9A44F74E837EC27E599 = {
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
-			);
-			isa = PBXShellScriptBuildPhase;
-			name = "Compilar el Go";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/bash;
-			shellScript = "# La fase de apps/fyne/scripts/empaquetar.sh: el Go de la app (SYTUE_APP) y su Info.plist.\n# Xcode arranca las fases con un PATH mínimo: Go y la CLI de Fyne donde los deja\n# ci_scripts/ci_post_clone.sh en Xcode Cloud, o donde estén en un Mac de desarrollo.\nexport PATH=\"$HOME/.sytue-toolchain/go/bin:/usr/local/go/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport GOPRIVATE='github.com/thinkddr/*'\nexec bash \"$SRCROOT/../scripts/empaquetar.sh\" xcode\n";
-		};
-		DFAADB5182BCFE92C9958C99 = {
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
-			);
-			isa = PBXShellScriptBuildPhase;
-			name = "Compilar el Go";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/bash;
-			shellScript = "# La fase de apps/fyne/scripts/empaquetar.sh: el Go de la app (SYTUE_APP) y su Info.plist.\n# Xcode arranca las fases con un PATH mínimo: Go y la CLI de Fyne donde los deja\n# ci_scripts/ci_post_clone.sh en Xcode Cloud, o donde estén en un Mac de desarrollo.\nexport PATH=\"$HOME/.sytue-toolchain/go/bin:/usr/local/go/bin:$HOME/go/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexport GOPRIVATE='github.com/thinkddr/*'\nexec bash \"$SRCROOT/../scripts/empaquetar.sh\" xcode\n";
-		};
-		E1F395F7365B46B783F3AB81 = {
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
@@ -4260,11 +2924,29 @@
 			isa = PBXSourcesBuildPhase;
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5C04EF23E171272C0F71EF96 = {
+			buildActionMask = 2147483647;
+			files = (
+				667DD33E5C05193EE1E7E321,
+				B3E7C2AB977DFBBA5C2A0B45,
+			);
+			isa = PBXSourcesBuildPhase;
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		60AF4A7364E790DC22AF4F4C = {
 			buildActionMask = 2147483647;
 			files = (
 				F67BD8EE77EE430707E807FA,
 				38DCE0EF50303FC94AD904DB,
+			);
+			isa = PBXSourcesBuildPhase;
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7AFD4ED44B7FD981C6981F83 = {
+			buildActionMask = 2147483647;
+			files = (
+				58F0CE8385E3195B33555194,
+				10F53443DEFB36C40A1E6CAD,
 			);
 			isa = PBXSourcesBuildPhase;
 			runOnlyForDeploymentPostprocessing = 0;
@@ -4375,30 +3057,15 @@
 			isa = PBXSourcesBuildPhase;
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		1DD24FE34550A330FB84AD77 = {
+			isa = PBXTargetDependency;
+			target = 0734FBDD2E77EB702987ADD1;
+			targetProxy = A4957E2DA4A641A1E033495C;
+		};
 		265F15ED161B2B5E7D1ACC10 = {
 			isa = PBXTargetDependency;
 			target = 70ED7EBB1E2FB088EF662800;
 			targetProxy = 7F0A488AC5A8279CEC27D63F;
-		};
-		268A58AAD5E58CB60C5A7DB2 = {
-			isa = PBXTargetDependency;
-			target = CB3879BC27B337D96B96E90E;
-			targetProxy = DC19FFFA1F8D800CC7DB031A;
-		};
-		2A8749D64B2EE342CC616881 = {
-			isa = PBXTargetDependency;
-			target = E9D3FD74FD589738B0619DDD;
-			targetProxy = 2A66037EFD87E0C92CD20285;
-		};
-		316642996ADA41AF61A4E0D9 = {
-			isa = PBXTargetDependency;
-			target = 42B3B6338F0ACEAD1C97DBA1;
-			targetProxy = 76B2176C1FB6BCBE42F99485;
-		};
-		36FF1361793A4861B44AE0E5 = {
-			isa = PBXTargetDependency;
-			target = 26FA2B47A8C639F4FA71C9B5;
-			targetProxy = DB841A544DC75D3966AE1710;
 		};
 		3D656D4BCB89C37E10955CD4 = {
 			isa = PBXTargetDependency;
@@ -4415,50 +3082,10 @@
 			target = 6C3C618A2C4F872614A934C1;
 			targetProxy = D386BAC960627A4F6C977EDE;
 		};
-		50A0DA786A0B13A55FFD978C = {
+		91C0637B5DB213D615115641 = {
 			isa = PBXTargetDependency;
-			target = 8FA4D4F6E1F27FD94CEAEA6A;
-			targetProxy = F243A4FF85F66A93DAC661E1;
-		};
-		5F950DD1A83BB347BA155011 = {
-			isa = PBXTargetDependency;
-			target = 2FD8068A1966674483EA9E0C;
-			targetProxy = 7AE551105BE4E787686B0EF5;
-		};
-		64F7535D1BF1C9468FBC05A8 = {
-			isa = PBXTargetDependency;
-			target = ED2A2375524E3E93BD249B5A;
-			targetProxy = 39E4C40578A8EF6B5AD4B524;
-		};
-		81E76E3D669BC2E28D1D1C6E = {
-			isa = PBXTargetDependency;
-			target = CBCC48BD7DE7AAD51536A6B4;
-			targetProxy = 6CE81780B4012F81F26F8C09;
-		};
-		8A6EDEE5038B217EC4636CAB = {
-			isa = PBXTargetDependency;
-			target = BA74C91E95366EEBF0315EB6;
-			targetProxy = 5DF4BB687CF0A666E4FA2B64;
-		};
-		A9E59FEFE2A75B5A61C4EE03 = {
-			isa = PBXTargetDependency;
-			target = BF01097A37B388FFFAD8C7BB;
-			targetProxy = 3F7FE6C313F14EB4384EA793;
-		};
-		BB1F6F4465E09CEEEB5C9635 = {
-			isa = PBXTargetDependency;
-			target = 4771506CF7ED207168121EEE;
-			targetProxy = 5BCCD29ABBE5F948A6506348;
-		};
-		C54B6BC3A3370E5A8607FEDF = {
-			isa = PBXTargetDependency;
-			target = 5023BB233ACF9D561845E566;
-			targetProxy = 3A848BE91BF9F14971517367;
-		};
-		CFB25F1F63644F47F6767DFE = {
-			isa = PBXTargetDependency;
-			target = 781BAF139D02B448B51AC782;
-			targetProxy = 9AA3D09E6D86BB8A4D29C808;
+			target = FF037D3BE6D0ECF32FC35752;
+			targetProxy = 85A7DC27B7C7E6A1CC7EF939;
 		};
 		B7AB8BF9FAF3106CA75C66E3 = {
 			children = (
@@ -4526,19 +3153,6 @@
 			name = Localizable.stringsdict;
 			sourceTree = "<group>";
 		};
-		02F154C2513F88DDCA5510FF = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = photos/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = photos/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-photos";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.photos;
-				PRODUCT_NAME = "Sytue Photos";
-				SYTUE_APP = photos;
-			};
-			isa = XCBuildConfiguration;
-			name = Debug;
-		};
 		0316095A4D756F5A4F948560 = {
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
@@ -4551,19 +3165,6 @@
 			};
 			isa = XCBuildConfiguration;
 			name = Release;
-		};
-		098515EA4C06E4A1B24A4159 = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = bases/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = bases/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-bases";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.bases;
-				PRODUCT_NAME = "Sytue Bases";
-				SYTUE_APP = bases;
-			};
-			isa = XCBuildConfiguration;
-			name = Debug;
 		};
 		09CC2915C2E51AA2A9D1BF1E = {
 			buildSettings = {
@@ -4585,7 +3186,7 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = hub/tienda.entitlements;
 				EXECUTABLE_NAME = "sytue-hub";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.one;
-				PRODUCT_NAME = "Sytue Hub";
+				PRODUCT_NAME = "Sytue One";
 				SYTUE_APP = hub;
 			};
 			isa = XCBuildConfiguration;
@@ -4649,32 +3250,6 @@
 			isa = XCBuildConfiguration;
 			name = Release;
 		};
-		232C1D0FAF176D8594FC46F9 = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = diapos/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = diapos/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-diapos";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.diapos;
-				PRODUCT_NAME = "Sytue Diapos";
-				SYTUE_APP = diapos;
-			};
-			isa = XCBuildConfiguration;
-			name = Debug;
-		};
-		234185362D3355E34F5B291C = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = certipdf/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = certipdf/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-certipdf";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.certipdf;
-				PRODUCT_NAME = "Sytue CertiPDF";
-				SYTUE_APP = certipdf;
-			};
-			isa = XCBuildConfiguration;
-			name = Debug;
-		};
 		2602971AC117A668FEA5F135 = {
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
@@ -4709,19 +3284,6 @@
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SYTUE_WIDGET_ACTION_CREATE";
 				SWIFT_VERSION = 5.0;
-			};
-			isa = XCBuildConfiguration;
-			name = Debug;
-		};
-		392B784C0566141965108771 = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = contacts/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = contacts/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-contacts";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.contacts;
-				PRODUCT_NAME = "Sytue Contacts";
-				SYTUE_APP = contacts;
 			};
 			isa = XCBuildConfiguration;
 			name = Debug;
@@ -4815,19 +3377,6 @@
 			isa = XCBuildConfiguration;
 			name = Release;
 		};
-		511ADADEA4F29D87677E2296 = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = diapos/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = diapos/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-diapos";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.diapos;
-				PRODUCT_NAME = "Sytue Diapos";
-				SYTUE_APP = diapos;
-			};
-			isa = XCBuildConfiguration;
-			name = Release;
-		};
 		537794031FA851803E58089E = {
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
@@ -4898,19 +3447,6 @@
 			isa = XCBuildConfiguration;
 			name = Debug;
 		};
-		5C7BF91A500BD1F56014B95D = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = contacts/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = contacts/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-contacts";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.contacts;
-				PRODUCT_NAME = "Sytue Contacts";
-				SYTUE_APP = contacts;
-			};
-			isa = XCBuildConfiguration;
-			name = Release;
-		};
 		5DECC11E4309E8DC777A183B = {
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
@@ -4930,32 +3466,6 @@
 			isa = XCBuildConfiguration;
 			name = Release;
 		};
-		616186F594F47C54A45CCF96 = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = calcus/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = calcus/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-calcus";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.calcus;
-				PRODUCT_NAME = "Sytue Calcus";
-				SYTUE_APP = calcus;
-			};
-			isa = XCBuildConfiguration;
-			name = Debug;
-		};
-		6701521DFCAE57E079152E43 = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = bases/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = bases/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-bases";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.bases;
-				PRODUCT_NAME = "Sytue Bases";
-				SYTUE_APP = bases;
-			};
-			isa = XCBuildConfiguration;
-			name = Release;
-		};
 		6BAE6D1B1A6F5A97E2C37DA7 = {
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
@@ -4968,45 +3478,6 @@
 			};
 			isa = XCBuildConfiguration;
 			name = Debug;
-		};
-		6D7E48CF0ADA64E9528B7B77 = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = drive/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = drive/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-drive";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.drive;
-				PRODUCT_NAME = "Sytue Drive";
-				SYTUE_APP = drive;
-			};
-			isa = XCBuildConfiguration;
-			name = Release;
-		};
-		72B897394A861677CED0DC97 = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = notes/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = notes/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-notes";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.notes;
-				PRODUCT_NAME = "Sytue Notepads";
-				SYTUE_APP = notes;
-			};
-			isa = XCBuildConfiguration;
-			name = Debug;
-		};
-		7D68EE83D6C00B8E3ACDF362 = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = certipdf/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = certipdf/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-certipdf";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.certipdf;
-				PRODUCT_NAME = "Sytue CertiPDF";
-				SYTUE_APP = certipdf;
-			};
-			isa = XCBuildConfiguration;
-			name = Release;
 		};
 		81F64830C282A41FD97A8DD9 = {
 			buildSettings = {
@@ -5039,32 +3510,6 @@
 			};
 			isa = XCBuildConfiguration;
 			name = Debug;
-		};
-		82C32FDCB333DDD9EC5D1FE4 = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = erp/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = erp/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-erp";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.erp;
-				PRODUCT_NAME = "Sytue ERP";
-				SYTUE_APP = erp;
-			};
-			isa = XCBuildConfiguration;
-			name = Debug;
-		};
-		834A1B7C8E1AB59A5033CC0F = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = notes/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = notes/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-notes";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.notes;
-				PRODUCT_NAME = "Sytue Notepads";
-				SYTUE_APP = notes;
-			};
-			isa = XCBuildConfiguration;
-			name = Release;
 		};
 		84E9918B94361E9008D9C630 = {
 			buildSettings = {
@@ -5136,19 +3581,6 @@
 			isa = XCBuildConfiguration;
 			name = Debug;
 		};
-		9854852E60263B2DA538C935 = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = docus/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = docus/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-docus";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.docus;
-				PRODUCT_NAME = "Sytue Docus";
-				SYTUE_APP = docus;
-			};
-			isa = XCBuildConfiguration;
-			name = Debug;
-		};
 		9AFE515A1617993B61712CC5 = {
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
@@ -5185,44 +3617,24 @@
 			isa = XCBuildConfiguration;
 			name = Release;
 		};
-		B3EE295687EF2498748A6361 = {
+		AEDB86B1F3795DFAC86D3382 = {
 			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = calcus/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = calcus/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-calcus";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.calcus;
-				PRODUCT_NAME = "Sytue Calcus";
-				SYTUE_APP = calcus;
-			};
-			isa = XCBuildConfiguration;
-			name = Release;
-		};
-		B61CD205A9A5CBD7C64BC609 = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = drive/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = drive/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-drive";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.drive;
-				PRODUCT_NAME = "Sytue Drive";
-				SYTUE_APP = drive;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = hub/widgets/ios.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = hub/widgets/macos.entitlements;
+				INFOPLIST_FILE = "hub/widgets-conjunto/Info.plist";
+				"INFOPLIST_FILE[sdk=macosx*]" = "hub/widgets-conjunto/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.one.widgets;
+				PRODUCT_NAME = "Sytue-hub-Widgets-Conjunto";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SYTUE_WIDGET_CONJUNTO SYTUE_WIDGET_SECCION_DOCS SYTUE_WIDGET_SECCION_DOCS_ACCION SYTUE_WIDGET_SECCION_SHEETS SYTUE_WIDGET_SECCION_SHEETS_ACCION SYTUE_WIDGET_SECCION_SLIDES SYTUE_WIDGET_SECCION_SLIDES_ACCION SYTUE_WIDGET_SECCION_PDF SYTUE_WIDGET_SECCION_NOTES SYTUE_WIDGET_SECCION_NOTES_ACCION SYTUE_WIDGET_SECCION_DRIVE SYTUE_WIDGET_SECCION_PHOTOS SYTUE_WIDGET_SECCION_PHOTOS_ACCION SYTUE_WIDGET_SECCION_BASES SYTUE_WIDGET_SECCION_ERP";
+				SWIFT_VERSION = 5.0;
 			};
 			isa = XCBuildConfiguration;
 			name = Debug;
-		};
-		B7913A2659DAE0003B945905 = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = docus/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = docus/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-docus";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.docus;
-				PRODUCT_NAME = "Sytue Docus";
-				SYTUE_APP = docus;
-			};
-			isa = XCBuildConfiguration;
-			name = Release;
 		};
 		B7A9E9692989AAEE675B3C5C = {
 			buildSettings = {
@@ -5288,11 +3700,30 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = hub/tienda.entitlements;
 				EXECUTABLE_NAME = "sytue-hub";
 				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.one;
-				PRODUCT_NAME = "Sytue Hub";
+				PRODUCT_NAME = "Sytue One";
 				SYTUE_APP = hub;
 			};
 			isa = XCBuildConfiguration;
 			name = Release;
+		};
+		CE29E7E6FF43BF1A09F3A3E6 = {
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = mail/widgets/ios.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = mail/widgets/macos.entitlements;
+				INFOPLIST_FILE = "mail/widgets-conjunto/Info.plist";
+				"INFOPLIST_FILE[sdk=macosx*]" = "mail/widgets-conjunto/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.mail.widgets;
+				PRODUCT_NAME = "Sytue-mail-Widgets-Conjunto";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SYTUE_WIDGET_ACTION_COMPOSE SYTUE_WIDGET_CONJUNTO SYTUE_WIDGET_SECCION_CONTACTS SYTUE_WIDGET_SECCION_CONTACTS_ACCION";
+				SWIFT_VERSION = 5.0;
+			};
+			isa = XCBuildConfiguration;
+			name = Debug;
 		};
 		CE864967AF266ED901A6C134 = {
 			buildSettings = {
@@ -5308,6 +3739,25 @@
 				PRODUCT_NAME = "Sytue-drive-Widgets";
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) ";
+				SWIFT_VERSION = 5.0;
+			};
+			isa = XCBuildConfiguration;
+			name = Release;
+		};
+		D20ED9CCBE1C0E7D542A8214 = {
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = hub/widgets/ios.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = hub/widgets/macos.entitlements;
+				INFOPLIST_FILE = "hub/widgets-conjunto/Info.plist";
+				"INFOPLIST_FILE[sdk=macosx*]" = "hub/widgets-conjunto/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.one.widgets;
+				PRODUCT_NAME = "Sytue-hub-Widgets-Conjunto";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SYTUE_WIDGET_CONJUNTO SYTUE_WIDGET_SECCION_DOCS SYTUE_WIDGET_SECCION_DOCS_ACCION SYTUE_WIDGET_SECCION_SHEETS SYTUE_WIDGET_SECCION_SHEETS_ACCION SYTUE_WIDGET_SECCION_SLIDES SYTUE_WIDGET_SECCION_SLIDES_ACCION SYTUE_WIDGET_SECCION_PDF SYTUE_WIDGET_SECCION_NOTES SYTUE_WIDGET_SECCION_NOTES_ACCION SYTUE_WIDGET_SECCION_DRIVE SYTUE_WIDGET_SECCION_PHOTOS SYTUE_WIDGET_SECCION_PHOTOS_ACCION SYTUE_WIDGET_SECCION_BASES SYTUE_WIDGET_SECCION_ERP";
 				SWIFT_VERSION = 5.0;
 			};
 			isa = XCBuildConfiguration;
@@ -5408,6 +3858,25 @@
 			isa = XCBuildConfiguration;
 			name = Release;
 		};
+		EA2FD66818FCB9D9745D4E8D = {
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = mail/widgets/ios.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = mail/widgets/macos.entitlements;
+				INFOPLIST_FILE = "mail/widgets-conjunto/Info.plist";
+				"INFOPLIST_FILE[sdk=macosx*]" = "mail/widgets-conjunto/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks /usr/lib/swift";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../../../../Frameworks /usr/lib/swift";
+				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.mail.widgets;
+				PRODUCT_NAME = "Sytue-mail-Widgets-Conjunto";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SYTUE_WIDGET_ACTION_COMPOSE SYTUE_WIDGET_CONJUNTO SYTUE_WIDGET_SECCION_CONTACTS SYTUE_WIDGET_SECCION_CONTACTS_ACCION";
+				SWIFT_VERSION = 5.0;
+			};
+			isa = XCBuildConfiguration;
+			name = Release;
+		};
 		EB7C74CA3F5C3F39CB629357 = {
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
@@ -5427,19 +3896,6 @@
 			};
 			isa = XCBuildConfiguration;
 			name = Debug;
-		};
-		F0463B3049A44D176DEC246B = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = photos/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = photos/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-photos";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.photos;
-				PRODUCT_NAME = "Sytue Photos";
-				SYTUE_APP = photos;
-			};
-			isa = XCBuildConfiguration;
-			name = Release;
 		};
 		F28A4AF3BE23EA2A0F72CF0E = {
 			buildSettings = {
@@ -5472,19 +3928,6 @@
 			};
 			isa = XCBuildConfiguration;
 			name = Debug;
-		};
-		F42D03441417F77362F6CE2E = {
-			buildSettings = {
-				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = erp/ios.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = erp/tienda.entitlements;
-				EXECUTABLE_NAME = "sytue-erp";
-				PRODUCT_BUNDLE_IDENTIFIER = eu.sytue.erp;
-				PRODUCT_NAME = "Sytue ERP";
-				SYTUE_APP = erp;
-			};
-			isa = XCBuildConfiguration;
-			name = Release;
 		};
 		F58B0511F61D0161F111595C = {
 			buildSettings = {
@@ -5575,15 +4018,6 @@
 			isa = XCBuildConfiguration;
 			name = Release;
 		};
-		00B96F77A909C4C449A798B3 = {
-			buildConfigurations = (
-				02F154C2513F88DDCA5510FF,
-				F0463B3049A44D176DEC246B,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-			isa = XCConfigurationList;
-		};
 		00E614CB8FC399E7FF3259BC = {
 			buildConfigurations = (
 				3C50FFD862FED9EDA317BDAD,
@@ -5597,6 +4031,15 @@
 			buildConfigurations = (
 				2E66F7C31A122467E8448179,
 				E96FF632D799B63B046E8847,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+			isa = XCConfigurationList;
+		};
+		10A0295D79DD5F18F7745596 = {
+			buildConfigurations = (
+				AEDB86B1F3795DFAC86D3382,
+				D20ED9CCBE1C0E7D542A8214,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -5620,37 +4063,10 @@
 			defaultConfigurationName = Release;
 			isa = XCConfigurationList;
 		};
-		283BEA14DAE065CA446083E1 = {
-			buildConfigurations = (
-				392B784C0566141965108771,
-				5C7BF91A500BD1F56014B95D,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-			isa = XCConfigurationList;
-		};
-		2B6B5EC6603780A089744B30 = {
-			buildConfigurations = (
-				232C1D0FAF176D8594FC46F9,
-				511ADADEA4F29D87677E2296,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-			isa = XCConfigurationList;
-		};
 		316F064688417E0A159B6FD9 = {
 			buildConfigurations = (
 				DD017198F0144E16F203E0F3,
 				CE864967AF266ED901A6C134,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-			isa = XCConfigurationList;
-		};
-		33EA5B8BC5163FB6588DF42E = {
-			buildConfigurations = (
-				B61CD205A9A5CBD7C64BC609,
-				6D7E48CF0ADA64E9528B7B77,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -5692,6 +4108,15 @@
 			defaultConfigurationName = Release;
 			isa = XCConfigurationList;
 		};
+		65CF7A4512BBFF7B10809DF4 = {
+			buildConfigurations = (
+				CE29E7E6FF43BF1A09F3A3E6,
+				EA2FD66818FCB9D9745D4E8D,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+			isa = XCConfigurationList;
+		};
 		66C81A11F14FACB3976B0BAC = {
 			buildConfigurations = (
 				F58B0511F61D0161F111595C,
@@ -5705,15 +4130,6 @@
 			buildConfigurations = (
 				4B2FAB3DB6F7ADABBA8C6A92,
 				4CCD11C0680934EFB1980018,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-			isa = XCConfigurationList;
-		};
-		6B375AB7898DC909495761B9 = {
-			buildConfigurations = (
-				72B897394A861677CED0DC97,
-				834A1B7C8E1AB59A5033CC0F,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -5746,55 +4162,10 @@
 			defaultConfigurationName = Release;
 			isa = XCConfigurationList;
 		};
-		818769A4F4B7CB10757236A2 = {
-			buildConfigurations = (
-				9854852E60263B2DA538C935,
-				B7913A2659DAE0003B945905,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-			isa = XCConfigurationList;
-		};
-		84E86FF6184886C9527190C6 = {
-			buildConfigurations = (
-				616186F594F47C54A45CCF96,
-				B3EE295687EF2498748A6361,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-			isa = XCConfigurationList;
-		};
-		868CEFAC090F825139AB25B0 = {
-			buildConfigurations = (
-				098515EA4C06E4A1B24A4159,
-				6701521DFCAE57E079152E43,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-			isa = XCConfigurationList;
-		};
 		8E4E510D5BCAB629CFF094D7 = {
 			buildConfigurations = (
 				F5D8D9E8652EA6EE5E5DB2D6,
 				0316095A4D756F5A4F948560,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-			isa = XCConfigurationList;
-		};
-		9CF91AD315BBCBBF1473B0F8 = {
-			buildConfigurations = (
-				234185362D3355E34F5B291C,
-				7D68EE83D6C00B8E3ACDF362,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-			isa = XCConfigurationList;
-		};
-		A5B12CA1B6C4B730DCD74320 = {
-			buildConfigurations = (
-				82C32FDCB333DDD9EC5D1FE4,
-				F42D03441417F77362F6CE2E,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

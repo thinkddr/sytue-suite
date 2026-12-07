@@ -181,7 +181,7 @@ func instanteSemantico(p *ical.Prop) string {
 	if p.ValueType() == ical.ValueDate || len(v) == 8 {
 		return "D" + v
 	}
-	t, err := p.DateTime(time.UTC)
+	t, err := FechaDe(p)
 	if err != nil {
 		return "?" + lineaDe(*p)
 	}
@@ -214,7 +214,7 @@ func finSemantico(ev *ical.Component) string {
 	if ini == nil {
 		return ""
 	}
-	inicio, err := ini.DateTime(time.UTC)
+	inicio, err := FechaDe(ini)
 	if err != nil {
 		return "?" + lineaDe(*ini)
 	}
@@ -348,7 +348,7 @@ func ultimaRepeticion(ev *ical.Component, regla, hasta string) string {
 	if ini == nil {
 		return fijo
 	}
-	inicio, err := ini.DateTime(time.UTC)
+	inicio, err := FechaDe(ini)
 	if err != nil {
 		return fijo
 	}

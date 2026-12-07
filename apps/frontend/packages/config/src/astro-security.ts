@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 /**
  * Hosts de confianza de la suite — obligatorio en TODAS las apps SSR.
  *
@@ -59,23 +61,45 @@ export const sytueSecurity = {
  * `hashes` son los de scripts en línea que la app NO puede servir como fichero
  * porque el navegador los ejecuta dentro de un documento que hereda esta política:
  * el sandbox de scripts de Bases y de la ofimática (`@sytue/scripts`, `srcdoc`).
+ * `enLinea` es lo mismo dado por su TEXTO, que es lo que se escribe en la página: el
+ * hash se calcula aquí (`hashDeScript`) y no se puede copiar mal ni quedarse viejo.
+ * Sirve para el guion que tiene que correr antes del primer pintado (los «Primeros
+ * pasos» del portal), que como fichero llegaría tarde. Tiene que ser constante: la
+ * política se fija al construir.
  *
  * Los estilos siguen con `'unsafe-inline'`: Tailwind y los `style` de Preact lo
- * necesitan, y un estilo inyectado no ejecuta nada.
+ * necesitan, y un estilo inyectado no ejecuta nada. `worker-src` repite el de la
+ * cabecera de la casa: sin él los Workers `blob:` caerían en `script-src`.
  *
  * Esta política se SUMA a la de `cabecerasCerradas` (que pone `connect-src`, `img-src`,
  * `worker-src` y las cuatro de la casa): el navegador aplica las dos, así que un
  * script tiene que pasar ambas.
  */
-export function sytueCsp(opciones: { hashes?: readonly `sha256-${string}`[] } = {}) {
+export function sytueCsp(
+  opciones: { hashes?: readonly `sha256-${string}`[]; enLinea?: readonly string[] } = {},
+) {
   return {
     algorithm: 'SHA-256' as const,
     scriptDirective: {
       resources: ["'self'", "'wasm-unsafe-eval'"],
-      hashes: [...(opciones.hashes ?? [])],
+      hashes: [...(opciones.hashes ?? []), ...(opciones.enLinea ?? []).map(hashDeScript)],
     },
     styleDirective: { resources: ["'self'", "'unsafe-inline'"] },
+    // Sin `worker-src`, un Worker cae en `script-src`, que no admite `blob:`: el del
+    // sandbox de scripts de Bases y de la ofimática (dentro del `srcdoc`, que hereda
+    // esta política) no arrancaría. Es lo mismo que ya deja la cabecera de la casa, así
+    // que no abre nada.
+    directives: ["worker-src 'self' blob:" as const],
   };
+}
+
+/**
+ * El hash con el que la CSP deja correr un script en línea: el SHA-256 de su texto
+ * EXACTO (el contenido de la etiqueta, sin ella), en base64, como lo calcula el
+ * navegador. Un espacio de más y el navegador lo bloquea.
+ */
+export function hashDeScript(texto: string): `sha256-${string}` {
+  return `sha256-${createHash('sha256').update(texto, 'utf8').digest('base64')}`;
 }
 
 /**

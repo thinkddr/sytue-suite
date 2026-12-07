@@ -273,6 +273,15 @@ func enLaHoja(p pedido) pedido {
 	return p
 }
 
+// Huella identifica lo elegido en vigor —color, forma, cromo y contraste—: con dos
+// huellas iguales todo se pinta igual. Se compara con ==.
+type Huella struct{ j *juego }
+
+// HuellaEnVigor es la huella de lo que hay en vigor. Cambia con cada Elegir… que cambia
+// algo, así que le sirve a quien guarda algo ya pintado para saber si sigue valiendo
+// (las filas del historial de Rooms).
+func HuellaEnVigor() Huella { return Huella{vigente()} }
+
 // ponerEnVigor resuelve el juego de lo elegido; `antes` es lo elegido antes de este
 // cambio. Va con el cerrojo cogido. Antes del primer color no resuelve nada —lo hará
 // vigente con lo elegido entonces—, y lo que habría «en vigor» es lo de `antes`: elegir

@@ -8,6 +8,9 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 
@@ -15,6 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/log"
 	"git.sytue.eu/sytue/one/platform/pkg/logsafe"
 	"git.sytue.eu/sytue/one/services/cast/internal/domain"
+	"git.sytue.eu/sytue/one/services/cast/internal/media"
 	"git.sytue.eu/sytue/one/services/cast/internal/service"
 )
 
@@ -52,6 +56,11 @@ func (h *Handlers) Media(w http.ResponseWriter, r *http.Request) {
 
 	hdr := w.Header()
 	hdr.Set("Content-Type", f.ContentType)
+	// `?download=<nombre>` en el original o una conversión: se guarda como
+	// fichero con ese nombre (saneado y con la extensión de lo que se sirve).
+	if q := r.URL.Query(); q.Has("download") && esDescarga(ruta) {
+		hdr.Set("Content-Disposition", contentDisposition(q.Get("download"), domain.ExtensionDeTipo(f.ContentType)))
+	}
 	hdr.Set("Cache-Control", "private, max-age=3600")
 	hdr.Set("Accept-Ranges", "bytes")
 	hdr.Set("X-Content-Type-Options", "nosniff")
@@ -74,4 +83,76 @@ func (h *Handlers) Media(w http.ResponseWriter, r *http.Request) {
 		// Quien cierra el reproductor a medias corta la copia: no es un error del servicio.
 		log.From(r.Context()).Debug("cast/media: copia interrumpida", "video", id, "ruta", logsafe.Text(ruta), "error", err)
 	}
+}
+
+// esDescarga dice si la ruta es de las que se descargan (el original o una
+// conversión): solo esas aceptan `?download=`. Las de ver no cambian.
+func esDescarga(ruta string) bool {
+	ruta = strings.TrimPrefix(ruta, "/")
+	return ruta == media.RutaOriginal || strings.HasPrefix(ruta, media.PrefijoConversiones)
+}
+
+// maxNombreDescarga es lo más largo que se deja el nombre del fichero, con su
+// extensión, en runas.
+const maxNombreDescarga = 150
+
+// nombreDeDescarga sanea el nombre que pide el cliente («<título><ext>»): solo
+// la última parte de una ruta, sin barras ni caracteres de control, sin puntos
+// ni espacios en los extremos, acabado en la extensión de lo que se sirve (si se
+// sabe y no la lleva ya) y de 150 runas como mucho. Vacío, «video».
+func nombreDeDescarga(pedido, ext string) string {
+	if i := strings.LastIndexAny(pedido, `/\`); i >= 0 {
+		pedido = pedido[i+1:]
+	}
+	pedido = strings.ToValidUTF8(pedido, "")
+	pedido = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == '/' || r == '\\' || r == utf8.RuneError {
+			return -1
+		}
+		return r
+	}, pedido)
+	pedido = strings.Trim(pedido, " .")
+	if ext != "" && strings.HasSuffix(strings.ToLower(pedido), strings.ToLower(ext)) {
+		pedido = strings.TrimSpace(pedido[:len(pedido)-len(ext)])
+	}
+	if pedido == "" {
+		pedido = "video"
+	}
+	if r := []rune(pedido); len(r)+utf8.RuneCountInString(ext) > maxNombreDescarga {
+		pedido = strings.TrimRight(string(r[:maxNombreDescarga-utf8.RuneCountInString(ext)]), " .")
+	}
+	return pedido + ext
+}
+
+// contentDisposition es `attachment` con el nombre saneado dos veces: en ASCII
+// para quien solo entiende `filename` (lo que no es ASCII imprimible, comillas y
+// barras invertidas pasan a «_») y en UTF-8 por `filename*` (RFC 6266 / 5987),
+// que es el que usan los navegadores.
+func contentDisposition(pedido, ext string) string {
+	nombre := nombreDeDescarga(pedido, ext)
+	ascii := strings.Map(func(r rune) rune {
+		if r < 0x20 || r > 0x7e || r == '"' || r == '\\' {
+			return '_'
+		}
+		return r
+	}, nombre)
+	return `attachment; filename="` + ascii + `"; filename*=UTF-8''` + pctRFC5987(nombre)
+}
+
+// pctRFC5987 codifica un valor de `filename*`: los attr-char tal cual y el resto
+// de bytes de su UTF-8 como %XX.
+func pctRFC5987(s string) string {
+	const hex = "0123456789ABCDEF"
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') || strings.IndexByte("!#$&+-.^_`|~", c) >= 0 {
+			b.WriteByte(c)
+			continue
+		}
+		b.WriteByte('%')
+		b.WriteByte(hex[c>>4])
+		b.WriteByte(hex[c&0x0f])
+	}
+	return b.String()
 }

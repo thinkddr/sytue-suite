@@ -48,6 +48,10 @@ export interface Campo {
   solo_lectura: boolean;
   varias_lineas?: boolean;
   contrasena?: boolean;
+  /** Lista que admite varias opciones: `valor` son las elegidas, una por línea. */
+  multiple?: boolean;
+  /** Su valor sale de otros campos (un total): el motor lo recalcula al rellenar. */
+  calculado?: boolean;
 }
 
 export interface FirmaLeida {
@@ -141,6 +145,9 @@ export interface Contenido {
   adjuntos: Adjunto[] | null;
   anotaciones: AnotacionLeida[] | null;
   campos: Campo[] | null;
+  /** Clase de formulario XFA: en uno dinámico las páginas las genera el lector y
+   *  `campos` son los de su plantilla. Vacío si no es XFA. */
+  xfa?: '' | 'hibrido' | 'dinamico';
   firmas: FirmaLeida[] | null;
   cifrado: boolean;
   permisos: Permisos;

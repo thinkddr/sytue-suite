@@ -221,6 +221,9 @@ export const ga: AppCatalog<typeof en> = {
   },
   'files.selection.move': 'Bog',
   'files.selection.download': 'Íoslódáil',
+  'files.zip.tooLarge':
+    'Tá an roghnúchán níos mó ná 512 MB agus ní luíonn sé i ZIP a ullmhaítear sa bhrabhsálaí. Is féidir é a íoslódáil i bpíosaí.',
+  'files.zip.failed': 'Níorbh fhéidir an ZIP a ullmhú.',
   'files.selection.trash': 'Bruscar',
   'files.selection.clear': 'Glan an roghnúchán',
   'shortcuts.title': 'Aicearraí méarchláir',

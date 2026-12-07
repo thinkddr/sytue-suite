@@ -25,6 +25,8 @@ func TestElSQLLlevaLaOrganizacion(t *testing.T) {
 			"barrido.go:CaducarSubidas":               "el barrido caduca las subidas abandonadas de todas las organizaciones (app.maintenance)",
 			"calidades.go:EncolarCalidadesPendientes": "el trabajador encola las calidades pendientes de todas las organizaciones (app.maintenance)",
 			"calidades.go:CalidadesEnCola":            "cuenta la cola de transcodificación, que es una para todas las organizaciones",
+			"conversiones.go:terminarConversion":      "el trabajador lee por id el trabajo que reclamó; la conversión y el vídeo se tocan con el tenant del trabajo",
+			"conversiones.go:bloquearVideoDelTrabajo": "el trabajador lee por id el trabajo que reclamó para bloquear antes su vídeo, con el tenant del trabajo",
 			"jobs.go:Reclamar":                        "la cola de transcodificación es una para todas las organizaciones: se reclama el siguiente trabajo, sea de quien sea",
 			"jobs.go:Terminar":                        "el trabajador cierra por id el trabajo que reclamó; el vídeo se toca con el tenant del trabajo",
 			"jobs.go:Fallar":                          "el trabajador falla por id el trabajo que reclamó",

@@ -212,6 +212,9 @@ export const hr: AppCatalog<typeof en> = {
   },
   'files.selection.move': 'Premjesti',
   'files.selection.download': 'Preuzmi',
+  'files.zip.tooLarge':
+    'Odabir je veći od 512 MB i ne stane u ZIP pripremljen u pregledniku. Može se preuzeti u dijelovima.',
+  'files.zip.failed': 'ZIP nije moguće pripremiti.',
   'files.selection.trash': 'Otpad',
   'files.selection.clear': 'Poništi odabir',
   'shortcuts.title': 'Tipkovnički prečaci',

@@ -475,6 +475,13 @@ func (s *Store) DeleteProject(ctx context.Context, id uuid.UUID) error {
 const slugReservadoCond = `deleted_at IS NOT NULL
 	AND (purged_at IS NULL OR deleted_at > now() - interval '90 days')`
 
+// slugDePurgaRetenidoCond es la misma retención para el slug de un proyecto cuya
+// organización entera se PURGÓ (ADR 0054): su fila ya no existe, así que la
+// retención la guarda slugs_de_tenants_purgados (mig. 0051) con la misma regla, y
+// vale para todas, porque la organización que lo tenía ya no existe y la que
+// registre su nombre mañana es otra.
+const slugDePurgaRetenidoCond = `(imagenes_borradas_en IS NULL OR purgado_en > now() - interval '90 days')`
+
 // slugReservadoParaOtros mira, dentro de la transacción del alta, si el slug lo
 // retiene un proyecto borrado de OTRA organización. La RLS esconde las filas de
 // los demás, así que abre la puerta de mantenimiento solo para esta consulta y la
@@ -483,7 +490,9 @@ func slugReservadoParaOtros(ctx context.Context, tx pgx.Tx, slug, tenant string)
 	var reservado bool
 	err := enMantenimiento(ctx, tx, func() error {
 		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects
-			WHERE slug=$1 AND tenant<>$2 AND `+slugReservadoCond+`)`, slug, tenant).Scan(&reservado)
+			WHERE slug=$1 AND tenant<>$2 AND `+slugReservadoCond+`)
+			OR EXISTS (SELECT 1 FROM slugs_de_tenants_purgados
+			WHERE slug=$1 AND `+slugDePurgaRetenidoCond+`)`, slug, tenant).Scan(&reservado)
 	})
 	if err != nil {
 		return false, fmtErr("comprobar la reserva del slug", err)
@@ -523,8 +532,9 @@ func enMantenimiento(ctx context.Context, tx pgx.Tx, fn func() error) error {
 // No filtra nada nuevo: dice qué nombres están cogidos, y eso ya se deduce del 409
 // de la creación. De quién son, no se dice.
 //
-// Cuenta los vivos y los borrados que aún retienen el slug (slugReservadoCond):
-// el índice único solo cubre los vivos, la retención la aplica createProjectTx.
+// Cuenta los vivos, los borrados que aún retienen el slug (slugReservadoCond) y los
+// de una organización purgada (slugDePurgaRetenidoCond): el índice único solo cubre
+// los vivos, la retención la aplica createProjectTx.
 func (s *Store) SlugsTaken(ctx context.Context, slugs []string) (map[string]bool, error) {
 	taken := make(map[string]bool, len(slugs))
 	if len(slugs) == 0 {
@@ -532,7 +542,9 @@ func (s *Store) SlugsTaken(ctx context.Context, slugs []string) (map[string]bool
 	}
 	err := s.pool.InMaintenanceTx(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT slug FROM projects WHERE slug = ANY($1)
-			AND (deleted_at IS NULL OR (`+slugReservadoCond+`))`, slugs)
+			AND (deleted_at IS NULL OR (`+slugReservadoCond+`))
+			UNION SELECT slug FROM slugs_de_tenants_purgados WHERE slug = ANY($1)
+			AND `+slugDePurgaRetenidoCond, slugs)
 		if err != nil {
 			return err
 		}
@@ -583,6 +595,33 @@ func (s *Store) ListProjectsToPurge(ctx context.Context, limit int) ([]ProjectTo
 		return rows.Err()
 	})
 	return out, err
+}
+
+// SlugsPurgadosConImagenes lista los slugs de proyecto de organizaciones purgadas
+// cuyas imágenes siguen en el registry (mig. 0051), los más antiguos primero.
+// Cross-tenant: la organización ya no existe.
+func (s *Store) SlugsPurgadosConImagenes(ctx context.Context, limit int) ([]string, error) {
+	var out []string
+	err := s.pool.InMaintenanceTx(ctx, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT slug FROM slugs_de_tenants_purgados
+			WHERE imagenes_borradas_en IS NULL ORDER BY purgado_en, slug LIMIT $1`, limit)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
+	return out, err
+}
+
+// MarcarImagenesDeSlugPurgadoBorradas anota que ya no quedan imágenes del slug: queda
+// libre en cuanto pasen 90 días desde la purga, como el de un proyecto borrado.
+func (s *Store) MarcarImagenesDeSlugPurgadoBorradas(ctx context.Context, slug string) error {
+	return s.pool.InMaintenanceTx(ctx, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE slugs_de_tenants_purgados SET imagenes_borradas_en = now()
+			WHERE slug = $1 AND imagenes_borradas_en IS NULL`, slug)
+		return err
+	})
 }
 
 // MarkProjectPurged anota que las imágenes de un proyecto borrado ya no están.

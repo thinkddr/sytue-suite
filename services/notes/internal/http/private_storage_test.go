@@ -10,7 +10,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -36,15 +35,6 @@ func (f *notesSourceHTTPFixture) PrivateStorageState(_ context.Context, owner st
 		panic("wrong owner")
 	}
 	return f.state, f.failure
-}
-
-func (f *notesSourceHTTPFixture) BeginPrivateStorageMigration(_ context.Context, owner string, epoch uuid.UUID) (storage.AppMigrationState, error) {
-	f.calls++
-	if owner != "alice" {
-		panic("wrong owner")
-	}
-	now := time.Now().UTC()
-	return storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: privateNotesHTTPScope, Mode: "frozen", Epoch: epoch.String(), StartedAt: &now, Rows: 1}}, f.failure
 }
 
 func (f *notesSourceHTTPFixture) PrivateStorageSourcePage(_ context.Context, owner string, epoch uuid.UUID, _ storage.LegacySourceCursor, _ int) (storage.StreamSourcePage, error) {
@@ -124,19 +114,43 @@ func TestPrivateNotesSourceVersionedStatePreflightAndExactBody(t *testing.T) {
 		t.Fatal("invalid source state", out.Code, out.Body.String())
 	}
 	epoch := uuid.NewString()
-	fixture.failure = store.ErrPrivateStorageAttachment
-	out = httptest.NewRecorder()
-	handler.BeginPrivateStorage(out, notesSourceRequest(t, http.MethodPost, "/migration", `{"epoch":"`+epoch+`"}`, &privateNotesHTTPScope))
-	if out.Code != http.StatusConflict || !strings.Contains(out.Body.String(), "private_notes_attachment_import_required") {
-		t.Fatal("unsupported source did not report safe preflight", out.Code, out.Body.String())
-	}
-	fixture.failure = nil
 	router := chi.NewRouter()
-	router.Get("/migration/{epoch}/source/{kind}/{source}", handler.PrivateStorageBody)
+	handler.montarFuentePrivada(router)
 	out = httptest.NewRecorder()
-	router.ServeHTTP(out, notesSourceRequest(t, http.MethodGet, "/migration/"+epoch+"/source/audit/42", "", &privateNotesHTTPScope))
+	router.ServeHTTP(out, notesSourceRequest(t, http.MethodGet, "/private-storage/migration/"+epoch+"/source/audit/42", "", &privateNotesHTTPScope))
 	sum := sha256.Sum256(fixture.body)
 	if out.Code != http.StatusOK || out.Body.String() != string(fixture.body) || out.Header().Get("Content-Type") != "application/octet-stream" || out.Header().Get("X-Sytue-Source-SHA256") != hex.EncodeToString(sum[:]) || out.Header().Get("Cache-Control") != "no-store, no-transform" {
 		t.Fatal("source body changed", out.Code, out.Body.String())
+	}
+}
+
+// El comienzo de la copia a Matrix contesta 410 con cualquier cuerpo y sin llegar a
+// la fuente (ADR 0091), también cuando la fuente tiene adjuntos que antes la
+// paraban con private_notes_attachment_import_required: una fuente en legacy sigue
+// en legacy y la web la sigue escribiendo.
+//
+// VISTO EN ROJO (2026-12-06), montando h.PrivateStorageState en el POST (la fuente
+// contesta con el fallo de adjuntos del fixture): «Notes aceptó el comienzo de la
+// copia a Matrix 409 {"error":{"code":"private_notes_attachment_import_required",…}} 1».
+func TestPrivateNotesSourceRetiresMatrixBegin(t *testing.T) {
+	fixture := &notesSourceHTTPFixture{
+		state:   storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: privateNotesHTTPScope, Mode: "legacy"}},
+		failure: store.ErrPrivateStorageAttachment,
+	}
+	handler := &Handlers{migration: fixture}
+	router := chi.NewRouter()
+	handler.montarFuentePrivada(router)
+	for _, body := range []string{`{"epoch":"` + uuid.NewString() + `"}`, `{}`, `{"epoch":"bad"}`} {
+		out := httptest.NewRecorder()
+		router.ServeHTTP(out, notesSourceRequest(t, http.MethodPost, "/private-storage/migration", body, &privateNotesHTTPScope))
+		if out.Code != http.StatusGone || !strings.Contains(out.Body.String(), `"private_storage_matrix_retired"`) || out.Header().Get("Cache-Control") != "no-store" || fixture.calls != 0 {
+			t.Fatal("Notes aceptó el comienzo de la copia a Matrix", out.Code, out.Body.String(), fixture.calls)
+		}
+	}
+	fixture.failure = nil
+	out := httptest.NewRecorder()
+	router.ServeHTTP(out, notesSourceRequest(t, http.MethodGet, "/private-storage/migration", "", &privateNotesHTTPScope))
+	if out.Code != http.StatusOK || !strings.Contains(out.Body.String(), `"mode":"legacy"`) {
+		t.Fatal("la lectura del modo dejó de servirse", out.Code, out.Body.String())
 	}
 }

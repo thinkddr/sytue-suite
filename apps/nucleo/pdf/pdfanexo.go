@@ -41,6 +41,18 @@ func (d *PDFDoc) conservaFirmas() bool {
 	return !d.invalidarFirmas && len(d.camposDeFirma()) > 0
 }
 
+// soloAdjuntosCifrados: el documento se abrió sin contraseña porque lo único
+// cifrado son sus adjuntos (/StmF y /StrF /Identity). Lo que se le añada va en
+// claro, que es como lo pide su propio /Encrypt, así que anexar es correcto.
+func (d *PDFDoc) soloAdjuntosCifrados() bool { return d.cripto != nil && d.cripto.sinClave }
+
+// anexaPorAdjuntos dice si el cambio tiene que ir anexado AUNQUE no haya firmas:
+// reescribir el documento exige descifrar los adjuntos, y no hay con qué. Anexar
+// los deja como están, cifrados y con su contraseña.
+func (d *PDFDoc) anexaPorAdjuntos(cambio cambioAnexo) bool {
+	return d.soloAdjuntosCifrados() && admiteAnexo(d, cambio) == nil
+}
+
 // cambioAnexo es lo que un anexo quiere cambiar, para comprobarlo contra la
 // certificación del documento.
 type cambioAnexo int
@@ -48,13 +60,16 @@ type cambioAnexo int
 const (
 	anexoAnotaciones cambioAnexo = iota
 	anexoFormulario
+	// anexoValidacion es un /DSS: las restricciones de DocMDP no le alcanzan
+	// (EN 319 142-1 §5.4), así que cabe incluso tras una certificación /P 1.
+	anexoValidacion
 )
 
 // admiteAnexo dice, ANTES de tocar nada, si el cambio puede ir anexado.
 func admiteAnexo(doc *PDFDoc, cambio cambioAnexo) error {
 	motivo := ""
 	switch {
-	case doc.cripto != nil:
+	case doc.cripto != nil && !doc.soloAdjuntosCifrados():
 		motivo = "el documento está cifrado"
 	case doc.reparado:
 		motivo = "la tabla de referencias estaba rota"
@@ -68,6 +83,9 @@ func admiteAnexo(doc *PDFDoc, cambio cambioAnexo) error {
 		motivo = "no se encuentra la última tabla de referencias"
 	}
 	for _, c := range doc.camposDeFirma() {
+		if cambio == anexoValidacion {
+			break
+		}
 		// /P 1: ningún cambio; /P 2: rellenar y firmar, pero no anotar (§12.8.2.2).
 		switch p := doc.permisoDocMDP(c); {
 		case p == 1:

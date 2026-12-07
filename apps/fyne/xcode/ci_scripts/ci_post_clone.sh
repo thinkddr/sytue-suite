@@ -157,10 +157,13 @@ fi
 bash .github/actions/toolchain/fyne-cli.sh apps/fyne \
   "$(sed -n 's/^FYNE_TOOLS_VERSION=//p' deploy/sytue-git/versions.env)" >/dev/null
 
-# 3. Los módulos que compila esta app en esta plataforma (los de macOS, con `tienda`).
+# 3. Los módulos que compila esta app en esta plataforma (los de macOS, con `tienda`), con
+# las etiquetas de la fase de Xcode: `conjunto` en Sytue One, que lleva sus secciones dentro
+# («SYTUE ONE EN LAS TIENDAS DE APPLE» en empaquetar.sh).
 goos=ios
 [ "${CI_PRODUCT_PLATFORM:-}" != macOS ] || goos=darwin
-(cd apps/fyne && GOOS="$goos" GOARCH=arm64 CGO_ENABLED=1 go list -deps -tags tienda,goolm "./cmd/$app" >/dev/null) || {
+etiquetas="tienda,$(bash apps/fyne/scripts/empaquetar.sh etiquetas-apple "$app")"
+(cd apps/fyne && GOOS="$goos" GOARCH=arm64 CGO_ENABLED=1 go list -deps -tags "$etiquetas" "./cmd/$app" >/dev/null) || {
   echo "error: no se bajan los módulos de apps/fyne/cmd/$app. Si es «could not read Username»" >&2
   echo "  o un 401, 403 o 404 de github.com/thinkddr: App Store Connect → Xcode Cloud → $app →" >&2
   echo "  Ajustes → Repositorios → «Conceder» en los que pide (o SYTUE_GIT_FORKS_TOKEN, secreta)." >&2

@@ -14,6 +14,9 @@ import "git.sytue.eu/sytue/one/apps/nucleo/i18n"
 var traducciones = map[i18n.Locale]map[string]string{
 	"bg": {
 		"personal":                "Личен",
+		"migrar":                  "Обновяване на календарите",
+		"migrar.texto":            "Sytue Calendar премества календарите ви в новото, по-бързо хранилище. Това става само веднъж и старото хранилище се запазва.",
+		"migrar.fallo":            "Календарите ви не можаха да бъдат преместени в новото хранилище. Те са такива, каквито бяха; ще се опита отново, когато отворите Sytue Calendar.",
 		"ics.titulo":              "Импортиране на календар",
 		"ics.hecho":               "Импортирани събития: %d в „%s“.",
 		"ics.fuera":               "Пропуснати (вече съществуващи или нечетими): %d.",
@@ -54,6 +57,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"cs": {
 		"personal":                "Osobní",
+		"migrar":                  "Aktualizace kalendářů",
+		"migrar.texto":            "Sytue Calendar přesouvá vaše kalendáře do nového, rychlejšího úložiště. Stane se to jen jednou a staré úložiště se zachová.",
+		"migrar.fallo":            "Vaše kalendáře se nepodařilo přesunout do nového úložiště. Zůstaly, jak byly; zkusí se to znovu při dalším otevření Sytue Calendar.",
 		"ics.titulo":              "Importovat kalendář",
 		"ics.hecho":               "Importováno událostí: %d do „%s“.",
 		"ics.fuera":               "Přeskočeno (už existovaly nebo nešly přečíst): %d.",
@@ -94,6 +100,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"da": {
 		"personal":                "Personlig",
+		"migrar":                  "Opdaterer dine kalendere",
+		"migrar.texto":            "Sytue Calendar flytter dine kalendere til sit nye, hurtigere lager. Det sker kun én gang, og det gamle lager gemmes.",
+		"migrar.fallo":            "Dine kalendere kunne ikke flyttes til det nye lager. De er, som de var; det forsøges igen, når du åbner Sytue Calendar.",
 		"ics.titulo":              "Importér kalender",
 		"ics.hecho":               "%d begivenheder importeret i “%s”.",
 		"ics.fuera":               "%d fandtes allerede eller kunne ikke læses.",
@@ -134,6 +143,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"de": {
 		"personal":                "Persönlich",
+		"migrar":                  "Kalender werden aktualisiert",
+		"migrar.texto":            "Sytue Calendar verschiebt deine Kalender in den neuen, schnelleren Speicher. Das passiert nur einmal, und der alte Speicher bleibt erhalten.",
+		"migrar.fallo":            "Deine Kalender konnten nicht in den neuen Speicher verschoben werden. Sie sind unverändert; beim nächsten Öffnen von Sytue Calendar wird es erneut versucht.",
 		"ics.titulo":              "Kalender importieren",
 		"ics.hecho":               "%d Termine in „%s“ importiert.",
 		"ics.fuera":               "%d waren schon vorhanden oder konnten nicht gelesen werden.",
@@ -174,6 +186,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"el": {
 		"personal":                "Προσωπικό",
+		"migrar":                  "Ενημέρωση των ημερολογίων",
+		"migrar.texto":            "Το Sytue Calendar μεταφέρει τα ημερολόγιά σας στον νέο, ταχύτερο χώρο αποθήκευσής του. Αυτό γίνεται μόνο μία φορά και ο παλιός χώρος αποθήκευσης διατηρείται.",
+		"migrar.fallo":            "Δεν ήταν δυνατή η μεταφορά των ημερολογίων σας στον νέο χώρο αποθήκευσης. Παραμένουν όπως ήταν· θα γίνει νέα προσπάθεια όταν ανοίξετε το Sytue Calendar.",
 		"ics.titulo":              "Εισαγωγή ημερολογίου",
 		"ics.hecho":               "Εισήχθησαν %d συμβάντα στο «%s».",
 		"ics.fuera":               "%d υπήρχαν ήδη ή δεν ήταν δυνατό να διαβαστούν.",
@@ -214,6 +229,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"et": {
 		"personal":                "Isiklik",
+		"migrar":                  "Kalendrite uuendamine",
+		"migrar.texto":            "Sytue Calendar tõstab sinu kalendrid uude, kiiremasse hoidlasse. See juhtub ainult üks kord ja vana hoidla jääb alles.",
+		"migrar.fallo":            "Sinu kalendreid ei õnnestunud uude hoidlasse tõsta. Need on endised; Sytue Calendari järgmisel avamisel proovitakse uuesti.",
 		"ics.titulo":              "Impordi kalender",
 		"ics.hecho":               "Imporditud sündmusi: %d, kalendrisse „%s“.",
 		"ics.fuera":               "Vahele jäeti (juba olemas või loetamatud): %d.",
@@ -254,6 +272,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"fi": {
 		"personal":                "Henkilökohtainen",
+		"migrar":                  "Kalentereita päivitetään",
+		"migrar.texto":            "Sytue Calendar siirtää kalenterisi uuteen, nopeampaan tallennustilaan. Tämä tehdään vain kerran, ja vanha tallennustila säilytetään.",
+		"migrar.fallo":            "Kalentereitasi ei voitu siirtää uuteen tallennustilaan. Ne ovat ennallaan; siirtoa yritetään uudelleen, kun avaat Sytue Calendarin.",
 		"ics.titulo":              "Tuo kalenteri",
 		"ics.hecho":               "%d tapahtumaa tuotiin kalenteriin ”%s”.",
 		"ics.fuera":               "%d oli jo olemassa tai niitä ei voitu lukea.",
@@ -294,6 +315,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"fr": {
 		"personal":                "Personnel",
+		"migrar":                  "Mise à jour de vos agendas",
+		"migrar.texto":            "Sytue Calendar transfère vos agendas vers son nouvel espace de stockage, plus rapide. Cela ne se fait qu’une fois, et l’ancien est conservé.",
+		"migrar.fallo":            "Vos agendas n’ont pas pu être transférés vers le nouvel espace de stockage. Ils sont restés tels quels ; une nouvelle tentative aura lieu à la prochaine ouverture de Sytue Calendar.",
 		"ics.titulo":              "Importer un agenda",
 		"ics.hecho":               "%d événements importés dans « %s ».",
 		"ics.fuera":               "%d existaient déjà ou n’ont pas pu être lus.",
@@ -334,6 +358,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"ga": {
 		"personal":                "Pearsanta",
+		"migrar":                  "Do fhéilirí á nuashonrú",
+		"migrar.texto":            "Tá Sytue Calendar ag aistriú d'fhéilirí chuig a stóras nua, níos tapúla. Ní dhéantar é seo ach uair amháin, agus coinnítear an seanstóras.",
+		"migrar.fallo":            "Níorbh fhéidir d'fhéilirí a aistriú chuig an stóras nua. Tá siad mar a bhí; déanfar iarracht arís nuair a osclóidh tú Sytue Calendar.",
 		"ics.titulo":              "Iompórtáil féilire",
 		"ics.hecho":               "Imeachtaí iompórtáilte: %d, isteach in “%s”.",
 		"ics.fuera":               "Fágtha ar lár (ann cheana nó doléite): %d.",
@@ -374,6 +401,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"hr": {
 		"personal":                "Osobno",
+		"migrar":                  "Ažuriranje kalendara",
+		"migrar.texto":            "Sytue Calendar premješta vaše kalendare u novu, bržu pohranu. To se radi samo jednom, a stara pohrana se čuva.",
+		"migrar.fallo":            "Vaši kalendari nisu se mogli premjestiti u novu pohranu. Ostali su kakvi su bili; ponovno će se pokušati kad otvorite Sytue Calendar.",
 		"ics.titulo":              "Uvezi kalendar",
 		"ics.hecho":               "Uvezeno događaja: %d u „%s”.",
 		"ics.fuera":               "Preskočeno (već postoje ili se ne mogu pročitati): %d.",
@@ -414,6 +444,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"hu": {
 		"personal":                "Személyes",
+		"migrar":                  "A naptárak frissítése",
+		"migrar.texto":            "A Sytue Calendar áthelyezi a naptáraidat az új, gyorsabb tárhelyére. Ez csak egyszer történik meg, és a régi tárhely megmarad.",
+		"migrar.fallo":            "A naptáraidat nem sikerült áthelyezni az új tárhelyre. Úgy maradtak, ahogy voltak; a Sytue Calendar következő megnyitásakor újra megpróbálja.",
 		"ics.titulo":              "Naptár importálása",
 		"ics.hecho":               "%d esemény importálva ide: „%s”.",
 		"ics.fuera":               "%d már megvolt, vagy nem sikerült beolvasni.",
@@ -454,6 +487,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"is": {
 		"personal":                "Persónulegt",
+		"migrar":                  "Uppfærir dagatölin",
+		"migrar.texto":            "Sytue Calendar er að færa dagatölin þín í nýju og hraðvirkari geymsluna sína. Þetta er aðeins gert einu sinni og gamla geymslan er varðveitt.",
+		"migrar.fallo":            "Ekki tókst að færa dagatölin þín í nýju geymsluna. Þau eru eins og þau voru; reynt verður aftur þegar þú opnar Sytue Calendar.",
 		"ics.titulo":              "Flytja inn dagatal",
 		"ics.hecho":               "Viðburðir fluttir inn: %d, í „%s“.",
 		"ics.fuera":               "Sleppt (voru þegar til eða ólæsilegir): %d.",
@@ -494,6 +530,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"it": {
 		"personal":                "Personale",
+		"migrar":                  "Aggiornamento dei calendari",
+		"migrar.texto":            "Sytue Calendar sta spostando i tuoi calendari nel suo nuovo archivio, più veloce. Succede una sola volta e il vecchio archivio viene conservato.",
+		"migrar.fallo":            "Non è stato possibile spostare i tuoi calendari nel nuovo archivio. Sono rimasti come erano; si riproverà alla prossima apertura di Sytue Calendar.",
 		"ics.titulo":              "Importa calendario",
 		"ics.hecho":               "%d eventi importati in «%s».",
 		"ics.fuera":               "%d erano già presenti o non si potevano leggere.",
@@ -534,6 +573,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"lt": {
 		"personal":                "Asmeninis",
+		"migrar":                  "Atnaujinami kalendoriai",
+		"migrar.texto":            "Sytue Calendar perkelia jūsų kalendorius į naują, greitesnę saugyklą. Tai daroma tik kartą, o senoji saugykla išsaugoma.",
+		"migrar.fallo":            "Nepavyko perkelti jūsų kalendorių į naują saugyklą. Jie liko tokie, kokie buvo; bus bandoma dar kartą, kai atidarysite Sytue Calendar.",
 		"ics.titulo":              "Importuoti kalendorių",
 		"ics.hecho":               "Importuota įvykių: %d į „%s“.",
 		"ics.fuera":               "Praleista (jau buvo arba nepavyko perskaityti): %d.",
@@ -574,6 +616,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"lv": {
 		"personal":                "Personīgais",
+		"migrar":                  "Kalendāru atjaunināšana",
+		"migrar.texto":            "Sytue Calendar pārvieto jūsu kalendārus uz jauno, ātrāko krātuvi. Tas notiek tikai vienreiz, un vecā krātuve tiek saglabāta.",
+		"migrar.fallo":            "Jūsu kalendārus neizdevās pārvietot uz jauno krātuvi. Tie ir tādi paši kā iepriekš; tiks mēģināts vēlreiz, kad atvērsiet Sytue Calendar.",
 		"ics.titulo":              "Importēt kalendāru",
 		"ics.hecho":               "Importēti notikumi: %d, kalendārā “%s”.",
 		"ics.fuera":               "Izlaisti (jau bija vai neizdevās nolasīt): %d.",
@@ -614,6 +659,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"mt": {
 		"personal":                "Personali",
+		"migrar":                  "Il-kalendarji qed jiġu aġġornati",
+		"migrar.texto":            "Sytue Calendar qed iċċaqlaq il-kalendarji tiegħek għall-ħażna l-ġdida u aktar mgħaġġla tiegħu. Dan isir darba biss, u l-ħażna l-qadima tinżamm.",
+		"migrar.fallo":            "Il-kalendarji tiegħek ma setgħux jiċċaqilqu għall-ħażna l-ġdida. Baqgħu kif kienu; se jerġa' jiġi ppruvat meta tiftaħ Sytue Calendar.",
 		"ics.titulo":              "Importa kalendarju",
 		"ics.hecho":               "Avvenimenti importati: %d, f’“%s”.",
 		"ics.fuera":               "Maqbuża (kienu diġà hemm jew ma setgħux jinqraw): %d.",
@@ -654,6 +702,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"nb": {
 		"personal":                "Personlig",
+		"migrar":                  "Oppdaterer kalenderne",
+		"migrar.texto":            "Sytue Calendar flytter kalenderne dine til den nye, raskere lagringen. Dette skjer bare én gang, og den gamle lagringen blir tatt vare på.",
+		"migrar.fallo":            "Kalenderne dine kunne ikke flyttes til den nye lagringen. De er som før; det prøves igjen når du åpner Sytue Calendar.",
 		"ics.titulo":              "Importer kalender",
 		"ics.hecho":               "%d hendelser importert til «%s».",
 		"ics.fuera":               "%d fantes allerede eller kunne ikke leses.",
@@ -694,6 +745,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"nl": {
 		"personal":                "Persoonlijk",
+		"migrar":                  "Agenda's bijwerken",
+		"migrar.texto":            "Sytue Calendar zet je agenda's over naar de nieuwe, snellere opslag. Dit gebeurt maar één keer en de oude opslag blijft bewaard.",
+		"migrar.fallo":            "Je agenda's konden niet naar de nieuwe opslag worden overgezet. Ze zijn zoals ze waren; het wordt opnieuw geprobeerd wanneer je Sytue Calendar opent.",
 		"ics.titulo":              "Agenda importeren",
 		"ics.hecho":               "%d afspraken geïmporteerd in “%s”.",
 		"ics.fuera":               "%d stonden er al of konden niet worden gelezen.",
@@ -734,6 +788,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"pl": {
 		"personal":                "Osobisty",
+		"migrar":                  "Aktualizowanie kalendarzy",
+		"migrar.texto":            "Sytue Calendar przenosi Twoje kalendarze do nowego, szybszego magazynu. Dzieje się to tylko raz, a stary magazyn zostaje zachowany.",
+		"migrar.fallo":            "Nie udało się przenieść Twoich kalendarzy do nowego magazynu. Zostały bez zmian; ponowna próba nastąpi przy następnym otwarciu Sytue Calendar.",
 		"ics.titulo":              "Importuj kalendarz",
 		"ics.hecho":               "Zaimportowane wydarzenia: %d, do „%s”.",
 		"ics.fuera":               "Pominięte (już istniały lub nie dało się ich odczytać): %d.",
@@ -774,6 +831,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"pt": {
 		"personal":                "Pessoal",
+		"migrar":                  "A atualizar os calendários",
+		"migrar.texto":            "O Sytue Calendar está a passar os seus calendários para o novo armazenamento, mais rápido. Só acontece uma vez, e o armazenamento antigo é guardado.",
+		"migrar.fallo":            "Não foi possível passar os seus calendários para o novo armazenamento. Continuam como estavam; será tentado de novo quando abrir o Sytue Calendar.",
 		"ics.titulo":              "Importar calendário",
 		"ics.hecho":               "%d eventos importados para «%s».",
 		"ics.fuera":               "%d já existiam ou não foi possível lê-los.",
@@ -814,6 +874,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"ro": {
 		"personal":                "Personal",
+		"migrar":                  "Se actualizează calendarele",
+		"migrar.texto":            "Sytue Calendar îți mută calendarele în noul său spațiu de stocare, mai rapid. Se întâmplă o singură dată, iar spațiul vechi se păstrează.",
+		"migrar.fallo":            "Calendarele tale nu au putut fi mutate în noul spațiu de stocare. Au rămas cum erau; se va încerca din nou când deschizi Sytue Calendar.",
 		"ics.titulo":              "Importă calendar",
 		"ics.hecho":               "Evenimente importate: %d, în „%s”.",
 		"ics.fuera":               "Omise (existau deja sau nu au putut fi citite): %d.",
@@ -854,6 +917,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"sk": {
 		"personal":                "Osobný",
+		"migrar":                  "Aktualizácia kalendárov",
+		"migrar.texto":            "Sytue Calendar presúva vaše kalendáre do nového, rýchlejšieho úložiska. Stane sa to len raz a staré úložisko sa zachová.",
+		"migrar.fallo":            "Vaše kalendáre sa nepodarilo presunúť do nového úložiska. Zostali tak, ako boli; skúsi sa to znova pri ďalšom otvorení Sytue Calendar.",
 		"ics.titulo":              "Importovať kalendár",
 		"ics.hecho":               "Importované udalosti: %d do „%s“.",
 		"ics.fuera":               "Preskočené (už existovali alebo sa nedali prečítať): %d.",
@@ -894,6 +960,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"sl": {
 		"personal":                "Osebno",
+		"migrar":                  "Posodabljanje koledarjev",
+		"migrar.texto":            "Sytue Calendar premika vaše koledarje v novo, hitrejšo shrambo. To se zgodi samo enkrat, stara shramba pa se ohrani.",
+		"migrar.fallo":            "Vaših koledarjev ni bilo mogoče premakniti v novo shrambo. Ostali so takšni, kot so bili; poskus se bo ponovil, ko boste odprli Sytue Calendar.",
 		"ics.titulo":              "Uvozi koledar",
 		"ics.hecho":               "Uvoženi dogodki: %d, v »%s«.",
 		"ics.fuera":               "Preskočeno (že obstajajo ali jih ni bilo mogoče prebrati): %d.",
@@ -934,6 +1003,9 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"sv": {
 		"personal":                "Personlig",
+		"migrar":                  "Uppdaterar kalendrarna",
+		"migrar.texto":            "Sytue Calendar flyttar dina kalendrar till sin nya, snabbare lagring. Det sker bara en gång, och den gamla lagringen sparas.",
+		"migrar.fallo":            "Dina kalendrar kunde inte flyttas till den nya lagringen. De är som de var; det görs ett nytt försök när du öppnar Sytue Calendar.",
 		"ics.titulo":              "Importera kalender",
 		"ics.hecho":               "%d händelser importerades till ”%s”.",
 		"ics.fuera":               "%d fanns redan eller kunde inte läsas.",

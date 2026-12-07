@@ -6,10 +6,11 @@
 // fuente `frozen` o `private`, con los datos del servidor tal como estaban al
 // congelarse.
 //
-// Es la salida de quien no puede abrir lo que se copió a Matrix desde un
-// dispositivo: sin ella, la web no escribe en una fuente congelada y la app
-// nativa solo sabe ir a Matrix. Se pierde lo escrito después de la congelación
-// en los dispositivos, y por eso exige tres cosas antes de tocar nada:
+// Es la salida de quien tiene la fuente copiada a Matrix: sin ella, la web no
+// escribe en una fuente congelada y, desde que las apps dejaron Matrix (ADR
+// 0091), las nativas solo enseñan la copia retenida hasta que se suelte. Se
+// pierde lo escrito después de la congelación en los dispositivos, y por eso
+// exige tres cosas antes de tocar nada:
 //
 //   - que la pida la propia persona (sin delegación) con el ámbito de su app;
 //   - la confirmación explícita en el cuerpo (`discard_private_writes`), no
@@ -121,7 +122,7 @@ var nombres = map[string]string{
 	"calendar": "Sytue Calendar", "contacts": "Sytue Contacts", "notes": "Sytue Notepads",
 	"erp": "Sytue ERP", "bases": "Sytue Bases", "cast": "Sytue Cast", "hub": "Sytue One",
 	"docs": "Sytue Docus", "sheets": "Sytue Calcus", "slides": "Sytue Diapos",
-	"drive": "Sytue Drive",
+	"drive": "Sytue Drive", "photos": "Sytue Photos",
 }
 
 // Aviso es el aviso a la persona: su app ha vuelto a los datos del servidor.

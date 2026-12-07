@@ -159,6 +159,12 @@ spec:
             - name: SYTUE_DOCS_SELLO_ANCLAS
               value: {{ .Values.config.selloAnclas | quote }}
             {{- end }}
+            {{- if (.Values.config).firmaAnclas }}
+            # Las raíces con que se juzga si el firmante de un PDF es de confianza al
+            # verificar (values.yaml, `firmaAnclas`). Sin ellas, «sin anclas».
+            - name: SYTUE_DOCS_FIRMA_ANCLAS
+              value: {{ .Values.config.firmaAnclas | quote }}
+            {{- end }}
             {{- if (.Values.config).selloPolitica }}
             - name: SYTUE_DOCS_SELLO_POLITICA
               value: {{ .Values.config.selloPolitica | quote }}

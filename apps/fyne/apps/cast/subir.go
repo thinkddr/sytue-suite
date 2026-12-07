@@ -172,24 +172,39 @@ func zonaSoltar(v Vista, d Subir) fyne.CanvasObject {
 		clave = "upload.drive.other"
 	}
 	titulo := ui.Texto(v.Traduce(clave), tema.TextoMD, ui.SemiNegrita, tema.Color("text", v.Variante))
-	ayuda := ui.Texto(v.Traduce("upload.hint"), tema.TextoXS, ui.Normal, tema.Color("text-muted", v.Variante))
+	// La ayuda enumera los formatos que se aceptan y en un teléfono no cabe en una
+	// línea: se reparte centrada dentro del `px-6`, como el `<p>` de la web.
+	ayuda := Parrafo(v, v.Traduce("upload.hint"), tema.TextoXS, ui.Normal, "text-muted")
+	ayuda.Alineacion = fyne.TextAlignCenter
 	elegir := ui.NuevoBoton(v.Traduce("upload.choose"), d.AlElegir).Con(ui.Primario, ui.TallaSM)
 	return container.New(&zonaLayout{}, borde, glifo, titulo, ayuda, elegir)
 }
 
 // zonaLayout centra en columna el glifo, el título, la ayuda y el botón dentro del
-// borde, con `py-12`.
+// borde, con `px-6 py-12`. La ayuda es un párrafo: su alto depende del ancho.
 type zonaLayout struct{}
 
-func (zonaLayout) alto(objs []fyne.CanvasObject) float32 {
+func (zonaLayout) alto(objs []fyne.CanvasObject, ancho float32) float32 {
 	return 2*tema.Espacio(12) + 28 + tema.Espacio(3) + tema.TextoMD.Linea + tema.Espacio(1) +
-		tema.TextoXS.Linea + tema.Espacio(4) + objs[4].MinSize().Height
+		zonaAyuda(objs, ancho) + tema.Espacio(4) + objs[4].MinSize().Height
 }
 
-func (z zonaLayout) MinSize(objs []fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, z.alto(objs)) }
+// zonaAyuda es el alto de la ayuda dentro del `px-6` de ese ancho; sin ancho, una línea.
+func zonaAyuda(objs []fyne.CanvasObject, ancho float32) float32 {
+	if ancho <= 0 {
+		return tema.TextoXS.Linea
+	}
+	return max(ui.AltoA(objs[3], max(ancho-2*tema.Espacio(6), 1)), tema.TextoXS.Linea)
+}
 
-// AltoCon es el fijo.
-func (z zonaLayout) AltoCon(objs []fyne.CanvasObject, _ float32) float32 { return z.alto(objs) }
+func (z zonaLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(0, z.alto(objs, 0))
+}
+
+// AltoCon es el de la ayuda repartida a ese ancho.
+func (z zonaLayout) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	return z.alto(objs, ancho)
+}
 
 func (zonaLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Move(fyne.NewPos(0, 0))
@@ -198,20 +213,15 @@ func (zonaLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[1].Move(fyne.NewPos((t.Width-28)/2, y))
 	objs[1].Resize(fyne.NewSize(28, 28))
 	y += 28 + tema.Espacio(3)
-	for i, e := range []tema.Escalon{tema.TextoMD, tema.TextoXS} {
-		texto, ok := objs[2+i].(*canvas.Text)
-		if !ok {
-			continue
-		}
-		peso := ui.SemiNegrita
-		if i == 1 {
-			peso = ui.Normal
-		}
-		w := ui.Medir(texto.Text, e, peso).Width
-		ui.ColocarTexto(texto, e, (t.Width-w)/2, y)
-		y += e.Linea + tema.Espacio(1)
+	if texto, ok := objs[2].(*canvas.Text); ok {
+		w := ui.Medir(texto.Text, tema.TextoMD, ui.SemiNegrita).Width
+		ui.ColocarTexto(texto, tema.TextoMD, (t.Width-w)/2, y)
 	}
-	y += tema.Espacio(3)
+	y += tema.TextoMD.Linea + tema.Espacio(1)
+	h := zonaAyuda(objs, t.Width)
+	objs[3].Move(fyne.NewPos(tema.Espacio(6), y))
+	objs[3].Resize(fyne.NewSize(max(t.Width-2*tema.Espacio(6), 1), h))
+	y += h + tema.Espacio(4)
 	b := objs[4].MinSize()
 	objs[4].Move(fyne.NewPos((t.Width-b.Width)/2, y))
 	objs[4].Resize(b)

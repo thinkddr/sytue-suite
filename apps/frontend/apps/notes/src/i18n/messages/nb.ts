@@ -536,6 +536,7 @@ export const nb: AppCatalog<typeof en> = {
   'editor.expandDesc': 'En seksjon som åpnes og lukkes',
   'editor.tableDesc': 'Rader og kolonner',
   'editor.columnsDesc': 'Fordel innholdet i kolonner',
+  'editor.removeColumns': 'Fjern kolonner',
   'editor.hrDesc': 'Skill seksjoner med en linje',
   'editor.statusDesc': 'En farget etikett for status',
   'editor.dateDesc': 'En dato valgt i kalenderen',

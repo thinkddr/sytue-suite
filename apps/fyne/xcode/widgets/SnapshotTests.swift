@@ -29,16 +29,22 @@ struct SnapshotContractTests {
             "counters": [["kind": "unread", "value": 3]],
         ]
         var checked = 0
+        var failed = 0
 
+        // Sigue tras un fallo y los cuenta todos: el job del Mac es lento y caro, y cada
+        // vuelta tiene que enseñar todo lo que falla, no solo lo primero.
         func require(_ condition: Bool, _ description: String) {
             checked += 1
             if !condition {
+                failed += 1
                 FileHandle.standardError.write(Data(("not ok - " + description + "\n").utf8))
-                exit(1)
             }
         }
+        // Docus solo tiene «create» (con su pregunta) además de abrir: ni «search», que ya no
+        // es una acción, ni el «compose» de Mail, ni una URL.
         let local = SytueWidgetActions.routes(product: "docs", scheme: "sytue-docs", declared: ["open", "search", "compose", "create", "https://example.test"])
-        require(local.count == 1 && local["open"]?.absoluteString == "sytue-docs:/", "only this app's own open route")
+        require(local.count == 2 && local["open"]?.absoluteString == "sytue-docs:/"
+                    && local["create"]?.absoluteString == "sytue-docs:/?action=create", "only this app's own open and declared routes")
         require(local["search"] == nil, "search is no longer a widget action, even if a host still declares it")
         require(SytueWidgetActions.routes(product: "docs", scheme: "https", declared: ["open"]).isEmpty, "wrong scheme cannot become an external destination")
         require(SytueWidgetActions.routes(product: "mail", scheme: "sytue-mail", declared: ["compose", "search"]).count == 1, "mail keeps compose, never search")
@@ -225,9 +231,9 @@ struct SnapshotContractTests {
         try reject("expires_at", now)
         try reject("expires_at", now - 10 + 86401)
         try reset()
-        var day = valid
-        day["expires_at"] = now - 10 + 86400
-        try write(day)
+        var fullDay = valid
+        fullDay["expires_at"] = now - 10 + 86400
+        try write(fullDay)
         require(load() != nil, "a snapshot lives up to 24 h")
         try reject("counters", [["kind": "message-body", "value": 3]])
         try reject("counters", [["kind": "unread", "value": -1]])
@@ -396,7 +402,14 @@ struct SnapshotContractTests {
             if case .protected = SytueWidgetSnapshots.reading(directory: root, bundle: "eu.sytue.rooms", product: "rooms", now: now) {
                 require(true, "an unreadable snapshot is protected, not missing")
             } else {
-                require(false, "an unreadable snapshot is protected, not missing")
+                // Para saber qué devuelve Foundation en este sistema si vuelve a fallar.
+                let leido = SytueWidgetSnapshots.reading(directory: root, bundle: "eu.sytue.rooms", product: "rooms", now: now)
+                var detalle = "se abre"
+                do { try FileHandle(forReadingFrom: snapshot).close() } catch {
+                    let ns = error as NSError
+                    detalle = "\(type(of: error)) \(ns.domain) \(ns.code) \(String(describing: ns.userInfo[NSUnderlyingErrorKey]))"
+                }
+                require(false, "an unreadable snapshot is protected, not missing (\(leido); \(detalle))")
             }
             try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: snapshot.path)
         }
@@ -406,8 +419,39 @@ struct SnapshotContractTests {
         } else {
             require(false, "a missing snapshot is hidden")
         }
+        // Las secciones de un conjunto (Sytue One): cada una en `<bundle>.<sección>.json`
+        // (widgets.FicheroSnapshot), con su propio producto; nunca el fichero de otra.
+        require(SytueWidgetSnapshots.fileName(bundle: "eu.sytue.one") == "eu.sytue.one.json"
+                    && SytueWidgetSnapshots.fileName(bundle: "eu.sytue.one", section: "notes") == "eu.sytue.one.notes.json",
+                "the main product keeps its file; a section gets its own")
+        require(SytueWidgetSnapshots.fileName(bundle: "eu.sytue.one", section: "../notes") == nil
+                    && SytueWidgetSnapshots.fileName(bundle: "eu.sytue.one", section: "notes.json") == nil
+                    && SytueWidgetSnapshots.fileName(bundle: "eu.sytue.one", section: "Notes") == nil
+                    && SytueWidgetSnapshots.fileName(bundle: "../eu.sytue.one", section: "notes") == nil,
+                "a section key cannot name another file")
+        try reset()
+        var section = valid
+        section["product"] = "notes"
+        let sectionFile = root.appendingPathComponent("widgets/eu.sytue.one.notes.json")
+        try JSONSerialization.data(withJSONObject: section).write(to: sectionFile, options: .atomic)
+        require(SytueWidgetSnapshots.load(directory: root, bundle: "eu.sytue.one", product: "notes", section: "notes", now: now)?.counters.first?.value == 3,
+                "a section reads its own snapshot")
+        require(SytueWidgetSnapshots.load(directory: root, bundle: "eu.sytue.one", product: "one", now: now) == nil,
+                "the host does not read a section's snapshot as its own")
+        require(SytueWidgetSnapshots.load(directory: root, bundle: "eu.sytue.one", product: "docs", section: "docs", now: now) == nil,
+                "a section does not read another section's snapshot")
+        section["product"] = "docs"
+        try JSONSerialization.data(withJSONObject: section).write(to: sectionFile, options: .atomic)
+        require(SytueWidgetSnapshots.load(directory: root, bundle: "eu.sytue.one", product: "notes", section: "notes", now: now) == nil,
+                "a section file written for another product stays hidden")
+        try manager.removeItem(at: sectionFile)
+        try manager.removeItem(at: snapshot)
         try contract()
         require(checked >= 40, "snapshot contract executes its cases")
+        if failed > 0 {
+            FileHandle.standardError.write(Data("not ok - \(failed) of \(checked) WidgetKit snapshot cases failed\n".utf8))
+            exit(1)
+        }
         print("ok - \(checked) WidgetKit snapshot cases")
     }
 }

@@ -16,6 +16,7 @@ import { bff, toBffContext } from '../lib/auth';
 import { canonicaConOrg, returnToCanonico } from '@sytue/config';
 import { hubClient } from '../lib/hub';
 import { groupByDay, dayLabelKey } from '../lib/activity';
+import { nombresEnDispositivo } from '../lib/reciente.js';
 import { appForKey, EmptyState, ProductIcon } from '@sytue/ui';
 import { formatDate, formatTimeAgo } from '@sytue/i18n';
 import type { SearchResult } from '@sytue/api-clients';
@@ -49,12 +50,15 @@ const pedido = Astro.url.searchParams.get('source');
 const source = pedido && appForKey(pedido as ProductKey) ? (pedido as ProductKey) : undefined;
 
 let items: SearchResult[] = [];
+// Productos cuya actividad vive en el repositorio privado de la persona: el Hub no la da
+// y el navegador no la lee (ADR 0078, enmienda del 2026-12-06). Se dice que falta.
+let enDispositivo: ProductKey[] = [];
 let failed = false;
 try {
-  items = await hubClient(session.tokens.accessToken).recent({
+  ({ results: items, enDispositivo } = await hubClient(session.tokens.accessToken).recentDetail({
     ...(source ? { sources: [source] } : {}),
     limit: 20,
-  });
+  }));
 } catch {
   // Degradación elegante: el Hub no responde -> estado de error con reintento.
   failed = true;
@@ -116,6 +120,14 @@ const etiquetaDia = (day: string, at: Date): string => {
           );
         })}
       </nav>
+    ) : null}
+
+    {!failed && enDispositivo.length > 0 ? (
+      <p role="status" class="text-warning-text mb-4 max-w-2xl text-sm">
+        {t('recent.onDevice', {
+          sources: nombresEnDispositivo(enDispositivo, t('search.partialJoin')),
+        })}
+      </p>
     ) : null}
 
     {failed ? (

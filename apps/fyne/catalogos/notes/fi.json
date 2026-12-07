@@ -220,6 +220,7 @@
   "editor.quoteDesc": "Korostettu lainaus",
   "editor.readingTime": "{minutes} min lukuaika",
   "editor.redo": "Tee uudelleen",
+  "editor.removeColumns": "Poista sarakkeet",
   "editor.replace": "Korvaa",
   "editor.replaceAll": "Korvaa kaikki",
   "editor.replaceWith": "Korvaa tekstillä",

@@ -90,6 +90,7 @@ func Summary(doc *PDFDoc, budget time.Duration) map[string]any {
 		"indice": doc.IndiceDelDocumento(), "enlaces": doc.EnlacesDelDocumento(),
 		"adjuntos": doc.AdjuntosDelDocumento(), "anotaciones": doc.AnotacionesDelDocumento(),
 		"campos": doc.CamposDelFormulario(), "firmas": doc.FirmasDelDocumento(),
+		"xfa":     doc.FormularioXFA(),
 		"cifrado": doc.EstaCifrado(), "permisos": doc.PermisosDelDocumento(), "huella": doc.Huella(),
 	}
 }

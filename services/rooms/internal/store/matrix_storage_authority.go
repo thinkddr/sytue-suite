@@ -19,26 +19,10 @@ type matrixIngressDirectory interface {
 	IngressDeviceOrigin(context.Context, storage.Scope, storage.PublicationTarget) (matrixproof.Origin, error)
 }
 
+// withMatrixAuthority es la transacción de la autoridad con el espejo de Matrix
+// como puerta: lo de Matrix (autoridad_sin_espejo.go).
 func (s *Store) withMatrixAuthority(ctx context.Context, subject, product string, fn func(context.Context, pgx.Tx, storage.Scope) error) error {
-	scope, err := cutoverScope(ctx, subject, product)
-	if err != nil {
-		return err
-	}
-	return s.enMantenimientoDe(ctx, func(tx pgx.Tx, _ string) error {
-		return s.WithMatrixIdentity(matrixContext(ctx, tx), subject, func(ctx context.Context) error {
-			var merge string
-			if err := tx.QueryRow(ctx, `SELECT coalesce(current_setting('app.merge',true),'')`).Scan(&merge); err != nil {
-				return err
-			}
-			if merge != "" && merge != "off" && merge != "false" && merge != "0" {
-				return domain.ErrForbidden
-			}
-			if _, err := tx.Exec(ctx, `SELECT set_config('app.matrix_authority_owner',$1,true),set_config('app.matrix_authority_product',$2,true)`, scope.Subject, scope.Product); err != nil {
-				return err
-			}
-			return fn(ctx, tx, scope)
-		})
-	})
+	return s.conAutoridad(ctx, subject, product, false, fn)
 }
 
 func matrixAuthorityTx(ctx context.Context, tx pgx.Tx, scope storage.Scope) (matrixproof.Authority, error) {
@@ -54,22 +38,11 @@ func matrixAuthorityTx(ctx context.Context, tx pgx.Tx, scope storage.Scope) (mat
 }
 
 func (s *Store) MatrixStorageAuthority(ctx context.Context, subject, product string) (matrixproof.Authority, error) {
-	var result matrixproof.Authority
-	var scope storage.Scope
-	var traspaso estadoTraspaso
-	err := s.withMatrixAuthority(ctx, subject, product, func(ctx context.Context, tx pgx.Tx, current storage.Scope) error {
-		var err error
-		scope = current
-		result, err = matrixAuthorityTx(ctx, tx, current)
-		if err != nil || s.clavesBoveda == nil {
-			return err
-		}
-		traspaso, err = traspasoTx(ctx, tx, current)
-		return err
-	})
+	lectura, err := s.leerAutoridad(ctx, subject, product)
+	scope, result := lectura.scope, lectura.matrix
 	if err == nil && scope.Valid() && s.clavesBoveda != nil && productosConEntradaDeBoveda[scope.Product] {
 		// Con autoridad de Matrix: la de la bóveda solo tras un traspaso (ADR 0087).
-		return s.autoridadTraspasada(ctx, subject, product, scope, result, traspaso)
+		return s.autoridadTraspasada(ctx, subject, product, scope, result, lectura.traspaso)
 	}
 	if err == nil && scope.Valid() && s.matrixRetirada(scope.Product) {
 		// Matrix retirada y sin registro de claves no se ve un traspaso: no hay

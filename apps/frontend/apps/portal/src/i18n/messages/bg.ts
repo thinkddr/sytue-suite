@@ -88,6 +88,7 @@ export const bg: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Известия от {app} по вид',
   'inbox.prefsKindCritical': 'Винаги включени: изискват действие от вас',
   'inbox.prefsKind.messages': 'Нови имейли',
+  'inbox.prefsKind.heldMail': 'Поща, задържана до преместването в трезора',
   'inbox.prefsKind.directMessages': 'Директни съобщения',
   'inbox.prefsKind.mentions': 'Споменавания',
   'inbox.prefsKind.invitations': 'Покани',
@@ -747,6 +748,8 @@ export const bg: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} не отговори, така че може да липсват резултати. Опитайте отново след малко.',
   'search.partialJoin': ' и ',
+  'recent.onDevice':
+    'Не се показва тук: {sources}. Активността е шифрована на вашите устройства; вижте я в съответното приложение.',
   'search.showing': 'Показани са {count} от {total} резултата.',
   'search.loadMore': 'Зареди още резултати',
   'search.loadMoreFailed': 'Не можаха да се заредят още резултати. Опитайте отново.',

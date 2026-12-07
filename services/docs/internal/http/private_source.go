@@ -90,13 +90,15 @@ func (h *Handler) mountPrivateSource(pr chi.Router) {
 		return byProduct["docs"]
 	}
 	state := func(w http.ResponseWriter, r *http.Request) { selectHandler(r).State(w, r) }
-	begin := func(w http.ResponseWriter, r *http.Request) { selectHandler(r).Begin(w, r) }
 	page := func(w http.ResponseWriter, r *http.Request) { selectHandler(r).Page(w, r) }
 	body := func(w http.ResponseWriter, r *http.Request) { selectHandler(r).Body(w, r) }
 
 	pr.Get("/api/v1/private-storage/migration", state)
-	pr.Post("/api/v1/private-storage/migration", begin)
-	pr.Post("/api/v1/private-storage/migration/freeze", begin)
+	// Congelar la fuente (por las dos rutas) solo lo pedía el importador a Matrix de
+	// las apps nativas antiguas (ADR 0091): ya no se acepta, en ninguna de las tres
+	// ofimáticas. Leer, terminar una copia ya congelada y soltarla, sí.
+	pr.Post("/api/v1/private-storage/migration", httpx.PrivateStorageMatrixRetired)
+	pr.Post("/api/v1/private-storage/migration/freeze", httpx.PrivateStorageMatrixRetired)
 	pr.Get("/api/v1/private-storage/migration/{epoch}/rows", page)
 	pr.Get("/api/v1/private-storage/migration/source", page)
 	pr.Get("/api/v1/private-storage/migration/{epoch}/source/{kind}/{source}", body)

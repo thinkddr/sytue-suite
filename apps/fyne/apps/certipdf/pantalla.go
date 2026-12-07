@@ -128,6 +128,10 @@ type Pantalla struct {
 	// NotaOCR dice, ya traducido, dónde se reconoce el texto en la edición local (el OCR
 	// del equipo o el modelo de la persona). Nil o "": la nota del servicio.
 	NotaOCR func() string
+	// Rubrica es la firma dibujada que la persona pidió recordar en su cuenta («Recordar
+	// mi firma»): se pone sola en el lienzo de «Firmar a mano», y firmar la guarda o la
+	// olvida (firmar.go). Nil: no se ofrece; la edición local no tiene cuenta.
+	Rubrica RubricaGuardada
 
 	// Autor es el nombre de quien anota, que firma lo que pone (`autor` de la web).
 	Autor string

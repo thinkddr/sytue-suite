@@ -57,6 +57,19 @@ func (a *AlmacenSesion) TestigoTrabajo(ctx context.Context) (TestigoTrabajo, err
 	if err != nil {
 		return TestigoTrabajo{}, err
 	}
+	if access.Activo && access.Suspendido {
+		// Una pausa que ningún cierre sostiene es de uno que murió a medias: se levanta
+		// aquí, al capturar, para que las apps privadas vuelvan a abrir sin que nadie
+		// tenga que cerrar sesión (ajustes.LevantarPausaHuerfana). La de un cierre vivo
+		// se queda y Validar la rechaza, como siempre.
+		if lifted, err := ajustes.LevantarPausaHuerfana(ctx, a.cuenta, access); err != nil {
+			return TestigoTrabajo{}, err
+		} else if lifted {
+			if access, err = ajustes.LeerAccesoSesion(a.cuenta); err != nil {
+				return TestigoTrabajo{}, err
+			}
+		}
+	}
 	witness := TestigoTrabajo{Almacen: a.cuenta, Acceso: access}
 	return witness, witness.Validar()
 }
@@ -79,6 +92,12 @@ func (w TestigoTrabajo) Compartido(ctx context.Context) (func(), error) {
 
 func (w TestigoTrabajo) Exclusivo(ctx context.Context) (func(), error) {
 	return ajustes.CerrojoTrabajoSesion(ctx, w.Almacen, w.Acceso, true)
+}
+
+// CerrojoCierre es el de ajustes.CerrojoCierreSesion: lo sostiene el cierre de esta
+// sesión desde antes de pausar hasta que confirma o deshace la pausa.
+func (w TestigoTrabajo) CerrojoCierre(ctx context.Context) (func(), error) {
+	return ajustes.CerrojoCierreSesion(ctx, w.Almacen)
 }
 
 func (w TestigoTrabajo) Pausar(ctx context.Context, paused bool) error {

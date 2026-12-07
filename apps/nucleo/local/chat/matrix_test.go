@@ -28,6 +28,11 @@ type servidorFalso struct {
 	nuevo     chan struct{}
 	pendiente []map[string]any
 	leidos    []string
+	// hilos son las raíces que da GET /threads de cada sala; una sala sin entrada
+	// contesta M_UNRECOGNIZED, como un servidor anterior a Matrix 1.4. pedidosHilos son
+	// las salas por las que se ha preguntado, con su consulta.
+	hilos        map[string][]any
+	pedidosHilos map[string]string
 }
 
 const (
@@ -104,6 +109,22 @@ func (f *servidorFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.leidos = append(f.leidos, p)
 		f.mu.Unlock()
 		responder(map[string]any{})
+	case strings.HasSuffix(p, "/threads"):
+		partes := strings.Split(p, "/")
+		sala := partes[len(partes)-2]
+		f.mu.Lock()
+		if f.pedidosHilos == nil {
+			f.pedidosHilos = map[string]string{}
+		}
+		f.pedidosHilos[sala] = r.URL.RawQuery
+		raices, ok := f.hilos[sala]
+		f.mu.Unlock()
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			responder(map[string]string{"errcode": "M_UNRECOGNIZED"})
+			return
+		}
+		responder(map[string]any{"chunk": raices})
 	case strings.HasSuffix(p, "/joined_members"):
 		responder(map[string]any{"joined": map[string]any{yoMx: map[string]string{"display_name": "Ana"}, otroMx: map[string]string{"display_name": "Luis"}}})
 	default:

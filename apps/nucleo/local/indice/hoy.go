@@ -12,13 +12,15 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/calendar/event"
+	"git.sytue.eu/sytue/one/apps/nucleo/calendar/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 )
 
 // # Hoy (HU-04)
 //
 // La tarjeta «Hoy» del Hub: lo que la persona tiene que ver al empezar el día, leído de
-// los almacenes de las demás apps en solo lectura, como el resto de este paquete:
+// los almacenes y las bases de las demás apps en solo lectura, como el resto de este
+// paquete:
 //
 //   - los eventos del día de Calendar, con las repeticiones ya expandidas
 //     (`calendar/event.ExpandEvents`, lo mismo que hace la app);
@@ -62,12 +64,12 @@ func LeerHoy(datos string, ahora time.Time) Hoy {
 	inicio := time.Date(ahora.Year(), ahora.Month(), ahora.Day(), 0, 0, 0, 0, ahora.Location())
 	fin := inicio.AddDate(0, 0, 1)
 
-	if filas, err := almacen.Leer(filepath.Join(datos, "Datos", "calendar")); err != nil {
+	if filas, err := filasDeCalendario(filepath.Join(datos, "Datos", "calendar")); err != nil {
 		h.Fallos["calendar"] = err
 	} else {
 		h.Eventos = ocurrencias(leerCalendario(filas), inicio, fin)
 	}
-	if filas, err := almacen.Leer(filepath.Join(datos, "Datos", "notes")); err != nil {
+	if filas, err := filasDeNotas(filepath.Join(datos, "Datos", "notes")); err != nil {
 		h.Fallos["notes"] = err
 	} else {
 		n := leerNotas(filas)
@@ -97,39 +99,36 @@ type calendarioLeido struct {
 	datos   map[string]string // ObjectID → VCALENDAR
 }
 
-func leerCalendario(filas []almacen.Fila) calendarioLeido {
+func leerCalendario(filas []model.Row) calendarioLeido {
 	type vivo struct {
 		DeletedAt *time.Time `json:"deleted_at"`
 	}
 	c := calendarioLeido{datos: map[string]string{}}
 	vivos := map[string]bool{}
 	var evs []event.Event
-	for _, f := range filas {
-		var a agregado
-		if json.Unmarshal(f.JSON, &a) != nil {
+	for _, r := range filas {
+		if r.Kind != "calendar" && r.Kind != "event" && r.Kind != "object" {
 			continue
 		}
-		for _, r := range a.Rows {
-			var v vivo
-			if json.Unmarshal(r.JSON, &v) != nil || v.DeletedAt != nil {
-				continue
+		var v vivo
+		if json.Unmarshal(r.JSON, &v) != nil || v.DeletedAt != nil {
+			continue
+		}
+		switch r.Kind {
+		case "calendar":
+			vivos[r.ID] = true
+		case "event":
+			var ev event.Event
+			if json.Unmarshal(r.JSON, &ev) == nil {
+				ev.Attendees = nil
+				evs = append(evs, ev)
 			}
-			switch r.Kind {
-			case "calendar":
-				vivos[r.ID] = true
-			case "event":
-				var ev event.Event
-				if json.Unmarshal(r.JSON, &ev) == nil {
-					ev.Attendees = nil
-					evs = append(evs, ev)
-				}
-			case "object":
-				var o struct {
-					Data string `json:"data"`
-				}
-				if json.Unmarshal(r.JSON, &o) == nil && o.Data != "" {
-					c.datos[r.ID] = o.Data
-				}
+		case "object":
+			var o struct {
+				Data string `json:"data"`
+			}
+			if json.Unmarshal(r.JSON, &o) == nil && o.Data != "" {
+				c.datos[r.ID] = o.Data
 			}
 		}
 	}

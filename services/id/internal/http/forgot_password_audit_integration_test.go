@@ -30,7 +30,8 @@ func (mailerRoto) SendPlatformScopeChange(context.Context, string, string, strin
 	return nil
 }
 
-func (mailerRoto) SendVaultKeyReset(context.Context, string, string, int64) error { return nil }
+func (mailerRoto) SendVaultKeyReset(context.Context, string, string, int64) error    { return nil }
+func (mailerRoto) SendDataCopyRequest(context.Context, string, string, string) error { return nil }
 
 func hayRastroDeReseteo(t *testing.T, l *liveServer, userID string) bool {
 	t.Helper()

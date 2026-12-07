@@ -49,7 +49,10 @@ func mountCastPrivateSource(api chi.Router, source httpx.PrivateSourcePort) {
 		panic(err)
 	}
 	api.Get("/private-storage/migration", handlers.State)
-	api.Post("/private-storage/migration", handlers.Begin)
+	// Congelar la fuente solo lo pedía el importador a Matrix de las apps nativas
+	// antiguas (ADR 0091): ya no se acepta. Leer, terminar una copia ya congelada y
+	// soltarla, sí.
+	api.Post("/private-storage/migration", httpx.PrivateStorageMatrixRetired)
 	api.Get("/private-storage/migration/{epoch}/rows", handlers.Page)
 	api.Get("/private-storage/migration/{epoch}/source/{kind}/{source}", handlers.Body)
 }

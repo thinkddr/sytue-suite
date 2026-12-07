@@ -12,7 +12,13 @@ import { describe, expect, test } from 'bun:test';
 import { ejecutarAislado } from './ejecutor';
 import type { Sandbox } from './ejecutor';
 import { leerMensaje } from './protocolo';
-import { CSP_SANDBOX, crearSandboxIframe, preludioWorker, sandboxHtml } from './sandbox';
+import {
+  CSP_SANDBOX,
+  crearSandboxIframe,
+  guionDelSandbox,
+  preludioWorker,
+  sandboxHtml,
+} from './sandbox';
 import type { OperacionDeSuperficie } from './sandbox';
 
 const SUPERFICIE: OperacionDeSuperficie[] = [
@@ -111,6 +117,15 @@ describe('superficie generada', () => {
     expect(html).toContain(`content="${CSP_SANDBOX}"`);
     expect(html.match(/<\/script/gi)?.length).toBe(1);
     expect(html).not.toMatch(/<script[^>]*src=/i);
+  });
+
+  test('el script del documento es EXACTAMENTE el guion que firma la app', () => {
+    // El `srcdoc` hereda la CSP de la página, que no lleva 'unsafe-inline': la app firma
+    // `guionDelSandbox` y el navegador hashea el texto de la etiqueta. Un carácter de
+    // diferencia y el sandbox no arranca, sin un error a la vista. Visto en rojo
+    // añadiendo un salto de línea tras `<script>` en `sandboxHtml`.
+    const dentro = /<script>([\s\S]*)<\/script>/.exec(sandboxHtml(SUPERFICIE))?.[1];
+    expect(dentro).toBe(guionDelSandbox(SUPERFICIE));
   });
 
   test('el iframe se crea con sandbox EXACTAMENTE allow-scripts', () => {

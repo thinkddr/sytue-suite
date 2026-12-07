@@ -231,10 +231,10 @@ func (a *App) enviar(c context.Context, clave int, ruta, titulo, vis string, cal
 		var enviado atomic.Int64
 		parar := make(chan struct{})
 		go a.progreso(clave, &enviado, parar)
-		tipo := mime.TypeByExtension(strings.ToLower(filepath.Ext(ruta)))
-		if !strings.HasPrefix(tipo, "video/") {
-			tipo = "video/mp4"
-		}
+		// El tipo sale de la extensión con el mapa de la web (api.CastTipoOriginal): el
+		// del sistema no sabe de .mts o .vob, y lo que no se sabe va como
+		// application/octet-stream, que el servicio acepta y mira él.
+		tipo := api.CastTipoOriginal(ruta)
 		// Sin tope de tiempo: 8 GiB por una conexión doméstica son horas.
 		_, err = a.cli.Upload(c, vid.ID, &contador{r: f, n: &enviado}, tam, tipo)
 		close(parar)
@@ -517,6 +517,7 @@ func (a *App) pedirGestionar() {
 				a.cargarGestionar(vid)
 				a.ges.personas = personas
 				a.pedirCalidades()
+				a.pedirConversionesGestion()
 				if errPlay == nil && play.WebMURL != "" {
 					a.visorGestionar(play.WebMURL)
 				}
@@ -582,6 +583,7 @@ func (a *App) pantallaGestionar() fyne.CanvasObject {
 		Personas: g.personas, ErrorPersona: g.errorPersona, Guardando: g.guardando, Cambiado: a.detallesCambiados(),
 		PosterOcupado:   g.posterOcupado,
 		Calidades:       a.tarjetaCalidades(),
+		Conversiones:    a.tarjetaConversiones(),
 		AlVisibilidad:   func(vis string) { a.cambiar(api.CastChanges{Visibility: &vis}) },
 		AlComentarios:   func(b bool) { a.cambiar(api.CastChanges{CommentsEnabled: &b}) },
 		AlChat:          func(b bool) { a.cambiar(api.CastChanges{ChatEnabled: &b}) },

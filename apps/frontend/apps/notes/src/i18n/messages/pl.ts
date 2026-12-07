@@ -567,6 +567,7 @@ export const pl: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Sekcja, która się rozwija i zwija',
   'editor.tableDesc': 'Wiersze i kolumny',
   'editor.columnsDesc': 'Rozmieść treść w kolumnach',
+  'editor.removeColumns': 'Usuń kolumny',
   'editor.hrDesc': 'Oddziel sekcje linią',
   'editor.statusDesc': 'Kolorowa etykieta stanu',
   'editor.dateDesc': 'Data wybrana z kalendarza',

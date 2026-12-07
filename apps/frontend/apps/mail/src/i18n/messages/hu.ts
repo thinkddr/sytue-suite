@@ -121,6 +121,7 @@ export const hu: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'A visszavonási idő mentve',
   'settings.readingSaved': 'Olvasási beállítások mentve',
+  'settings.onThisDevice': 'Ezen az eszközön',
   'settings.readingTitle': 'Olvasás',
   'settings.autoAdvanceTitle': 'Archiválás vagy törlés után',
   'settings.autoAdvanceDescription':

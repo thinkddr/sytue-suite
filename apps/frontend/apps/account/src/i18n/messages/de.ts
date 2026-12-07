@@ -266,7 +266,11 @@ export const de: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Dieser Benutzername ist nicht verfügbar.',
   'recovery.username.recent': 'Du hast deinen Benutzernamen vor weniger als 30 Tagen geändert.',
   'recovery.username.is_address':
-    'In einem persönlichen Konto ist dein Benutzername deine Sytue-Adresse und lässt sich hier nicht ändern.',
+    'Dein Benutzername ist deine Sytue-Adresse, und ihr Postfach ließ sich nicht umziehen – es hat sich nichts geändert.',
+  'recovery.username.address_hint':
+    'Dein Benutzername ist deine Sytue-Adresse: Wenn du ihn änderst, ändert sich deine Adresse. Mails an die alte erreichen dich weiterhin, und niemand sonst kann sie übernehmen. Du kannst ihn alle 30 Tage einmal ändern.',
+  'recovery.username.address_changed':
+    'Deine Adresse ist jetzt {address}. Mails an die alte erreichen dich weiterhin.',
   'recovery.phone.none': 'Noch keine Handynummer: Füge eine hinzu, um dich auch damit anzumelden.',
   'recovery.phone.new': 'Neue Handynummer',
   'recovery.phone.format': 'Mit Ländervorwahl, zum Beispiel +49 151 0000000.',

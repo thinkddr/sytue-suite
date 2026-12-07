@@ -19,6 +19,7 @@ import (
 	"net/mail"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -57,6 +58,11 @@ type Inbound struct {
 	// la bóveda (aplazar.go). Sin autoridad no se aplaza nada.
 	autoridad AutoridadCorreo
 	planes    planesDeEntrada
+	// avisos reserva el aviso a la persona de que su correo espera, uno por cuenta y
+	// día (aplazar.go); avisando son los avisos en curso y avisandoAplazada, cuántos.
+	avisos           reservasDeAviso
+	avisando         sync.WaitGroup
+	avisandoAplazada atomic.Int32
 	// authservID firma la cabecera Authentication-Results que el MX antepone
 	// (RFC 8601): el FQDN del MTA.
 	authservID string
@@ -105,11 +111,12 @@ func NewInbound(st *store.Store, objetos *objectstore.Client, resolver auth.Reso
 		privateObjects = objetos
 	}
 	var planes planesDeEntrada
+	var avisos reservasDeAviso
 	if st != nil {
-		planes = st
+		planes, avisos = st, st
 	}
 	return &Inbound{
-		autoridad: cfg.Autoridad, planes: planes,
+		autoridad: cfg.Autoridad, planes: planes, avisos: avisos,
 		store: st, blobs: objetos, privateObjects: privateObjects, resolver: resolver, autoSender: auto, logger: logger,
 		channels:      cfg.Channels,
 		calendario:    cfg.Calendario,

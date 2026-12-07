@@ -751,8 +751,20 @@ func (b *Buzon) enviar(rd *redaccion, vistos avisosVistos) {
 		b.avisarEnvio(err)
 		return
 	}
+	// La ventana que se eligió en Ajustes (preferencias.go), leída al pulsar Enviar.
+	ventana := b.ventanaDeshacer()
 	if rd.privado != nil {
-		b.confirmarEnvioPrivado(rd, de, s.Destinatarios(), crudo, time.Now().Add(VentanaDeshacer*time.Second))
+		// Con la bóveda, «Deshacer el envío» PROGRAMA la salida a ahora + la ventana y
+		// «Deshacer» la cancela (cancelarEnvioPrivado), como la web
+		// (`privateMailApi.sendEmail`). La hora se fija al dar el consentimiento y no
+		// aquí: leer el diálogo se comía la ventana, y con una corta podía salir sin
+		// dar tiempo a deshacer. Si se cierra la app durante la espera no se pierde ni
+		// sale dos veces: ya está cifrado en «Programados» y registrado en el relé, y
+		// sale cuando la cola de algún dispositivo con la bóveda abierta pase tras esa
+		// hora.
+		b.confirmarEnvioPrivado(rd, de, s.Destinatarios(), crudo, func() time.Time {
+			return time.Now().Add(time.Duration(ventana) * time.Second)
+		})
 		return
 	}
 	if rd.pararAuto != nil {
@@ -761,7 +773,7 @@ func (b *Buzon) enviar(rd *redaccion, vistos avisosVistos) {
 	rd.enviando = true
 	b.pintarBotonesRedactor(rd)
 	pedir(b, func(ctx context.Context) (api.MailEnvio, error) {
-		return b.S.Send(ctx, de, s.Destinatarios(), crudo, VentanaDeshacer)
+		return b.S.Send(ctx, de, s.Destinatarios(), crudo, ventana)
 	}, func(env api.MailEnvio, err error) {
 		rd.enviando = false
 		if err != nil {
@@ -782,15 +794,15 @@ func (b *Buzon) enviar(rd *redaccion, vistos avisosVistos) {
 		}
 		b.cerrar(rd)
 		b.alGuardarBorrador()
-		b.retenerRespuesta(env.ID, br.Responde)
+		b.retenerRespuesta(env.ID, br.Responde, ventana)
 		if rd.archivar {
 			b.archivarContestada(br.Responde)
 		}
 		a := ui.NuevoAviso(ui.AvisoExito, t.T("compose.sent", nil), "")
 		a.RotuloCerrar = t.T("ui.dismissNotification", nil)
 		if env.ID != "" {
-			a.Descripcion = t.T("compose.sendIn", i18n.Vars{"count": VentanaDeshacer})
-			a.Duracion = VentanaDeshacer * time.Second
+			a.Descripcion = t.T("compose.sendIn", i18n.Vars{"count": ventana})
+			a.Duracion = time.Duration(ventana) * time.Second
 			a.RotuloAccion = t.T("compose.undo", nil)
 			reabrir := br
 			reabrir.ID = ""
@@ -967,7 +979,7 @@ type respuestaRetenida struct {
 // se marca `\Answered` —lo que Thunderbird o el iPhone leen— cuando el envío SALE.
 // Durante la ventana de deshacer sigue retenido en la cola y puede no salir nunca;
 // sin ventana (sin id de envío), ya salió.
-func (b *Buzon) retenerRespuesta(envio, id string) {
+func (b *Buzon) retenerRespuesta(envio, id string, ventana int) {
 	// Lo de una cuenta externa se contesta por su proveedor, que lleva sus marcas.
 	if _, externo := origenExterno(id); id == "" || externo {
 		return
@@ -987,7 +999,7 @@ func (b *Buzon) retenerRespuesta(envio, id string) {
 	}
 	r := &respuestaRetenida{id: id}
 	ctx, ciclo := b.ctx, b.ciclo
-	r.parar = b.Esperar(VentanaDeshacer*time.Second, func() {
+	r.parar = b.Esperar(time.Duration(ventana)*time.Second, func() {
 		// Stop no retira un callback que el reloj ya entregó al hilo de la interfaz.
 		if ctx.Err() != nil || ciclo != b.ciclo || b.respuestas[envio] != r {
 			return

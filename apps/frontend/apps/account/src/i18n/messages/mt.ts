@@ -243,7 +243,11 @@ export const mt: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Dan l-isem tal-utent mhuwiex disponibbli.',
   'recovery.username.recent': 'Biddilt l-isem tal-utent inqas minn 30 jum ilu.',
   'recovery.username.is_address':
-    'F’kont personali l-isem tal-utent huwa l-indirizz Sytue tiegħek, għalhekk ma jinbidilx minn hawn.',
+    'L-isem tal-utent tiegħek huwa l-indirizz Sytue tiegħek u l-kaxxa postali tiegħu ma setgħetx tiġi mċaqalqa, għalhekk ma nbidel xejn.',
+  'recovery.username.address_hint':
+    'L-isem tal-utent tiegħek huwa l-indirizz Sytue tiegħek: jekk tbiddlu, jinbidel l-indirizz tiegħek. Dak il-qadim jibqa’ jirċievi l-posta tiegħek u ħadd ieħor ma jista’ jieħdu. Tista’ tbiddlu darba kull 30 jum.',
+  'recovery.username.address_changed':
+    'L-indirizz tiegħek issa huwa {address}. Il-posta mibgħuta lil dak il-qadim għadha tasallek.',
   'recovery.phone.none': 'Għad m’għandekx numru tal-mowbajl: żid wieħed biex tidħol ukoll bih.',
   'recovery.phone.new': 'Numru tal-mowbajl ġdid',
   'recovery.phone.format': 'Bil-kodiċi tal-pajjiż, pereżempju +356 7900 0000.',

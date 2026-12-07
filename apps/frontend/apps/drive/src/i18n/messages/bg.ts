@@ -205,6 +205,9 @@ export const bg: AppCatalog<typeof en> = {
   'files.selection.count': { one: 'Избран: 1', other: 'Избрани: {count}' },
   'files.selection.move': 'Преместване',
   'files.selection.download': 'Изтегляне',
+  'files.zip.tooLarge':
+    'Избраното надхвърля 512 MB и не се побира в ZIP, подготвен в браузъра. Може да се изтегли на части.',
+  'files.zip.failed': 'ZIP файлът не можа да бъде подготвен.',
   'files.selection.trash': 'Кошче',
   'files.selection.clear': 'Изчистване на избора',
   'shortcuts.title': 'Клавишни комбинации',

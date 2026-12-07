@@ -6,6 +6,7 @@ package photos
 import (
 	"context"
 
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/galeriacifrada"
 )
@@ -102,7 +103,7 @@ func (a *App) Cerrar() {
 	a.huellas.Clear()
 	if a.w != nil {
 		a.w.Canvas().SetOnTypedKey(nil)
-		a.w.Canvas().SetOnTypedRune(nil)
+		ui.RanuraDeRunas(a.w.Canvas(), nil)
 		a.w.SetOnDropped(nil)
 	}
 }

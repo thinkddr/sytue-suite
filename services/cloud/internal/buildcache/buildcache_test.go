@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 
@@ -23,6 +24,53 @@ type fakeAPI struct {
 	politicas []politica
 	rotadas   int
 	falla     error
+	// borrados apunta, en orden, lo que Retirar borra en Scaleway.
+	borrados []string
+	// proyectoOcupado: Scaleway aún está borrando el espacio de nombres.
+	proyectoOcupado bool
+}
+
+func (f *fakeAPI) BuscarProyecto(_ context.Context, name string) (string, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	id, ok := f.proyectos[name]
+	return id, ok, nil
+}
+
+func (f *fakeAPI) BorrarApplication(_ context.Context, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.borrados = append(f.borrados, "app "+name)
+	return nil
+}
+
+func (f *fakeAPI) BorrarEspacioDeNombres(_ context.Context, projectID, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.borrados = append(f.borrados, "espacio "+projectID+"/"+name)
+	return nil
+}
+
+func (f *fakeAPI) BorrarProyecto(_ context.Context, projectID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.proyectoOcupado {
+		return errors.New("precondition failed: project has resources")
+	}
+	f.borrados = append(f.borrados, "proyecto "+projectID)
+	for n, id := range f.proyectos {
+		if id == projectID {
+			delete(f.proyectos, n)
+		}
+	}
+	return nil
+}
+
+func (f *fakeAPI) BorrarEtiqueta(_ context.Context, projectID, espacio, imagen, etiqueta string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.borrados = append(f.borrados, "etiqueta "+projectID+"/"+espacio+"/"+imagen+":"+etiqueta)
+	return nil
 }
 
 type politica struct{ nombre, app, proyecto, permiso string }
@@ -81,6 +129,64 @@ func (s *fakeSecretos) Guardar(_ context.Context, name, _ string, cfg []byte) er
 	defer s.mu.Unlock()
 	s.datos[name] = cfg
 	return nil
+}
+
+func (s *fakeSecretos) Borrar(_ context.Context, name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.datos, name)
+	return nil
+}
+
+// TestRetirarDeshaceLaCacheDelTenant: al purgar el tenant se borran el Secret, la
+// application, el espacio de nombres (con las capas de sus builds) y el proyecto; y
+// quien registre después el mismo slug recibe una key nueva, no la muerta del Secret
+// que habría quedado. Si Scaleway aún no deja borrar el proyecto, el error vuelve
+// para que la purga reintente, y repetir no falla. Visto en rojo borrando otro Secret
+// y sin devolver el error del proyecto.
+func TestRetirarDeshaceLaCacheDelTenant(t *testing.T) {
+	api := nuevoFakeAPI()
+	sec := &fakeSecretos{datos: map[string][]byte{}}
+	p := NewProvisioner(api, sec, "rg.fr-par.scw.cloud")
+	ctx := t.Context()
+	if _, err := p.Asegurar(ctx, "acme"); err != nil {
+		t.Fatal(err)
+	}
+	api.proyectoOcupado = true
+	if err := p.Retirar(ctx, "acme"); err == nil {
+		t.Fatal("con el proyecto aún ocupado, Retirar dijo que había terminado")
+	}
+	api.proyectoOcupado = false
+	if err := p.Retirar(ctx, "acme"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := sec.Existe(ctx, "build-cache-acme"); ok {
+		t.Fatal("el Secret de la caché sigue en el namespace de builds")
+	}
+	quiero := []string{
+		"app sytue-cloud-cache-acme", "espacio proj-sytue-cloud-cache-acme/sytue-cache-acme",
+		"app sytue-cloud-cache-acme", "espacio proj-sytue-cloud-cache-acme/sytue-cache-acme",
+		"proyecto proj-sytue-cloud-cache-acme",
+	}
+	if !slices.Equal(api.borrados, quiero) {
+		t.Fatalf("borrados = %v\nquiero    %v", api.borrados, quiero)
+	}
+	// Repetir, con todo ya borrado, no falla ni borra nada más que buscar.
+	if err := p.Retirar(ctx, "acme"); err != nil {
+		t.Fatal(err)
+	}
+	// Otra organización con el mismo slug: su primera build acuña una key.
+	antes := api.rotadas
+	if _, err := p.Asegurar(ctx, "acme"); err != nil {
+		t.Fatal(err)
+	}
+	if api.rotadas != antes+1 {
+		t.Fatal("tras la purga, la caché del mismo slug no acuñó una key nueva")
+	}
+	// Un slug que no vale como nombre de caché nunca la tuvo: nada que hacer.
+	if err := p.Retirar(ctx, "Con Mayúsculas"); err != nil {
+		t.Fatalf("slug sin caché: %v", err)
+	}
 }
 
 // TestLaCredencialDeCacheVaAcotadaAlProyectoDelTenant: la primera build de un tenant crea
@@ -209,5 +315,33 @@ func TestElSecretEsDelRegistryYDelTenant(t *testing.T) {
 	}
 	if ok, err := s.Existe(t.Context(), "build-cache-acme"); !ok || err != nil {
 		t.Errorf("Existe tras guardar = %v, %v", ok, err)
+	}
+}
+
+// TestBorrarIntermediaQuitaSoloLaEtiquetaDeLaBuild: la imagen intermedia de una build de
+// buildpacks se borra por su etiqueta, en el espacio de nombres de la caché DEL TENANT; sin
+// proyecto de caché no hay nada que borrar, y un slug que no vale no llega a Scaleway.
+// Visto en rojo pidiéndolo aunque no hubiera proyecto de caché.
+func TestBorrarIntermediaQuitaSoloLaEtiquetaDeLaBuild(t *testing.T) {
+	api := nuevoFakeAPI()
+	p := NewProvisioner(api, &fakeSecretos{datos: map[string][]byte{}}, "rg.fr-par.scw.cloud")
+	ctx := t.Context()
+	if err := p.BorrarIntermedia(ctx, "acme", "acme-web", "build-1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(api.borrados) != 0 {
+		t.Fatalf("sin proyecto de caché pidió borrar: %v", api.borrados)
+	}
+	if _, err := p.Asegurar(ctx, "acme"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.BorrarIntermedia(ctx, "acme", "acme-web", "build-1"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(api.borrados, []string{"etiqueta proj-sytue-cloud-cache-acme/sytue-cache-acme/acme-web:build-1"}) {
+		t.Fatalf("borrados = %v", api.borrados)
+	}
+	if err := p.BorrarIntermedia(ctx, "../otro", "x", "y"); !errors.Is(err, ErrTenant) {
+		t.Fatalf("con un slug que no vale: %v", err)
 	}
 }

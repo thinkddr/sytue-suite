@@ -99,6 +99,7 @@ export const ro: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Notificări {app} după tip',
   'inbox.prefsKindCritical': 'Mereu active: îți cer să acționezi',
   'inbox.prefsKind.messages': 'E-mailuri noi',
+  'inbox.prefsKind.heldMail': 'Corespondență reținută până la mutarea în seif',
   'inbox.prefsKind.directMessages': 'Mesaje directe',
   'inbox.prefsKind.mentions': 'Mențiuni',
   'inbox.prefsKind.invitations': 'Invitații',
@@ -774,6 +775,8 @@ export const ro: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} nu au răspuns, așa că pot lipsi rezultate. Încercați din nou peste puțin timp.',
   'search.partialJoin': ' și ',
+  'recent.onDevice':
+    'Nu apare aici: {sources}. Activitatea este criptată pe dispozitivele dumneavoastră; o vedeți în aplicația respectivă.',
   'search.showing': 'Se afișează {count} din {total} rezultate.',
   'search.loadMore': 'Încarcă mai multe rezultate',
   'search.loadMoreFailed': 'Nu s-au putut încărca mai multe rezultate. Încearcă din nou.',

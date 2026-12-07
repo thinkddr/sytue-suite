@@ -60,6 +60,23 @@ RUN : "$SYTUE_SECURITY_REFRESH" \
       ffmpeg \
  && rm -rf /var/lib/apt/lists/*
 
+# Lo que piden el transcodificador y «Convertir a otro formato» (domain.Formatos,
+# con los argumentos de apps/nucleo/local/conversor): H.264 y AAC (MP4, MOV, M4A
+# y el HLS), VP9 y Opus (WebM y Opus), GIF, MP3 y el WebP del póster, más los
+# contenedores de cada conversión. Si un paquete de Debian dejara alguno fuera,
+# falla el build y no un trabajo en producción.
+RUN set -e; \
+    codificadores="$(ffmpeg -hide_banner -encoders)"; \
+    for c in libx264 aac libvpx-vp9 libopus gif libmp3lame libwebp; do \
+      printf '%s\n' "$codificadores" | grep -Eq "^ [A-Z.]{6} $c " \
+        || { echo "ffmpeg sin el codificador $c" >&2; exit 1; }; \
+    done; \
+    contenedores="$(ffmpeg -hide_banner -muxers)"; \
+    for m in mp4 mov webm matroska gif mp3 ipod ogg hls; do \
+      printf '%s\n' "$contenedores" | grep -Eq "^ [D ]E $m " \
+        || { echo "ffmpeg sin el contenedor $m" >&2; exit 1; }; \
+    done
+
 WORKDIR /app
 COPY --from=build /out/cast /app/cast
 

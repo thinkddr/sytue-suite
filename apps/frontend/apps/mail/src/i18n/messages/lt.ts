@@ -121,6 +121,7 @@ export const lt: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Atšaukimo laikas išsaugotas',
   'settings.readingSaved': 'Skaitymo nustatymai įrašyti',
+  'settings.onThisDevice': 'Šiame įrenginyje',
   'settings.readingTitle': 'Skaitymas',
   'settings.autoAdvanceTitle': 'Suarchyvavus ar ištrynus',
   'settings.autoAdvanceDescription': 'Kas atsidaro, kai skaitomas pokalbis palieka aplanką.',

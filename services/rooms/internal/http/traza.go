@@ -12,12 +12,12 @@ import (
 // ReglasDeTraza son los accesos que deja la traza de Rooms (docs/security.md
 // §1.7, platform/pkg/auditlog): quién entra o sale de un equipo o un canal y con
 // qué papel (también aceptando la invitación de otra organización), crear,
-// cambiar, archivar o borrar canales, la política de contacto con gente de
-// fuera, conectar webhooks, puentes y bots (lo que saca mensajes fuera), entrar
-// en una llamada (el JWT de LiveKit), grabarla y bajar o borrar la grabación, y
-// exportarlo todo. El objetivo es el id del canal, el equipo, la sala o la
-// grabación; nunca un mensaje. Los adjuntos de un canal viven en Drive y se
-// anotan allí.
+// cambiar, archivar, hacer privados o borrar canales, la política de contacto
+// con gente de fuera, conectar webhooks, puentes y bots (lo que saca mensajes
+// fuera), entrar en una llamada (el JWT de LiveKit), grabarla y bajar o borrar
+// la grabación, y exportarlo todo. El objetivo es el id del canal, el equipo, la
+// sala o la grabación; nunca un mensaje. Los adjuntos de un canal viven en Drive
+// y se anotan allí.
 // TestReglasDeTrazaExisten comprueba que cada regla sigue casando con una ruta.
 var ReglasDeTraza = []auditlog.Regla{
 	{Metodo: http.MethodGet, Ruta: "/api/v1/export", Accion: "export"},
@@ -32,6 +32,8 @@ var ReglasDeTraza = []auditlog.Regla{
 	{Metodo: http.MethodPost, Ruta: "/api/v1/teams/{teamID}/channels", Accion: "rooms.channel.create", Param: "teamID"},
 	{Metodo: http.MethodPatch, Ruta: "/api/v1/channels/{channelID}", Accion: "rooms.channel.update", Param: "channelID"},
 	{Metodo: http.MethodDelete, Ruta: "/api/v1/channels/{channelID}", Accion: "rooms.channel.delete", Param: "channelID"},
+	// Quién cerró un canal público: desde ese momento lo deja de leer el equipo.
+	{Metodo: http.MethodPost, Ruta: "/api/v1/channels/{channelID}/make-private", Accion: "rooms.channel.private", Param: "channelID"},
 	{Metodo: http.MethodPost, Ruta: "/api/v1/channels/{channelID}/members", Accion: "rooms.channel.member.add", Param: "channelID"},
 	{Metodo: http.MethodDelete, Ruta: "/api/v1/channels/{channelID}/members/{sub}", Accion: "rooms.channel.member.remove", Param: "channelID"},
 	{Metodo: http.MethodPatch, Ruta: "/api/v1/channels/{channelID}/members/{sub}", Accion: "rooms.channel.member.role", Param: "channelID"},

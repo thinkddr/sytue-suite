@@ -120,6 +120,10 @@ type OpcionesFirma struct {
 	// Es una función y no una URL para que este paquete no tenga que saber de HTTP:
 	// quien firma decide de dónde sale el sello y con qué plazo.
 	Sello pedirSelloFn
+
+	// selloDeDocumento hace del hueco un sello de tiempo de DOCUMENTO
+	// (/DocTimeStamp, /SubFilter /ETSI.RFC3161) en vez de una firma: ver pdfltv.go.
+	selloDeDocumento bool
 }
 
 var (
@@ -378,6 +382,16 @@ func (e *PDFEnsamblador) aparienciaDeFirma(opts OpcionesFirma) int {
 // dictDeFirma es el diccionario /Sig con el hueco y el /ByteRange de relleno.
 // El hueco se rellena DESPUÉS, cuando ya se sabe dónde cayó en el fichero.
 func dictDeFirma(opts OpcionesFirma) pdfDict {
+	if opts.selloDeDocumento {
+		// Sin nombre, motivo ni fecha declarada: el sello los dice él mismo.
+		return pdfDict{
+			"Type":      pdfName("DocTimeStamp"),
+			"Filter":    pdfName("Adobe.PPKLite"),
+			"SubFilter": pdfName("ETSI.RFC3161"),
+			"ByteRange": pdfArray{int64(0), int64(marcaByteRange), int64(marcaByteRange), int64(marcaByteRange)},
+			"Contents":  pdfString(make([]byte, tamanoHuecoFirma)),
+		}
+	}
 	d := dictDeFirmaBase(opts)
 	if opts.Bloquear {
 		// /P 1: no se admite NINGÚN cambio posterior. Los otros valores del
@@ -480,7 +494,7 @@ const subFiltroPAdES = "ETSI.CAdES.detached"
 
 // localizarHueco encuentra la cadena hexadecimal reservada para la firma.
 func localizarHueco(datos []byte) (int, int, error) {
-	if !bytes.Contains(datos, []byte("/SubFilter /"+subFiltroPAdES)) {
+	if !bytes.Contains(datos, []byte("/SubFilter /"+subFiltroPAdES)) && !bytes.Contains(datos, []byte("/SubFilter /ETSI.RFC3161")) {
 		return 0, 0, fmt.Errorf("pdf: no se encontró el diccionario de firma")
 	}
 	i := bytes.Index(datos, marcaHueco)

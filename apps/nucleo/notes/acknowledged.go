@@ -31,6 +31,9 @@ func (r *Repository) ResumeNoteAcknowledged(ctx context.Context, id, notebook st
 	if id == "" || notebook == "" || acknowledge == nil {
 		return api.Note{}, false, ErrSource
 	}
+	if r.filas != nil {
+		return api.Note{}, false, nil // sobre filas no queda ninguna a medias
+	}
 	raw, found, err := r.engine.ResumeAcknowledged(ctx, "update-note", noteMutationRequest{id, notebook, in, in.ExpectedUpdatedAt}, func(ctx context.Context, exact []byte) error {
 		var accepted api.Note
 		if json.Unmarshal(exact, &accepted) != nil || accepted.ID != id || accepted.NotebookID != notebook {

@@ -25,7 +25,9 @@ Los dos campos de la Pantalla valen cero en la edición conectada, que sigue igu
 
 Los textos son propios de la edición y no tienen web: van en `textosLocales` (es, en) y
 `traduccionesLocales` (los otros veinticuatro idiomas), con claves sin punto para que no se
-confundan con las del catálogo.
+confundan con las del catálogo. Las dos notas del OCR del equipo (`ocrTesseract`,
+`ocrWindows`) las usa también la edición conectada con el Drive en la bóveda, que reconoce
+en el dispositivo como esta (`api.PDFOCRDelEquipo`); la web no reconoce con la bóveda.
 */
 
 // AutoridadSello es una autoridad de sellado de la lista: cómo se llama y su dirección.
@@ -65,6 +67,14 @@ var textosLocales = map[string][2]string{ // clave: {es, en}
 	"anclasNinguno": {"No hay certificados de confianza en {carpeta}: se comprueba si el documento cambió, pero no quién firmó. Añade ahí los certificados raíz (.pem, .crt, .cer) en que confías.", "There are no trusted certificates in {carpeta}: the check says whether the document changed, but not who signed it. Add the root certificates (.pem, .crt, .cer) you trust there."},
 	"anclasElegir":  {"Elegir carpeta…", "Choose folder…"},
 	"revocacion":    {"No se comprueba si un certificado ha sido revocado (OCSP, CRL): no se conecta a nadie para verificar.", "Whether a certificate has been revoked (OCSP, CRL) is not checked: nothing is contacted to verify."},
+	"ocrTesseract": {
+		"El texto se añade como capa invisible: no cambia ni un píxel del escaneo. Se reconoce con Tesseract en este equipo; el documento no sale de él.",
+		"The text is added as an invisible layer: not a pixel of the scan changes. It is recognised with Tesseract on this device; the document does not leave it.",
+	},
+	"ocrWindows": {
+		"El texto se añade como capa invisible: no cambia ni un píxel del escaneo. Se reconoce con el OCR de Windows en este equipo; el documento no sale de él.",
+		"The text is added as an invisible layer: not a pixel of the scan changes. It is recognised with Windows OCR on this device; the document does not leave it.",
+	},
 }
 
 // propio es un texto de la edición local, en el idioma de la interfaz: español e inglés
@@ -76,6 +86,16 @@ func (p *Pantalla) propio(clave string, vars ...string) string {
 		s = strings.ReplaceAll(s, "{"+vars[i]+"}", vars[i+1])
 	}
 	return s
+}
+
+// NotaOCRDelEquipo es la nota de «Reconocer texto» cuando reconoce el propio equipo:
+// donde es lo que dice `api.PDFOCRDelEquipo.Donde` («tesseract» o «sistema»).
+func NotaOCRDelEquipo(idioma i18n.Locale, donde string) string {
+	clave := "ocrTesseract"
+	if donde == "sistema" {
+		clave = "ocrWindows"
+	}
+	return i18n.Propios{Base: textosLocales, Traducciones: traduccionesLocales}.En(idioma, clave)
 }
 
 // direccionDeSello acepta solo http(s) con host.

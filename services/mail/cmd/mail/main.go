@@ -386,6 +386,7 @@ func run() error {
 
 		MaxAuthFailuresPerMinPerIP: cfg.MaxAuthFailuresPerMinPerIP,
 		Hub:                        hubNotifier,
+		Traza:                      traza,
 	})
 
 	// --- Arranque concurrente de todos los servidores + worker de cola ---

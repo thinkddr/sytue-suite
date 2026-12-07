@@ -648,7 +648,7 @@ func TestAbrirUnaAppEsEstarEnLinea(t *testing.T) {
 func TestUnAvisoDeUnProductoQueNoExisteNoSeSigue(t *testing.T) {
 	a := test.NewApp()
 	defer a.Quit()
-	s := &Suite{app: a, apex: "sytue.eu"}
+	s := &Suite{compartida: &compartida{app: a, apex: "sytue.eu"}}
 	for _, origen := range []string{"zzz", "", "mail.otro"} {
 		s.seguirAviso(escritorio.Destino{Origen: origen, Ruta: "/x"})
 	}

@@ -208,6 +208,7 @@ export const en = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Undo send window saved',
   'settings.readingSaved': 'Reading settings saved',
+  'settings.onThisDevice': 'On this device',
   'settings.readingTitle': 'Reading',
   'settings.autoAdvanceTitle': 'After archiving or deleting',
   'settings.autoAdvanceDescription':

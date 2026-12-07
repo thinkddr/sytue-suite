@@ -78,7 +78,29 @@ func (s *Server) handleMeExport(w http.ResponseWriter, r *http.Request) {
 		_ = p.Fallo(err)
 		return
 	}
-	_ = p.Cerrar()
+	if p.Cerrar() == nil {
+		s.anotarCopiaExportada(r, c.Tenant, c.Subject)
+	}
+}
+
+// anotarCopiaExportada deja en las solicitudes de acceso o de portabilidad abiertas
+// de la persona, en la organización de esta exportación, que ya generó su copia
+// (ADR 0089): Hub pide esta parte en cada «Tus datos». Mejor esfuerzo: la copia ya
+// salió, y lo que falte en la historia se ve al revisarla.
+func (s *Server) anotarCopiaExportada(r *http.Request, tenant, sub string) {
+	ctx := r.Context()
+	if tenant == "" {
+		return
+	}
+	org, err := s.store.GetOrgBySlug(ctx, tenant)
+	if err != nil {
+		return
+	}
+	if n, err := s.store.AnotarCopiaExportada(ctx, org.ID, sub); err != nil {
+		s.log.WarnContext(ctx, "rgpd: no se anotó la copia generada en su solicitud", "error", err)
+	} else if n > 0 {
+		_ = s.store.Audit(ctx, nil, auditEntry(sub, org.ID, "privacy.request.copy_exported", "", r))
+	}
 }
 
 func (s *Server) exportarCuenta(ctx context.Context, sub string, p *portabilidad.Paquete) error {

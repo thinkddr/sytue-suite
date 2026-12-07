@@ -119,8 +119,9 @@ type Handler struct {
 	execLimiter httpx.RateLimiter
 	publicURL   string
 	hubNotifier *hubnotify.Client
-	// avisosLlamada calla el aviso de «Llamar desde el documento» durante su ventana.
-	avisosLlamada avisosDeLlamada
+	// avisosLlamada calla el aviso de «Llamar desde el documento» durante su ventana,
+	// en un cubo compartido entre réplicas (cuboDeAvisosDeLlamada).
+	avisosLlamada fichasCompartidas
 	idBaseURL     string
 	idSecreto     string
 	correo        correo.Config
@@ -244,6 +245,9 @@ func New(d Deps) *Handler {
 		secretoInterno:         d.SecretoInterno,
 		resourceSourceSecret:   d.ResourceSourceSecret,
 		resourceSourceSessions: d.ResourceSourceSessions,
+	}
+	if d.Store != nil {
+		h.avisosLlamada = cuboDeAvisosDeLlamada(d.Store)
 	}
 	if d.Service != nil && d.Objects != nil {
 		// La protección de hojas lee el modelo vigente de documentos con la base en S3.

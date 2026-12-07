@@ -80,6 +80,15 @@ export const hu: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Határidő meghosszabbítva',
   'privacidad.evento.erasureStarted': 'Törlés elindítva',
   'privacidad.evento.erasureCompleted': 'Törlés befejezve',
+  'privacidad.copia.titulo': 'Az adatok másolata',
+  'privacidad.copia.explica':
+    'A másolatot maga a személy készíti el „Az Ön adatai” oldalon, a saját bejelentkezésével: így benne van a végpontok között titkosított tartalom is, amely csak az ő eszközein nyílik meg, és a szervezetben senki sem látja. Kap egy e-mailt a hivatkozással, az előzmények pedig rögzítik, mikor készítette el.',
+  'privacidad.copia.pedir': 'Kérd meg a másolatra',
+  'privacidad.copia.pedida': 'E-mail elküldve: a személy most már elkészítheti a másolatát.',
+  'privacidad.copia.sinCuenta':
+    'Ennek a személynek nincs fiókja a szervezetedben: készítsd el a másolatot kézzel, és írd be a döntésbe, mit kapott.',
+  'privacidad.evento.copyRequested': 'Megkérték a másolat elkészítésére',
+  'privacidad.evento.copyExported': 'Elkészítette a másolatát',
   'privacidad.supresion.titulo': 'Fiók törlése',
   'privacidad.supresion.explica':
     'A fiók azonnal és visszavonhatatlanul megszűnik, a bejelentkezési módjai törlődnek. Néhány percen belül a profilja anonimizálódik, és törlődik, amit más szolgáltatások tárolnak a személyről. Amit a személy a szervezet számára hozott létre (postafiók, fájlok, események), a szervezetnél marad.',

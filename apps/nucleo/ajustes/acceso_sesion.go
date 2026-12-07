@@ -179,6 +179,91 @@ func SuspenderAccesoSesion(ctx context.Context, almacen string, esperado AccesoS
 	})
 }
 
+// rutaCierreSesion es el fichero cuyo cerrojo tiene el cierre de sesión de `almacen`
+// mientras dura su pausa (CerrojoCierreSesion).
+func rutaCierreSesion(almacen string) (string, error) {
+	route, err := rutaAccesoSesion(almacen)
+	if err != nil {
+		return "", err
+	}
+	return route + ".cierre", nil
+}
+
+// CerrojoCierreSesion lo toma el cierre de sesión antes de pausar el acceso y lo
+// suelta después de confirmar o de deshacer la pausa: mientras lo tiene, la pausa es
+// suya. Es un cerrojo del sistema sobre un fichero, así que se suelta solo si el
+// proceso muere. Una pausa que nadie sostiene es la de un cierre que murió a medias
+// —la app cerrada a la fuerza porque parecía colgada, o matada en segundo plano— y
+// LevantarPausaHuerfana la quita. Sin esto, esa pausa no la quitaba nada: ni el
+// refresco, que la conserva a propósito, ni otro cierre, y ninguna app privada volvía
+// a abrir en el dispositivo.
+//
+// En Android las pausas las lleva el intermediario, que no comparte ficheros entre
+// apps: aquí no hay nada que sostener.
+func CerrojoCierreSesion(ctx context.Context, almacen string) (func(), error) {
+	if _, native := clienteTrabajoPlataforma(); native {
+		return func() {}, nil
+	}
+	route, err := rutaCierreSesion(almacen)
+	if err != nil {
+		return nil, err
+	}
+	file, err := os.OpenFile(route, os.O_CREATE|os.O_RDWR, permisoFichero)
+	if err != nil {
+		return nil, err
+	}
+	return CerrojoFichero(ctx, file)
+}
+
+// LevantarPausaHuerfana quita la pausa de `esperado` si ningún cierre de sesión la
+// sostiene (CerrojoCierreSesion), y dice si la quitó. Con un cierre vivo, en este
+// proceso o en otro, no toca nada: esa pausa es la que deja vaciar el trabajo antes de
+// confirmar. Tampoco toca otra sesión ni una que ya no está activa (mismaSesion). Lo
+// que levanta es solo la admisión de trabajo nuevo de la misma sesión, como el abort
+// del propio cierre: no rota el testigo ni da acceso a nada que no tuviera.
+//
+// En Android devuelve false: el intermediario no sabe aún cuándo murió el cierre que
+// pausó, y lo que queda allí es Salir, que pasa por la pausa.
+func LevantarPausaHuerfana(ctx context.Context, almacen string, esperado AccesoSesion) (bool, error) {
+	if _, native := clienteTrabajoPlataforma(); native {
+		return false, nil
+	}
+	route, err := rutaCierreSesion(almacen)
+	if err != nil {
+		return false, err
+	}
+	file, err := os.OpenFile(route, os.O_CREATE|os.O_RDWR, permisoFichero)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = file.Close() }() // cerrar el fichero suelta el cerrojo
+	libre, err := intentarCerrojo(file, false)
+	if err != nil || !libre {
+		return false, err
+	}
+	levantada := false
+	err = conAccesoSesion(ctx, almacen, func(route string) error {
+		actual, err := leerAcceso(route)
+		if err != nil {
+			return err
+		}
+		if !mismaSesion(actual, esperado) || !actual.Suspendido {
+			return nil
+		}
+		actual.Suspendido = false
+		data, err := json.Marshal(actual)
+		if err != nil {
+			return err
+		}
+		if err := EscribirEntero(route, data); err != nil {
+			return err
+		}
+		levantada = true
+		return nil
+	})
+	return levantada, err
+}
+
 // CerrojoTrabajoSesion shares a lease between the products of exactly this
 // identity. It checks the witness AFTER acquiring the lease, before any data IO.
 // Other identities and OIDC refresh do not wait for this network lifetime.

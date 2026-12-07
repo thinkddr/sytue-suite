@@ -168,6 +168,13 @@ func TestPrivateOutboundScheduleAndCancelKeepExactEncryptedMessageWithoutSMTP(t 
 	if err != nil || len(messages) != 1 {
 		t.Fatal("cancel erased the original queued message", len(messages), err)
 	}
+	// «Deshacer» de la web reabre el borrador que `scheduled.cancel` dice que volvió;
+	// si no es este, reabriría uno que no existe y caería a la copia sin adjuntos.
+	// VISTO EN ROJO (2026-12-06), con el envío guardado como "queued_"+operación: «lo
+	// cancelado vuelve a Borradores como "queued_…" y la web lo busca como "outgoing_…"».
+	if messages[0].ID != OutboundMessageID(input.Operation) {
+		t.Fatalf("lo cancelado vuelve a Borradores como %q y la web lo busca como %q", messages[0].ID, OutboundMessageID(input.Operation))
+	}
 	body, err := f.repo.Raw(t.Context(), messages[0].ID)
 	if err != nil {
 		t.Fatal(err)

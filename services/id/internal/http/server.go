@@ -984,6 +984,7 @@ func (s *Server) Router() http.Handler {
 					r.Get("/admin/privacy/requests/{id}", s.handleAdminGetPrivacyRequest)
 					r.Patch("/admin/privacy/requests/{id}", s.handleAdminUpdatePrivacyRequest)
 					r.Post("/admin/privacy/requests/{id}/extend", s.handleAdminExtendPrivacyRequest)
+					r.Post("/admin/privacy/requests/{id}/copy", s.handleAdminPrivacyRequestCopy)
 				})
 				r.With(s.requireStepUp).Post("/admin/privacy/requests/{id}/erase", s.handleAdminErasePrivacyRequest)
 				// Etiquetas de sensibilidad (mig 0024): la TAXONOMÍA de clasificación de la

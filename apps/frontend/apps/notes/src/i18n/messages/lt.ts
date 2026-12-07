@@ -568,6 +568,7 @@ export const lt: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Skyrius, kuris atsidaro ir užsidaro',
   'editor.tableDesc': 'Eilutės ir stulpeliai',
   'editor.columnsDesc': 'Išdėstykite turinį stulpeliais',
+  'editor.removeColumns': 'Pašalinti stulpelius',
   'editor.hrDesc': 'Atskirkite skyrius linija',
   'editor.statusDesc': 'Spalvota būsenos etiketė',
   'editor.dateDesc': 'Iš kalendoriaus pasirinkta data',

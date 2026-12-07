@@ -91,6 +91,33 @@ func TestRecentAggregatesAndDegrades(t *testing.T) {
 	}
 }
 
+// Un origen cuya fuente está en el repositorio privado no es un origen caído: sale
+// marcado Private, sin error y sin resultados, para que quien enseña la actividad la lea
+// del dispositivo o diga que falta (ADR 0078, enmienda del 2026-12-06).
+//
+// VISTO EN ROJO (2026-12-06): sin el caso de ErrFuentePrivada en fanOut, «notes =
+// {Private:false Error:"notes: conector: la fuente de este producto está en el
+// repositorio privado"}, quiero Private sin error», con su aviso de origen caído en el log.
+func TestRecentMarcaLosOrigenesPrivados(t *testing.T) {
+	notes := stubSearcher{src: domain.SourceNotes, recentErr: fmt.Errorf("notes: %w", connectors.ErrFuentePrivada)}
+	drive := stubSearcher{src: domain.SourceDrive, recentHits: []domain.SearchHit{
+		{Source: domain.SourceDrive, ID: "f", Timestamp: ts("2026-07-01T10:00:00Z")},
+	}}
+	resp := New(connectors.NewRegistry(notes, drive), time.Second, 20).Recent(context.Background(), "tok", nil, 10)
+	for _, sr := range resp.Sources {
+		if sr.Source == domain.SourceNotes {
+			if !sr.Private || sr.HasError() || len(sr.Hits) != 0 {
+				t.Errorf("notes = {Private:%v Error:%q}, quiero Private sin error", sr.Private, sr.Error)
+			}
+		} else if sr.Private || sr.HasError() {
+			t.Errorf("%s = %+v, quiero un origen normal", sr.Source, sr)
+		}
+	}
+	if len(resp.Hits) != 1 {
+		t.Errorf("hits = %d, quiero el de drive", len(resp.Hits))
+	}
+}
+
 // TestRecentEmpty fija que sin conectores la respuesta es válida y vacía (no
 // nil-panic), y que el límite se acota al máximo configurado.
 func TestRecentEmpty(t *testing.T) {

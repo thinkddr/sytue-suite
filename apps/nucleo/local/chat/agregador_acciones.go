@@ -538,7 +538,8 @@ func (a *Agregador) Follow(_ context.Context, raiz string, seguir bool) error {
 // MaxHilos es cuántos hilos da «Hilos» (una sola página).
 const MaxHilos = 100
 
-// MyThreads son los hilos que tienen a mano las cuentas en los que quien mira escribió
+// MyThreads son los hilos que dan las cuentas (Matrix los pide a su servidor; las demás,
+// los de lo cargado, porque sus API no tienen una lista de hilos) en los que quien mira escribió
 // (la raíz o alguna respuesta) o que sigue a mano, menos los que dejó de seguir; del de
 // actividad más reciente al más viejo. Sin páginas: todos de una vez, hasta MaxHilos.
 func (a *Agregador) MyThreads(ctx context.Context, antes string) ([]api.RoomsThreadSummary, string, error) {

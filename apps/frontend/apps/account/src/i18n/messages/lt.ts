@@ -245,7 +245,11 @@ export const lt: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Šis naudotojo vardas neprieinamas.',
   'recovery.username.recent': 'Naudotojo vardą pakeitėte mažiau nei prieš 30 dienų.',
   'recovery.username.is_address':
-    'Asmeninėje paskyroje naudotojo vardas yra jūsų Sytue adresas, todėl čia jo pakeisti negalima.',
+    'Naudotojo vardas yra jūsų Sytue adresas, o jo pašto dėžutės perkelti nepavyko, todėl niekas nepasikeitė.',
+  'recovery.username.address_hint':
+    'Naudotojo vardas yra jūsų Sytue adresas: jį pakeitę pakeisite adresą. Senuoju adresu jums ir toliau ateis paštas, ir niekas kitas jo negalės užimti. Jį galima keisti kartą per 30 dienų.',
+  'recovery.username.address_changed':
+    'Dabar jūsų adresas yra {address}. Senuoju adresu siųstas paštas jums vis dar ateina.',
   'recovery.phone.none':
     'Mobiliojo numerio dar neturite: pridėkite jį, kad galėtumėte prisijungti ir juo.',
   'recovery.phone.new': 'Naujas mobiliojo telefono numeris',

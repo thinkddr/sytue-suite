@@ -80,6 +80,15 @@ export const es: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Plazo prorrogado',
   'privacidad.evento.erasureStarted': 'Supresión iniciada',
   'privacidad.evento.erasureCompleted': 'Supresión terminada',
+  'privacidad.copia.titulo': 'La copia de sus datos',
+  'privacidad.copia.explica':
+    'La copia la genera la persona en «Tus datos», con su sesión: así incluye lo cifrado de extremo a extremo, que solo se abre en sus dispositivos, y nadie de la organización la ve. Le llega un correo con el enlace, y la historia anota cuándo la genera.',
+  'privacidad.copia.pedir': 'Pedirle la copia',
+  'privacidad.copia.pedida': 'Correo enviado: ya puede generar su copia.',
+  'privacidad.copia.sinCuenta':
+    'Esta persona no tiene cuenta en la organización: prepara la copia a mano y escribe en la resolución qué se le entregó.',
+  'privacidad.evento.copyRequested': 'Se le pidió que generara su copia',
+  'privacidad.evento.copyExported': 'Generó su copia',
   'privacidad.supresion.titulo': 'Suprimir la cuenta',
   'privacidad.supresion.explica':
     'La cuenta se da de baja al momento, sin vuelta atrás, y se borran sus formas de entrar. En minutos se anonimiza su ficha y se borra lo que los demás servicios guardan de la persona. Lo que creó para la organización (buzón, archivos, eventos) se queda en la organización.',

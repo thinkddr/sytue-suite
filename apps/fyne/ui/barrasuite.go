@@ -260,6 +260,27 @@ type BarraSuite struct {
 	ayudaUna    sync.Once
 	// paleta es la de la suite (⌘K): la abre el atajo y las apps le ponen sus capas.
 	paleta *PaletaDeLaSuite
+
+	// LO DE UN CONJUNTO (apps/fyne/conjunto: Sytue One con sus secciones). Una app suelta
+	// no toca nada de esto, y su barra es la de siempre.
+	//
+	// contenido es lo que va bajo la barra con sesión, o sin ella si la app no la pide: lo
+	// que se le dio a Montar o, después, a PonerContenido. base es lo que se le dio a
+	// Montar y envuelto lo que montó de verdad (con la franja del fallo anterior), para
+	// que volver a la principal la vuelva a poner tal cual.
+	contenido, base, envuelto fyne.CanvasObject
+	// poner cambia lo que hay bajo la barra; sinSesion es la página «Iniciar sesión».
+	// Los dos los pone Montar.
+	poner     func(fyne.CanvasObject)
+	sinSesion func() fyne.CanvasObject
+	// alFrente es el lienzo de la sección al frente (PonerSeccionAlFrente).
+	alFrente fyne.Canvas
+	// lateral e inferior son la navegación entre secciones (ConNavegacion).
+	lateral, inferior fyne.CanvasObject
+	// alPulsarMarca hace de la marca un botón (AlPulsarMarca), que es botonMarca.
+	alPulsarMarca func()
+	rotuloMarca   string
+	botonMarca    *botonMarca
 }
 
 // aparienciaVista es lo que decide cómo se pinta el marco: el tema, el color y la forma.
@@ -353,6 +374,7 @@ func NuevaBarraSuite(t *i18n.Translator, s *suiteSesion, p iconos.Producto) *Bar
 // En la forma Marco, además, pinta el marco y la HOJA de lo que no trae armazón —el Hub,
 // los editores, la página «Iniciar sesión»—; con armazón, la hoja es suya (ver marco.go).
 func (b *BarraSuite) Montar(contenido fyne.CanvasObject) fyne.CanvasObject {
+	b.base = contenido
 	// Los avisos, su SSE y la ficha, cuando haya interfaz: lanzada por iOS solo para el
 	// widget, la app no los pide (sesion.Suite.CuandoHayaEscena).
 	if b.s != nil {
@@ -363,8 +385,9 @@ func (b *BarraSuite) Montar(contenido fyne.CanvasObject) fyne.CanvasObject {
 	} else {
 		b.Arrancar()
 	}
+	b.envuelto, b.contenido = contenido, contenido
 	m := &montaje{
-		marco: nuevoMarco(), aSangre: b.hojaASangre, barra: b,
+		marco: nuevoMarco(), aSangre: b.hojaASangre, barra: b, lateral: b.lateral, inferior: b.inferior,
 		baseSegura:       canvas.NewRectangle(color.NRGBA{}),
 		superior:         canvas.NewRectangle(color.NRGBA{}),
 		esquinaSuperior:  canvas.NewRectangle(color.NRGBA{}),
@@ -380,21 +403,29 @@ func (b *BarraSuite) Montar(contenido fyne.CanvasObject) fyne.CanvasObject {
 	objetos = append(objetos, m.marco.detras()...)
 	objetos = append(objetos, contenido)
 	m.contenido = len(objetos) - 1
-	objetos = append(append(objetos, m.marco.delante()...), b)
-	c := container.New(m, objetos...)
+	objetos = append(objetos, m.marco.delante()...)
+	// La navegación de un conjunto, encima del contenido y de la hoja y debajo de la
+	// barra, que sigue siendo la última: sus paneles cuelgan sobre todo lo demás.
+	for _, o := range []fyne.CanvasObject{b.lateral, b.inferior} {
+		if o != nil {
+			objetos = append(objetos, o)
+		}
+	}
+	c := container.New(m, append(objetos, b)...)
 	b.montado, b.pintada = c, aparienciaDeAhora()
 	poner := func(o fyne.CanvasObject) {
 		c.Objects[m.contenido] = o
 		c.Refresh()
 	}
+	b.poner = poner
 	if b.s != nil {
+		// El botón de la página «no encontrada» devuelve lo que está montado AHORA: en un
+		// conjunto, la sección al frente.
 		b.s.AlNoEncontrar(func() {
-			poner(NuevaPaginaNoEncontrada(b.t, func() { poner(contenido) }))
+			poner(NuevaPaginaNoEncontrada(b.t, func() { poner(b.contenido) }))
 		})
 		b.s.AlConfirmarSubidaLocal(b.confirmarSubidaLocal)
-		if !b.sinSesionPropia {
-			b.montarSinSesion(poner, contenido)
-		}
+		b.montarSinSesion(poner)
 	}
 	raiz := conGestosMoviles(c)
 	if gestos, ok := raiz.(*raizGestos); ok && b.s != nil {
@@ -549,23 +580,109 @@ func (b *BarraSuite) ConSinSesionPropia() *BarraSuite {
 // nadie dentro, y lo devuelve al entrar. Solo cuando CAMBIA el estar dentro: AlCambiar
 // también llama por el tema o la presencia, y eso no puede quitar la página «no
 // encontrada» que hubiera.
-func (b *BarraSuite) montarSinSesion(poner func(fyne.CanvasObject), contenido fyne.CanvasObject) {
-	pagina := NuevaPaginaSinSesion(b.t, entrarDesde(b.s))
+//
+// Con ConSinSesionPropia no hace nada. Se mira al cambiar y no solo al montar porque en
+// un conjunto la barra pasa de una sección que la pide (Drive) a otra que no (Docus); y
+// lo que vuelve al entrar es lo que hay montado AHORA (`b.contenido`). La página se crea
+// la primera vez que hace falta.
+func (b *BarraSuite) montarSinSesion(poner func(fyne.CanvasObject)) {
+	var pagina fyne.CanvasObject
+	b.sinSesion = func() fyne.CanvasObject {
+		if pagina == nil {
+			pagina = NuevaPaginaSinSesion(b.t, entrarDesde(b.s))
+		}
+		return pagina
+	}
 	dentro := b.s.Estado().Dentro()
-	if !dentro {
-		poner(pagina)
+	if !dentro && !b.sinSesionPropia {
+		poner(b.sinSesion())
 	}
 	b.s.AlCambiar(func(e estadoSesion) {
 		if e.Dentro() == dentro {
 			return
 		}
 		dentro = e.Dentro()
+		if b.sinSesionPropia {
+			return
+		}
 		if dentro {
-			poner(contenido)
+			poner(b.contenido)
 		} else {
-			poner(pagina)
+			poner(b.sinSesion())
 		}
 	})
+}
+
+// ---- un conjunto: varias secciones bajo UNA barra ----
+
+// CambiarProducto pasa la barra a otro producto: la de un conjunto (Sytue One) cuando
+// cambia de sección. Pone su marca y su nombre, le dice al tema de qué app es ahora
+// (`tema.ElegirApp`, que pinta el color «el de cada app») y devuelve a lo de serie lo
+// que cada app configura para lo suyo —ConSinSesionPropia, ConHojaASangre,
+// ConAtajosDeApp y CederAtajoSi—, que la sección vuelve a poner con su `Montada.Barra`
+// antes de PonerContenido. Lo de los avisos (PonerInsignia, CallarAvisosSi,
+// AlCambiarSinLeer) se queda: la campana es una para todo el proceso, y el número de la
+// bandeja del Hub tiene que seguir al día con otra sección al frente.
+func (b *BarraSuite) CambiarProducto(p iconos.Producto) *BarraSuite {
+	tema.ElegirApp(p.Clave())
+	b.marca.producto = p
+	b.tituloApp.Text = p.NombreCorto()
+	b.sinSesionPropia, b.hojaASangre, b.atajosDeApp = false, false, nil
+	b.buscador.alAtajoSi = nil
+	// Desplegada la suite en el teléfono, se cambia desde ella: la sección llega con la
+	// cara de su app.
+	b.suiteAbierta = false
+	b.marca.Refresh()
+	b.Refresh()
+	return b
+}
+
+// Producto es el producto cuya marca lleva la barra: el de NuevaBarraSuite o el último
+// de CambiarProducto.
+func (b *BarraSuite) Producto() iconos.Producto { return b.marca.producto }
+
+// PonerContenido cambia lo que va bajo la barra ya montada: es como volver a llamar a
+// Montar con otro contenido, sin rehacer la barra (la de un conjunto, al cambiar de
+// sección). Sin sesión y sin ConSinSesionPropia pone la página «Iniciar sesión», que al
+// entrar vuelve a esto. Antes de Montar no hace nada.
+func (b *BarraSuite) PonerContenido(o fyne.CanvasObject) {
+	if o == b.base && b.envuelto != nil {
+		o = b.envuelto // la principal, con la franja del fallo anterior si sigue puesta
+	}
+	b.contenido = o
+	if b.poner == nil {
+		return
+	}
+	if m, es := b.montado.Layout.(*montaje); es {
+		m.aSangre = b.hojaASangre
+	}
+	if b.s != nil && !b.sinSesionPropia && b.sinSesion != nil && !b.s.Estado().Dentro() {
+		o = b.sinSesion()
+	}
+	b.poner(o)
+	b.Refresh()
+}
+
+// ConNavegacion pone, a los lados de lo montado, la navegación entre las secciones de
+// un conjunto: `lateral` a la izquierda, bajo la barra, desde 768 de ancho (el carril
+// de iconos de macOS y del iPad), e `inferior` abajo por debajo de 768 (la barra de
+// pestañas del iPhone). Cualquiera puede ser nil. El contenido se aparta lo que ocupen; en
+// la forma Marco el carril es parte del marco y la hoja empieza en su borde, como la de
+// un armazón con carril. Se llama antes de Montar.
+func (b *BarraSuite) ConNavegacion(lateral, inferior fyne.CanvasObject) *BarraSuite {
+	b.lateral, b.inferior = lateral, inferior
+	return b
+}
+
+// AlPulsarMarca hace de la marca un BOTÓN en el teléfono (por debajo de 768): `f` es lo
+// que hace —en un conjunto con más secciones de las que caben en una barra de pestañas,
+// abrir la hoja de secciones— y `rotulo` su nombre accesible, ya traducido. Con la suite
+// desplegada la marca va además detrás del ✕, como el selector de la web. En ancho la
+// marca sigue siendo identidad: ahí está el carril. Se llama antes de Montar; una app
+// suelta no lo llama, y su marca no se pulsa.
+func (b *BarraSuite) AlPulsarMarca(rotulo string, f func()) *BarraSuite {
+	b.alPulsarMarca, b.rotuloMarca = f, rotulo
+	return b
 }
 
 // Arrancar pide los avisos y se apunta a lo transversal. Sin sesión no pide nada.
@@ -652,6 +769,7 @@ func (b *BarraSuite) registrarAyuda() {
 		return
 	}
 	b.ayudaUna.Do(func() {
+		ayudasDeSuite.poner(c, b)
 		previa := c.OnTypedRune()
 		c.SetOnTypedRune(func(r rune) {
 			if previa != nil {
@@ -662,9 +780,29 @@ func (b *BarraSuite) registrarAyuda() {
 	})
 }
 
+// ayudasDeSuite es la barra de cada ventana, para `RanuraDeRunas`.
+var ayudasDeSuite porLienzo[BarraSuite]
+
+// RanuraDeRunas le da a la app la ranura de runas del lienzo SIN quitarle «?» a la barra
+// de la suite. La barra engancha su «?» al montarse, detrás de lo que hubiera; una app
+// que se queda la ranura después (lo normal: cuando ya hay sesión) la pisaba, y en las
+// pantallas sin hoja propia —«Mis bases», los álbumes de Photos, la bóveda cerrada—
+// «?» no abría nada, cuando en la web abre la de la suite (`HojaDeAtajos.tsx`). Con
+// esto la app va primero y, si no ha abierto ninguna capa, la abre la barra. Sin barra
+// (Sytue Office no la monta) es `SetOnTypedRune` sin más; `f` puede ser nil.
+func RanuraDeRunas(c fyne.Canvas, f func(rune)) {
+	c.SetOnTypedRune(func(r rune) {
+		if f != nil {
+			f(r)
+		}
+		if b := ayudasDeSuite.de(c); b != nil {
+			b.AtenderAyuda(c, r)
+		}
+	})
+}
+
 // AtenderAyuda abre la hoja de la suite si `r` es «?» y no hay ninguna capa delante.
-// Devuelve si lo hizo. La llaman las apps que se quedan la ranura de runas DESPUÉS de
-// montar la barra (y con ello pisan la suya) para su tecla que no es de ellas.
+// Devuelve si lo hizo. Lo llaman su propia ranura y `RanuraDeRunas`.
 func (b *BarraSuite) AtenderAyuda(c fyne.Canvas, r rune) bool {
 	if r != '?' || c == nil || c.Overlays().Top() != nil {
 		return false
@@ -748,8 +886,16 @@ func (b *BarraSuite) CreateRenderer() fyne.WidgetRenderer {
 	r.objetos = append([]fyne.CanvasObject{r.fondo}, r.marco.objetos()...)
 	// La pista del atajo va DESPUÉS del campo: se pinta encima de su borde derecho,
 	// que es donde la pone la hoja (`absolute right-3`).
-	r.objetos = append(r.objetos, r.filete, r.esquina, r.divisor, b.tituloApp, b.cerrarSuite, b.marca,
-		b.buscador.campo, b.buscador.atajo, b.buscador.limpiar)
+	r.objetos = append(r.objetos, r.filete, r.esquina, r.divisor, b.tituloApp, b.cerrarSuite, b.marca)
+	// El botón de la marca, si la marca se pulsa (AlPulsarMarca): justo detrás de ella,
+	// que es su sitio en el orden del foco.
+	if b.alPulsarMarca != nil && b.botonMarca == nil {
+		b.botonMarca = nuevoBotonMarca(b.rotuloMarca, func() { b.alPulsarMarca() })
+	}
+	if b.botonMarca != nil {
+		r.objetos = append(r.objetos, b.botonMarca)
+	}
+	r.objetos = append(r.objetos, b.buscador.campo, b.buscador.atajo, b.buscador.limpiar)
 	r.objetos = append(r.objetos, b.avisos.objetos()...)
 	// El panel de resultados va el ÚLTIMO: cuelga por debajo de la barra y se pinta
 	// sobre todo lo demás.
@@ -893,6 +1039,7 @@ func (r *barraSuiteRenderer) Layout(t fyne.Size) {
 	r.verSuite(true)
 	esconder(r.b.cerrarSuite, true)
 	esconder(r.b.tituloApp, true)
+	r.colocarBotonMarca(false, fyne.Position{}, fyne.Size{})
 	r.reponerFondo()
 	r.b.cuenta.boton.entrada, r.b.cuenta.boton.Nombre = false, r.b.cuenta.rotulo()
 	r.layoutAncho(t, lado, y, 0, CanalonDeBarra(t.Width), 0)
@@ -956,14 +1103,15 @@ func (r *barraSuiteRenderer) layoutTelefono(t fyne.Size, lado, y float32) {
 		// todas las apps y a su izquierda está la identidad de la app, no un hueco.
 		conMarca := !b.barraApp || !b.barraAppConBoton()
 		esconder(b.marca, !conMarca)
+		caja := LadoBotonBarraMovil() // la del ☰ de la barra de la app
 		if conMarca {
 			b.marca.conNombre = false
 			m := MedidaMarcaBarra(b.marca.producto, false)
-			caja := LadoBotonBarraMovil() // la del ☰ de la barra de la app
 			b.marca.Move(fyne.NewPos(canalonBarraUnica+(caja-m.Width)/2, y))
 			b.marca.Resize(fyne.NewSize(m.Width, lado))
 			b.marca.Refresh()
 		}
+		r.colocarBotonMarca(conMarca, fyne.NewPos(canalonBarraUnica, y), fyne.NewSize(caja, lado))
 		esconder(b.tituloApp, b.barraApp)
 		if !b.barraApp {
 			talla := tema.TextoMD
@@ -987,8 +1135,19 @@ func (r *barraSuiteRenderer) layoutTelefono(t fyne.Size, lado, y float32) {
 	// SIN MARCA: en Fyne no hay selector de aplicaciones (dueño: «el app switcher NO debe
 	// existir en las apps Fyne, solo en web»), y en la web lo que esta cara pone tras el ✕
 	// es justo eso, el selector. Aquí quedan buscador, campana y cuenta.
-	r.layoutAncho(t, lado, y, 0, canalonBarraUnica, canalonBarraUnica+lado)
-	esconder(b.marca, true)
+	//
+	// Salvo en un conjunto cuya marca se pulsa (AlPulsarMarca, ADR 0090): ahí va tras el
+	// ✕ y abre la hoja de secciones, que es lo que el selector es en la web.
+	if b.alPulsarMarca != nil {
+		x := canalonBarraUnica + lado + huecoBarraUnica
+		m := MedidaMarcaBarra(b.marca.producto, t.Width >= CorteNombreMarca)
+		r.layoutAncho(t, lado, y, x-(canalonMenu-RellenoMarcaIzq), canalonBarraUnica, x+m.Width)
+		ancho := max(m.Width, lado)
+		r.colocarBotonMarca(true, fyne.NewPos(x+(m.Width-ancho)/2, y), fyne.NewSize(ancho, lado))
+	} else {
+		r.layoutAncho(t, lado, y, 0, canalonBarraUnica, canalonBarraUnica+lado)
+		esconder(b.marca, true)
+	}
 	// EL BUSCADOR OCUPA LA FILA MIENTRAS SE ESCRIBE EN ÉL, como en la web (TopBar.tsx,
 	// `data-buscando`). Con la campana, el filete y la cuenta al lado le quedaban 137 px
 	// a 320 (207 a 390), y una marca de agua como «Pesquisar no Sytue One…» no cabía.
@@ -1000,6 +1159,19 @@ func (r *barraSuiteRenderer) layoutTelefono(t fyne.Size, lado, y float32) {
 		esconder(r.divisor, true)
 		desde := b.buscador.ultimoX
 		b.buscador.colocar(desde, (AltoBarraSuite()-AltoCampo(CampoMD))/2, max(t.Width-canalonBarraUnica-desde, 0), t)
+	}
+}
+
+// colocarBotonMarca pone el botón de la marca (AlPulsarMarca) sobre ella, o lo esconde.
+func (r *barraSuiteRenderer) colocarBotonMarca(ver bool, pos fyne.Position, tam fyne.Size) {
+	bm := r.b.botonMarca
+	if bm == nil {
+		return
+	}
+	esconder(bm, !ver)
+	if ver {
+		bm.Move(pos)
+		bm.Resize(tam)
 	}
 }
 
@@ -1119,6 +1291,9 @@ type montaje struct {
 	esquinaSuperior  *canvas.Rectangle
 	cuerpoSeguro     [3]*FondoSuite // izquierda, derecha y pie, sin solaparse
 	navegacionSegura [2]*canvas.Rectangle
+	// lateral e inferior son la navegación de un conjunto (ConNavegacion): el carril a la
+	// izquierda en ancho y las pestañas abajo en el teléfono. nil en una app suelta.
+	lateral, inferior fyne.CanvasObject
 }
 
 var _ fyne.Layout = (*montaje)(nil)
@@ -1129,7 +1304,10 @@ func (m *montaje) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 	contenido, barra := objs[m.contenido], objs[len(objs)-1]
 	alto := barra.MinSize().Height
-	pos, tam := fyne.NewPos(0, alto), fyne.NewSize(t.Width, max(t.Height-alto, 0))
+	// Lo que ocupa la navegación de un conjunto a la izquierda y abajo; en una app
+	// suelta, nada.
+	izq, abajo := m.colocarNavegacion(t, alto)
+	pos, tam := fyne.NewPos(izq, alto), fyne.NewSize(max(t.Width-izq, 0), max(t.Height-alto-abajo, 0))
 	// LA BARRA ÚNICA: en un teléfono la barra móvil del armazón sube a la de la suite. El
 	// armazón empieza ARRIBA del todo, su barra mide lo que esta y la suite solo pinta
 	// encima la entrada (ver `layoutTelefono`). Sin armazón con barra, la de la suite
@@ -1140,7 +1318,7 @@ func (m *montaje) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		_, conBarra := a.barraMovil().(*BarraMovil)
 		unica = t.Width < Estrecho && conBarra
 		if unica {
-			pos, tam = fyne.NewPos(0, 0), t
+			pos, tam = fyne.NewPos(0, 0), fyne.NewSize(t.Width, max(t.Height-abajo, 0))
 		}
 	}
 	if m.barra.barraApp != unica {
@@ -1164,14 +1342,46 @@ func (m *montaje) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	aSangre := m.aSangre || t.Width < Estrecho
 	hojaPos, hojaTam := pos, tam
 	if !aSangre {
+		// Con el carril de un conjunto a la izquierda, la hoja empieza en su borde: el
+		// carril es parte del marco, como el de un armazón (`colocarMarco`).
 		separa := tema.Forma("sheet-gap")
-		hojaPos.X += separa
-		hojaTam = fyne.NewSize(max(tam.Width-2*separa, 0), max(tam.Height-separa, 0))
+		izquierda := separa
+		if izq > 0 {
+			izquierda = 0
+		}
+		hojaPos.X += izquierda
+		hojaTam = fyne.NewSize(max(tam.Width-izquierda-separa, 0), max(tam.Height-separa, 0))
 	}
-	m.marco.colocar(pos, tam, hojaPos, hojaTam, aSangre, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	// El marco va de lado a lado bajo la barra, también detrás del carril.
+	origen, total := fyne.NewPos(0, alto), fyne.NewSize(t.Width, max(t.Height-alto, 0))
+	m.marco.colocar(origen, total, hojaPos, hojaTam, aSangre, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 	m.colocarFondoSeguro(barra, t)
 	contenido.Move(hojaPos)
 	contenido.Resize(hojaTam)
+}
+
+// colocarNavegacion pone la navegación de un conjunto: el carril (`lateral`) bajo la
+// barra desde 768 de ancho y las pestañas (`inferior`) abajo por debajo. Devuelve lo que
+// ocupan a la izquierda y abajo.
+func (m *montaje) colocarNavegacion(t fyne.Size, alto float32) (izq, abajo float32) {
+	estrecha := t.Width < Estrecho
+	if l := m.lateral; l != nil {
+		esconder(l, estrecha)
+		if !estrecha {
+			izq = l.MinSize().Width
+			l.Move(fyne.NewPos(0, alto))
+			l.Resize(fyne.NewSize(izq, max(t.Height-alto, 0)))
+		}
+	}
+	if i := m.inferior; i != nil {
+		esconder(i, !estrecha)
+		if estrecha {
+			abajo = i.MinSize().Height
+			i.Move(fyne.NewPos(0, max(t.Height-abajo, 0)))
+			i.Resize(fyne.NewSize(t.Width, abajo))
+		}
+	}
+	return izq, abajo
 }
 
 func (m *montaje) colocarFondoSeguro(barra fyne.CanvasObject, t fyne.Size) {
@@ -1278,14 +1488,19 @@ func (m *montaje) colocarCabeceraSegura(t fyne.Size, segura fyne.Position, total
 }
 
 func (m *montaje) colocarNavegacionSegura(t fyne.Size, segura fyne.Position, altoCuerpo, pie, altoBarra float32, v tema.Variante) {
-	a := armazonEn(ContenidoMontado(m.barra.montado))
-	if a == nil || t.Width < Estrecho {
+	if t.Width < Estrecho {
 		return
 	}
 	ancho, token := float32(0), fondoEsquina
-	if a.Carril != nil {
+	a := armazonEn(ContenidoMontado(m.barra.montado))
+	switch {
+	case m.lateral != nil: // el carril de un conjunto va pegado al borde, delante del armazón
+		ancho, token = m.lateral.MinSize().Width, "rail"
+	case a == nil:
+		return
+	case a.Carril != nil:
 		ancho, token = a.Carril.MinSize().Width, "rail"
-	} else if a.Menu != nil {
+	case a.Menu != nil:
 		ancho = a.Menu.MinSize().Width
 	}
 	if ancho <= 0 {
@@ -1501,10 +1716,11 @@ func (m *marcaBarra) MinSize() fyne.Size {
 func (m *marcaBarra) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &marcaBarraRenderer{
-		m:      m,
-		placa:  canvas.NewRectangle(color.NRGBA{}),
-		dibujo: iconos.Marca(m.producto, iconos.MarcaMD, v),
-		nombre: Texto(m.producto.NombreCorto(), tema.TextoSM, SemiNegrita, tema.Color("sidebar-fg", v)),
+		m:        m,
+		placa:    canvas.NewRectangle(color.NRGBA{}),
+		dibujo:   iconos.Marca(m.producto, iconos.MarcaMD, v),
+		nombre:   Texto(m.producto.NombreCorto(), tema.TextoSM, SemiNegrita, tema.Color("sidebar-fg", v)),
+		producto: m.producto,
 	}
 	r.placa.CornerRadius = tema.RadioMD
 	r.Refresh()
@@ -1523,6 +1739,9 @@ type marcaBarraRenderer struct {
 	placa  *canvas.Rectangle
 	dibujo *iconos.Dibujo
 	nombre *canvas.Text
+	// producto es el del dibujo: en un conjunto la barra cambia de producto
+	// (CambiarProducto) y la marca se vuelve a dibujar.
+	producto iconos.Producto
 }
 
 func (r *marcaBarraRenderer) MinSize() fyne.Size { return r.m.MinSize() }
@@ -1544,6 +1763,11 @@ func (r *marcaBarraRenderer) Layout(t fyne.Size) {
 // Refresh sigue al tema: el anillo de la tesela solo se enciende en oscuro.
 func (r *marcaBarraRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	if r.producto != r.m.producto {
+		r.producto = r.m.producto
+		r.dibujo = iconos.Marca(r.producto, iconos.MarcaMD, v)
+		r.nombre.Text = r.producto.NombreCorto()
+	}
 	r.dibujo.TenirCon(tema.Color("product-tile-ring", v))
 	r.placa.FillColor = tema.Color("neutral-0", v)
 	r.placa.Hidden = tema.ColorElegido() != tokens.ColorDeCadaApp

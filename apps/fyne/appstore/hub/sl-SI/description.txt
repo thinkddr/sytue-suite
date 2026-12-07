@@ -1,14 +1,15 @@
-Ves Sytue One na en klik, skozi ista vrata.
+Sytue One združuje ves vaš delovni prostor v eni aplikaciji. Enkrat se prijavite s svojim Sytue ID in prehajajte med razdelki; začetna stran zbere današnji urnik, neprebrano pošto, nedavno delo in obvestila.
 
-• Zaganjalnik z vsemi vašimi aplikacijami in tistimi, ki jih poveže vaša organizacija.
-• Današnji urnik in neprebrana e-pošta na začetni strani, poleg novosti v naboru in vaših obvestil.
-• Povežite svoje naprave in prenesite izvorne aplikacije.
-• Zaganjalnik z aplikacijami nabora in aplikacijami tretjih oseb, ki jih poveže vaša organizacija.
-• Hitra dejanja: napiši e-poštno sporočilo, nov dokument, naloži v Drive, ustvari dogodek.
-• Nedavno v celotnem naboru: zadnji elementi iz Drive, Docus, Mail ali Rooms.
-• Središče obvestil in prisotnost, skupna za celoten nabor.
-• Povezovanje naprav: profil za iPhone in Mac, Android in računalnik, v dveh korakih.
-• Prenosi izvornih aplikacij za računalnik in mobilne naprave.
-• Pozdravni čarovnik, ki pripravi organizacijo brez priročnikov.
+• Docus: besedilni dokumenti, ki jih urejate skupaj v realnem času.
+• Calcus: preglednice s formulami, pogojnim oblikovanjem in preverjanjem podatkov.
+• Diapos: predstavitve s temami vaše organizacije.
+• CertiPDF: berite, označujte in podpisujte PDF-je z lastnim potrdilom.
+• Notepads: zapiski, beležnice in ideje.
+• Drive: nalagajte, urejajte in delite datoteke z nadzorovanimi povezavami.
+• Photos: galerija in urejevalnik fotografij, izvirniki ostanejo v Drivu.
+• Bases: povezane tabele za stranke, naročila ali zaloge.
+• ERP: stranke, prodaja, fakturiranje in računovodstvo vaše organizacije.
+
+Mail, Calendar, Rooms in Cast so ločene aplikacije z istim Sytue ID.
 
 Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.

@@ -90,17 +90,23 @@ func TestCalendarPrivateSourceRealPGHTTPAndNativeClient(t *testing.T) {
 		t.Fatal("legacy state changed before device ingress", status, err)
 	}
 	epoch := uuid.New()
+	// El comienzo de la copia a Matrix está retirado (ADR 0091): 410, y la fuente de
+	// PostgreSQL sigue en legacy, sin época.
 	status, raw, err = request(http.MethodPost, "", `{"epoch":"`+epoch.String()+`"}`)
-	if err != nil || status != http.StatusServiceUnavailable || !bytes.Contains(raw, []byte("private_calendar_ingress_required")) {
-		t.Fatal("public HTTP began a partial migration", status, err)
+	if err != nil || status != http.StatusGone || !bytes.Contains(raw, []byte(`"private_storage_matrix_retired"`)) {
+		t.Fatal("public HTTP began a migration to Matrix", status, err)
+	}
+	status, raw, err = request(http.MethodGet, "", "")
+	if err != nil || status != http.StatusOK || json.Unmarshal(raw, &state) != nil || state.Mode != "legacy" || state.Epoch != "" || state.Rows != 0 {
+		t.Fatal("the retired Begin changed the source", status, err, state.Mode)
 	}
 	status, _, err = request(http.MethodGet, "/"+epoch.String()+"/rows", "")
 	if err != nil || status != http.StatusConflict {
 		t.Fatal("legacy source was published without a frozen epoch", status, err)
 	}
 	var original []byte
-	// Fixture-only staging bypasses the deliberately closed public Begin. The
-	// production Calendar capture/preflight is covered in store's real PG tests.
+	// Fixture-only staging bypasses the retired public Begin. The production
+	// Calendar capture/preflight is covered in store's real PG tests.
 	err = h.Pool.InTenantTx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT calendar_private_lock_identities('alice',ARRAY['alice@example.invalid']),set_config('app.owner_sub','alice',true)`); err != nil {
 			return err

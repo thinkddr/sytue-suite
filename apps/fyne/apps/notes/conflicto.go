@@ -329,19 +329,26 @@ func (p *Pantalla) quedarmeConLaMia(c *conflictoAbierto, listo func()) {
 // adoptarLaOtra pone la versión del otro en la nota; lo de aquí se descarta, también lo
 // que el editor tuviera abierto sin guardar. En el hilo de la interfaz.
 func (p *Pantalla) adoptarLaOtra(c *conflictoAbierto) {
-	if s := p.edicion; s != nil && s.nota == c.id {
-		if s.reloj != nil {
-			s.reloj.Stop()
-		}
-		s.html = s.guardado // que cerrar el editor no vuelva a mandar lo descartado
-		p.cerrarEditor()
-	}
+	p.descartarEdicion(c.id)
 	p.versiones.olvidar(c.id)
 	if p.activo.ID == c.cuaderno {
 		p.reemplazar(p.deNota(c.otra))
 		p.Repintar()
 	}
 	p.cerrarConflicto(c)
+}
+
+// descartarEdicion cierra el editor de esa nota, si está abierto, sin mandar lo que no
+// se hubiera guardado aún: lo que va a ocupar la nota es otra cosa (la versión del otro
+// en un conflicto, una versión anterior del historial). En el hilo de la interfaz.
+func (p *Pantalla) descartarEdicion(id string) {
+	if s := p.edicion; s != nil && s.nota == id {
+		if s.reloj != nil {
+			s.reloj.Stop()
+		}
+		s.html = s.guardado // que cerrar el editor no vuelva a mandar lo descartado
+		p.cerrarEditor()
+	}
 }
 
 // guardarLasDos deja la versión del otro en la nota y crea otra con la de aquí.

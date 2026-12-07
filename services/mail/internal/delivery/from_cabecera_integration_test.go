@@ -80,7 +80,7 @@ func TestSubmitRechazaUnFromQueNoEsDeLaCuenta(t *testing.T) {
 	// Lo que SÍ es suyo pasa la verja: su dirección y su alias, resuelto contra la base.
 	for _, from := range []string{"Ana <ana@acme.sytue.eu>", "ana.garcia@acme.sytue.eu"} {
 		raw := []byte("From: " + from + "\r\n\r\nhola\r\n")
-		if err := exigirFromDeLaCuenta(acme, st, raw, "ana@acme.sytue.eu", ana.ID); err != nil {
+		if _, err := exigirFromDeLaCuenta(acme, st, raw, "ana@acme.sytue.eu", ana.ID); err != nil {
 			t.Errorf("From %q rechazado: %v", from, err)
 		}
 	}

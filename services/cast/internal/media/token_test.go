@@ -56,6 +56,20 @@ func TestTokens(t *testing.T) {
 	if err := f.Verificar(id, orig, RutaWebM); !errors.Is(err, ErrTokenInvalido) {
 		t.Fatal("el token del original abre las derivadas")
 	}
+	// Una conversión es una descarga: la abre el token del original, no el de ver.
+	conv := RutaConversion("mp4.mp4")
+	if conv != "conversions/mp4.mp4" || AlcanceDe(conv) != AlcanceOriginal || AlcanceDe("/"+conv) != AlcanceOriginal {
+		t.Fatalf("conversión %q con alcance %q", conv, AlcanceDe(conv))
+	}
+	if err := f.Verificar(id, tok, conv); !errors.Is(err, ErrTokenInvalido) {
+		t.Fatal("un token de reproducción abre una conversión")
+	}
+	if err := f.Verificar(id, orig, conv); err != nil {
+		t.Fatalf("token del original sobre una conversión: %v", err)
+	}
+	if uc := f.URL(id, conv); !strings.HasSuffix(uc, "/conversions/mp4.mp4") || f.Verificar(id, strings.Split(uc, "/")[3], conv) != nil {
+		t.Fatalf("URL de la conversión: %s", uc)
+	}
 	u := f.URL(id, "/"+RutaPoster)
 	if !strings.HasPrefix(u, "/media/"+id.String()+"/") || !strings.HasSuffix(u, "/"+RutaPoster) || strings.Contains(u, "//") {
 		t.Fatalf("URL: %s", u)

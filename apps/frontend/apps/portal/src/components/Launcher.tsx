@@ -22,7 +22,7 @@ import {
   rutaDelEvento,
   type EventoDeHoy,
 } from '../lib/hoy.js';
-import { recientesVisibles } from '../lib/reciente.js';
+import { nombresEnDispositivo, recientesVisibles } from '../lib/reciente.js';
 import {
   TeselaConectada,
   TeselaProducto,
@@ -299,6 +299,9 @@ export function Launcher({
   const forma = useForma();
   const [recent, setRecent] = useState<SearchResult[] | null>(null);
   const [recentError, setRecentError] = useState(false);
+  // Productos cuya actividad vive en el repositorio privado de la persona: el Hub no la
+  // da y el navegador no la lee (ADR 0078, enmienda del 2026-12-06). Se dice que falta.
+  const [enDispositivo, setEnDispositivo] = useState<string[]>([]);
   const [retry, setRetry] = useState(0);
   const [connected, setConnected] = useState<AppConectada[]>([]);
   // Quién sirve cada producto en esta organización. Vacío ⇒ todo lo sirve Sytue, que es
@@ -466,9 +469,12 @@ export function Launcher({
     fetch('/api/recent', { credentials: 'include', signal: controller.signal })
       .then((res) => {
         if (!res.ok) throw new Error(`recent ${res.status}`);
-        return res.json() as Promise<{ items: SearchResult[] }>;
+        return res.json() as Promise<{ items: SearchResult[]; enDispositivo?: string[] }>;
       })
-      .then((data) => setRecent(data.items ?? []))
+      .then((data) => {
+        setEnDispositivo(data.enDispositivo ?? []);
+        setRecent(data.items ?? []);
+      })
       .catch(() => {
         if (controller.signal.aborted) return;
         setRecentError(true);
@@ -837,6 +843,18 @@ export function Launcher({
               />
               {/* A sangre, como «Hoy»: sin `CardBody`. */}
               <div>
+                {/* Lo que vive en el repositorio privado falta: se dice encima, entero,
+                como el aviso de agenda incompleta de «Hoy». */}
+                {recent !== null && !recentError && enDispositivo.length > 0 ? (
+                  <p
+                    role="status"
+                    class="border-border text-warning-text border-b px-4 py-2 text-xs"
+                  >
+                    {t('recent.onDevice', {
+                      sources: nombresEnDispositivo(enDispositivo, t('search.partialJoin')),
+                    })}
+                  </p>
+                ) : null}
                 {recent === null && !recentError ? (
                   /* Carga: filas Skeleton con la geometría real de la lista (sin salto de layout). */
                   <div class="divide-border divide-y" aria-busy="true">

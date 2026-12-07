@@ -142,6 +142,8 @@ import {
   llevarBloque,
   moverBloque,
   quitarBloque,
+  quitarColumnas,
+  sonColumnas,
 } from './mover-bloques.js';
 import { documentLocale } from '@sytue/i18n';
 
@@ -3124,6 +3126,23 @@ export function RichText({
                   {opcion(t('editor.delete'), <Glyph name="trash" size={16} />, () =>
                     conBloque((b) => quitarBloque(b, ref.current!)),
                   )}
+                  {/* Unas columnas se deshacen dejando su contenido (mover-bloques.ts). */}
+                  {bloqueDelMenu.current && sonColumnas(bloqueDelMenu.current)
+                    ? opcion(
+                        t('editor.removeColumns'),
+                        <Glyph name="layoutColumns" size={16} />,
+                        () =>
+                          conBloque((b) => {
+                            const primero = quitarColumnas(b);
+                            if (!primero) return;
+                            const r = document.createRange();
+                            r.selectNodeContents(primero);
+                            r.collapse(true);
+                            window.getSelection()?.removeAllRanges();
+                            window.getSelection()?.addRange(r);
+                          }),
+                      )
+                    : null}
                   <MenuSeparator />
                   <p class="sytue-meta px-2.5 pt-1 pb-0.5" aria-hidden="true">
                     {t('editor.convertTo')}

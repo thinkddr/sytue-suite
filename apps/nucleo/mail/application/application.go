@@ -216,6 +216,11 @@ func (r *Application) Prepare(parent context.Context) error {
 	}
 	state := caps.LegacyMigrationState
 	if r.cfg.Vault {
+		// Antes de leer ninguna intención: lo que Matrix (o una bóveda vaciada)
+		// dejó a medias en el diario compartido la haría fallar cerrada.
+		if err := r.retirarTrabajoAjeno(ctx); err != nil {
+			return fallo.En("trabajo_ajeno", err)
+		}
 		if state, err = r.captureVault(ctx, caps); err != nil {
 			return fallo.En("origen_boveda", fmt.Errorf("mail vault source: %w", err))
 		}
@@ -234,8 +239,8 @@ func (r *Application) Prepare(parent context.Context) error {
 		return fallo.En("destino", fmt.Errorf("mail private destination: %w", err))
 	}
 	if r.cfg.Vault {
-		if err := r.core.ImportDirectSource(ctx, r.cfg.Source); err != nil {
-			return fallo.En("importar", fmt.Errorf("mail vault import: %w", err))
+		if err := r.prepareVaultTarget(ctx); err != nil {
+			return err
 		}
 	} else if err := r.cutover.Prepare(ctx); err != nil {
 		return fallo.En("traspaso_identidad", fmt.Errorf("mail identity cutover: %w", err))
@@ -249,6 +254,20 @@ func (r *Application) Prepare(parent context.Context) error {
 	r.mu.Lock()
 	r.ready = true
 	r.mu.Unlock()
+	return nil
+}
+
+// prepareVaultTarget termina de abrir la bóveda con el repositorio ya creado en su
+// época. Primero retira los envíos de otra época o de otro ámbito, que no
+// saldrán nunca de aquí y no deben contar como pendientes; luego importa el
+// correo retenido del servidor.
+func (r *Application) prepareVaultTarget(ctx context.Context) error {
+	if err := r.retirarEnviosAjenos(ctx); err != nil {
+		return fallo.En("envios_ajenos", err)
+	}
+	if err := r.core.ImportDirectSource(ctx, r.cfg.Source); err != nil {
+		return fallo.En("importar", fmt.Errorf("mail vault import: %w", err))
+	}
 	return nil
 }
 

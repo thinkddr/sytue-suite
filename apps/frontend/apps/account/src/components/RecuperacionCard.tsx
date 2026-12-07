@@ -9,7 +9,8 @@
  * Ningún identificador nuevo vale hasta que se demuestra: el móvil, con el código que
  * llega por SMS; el correo, con el enlace que llega a esa dirección. Por eso, tras
  * pedirlo, la tarjeta sigue enseñando el anterior. El @usuario que se deja queda
- * reservado 30 días para quien lo dejó.
+ * reservado 30 días para quien lo dejó. En una cuenta personal el @usuario es la
+ * dirección: cambiarlo la muda, y la anterior se queda como alias para siempre.
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
@@ -41,6 +42,10 @@ export function RecuperacionCard({ t }: { t: T }): JSX.Element {
   // @usuario
   const [usuario, setUsuario] = useState('');
   const [usuarioNuevo, setUsuarioNuevo] = useState('');
+  // En una cuenta personal el @usuario ES la dirección: cambiarlo la cambia, y eso se
+  // dice antes de pedirlo y, hecho, con la dirección nueva.
+  const [esDireccion, setEsDireccion] = useState(false);
+  const [direccionNueva, setDireccionNueva] = useState('');
   const [estadoUsuario, setEstadoUsuario] = useState<'quieto' | 'enviando' | 'hecho' | 'error'>(
     'quieto',
   );
@@ -69,10 +74,12 @@ export function RecuperacionCard({ t }: { t: T }): JSX.Element {
         if (!res.ok) return;
         const d = (await res.json()) as {
           username?: string;
+          username_is_address?: boolean;
           phone?: string;
           recovery_email?: string;
         };
         setUsuario(d.username ?? '');
+        setEsDireccion(d.username_is_address === true);
         setMovil(d.phone ?? '');
         setActual(d.recovery_email ?? '');
       } catch {
@@ -93,8 +100,9 @@ export function RecuperacionCard({ t }: { t: T }): JSX.Element {
       setEstadoUsuario('error');
       return;
     }
-    const d = (await res.json().catch(() => ({}))) as { username?: string };
+    const d = (await res.json().catch(() => ({}))) as { username?: string; address?: string };
     setUsuario(d.username ?? usuarioNuevo.trim().replace(/^@/, '').toLowerCase());
+    setDireccionNueva(d.address ?? '');
     setUsuarioNuevo('');
     setEstadoUsuario('hecho');
   }
@@ -201,7 +209,7 @@ export function RecuperacionCard({ t }: { t: T }): JSX.Element {
           <FieldGroup
             label={t('recovery.username.new')}
             htmlFor="rec-usuario-nuevo"
-            help={t('recovery.username.hint')}
+            help={t(esDireccion ? 'recovery.username.address_hint' : 'recovery.username.hint')}
           >
             <Input
               id="rec-usuario-nuevo"
@@ -222,7 +230,11 @@ export function RecuperacionCard({ t }: { t: T }): JSX.Element {
             </Button>
             <span role="status" class="text-sm">
               {estadoUsuario === 'hecho' && (
-                <span class="text-success-text">{t('recovery.username.changed')}</span>
+                <span class="text-success-text">
+                  {direccionNueva
+                    ? t('recovery.username.address_changed', { address: direccionNueva })
+                    : t('recovery.username.changed')}
+                </span>
               )}
               {estadoUsuario === 'error' && (
                 <span class="text-danger-text">{t(avisoUsuario(falloUsuario))}</span>

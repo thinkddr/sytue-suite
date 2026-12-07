@@ -46,6 +46,7 @@ import { ultimoEditable } from '../lib/editarUltimo.js';
 import { anotarRespuesta, deshacerRespuesta, esDifundida } from '../lib/hilos.js';
 import { sumaNoVisto, tituloConNoLeidos, totalNoLeidos } from '../lib/totalNoLeidos.js';
 import { pausaActiva } from '../lib/pausa.js';
+import { claveErrorPrivado, conCanalPrivado, ofreceHacerPrivado } from '../lib/hacerPrivado.js';
 import { usePreferenciasAviso } from '../lib/usePreferenciasAviso.js';
 import { formatSchedule, toLocalValue } from '../lib/schedule.js';
 import {
@@ -84,6 +85,7 @@ import {
   leaveChannel,
   deleteChannel,
   hideDirect,
+  makeChannelPrivate,
   inviteMember,
   removeTeamMember,
   listChannelMembers,
@@ -1202,6 +1204,11 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
 
   // Ref al handle de tiempo real para (re)suscribir canales desde otro efecto.
   const realtimeRef = useRef<ReturnType<typeof connectRealtime> | null>(null);
+  // El aviso de que el canal abierto ha pasado a privado, para el tiempo real: su
+  // conexión vive lo que la pestaña y no se rehace porque cambie el idioma o el avisador.
+  const avisarPrivadoRef = useRef((_nombre: string): void => {});
+  avisarPrivadoRef.current = (nombre) =>
+    toast.notify({ tone: 'info', title: t('channel.nowPrivate', { name: nombre }) });
 
   // Conexion de tiempo real (una sola, viva mientras la pestana exista).
   useEffect(() => {
@@ -1394,6 +1401,18 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
           const borrado = ev.channelId;
           setChannels((prev) => prev.filter((c) => c.id !== borrado));
           setActiveId((id) => (id === borrado ? null : id));
+        } else if (ev.type === 'channel.private') {
+          // Un público que pasa a privado. Los miembros lo siguen teniendo, ahora con
+          // el candado, y quien lo tiene abierto lee por qué: el servidor no puede
+          // dejarlo escrito en un canal cifrado, así que esta es la constancia. Quien
+          // no es miembro no lo tiene en la barra (un público solo sale en la de quien
+          // se unió), y el servidor le corta la suscripción justo después de este aviso.
+          const cerrado = ev.channelId;
+          setChannels((prev) => conCanalPrivado(prev, cerrado));
+          if (cerrado === activeRef.current) {
+            const nombre = channelsRef.current.find((c) => c.id === cerrado)?.name ?? '';
+            avisarPrivadoRef.current(nombre);
+          }
         } else if (ev.type === 'call') {
           // La llamada se anuncia AHORA, no en el próximo sondeo. El contador
           // exacto de participantes sigue viniendo del sondeo —el frame solo dice
@@ -2344,6 +2363,32 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
     });
   }
 
+  /** ¿Se ofrece «Convertir en canal privado»? A quien podría borrarlo (admin del canal
+   *  o del equipo) y solo en un público vivo: las reglas, en lib/hacerPrivado. */
+  function puedeHacerPrivado(c: Channel): boolean {
+    return ofreceHacerPrivado(c, puedeBorrar(c));
+  }
+
+  /** Pasa un canal público a privado tras una confirmación que dice qué cambia y que
+   *  no tiene vuelta atrás. El candado se pone ya y se quita si el servicio dice que
+   *  no; el aviso en vivo que llega después no cambia nada (conCanalPrivado). */
+  async function pedirHacerPrivado(c: Channel): Promise<void> {
+    const ok = await confirmar({
+      mensaje: t('channel.confirmMakePrivate', { name: c.name }),
+      confirmLabel: t('channel.makePrivate'),
+      tone: 'danger',
+    });
+    if (!ok) return;
+    setChannels((prev) => conCanalPrivado(prev, c.id));
+    makeChannelPrivate(c.id).catch((err: unknown) => {
+      setChannels((prev) => prev.map((x) => (x.id === c.id ? { ...x, kind: 'public' } : x)));
+      toast.notify({
+        tone: 'danger',
+        title: t(claveErrorPrivado(err instanceof ChatHttpError ? err.code : undefined)),
+      });
+    });
+  }
+
   // --- Ola 11: categorías del sidebar ---
 
   /** Colapsa/expande una sección: personalizada → persiste en el backend; por defecto →
@@ -2903,13 +2948,24 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
         onSelect: () => setIntegrationsOpen(true),
       });
     }
+    // Lo que administra el canal: el tema y cerrarlo al equipo (pasarlo a privado).
+    const gestion: MenuEntry[] = [];
     if (isTeamAdmin && !c.external) {
-      items.push('separator', {
+      gestion.push({
         key: 'topic',
         label: t('channel.editTopic'),
         onSelect: startEditTopic,
       });
     }
+    if (puedeHacerPrivado(c)) {
+      gestion.push({
+        key: 'make-private',
+        label: t('channel.makePrivate'),
+        icon: <Icon name="lock" size={16} />,
+        onSelect: () => void pedirHacerPrivado(c),
+      });
+    }
+    if (gestion.length > 0) items.push('separator', ...gestion);
     // Salir y borrar, también aquí: en un teléfono el nombre del canal es el camino
     // a todo lo del canal (la fila del sidebar queda detrás del cajón).
     items.push('separator', {
@@ -3018,6 +3074,16 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
           onSelect: () => moveChannelToCategory(c.id, null),
         });
       }
+    }
+    // Cerrarlo al equipo, separado de lo que solo te afecta a ti y antes de la salida:
+    // cambia quién puede leerlo, pero no lo saca de la barra de nadie que esté dentro.
+    if (puedeHacerPrivado(c)) {
+      items.push('separator', {
+        key: 'make-private',
+        label: t('channel.makePrivate'),
+        icon: <Icon name="lock" size={16} />,
+        onSelect: () => void pedirHacerPrivado(c),
+      });
     }
     // Lo que saca la conversación de tu barra, al final y separado: salir, archivar y
     // borrar en un canal; «Borrar chat» (solo para ti) en un directo.

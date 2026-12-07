@@ -204,6 +204,9 @@ export const et: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 valitud', other: '{count} valitud' },
   'files.selection.move': 'Teisalda',
   'files.selection.download': 'Laadi alla',
+  'files.zip.tooLarge':
+    'Valik on üle 512 MB ega mahu brauseris koostatud ZIP-faili. Selle saab alla laadida osade kaupa.',
+  'files.zip.failed': 'ZIP-faili ei õnnestunud ette valmistada.',
   'files.selection.trash': 'Prügikast',
   'files.selection.clear': 'Tühista valik',
   'shortcuts.title': 'Kiirklahvid',

@@ -2475,6 +2475,8 @@ export const ro: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Poligon',
   'pdf.kind.FreeText': 'Casetă text',
   'pdf.kind.Stamp': 'Ștampilă',
+  'pdf.fields.xfaDynamic':
+    'Formular XFA dinamic: paginile sale sunt generate de cititor și nu sunt afișate aici. Ce completați se salvează, iar Acrobat sau Foxit îl vor afișa în formular.',
   'pdf.fields.empty': 'Acest document nu are câmpuri de formular.',
   'pdf.fields.checked': 'Bifat',
   'pdf.fields.choose': 'Alegeți…',
@@ -2513,12 +2515,19 @@ export const ro: AppCatalog<typeof en> = {
   'pdf.verify.reason.sello_no_confiable': 'Autoritatea mărcii temporale nu este de încredere.',
   'pdf.verify.reason.limite': 'Neverificată: documentul are mai multe semnături decât se verifică.',
   'pdf.verify.reason.serie_negativa': 'Certificat nevalid: număr de serie negativ.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Folosește un algoritm vechi (SHA-1) care nu mai este considerat sigur: semnătura este verificată, dar nu este considerată pe deplin validă.',
+  'pdf.verify.reason.revocado': 'Certificatul semnatarului era revocat la momentul relevant.',
+  'pdf.verify.reason.formulario_relleno':
+    'După semnare au fost completate doar câmpuri ale formularului.',
   'pdf.verify.reason.sin_atributos':
     'Semnătura nu conține atribute semnate (nici oră, nici tip de conținut semnate).',
   'pdf.verify.certificate': '{subject}, emis de {issuer}',
   'pdf.verify.validity': 'Certificat valabil de la {from} până la {to}',
   'pdf.verify.timestamp': 'Marcă temporală: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Fără marcă temporală',
+  'pdf.verify.notRevoked':
+    'Nerevocat, conform datelor de validare încorporate în document ({date}).',
   'pdf.verify.changesAllowed': 'După aceea s-au adăugat doar alte semnături sau date de validare.',
   'pdf.verify.changesPages': 'Modificat după semnare: paginile {pages}.',
   'pdf.verify.changesObjects': 'Alte părți ale fișierului s-au modificat după semnare.',
@@ -2910,6 +2919,8 @@ export const ro: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Strat fără nume',
   'pdf.edit.fits': 'Încape în {pt} pt',
   'pdf.edit.unknownLettersShort': 'litere necunoscute',
+  'pdf.error.xfaDynamic':
+    'Este un formular XFA dinamic (LiveCycle): paginile sale sunt generate de cititor și nu poate fi completat aici.',
   'pdf.error.unknownLetters':
     'Fontul acestui text nu indică ce litere folosește, așa că nu poate fi rescris. Poate fi șters.',
   'pdf.edit.subsetShort': 'font subset',

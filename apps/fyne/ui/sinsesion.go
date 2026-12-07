@@ -23,9 +23,15 @@ import (
 // `entrar` es lo que hace el botón; si ya hay un inicio de sesión esperando al navegador,
 // `sesion.Entrar` lo vuelve a abrir donde estaba.
 func NuevaPaginaSinSesion(t *i18n.Translator, entrar func()) fyne.CanvasObject {
-	v := NuevoVacio(t.T("account.signedOutTitle", nil), t.T("account.signedOutDescription", nil))
+	return NuevaPaginaSinSesionCon(func(clave string) string { return t.T(clave, nil) }, entrar)
+}
+
+// NuevaPaginaSinSesionCon es la misma página para quien traduce con una función, como
+// las apps de registros de `cifrado` (su Translate).
+func NuevaPaginaSinSesionCon(traducir func(string) string, entrar func()) fyne.CanvasObject {
+	v := NuevoVacio(traducir("account.signedOutTitle"), traducir("account.signedOutDescription"))
 	v.Glifo = iconos.Trazo(iconos.Usuario, 32, "text-subtle", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
-	v.Accion = NuevoBoton(t.T("account.signIn", nil), entrar).Con(Primario, TallaMD)
+	v.Accion = NuevoBoton(traducir("account.signIn"), entrar).Con(Primario, TallaMD)
 	return v // sobre el fondo de la ventana, que es el `bg` del tema
 }
 

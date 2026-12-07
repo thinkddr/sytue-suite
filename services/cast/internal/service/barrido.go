@@ -23,6 +23,11 @@ import (
 //     sí, elimina la fila (y por cascada lo que cuelga: personas, trabajos,
 //     espectadores, comentarios, chat). Si no, la fila se queda y la siguiente
 //     pasada lo reintenta: la fila ES el recordatorio.
+//   - Las conversiones pendientes sin trabajo: si el binario anterior reclamó un
+//     `convert` durante un despliegue y lo dio por fallido sin tocar su fila,
+//     la conversión se quedaría pendiente para siempre; se le vuelve a encolar.
+//     Los ficheros de `conversions/` cuelgan del prefijo del vídeo y solo se
+//     van con él (o al borrar la conversión): el barrido no los toca.
 //   - Las subidas que no terminaron: una copia desde Drive o una subida cortada
 //     por un reinicio dejan el vídeo en `uploading` para siempre. Pasado el
 //     plazo sin cambios, pasa a `failed` con el motivo y se purga lo que hubiera
@@ -71,11 +76,14 @@ type ResultadoBarrido struct {
 	Organizaciones int
 	// Calidades: trabajos de calidades encolados para vídeos de antes.
 	Calidades int
+	// Conversiones: vídeos con conversiones pendientes que se habían quedado
+	// sin trabajo y lo vuelven a tener.
+	Conversiones int
 }
 
 // Algo dice si la pasada tocó algo (para no llenar el registro de pasadas vacías).
 func (r ResultadoBarrido) Algo() bool {
-	return r.Retirados+r.Caducadas+r.PurgasFallidas+r.Calidades > 0
+	return r.Retirados+r.Caducadas+r.PurgasFallidas+r.Calidades+r.Conversiones > 0
 }
 
 // datosDelBarrido es lo que el barrido usa del store; en las pruebas
@@ -87,6 +95,8 @@ type datosDelBarrido interface {
 	CaducarSubidas(ctx context.Context, plazo time.Duration, limite int) ([]domain.Video, error)
 	CalidadesEnCola(ctx context.Context) (int, error)
 	EncolarCalidadesPendientes(ctx context.Context, limite int) (int, error)
+	ConversionesSinTrabajo(ctx context.Context, limite int) ([]store.SinTrabajo, error)
+	ReanudarConversiones(ctx context.Context, x store.SinTrabajo) (bool, error)
 }
 
 // Barrer hace una pasada, si ninguna otra réplica la está haciendo.
@@ -111,7 +121,12 @@ func (s *Servicio) barrer(ctx context.Context, d datosDelBarrido, b Barrido) (Re
 		if err := s.retirarBorrados(ctx, d, b, &r, tenants); err != nil {
 			return err
 		}
-		return s.rellenarCalidades(ctx, d, b, &r)
+		if err := s.rellenarCalidades(ctx, d, b, &r); err != nil {
+			return err
+		}
+		n, err := s.reanudarConversiones(ctx, d, b.Tanda)
+		r.Conversiones = n
+		return err
 	})
 	if !mio && err == nil {
 		r.Ocupado = true
@@ -234,7 +249,7 @@ func (s *Servicio) BucleDeBarrido(ctx context.Context, cada time.Duration, b Bar
 		case r.Algo():
 			s.logger.Info("cast/barrido: pasada hecha",
 				"retirados", r.Retirados, "caducadas", r.Caducadas, "purgas_fallidas", r.PurgasFallidas,
-				"organizaciones", r.Organizaciones, "calidades_encoladas", r.Calidades)
+				"organizaciones", r.Organizaciones, "calidades_encoladas", r.Calidades, "conversiones_reanudadas", r.Conversiones)
 		}
 		select {
 		case <-ctx.Done():

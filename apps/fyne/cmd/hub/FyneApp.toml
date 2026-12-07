@@ -43,3 +43,12 @@ Website = "https://sytue.eu"
   widget_acciones = "open"
   # El instalador de escritorio que la lleva (empaquetar.sh): «Sytue One» o «Sytue Drive».
   bundle = "one"
+  # SYTUE ONE EN LAS TIENDAS DE APPLE, y solo ahí (App Store de iOS y Mac App Store):
+  # estas apps van DENTRO de este binario, como secciones (`apps/fyne/conjunto`), y en esas
+  # tiendas no se publican solas. `empaquetar.sh` compila entonces con la etiqueta de Go
+  # `conjunto`, llama a la app «Sytue One» (por su esquema) y le suma lo que el sistema
+  # tiene que saber de cada una: sus esquemas de URL, sus tipos de documento, la fototeca y
+  # sus derechos de sandbox; `generar.py` quita sus targets del proyecto de Xcode y une sus
+  # widgets en la extensión de esta. Android, Developer ID, Linux y Windows no lo leen: ahí
+  # cada una sigue siendo su app. Ver «SYTUE ONE EN LAS TIENDAS DE APPLE» en empaquetar.sh.
+  conjunto_apple = "docus,calcus,diapos,certipdf,notes,drive,photos,bases,erp"

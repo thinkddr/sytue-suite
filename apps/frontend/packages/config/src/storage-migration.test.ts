@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { expect, test } from 'bun:test';
 import {
+  codigoFuenteRetenida,
   compareLegacySourceCursor,
   decodeLegacyMigrationState,
   decodeLegacySourcePage,
+  esFuenteRetenida,
   legacySourceBytes,
   maxLegacySourceBytes,
 } from './matrix.js';
@@ -69,4 +71,14 @@ test('malformed source pages never become migration input', () => {
     { rows: [], next: { kind: 'provenance', id: 'one' } },
   ])
     expect(() => decodeLegacySourcePage({ ...good, ...patch }, scope, epoch)).toThrow();
+});
+// VISTO EN ROJO (2026-12-06): SyntaxError: Export named 'codigoFuenteRetenida' not found in
+// module '…/packages/config/src/matrix.ts'.
+test('el rechazo de la fuente retenida es el 409 con su código estable, y solo ese', () => {
+  expect(codigoFuenteRetenida).toBe('private_storage_migration_required');
+  expect(esFuenteRetenida(409, codigoFuenteRetenida)).toBe(true);
+  // Otro 409 (un nombre repetido) es otro fallo, y el código con otro estado tampoco.
+  expect(esFuenteRetenida(409, 'conflict')).toBe(false);
+  expect(esFuenteRetenida(403, codigoFuenteRetenida)).toBe(false);
+  expect(esFuenteRetenida(409, undefined)).toBe(false);
 });

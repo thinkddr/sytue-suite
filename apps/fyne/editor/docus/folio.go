@@ -506,9 +506,9 @@ func (f *Folio) PonerPagina(p Pagina) {
 
 // remaquetar vuelve a leer los bloques y a repartirlos en líneas, y repinta.
 //
-// ponytail: maqueta el documento ENTERO en cada tecla. Con la caché de medidas cuesta
-// poco hasta decenas de páginas; si un documento largo se nota al escribir, se remaqueta
-// solo el bloque tocado y se desplazan los de debajo.
+// Recorre el documento ENTERO en cada tecla, pero los párrafos que no han cambiado no se
+// rehacen: sus líneas se toman de lo ya maquetado (maquetados.go). Con mil párrafos son
+// 7,4 ms por tecla, MEDIDO el 2026-12-05 (BenchmarkDocusTecla); antes eran 45.
 func (f *Folio) remaquetar() {
 	f.bloques = f.doc.Bloques()
 	campo := f.rotularCampos()
@@ -758,9 +758,10 @@ func (p *pagina) MinSize() fyne.Size {
 func (p *pagina) CreateRenderer() fyne.WidgetRenderer {
 	regla := NuevaRegla()
 	regla.Cambiar, regla.Traducir = p.f.sangrarConRegla, p.f.traducir
+	// La sombra va en tramos: el papel mide lo que el documento entero (ui/sombratramos.go).
 	return &paginaRenderer{
 		p:      p,
-		sombra: ui.NuevaSombraCon(editor.CapasSombraPagina, 0),
+		sombra: ui.NuevaSombraCon(editor.CapasSombraPagina, 0).EnTramos(),
 		papel:  canvas.NewRectangle(PapelBlanco),
 		regla:  regla,
 		caret:  canvas.NewRectangle(color.NRGBA{}),

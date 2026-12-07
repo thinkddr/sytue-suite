@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/jsonleer"
 )
 
 // Reference is public routing metadata. Object names, relationships and contents
@@ -155,7 +157,7 @@ type ObjectVersion struct {
 func DecodeObject(entry RecordEntry, scope Scope) (ObjectVersion, error) {
 	rec := entry.Record
 	var commit ObjectCommit
-	if !entry.Reference.Valid() || rec.Validate(scope) != nil || rec.Role != "index" || json.Unmarshal(rec.Payload, &commit) != nil || !commit.Valid() || len(commit.Parents) != len(rec.Previous) {
+	if !entry.Reference.Valid() || rec.Validate(scope) != nil || rec.Role != "index" || jsonleer.Leer(rec.Payload, &commit) != nil || !commit.Valid() || len(commit.Parents) != len(rec.Previous) {
 		return ObjectVersion{}, ErrRecord
 	}
 	for i, parent := range commit.Parents {
@@ -190,11 +192,20 @@ func CatalogHistory(scope Scope, entries []RecordEntry) ([]ObjectVersion, error)
 
 // historyOf es CatalogHistory sobre las versiones que dio DecodeObject de sus entradas.
 func historyOf(decoded []ObjectVersion) ([]ObjectVersion, error) {
+	history, _, err := historyTriggers(decoded)
+	return history, err
+}
+
+// historyTriggers es historyOf y, por cada versión de la historia, la posición en ella
+// de la que la puso en la cola: su padre que sale el último, porque es al sacarlo cuando
+// se queda sin padres por sacar; -1 si no tiene padres. Con eso se coloca una versión
+// nueva sin volver a recorrer la historia (atomic_tail.go).
+func historyTriggers(decoded []ObjectVersion) ([]ObjectVersion, []int, error) {
 	versions := make(map[Reference]ObjectVersion, len(decoded))
 	events := make(map[string]Reference, len(decoded))
 	for _, version := range decoded {
 		if _, exists := events[version.Reference.EventID]; exists {
-			return nil, ErrRecord
+			return nil, nil, ErrRecord
 		}
 		events[version.Reference.EventID] = version.Reference
 		versions[version.Reference] = version
@@ -210,10 +221,10 @@ func historyOf(decoded []ObjectVersion) ([]ObjectVersion, error) {
 		for _, parent := range version.Commit.Parents {
 			prior, exists := versions[parent]
 			if !exists {
-				return nil, ErrIncompleteCatalog
+				return nil, nil, ErrIncompleteCatalog
 			}
 			if prior.ObjectID != version.ObjectID || prior.RevisionID == version.RevisionID {
-				return nil, ErrRecord
+				return nil, nil, ErrRecord
 			}
 			children[parent] = append(children[parent], ref)
 		}
@@ -222,23 +233,28 @@ func historyOf(decoded []ObjectVersion) ([]ObjectVersion, error) {
 	for parent := range children {
 		slices.SortFunc(children[parent], compareReferences)
 	}
+	triggers := make([]int, len(queue), len(versions))
+	for i := range triggers {
+		triggers[i] = -1
+	}
 	// Iterative traversal keeps a long revision chain off the Go call stack.
 	for cursor := 0; cursor < len(queue); cursor++ {
 		for _, child := range children[queue[cursor]] {
 			degree[child]--
 			if degree[child] == 0 {
 				queue = append(queue, child)
+				triggers = append(triggers, cursor)
 			}
 		}
 	}
 	if len(queue) != len(versions) {
-		return nil, ErrRecord
+		return nil, nil, ErrRecord
 	}
 	history := make([]ObjectVersion, 0, len(queue))
 	for _, ref := range queue {
 		history = append(history, versions[ref])
 	}
-	return history, nil
+	return history, triggers, nil
 }
 
 func compareReferences(a, b Reference) int {

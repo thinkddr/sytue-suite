@@ -688,6 +688,7 @@
   "settings.install": "Setja upp",
   "settings.mailClientsDescription": "Thunderbird, Outlook, Apple Mail eða síminn þinn skrá sig inn með forritslykilorði sem þú býrð til í Sytue ID.",
   "settings.manage": "Stjórna",
+  "settings.onThisDevice": "Á þessu tæki",
   "settings.openId": "Opna Sytue ID",
   "settings.readingSaved": "Lestrarstillingar vistaðar",
   "settings.readingTitle": "Lestur",

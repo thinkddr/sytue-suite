@@ -550,7 +550,8 @@ type Asistente interface { Asistir(context.Context, PeticionIA) (string, error) 
 
 ```go
 type Proposito string // "correo", "calendario", "contactos", "chat", "ia", "oauth",
-                      // "sello-de-tiempo", "suscripcion-ics", "imagen-remota", "aeat", "baja-de-lista"
+                      // "sello-de-tiempo", "suscripcion-ics", "imagen-remota", "aeat", "baja-de-lista",
+                      // "vies", "web-y-correo"
 
 func (p *Portero) Cliente(pr Proposito) *http.Client          // HTTP(S) con lista blanca
 func (p *Portero) Marcar(ctx, pr, red, direccion) (net.Conn, error) // IMAP, SMTP, POP3
@@ -928,7 +929,7 @@ nube, «Trae tus calendarios» y crear salas de Rooms de Sytue.
 | A-05 | Centro de recordatorios: calculado en local con `alarm.Triggers`, más los avisos del sistema de §5.12. | Hoy no hay aviso del sistema en este paquete. |
 | A-06 | **Campo libre «Enlace de reunión»** en el formulario (`ConferenceURL` ya existe en el evento) y botón «Unirse», que abre el enlace. | Hoy solo se puede crear una sala de Rooms. |
 | A-07 | Calendario virtual de **cumpleaños**, de solo lectura, desde Contacts (K-04). Nuevo. | |
-| A-08 | Persistir preferencias de vista (`App.Almacen`), que hoy no se cablea. | |
+| A-08 | Persistir preferencias de vista, que hoy no se cablea. | El plan decía `App.Almacen`, que ya no existe (2026-12-06): Calendar está sobre SQLite. |
 | A-09 | IA: frase → propuesta de evento (`App.Asistente`), que hoy no se cablea. | |
 | A-10 | **Sincronización** (fase F8): CalDAV (`calendar-query` con ventana, `sync-collection`, PUT y DELETE con `ETag`, `MKCALENDAR`), Google Calendar y Graph. La expansión de recurrencias es local (`event.ExpandEvents`). | |
 | A-11 | **Invitaciones**: enviar y responder con el mecanismo del proveedor (planificación de CalDAV; nativo en Google y Graph) y, si no lo hay, por correo (iMIP) con la cuenta de Mail de la misma cuenta. | Calendar enlaza solo el envío de `cuentas/correo`. |
@@ -1624,6 +1625,8 @@ real, calculada por el portero.
 | `suscripcion-ics` | hay una suscripción de calendario | la dirección de ese calendario |
 | `imagen-remota` | la persona pide cargar las imágenes de un mensaje o de una nota | el host de esas imágenes, solo para esa carga |
 | `baja-de-lista` | la persona pulsa «Darse de baja» | el host que indica la cabecera del mensaje |
+| `vies` | la persona pulsa «Comprobar en VIES» en un contacto del ERP | el servicio VIES de la Comisión Europea (`ec.europa.eu`) |
+| `web-y-correo` | la persona pulsa «Comprobar la web y el correo» en un contacto del ERP | el host de la web de ese contacto (por https) y el DNS del dominio de sus correos (registros MX) |
 | `aeat` | VERI\*FACTU activado en el ERP | los extremos de la AEAT |
 | descubrimiento | durante el alta de una cuenta | el dominio de la dirección escrita (registros SRV y `.well-known`) |
 

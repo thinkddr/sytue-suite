@@ -9,7 +9,6 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/calendar/event"
 	calendarical "git.sytue.eu/sytue/one/apps/nucleo/calendar/ical"
-	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/avisos"
 )
 
@@ -33,12 +32,12 @@ import (
 func Avisos(datos string, ahora time.Time) (map[string][]avisos.Aviso, map[string]error) {
 	out := map[string][]avisos.Aviso{}
 	fallos := map[string]error{}
-	if filas, err := almacen.Leer(filepath.Join(datos, "Datos", "calendar")); err != nil {
+	if filas, err := filasDeCalendario(filepath.Join(datos, "Datos", "calendar")); err != nil {
 		fallos["calendar"] = err
 	} else {
 		out["calendar"] = avisosDeCalendario(leerCalendario(filas), ahora)
 	}
-	if filas, err := almacen.Leer(filepath.Join(datos, "Datos", "notes")); err != nil {
+	if filas, err := filasDeNotas(filepath.Join(datos, "Datos", "notes")); err != nil {
 		fallos["notes"] = err
 	} else {
 		out["notes"] = avisosDeNotas(leerNotas(filas))

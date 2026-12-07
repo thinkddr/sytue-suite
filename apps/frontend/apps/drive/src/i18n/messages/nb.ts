@@ -205,6 +205,9 @@ export const nb: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 valgt', other: '{count} valgt' },
   'files.selection.move': 'Flytt',
   'files.selection.download': 'Last ned',
+  'files.zip.tooLarge':
+    'Utvalget er større enn 512 MB og får ikke plass i en ZIP som lages i nettleseren. Det kan lastes ned i deler.',
+  'files.zip.failed': 'ZIP-filen kunne ikke klargjøres.',
   'files.selection.trash': 'Papirkurv',
   'files.selection.clear': 'Fjern utvalg',
   'shortcuts.title': 'Hurtigtaster',

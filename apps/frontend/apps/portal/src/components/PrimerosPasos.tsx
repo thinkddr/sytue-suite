@@ -13,7 +13,8 @@
  *
  * Los pasos llegan ya calculados del SSR: la tarjeta sale pintada en el HTML y
  * las apps no se mueven al hidratar. Lo que solo sabe el navegador (oculta, ya
- * instalada) lo aplica antes del pintado `guionAntesDePintar`, y aquí, al montar,
+ * instalada) lo aplica antes del pintado `GUION_ANTES_DE_PINTAR` (con la clave de
+ * `data-clave`), y aquí, al montar,
  * se llega a lo mismo. Si el SSR no pudo, se piden al BFF y la tarjeta entra
  * solo si queda algo.
  */
@@ -102,7 +103,12 @@ export function PrimerosPasos({
   };
 
   return (
-    <section id={ID_TARJETA_PASOS} aria-labelledby="primeros-pasos-titulo" class="mb-4">
+    <section
+      id={ID_TARJETA_PASOS}
+      data-clave={clave}
+      aria-labelledby="primeros-pasos-titulo"
+      class="mb-4"
+    >
       <Card>
         <div class="flex items-center justify-between gap-3 px-4 pt-3">
           <h2 id="primeros-pasos-titulo" class="text-text text-sm font-semibold">

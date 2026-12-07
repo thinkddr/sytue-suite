@@ -38,12 +38,6 @@ func (f *contactsSourceFixture) PrivateStorageState(_ context.Context, owner str
 	return f.state, f.err
 }
 
-func (f *contactsSourceFixture) BeginPrivateStorageMigration(_ context.Context, owner string, _ uuid.UUID) (store.PrivateStorageState, error) {
-	f.calls++
-	f.owner = owner
-	return f.state, f.err
-}
-
 func (f *contactsSourceFixture) PrivateStorageSourcePage(_ context.Context, owner string, _ uuid.UUID, cursor storage.LegacySourceCursor) (storage.StreamSourcePage, error) {
 	f.calls++
 	f.owner = owner
@@ -83,12 +77,12 @@ func sourceHTTPFixture(t *testing.T) (*contactsSourceFixture, http.Handler, stri
 	f := &contactsSourceFixture{state: store.PrivateStorageState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: scope, Mode: "frozen", Epoch: uuid.NewString(), Rows: 1, StartedAt: &now}}, raw: raw, descriptor: storage.StreamSourceRow{Kind: "card", ID: uuid.NewString(), Size: int64(len(raw)), SHA256: hex.EncodeToString(digest[:])}}
 	h := &Handlers{source: f}
 	router := chi.NewRouter()
-	router.Get("/source", h.PrivateStorageState)
-	router.Post("/source", h.BeginPrivateStorageMigration)
-	router.Get("/source/{epoch}/rows", h.PrivateStorageSourcePage)
-	router.Get("/source/{epoch}/blobs/{kind}/{id}", h.OpenPrivateStorageSource)
+	h.montarFuentePrivada(router)
 	return f, router, header
 }
+
+// La ruta de la fuente retenida, tal como la monta NewRouter bajo /api/v1.
+const contactsSourcePath = "/private-storage/migration"
 
 func sourceRequest(router http.Handler, method, path, body, header string) *httptest.ResponseRecorder {
 	r := req(method, path, body, nil)
@@ -102,7 +96,7 @@ func sourceRequest(router http.Handler, method, path, body, header string) *http
 func TestPrivateContactsSourceRejectsForeignIdentityBeforeReadingOrOpening(t *testing.T) {
 	f, router, header := sourceHTTPFixture(t)
 	for _, operation := range []struct{ method, path string }{
-		{"GET", "/source"}, {"POST", "/source"}, {"GET", "/source/" + f.state.Epoch + "/rows"}, {"GET", "/source/" + f.state.Epoch + "/blobs/card/" + f.descriptor.ID},
+		{"GET", contactsSourcePath}, {"GET", contactsSourcePath + "/" + f.state.Epoch + "/rows"}, {"GET", contactsSourcePath + "/" + f.state.Epoch + "/blobs/card/" + f.descriptor.ID},
 	} {
 		for _, pin := range []string{"", "v1.invalid", header + "," + header} {
 			w := sourceRequest(router, operation.method, operation.path, "{}", pin)
@@ -116,12 +110,12 @@ func TestPrivateContactsSourceRejectsForeignIdentityBeforeReadingOrOpening(t *te
 		if err != nil {
 			t.Fatal(err)
 		}
-		if w := sourceRequest(router, "GET", "/source", "", pin); w.Code != http.StatusConflict || f.calls != 0 {
+		if w := sourceRequest(router, "GET", contactsSourcePath, "", pin); w.Code != http.StatusConflict || f.calls != 0 {
 			t.Fatal("foreign identity touched source", w.Code)
 		}
 	}
 	body := &unreadableSourceBody{}
-	r := req("POST", "/source", "", nil)
+	r := req("POST", contactsSourcePath, "", nil)
 	r.Body = body
 	r = r.WithContext(tenancy.Into(r.Context(), tenancy.Tenant{Slug: "acme"}))
 	w := httptest.NewRecorder()
@@ -133,26 +127,28 @@ func TestPrivateContactsSourceRejectsForeignIdentityBeforeReadingOrOpening(t *te
 
 func TestPrivateContactsSourceStreamsExactBytesAndPinsPages(t *testing.T) {
 	f, router, header := sourceHTTPFixture(t)
-	w := sourceRequest(router, "POST", "/source", `{"epoch":"`+f.state.Epoch+`"}`, header)
-	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || f.owner != "user-1" {
-		t.Fatal(w.Code, w.Body.String())
+	// La fuente ya está congelada (la congeló una app antigua antes del corte): lo que
+	// queda de la copia se sigue sirviendo, aunque el comienzo ya no se acepte.
+	w := sourceRequest(router, "POST", contactsSourcePath, `{"epoch":"`+f.state.Epoch+`"}`, header)
+	if w.Code != http.StatusGone || w.Header().Get("Cache-Control") != "no-store" || f.calls != 0 {
+		t.Fatal("Contacts aceptó el comienzo de la copia a Matrix", w.Code, w.Body.String(), f.calls)
 	}
-	w = sourceRequest(router, "GET", "/source/"+f.state.Epoch+"/rows", "", header)
+	w = sourceRequest(router, "GET", contactsSourcePath+"/"+f.state.Epoch+"/rows", "", header)
 	var page storage.StreamSourcePage
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &page) != nil || len(page.Rows) != 1 || strings.Contains(w.Body.String(), "private fixture") {
 		t.Fatal("invalid descriptor page", w.Code)
 	}
-	w = sourceRequest(router, "GET", "/source/"+f.state.Epoch+"/blobs/card/"+f.descriptor.ID, "", header)
+	w = sourceRequest(router, "GET", contactsSourcePath+"/"+f.state.Epoch+"/blobs/card/"+f.descriptor.ID, "", header)
 	if w.Code != 200 || w.Body.String() != f.raw || w.Header().Get("Content-Type") != "application/octet-stream" || w.Header().Get("X-Sytue-Source-SHA256") != f.descriptor.SHA256 || f.body == nil || !f.body.closed {
 		t.Fatal("unbound/unclosed source stream", w.Code, w.Body.String())
 	}
 	f.descriptor.ID = uuid.NewString()
-	w = sourceRequest(router, "GET", "/source/"+f.state.Epoch+"/blobs/card/"+uuid.NewString(), "", header)
+	w = sourceRequest(router, "GET", contactsSourcePath+"/"+f.state.Epoch+"/blobs/card/"+uuid.NewString(), "", header)
 	if w.Code != 500 || !f.body.closed {
 		t.Fatal("accepted wrong descriptor or left body open", w.Code)
 	}
 	f.state.Scope.Subject = "other"
-	w = sourceRequest(router, "GET", "/source/"+f.state.Epoch+"/rows", "", header)
+	w = sourceRequest(router, "GET", contactsSourcePath+"/"+f.state.Epoch+"/rows", "", header)
 	if w.Code != 500 {
 		t.Fatal("accepted foreign page", w.Code)
 	}
@@ -160,14 +156,30 @@ func TestPrivateContactsSourceStreamsExactBytesAndPinsPages(t *testing.T) {
 
 func TestPrivateContactsSourceRejectsMalformedEpochBodyAndCursor(t *testing.T) {
 	f, router, header := sourceHTTPFixture(t)
-	for _, path := range []string{"/source/bad/rows", "/source/" + f.state.Epoch + "/rows?after=bad"} {
+	for _, path := range []string{contactsSourcePath + "/bad/rows", contactsSourcePath + "/" + f.state.Epoch + "/rows?after=bad"} {
 		if w := sourceRequest(router, "GET", path, "", header); w.Code != 400 || f.calls != 0 {
 			t.Fatal("invalid cursor reached source", w.Code)
 		}
 	}
-	for _, body := range []string{`{}`, `{"epoch":"bad"}`, `{"epoch":"` + f.state.Epoch + `","unknown":true}`} {
-		if w := sourceRequest(router, "POST", "/source", body, header); w.Code != 400 || f.calls != 0 {
-			t.Fatal("invalid begin reached source", w.Code)
+}
+
+// El comienzo de la copia a Matrix contesta 410 con cualquier cuerpo y sin llegar a
+// la fuente (ADR 0091): una fuente en legacy sigue en legacy.
+//
+// VISTO EN ROJO (2026-12-06), montando h.PrivateStorageState en el POST: «Contacts
+// aceptó el comienzo de la copia a Matrix 200 {…"mode":"legacy"…} 1» (y la de la
+// fuente ya congelada, con «… 200 {…"mode":"frozen"…} 1»).
+func TestPrivateContactsSourceRetiresMatrixBegin(t *testing.T) {
+	f, router, header := sourceHTTPFixture(t)
+	f.state.Mode, f.state.Epoch, f.state.Rows, f.state.StartedAt = "legacy", "", 0, nil
+	for _, body := range []string{`{"epoch":"` + uuid.NewString() + `"}`, `{}`, `{"epoch":"bad"}`} {
+		w := sourceRequest(router, "POST", contactsSourcePath, body, header)
+		if w.Code != http.StatusGone || !strings.Contains(w.Body.String(), `"private_storage_matrix_retired"`) || f.calls != 0 {
+			t.Fatal("Contacts aceptó el comienzo de la copia a Matrix", w.Code, w.Body.String(), f.calls)
 		}
+	}
+	w := sourceRequest(router, "GET", contactsSourcePath, "", header)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"mode":"legacy"`) {
+		t.Fatal("la lectura del modo dejó de servirse", w.Code, w.Body.String())
 	}
 }

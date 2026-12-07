@@ -216,6 +216,9 @@ export const mt: AppCatalog<typeof en> = {
   },
   'files.selection.move': 'Mexxi',
   'files.selection.download': 'Niżżel',
+  'files.zip.tooLarge':
+    'L-għażla taqbeż il-512 MB u ma tidħolx f’ZIP imħejji fil-browser. Tista’ titniżżel f’partijiet.',
+  'files.zip.failed': 'Iż-ZIP ma setax jitħejja.',
   'files.selection.trash': 'Barmil',
   'files.selection.clear': 'Neħħi l-għażla',
   'shortcuts.title': 'Shortcuts tat-tastiera',

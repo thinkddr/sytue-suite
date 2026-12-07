@@ -6,7 +6,9 @@
  *
  * - el @usuario nuevo va con la contraseña y, al cambiar, la tarjeta enseña el nuevo;
  *   cada negativa de Sytue ID se dice con su aviso (la reserva de 30 días, la cuenta
- *   personal);
+ *   personal sin buzón que mudar);
+ * - en una cuenta personal el @usuario es la dirección: se avisa ANTES de que cambiarlo
+ *   la cambia, y después se dice cuál es la nueva;
  * - el móvil va en dos pasos: el código por SMS y la confirmación, y no se enseña
  *   como guardado hasta confirmar; una cuenta sin móvil lo ofrece para añadir;
  * - que el número ya es de otra cuenta se dice tras el código, y se vuelve a empezar.
@@ -107,6 +109,35 @@ describe('@usuario', () => {
       password: 'secreta-larga',
     });
     expect((document.getElementById('rec-usuario') as HTMLInputElement).value).toBe('@ana.nueva');
+  });
+
+  // VISTO EN ROJO con la tarjeta de antes: no había aviso de dirección que esperar.
+  test('en una cuenta personal avisa antes de que cambia la dirección, y dice la nueva', async () => {
+    await montar({ username: 'marta', username_is_address: true });
+    await esperar(() => texto().includes(en['recovery.username.address_hint']));
+    expect(texto()).not.toContain(en['recovery.username.hint']);
+    respuestas['PUT /api/username'] = [
+      200,
+      { username: 'marta.otra', address: 'marta.otra@sytue.test' },
+    ];
+    await act(async () => {
+      escribir('rec-password', 'secreta-larga');
+      escribir('rec-usuario-nuevo', 'marta.otra');
+    });
+    await enviar('usuario');
+    await esperar(() =>
+      texto().includes(
+        t('recovery.username.address_changed', { address: 'marta.otra@sytue.test' }),
+      ),
+    );
+    expect((document.getElementById('rec-usuario') as HTMLInputElement).value).toBe('@marta.otra');
+  });
+
+  // VISTO EN ROJO enseñando el aviso de dirección a todo el mundo.
+  test('en una organización no habla de dirección', async () => {
+    await montar({ username: 'ana', username_is_address: false });
+    await esperar(() => texto().includes(en['recovery.username.hint']));
+    expect(texto()).not.toContain(en['recovery.username.address_hint']);
   });
 
   test('la reserva de 30 días y la cuenta personal se dicen con su aviso', async () => {

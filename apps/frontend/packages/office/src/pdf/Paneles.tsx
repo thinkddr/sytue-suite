@@ -20,6 +20,7 @@ import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import {
   Button,
   Icon,
+  InlineHelp,
   Input,
   Modal,
   Spinner,
@@ -88,6 +89,7 @@ import {
   type FirmaVerificada,
   type InformeVerificacion,
 } from './verificacion.js';
+import { conOpcionDeLista, elegidasDeLista } from './campos.js';
 import { esLegible, juntar, MAX_PAGINAS, paginasALeer, type PaginaLeida } from './ocr.js';
 
 /**
@@ -1291,6 +1293,11 @@ function Campos({
       {!puede && (
         <p class="text-warning-text bg-warning-bg text-2xs rounded p-2">{t('pdf.blocked.fill')}</p>
       )}
+      {contenido.xfa === 'dinamico' && (
+        <InlineHelp tone="warning" live="off">
+          {t('pdf.fields.xfaDynamic')}
+        </InlineHelp>
+      )}
       {campos.map((c) => (
         <CampoEditable
           key={c.nombre}
@@ -1333,18 +1340,25 @@ function Campos({
         <input
           ref={entradaDatos}
           type="file"
-          accept=".xfdf,application/vnd.adobe.xfdf,text/xml"
+          accept=".xfdf,application/vnd.adobe.xfdf,text/xml,.fdf,application/vnd.fdf"
           hidden
           tabIndex={-1}
           onChange={(e) => {
             const f = (e.target as HTMLInputElement).files?.[0];
             (e.target as HTMLInputElement).value = ''; // volver a elegir el MISMO fichero
             if (!f) return;
+            // Un FDF es binario: viaja como dataURL. Un XFDF, como texto.
             void f
+              .slice(0, 1024)
               .text()
-              .then((xfdf) =>
+              .then(async (cabecera) =>
+                cabecera.includes('%FDF-')
+                  ? { fdf: await comoDataURL(f) }
+                  : { xfdf: await f.text() },
+              )
+              .then((datos) =>
                 onAplicar(
-                  { op: 'importar-datos', xfdf, sufijo: t('pdf.suffix.form') },
+                  { op: 'importar-datos', ...datos, sufijo: t('pdf.suffix.form') },
                   t('pdf.fields.imported'),
                 ),
               );
@@ -1409,7 +1423,32 @@ export function CampoEditable({
           {t('pdf.page.n', { n: campo.pagina + 1 })}
         </button>
       </label>
-      {campo.tipo === 'casilla' || campo.tipo === 'opcion' ? (
+      {campo.tipo === 'lista' && campo.multiple ? (
+        // Varias a la vez: una casilla por opción. `valor` las lleva una por línea,
+        // en el orden de la lista, que es como las lee y las escribe el motor.
+        <div id={id} role="group" aria-label={etiqueta} class="mt-0.5 flex flex-col gap-1">
+          {(campo.opciones ?? []).map((o) => (
+            <label key={o} class="text-text flex items-center gap-2 text-xs">
+              <Checkbox
+                checked={elegidasDeLista(valor).includes(o)}
+                disabled={campo.solo_lectura}
+                onChange={(e) =>
+                  onValor(
+                    conOpcionDeLista(
+                      campo.opciones ?? [],
+                      valor,
+                      o,
+                      (e.target as HTMLInputElement).checked,
+                    ),
+                  )
+                }
+                class="accent-primary"
+              />
+              {o}
+            </label>
+          ))}
+        </div>
+      ) : campo.tipo === 'casilla' || (campo.tipo === 'opcion' && !campo.opciones?.length) ? (
         <label class="text-text mt-0.5 flex items-center gap-2 text-xs">
           <Checkbox
             id={id}
@@ -1420,7 +1459,9 @@ export function CampoEditable({
           />
           {t('pdf.fields.checked')}
         </label>
-      ) : campo.tipo === 'lista' || campo.tipo === 'desplegable' ? (
+      ) : campo.tipo === 'lista' || campo.tipo === 'desplegable' || campo.tipo === 'opcion' ? (
+        // Un grupo de radio con opciones es elegir una entre varias, igual que una
+        // lista: como casilla solo se podía marcar la primera.
         <select
           id={id}
           value={valor}
@@ -1449,7 +1490,8 @@ export function CampoEditable({
           id={id}
           type={campo.contrasena ? 'password' : 'text'}
           value={valor}
-          disabled={campo.solo_lectura || campo.tipo === 'firma'}
+          // Un campo calculado lo pone el motor al rellenar: escribir en él no sirve.
+          disabled={campo.solo_lectura || campo.tipo === 'firma' || campo.calculado}
           onInput={(e) => onValor((e.target as HTMLInputElement).value)}
           class={comun}
         />
@@ -1588,6 +1630,11 @@ function FirmaVerificadaFicha({ f, t }: { f: FirmaVerificada; t: ReturnType<type
             })
           : t('pdf.verify.noTimestamp')}
       </p>
+      {f.revocacion === 'vigente' && (
+        <p class="text-text-subtle text-2xs">
+          {t('pdf.verify.notRevoked', { date: fechaCorta(f.revocacion_fecha, locale) })}
+        </p>
+      )}
       {f.cambios.alcance === 'permitidos' && (
         <p class="text-text-subtle text-2xs">{t('pdf.verify.changesAllowed')}</p>
       )}
@@ -4238,4 +4285,17 @@ function BotonesDialogo({
     </div>
   );
   return pie ? createPortal(botones, pie) : botones;
+}
+
+/** El fichero como dataURL, para los binarios que viajan en un cuerpo JSON. */
+function comoDataURL(f: Blob): Promise<string> {
+  return new Promise((resolver, rechazar) => {
+    const lector = new FileReader();
+    lector.onload = () =>
+      typeof lector.result === 'string'
+        ? resolver(lector.result)
+        : rechazar(new Error('no se pudo leer el fichero'));
+    lector.onerror = () => rechazar(lector.error ?? new Error('no se pudo leer el fichero'));
+    lector.readAsDataURL(f);
+  });
 }

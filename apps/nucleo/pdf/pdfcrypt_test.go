@@ -347,3 +347,62 @@ func TestAbrirConSoloLosAdjuntosCifrados(t *testing.T) {
 		t.Errorf("adjunto con contraseña = %q, %v; quería «secreto»", adj, err)
 	}
 }
+
+// Con solo los adjuntos cifrados, anotar y firmar NO necesitan su contraseña: el
+// cambio se anexa, en claro como pide el propio /Encrypt, y el adjunto se queda
+// como estaba. Antes fallaban las dos pidiendo una contraseña que no hacía falta.
+func TestAnotarYFirmarConSoloLosAdjuntosCifrados(t *testing.T) {
+	datos := pdfConAdjuntoCifrado(t)
+	abrir := func(b []byte, clave string) *PDFDoc {
+		t.Helper()
+		d, err := LeerPDFConClave(b, clave)
+		if err != nil {
+			t.Fatalf("LeerPDFConClave: %v", err)
+		}
+		return d
+	}
+	sigueElAdjunto := func(que string, salida []byte) {
+		t.Helper()
+		if !bytes.HasPrefix(salida, datos) {
+			t.Fatalf("%s: se reescribió el documento; tenía que anexarse", que)
+		}
+		// Otros lectores miran solo el trailer más nuevo: sin /Encrypt ahí, el
+		// adjunto se leería como si fuera en claro. El nuestro lo hereda del
+		// anterior, así que esto hay que mirarlo en los bytes.
+		if !bytes.Contains(salida[len(datos):], []byte("/Encrypt")) {
+			t.Errorf("%s: el anexo no arrastra el /Encrypt", que)
+		}
+		if adj, err := abrir(salida, "clave").ExtraerAdjunto("a.txt"); err != nil || string(adj) != "secreto" {
+			t.Errorf("%s: el adjunto con su contraseña = %q, %v; quería «secreto»", que, adj, err)
+		}
+		if _, err := abrir(salida, "").ExtraerAdjunto("a.txt"); !errors.Is(err, ErrPDFClaveIncorrecta) {
+			t.Errorf("%s: el adjunto dejó de pedir contraseña: %v", que, err)
+		}
+	}
+
+	anotado, err := AnadirAnotacionesPDF(abrir(datos, ""), []Anotacion{
+		{Pagina: 0, Tipo: AnotNota, Rect: [4]float64{10, 10, 30, 30}, Texto: "visto"},
+	})
+	if err != nil {
+		t.Fatalf("anotar: %v", err)
+	}
+	sigueElAdjunto("anotar", anotado)
+	if n := len(abrir(anotado, "").AnotacionesDelDocumento()); n != 1 {
+		t.Errorf("anotaciones tras anotar = %d, quería 1", n)
+	}
+
+	certPEM, clavePEM := identidadDePrueba(t)
+	firmado, err := FirmarIncrementalPDF(abrir(anotado, ""), OpcionesFirma{CertificadoPEM: certPEM, ClavePEM: clavePEM, Nombre: "Ana"})
+	if err != nil {
+		t.Fatalf("firmar: %v", err)
+	}
+	sigueElAdjunto("firmar", firmado)
+	if err := validarFirma(firmado); err != nil {
+		t.Errorf("la firma no valida: %v", err)
+	}
+
+	// Lo que SÍ exige reescribir sigue pidiendo la contraseña, y lo dice.
+	if _, err := RotarPaginasPDF(abrir(datos, ""), map[int]int{0: 90}); !errors.Is(err, ErrPDFClaveIncorrecta) {
+		t.Errorf("rotar sin la contraseña del adjunto: err = %v, quería ErrPDFClaveIncorrecta", err)
+	}
+}

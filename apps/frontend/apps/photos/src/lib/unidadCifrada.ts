@@ -9,9 +9,10 @@
  * galería sube cifrando en el navegador (`client/driveCifrado.ts`). Cualquier otro
  * 409 sigue siendo un fallo de Drive.
  */
+import { codigoFuenteRetenida, esFuenteRetenida } from '@sytue/config/matrix';
 
 /** El código con el que Drive dice que su fuente está congelada (services/drive). */
-export const CODIGO_UNIDAD_CIFRADA = 'private_storage_migration_required';
+export const CODIGO_UNIDAD_CIFRADA = codigoFuenteRetenida;
 /** El error con el que `/api/drive-subir` lo cuenta a la galería. */
 export const ERROR_DRIVE_CIFRADO = 'drive_private_vault';
 
@@ -28,5 +29,5 @@ export function codigoDeError(cuerpo: string): string | undefined {
 
 /** ¿Es el 409 de la unidad cifrada? Solo con ese código: otro 409 no lo es. */
 export function esUnidadCifrada(status: number, code: string | undefined): boolean {
-  return status === 409 && code === CODIGO_UNIDAD_CIFRADA;
+  return esFuenteRetenida(status, code);
 }

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { cabecerasCerradas } from './astro-middleware.js';
 import {
   applySecurityHeaders,
+  hashDeScript,
   sytueCsp,
   SYTUE_PERMISSIONS_POLICY_ROOMS,
   SYTUE_SECURITY_HEADERS,
@@ -454,6 +455,18 @@ describe('scripts sin unsafe-inline', () => {
     expect(csp.scriptDirective.resources).not.toContain("'unsafe-inline'");
     expect(csp.scriptDirective.resources).not.toContain("'unsafe-eval'");
     expect(sytueCsp({ hashes: ['sha256-abc'] }).scriptDirective.hashes).toEqual(['sha256-abc']);
+    // El sandbox de scripts lanza un Worker `blob:` desde un `srcdoc` que hereda esta
+    // política: sin `worker-src` caería en `script-src`, que no admite `blob:`.
+    expect(csp.directives).toEqual(["worker-src 'self' blob:"]);
+  });
+
+  it('un script dado por su texto entra con el hash que calcula el navegador', () => {
+    // El SHA-256 de la cadena vacía, en base64: el valor conocido.
+    expect(hashDeScript('')).toBe('sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=');
+    expect(sytueCsp({ hashes: ['sha256-abc'], enLinea: ['x()'] }).scriptDirective.hashes).toEqual([
+      'sha256-abc',
+      hashDeScript('x()'),
+    ]);
   });
 
   it('la cabecera de la casa deja arrancar workers propios y el del sandbox de scripts', () => {
@@ -471,16 +484,24 @@ describe('scripts sin unsafe-inline', () => {
   it('estas apps llevan ya la política estricta', () => {
     expect(estrictas.toSorted()).toEqual(
       [
+        'bases',
+        'calcus',
         'calendar',
         'cast',
+        'certipdf',
+        'cloud-dashboard',
         'console',
         'contacts',
+        'diapos',
+        'docus',
         'drive',
         'erp',
         'mail',
         'notes',
         'pages',
         'photos',
+        'portal',
+        'rooms',
       ].toSorted(),
     );
   });
@@ -492,9 +513,27 @@ describe('scripts sin unsafe-inline', () => {
         if (e.isDirectory()) return e.name === 'dev' ? [] : astroDe(ruta);
         return e.name.endsWith('.astro') ? [ruta] : [];
       });
+    // Lo que la app firma por su texto (`sytueCsp({ enLinea: [CONSTANTE] })`): solo una
+    // constante que importa el propio astro.config, para que lo firmado y lo que se
+    // escribe en la página sean lo mismo.
+    const firmados = (app: string): string[] =>
+      [...config(app).matchAll(/enLinea:\s*\[([^\]]*)\]/g)].flatMap((m) =>
+        (m[1] ?? '')
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean),
+      );
     const culpables: string[] = [];
+    // Las pantallas de la ofimática son de `@sytue/office` y las sirven las apps que la
+    // montan (`sytueOffice()`): cuentan como suyas.
+    const raiz = fileURLToPath(new URL('../../../', import.meta.url));
+    const office = `${raiz}packages/office/src`;
+    const fuentes = (app: string): string[] => [
+      ...astroDe(`${appsDir}${app}/src`),
+      ...(config(app).includes('sytueOffice(') ? astroDe(office) : []),
+    ];
     for (const app of estrictas) {
-      for (const fichero of astroDe(`${appsDir}${app}/src`)) {
+      for (const fichero of fuentes(app)) {
         // Sin distinguir mayúsculas: el HTML no las distingue, y un `<SCRIPT is:inline>`
         // se ejecutaría sin firmar y sin que esto lo viera (CodeQL `js/bad-tag-filter`,
         // alerta 489 de sytue-suite).
@@ -504,10 +543,29 @@ describe('scripts sin unsafe-inline', () => {
           if (!/\bis:inline\b/i.test(etiqueta)) continue;
           if (/\bsrc=/i.test(etiqueta)) continue;
           if (/type="application\/(ld\+)?json"/i.test(etiqueta)) continue;
-          culpables.push(`${fichero.slice(appsDir.length)}: ${etiqueta}`);
+          const constante = /\bset:html=\{\s*([A-Z][A-Z0-9_]*)\s*\}/.exec(etiqueta)?.[1];
+          if (constante && firmados(app).includes(constante)) continue;
+          culpables.push(`${app}: ${fichero.slice(raiz.length)}: ${etiqueta}`);
         }
       }
     }
     expect(culpables).toEqual([]);
+  });
+
+  it('las apps con el sandbox de scripts firman su guion', () => {
+    // El sandbox es un `srcdoc` con un script en línea que hereda la política de la
+    // página: una app estricta que lo monta y no lo firma tiene los scripts de usuario
+    // rotos, y el navegador solo lo dice en la consola. Visto en rojo quitando el
+    // `enLinea` de una de ellas.
+    const conSandbox = estrictas.filter((app) => {
+      const pkg = readFileSync(`${appsDir}${app}/package.json`, 'utf8');
+      return pkg.includes('"@sytue/scripts"') || pkg.includes('"@sytue/office"');
+    });
+    expect(conSandbox.toSorted()).toEqual(['bases', 'calcus', 'certipdf', 'diapos', 'docus']);
+    for (const app of conSandbox)
+      expect([app, /enLinea:\s*\[[^\]]*\bGUION_SANDBOX(_OFFICE)?\b/.test(config(app))]).toEqual([
+        app,
+        true,
+      ]);
   });
 });

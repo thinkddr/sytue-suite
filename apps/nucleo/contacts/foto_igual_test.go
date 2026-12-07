@@ -14,6 +14,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts"
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts/card"
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts/internal/libretaprueba"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen/almacenprueba"
 )
 
 // Varias consultas a la vez que se escribe (con -race): ninguna ve una libreta a medias
@@ -73,7 +74,7 @@ func TestLaLibretaGuardadaConVariasGorutinas(t *testing.T) {
 		t.Fatal(err)
 	}
 	otro := rec.Config
-	otro.Journal = otroDiario(t)
+	otro.Journal = almacenprueba.OtroDiario(t)
 	if got, want := leerVistas(t, repo), leerVistas(t, abrirCon(t, otro)); !reflect.DeepEqual(got, want) || len(got.Contactos) != altas {
 		t.Fatalf("la libreta guardada no es la releída: %d contra %d", len(got.Contactos), len(want.Contactos))
 	}
@@ -116,7 +117,7 @@ func TestLaLibretaGuardadaEsLaMismaQueReleerla(t *testing.T) {
 	comprobar := func(paso string) {
 		t.Helper()
 		otro := rec.Config
-		otro.Journal = otroDiario(t)
+		otro.Journal = almacenprueba.OtroDiario(t)
 		de := abrirCon(t, otro)
 		if got, want := leerVistas(t, repo), leerVistas(t, de); !reflect.DeepEqual(got, want) {
 			t.Fatalf("%s: la libreta guardada no es la releída\nguardada: %+v\nreleída:  %+v", paso, got, want)

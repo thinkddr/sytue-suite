@@ -45,6 +45,12 @@ export const lv: Catalog = {
   'vault.releaseSignIn':
     'Lai apstiprinātu identitāti, Sytue ID vispirms lūgs jums pierakstīties vēlreiz.',
   'vault.releaseFailed': 'Neizdevās atgriezties pie servera datiem. Mēģiniet vēlreiz.',
+  'vault.retiredBody':
+    'Šīs lietotnes dati tika šifrēti datora vai mobilajā lietotnē, un lietotnes šo šifrēšanu vairs neizmanto. Lai turpinātu, atgriezieties pie kopijas, ko serveris tajā brīdī saglabāja. Viss, kas rakstīts vēlāk jebkurā ierīcē, tiek zaudēts, un to nevar atjaunot.',
+  'vault.releaseElsewhere':
+    'Šīs lietotnes dati tika šifrēti datora vai mobilajā lietotnē, un lietotnes šo šifrēšanu vairs neizmanto. Lai atgrieztos pie servera datiem, atveriet lietotni, kurai tie pieder.',
+  'vault.releaseBuilding':
+    'Šīs lietotnes datu šifrēšana tika sākta citā ierīcē un vēl nav pabeigta. Mēģiniet vēlreiz vēlāk.',
   'vault.moveTitle': 'Pārvietot Drive uz šifrēto glabātuvi',
   'vault.moveOffer':
     'Jūsu Drive joprojām glabājas iepriekšējā šifrējumā. Pārvietojiet to uz glabātuvi, ko izmanto tīmeklis un jūsu citas ierīces.',
@@ -61,10 +67,9 @@ export const lv: Catalog = {
   'vault.copyInProgress':
     'Cita ierīce pārvieto jūsu Drive uz šifrēto glabātuvi. Pagaidiet, līdz tā pabeidz, un mēģiniet vēlreiz.',
   'vault.copyCancel': 'Atcelt kopēšanu',
-  'vault.copyCancelHint':
-    'Ja kopēšana ir apstājusies, varat to atcelt: nekas netiek dzēsts, un to var atkārtot no tās ierīces.',
+  'vault.copyCancelHint': 'Ja kopēšana ir apstājusies, varat to atcelt: nekas netiek dzēsts.',
   'vault.releaseNotice':
-    'Šīs lietotnes dati tika šifrēti datora vai mobilajā lietotnē. Šeit redzama kopija, ko serveris tajā brīdī saglabāja; tas, kas rakstīts vēlāk, ir tikai šifrētajos datos. Ja tos vairs nevarat atvērt, varat atgriezties pie servera datiem.',
+    'Šīs lietotnes dati tika šifrēti datora vai mobilajā lietotnē, un lietotnes šo šifrēšanu vairs neizmanto. Šeit redzama kopija, ko serveris tajā brīdī saglabāja. Lai to varētu mainīt, atgriezieties pie servera datiem.',
   'notifications.kind.security.storage.released': '{name}: atgriešanās pie jūsu datiem serverī',
   'vault.signInAgain': 'Pierakstīties Sytue ID vēlreiz',
   'vault.empty': 'Iztukšot šifrētos datus',
@@ -74,6 +79,8 @@ export const lv: Catalog = {
   'vault.emptyUnderstood': 'Saprotu, ka ar zaudēto atslēgu šifrētie dati tiks dzēsti',
   'vault.failed':
     'Šifrētos datus neizdevās atvērt. Mēģiniet vēlreiz vai pierakstieties Sytue ID vēlreiz. Ja atslēga ir zaudēta, varat iztukšot šīs lietotnes šifrētos datus.',
+  'vault.accessDenied':
+    'Jūsu kontam pašlaik nav piekļuves saviem šifrētajiem datiem šajā organizācijā. Ja domājat, ka tā ir kļūda, sazinieties ar savas organizācijas administrāciju.',
   'vault.moreInfo': 'Vairāk informācijas',
   'vault.attention': 'Taviem šifrētajiem datiem nepieciešama uzmanība',
   'matrix.incoming': 'Verificēt šo ierīci',
@@ -132,6 +139,9 @@ export const lv: Catalog = {
   'shell.skipToContent': 'Pāriet uz saturu',
   'shell.appSwitcher': 'Sytue One — komplekta lietotnes',
   'shell.apps': 'Sytue One lietotnes',
+  'shell.sections': 'Sadaļas',
+  'shell.sections.home': 'Sākums',
+  'shell.sections.open': 'Pāriet uz citu sadaļu',
   'shell.shortcutHint': 'Īsinājumtaustiņš: {keys}',
   'shell.shortcuts.title': 'Īsinājumtaustiņi',
   'shell.shortcuts.group': 'Viss komplekts',
@@ -261,6 +271,8 @@ export const lv: Catalog = {
   },
   'notifications.markAllRead': 'Atzīmēt visus kā lasītus',
   'notifications.kind.mail.message.received': 'Jauns e-pasts no {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Jūsu jaunais pasts gaida: atveriet Mail un pārvietojiet to uz glabātuvi. Pretējā gadījumā pēc dažām dienām tas tiks atgriezts kā nepiegādāts.',
   'notifications.kind.calendar.invitation': '{actor} jūs uzaicināja uz „{title}“',
   'notifications.kind.calendar.reminder.due': 'Atgādinājums: {title}',
   'notifications.kind.notes.reminder.due': 'Atgādinājums: {title}',
@@ -353,6 +365,7 @@ export const lv: Catalog = {
   'account.language': 'Valoda',
   'account.languageRestart': 'Tiks piemērots, nākamreiz atverot lietotni',
   'account.myAccount': 'Mans konts (Sytue ID)',
+  'account.deleteAccount': 'Dzēst manu kontu',
   'account.signIn': 'Pierakstīties',
   'account.signedOutTitle': 'Nav aktīvas sesijas',
   'account.signedOutDescription':
@@ -361,8 +374,11 @@ export const lv: Catalog = {
   'account.signOutFailed':
     'Neizdevās izrakstīties šajā ierīcē. Drive var būt joprojām savienots. Mēģiniet vēlreiz.',
   'account.signOutPending.title': 'Neaugšupielādētas piezīmes',
+  'account.signOutPending.titleMixed': 'Nenosūtītas izmaiņas',
   'account.signOutPending.body':
     'Notepads šajā ierīcē ir piezīmes, kas vēl nav augšupielādētas ({count}). Izrakstoties tās tiek no tās izdzēstas.',
+  'account.signOutPending.bodyMixed':
+    'Šajā ierīcē ir izmaiņas, kas vēl nav nosūtītas ({count}): Notepads piezīmes, rindā gaidoši e-pasti vai augšupielādes. “Augšupielādēt un izrakstīties” nosūta tikai piezīmes un to nevar izdarīt, kamēr Notes prasa atgriezties pie servera datiem: tas vispirms jāizdara Notes. Pārējais tiek nosūtīts, kad tā lietotne tiek atvērta ar savienojumu. Atmetot viss tiek izdzēsts no šīs ierīces.',
   'account.signOutPending.upload': 'Augšupielādēt un izrakstīties',
   'account.signOutPending.discard': 'Atmest un izrakstīties',
   'presence.online': 'Tiešsaistē',

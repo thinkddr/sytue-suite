@@ -67,7 +67,26 @@ func traducir(err error) error {
 	if castPrivateWriteBlocked(err) {
 		return httpx.ErrConflict.WithCode("private_storage_frozen").Wrap(err)
 	}
+	if e := traducirConversion(err); e != nil {
+		return e
+	}
 	return traducirDominio(err)
+}
+
+// traducirConversion da los errores propios de las conversiones (conversiones.go),
+// con los códigos del contrato con la web y las nativas; nil si no es uno de ellos.
+func traducirConversion(err error) error {
+	switch {
+	case errors.Is(err, domain.ErrFormatoDesconocido):
+		return httpx.ErrBadRequest.WithCode("invalid_format").WithMessage("Unknown conversion format.").Wrap(err)
+	case errors.Is(err, domain.ErrVideoNoListo):
+		return httpx.ErrConflict.WithCode("video_not_ready").WithMessage("The video is not ready yet.").Wrap(err)
+	case errors.Is(err, domain.ErrSinAudio):
+		return httpx.NewError(http.StatusUnprocessableEntity, "no_audio", "This video has no sound.").Wrap(err)
+	case errors.Is(err, domain.ErrConversionEnCurso):
+		return httpx.ErrConflict.WithCode("conversion_running").WithMessage("The conversion is in progress.").Wrap(err)
+	}
+	return nil
 }
 
 func traducirDominio(err error) error {

@@ -213,6 +213,9 @@ export const sk: AppCatalog<typeof en> = {
   },
   'files.selection.move': 'Presunúť',
   'files.selection.download': 'Stiahnuť',
+  'files.zip.tooLarge':
+    'Výber má viac ako 512 MB a nezmestí sa do ZIP pripraveného v prehliadači. Dá sa stiahnuť po častiach.',
+  'files.zip.failed': 'ZIP sa nepodarilo pripraviť.',
   'files.selection.trash': 'Kôš',
   'files.selection.clear': 'Zrušiť výber',
   'shortcuts.title': 'Klávesové skratky',

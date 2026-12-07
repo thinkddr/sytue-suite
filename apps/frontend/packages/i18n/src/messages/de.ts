@@ -46,6 +46,12 @@ export const de: Catalog = {
   'vault.releaseSignIn': 'Zur Bestätigung bittet Sytue ID Sie zuerst, sich erneut anzumelden.',
   'vault.releaseFailed':
     'Die Rückkehr zu den Serverdaten ist fehlgeschlagen. Bitte versuchen Sie es erneut.',
+  'vault.retiredBody':
+    'Die Daten dieser App wurden von einer Desktop- oder Mobil-App aus verschlüsselt, und die Apps verwenden diese Verschlüsselung nicht mehr. Um fortzufahren, kehren Sie zu der Kopie zurück, die der Server zu diesem Zeitpunkt behalten hat. Alles, was danach auf irgendeinem Gerät geschrieben wurde, geht verloren und kann nicht wiederhergestellt werden.',
+  'vault.releaseElsewhere':
+    'Die Daten dieser App wurden von einer Desktop- oder Mobil-App aus verschlüsselt, und die Apps verwenden diese Verschlüsselung nicht mehr. Um zu den Serverdaten zurückzukehren, öffnen Sie die App, zu der sie gehören.',
+  'vault.releaseBuilding':
+    'Die Verschlüsselung der Daten dieser App wurde auf einem anderen Gerät begonnen und ist noch nicht abgeschlossen. Versuchen Sie es später erneut.',
   'vault.moveTitle': 'Drive in den verschlüsselten Tresor verschieben',
   'vault.moveOffer':
     'Dein Drive liegt noch in der bisherigen Verschlüsselung. Verschiebe ihn in den Tresor, den das Web und deine anderen Geräte verwenden.',
@@ -63,9 +69,9 @@ export const de: Catalog = {
     'Ein anderes Gerät verschiebt dein Drive in den verschlüsselten Tresor. Warte, bis es fertig ist, und versuche es erneut.',
   'vault.copyCancel': 'Kopieren abbrechen',
   'vault.copyCancelHint':
-    'Wenn das Kopieren hängen geblieben ist, kannst du es abbrechen: Es wird nichts gelöscht, und du kannst es auf dem anderen Gerät wiederholen.',
+    'Wenn das Kopieren hängen geblieben ist, kannst du es abbrechen: Es wird nichts gelöscht.',
   'vault.releaseNotice':
-    'Die Daten dieser App wurden von einer Desktop- oder Mobil-App aus verschlüsselt. Hier sehen Sie die Kopie, die der Server zu diesem Zeitpunkt behalten hat; was danach geschrieben wurde, steht nur in den verschlüsselten Daten. Wenn Sie diese nicht mehr öffnen können, können Sie zu den Serverdaten zurückkehren.',
+    'Die Daten dieser App wurden von einer Desktop- oder Mobil-App aus verschlüsselt, und die Apps verwenden diese Verschlüsselung nicht mehr. Hier sehen Sie die Kopie, die der Server zu diesem Zeitpunkt behalten hat. Um sie wieder ändern zu können, kehren Sie zu den Serverdaten zurück.',
   'notifications.kind.security.storage.released':
     '{name} ist zu Ihren Daten auf dem Server zurückgekehrt',
   'vault.signInAgain': 'Erneut bei Sytue ID anmelden',
@@ -77,6 +83,8 @@ export const de: Catalog = {
     'Ich verstehe, dass die mit dem verlorenen Schlüssel verschlüsselten Daten gelöscht werden',
   'vault.failed':
     'Die verschlüsselten Daten konnten nicht geöffnet werden. Versuche es erneut oder melde dich erneut bei Sytue ID an. Ist der Schlüssel verloren, kannst du die verschlüsselten Daten dieser App leeren.',
+  'vault.accessDenied':
+    'Dein Konto hat in dieser Organisation gerade keinen Zugriff auf seine verschlüsselten Daten. Wenn du glaubst, dass das ein Fehler ist, wende dich an die Verwaltung deiner Organisation.',
   'vault.moreInfo': 'Weitere Informationen',
   'vault.attention': 'Deine verschlüsselten Daten brauchen deine Aufmerksamkeit',
   'matrix.incoming': 'Dieses Gerät verifizieren',
@@ -141,6 +149,9 @@ export const de: Catalog = {
   'shell.skipToContent': 'Zum Inhalt springen',
   'shell.appSwitcher': 'Sytue One — Apps der Suite',
   'shell.apps': 'Apps von Sytue One',
+  'shell.sections': 'Bereiche',
+  'shell.sections.home': 'Start',
+  'shell.sections.open': 'Zu einem anderen Bereich',
   'shell.shortcutHint': 'Tastenkürzel: {keys}',
   'shell.shortcuts.title': 'Tastenkürzel',
   'shell.shortcuts.group': 'Gesamte Suite',
@@ -265,6 +276,8 @@ export const de: Catalog = {
   'notifications.mailUnread': { one: '1 ungelesene E-Mail', other: '{count} ungelesene E-Mails' },
   'notifications.markAllRead': 'Alle als gelesen markieren',
   'notifications.kind.mail.message.received': 'Neue E-Mail von {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Ihre neuen E-Mails warten: Öffnen Sie Mail und verschieben Sie sie in den Tresor. Andernfalls werden sie in einigen Tagen als unzustellbar zurückgeschickt.',
   'notifications.kind.calendar.invitation': '{actor} hat Sie zu „{title}“ eingeladen',
   'notifications.kind.calendar.reminder.due': 'Erinnerung: {title}',
   'notifications.kind.notes.reminder.due': 'Erinnerung: {title}',
@@ -361,6 +374,7 @@ export const de: Catalog = {
   'account.language': 'Sprache',
   'account.languageRestart': 'Gilt ab dem nächsten Öffnen der App',
   'account.myAccount': 'Mein Konto (Sytue ID)',
+  'account.deleteAccount': 'Mein Konto löschen',
   'account.signIn': 'Anmelden',
   'account.signedOutTitle': 'Sie sind nicht angemeldet',
   'account.signedOutDescription':
@@ -369,8 +383,11 @@ export const de: Catalog = {
   'account.signOutFailed':
     'Die Abmeldung auf diesem Gerät ist fehlgeschlagen. Drive ist möglicherweise noch verbunden. Versuche es erneut.',
   'account.signOutPending.title': 'Nicht hochgeladene Notizen',
+  'account.signOutPending.titleMixed': 'Nicht gesendete Änderungen',
   'account.signOutPending.body':
     'Notepads hat Notizen auf diesem Gerät, die noch nicht hochgeladen wurden ({count}). Beim Abmelden werden sie davon gelöscht.',
+  'account.signOutPending.bodyMixed':
+    'Auf diesem Gerät gibt es Änderungen, die noch nicht gesendet wurden ({count}): Notizen aus Notepads, E-Mails in der Warteschlange oder Uploads. „Hochladen und abmelden“ sendet nur die Notizen und geht nicht, solange Notes die Rückkehr zu den Serverdaten verlangt: Das muss zuerst in Notes erledigt werden. Der Rest wird gesendet, wenn seine App mit Verbindung geöffnet wird. Beim Verwerfen wird alles von diesem Gerät gelöscht.',
   'account.signOutPending.upload': 'Hochladen und abmelden',
   'account.signOutPending.discard': 'Verwerfen und abmelden',
   'presence.online': 'Online',

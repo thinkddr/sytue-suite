@@ -2435,6 +2435,8 @@ export const bg: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Многоъгълник',
   'pdf.kind.FreeText': 'Текстово поле',
   'pdf.kind.Stamp': 'Печат',
+  'pdf.fields.xfaDynamic':
+    'Динамичен XFA формуляр: страниците му се генерират от четеца и не се показват тук. Попълненото се запазва и Acrobat или Foxit ще го покажат във формуляра.',
   'pdf.fields.empty': 'Този документ няма полета на формуляр.',
   'pdf.fields.checked': 'Отметнато',
   'pdf.fields.choose': 'Избор…',
@@ -2472,12 +2474,19 @@ export const bg: AppCatalog<typeof en> = {
   'pdf.verify.reason.sello_no_confiable': 'На органа за времеви печати не се вярва.',
   'pdf.verify.reason.limite': 'Непроверен: документът има повече подписи от проверяваните.',
   'pdf.verify.reason.serie_negativa': 'Невалиден сертификат: отрицателен сериен номер.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Използва стар алгоритъм (SHA-1), който вече не се смята за сигурен: подписът се проверява, но не се приема за напълно валиден.',
+  'pdf.verify.reason.revocado': 'Сертификатът на подписващия е бил отменен в съответния момент.',
+  'pdf.verify.reason.formulario_relleno':
+    'След подписването са попълнени само полета на формуляра.',
   'pdf.verify.reason.sin_atributos':
     'Подписът няма подписани атрибути (без подписан час и тип на съдържанието).',
   'pdf.verify.certificate': '{subject}, издаден от {issuer}',
   'pdf.verify.validity': 'Сертификатът е валиден от {from} до {to}',
   'pdf.verify.timestamp': 'Времеви печат: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Без времеви печат',
+  'pdf.verify.notRevoked':
+    'Не е отменен според данните за валидиране, вградени в документа ({date}).',
   'pdf.verify.changesAllowed': 'След това са добавени само други подписи или данни за валидиране.',
   'pdf.verify.changesPages': 'Променено след подписването: страници {pages}.',
   'pdf.verify.changesObjects': 'Други части на файла са променени след подписването.',
@@ -2861,6 +2870,8 @@ export const bg: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Слой без име',
   'pdf.edit.fits': 'Побира се в {pt} pt',
   'pdf.edit.unknownLettersShort': 'неизвестни букви',
+  'pdf.error.xfaDynamic':
+    'Това е динамичен XFA формуляр (LiveCycle): страниците му се генерират от четеца и не може да бъде попълнен тук.',
   'pdf.error.unknownLetters':
     'Шрифтът на този текст не посочва какви букви използва, затова текстът не може да бъде пренаписан. Може да бъде изтрит.',
   'pdf.edit.subsetShort': 'подмножество на шрифт',

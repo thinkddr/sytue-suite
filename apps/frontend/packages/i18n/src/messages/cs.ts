@@ -43,6 +43,12 @@ export const cs: Catalog = {
   'vault.releaseUnderstood': 'Beru na vědomí, že vše zapsané po přechodu na šifrování se ztratí',
   'vault.releaseSignIn': 'Pro ověření totožnosti vás Sytue ID nejprve požádá o nové přihlášení.',
   'vault.releaseFailed': 'Návrat k datům na serveru se nezdařil. Zkuste to prosím znovu.',
+  'vault.retiredBody':
+    'Data této aplikace byla zašifrována v aplikaci pro počítač nebo mobil a aplikace už toto šifrování nepoužívají. Chcete-li pokračovat, vraťte se ke kopii, kterou si server v té chvíli ponechal. Vše, co bylo zapsáno později na jakémkoli zařízení, se ztratí a nelze to obnovit.',
+  'vault.releaseElsewhere':
+    'Data této aplikace byla zašifrována v aplikaci pro počítač nebo mobil a aplikace už toto šifrování nepoužívají. Chcete-li se vrátit k datům na serveru, otevřete aplikaci, ke které patří.',
+  'vault.releaseBuilding':
+    'Šifrování dat této aplikace začalo na jiném zařízení a ještě neskončilo. Zkuste to znovu později.',
   'vault.moveTitle': 'Přesunout Drive do šifrovaného trezoru',
   'vault.moveOffer':
     'Váš Drive je stále uložen v předchozím šifrování. Přesuňte ho do trezoru, který používá web a vaše další zařízení.',
@@ -59,10 +65,9 @@ export const cs: Catalog = {
   'vault.copyInProgress':
     'Jiné zařízení přesouvá váš Drive do šifrovaného trezoru. Počkejte, až skončí, a zkuste to znovu.',
   'vault.copyCancel': 'Zrušit kopírování',
-  'vault.copyCancelHint':
-    'Pokud se kopírování zastavilo, můžete ho zrušit: nic se nesmaže a z toho zařízení ho můžete zopakovat.',
+  'vault.copyCancelHint': 'Pokud se kopírování zastavilo, můžete ho zrušit: nic se nesmaže.',
   'vault.releaseNotice':
-    'Data této aplikace byla zašifrována v aplikaci pro počítač nebo mobil. Zde vidíte kopii, kterou si server v té chvíli ponechal; co bylo zapsáno později, je jen v zašifrovaných datech. Pokud je již nelze otevřít, můžete se vrátit k datům na serveru.',
+    'Data této aplikace byla zašifrována v aplikaci pro počítač nebo mobil a aplikace už toto šifrování nepoužívají. Zde vidíte kopii, kterou si server v té chvíli ponechal. Chcete-li ji upravovat, vraťte se k datům na serveru.',
   'notifications.kind.security.storage.released': '{name}: návrat k vašim datům na serveru',
   'vault.signInAgain': 'Znovu se přihlásit do Sytue ID',
   'vault.empty': 'Vyprázdnit šifrovaná data',
@@ -72,6 +77,8 @@ export const cs: Catalog = {
   'vault.emptyUnderstood': 'Rozumím, že data zašifrovaná ztraceným klíčem budou smazána',
   'vault.failed':
     'Šifrovaná data se nepodařilo otevřít. Zkuste to znovu nebo se znovu přihlaste do Sytue ID. Pokud se klíč ztratil, můžete šifrovaná data této aplikace vyprázdnit.',
+  'vault.accessDenied':
+    'Váš účet teď v této organizaci nemá přístup ke svým šifrovaným datům. Pokud si myslíte, že jde o chybu, obraťte se na správu své organizace.',
   'vault.moreInfo': 'Další informace',
   'vault.attention': 'Tvá šifrovaná data vyžadují pozornost',
   'matrix.incoming': 'Ověřit toto zařízení',
@@ -129,6 +136,9 @@ export const cs: Catalog = {
   'shell.skipToContent': 'Přejít na obsah',
   'shell.appSwitcher': 'Sytue One — aplikace sady',
   'shell.apps': 'Aplikace Sytue One',
+  'shell.sections': 'Sekce',
+  'shell.sections.home': 'Domů',
+  'shell.sections.open': 'Přejít do jiné sekce',
   'shell.shortcutHint': 'Klávesová zkratka: {keys}',
   'shell.shortcuts.title': 'Klávesové zkratky',
   'shell.shortcuts.group': 'Celá sada',
@@ -259,6 +269,8 @@ export const cs: Catalog = {
   },
   'notifications.markAllRead': 'Označit vše jako přečtené',
   'notifications.kind.mail.message.received': 'Nový e-mail od {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Vaše nová pošta čeká: otevřete Mail a přesuňte ji do trezoru. Jinak se za několik dní vrátí jako nedoručitelná.',
   'notifications.kind.calendar.invitation': 'Pozvánka od {actor}: „{title}“',
   'notifications.kind.calendar.reminder.due': 'Připomínka: {title}',
   'notifications.kind.notes.reminder.due': 'Připomenutí: {title}',
@@ -350,6 +362,7 @@ export const cs: Catalog = {
   'account.language': 'Jazyk',
   'account.languageRestart': 'Použije se při příštím otevření aplikace',
   'account.myAccount': 'Můj účet (Sytue ID)',
+  'account.deleteAccount': 'Smazat můj účet',
   'account.signIn': 'Přihlásit se',
   'account.signedOutTitle': 'Nejste přihlášeni',
   'account.signedOutDescription': 'Přihlaste se účtem Sytue One a uvidíte zde svá data.',
@@ -357,8 +370,11 @@ export const cs: Catalog = {
   'account.signOutFailed':
     'Na tomto zařízení se nepodařilo odhlásit. Drive může být stále připojený. Zkuste to znovu.',
   'account.signOutPending.title': 'Nenahrané poznámky',
+  'account.signOutPending.titleMixed': 'Neodeslané změny',
   'account.signOutPending.body':
     'Notepads má na tomto zařízení poznámky, které ještě nebyly nahrány ({count}). Odhlášením se z něj smažou.',
+  'account.signOutPending.bodyMixed':
+    'Na tomto zařízení jsou změny, které ještě nebyly odeslány ({count}): poznámky z Notepads, e-maily ve frontě nebo nahrávání. „Nahrát a odhlásit se“ odešle jen poznámky a nejde to, dokud Notes žádá návrat k datům na serveru: to je třeba nejdřív udělat v Notes. Zbytek se odešle po otevření jeho aplikace s připojením. Zahozením se z tohoto zařízení smaže vše.',
   'account.signOutPending.upload': 'Nahrát a odhlásit se',
   'account.signOutPending.discard': 'Zahodit a odhlásit se',
   'presence.online': 'Online',

@@ -163,7 +163,7 @@ func (m MigracionDrive) intentar(ctx context.Context, lleno *privateDrive.VaultN
 // bóveda de `product` de la cuenta actual con la clave de desbloqueo del
 // dispositivo, como PuertaBoveda pero sin interfaz: sin clave, pqvault.ErrSignin.
 func AbrirBovedaDeSesion(ctx context.Context, suite *sesion.Suite, product string, vaciar *api.PQVaultExpect) (*pqvault.Vault, error) {
-	if suite == nil || suite.Sesion == nil || !storage.Product(product) {
+	if suite.SinSesion() || !storage.Product(product) {
 		return nil, ErrPrivateResources
 	}
 	owner := suite.Sesion.SnapshotIdentity()
@@ -194,7 +194,7 @@ func AbrirBovedaDeSesion(ctx context.Context, suite *sesion.Suite, product strin
 // el servidor guardó al congelar. La siguiente elección va a la bóveda, que la
 // importa (drive.AdoptRetainedSource). No borra nada de Matrix.
 func AdoptarCopiaDrive(ctx context.Context, suite *sesion.Suite) error {
-	if suite == nil || suite.Sesion == nil {
+	if suite.SinSesion() {
 		return ErrPrivateResources
 	}
 	fabrica, err := NuevaFabricaBoveda(suite, "drive")

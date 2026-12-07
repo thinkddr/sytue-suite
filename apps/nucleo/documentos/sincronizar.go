@@ -351,13 +351,24 @@ const (
 )
 
 // ServirIOS atiende la copia periódica de Drive a la carpeta ~/Documents de iOS.
-func ServirIOS(ctx context.Context, f Fuente, _ Textos) error {
+func ServirIOS(ctx context.Context, f Fuente, t Textos) error {
 	casa, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(casa, "Documents")
+	dir := carpetaCopiaIOS(casa, t)
 	return servirCopia(ctx, esperaPrimeraCopia, cadaCopia, func() { _ = Sincronizar(ctx, f, dir) })
+}
+
+// carpetaCopiaIOS es ~/Documents, o ~/Documents/<Subcarpeta> si la app la comparte
+// (Textos.Subcarpeta). Solo el último elemento: nunca sale de Documents.
+func carpetaCopiaIOS(casa string, t Textos) string {
+	dir := filepath.Join(casa, "Documents")
+	sub := filepath.Base(filepath.Clean("/" + t.Subcarpeta))
+	if sub == "/" || sub == "." || sub == "" {
+		return dir
+	}
+	return filepath.Join(dir, sub)
 }
 
 // servirCopia espera `espera`, hace una pasada y luego una cada `cada`, hasta que se

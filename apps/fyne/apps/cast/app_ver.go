@@ -432,6 +432,7 @@ func (a *App) salirDeVer() {
 		close(a.pararReloj)
 		a.pararReloj = nil
 	}
+	a.cerrarDescargas()
 	// Antes de cerrar el reproductor, que es quien sabe dónde iba.
 	a.anotarPosicion(true)
 	a.reanudo = ""
@@ -552,7 +553,7 @@ func (a *App) pantallaVer() fyne.CanvasObject {
 			a.ver.descAbierta = !a.ver.descAbierta
 			a.pintar()
 		},
-		AlDescargar: a.descargar,
+		AlDescargar: a.abrirDescargas,
 		AlGestionar: func() { a.AbrirGestionar(vid.ID) },
 		AlTerminar:  func() { a.confirmarTerminar(vid) },
 		Comentarios: Comentarios{
@@ -748,31 +749,9 @@ func (a *App) copiarInsercion() {
 	a.copiar(a.ultimaInsercion)
 }
 
-// descargar baja el original a la carpeta de descargas.
-func (a *App) descargar() {
-	if a.ver.play == nil || a.Guardar == nil || a.cli == nil {
-		return
-	}
-	ruta, titulo, gen := a.ver.play.DownloadURL, a.ver.video.Title, a.gen
-	a.lanzar(func() {
-		m, err := a.cli.Media(context.Background(), ruta)
-		var donde string
-		if err == nil {
-			donde, err = a.Guardar(nombreDescarga(titulo), m)
-			_ = m.Close()
-		}
-		a.hilo(gen, func() {
-			if err != nil {
-				a.avisar(ui.AvisoPeligro, textoDeFallo(a.v, err))
-			} else {
-				a.avisar(ui.AvisoExito, donde) // la ruta del fichero guardado: se entiende sola
-			}
-		})
-	})
-}
-
-// nombreDescarga es el título como nombre de fichero, sin lo que un sistema no admite.
-func nombreDescarga(titulo string) string {
+// nombreDescarga es el título como nombre de fichero, sin lo que un sistema no admite,
+// con la extensión del fichero que se baja (extensionDescarga).
+func nombreDescarga(titulo, ext string) string {
 	limpio := strings.Map(func(r rune) rune {
 		if strings.ContainsRune(`/\:*?"<>|`, r) || r < 32 {
 			return '-'
@@ -782,7 +761,7 @@ func nombreDescarga(titulo string) string {
 	if limpio == "" {
 		limpio = "video"
 	}
-	return limpio + ".mp4"
+	return limpio + ext
 }
 
 // confirmarTerminar pide confirmación antes de cortar un directo.

@@ -204,6 +204,9 @@ export const sv: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 markerad', other: '{count} markerade' },
   'files.selection.move': 'Flytta',
   'files.selection.download': 'Ladda ned',
+  'files.zip.tooLarge':
+    'Markeringen är större än 512 MB och får inte plats i en ZIP som skapas i webbläsaren. Den kan laddas ned i delar.',
+  'files.zip.failed': 'ZIP-filen kunde inte förberedas.',
   'files.selection.trash': 'Papperskorg',
   'files.selection.clear': 'Rensa markering',
   'shortcuts.title': 'Kortkommandon',

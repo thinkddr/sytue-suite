@@ -79,6 +79,7 @@ type chatService interface {
 	ListJoinableChannels(ctx context.Context, teamID uuid.UUID, sub, query string, limit int) ([]domain.Channel, error)
 	LeaveChannel(ctx context.Context, id uuid.UUID, sub string) error
 	DeleteChannel(ctx context.Context, id uuid.UUID, actor string) error
+	MakeChannelPrivate(ctx context.Context, id uuid.UUID, actor string) (domain.Channel, error)
 	HideDirect(ctx context.Context, id uuid.UUID, sub string) error
 	MarkRead(ctx context.Context, channelID uuid.UUID, sub string, messageID *uuid.UUID) error
 
@@ -167,6 +168,8 @@ func toAPIError(err error) error {
 		return httpx.ErrUnavailable.WithMessage("The connected service is unavailable. Try again.")
 	case errors.Is(err, domain.ErrNotFound):
 		return httpx.ErrNotFound
+	case errors.Is(err, domain.ErrDefaultChannel):
+		return httpx.ErrConflict.WithCode("default_channel").WithMessage("The team's default channels stay public: everybody who joins the team is added to them.")
 	case errors.Is(err, domain.ErrLastAdmin):
 		return httpx.ErrConflict.WithCode("last_admin").WithMessage("You are the last admin of this private channel. Make someone else an admin first.")
 	case errors.Is(err, domain.ErrConflict):
@@ -567,6 +570,25 @@ func (h *Handlers) DeleteChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.NoContent(w)
+}
+
+// MakeChannelPrivate convierte un canal público en privado (admin del canal o del
+// equipo que está dentro). Solo en ese sentido: no hay ruta para el contrario, como
+// en Slack, porque abrir un canal privado enseñaría su historial a quien nunca se
+// invitó. Devuelve el canal ya privado; si ya lo era, lo devuelve igual.
+func (h *Handlers) MakeChannelPrivate(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r, "channelID")
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	sub, _ := caller(r)
+	ch, err := h.svc.MakeChannelPrivate(r.Context(), id, sub)
+	if err != nil {
+		httpx.Fail(w, r, toAPIError(err))
+		return
+	}
+	httpx.JSON(w, r, http.StatusOK, ch)
 }
 
 // HideDirect borra un mensaje directo solo para quien lo pide.

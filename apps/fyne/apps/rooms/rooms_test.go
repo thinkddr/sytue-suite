@@ -57,7 +57,7 @@ const (
 // de esta escala salen exactos (ver `ui/ui_test.go`).
 const escala float32 = 2
 
-func traductor(t *testing.T) *i18n.Translator {
+func traductor(t testing.TB) *i18n.Translator {
 	t.Helper()
 	tr, err := Traductor("es")
 	if err != nil {

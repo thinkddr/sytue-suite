@@ -533,6 +533,7 @@ export const da: AppCatalog<typeof en> = {
   'editor.expandDesc': 'En sektion, der kan åbnes og lukkes',
   'editor.tableDesc': 'Rækker og kolonner',
   'editor.columnsDesc': 'Fordel indholdet i kolonner',
+  'editor.removeColumns': 'Fjern kolonner',
   'editor.hrDesc': 'Adskil afsnit med en linje',
   'editor.statusDesc': 'En farvet etiket til status',
   'editor.dateDesc': 'En dato valgt i kalenderen',

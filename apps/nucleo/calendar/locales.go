@@ -67,15 +67,12 @@ func (r *Repository) SearchEventsFiltrada(ctx context.Context, text string, f ap
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
-	all, err := events(s, f.Calendario)
+	// Como SearchEventsPage: solo se copian los que casan.
+	matches, err := eventsDonde(s, f.Calendario, func(ev *event.Event, texto func() string) bool {
+		return ev.RecurrenceID == nil && dentroDelTramo(*ev, f.Desde, f.Hasta) && strings.Contains(texto(), text)
+	})
 	if err != nil {
 		return api.Busqueda{}, err
-	}
-	matches := []event.Event{}
-	for _, ev := range matchingEvents(all, text) {
-		if dentroDelTramo(ev, f.Desde, f.Hasta) {
-			matches = append(matches, ev)
-		}
 	}
 	clave := r.scope.Tenant + "\x00" + r.scope.Subject + "\x00" + text + "\x00" + f.Calendario + "\x00" + f.Desde.UTC().Format(time.RFC3339) + "\x00" + f.Hasta.UTC().Format(time.RFC3339)
 	return paginar(matches, clave, limit, cursor)
@@ -150,8 +147,8 @@ func (r *Repository) ResponderPorUID(ctx context.Context, uid, partstat string) 
 		return invalid()
 	}
 	_, err := r.mutate(ctx, "reply_by_uid", struct{ UID, PartStat, Correo string }{uid, partstat, r.Correo}, func(s *model.Snapshot) (model.Aggregate, error) {
-		for _, row := range s.Rows() {
-			if row.Kind != "object" || s.Deleted(row) {
+		for _, row := range s.RowsOf("object") {
+			if s.Deleted(row) {
 				continue
 			}
 			var o event.CalendarObject
@@ -367,8 +364,8 @@ func (r *Repository) sincronizar(ctx context.Context, calendar string, objetos [
 // objetosDelCalendario son las filas de los objetos vivos de calendar, por su UID.
 func objetosDelCalendario(s *model.Snapshot, calendar string) (map[string]model.Row, error) {
 	tenemos := map[string]model.Row{}
-	for _, row := range s.Rows() {
-		if row.Kind != "object" || s.Deleted(row) {
+	for _, row := range s.RowsOf("object") {
+		if s.Deleted(row) {
 			continue
 		}
 		var o event.CalendarObject

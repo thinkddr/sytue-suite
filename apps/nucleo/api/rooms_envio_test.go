@@ -276,3 +276,44 @@ func TestLosComandosHablanConElServicio(t *testing.T) {
 		}
 	}
 }
+
+// Pasar un canal a privado es un POST sin cuerpo a su propia ruta (no un campo más del
+// PATCH: solo tiene un sentido), devuelve el canal ya privado, y el 409 de un canal por
+// defecto del equipo se reconoce por su código para explicarlo; otro 409 no es ese. La
+// ruta se mira contra la que monta el servicio.
+//
+// VISTO EN ROJO (2026-12-06): sin mirar el código en EsCanalPorDefecto, el 409 de un
+// canal archivado pasó por canal por defecto; con la ruta mal escrita, el doble
+// contestó 404 y falló la primera petición.
+func TestHacerPrivadoHablaConElServicio(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "POST /api/v1/channels/c1/make-private":
+			_, _ = io.WriteString(w, `{"id":"c1","name":"ventas","kind":"private"}`)
+		case "POST /api/v1/channels/general/make-private":
+			w.WriteHeader(http.StatusConflict)
+			_, _ = io.WriteString(w, `{"error":{"code":"default_channel","message":"default"}}`)
+		case "POST /api/v1/channels/otro/make-private":
+			w.WriteHeader(http.StatusConflict)
+			_, _ = io.WriteString(w, `{"error":{"code":"conflict","message":"archivado"}}`)
+		default:
+			t.Errorf("petición inesperada: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	r, ctx := NewRooms(srv.URL, nil, nil), context.Background()
+	if c, err := r.MakeChannelPrivate(ctx, "c1"); err != nil || c.Kind != "private" {
+		t.Fatalf("hacer privado: %+v, %v", c, err)
+	}
+	if _, err := r.MakeChannelPrivate(ctx, "general"); !EsCanalPorDefecto(err) {
+		t.Errorf("el 409 de un canal por defecto no se reconoce: %v", err)
+	}
+	if _, err := r.MakeChannelPrivate(ctx, "otro"); err == nil || EsCanalPorDefecto(err) {
+		t.Errorf("otro 409 pasa por canal por defecto: %v", err)
+	}
+	if rutas := webref.Read(t, "services/rooms/internal/http/server.go"); !strings.Contains(rutas,
+		`porCanal.Post("/channels/{channelID}/make-private", h.MakeChannelPrivate)`) {
+		t.Error("services/rooms ya no monta /channels/{channelID}/make-private")
+	}
+}

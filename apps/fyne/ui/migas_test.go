@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"math"
 	"slices"
 	"testing"
 
@@ -96,6 +97,118 @@ func TestLaRutaLargaSeEncogeEnVezDeDesbordar(t *testing.T) {
 		if got := g.Objeto().Size().Width; got != LadoGalonMiga {
 			t.Errorf("el galón %d mide %v y no tiene que encoger: son 14", i, got)
 		}
+	}
+}
+
+// TestLaRaizDeLaRutaNoSeEncoge: en Migas.tsx la raíz es `whitespace-nowrap` (sin
+// `acotar`) y no encoge. Plegada en el teléfono se tiene que leer «Mi unidad» entera.
+// VISTO EN ROJO (2026-12-05, mirando la captura de `TestCapturasDeLasMigasHondas` de
+// Drive a 390): la raíz encogía con los demás y se leía «Mi u… › … › Proyecto de e… › Pl…».
+func TestLaRaizDeLaRutaNoSeEncoge(t *testing.T) {
+	m := migasEn(t, rutaHonda("Planos"), 290)
+	if !m.Plegada() {
+		t.Fatal("la ruta de siete niveles no se ha plegado a 290")
+	}
+	raiz := m.segmentos[0]
+	if natural := MedidaMiga(raiz).Width; raiz.Size().Width < natural-0.5 {
+		t.Errorf("la raíz mide %v y pedía %v: no tiene que encoger", raiz.Size().Width, natural)
+	}
+	acabaDentro(t, m, 290)
+}
+
+// TestElPadreCedeAntesQueElActual: con un padre largo y un actual corto, el que se
+// recorta es el padre; el actual, que es la carpeta en la que se está, se lee entero.
+// Es lo que hace Migas.tsx (el actual es `shrink-0` y el padre `min-w-0`).
+// VISTO EN ROJO (2026-12-05) con el reparto de antes, en proporción: «Planos» medía 35,8
+// de los 57,5 que pide.
+func TestElPadreCedeAntesQueElActual(t *testing.T) {
+	m := migasEn(t, rutaHonda("Planos"), 290)
+	n := len(m.segmentos)
+	padre, actual := m.segmentos[n-2], m.segmentos[n-1]
+	if natural := MedidaMiga(actual).Width; actual.Size().Width < natural-0.5 {
+		t.Errorf("el actual mide %v y pedía %v: no cede mientras el padre pueda", actual.Size().Width, natural)
+	}
+	if got := padre.Size().Width; got >= MedidaMiga(padre).Width || got < sueloMiga(padre)-0.5 {
+		t.Errorf("el padre mide %v: tenía que ceder sin bajar de su suelo (%v)", got, sueloMiga(padre))
+	}
+	acabaDentro(t, m, 290)
+}
+
+// TestElActualCedeCuandoElPadreLlegaASuSuelo: si el actual es tan largo que ni con el
+// padre en su suelo cabe, el padre se queda en su suelo («Pr…») y el resto lo pone el
+// actual; la raíz sigue entera.
+// VISTO EN ROJO (2026-12-05) con el reparto de antes, en proporción: el padre se quedaba
+// en 45,0 en vez de en su suelo de 44, porque cedía lo mismo que el actual.
+func TestElActualCedeCuandoElPadreLlegaASuSuelo(t *testing.T) {
+	m := migasEn(t, rutaHonda("Planos de estructura y cimentación definitivos"), 290)
+	n := len(m.segmentos)
+	raiz, padre, actual := m.segmentos[0], m.segmentos[n-2], m.segmentos[n-1]
+	if got, suelo := padre.Size().Width, sueloMiga(padre); math.Abs(float64(got-suelo)) > 0.5 {
+		t.Errorf("el padre mide %v y tenía que quedarse en su suelo, %v", got, suelo)
+	}
+	if got := actual.Size().Width; got >= MedidaMiga(actual).Width || got <= sueloMiga(actual) {
+		t.Errorf("el actual mide %v: tenía que ceder lo que falta, no más", got)
+	}
+	if natural := MedidaMiga(raiz).Width; raiz.Size().Width < natural-0.5 {
+		t.Errorf("la raíz mide %v y pedía %v", raiz.Size().Width, natural)
+	}
+	acabaDentro(t, m, 290)
+}
+
+// TestSinPlegarTambienCedePrimeroElPadre: una ruta de tres niveles no se pliega nunca
+// (no hay nada entre la raíz y el padre), y el reparto es el mismo.
+// VISTO EN ROJO (2026-12-05) con el reparto de antes: «Contratos» medía 42,3 de 80,2.
+func TestSinPlegarTambienCedePrimeroElPadre(t *testing.T) {
+	m := migasEn(t, []string{"Mi unidad", "Documentación de producto", "Contratos"}, 260)
+	if m.Plegada() {
+		t.Fatal("una ruta de tres niveles no se pliega")
+	}
+	padre, actual := m.segmentos[1], m.segmentos[2]
+	if natural := MedidaMiga(actual).Width; actual.Size().Width < natural-0.5 {
+		t.Errorf("el actual mide %v y pedía %v", actual.Size().Width, natural)
+	}
+	if padre.Size().Width >= MedidaMiga(padre).Width {
+		t.Error("el padre no ha cedido")
+	}
+	acabaDentro(t, m, 260)
+}
+
+// TestElSueloDeUnaMigaNoEnsanchaLasCortas: el suelo es de dos `em` de rótulo más el
+// `px-2`, y nunca más de lo que el segmento pide: «A» no se ensancha por ceder.
+// VISTO EN ROJO quitando el `min` de sueloMiga: el suelo de «A» salía 44 y pide 25,6.
+func TestElSueloDeUnaMigaNoEnsanchaLasCortas(t *testing.T) {
+	larga, corta := &Miga{Rotulo: "Proyecto de ejecución"}, &Miga{Rotulo: "A"}
+	if got, quiero := sueloMiga(larga), 2*tema.Espacio(2)+SueloMigaEnEm*tema.TextoBase.Tam; got != quiero {
+		t.Errorf("el suelo de una miga larga es %v y tenía que ser %v", got, quiero)
+	}
+	if got, quiero := sueloMiga(corta), MedidaMiga(corta).Width; got != quiero {
+		t.Errorf("el suelo de «A» es %v y no puede pasar de lo que pide, %v", got, quiero)
+	}
+}
+
+// rutaHonda es la de las capturas de Drive: seis carpetas por debajo de «Mi unidad»,
+// con un padre largo, y el actual que se pida.
+func rutaHonda(actual string) []string {
+	return []string{"Mi unidad", "Clientes", "Construcciones Ebro", "Obras 2026", "Nave de Cuarte", "Proyecto de ejecución", actual}
+}
+
+// migasEn maqueta la ruta en un hueco de `hueco` de ancho.
+func migasEn(t *testing.T, ruta []string, hueco float32) *Migas {
+	t.Helper()
+	m := NuevasMigas("Ruta", ruta, nil)
+	w := test.NewWindow(m)
+	t.Cleanup(w.Close)
+	w.Resize(fyne.NewSize(hueco+110, 60))
+	fyne.DoAndWait(func() { test.WidgetRenderer(m).Layout(fyne.NewSize(hueco, AltoMiga)) })
+	return m
+}
+
+// acabaDentro comprueba que el último segmento termina dentro del hueco.
+func acabaDentro(t *testing.T, m *Migas, hueco float32) {
+	t.Helper()
+	actual := m.segmentos[len(m.segmentos)-1]
+	if fin := actual.Position().X + actual.Size().Width; fin > hueco+0.5 {
+		t.Errorf("la ruta acaba en %v y solo tenía %v", fin, hueco)
 	}
 }
 

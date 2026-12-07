@@ -61,6 +61,10 @@ const (
 	// ServerChannelDeleted anuncia que el canal se ha borrado: el cliente lo quita
 	// de la barra lateral y lo cierra si lo tenía abierto.
 	ServerChannelDeleted = "channel_deleted"
+	// ServerChannelMadePrivate anuncia que el canal público ha pasado a privado: el
+	// cliente le pone la etiqueta y, si quien mira no es miembro, lo cierra (el
+	// servidor deja de enviarle nada del canal justo después).
+	ServerChannelMadePrivate = "channel_made_private"
 	// ServerTyping difunde el indicador de escritura a la sala.
 	ServerTyping = "typing"
 	// ServerPresence difunde el cambio de presencia de un usuario.

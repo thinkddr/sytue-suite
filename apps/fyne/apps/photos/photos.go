@@ -8,7 +8,7 @@
 //
 // Cada pantalla es una FUNCIÓN que recibe sus datos ya resueltos y devuelve un
 // `fyne.CanvasObject`. No hay máquina de estados, ni interfaz de «fuente de datos», ni
-// contenedor de inyección: el binario (`cmd/photos`) rellena la estructura desde
+// contenedor de inyección: la sección (`secciones/photos`) rellena la estructura desde
 // `apps/nucleo/api` y un guardián la rellena a mano con tres fotos. Eso deja que los
 // tests de píxel pinten cualquiera de los seis estados de cualquier pantalla sin red,
 // sin sesión y sin servidor gráfico, que es exactamente lo que hace `pantallas_test.go`.

@@ -205,6 +205,9 @@ export const is: AppCatalog<typeof en> = {
   'files.selection.count': { one: '{count} valið', other: '{count} valin' },
   'files.selection.move': 'Færa',
   'files.selection.download': 'Sækja',
+  'files.zip.tooLarge':
+    'Valið er stærra en 512 MB og kemst ekki í ZIP sem er útbúin í vafranum. Það má sækja í hlutum.',
+  'files.zip.failed': 'Ekki tókst að útbúa ZIP-skrána.',
   'files.selection.trash': 'Rusl',
   'files.selection.clear': 'Hreinsa val',
   'shortcuts.title': 'Flýtilyklar',

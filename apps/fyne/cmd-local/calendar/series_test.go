@@ -12,7 +12,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/calendario"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateCalendar "git.sytue.eu/sytue/one/apps/nucleo/calendar"
-	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almanaque"
 )
 
 // mesaSerie es una serie semanal de Ana en un calendario, como la trae una cuenta
@@ -55,9 +55,9 @@ func (m *mesaSerie) excepcionSemana(n int, luis, marta, titulo string, movida ti
 		"ATTENDEE;CN=Marta;PARTSTAT=" + marta + ";RSVP=TRUE:mailto:marta@example.org\r\nEND:VEVENT\r\n"
 }
 
-func nuevaMesa(t *testing.T, nuevo func(*almacen.Recursos) (*privateCalendar.Repository, error), datos func(time.Time) string) *mesaSerie {
+func nuevaMesa(t *testing.T, nuevo func(*almanaque.Almanaque) (*privateCalendar.Repository, error), datos func(time.Time) string) *mesaSerie {
 	t.Helper()
-	repo := abrir(t, t.TempDir(), "calendar", nuevo)
+	repo := abrirCalendar(t, nuevo)
 	t.Cleanup(repo.Close)
 	cal, err := repo.CreateCalendar(t.Context(), api.CalendarInput{Name: "c", DisplayName: "iCloud", Timezone: "Europe/Madrid"})
 	if err != nil {
@@ -235,7 +235,7 @@ func TestPartirLaSerieLlevaLoContestadoEntreMedias(t *testing.T) {
 // Sin las opciones de Sytue Office (la edición conectada), partir la serie es como
 // siempre: el evento nuevo lleva lo que se leyó al abrir y la excepción se queda.
 func TestSinLasOpcionesPartirLaSerieEsComoSiempre(t *testing.T) {
-	m := nuevaMesa(t, func(r *almacen.Recursos) (*privateCalendar.Repository, error) { return privateCalendar.New(r.Config) }, serieDeLaCuenta)
+	m := nuevaMesa(t, sinOpciones, serieDeLaCuenta)
 	oc, e := m.abrirSemana(1)
 	m.contestar(func(d string) string {
 		return conExcepcion(d, m.excepcionSemana(1, "DECLINED", "NEEDS-ACTION", "Seguimiento", 0))

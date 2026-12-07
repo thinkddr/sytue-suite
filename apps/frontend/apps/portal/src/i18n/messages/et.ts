@@ -90,6 +90,7 @@ export const et: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Rakenduse {app} teavitused tüübi järgi',
   'inbox.prefsKindCritical': 'Alati sees: need nõuavad teie tegutsemist',
   'inbox.prefsKind.messages': 'Uued e-kirjad',
+  'inbox.prefsKind.heldMail': 'Hoidlasse viimiseni ootel post',
   'inbox.prefsKind.directMessages': 'Otsesõnumid',
   'inbox.prefsKind.mentions': 'Mainimised',
   'inbox.prefsKind.invitations': 'Kutsed',
@@ -745,6 +746,8 @@ export const et: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} ei vastanud, seega võib osa tulemusi puududa. Proovige mõne aja pärast uuesti.',
   'search.partialJoin': ' ja ',
+  'recent.onDevice':
+    'Siin ei kuvata: {sources}. Tegevused on teie seadmetes krüpteeritud; vaadake neid vastavas rakenduses.',
   'search.showing': 'Kuvatud {count} tulemust {total}-st.',
   'search.loadMore': 'Laadi rohkem tulemusi',
   'search.loadMoreFailed': 'Rohkem tulemusi ei õnnestunud laadida. Proovi uuesti.',

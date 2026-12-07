@@ -121,6 +121,7 @@ export const sk: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Čas na vrátenie odoslania bol uložený',
   'settings.readingSaved': 'Nastavenia čítania uložené',
+  'settings.onThisDevice': 'Na tomto zariadení',
   'settings.readingTitle': 'Čítanie',
   'settings.autoAdvanceTitle': 'Po archivovaní alebo odstránení',
   'settings.autoAdvanceDescription': 'Čo sa otvorí, keď čítaná konverzácia opustí priečinok.',

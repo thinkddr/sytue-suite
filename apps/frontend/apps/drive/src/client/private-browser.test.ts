@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { expect, test, spyOn } from 'bun:test';
 import type { SuiteMatrix } from '@sytue/offline/matrix';
-import { PrivateDriveBrowser } from './private-browser.js';
+import { PrivateDriveBrowser, ZipDemasiadoGrande } from './private-browser.js';
+import { leerZip } from '../lib/zip-lector-fixture.js';
 import { privateDriveWriteFixture } from '../../../../packages/offline/src/matrix/private-drive-fixture.js';
 
 async function fixture() {
@@ -82,6 +83,68 @@ test('private browser CRUD, literal percent names and authenticated bytes never 
     await f.data.api.restore(item.id!, 'file');
     expect((await f.data.resolve(moved.path)).id).toBe(item.id);
     expect((await f.data.api.listTrash()).map((row) => row.id)).not.toContain(item.id!);
+    expect(f.calls).toHaveLength(0);
+  } finally {
+    await f.close();
+  }
+});
+
+/**
+ * La descarga en lote de la bóveda: el ZIP se arma aquí con lo descifrado, porque el del
+ * servicio (`zipHref`) no ve los ficheros. Una carpeta va entera, con sus subcarpetas
+ * (también la vacía); lo elegido dos veces entra una; y el tope se dice ANTES de
+ * descifrar nada. Ni una petición de contenido en claro.
+ * VISTO EN ROJO (2026-12-06): recorriendo solo las carpetas elegidas y no las de dentro,
+ * faltaba «Docs/Actas/febrero.txt»; sin saltar lo ya visto, «enero.txt» entraba otra vez
+ * como «Docs/Actas/enero.txt»; y sin sumar los tamaños antes de descifrar, el tope de 26
+ * bytes lo paraba el descifrado con «matrix_unsupported», ya pedido el contenido, en vez
+ * de `ZipDemasiadoGrande`; y sin el tope de 1.000 elegidos de la suite, 1.001 veces el
+ * mismo fichero no se rechazaba: la promesa se resolvía.
+ */
+test('la selección de la bóveda baja en un ZIP armado aquí, con sus carpetas y su tope', async () => {
+  const f = await fixture();
+  try {
+    await f.data.api.createFolder('/Docs');
+    await f.data.api.createFolder('/Docs/Actas');
+    await f.data.api.createFolder('/Docs/Vacía');
+    await f.data.api.upload('/Docs/uno.txt', new File(['primero'], 'uno.txt'));
+    await f.data.api.upload('/Docs/Actas/enero.txt', new File(['acta de enero'], 'enero.txt'));
+    await f.data.api.upload('/Docs/Actas/febrero.txt', new File(['febrero'], 'febrero.txt'));
+    await f.data.api.upload('/suelto.txt', new File(['suelto'], 'suelto.txt'));
+    const docs = await f.data.resolve('/Docs'),
+      enero = await f.data.resolve('/Docs/Actas/enero.txt'),
+      suelto = await f.data.resolve('/suelto.txt');
+
+    const zip = await f.data.zip([enero, docs, suelto]);
+    const leido = leerZip(new Uint8Array(await zip.arrayBuffer()));
+    const contenido = Object.fromEntries(
+      leido.map((e) => [e.nombre, e.carpeta ? '/' : new TextDecoder().decode(e.datos)]),
+    );
+    expect(contenido).toEqual({
+      'enero.txt': 'acta de enero',
+      'Docs/': '/',
+      'suelto.txt': 'suelto',
+      'Docs/Actas/': '/',
+      'Docs/Vacía/': '/',
+      'Docs/uno.txt': 'primero',
+      'Docs/Actas/febrero.txt': 'febrero',
+    });
+
+    const pedidos = spyOn(f.repository, 'download');
+    try {
+      await expect(f.data.zip([docs], undefined, { bytes: 26, entradas: 100 })).rejects.toThrow(
+        ZipDemasiadoGrande,
+      );
+      await expect(f.data.zip([docs], undefined, { bytes: 1000, entradas: 4 })).rejects.toThrow(
+        ZipDemasiadoGrande,
+      );
+      await expect(f.data.zip(Array<typeof suelto>(1001).fill(suelto))).rejects.toThrow(
+        ZipDemasiadoGrande,
+      );
+      expect(pedidos).not.toHaveBeenCalled();
+    } finally {
+      pedidos.mockRestore();
+    }
     expect(f.calls).toHaveLength(0);
   } finally {
     await f.close();

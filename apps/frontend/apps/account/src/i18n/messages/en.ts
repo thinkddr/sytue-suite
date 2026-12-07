@@ -259,7 +259,11 @@ export const en = {
   'recovery.username.taken': 'That username is not available.',
   'recovery.username.recent': 'You changed your username less than 30 days ago.',
   'recovery.username.is_address':
-    'In a personal account your username is your Sytue address, so it cannot be changed here.',
+    'Your username is your Sytue address and its mailbox could not be moved, so nothing has changed.',
+  'recovery.username.address_hint':
+    'Your username is your Sytue address, so changing it changes your address. The old one keeps receiving your mail and nobody else can take it. You can change it once every 30 days.',
+  'recovery.username.address_changed':
+    'Your address is now {address}. Mail sent to the old one still reaches you.',
   'recovery.phone.none': 'No mobile number yet: add one to sign in with it.',
   'recovery.phone.new': 'New mobile number',
   'recovery.phone.format': 'With the country code, for example +34 600 000 000.',

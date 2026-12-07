@@ -162,6 +162,9 @@ type LineaProsa struct {
 	// las flechas buscan la línea por ella. Las dos a cero: la línea es de lado a lado.
 	ZonaX0, ZonaX1 float32
 	escalon        tema.Escalon
+	// lado es el bloque de código que se desplaza de lado en el que va la línea: su
+	// índice en Maquetado.Lados más uno; 0, ninguno (codigo.go).
+	lado int
 }
 
 // Adorno es lo que la prosa pinta además del texto: viñetas, números, casillas, el filo
@@ -225,6 +228,9 @@ type Maquetado struct {
 	// Bloques es dónde empieza y acaba cada bloque (para el editor: ir al principio de
 	// uno vacío y saber qué línea es la suya).
 	Bloques []CajaBloque
+	// Lados son los bloques de código sin ajuste que no caben y se desplazan de lado
+	// (codigo.go).
+	Lados []LadoCodigo
 }
 
 // CajaBloque es la caja de un bloque y la X donde empieza su texto.
@@ -247,6 +253,9 @@ type estiloBloque struct {
 	pyFondo float32
 	// tachado es lo hecho de una tarea marcada: se apaga y se tacha.
 	tachado bool
+	// sinPartir es el código sin ajuste: la línea solo se parte donde hay un salto
+	// (`whitespace-pre`); lo que no cabe se desplaza de lado (codigo.go).
+	sinPartir bool
 }
 
 func estiloBloqueDe(b Bloque, primero bool, l Letra) estiloBloque {
@@ -285,6 +294,9 @@ func estiloBloqueDe(b Bloque, primero bool, l Letra) estiloBloque {
 	case Regla:
 		e.mt, e.mb = margenRegla, margenRegla
 	case BloqueOpaco:
+		if b.Etiqueta == opacoColumnas {
+			e.mt, e.mb = margenColumnas, margenColumnas // `my-3`, como las de fuera
+		}
 	}
 	return e
 }
@@ -348,7 +360,7 @@ func Maquetar(d *Documento, ancho float32, v tema.Variante, letra ...Letra) *Maq
 				if i > 0 {
 					y += max(margenPrevio, margenColumnas)
 				}
-				alto, cajas := m.columnas(d.Bloques[i:j], indice, y, ancho, v)
+				alto, cajas := m.columnas(d.Bloques[i:j], indice, 0, y, ancho, v)
 				m.Bloques = append(m.Bloques, cajas...)
 				y += alto
 				margenPrevio = margenColumnas
@@ -429,8 +441,12 @@ func (m *Maquetado) bloque(i int, b Bloque, e estiloBloque, y, ancho float32, nu
 		m.Adornos = append(m.Adornos, Adorno{Tipo: adornoRegla, Bloque: i, X: 0, Y: y, An: ancho, Al: tema.Borde})
 		return tema.Borde
 	case BloqueOpaco:
-		if b.Etiqueta == "table" {
+		switch b.Etiqueta {
+		case "table":
 			return m.tablaOpaca(i, b, y, ancho, v)
+		case opacoColumnas:
+			// En un panel, con su sangría y su relleno, como el texto de al lado.
+			return m.columnasOpacas(i, b, e.x, y, max(ancho-e.x-e.der, 1), v)
 		}
 	case Codigo:
 		// El fondo va detrás del texto, con su relleno. Con lenguaje, su nombre va en una
@@ -446,11 +462,16 @@ func (m *Maquetado) bloque(i int, b Bloque, e estiloBloque, y, ancho float32, nu
 		if b.Lineas {
 			e.x = borde + sangriaCodigoLineas // `pl-13`: el código, detrás de los números
 		}
+		e.sinPartir = !b.Ajuste
 		alto := m.lineas(i, b, e, y+arriba, ancho, v) + arriba + e.pyFondo
 		if b.Lineas {
 			m.numerarCodigo(i, b, primera, borde+anchoNumerosCodigo, e)
 		}
-		m.Adornos[inicio].An, m.Adornos[inicio].Al = ancho-borde-(e.der-pxCodigo), alto
+		an := ancho - borde - (e.der - pxCodigo)
+		m.Adornos[inicio].An, m.Adornos[inicio].Al = an, alto
+		if e.sinPartir {
+			m.ponerLado(i, primera, b.Lineas, borde, y, an, alto)
+		}
 		return alto
 	default:
 	}
@@ -558,10 +579,10 @@ func (m *Maquetado) lineas(i int, b Bloque, e estiloBloque, y, ancho float32, v 
 			}
 		}
 		palabra := pedazos[k:fin]
-		if len(fila) > 0 && x+anchoSinBlanco > cabe {
+		if len(fila) > 0 && x+anchoSinBlanco > cabe && !e.sinPartir {
 			cerrar(palabra[0].desde)
 		}
-		if x == 0 && anchoSinBlanco > cabe {
+		if x == 0 && anchoSinBlanco > cabe && !e.sinPartir {
 			// Una palabra más larga que la línea se parte por letras (`break-words`).
 			for _, p := range partirPalabra(palabra, cabe-x) {
 				if len(fila) > 0 && x+p.ancho() > cabe && !p.blanco {
@@ -1054,6 +1075,11 @@ type Prosa struct {
 	ficha       *flotante
 	// portal es donde va la ficha para que no la tape la tarjeta de debajo (flotante.go).
 	portal *portal
+	// Pagina es el desplazador de la página, que se lleva la rueda vertical sobre los
+	// bloques de código que se desplazan de lado (lados, codigo.go); sin él, esa rueda
+	// desplaza el bloque.
+	Pagina func() fyne.Scrollable
+	lados  ladosCodigo
 }
 
 var (
@@ -1065,6 +1091,12 @@ var (
 func NuevaProsa(d *Documento) *Prosa {
 	p := &Prosa{Doc: d}
 	p.ExtendBaseWidget(p)
+	p.lados = ladosCodigo{repintar: p.Refresh, pagina: func() fyne.Scrollable {
+		if p.Pagina == nil {
+			return nil
+		}
+		return p.Pagina()
+	}}
 	return p
 }
 
@@ -1183,6 +1215,9 @@ func (p *Prosa) enlaceEn(pos fyne.Position) string {
 		if pos.Y < l.Y || pos.Y > l.Y+l.Alto {
 			continue
 		}
+		if p.maq.xEnLinea(l, pos.X) != pos.X {
+			continue // fuera de la caja de su bloque de código: no se ve
+		}
 		for _, t := range l.Trozos {
 			if t.estilo.href != "" && pos.X >= t.X && pos.X <= t.X+t.Ancho {
 				return t.estilo.href
@@ -1218,8 +1253,11 @@ func (r *prosaRenderer) Destroy() {}
 func (r *prosaRenderer) Layout(t fyne.Size) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.p.ancho = t.Width
-	r.p.maq = r.p.maquetar(t.Width, v)
-	r.objetos = PintarProsa(r.p.maq, v)
+	m := r.p.maquetar(t.Width, v)
+	xs := r.p.lados.colocar(m, fyne.Position{})
+	r.p.maq = m.corrido(xs)
+	objs, de := pintarProsa(r.p.maq, v, deLado{})
+	r.objetos = r.p.lados.repartir(objs, de, xs)
 	if r.p.Doc.Vacio() && r.p.Marca != "" {
 		r.objetos = append(r.objetos, r.p.marca(t, v)...)
 	}
@@ -1266,23 +1304,31 @@ func (r *prosaRenderer) Refresh() {
 
 // PintarProsa convierte un maquetado en objetos de lienzo, ya colocados.
 func PintarProsa(m *Maquetado, v tema.Variante) []fyne.CanvasObject {
+	out, _ := pintarProsa(m, v, nil)
+	return out
+}
+
+// pintarProsa es PintarProsa que apunta en deLado (si no es nil) lo que pinta cada línea
+// de un bloque de código que se desplaza de lado (codigo.go).
+func pintarProsa(m *Maquetado, v tema.Variante, deLado deLado) ([]fyne.CanvasObject, deLado) {
 	var out []fyne.CanvasObject
 	for _, a := range m.Adornos {
 		out = append(out, pintarAdorno(a, v)...)
 	}
 	for _, l := range m.Lineas {
 		for _, t := range l.Trozos {
-			out = append(out, pintarTrozo(l, t, v)...)
+			out = append(out, deLado.de(l, pintarTrozo(l, t, v)...)...)
 		}
 	}
-	return out
+	return out, deLado
 }
 
 // pintarProsaEnCapas es PintarProsa partida en dos: los fondos (el de un bloque de
 // código, el de una celda, el del `<code>` o el `<mark>` en línea) y lo que va delante.
 // El editor mete entre las dos los velos de «Buscar en la nota» y la selección, que en
-// la web se pintan por encima de los fondos y por debajo del texto.
-func pintarProsaEnCapas(m *Maquetado, v tema.Variante) (fondos, delante []fyne.CanvasObject) {
+// la web se pintan por encima de los fondos y por debajo del texto. Lo de las líneas de
+// un bloque que se desplaza de lado queda apuntado en deLado.
+func pintarProsaEnCapas(m *Maquetado, v tema.Variante, deLado deLado) (fondos, delante []fyne.CanvasObject) {
 	for _, a := range m.Adornos {
 		if a.Tipo == adornoFondo || a.Tipo == adornoCaja || a.Tipo == adornoPanel {
 			fondos = append(fondos, pintarAdorno(a, v)...)
@@ -1292,7 +1338,7 @@ func pintarProsaEnCapas(m *Maquetado, v tema.Variante) (fondos, delante []fyne.C
 	}
 	for _, l := range m.Lineas {
 		for _, t := range l.Trozos {
-			objs := pintarTrozo(l, t, v)
+			objs := deLado.de(l, pintarTrozo(l, t, v)...)
 			if t.img == nil && t.estilo.fondo.A > 0 {
 				fondos, objs = append(fondos, objs[0]), objs[1:]
 			}

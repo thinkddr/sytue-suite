@@ -44,6 +44,12 @@ export const nb: Catalog = {
     'Jeg forstår at alt som ble skrevet etter overgangen til kryptering, går tapt',
   'vault.releaseSignIn': 'For å bekrefte at det er deg, ber Sytue ID deg først logge inn på nytt.',
   'vault.releaseFailed': 'Kunne ikke gå tilbake til serverdataene. Prøv igjen.',
+  'vault.retiredBody':
+    'Dataene i denne appen ble kryptert fra en datamaskin- eller mobilapp, og appene bruker ikke lenger den krypteringen. For å fortsette går du tilbake til kopien serveren tok vare på akkurat da. Alt som ble skrevet etterpå, på hvilken som helst enhet, går tapt og kan ikke gjenopprettes.',
+  'vault.releaseElsewhere':
+    'Dataene i denne appen ble kryptert fra en datamaskin- eller mobilapp, og appene bruker ikke lenger den krypteringen. For å gå tilbake til serverdataene åpner du appen de hører til.',
+  'vault.releaseBuilding':
+    'Krypteringen av dataene i denne appen ble startet fra en annen enhet og er ikke ferdig ennå. Prøv igjen senere.',
   'vault.moveTitle': 'Flytt Drive til det krypterte hvelvet',
   'vault.moveOffer':
     'Drive-en din er fortsatt lagret i den tidligere krypteringen. Flytt den til hvelvet som nettet og de andre enhetene dine bruker.',
@@ -61,9 +67,9 @@ export const nb: Catalog = {
     'En annen enhet flytter Drive-en din til det krypterte hvelvet. Vent til den er ferdig, og prøv igjen.',
   'vault.copyCancel': 'Avbryt kopieringen',
   'vault.copyCancelHint':
-    'Hvis kopieringen har stoppet opp, kan du avbryte den: ingenting slettes, og du kan gjenta den fra den andre enheten.',
+    'Hvis kopieringen har stoppet opp, kan du avbryte den: ingenting slettes.',
   'vault.releaseNotice':
-    'Dataene i denne appen ble kryptert fra en datamaskin- eller mobilapp. Det du ser her, er kopien serveren tok vare på akkurat da; det som ble skrevet senere, finnes bare i de krypterte dataene. Hvis du ikke lenger kan åpne dem, kan du gå tilbake til serverdataene.',
+    'Dataene i denne appen ble kryptert fra en datamaskin- eller mobilapp, og appene bruker ikke lenger den krypteringen. Det du ser her, er kopien serveren tok vare på akkurat da. For å kunne endre den må du gå tilbake til serverdataene.',
   'notifications.kind.security.storage.released':
     '{name} har gått tilbake til dataene dine på serveren',
   'vault.signInAgain': 'Logg på Sytue ID igjen',
@@ -74,6 +80,8 @@ export const nb: Catalog = {
   'vault.emptyUnderstood': 'Jeg forstår at data kryptert med den tapte nøkkelen blir slettet',
   'vault.failed':
     'De krypterte dataene kunne ikke åpnes. Prøv igjen eller logg på Sytue ID igjen. Hvis nøkkelen er tapt, kan du tømme appens krypterte data.',
+  'vault.accessDenied':
+    'Kontoen din har ikke tilgang til de krypterte dataene sine i denne organisasjonen akkurat nå. Hvis du mener dette er en feil, kontakt dem som administrerer organisasjonen din.',
   'vault.moreInfo': 'Mer informasjon',
   'vault.attention': 'De krypterte dataene dine trenger oppmerksomhet',
   'matrix.incoming': 'Bekreft denne enheten',
@@ -132,6 +140,9 @@ export const nb: Catalog = {
   'shell.skipToContent': 'Hopp til innholdet',
   'shell.appSwitcher': 'Sytue One — appene i pakken',
   'shell.apps': 'Sytue One-apper',
+  'shell.sections': 'Seksjoner',
+  'shell.sections.home': 'Hjem',
+  'shell.sections.open': 'Gå til en annen seksjon',
   'shell.shortcutHint': 'Hurtigtast: {keys}',
   'shell.shortcuts.title': 'Hurtigtaster',
   'shell.shortcuts.group': 'Hele pakken',
@@ -246,6 +257,8 @@ export const nb: Catalog = {
   'notifications.mailUnread': { one: '{count} ulest e-post', other: '{count} uleste e-poster' },
   'notifications.markAllRead': 'Merk alle som lest',
   'notifications.kind.mail.message.received': 'Ny e-post fra {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Den nye e-posten din venter: åpne Mail og flytt den til hvelvet. Ellers sendes den tilbake til avsenderne om noen dager.',
   'notifications.kind.calendar.invitation': '{actor} har invitert deg til «{title}»',
   'notifications.kind.calendar.reminder.due': 'Påminnelse: {title}',
   'notifications.kind.notes.reminder.due': 'Påminnelse: {title}',
@@ -338,6 +351,7 @@ export const nb: Catalog = {
   'account.language': 'Språk',
   'account.languageRestart': 'Trer i kraft neste gang du åpner appen',
   'account.myAccount': 'Min konto (Sytue ID)',
+  'account.deleteAccount': 'Slett kontoen min',
   'account.signIn': 'Logg inn',
   'account.signedOutTitle': 'Du er ikke logget inn',
   'account.signedOutDescription': 'Logg inn med Sytue One-kontoen din for å se dataene dine her.',
@@ -345,8 +359,11 @@ export const nb: Catalog = {
   'account.signOutFailed':
     'Kunne ikke logge ut på denne enheten. Drive kan fortsatt være tilkoblet. Prøv igjen.',
   'account.signOutPending.title': 'Notater som ikke er lastet opp',
+  'account.signOutPending.titleMixed': 'Endringer som ikke er sendt',
   'account.signOutPending.body':
     'Notepads har notater på denne enheten som ikke er lastet opp ennå ({count}). Når du logger ut, slettes de fra den.',
+  'account.signOutPending.bodyMixed':
+    'Det finnes endringer på denne enheten som ikke er sendt ennå ({count}): notater fra Notepads, e-poster i kø eller opplastinger. «Last opp og logg ut» sender bare notatene og kan ikke det så lenge Notes ber om å gå tilbake til serverdataene: det må gjøres i Notes først. Resten sendes når appen dens åpnes med tilkobling. Forkastes de, slettes alt fra denne enheten.',
   'account.signOutPending.upload': 'Last opp og logg ut',
   'account.signOutPending.discard': 'Forkast og logg ut',
   'presence.online': 'Pålogget',

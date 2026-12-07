@@ -16,10 +16,12 @@ package service_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 	"git.sytue.eu/sytue/one/platform/pkg/pgtest"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/drive/db"
@@ -160,4 +162,47 @@ func TestTeamDriveLastManagerGuard(t *testing.T) {
 	if err := svc.RemoveTeamDriveMember(ctx, d.ID, "alice", "alice"); err != nil {
 		t.Fatalf("quitar con otro gestor presente => %v, quiero ok", err)
 	}
+}
+
+// TestLaSenalDeUnaUnidadLlegaASusMiembros (ADR 0078, 2026-12-05): lo que escribe un
+// miembro en una unidad de equipo lleva la señal de cambios a todos sus miembros; una
+// lectura, a nadie; y quien entra en la unidad la recibe aunque no estuviera en la lista
+// que vio la verja. Sin verlo en rojo aquí: corre solo con PostgreSQL, en el CI.
+func TestLaSenalDeUnaUnidadLlegaASusMiembros(t *testing.T) {
+	svc, ctx := newTeamService(t)
+	d, err := svc.CreateTeamDrive(ctx, "Ventas", "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for sub, rol := range map[string]domain.TeamRole{"bob": domain.TeamEditor, "carol": domain.TeamViewer} {
+		if _, err := svc.PutTeamDriveMember(ctx, d.ID, "alice", sub, rol); err != nil {
+			t.Fatal(err)
+		}
+	}
+	quiero := func(qué string, got []string, want ...string) {
+		t.Helper()
+		slices.Sort(got)
+		got = slices.Compact(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s avisa a %v; quiero %v", qué, got, want)
+		}
+	}
+
+	escritura, avisados := hubnotify.EscrituraDePrueba(ctx)
+	if _, err := svc.TeamCreateFolder(escritura, d.ID, "bob", uuid.Nil, "Ofertas"); err != nil {
+		t.Fatal(err)
+	}
+	quiero("la carpeta que crea bob", avisados(), "alice", "bob", "carol")
+
+	escritura, avisados = hubnotify.EscrituraDePrueba(ctx)
+	if _, err := svc.TeamListChildren(escritura, d.ID, "carol", uuid.Nil, store.OrdenFicheros{}, "", 0); err != nil {
+		t.Fatal(err)
+	}
+	quiero("listar", avisados())
+
+	escritura, avisados = hubnotify.EscrituraDePrueba(ctx)
+	if _, err := svc.PutTeamDriveMember(escritura, d.ID, "alice", "dani", domain.TeamViewer); err != nil {
+		t.Fatal(err)
+	}
+	quiero("dar entrada a dani", avisados(), "alice", "bob", "carol", "dani")
 }

@@ -368,6 +368,17 @@ func comprobarToken(token, resumen []byte, nonce *big.Int) error {
 	return nil
 }
 
+// ComprobarSello dice si `token` es un sello SHA-256 de `resumen`. Es para quien recibe
+// el token de otro (el servicio de Docs, que habló con la autoridad): el nonce de la
+// petición no lo conoce, pero la huella sí, y un token de otra huella es un sello que el
+// primer validador rechaza.
+func ComprobarSello(token, resumen []byte) error {
+	if len(token) == 0 {
+		return fmt.Errorf("%w: sin token", ErrSelloRechazado)
+	}
+	return comprobarToken(token, resumen, nil)
+}
+
 // FechaDelSello saca la hora que atestigua un token, para que la interfaz pueda
 // decir «sellado el …» en vez de un genérico «tiene sello».
 func FechaDelSello(token []byte) (time.Time, error) {

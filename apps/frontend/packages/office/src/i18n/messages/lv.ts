@@ -2439,6 +2439,8 @@ export const lv: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Daudzstūris',
   'pdf.kind.FreeText': 'Teksta lodziņš',
   'pdf.kind.Stamp': 'Zīmogs',
+  'pdf.fields.xfaDynamic':
+    'Dinamiska XFA veidlapa: tās lapas ģenerē lasītājs, un šeit tās netiek rādītas. Aizpildītais tiek saglabāts, un Acrobat vai Foxit to parādīs veidlapā.',
   'pdf.fields.empty': 'Šajā dokumentā nav veidlapas lauku.',
   'pdf.fields.checked': 'Atzīmēts',
   'pdf.fields.choose': 'Izvēlēties…',
@@ -2472,12 +2474,19 @@ export const lv: AppCatalog<typeof en> = {
   'pdf.verify.reason.sello_no_confiable': 'Laika zīmoga izdevējam netiek uzticēts.',
   'pdf.verify.reason.limite': 'Nepārbaudīts: dokumentam ir vairāk parakstu, nekā tiek pārbaudīts.',
   'pdf.verify.reason.serie_negativa': 'Nederīgs sertifikāts: negatīvs sērijas numurs.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Izmanto vecu algoritmu (SHA-1), kas vairs netiek uzskatīts par drošu: paraksts tiek pārbaudīts, taču netiek uzskatīts par pilnībā derīgu.',
+  'pdf.verify.reason.revocado': 'Parakstītāja sertifikāts attiecīgajā brīdī bija atsaukts.',
+  'pdf.verify.reason.formulario_relleno':
+    'Pēc parakstīšanas tika aizpildīti tikai veidlapas lauki.',
   'pdf.verify.reason.sin_atributos':
     'Parakstam nav parakstītu atribūtu (nav parakstīta laika vai satura veida).',
   'pdf.verify.certificate': '{subject}, izdevis {issuer}',
   'pdf.verify.validity': 'Sertifikāts derīgs no {from} līdz {to}',
   'pdf.verify.timestamp': 'Laika zīmogs: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Nav laika zīmoga',
+  'pdf.verify.notRevoked':
+    'Nav atsaukts saskaņā ar dokumentā iegultajiem validācijas datiem ({date}).',
   'pdf.verify.changesAllowed': 'Pēc tam tika pievienoti tikai citi paraksti vai validācijas dati.',
   'pdf.verify.changesPages': 'Mainīts pēc parakstīšanas: lappuses {pages}.',
   'pdf.verify.changesObjects': 'Citas faila daļas mainījās pēc parakstīšanas.',
@@ -2862,6 +2871,8 @@ export const lv: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Slānis bez nosaukuma',
   'pdf.edit.fits': 'Ietilpst {pt} pt',
   'pdf.edit.unknownLettersShort': 'nezināmi burti',
+  'pdf.error.xfaDynamic':
+    'Šī ir dinamiska XFA veidlapa (LiveCycle): tās lapas ģenerē lasītājs, un šeit to nevar aizpildīt.',
   'pdf.error.unknownLetters':
     'Šī teksta fonts nenorāda, kādus burtus tas izmanto, tāpēc tekstu nevar pārrakstīt. To var izdzēst.',
   'pdf.edit.subsetShort': 'fonta apakškopa',

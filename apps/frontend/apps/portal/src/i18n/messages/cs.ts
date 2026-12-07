@@ -98,6 +98,7 @@ export const cs: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Oznámení aplikace {app} podle typu',
   'inbox.prefsKindCritical': 'Vždy zapnuto: vyžadují vaši akci',
   'inbox.prefsKind.messages': 'Nové e-maily',
+  'inbox.prefsKind.heldMail': 'Pošta zadržená do přesunu do trezoru',
   'inbox.prefsKind.directMessages': 'Přímé zprávy',
   'inbox.prefsKind.mentions': 'Zmínky',
   'inbox.prefsKind.invitations': 'Pozvánky',
@@ -765,6 +766,8 @@ export const cs: AppCatalog<typeof en> = {
   'search.partial':
     'Bez odpovědi: {sources}. Některé výsledky proto mohou chybět. Zkuste to znovu za chvíli.',
   'search.partialJoin': ' a ',
+  'recent.onDevice':
+    'Zde se nezobrazuje: {sources}. Aktivita je šifrovaná ve vašich zařízeních; najdete ji v příslušné aplikaci.',
   'search.showing': 'Zobrazeno {count} z {total} výsledků.',
   'search.loadMore': 'Načíst další výsledky',
   'search.loadMoreFailed': 'Další výsledky se nepodařilo načíst. Zkuste to znovu.',

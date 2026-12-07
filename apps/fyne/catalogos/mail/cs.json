@@ -714,6 +714,7 @@
   "settings.install": "Nainstalovat",
   "settings.mailClientsDescription": "Thunderbird, Outlook, Apple Mail nebo telefon se přihlašují heslem aplikace, které vytvoříte v Sytue ID.",
   "settings.manage": "Spravovat",
+  "settings.onThisDevice": "Na tomto zařízení",
   "settings.openId": "Otevřít Sytue ID",
   "settings.readingSaved": "Nastavení čtení uloženo",
   "settings.readingTitle": "Čtení",

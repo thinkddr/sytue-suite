@@ -5,6 +5,7 @@ package smime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -29,7 +30,7 @@ type Vault interface {
 type Store interface {
 	Authority(ctx context.Context, tenant string) (certPEM, keyEnc string, err error)
 	SaveAuthority(ctx context.Context, tenant, certPEM, keyEnc string) error
-	IdentityOf(ctx context.Context, accountID uuid.UUID) (address, certPEM, keyEnc string, notAfter time.Time, err error)
+	IdentityOf(ctx context.Context, accountID uuid.UUID, address string) (certPEM, keyEnc string, err error)
 	SaveIdentity(ctx context.Context, accountID uuid.UUID, tenant, address, certPEM, keyEnc string, notAfter time.Time) error
 }
 
@@ -67,16 +68,25 @@ func (s *Service) Enabled() bool {
 	return s != nil && s.store != nil && s.vault != nil && s.vault.Enabled()
 }
 
-// IdentityFor devuelve la identidad del buzón, emitiéndola o renovándola si
-// hace falta. Devuelve nil (sin error) cuando el servicio no está disponible:
-// firmar es una mejora, y un correo sin firmar sale igual.
+// IdentityFor devuelve la identidad con la que firma una dirección de la cuenta
+// —la principal o un alias—, emitiéndola o renovándola si hace falta. Devuelve
+// nil (sin error) cuando el servicio no está disponible: firmar es una mejora, y
+// un correo sin firmar sale igual.
+//
+// Cada dirección tiene la suya, con su clave. Con el certificado de otra, el
+// cliente de quien recibe avisa de que no coincide con el remitente; y meterlas
+// todas en uno se las enseñaría a cualquiera que reciba un correo firmado. Cuando
+// la principal cambia —un dominio propio, o el cambio de dirección de una cuenta
+// personal (ADR 0088)—, la anterior, que pasa a alias, sigue con el suyo y la
+// nueva estrena uno, o usa el que ya tenía si era un alias.
 func (s *Service) IdentityFor(ctx context.Context, tenant, org string, accountID uuid.UUID, address, displayName string) (*Identity, error) {
 	if !s.Enabled() {
 		return nil, nil //nolint:nilnil // «no hay identidad y no es un error» es el caso normal sin KEK.
 	}
-	addr, cert, keyEnc, notAfter, err := s.store.IdentityOf(ctx, accountID)
+	addr := strings.TrimSpace(strings.ToLower(address))
+	cert, keyEnc, err := s.store.IdentityOf(ctx, accountID, addr)
 	switch {
-	case err == nil && addr != "":
+	case err == nil && cert != "":
 		keyPEM, decErr := s.vault.Decrypt(keyEnc)
 		if decErr != nil {
 			return nil, fmt.Errorf("smime: abrir la clave del buzón: %w", decErr)
@@ -95,7 +105,7 @@ func (s *Service) IdentityFor(ctx context.Context, tenant, org string, accountID
 		if ca, caErr := s.authority(ctx, tenant, org); caErr == nil && !ca.Emitio(id.Certificate) {
 			if time.Now().Before(id.NotAfter) {
 				s.logger.Warn("smime: el certificado importado de este buzón caduca pronto; nadie lo renueva solo",
-					"tenant", tenant, "address", addr, "not_after", id.NotAfter)
+					"tenant", tenant, "address", logsafe.Text(addr), "not_after", id.NotAfter)
 				return id, nil
 			}
 		}
@@ -103,8 +113,7 @@ func (s *Service) IdentityFor(ctx context.Context, tenant, org string, accountID
 	case err != nil && !isNoMaterial(err):
 		return nil, err
 	}
-	_ = notAfter
-	return s.issue(ctx, tenant, org, accountID, address, displayName)
+	return s.issue(ctx, tenant, org, accountID, addr, displayName)
 }
 
 // issue emite (o renueva) el certificado de un buzón con la autoridad de su
@@ -118,20 +127,25 @@ func (s *Service) issue(ctx context.Context, tenant, org string, accountID uuid.
 	if err != nil {
 		return nil, err
 	}
-	certPEM, keyPEM, err := id.PEM()
-	if err != nil {
-		return nil, err
-	}
-	keyEnc, err := s.vault.Encrypt(keyPEM)
-	if err != nil {
-		return nil, fmt.Errorf("smime: sellar la clave del buzón: %w", err)
-	}
-	if err := s.store.SaveIdentity(ctx, accountID, tenant, id.Address, certPEM, keyEnc, id.NotAfter); err != nil {
+	if err := s.save(ctx, tenant, accountID, id); err != nil {
 		return nil, err
 	}
 	s.logger.Info("smime: certificado emitido",
 		"tenant", tenant, "address", logsafe.Text(id.Address), "not_after", id.NotAfter)
 	return id, nil
+}
+
+// save sella la clave y guarda la identidad del buzón.
+func (s *Service) save(ctx context.Context, tenant string, accountID uuid.UUID, id *Identity) error {
+	certPEM, keyPEM, err := id.PEM()
+	if err != nil {
+		return err
+	}
+	keyEnc, err := s.vault.Encrypt(keyPEM)
+	if err != nil {
+		return fmt.Errorf("smime: sellar la clave del buzón: %w", err)
+	}
+	return s.store.SaveIdentity(ctx, accountID, tenant, id.Address, certPEM, keyEnc, id.NotAfter)
 }
 
 // authority devuelve la autoridad de una organización, creándola si es la
@@ -191,9 +205,14 @@ func (s *Service) cache(tenant string, ca *CA) {
 	s.mu.Unlock()
 }
 
-// Import guarda para un buzón un certificado emitido FUERA —el de una CA
-// pública— con su cadena y su clave privada, y lo deja como el material con el
-// que se firma a partir de ese momento.
+// Import guarda un certificado emitido FUERA —el de una CA pública— con su
+// cadena y su clave privada, y lo deja como el material con el que firman, a
+// partir de ese momento, las direcciones de la cuenta que lleva.
+//
+// direcciones son las de la cuenta, la principal primero y después los alias: el
+// certificado se guarda para cada una que nombre su SAN, y nunca para otra, así
+// que no hay forma de instalarle uno a una dirección ajena. Devuelve las
+// identidades guardadas, en ese orden.
 //
 // Es el único camino por el que un correo de Sytue se valida en el dispositivo
 // de quien lo recibe SIN que instale nada: la autoridad de la organización no
@@ -203,30 +222,40 @@ func (s *Service) cache(tenant string, ca *CA) {
 // misma KEK, mismo camino de firma—, así que renovar, fusionar organizaciones y
 // borrar la cuenta siguen funcionando igual.
 func (s *Service) Import(
-	ctx context.Context, tenant string, accountID uuid.UUID, address, certPEM, keyPEM string,
-) (*Identity, error) {
+	ctx context.Context, tenant string, accountID uuid.UUID, direcciones []string, certPEM, keyPEM string,
+) ([]*Identity, error) {
 	if !s.Enabled() {
 		return nil, fmt.Errorf("smime: este despliegue no tiene S/MIME configurado")
 	}
-	id, err := ImportIdentity(address, certPEM, keyPEM)
-	if err != nil {
-		return nil, err
+	var (
+		guardadas []*Identity
+		motivo    error
+	)
+	for _, d := range direcciones {
+		id, err := ImportIdentity(d, certPEM, keyPEM)
+		if err != nil {
+			// Se explica el fallo que no depende de la dirección si lo hay; si
+			// no, el de la principal, que es la que se prueba primero.
+			if motivo == nil || (errors.As(motivo, new(deOtraDireccion)) && !errors.As(err, new(deOtraDireccion))) {
+				motivo = err
+			}
+			continue
+		}
+		if err := s.save(ctx, tenant, accountID, id); err != nil {
+			return nil, err
+		}
+		s.logger.Info("smime: certificado importado",
+			"tenant", tenant, "address", logsafe.Text(id.Address),
+			"issuer", id.Certificate.Issuer.CommonName, "not_after", id.NotAfter)
+		guardadas = append(guardadas, id)
 	}
-	guardarCert, guardarKey, err := id.PEM()
-	if err != nil {
-		return nil, err
+	if len(guardadas) == 0 {
+		if motivo == nil {
+			motivo = invalido("la cuenta no tiene ninguna dirección a la que instalarlo")
+		}
+		return nil, motivo
 	}
-	keyEnc, err := s.vault.Encrypt(guardarKey)
-	if err != nil {
-		return nil, fmt.Errorf("smime: sellar la clave del buzón: %w", err)
-	}
-	if err := s.store.SaveIdentity(ctx, accountID, tenant, id.Address, guardarCert, keyEnc, id.NotAfter); err != nil {
-		return nil, err
-	}
-	s.logger.Info("smime: certificado importado",
-		"tenant", tenant, "address", id.Address,
-		"issuer", id.Certificate.Issuer.CommonName, "not_after", id.NotAfter)
-	return id, nil
+	return guardadas, nil
 }
 
 // AnchorPEM devuelve el certificado de la autoridad de una organización: es lo

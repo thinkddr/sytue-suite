@@ -23,9 +23,10 @@
 package pdf
 
 import (
+	"errors"
 	"fmt"
-	"math"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -61,6 +62,33 @@ type CampoFormulario struct {
 	// NO siempre es «Yes»: cada generador elige el suyo y ponerlo mal deja la
 	// casilla marcada en el dato y vacía en la pantalla.
 	EstadoActivado string `json:"estado_activado,omitempty"`
+	// Multiple: una lista que admite varias opciones a la vez. Su Valor son las
+	// elegidas, una por línea, al leer y al rellenar.
+	Multiple bool `json:"multiple,omitempty"`
+	// Calculado: su valor sale de otros campos (un total). Se recalcula solo al
+	// rellenar; lo que se escriba en él se pisa.
+	Calculado bool `json:"calculado,omitempty"`
+
+	// Lo de abajo no viaja a la interfaz: es lo que hace falta para escribir bien
+	// lo que la interfaz enseña con otras palabras.
+	//
+	// valorCrudo es el /V tal cual: en una lista con pares [exportado visible] y
+	// en un grupo de radio con /Opt, Valor es lo que VE la persona y esto lo que
+	// GUARDA el fichero, que es lo que viaja en un XFDF.
+	valorCrudo string
+	// exporta va de la opción visible a su valor exportado (listas con pares).
+	exporta map[string]string
+	// optCrudo es el /Opt de un grupo de radio, una entrada por widget y con sus
+	// repeticiones: la posición dice qué widget es.
+	optCrudo []string
+	// alineacion es /Q (0 izquierda, 1 centro, 2 derecha) y peine, la bandera
+	// Comb: cada letra en su casilla, MaxLongitud casillas.
+	alineacion int
+	peine      bool
+	// objeto es el número del objeto del campo (lo que nombra el /CO), y calculo y
+	// formato, los guiones de /AA /C y /AA /F (pdfformcalculo.go).
+	objeto           int
+	calculo, formato string
 }
 
 // maxProfundidadCampos corta un árbol de campos con un ciclo.
@@ -68,6 +96,17 @@ const maxProfundidadCampos = 32
 
 // CamposDelFormulario devuelve los campos del documento, en el orden del árbol.
 func (d *PDFDoc) CamposDelFormulario() []CampoFormulario {
+	// Un XFA dinámico no tiene campos en sus páginas, que genera el lector: los
+	// suyos son los de la plantilla.
+	if d.FormularioXFA() == XFADinamico {
+		if xfa, _ := d.camposXFA(); len(xfa) > 0 {
+			out := make([]CampoFormulario, 0, len(xfa))
+			for _, c := range xfa {
+				out = append(out, c.CampoFormulario)
+			}
+			return out
+		}
+	}
 	raiz, _ := d.resolver(d.trailer["Root"]).(pdfDict)
 	if raiz == nil {
 		return nil
@@ -173,7 +212,7 @@ func (d *PDFDoc) recorrerCampos(ref pdfObj, prefijo string, heredado pdfDict,
 		return // un nodo intermedio sin tipo no es un campo
 	}
 
-	c := CampoFormulario{Nombre: nombre, Tipo: tipoDeCampo(tipo, d.banderas(efectivo))}
+	c := CampoFormulario{Nombre: nombre, Tipo: tipoDeCampo(tipo, d.banderas(efectivo)), objeto: numDeRef(ref)}
 	banderas := d.banderas(efectivo)
 	c.SoloLectura = banderas&1 != 0
 	c.Obligatorio = banderas&2 != 0
@@ -186,7 +225,33 @@ func (d *PDFDoc) recorrerCampos(ref pdfObj, prefijo string, heredado pdfDict,
 		c.MaxLongitud = v
 	}
 	c.Valor = d.valorDeCampo(efectivo["V"])
+	c.valorCrudo = c.Valor
 	c.Opciones = d.opcionesDeCampo(efectivo["Opt"])
+	if q, ok := comoInt(d.resolver(efectivo["Q"])); ok && q >= 0 && q <= 2 {
+		c.alineacion = q
+	} else if q, ok := comoInt(d.resolver(d.formulario()["Q"])); ok && q >= 0 && q <= 2 {
+		c.alineacion = q
+	}
+	switch c.Tipo {
+	case CampoTexto:
+		// Comb solo vale con /MaxLen y sin varias líneas ni contraseña (§12.7.4.3).
+		c.peine = banderas&ffPeine != 0 && c.MaxLongitud > 0 && !c.VariasLineas && !c.Contrasena
+		c.calculo, c.formato = d.javascriptDeAccion(dict, "C"), d.javascriptDeAccion(dict, "F")
+		c.Calculado = reNotacion.MatchString(c.calculo) || reCalculoSimple.MatchString(c.calculo) || esGuionDeCalculo(c.calculo)
+	case CampoLista, CampoDesplegable:
+		c.Multiple = c.Tipo == CampoLista && banderas&ffSeleccionN != 0
+		c.exporta = d.exportadosDeLista(efectivo["Opt"])
+		c.Valor = d.valorVisibleDeLista(efectivo["V"], c.exporta)
+		if c.Multiple {
+			// Una por línea, que es también como se rellena: lo leído se puede
+			// volver a escribir tal cual. Del array y no partiendo el texto: una
+			// opción con «, » dentro no son dos.
+			c.Valor = d.valorVisibleDeListaCon(efectivo["V"], c.exporta, "\n")
+		}
+	case CampoOpcion:
+		d.leerGrupoDeRadio(&c, dict, hijos)
+	case CampoCasilla, CampoBoton, CampoFirma:
+	}
 
 	// El widget: o es este mismo objeto, o es su primer hijo.
 	widget, numWidget := dict, numDeRef(ref)
@@ -296,6 +361,119 @@ func (d *PDFDoc) opcionesDeCampo(v pdfObj) []string {
 	return out
 }
 
+// formulario es el /AcroForm del catálogo, o nil.
+func (d *PDFDoc) formulario() pdfDict {
+	raiz, _ := d.resolver(d.trailer["Root"]).(pdfDict)
+	forma, _ := d.resolver(raiz["AcroForm"]).(pdfDict)
+	return forma
+}
+
+// exportadosDeLista va de la opción VISIBLE de una lista a su valor exportado,
+// cuando /Opt trae pares [exportado visible] (§12.7.4.4). Lo que se guarda en /V
+// es el exportado; lo que elige la persona, el visible.
+func (d *PDFDoc) exportadosDeLista(v pdfObj) map[string]string {
+	arr, _ := d.resolver(v).(pdfArray)
+	var out map[string]string
+	for _, e := range arr {
+		par, ok := d.resolver(e).(pdfArray)
+		if !ok || len(par) < 2 {
+			continue
+		}
+		exp, ok1 := d.resolver(par[0]).(pdfString)
+		vis, ok2 := d.resolver(par[1]).(pdfString)
+		if !ok1 || !ok2 {
+			continue
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		if _, ya := out[decodificarTextoPDF(vis)]; !ya { // dos visibles iguales: manda el primero
+			out[decodificarTextoPDF(vis)] = decodificarTextoPDF(exp)
+		}
+	}
+	return out
+}
+
+// valorVisibleDeLista es el /V de una lista dicho con las palabras que ve la
+// persona: cada valor exportado, cambiado por su opción visible.
+func (d *PDFDoc) valorVisibleDeLista(v pdfObj, exporta map[string]string) string {
+	return d.valorVisibleDeListaCon(v, exporta, ", ")
+}
+
+// valorVisibleDeListaCon es valorVisibleDeLista con las opciones de un array
+// separadas por `sep`.
+func (d *PDFDoc) valorVisibleDeListaCon(v pdfObj, exporta map[string]string, sep string) string {
+	visible := func(exportado string) string {
+		for _, vis := range clavesDeTexto(exporta) {
+			if exporta[vis] == exportado {
+				return vis
+			}
+		}
+		return exportado
+	}
+	switch x := d.resolver(v).(type) {
+	case pdfString:
+		return visible(decodificarTextoPDF(x))
+	case pdfArray:
+		var partes []string
+		for _, e := range x {
+			if s, ok := d.resolver(e).(pdfString); ok {
+				partes = append(partes, visible(decodificarTextoPDF(s)))
+			}
+		}
+		return strings.Join(partes, sep)
+	}
+	return d.valorDeCampo(v)
+}
+
+func clavesDeTexto(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// leerGrupoDeRadio deja en el campo lo que la persona puede elegir y lo que hay
+// elegido, con sus palabras.
+//
+// Con /Opt (§12.7.4.2.4) los estados de los widgets se llaman «0», «1», «2»… y lo
+// que significan está en /Opt, una entrada por widget: /V «1» es «Female». Sin
+// /Opt, las opciones son los nombres de los estados de cada widget. Antes salía
+// el /Opt con sus repeticiones y el valor «1», que no era ninguna de las opciones:
+// la interfaz no podía enseñar cuál estaba marcada.
+func (d *PDFDoc) leerGrupoDeRadio(c *CampoFormulario, dict pdfDict, hijos pdfArray) {
+	c.optCrudo = c.Opciones
+	vistos := map[string]bool{}
+	unicas := func(lista []string) []string {
+		var out []string
+		for _, o := range lista {
+			if !vistos[o] {
+				vistos[o] = true
+				out = append(out, o)
+			}
+		}
+		return out
+	}
+	if len(c.optCrudo) > 0 {
+		c.Opciones = unicas(c.optCrudo)
+		if i, err := strconv.Atoi(c.valorCrudo); err == nil && i >= 0 && i < len(c.optCrudo) {
+			c.Valor = c.optCrudo[i]
+		}
+		return
+	}
+	var estados []string
+	for _, w := range append([]pdfObj{dict}, hijos...) {
+		if wd, ok := d.resolver(w).(pdfDict); ok && d.resolver(wd["AP"]) != nil {
+			if _, hay := d.resolver(wd["AP"]).(pdfDict); hay {
+				estados = append(estados, d.estadoActivado(wd))
+			}
+		}
+	}
+	c.Opciones = unicas(estados)
+}
+
 // estadoActivado busca en /AP /N el nombre del estado que NO es «Off». Ese es el
 // que hay que escribir en /V y /AS para marcar la casilla.
 func (d *PDFDoc) estadoActivado(widget pdfDict) string {
@@ -317,6 +495,23 @@ func (d *PDFDoc) estadoActivado(widget pdfDict) string {
 
 // --- Relleno -----------------------------------------------------------------
 
+// conLosYaRellenos añade a `valores` los campos que ya tenían valor, para
+// redibujarlos todos. Las casillas, los radios, los botones y las firmas no: su
+// apariencia no se escribe con una fuente.
+func conLosYaRellenos(campos []CampoFormulario, valores map[string]string) map[string]string {
+	todos := make(map[string]string, len(campos))
+	for _, c := range campos {
+		if c.Valor == "" || c.Tipo == CampoCasilla || c.Tipo == CampoOpcion || c.Tipo == CampoBoton || c.Tipo == CampoFirma {
+			continue
+		}
+		todos[c.Nombre] = c.Valor
+	}
+	for k, v := range valores {
+		todos[k] = v
+	}
+	return todos
+}
+
 // RellenarFormularioPDF escribe una copia con los campos indicados rellenos. Las
 // claves de `valores` son los nombres completos que devuelve CamposDelFormulario.
 func RellenarFormularioPDF(doc *PDFDoc, valores map[string]string) ([]byte, error) {
@@ -337,7 +532,15 @@ func RellenarFormularioPDF(doc *PDFDoc, valores map[string]string) ([]byte, erro
 		}
 	}
 
-	if doc.conservaFirmas() {
+	if doc.FormularioXFA() == XFADinamico {
+		// Sus campos son los de la plantilla y sus valores van en el paquete de
+		// datos (pdfxfa.go); si la plantilla no se entiende, se dice.
+		return rellenarXFA(doc, valores)
+	}
+	// Los totales se ponen al día con lo que se acaba de escribir.
+	valores = doc.conCalculados(campos, valores)
+
+	if doc.conservaFirmas() || doc.anexaPorAdjuntos(anexoFormulario) {
 		return anexarRelleno(doc, valores, porNombre)
 	}
 
@@ -348,16 +551,7 @@ func RellenarFormularioPDF(doc *PDFDoc, valores map[string]string) ([]byte, erro
 	// acaban de rellenar, y la marca se quita si ya no queda nada por dibujar.
 	redibujar := doc.necesitaApariencias()
 	if redibujar {
-		todos := make(map[string]string, len(campos))
-		for _, c := range campos {
-			if c.Valor != "" && c.Tipo != CampoCasilla && c.Tipo != CampoOpcion && c.Tipo != CampoBoton && c.Tipo != CampoFirma {
-				todos[c.Nombre] = c.Valor
-			}
-		}
-		for k, v := range valores {
-			todos[k] = v
-		}
-		valores = todos
+		valores = conLosYaRellenos(campos, valores)
 	}
 
 	e := NuevoEnsambladorPDF()
@@ -370,10 +564,48 @@ func RellenarFormularioPDF(doc *PDFDoc, valores map[string]string) ([]byte, erro
 		}
 	}
 	e.ConservarFormulario(doc)
-	if forma, ok := e.extrasCatalogo["AcroForm"].(pdfDict); ok && redibujar && !e.widgetSinApariencia() {
-		delete(forma, "NeedAppearances")
+	if forma, ok := e.extrasCatalogo["AcroForm"].(pdfDict); ok {
+		if redibujar && !e.widgetSinApariencia() {
+			delete(forma, "NeedAppearances")
+		}
+		// Un formulario híbrido lleva los datos DOS veces: en los campos y en el XML
+		// del /XFA, y Acrobat y Foxit enseñan los del XFA. Rellenar solo los campos
+		// dejaba un fichero que aquí se veía relleno y allí con los datos de antes.
+		// Se quita el /XFA, que es lo que hace cualquier herramienta que no lo
+		// reescribe: sin él, todos los lectores leen los campos.
+		delete(forma, "XFA")
 	}
 	return e.Bytes()
+}
+
+// Clases de formulario XFA (XML Forms Architecture), la tecnología de LiveCycle
+// que convive con AcroForm en muchos formularios de la administración.
+const (
+	// XFAHibrido: el documento trae sus páginas y sus campos AcroForm, y además el
+	// XML del XFA. Se lee y se rellena como cualquier formulario.
+	XFAHibrido = "hibrido"
+	// XFADinamico: las páginas las genera el lector a partir del XML; el PDF solo
+	// trae una hoja de «espere, por favor». Aquí no se puede pintar ni rellenar.
+	XFADinamico = "dinamico"
+)
+
+// ErrXFADinamico es el formulario XFA dinámico: no hay páginas que rellenar.
+var ErrXFADinamico = errors.New("pdf: es un formulario XFA dinámico (LiveCycle): sus páginas las genera el lector y aquí no se puede rellenar")
+
+// FormularioXFA dice si el formulario es XFA y de qué clase, o "" si no lo es.
+// Es dinámico cuando el catálogo lo declara con /NeedsRendering (§12.7.8).
+func (d *PDFDoc) FormularioXFA() string {
+	if d.resolver(d.formulario()["XFA"]) == nil {
+		return ""
+	}
+	if _, nulo := d.resolver(d.formulario()["XFA"]).(pdfNull); nulo {
+		return ""
+	}
+	raiz, _ := d.resolver(d.trailer["Root"]).(pdfDict)
+	if v, _ := d.resolver(raiz["NeedsRendering"]).(bool); v {
+		return XFADinamico
+	}
+	return XFAHibrido
 }
 
 // necesitaApariencias dice si el formulario pide al lector que redibuje los
@@ -401,41 +633,9 @@ func (l *lienzo) aparienciaRegenerada(ad pdfDict) *pdfStream {
 	if !ok {
 		return nil
 	}
-	// Atributos de campo, heredados por /Parent (§12.7.3.1).
-	at := pdfDict{}
-	for n, nodo := 0, ad; nodo != nil && n < maxProfundidadCampos; n++ {
-		for _, k := range []pdfName{"FT", "Ff", "V", "DA", "Opt"} {
-			if _, ya := at[k]; !ya {
-				if v, hay := nodo[k]; hay {
-					at[k] = v
-				}
-			}
-		}
-		nodo, _ = l.d.resolver(nodo["Parent"]).(pdfDict)
-	}
-	ft, _ := l.d.resolver(at["FT"]).(pdfName)
-	ff, _ := comoEntero(l.d.resolver(at["Ff"]))
-	campo := CampoFormulario{
-		Tipo: tipoDeCampo(ft, ff), Rect: rect,
-		VariasLineas: ft == "Tx" && ff&(1<<12) != 0, Contrasena: ft == "Tx" && ff&(1<<13) != 0,
-	}
-	valor := l.d.valorDeCampo(at["V"])
-	switch campo.Tipo {
-	case CampoTexto, CampoDesplegable:
-	case CampoLista:
-		valor, campo.VariasLineas = strings.Join(l.d.opcionesDeCampo(at["Opt"]), "\n"), true
-	case CampoBoton:
-		if l.aparienciaNormal(ad) != nil {
-			return nil
-		}
-		mk, _ := l.d.resolver(ad["MK"]).(pdfDict)
-		if ca, ok := l.d.resolver(mk["CA"]).(pdfString); ok {
-			valor = decodificarTextoPDF(ca)
-		}
-	default:
-		return nil
-	}
-	if valor == "" {
+	at := l.atributosDeCampo(ad)
+	campo, valor, ok := l.campoParaDibujar(ad, at, rect)
+	if !ok {
 		return nil
 	}
 	da := ""
@@ -448,13 +648,88 @@ func (l *lienzo) aparienciaRegenerada(ad pdfDict) *pdfStream {
 			da = string(s)
 		}
 	}
-	obj, ok := aparienciaDeCampo(pdfDict{"Rect": ad["Rect"]}, campo, valor, da, marcoDeMK(ad))
+	mk, _ := l.d.resolver(ad["MK"]).(pdfDict)
+	obj, ok := aparienciaDeCampo(pdfDict{"Rect": ad["Rect"], "MK": mk}, campo, valor, da, marcoDeMK(ad))
 	if !ok {
 		return nil
 	}
 	dict, _ := obj.valor.(pdfDict)
 	return &pdfStream{Dict: dict, Raw: obj.flujo, sinCifrar: true}
 }
+
+// atributosDeCampo junta los atributos de campo de un widget, heredados por
+// /Parent (§12.7.3.1).
+func (l *lienzo) atributosDeCampo(ad pdfDict) pdfDict {
+	at := pdfDict{}
+	for n, nodo := 0, ad; nodo != nil && n < maxProfundidadCampos; n++ {
+		for _, k := range []pdfName{"FT", "Ff", "V", "DA", "Opt", "Q", "MaxLen"} {
+			if _, ya := at[k]; !ya {
+				if v, hay := nodo[k]; hay {
+					at[k] = v
+				}
+			}
+		}
+		nodo, _ = l.d.resolver(nodo["Parent"]).(pdfDict)
+	}
+	return at
+}
+
+// colocacionDeTexto pone en el campo cómo se coloca su texto: la alineación
+// (/Q, propia o la del formulario) y si va en casillas (comb).
+func (l *lienzo) colocacionDeTexto(campo *CampoFormulario, at pdfDict, ft pdfName, ff int64) {
+	if q, ok := comoInt(l.d.resolver(at["Q"])); ok && q >= 0 && q <= 2 {
+		campo.alineacion = q
+	} else if q, ok := comoInt(l.d.resolver(l.d.formulario()["Q"])); ok && q >= 0 && q <= 2 {
+		campo.alineacion = q
+	}
+	if n, ok := comoInt(l.d.resolver(at["MaxLen"])); ok && ft == "Tx" {
+		campo.MaxLongitud = n
+		campo.peine = ff&ffPeine != 0 && n > 0 && !campo.VariasLineas && !campo.Contrasena
+	}
+}
+
+// campoParaDibujar arma, con esos atributos, el campo y el valor que hay que
+// dibujar. Falso si el widget no es de los que se dibujan aquí o no tiene qué.
+func (l *lienzo) campoParaDibujar(ad, at pdfDict, rect [4]float64) (CampoFormulario, string, bool) {
+	ft, _ := l.d.resolver(at["FT"]).(pdfName)
+	ff, _ := comoEntero(l.d.resolver(at["Ff"]))
+	campo := CampoFormulario{
+		Tipo: tipoDeCampo(ft, ff), Rect: rect,
+		VariasLineas: ft == "Tx" && ff&(1<<12) != 0, Contrasena: ft == "Tx" && ff&(1<<13) != 0,
+	}
+	l.colocacionDeTexto(&campo, at, ft, ff)
+	valor := l.d.valorDeCampo(at["V"])
+	switch campo.Tipo {
+	case CampoTexto:
+	case CampoDesplegable:
+		campo.exporta = l.d.exportadosDeLista(at["Opt"])
+		valor = l.d.valorVisibleDeLista(at["V"], campo.exporta)
+	case CampoLista:
+		campo.Opciones = l.d.opcionesDeCampo(at["Opt"])
+		campo.exporta = l.d.exportadosDeLista(at["Opt"])
+		campo.Multiple = ff&ffSeleccionN != 0
+		valor = l.d.valorVisibleDeListaCon(at["V"], campo.exporta, "\n")
+		if valor == "" && len(campo.Opciones) > 0 {
+			valor = listaSinEleccion
+		}
+	case CampoBoton:
+		if l.aparienciaNormal(ad) != nil {
+			return campo, "", false
+		}
+		mk, _ := l.d.resolver(ad["MK"]).(pdfDict)
+		if ca, ok := l.d.resolver(mk["CA"]).(pdfString); ok {
+			valor = decodificarTextoPDF(ca)
+		}
+	default:
+		return campo, "", false
+	}
+	return campo, valor, valor != ""
+}
+
+// listaSinEleccion es el «valor» con el que se pide dibujar una lista que no tiene
+// nada elegido: se dibuja igual, con sus opciones, y no hay cadena vacía que valga
+// porque la cadena vacía es «no hay nada que dibujar».
+const listaSinEleccion = "\x00"
 
 // widgetSinApariencia dice si algún widget del documento nuevo sigue
 // dependiendo de que el lector lo dibuje: sin /AP /N, o una casilla cuyo estado
@@ -583,32 +858,7 @@ func (d *PDFDoc) parchearRama(e *PDFEnsamblador, ref pdfObj, prefijo string,
 	}
 
 	if nuevo, hay := valores[nombre]; hay {
-		campo := porNombre[nombre]
-		hijos, _ := d.resolver(dict["Kids"]).(pdfArray)
-		if campo.Tipo == CampoCasilla || campo.Tipo == CampoOpcion {
-			campo.EstadoActivado = d.estadoElegido(campo, nuevo, dict, hijos)
-		}
-		num := numDeRef(ref)
-		if num > 0 {
-			enWidget := d.valorEnWidget(campo, nuevo, dict)
-			e.Parchear(d, num, func(e *PDFEnsamblador, dst pdfDict) {
-				aplicarValor(e, dst, campo, nuevo, da)
-				if enWidget != nuevo {
-					aplicarApariencia(e, dst, campo, enWidget, da)
-				}
-			})
-		}
-		// Con widgets aparte, la apariencia va en CADA uno: rellenar solo el campo
-		// deja el dato bien y la pantalla vacía.
-		for _, h := range hijos {
-			if hn := numDeRef(h); hn > 0 {
-				hd, _ := d.resolver(h).(pdfDict)
-				enWidget := d.valorEnWidget(campo, nuevo, hd)
-				e.Parchear(d, hn, func(e *PDFEnsamblador, dst pdfDict) {
-					aplicarApariencia(e, dst, campo, enWidget, da)
-				})
-			}
-		}
+		d.parchearCampo(e, ref, dict, porNombre[nombre], nuevo, da)
 		return
 	}
 
@@ -619,22 +869,87 @@ func (d *PDFDoc) parchearRama(e *PDFEnsamblador, ref pdfObj, prefijo string,
 	}
 }
 
+// parchearCampo registra los parches de UN campo: su valor en el diccionario del
+// campo y la apariencia en cada uno de sus widgets.
+func (d *PDFDoc) parchearCampo(e *PDFEnsamblador, ref pdfObj, dict pdfDict, campo CampoFormulario, nuevo, da string) {
+	hijos, _ := d.resolver(dict["Kids"]).(pdfArray)
+	var encendidos map[int]bool
+	if campo.Tipo == CampoCasilla || campo.Tipo == CampoOpcion {
+		campo.EstadoActivado, encendidos = d.estadoElegido(campo, nuevo, dict, hijos)
+	}
+	num := numDeRef(ref)
+	if num > 0 {
+		enWidget := d.valorEnWidget(campo, nuevo, dict)
+		e.Parchear(d, num, func(e *PDFEnsamblador, dst pdfDict) {
+			aplicarValor(e, dst, campo, nuevo, da)
+			if enWidget != nuevo {
+				aplicarApariencia(e, dst, campo, enWidget, da)
+			}
+		})
+	}
+	// Con widgets aparte, la apariencia va en CADA uno: rellenar solo el campo
+	// deja el dato bien y la pantalla vacía.
+	for i, h := range hijos {
+		if hn := numDeRef(h); hn > 0 {
+			hd, _ := d.resolver(h).(pdfDict)
+			delWidget, enWidget := campo, d.valorEnWidget(campo, nuevo, hd)
+			if encendidos != nil {
+				// Con /Opt cada widget tiene su propio estado («0», «1»…): se
+				// enciende con EL SUYO, no con el del primero que coincide.
+				enWidget = "Off"
+				if encendidos[i] {
+					delWidget.EstadoActivado, enWidget = d.estadoActivado(hd), nuevo
+				}
+			}
+			e.Parchear(d, hn, func(e *PDFEnsamblador, dst pdfDict) {
+				aplicarApariencia(e, dst, delWidget, enWidget, da)
+			})
+		}
+	}
+}
+
 // estadoElegido es el estado que queda marcado en una casilla o un grupo de
 // radio: el que se pide por su nombre si algún widget lo dibuja (el «2» de un
 // grupo de tres), y si no, el estado activado del campo.
-func (d *PDFDoc) estadoElegido(campo CampoFormulario, valor string, dict pdfDict, hijos pdfArray) string {
+//
+// Con /Opt devuelve además QUÉ widgets se encienden (por su posición en /Kids):
+// el primero cuyo /Opt es el valor y, con la bandera RadiosInUnison, todos los que
+// lo comparten. Sin /Opt devuelve nil y decide cada widget por su estado.
+func (d *PDFDoc) estadoElegido(campo CampoFormulario, valor string, dict pdfDict, hijos pdfArray) (string, map[int]bool) {
 	// Con /Opt, el valor es el de exportación y su posición dice qué widget
 	// (§12.7.4.2.4): «Female» en ["Male" "Female"] es el estado del segundo, que
 	// se suele llamar «1».
-	for i, o := range campo.Opciones {
+	opt := campo.optCrudo
+	if campo.Tipo != CampoOpcion {
+		opt = campo.Opciones
+	}
+	aUna := campo.Tipo == CampoOpcion && d.banderasHeredadas(dict)&ffRadiosAUna != 0
+	estado, encendidos := "", map[int]bool{}
+	for i, o := range opt {
 		if o != valor || i >= len(hijos) {
 			continue
 		}
-		if hd, ok := d.resolver(hijos[i]).(pdfDict); ok {
-			if e := d.estadoActivado(hd); d.dibujaEstado(hd, pdfName(e)) {
-				return e
-			}
+		hd, ok := d.resolver(hijos[i]).(pdfDict)
+		if !ok {
+			continue
 		}
+		e := d.estadoActivado(hd)
+		if !d.dibujaEstado(hd, pdfName(e)) {
+			continue
+		}
+		if estado == "" {
+			estado = e
+		}
+		encendidos[i] = true
+		if !aUna {
+			break
+		}
+	}
+	if estado != "" {
+		return estado, encendidos
+	}
+	if len(campo.optCrudo) > 0 && len(hijos) > 0 && !esAfirmativo(valor) {
+		return campo.EstadoActivado, map[int]bool{} // apagar el grupo: ninguno encendido
 	}
 	if esAfirmativo(valor) {
 		widgets := []pdfDict{dict}
@@ -645,14 +960,25 @@ func (d *PDFDoc) estadoElegido(campo CampoFormulario, valor string, dict pdfDict
 		}
 		for _, w := range widgets {
 			if d.dibujaEstado(w, pdfName(valor)) {
-				return valor
+				return valor, nil
 			}
 		}
 	}
 	if campo.EstadoActivado == "" {
-		return "Yes"
+		return "Yes", nil
 	}
-	return campo.EstadoActivado
+	return campo.EstadoActivado, nil
+}
+
+// banderasHeredadas es el /Ff de un campo, suyo o de sus padres.
+func (d *PDFDoc) banderasHeredadas(dict pdfDict) int64 {
+	for i := 0; dict != nil && i < maxProfundidadCampos; i++ {
+		if v, ok := comoEntero(d.resolver(dict["Ff"])); ok {
+			return v
+		}
+		dict, _ = d.resolver(dict["Parent"]).(pdfDict)
+	}
+	return 0
 }
 
 // valorEnWidget es lo que se aplica a un widget de una casilla o un radio: el
@@ -661,6 +987,9 @@ func (d *PDFDoc) estadoElegido(campo CampoFormulario, valor string, dict pdfDict
 // ZapfDingbats del /DA («Unknown font tag 'ZaDb'»): en un grupo de radio, marcar
 // uno encendía los tres.
 func (d *PDFDoc) valorEnWidget(campo CampoFormulario, valor string, w pdfDict) string {
+	if campo.Tipo == CampoTexto {
+		return campo.formatoVisible(valor)
+	}
 	if (campo.Tipo != CampoCasilla && campo.Tipo != CampoOpcion) || !esAfirmativo(valor) {
 		return valor
 	}
@@ -692,10 +1021,70 @@ func aplicarValor(e *PDFEnsamblador, dst pdfDict, campo CampoFormulario, valor, 
 		}
 		dst["V"] = estado
 		dst["AS"] = estado
+	case CampoLista, CampoDesplegable:
+		elegidas := campo.elegidas(valor)
+		exportadas := make(pdfArray, 0, len(elegidas))
+		indices := pdfArray{}
+		for _, v := range elegidas {
+			for i, o := range campo.Opciones {
+				if o == v {
+					indices = append(indices, int64(i))
+					break
+				}
+			}
+			if exp, ok := campo.exporta[v]; ok {
+				v = exp // /V guarda el valor exportado, no el que se ve (§12.7.4.4)
+			}
+			exportadas = append(exportadas, cadenaUTF16(v))
+		}
+		switch len(exportadas) {
+		case 0:
+			dst["V"] = cadenaUTF16("")
+		case 1:
+			dst["V"] = exportadas[0]
+		default:
+			dst["V"] = exportadas
+		}
+		// /I son las posiciones elegidas y MANDA sobre /V donde está: dejar el viejo
+		// hacía que Acrobat siguiera enseñando la opción anterior.
+		delete(dst, "I")
+		if campo.Multiple && len(indices) > 0 {
+			sort.Slice(indices, func(a, b int) bool { return indices[a].(int64) < indices[b].(int64) }) //nolint:errcheck,forcetypeassert // solo se guardan int64
+			dst["I"] = indices
+		}
 	default:
 		dst["V"] = cadenaUTF16(valor)
+		// El texto enriquecido (/RV) manda sobre /V en los lectores que lo
+		// entienden: si se queda el viejo, lo escrito no se ve.
+		delete(dst, "RV")
 	}
 	aplicarApariencia(e, dst, campo, valor, da)
+}
+
+// elegidas son las opciones que nombra `valor` en una lista: una, o varias
+// separadas por saltos de línea si la lista las admite. Valen las palabras que se
+// ven y también los valores exportados (los que trae un XFDF).
+func (c CampoFormulario) elegidas(valor string) []string {
+	partes := []string{valor}
+	if c.Multiple {
+		partes = strings.Split(valor, "\n")
+	}
+	var out []string
+	for _, p := range partes {
+		if p == "" {
+			continue
+		}
+		for _, vis := range clavesDeTexto(c.exporta) {
+			if c.exporta[vis] == p {
+				if _, esVisible := c.exporta[p]; !esVisible {
+					p = vis
+				}
+				break
+			}
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 // aplicarApariencia dibuja el valor dentro del widget y lo cuelga del /AP.
@@ -758,20 +1147,37 @@ func aparienciaDeCampoConLetra(dst pdfDict, campo CampoFormulario, valor, da str
 	if ancho <= 1 || alto <= 1 {
 		return objetoSalida{}, false
 	}
+	// Un widget girado (/MK /R) se dibuja en SU sistema, con el ancho y el alto
+	// cambiados, y una matriz lo lleva al /Rect. Sin esto, el texto de un campo de
+	// una página apaisada salía tumbado respecto a su casilla.
+	giro := giroDeWidget(dst)
+	matriz := pdfArray(nil)
+	switch giro {
+	case 90:
+		matriz = pdfArray{0.0, 1.0, -1.0, 0.0, ancho, 0.0}
+		ancho, alto = alto, ancho
+	case 180:
+		matriz = pdfArray{-1.0, 0.0, 0.0, -1.0, ancho, alto}
+	case 270:
+		matriz = pdfArray{0.0, -1.0, 1.0, 0.0, 0.0, alto}
+		ancho, alto = alto, ancho
+	}
 
 	tam, color := interpretarDA(da)
-	if tam <= 0 {
-		// Tamaño 0 en /DA significa «ajústalo tú». Se calcula del alto de la caja,
-		// que es lo que hace cualquier lector.
-		tam = math.Min(alto*0.66, 14)
-		if campo.VariasLineas {
-			tam = math.Min(alto*0.2, 11)
-		}
-	}
 	texto := valor
 	if campo.Contrasena {
 		texto = strings.Repeat("•", len([]rune(valor)))
 	}
+	if texto == listaSinEleccion {
+		texto = ""
+	}
+	if campo.Tipo == CampoDesplegable {
+		// Se dibuja lo que se VE, aunque el valor llegara como exportado (XFDF).
+		if e := campo.elegidas(texto); len(e) > 0 {
+			texto = e[0]
+		}
+	}
+	dib := dibujoDeCampo{campo: campo, ancho: ancho, alto: alto, tam: tam, auto: tam <= 0, letra: letra}
 
 	var b strings.Builder
 	dibujarMarcoCampo(&b, marco, ancho, alto)
@@ -779,43 +1185,29 @@ func aparienciaDeCampoConLetra(dst pdfDict, campo CampoFormulario, valor, da str
 	// permite a un lector volver a generarlo si el usuario lo edita.
 	b.WriteString("/Tx BMC\nq\n")
 	fmt.Fprintf(&b, "1 1 %s %s re W n\n", numPDF(ancho-2), numPDF(alto-2))
-	if texto != "" {
-		fmt.Fprintf(&b, "BT %s %s %s rg /SytueCampoF %s Tf %s TL\n",
-			numPDF(color[0]), numPDF(color[1]), numPDF(color[2]), numPDF(tam), numPDF(tam*1.2))
-		if campo.VariasLineas {
-			fmt.Fprintf(&b, "2 %s Td\n", numPDF(alto-2-tam))
-			for i, linea := range partirEnLineas(texto, ancho-4, tam) {
-				if i > 0 {
-					b.WriteString("T*\n")
-				}
-				fmt.Fprintf(&b, "%s Tj\n", letra.tj(linea))
-			}
-		} else {
-			// Centrado vertical: la línea base va a un tercio del alto, que es donde
-			// cae el texto de un campo de una línea en cualquier formulario.
-			fmt.Fprintf(&b, "2 %s Td %s Tj\n", numPDF((alto-tam*0.72)/2), letra.tj(texto))
-		}
-		b.WriteString("ET\n")
+	hayTexto := texto != "" || (campo.Tipo == CampoLista && len(campo.Opciones) > 0)
+	if hayTexto {
+		dib.escribir(&b, texto, color)
 	}
 	b.WriteString("Q\nEMC\n")
 
 	recursos := pdfDict{
 		"ColorSpace": pdfDict{"DefaultRGB": calRGBDefecto(), "DefaultGray": calGrayDefecto()},
 	}
-	if texto != "" {
+	if hayTexto {
 		recursos["Font"] = pdfDict{"SytueCampoF": fuenteDeCampo()}
 	}
-	return objetoSalida{
-		valor: pdfDict{
-			"Type":      pdfName("XObject"),
-			"Subtype":   pdfName("Form"),
-			"FormType":  int64(1),
-			"BBox":      pdfArray{0.0, 0.0, ancho, alto},
-			"Resources": recursos,
-		},
-		flujo:   []byte(b.String()),
-		esFlujo: true,
-	}, true
+	forma := pdfDict{
+		"Type":      pdfName("XObject"),
+		"Subtype":   pdfName("Form"),
+		"FormType":  int64(1),
+		"BBox":      pdfArray{0.0, 0.0, ancho, alto},
+		"Resources": recursos,
+	}
+	if matriz != nil {
+		forma["Matrix"] = matriz
+	}
+	return objetoSalida{valor: forma, flujo: []byte(b.String()), esFlujo: true}, true
 }
 
 func dibujarMarcoCampo(b *strings.Builder, marco *marcoCampo, ancho, alto float64) {

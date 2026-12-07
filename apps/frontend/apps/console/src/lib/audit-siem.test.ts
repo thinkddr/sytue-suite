@@ -21,8 +21,10 @@ process.env.SYTUE_INTEGRATIONS_BASE_URL = 'http://integrations.interno';
 for (const s of ['MAIL', 'DRIVE', 'NOTES', 'DOCS', 'ROOMS', 'CALENDAR', 'CONTACTS', 'HUB']) {
   process.env[`SYTUE_${s}_INTERNAL_URL`] = `http://${s.toLowerCase()}.interno`;
 }
+process.env.SYTUE_ANALYTICS_API_URL = 'http://analytics.interno';
 
-const { ALL_SOURCES, loadUnifiedAudit, parseAuditFilters } = await import('./audit-siem.js');
+const { ALL_SOURCES, fuentesDeTraza, loadUnifiedAudit, parseAuditFilters } =
+  await import('./audit-siem.js');
 
 const sesion = { tokens: { accessToken: 'tok' } } as SytueSession;
 const original = globalThis.fetch;
@@ -57,10 +59,11 @@ function servicios(caidos: string[] = []): string[] {
   return pedidas;
 }
 
-test('pide la traza de acceso de Docs, Rooms, Calendar, Contactos y el Hub', async () => {
+test('pide la traza de acceso de Docs, Rooms, Calendar, Contactos, el Hub y Analytics', async () => {
   const pedidas = servicios();
   const { records, sources } = await loadUnifiedAudit(sesion, {});
-  for (const s of ['mail', 'drive', 'notes', 'docs', 'rooms', 'calendar', 'contacts', 'hub']) {
+  const conTraza = ['mail', 'drive', 'notes', 'docs', 'rooms', 'calendar', 'contacts', 'hub'];
+  for (const s of [...conTraza, 'analytics']) {
     expect(pedidas).toContain(`${s}/api/v1/admin/audit-log`);
     const r = records.find((x) => x.service === s);
     expect(r?.action).toBe(`acceso.${s}.algo`);
@@ -82,4 +85,21 @@ test('una fuente caída se dice sin tapar a las demás', async () => {
 test('el filtro por servicio acepta las fuentes nuevas', () => {
   const f = parseAuditFilters(new URLSearchParams('service=contacts&service=hub&service=otra'));
   expect(f.services).toEqual(['contacts', 'hub']);
+});
+
+test('sin Analytics desplegado, su traza no se pide ni se da por caída', () => {
+  const con = (url: string) => () => url;
+  const bases = {
+    mail: con('http://mail'),
+    drive: con('http://drive'),
+    notes: con('http://notes'),
+    docs: con('http://docs'),
+    rooms: con('http://rooms'),
+    calendar: con('http://calendar'),
+    contacts: con('http://contacts'),
+    hub: con('http://hub'),
+    analytics: con(''),
+  };
+  expect(fuentesDeTraza(bases)).not.toContain('analytics');
+  expect(fuentesDeTraza({ ...bases, analytics: con('http://analytics') })).toContain('analytics');
 });

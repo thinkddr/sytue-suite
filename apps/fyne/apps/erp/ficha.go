@@ -173,6 +173,11 @@ type Ficha struct {
 	// ofrece, que es lo de siempre. VIES es lo que contestó la última comprobación.
 	ComprobarVIES func()
 	VIES          *EstadoVIES
+	// ComprobarWebCorreo es «Comprobar la web y el correo» debajo de la web de un contacto
+	// (webcorreo.go), si la pantalla tiene con qué (Pantalla.ComprobarWebCorreo); nil, no
+	// se ofrece. WebCorreo es lo que contestó la última comprobación.
+	ComprobarWebCorreo func()
+	WebCorreo          *EstadoWebCorreo
 
 	// Los controles y los campos que se teclean fuera de ellos viven lo que la ficha:
 	// ver `Control`.
@@ -343,6 +348,11 @@ func (f *Ficha) Objeto(v tema.Variante, ancho float32) fyne.CanvasObject {
 		if k.Campo.Clave == "nif" && f.ComprobarVIES != nil {
 			pr := propuestoDe(f.tr, f.Modelo, func(c string) string { return f.Valores[c] }, "enFicha")
 			o, alto := bloqueVIES(f.tr, v, f.VIES, pr, f.ComprobarVIES, f.anchoCampos())
+			add(o, alto, HuecoDos, false)
+		}
+		if k.Campo.Clave == "web" && f.ComprobarWebCorreo != nil {
+			web, correos := webCorreoDe(func(c string) string { return f.Valores[c] })
+			o, alto := bloqueWebCorreo(f.tr, v, f.WebCorreo, web, correos, f.ComprobarWebCorreo, f.anchoCampos())
 			add(o, alto, HuecoDos, false)
 		}
 	}

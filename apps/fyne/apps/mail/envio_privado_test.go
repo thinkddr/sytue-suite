@@ -31,7 +31,10 @@ func (s *privateOutgoingUIService) PrivateOutbound() (api.PrivateMailOutbound, b
 type outgoingUIProbe struct {
 	inputs  []api.MailOutgoing
 	commits []api.MailOutgoingAttempt
+	cancels []api.MailOutgoingAttempt
 	loseACK bool
+	// queued deja el envío en la cola hasta su hora, como con la ventana de deshacer.
+	queued bool
 }
 
 func (p *outgoingUIProbe) PrepareOutbound(_ context.Context, input api.MailOutgoing) (api.MailOutgoingAttempt, error) {
@@ -47,11 +50,15 @@ func (p *outgoingUIProbe) CommitOutbound(_ context.Context, attempt api.MailOutg
 		return api.MailOutgoingStatus{}, errors.New("synthetic lost external response")
 	}
 	input := p.inputs[0]
+	if p.queued {
+		return api.MailOutgoingStatus{Attempt: attempt, Queued: true, ReleaseAt: input.ReleaseAt}, nil
+	}
 	fingerprint, err := (model.Submission{Operation: input.Operation, Epoch: attempt.Epoch, From: input.From, Recipients: input.Recipients, Consent: input.Consent}).Fingerprint(input.MIME)
 	return api.MailOutgoingStatus{Attempt: attempt, Receipt: model.SubmissionReceipt{Operation: attempt.Operation, Fingerprint: fingerprint, States: []string{"accepted"}}}, err
 }
 
-func (p *outgoingUIProbe) CancelPrivateOutbound(context.Context, api.MailOutgoingAttempt) error {
+func (p *outgoingUIProbe) CancelPrivateOutbound(_ context.Context, attempt api.MailOutgoingAttempt) error {
+	p.cancels = append(p.cancels, attempt)
 	return nil
 }
 
@@ -114,5 +121,42 @@ func TestPrivateNativeSendRequiresConsentAndRetainsExactAttemptAcrossLostACK(t *
 		if strings.HasPrefix(call, "Send(") || strings.HasPrefix(call, "Delete(") {
 			t.Fatal("private send escaped into legacy delivery or deleted a newer draft", call)
 		}
+	}
+}
+
+// «Deshacer» con la bóveda cancela el envío de la cola y reabre el borrador que el núcleo
+// devuelve a Borradores al cancelarlo (`api.MailOutboundMessageID`), como la web con el
+// que le da `scheduled.cancel`. Guardarlo lo sustituye: no queda un borrador de más.
+//
+// VISTO EN ROJO (2026-12-06): reabriendo el que traía, falló con «reabre "private-draft";
+// lo cancelado vuelve a Borradores como "outgoing_…"».
+func TestDeshacerConLaBovedaReabreElBorradorQueVuelve(t *testing.T) {
+	base := servicioConTodas()
+	probe := &outgoingUIProbe{queued: true}
+	drafts := &draftRevisionUIProbe{}
+	service := &privateOutgoingUIService{privateDraftService: &privateDraftService{servicioFalso: base, port: drafts}, outbox: probe}
+	b, window, _ := buzonConVentana(t, service, fyne.NewSize(1280, 744))
+	b.abrirRedactor(Borrador{ID: "private-draft", Para: "recipient@external.test", Asunto: "Hola", Cuerpo: "Qué tal."})
+	b.enviar(b.redaccion, avisosVistos{adjunto: true})
+	tapPrivateConsent(t, b, window, "privateMail.smtpConsentConfirm")
+	av := b.P.Avisos.Avisos()
+	if len(probe.inputs) != 1 || b.redaccion != nil || len(av) != 1 || av[0].AlPulsarAccion == nil {
+		t.Fatalf("el envío no quedó en la cola con su «Deshacer»: %d entradas, avisos %+v", len(probe.inputs), av)
+	}
+	av[0].AlPulsarAccion()
+	if len(probe.cancels) != 1 || probe.cancels[0].Operation != probe.inputs[0].Operation || b.redaccion == nil {
+		t.Fatalf("«Deshacer» no canceló ese envío ni reabrió el redactor: %+v", probe.cancels)
+	}
+	want := api.MailOutboundMessageID(probe.inputs[0].Operation)
+	if got := b.redaccion.r.B.ID; got != want {
+		t.Fatalf("reabre %q; lo cancelado vuelve a Borradores como %q", got, want)
+	}
+	if b.redaccion.r.B.Asunto != "Hola" || b.redaccion.r.B.Cuerpo != "Qué tal." {
+		t.Fatalf("no reabre lo que se envió: %+v", b.redaccion.r.B)
+	}
+	antes := len(drafts.inputs)
+	b.guardarBorrador(b.redaccion, true, false)
+	if len(drafts.inputs) != antes+1 || drafts.inputs[antes].ID != want {
+		t.Fatalf("guardar no sustituye el borrador devuelto: %+v", drafts.inputs[antes:])
 	}
 }

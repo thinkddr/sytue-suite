@@ -12,8 +12,8 @@ import "git.sytue.eu/sytue/one/apps/nucleo/i18n"
 var textosAntes = map[string][2]string{ // clave: {es, en}
 	"datos.antes": {"Datos de antes de la migración", "Data from before the migration"},
 	"datos.antes.ayuda": {
-		"Photos y Contacts pasaron tus datos a un formato nuevo, más rápido, y comprobaron que estaba todo. Lo de antes se guardó por si acaso: si todo va bien, puedes borrarlo.",
-		"Photos and Contacts moved your data to a new, faster format and checked that everything was there. The old data was kept just in case: if everything works, you can delete it.",
+		"Photos, Contacts, Calendar, Notepads y Bases pasaron tus datos a un formato nuevo, más rápido, y comprobaron que estaba todo. Lo de antes se guardó por si acaso: si todo va bien, puedes borrarlo.",
+		"Photos, Contacts, Calendar, Notepads and Bases moved your data to a new, faster format and checked that everything was there. The old data was kept just in case: if everything works, you can delete it.",
 	},
 	"datos.antes.ocupa":  {"%s: lo de antes ocupa %s.", "%s: the old data takes up %s."},
 	"datos.antes.borrar": {"Borrar los datos de antes de la migración", "Delete the data from before the migration"},
@@ -31,7 +31,7 @@ var textosAntes = map[string][2]string{ // clave: {es, en}
 var traduccionesAntes = map[i18n.Locale]map[string]string{
 	"bg": {
 		"datos.antes":             "Данни отпреди миграцията",
-		"datos.antes.ayuda":       "Photos и Contacts преместиха данните ви в нов, по-бърз формат и провериха, че всичко е налице. Старите данни бяха запазени за всеки случай: ако всичко работи, можете да ги изтриете.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads и Bases преместиха данните ви в нов, по-бърз формат и провериха, че всичко е налице. Старите данни бяха запазени за всеки случай: ако всичко работи, можете да ги изтриете.",
 		"datos.antes.ocupa":       "%s: старите данни заемат %s.",
 		"datos.antes.borrar":      "Изтрий данните отпреди миграцията",
 		"datos.antes.pregunta":    "Данните на %s отпреди миграцията (%s) ще бъдат изтрити. Сегашните ви данни не се засягат: те вече са в новия формат, проверени. Това не може да бъде отменено.",
@@ -43,7 +43,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"cs": {
 		"datos.antes":             "Data z doby před migrací",
-		"datos.antes.ayuda":       "Photos a Contacts převedly vaše data do nového, rychlejšího formátu a ověřily, že je vše na místě. Stará data se pro jistotu ponechala: pokud vše funguje, můžete je smazat.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads a Bases převedly vaše data do nového, rychlejšího formátu a ověřily, že je vše na místě. Stará data se pro jistotu ponechala: pokud vše funguje, můžete je smazat.",
 		"datos.antes.ocupa":       "%s: stará data zabírají %s.",
 		"datos.antes.borrar":      "Smazat data z doby před migrací",
 		"datos.antes.pregunta":    "Smažou se data aplikace %s z doby před migrací (%s). Vašich současných dat se to nedotkne: už jsou v novém formátu a ověřená. Nelze to vrátit.",
@@ -55,7 +55,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"da": {
 		"datos.antes":             "Data fra før migreringen",
-		"datos.antes.ayuda":       "Photos og Contacts har flyttet dine data til et nyt, hurtigere format og kontrolleret, at alt var med. De gamle data blev gemt for en sikkerheds skyld: hvis alt virker, kan du slette dem.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads og Bases har flyttet dine data til et nyt, hurtigere format og kontrolleret, at alt var med. De gamle data blev gemt for en sikkerheds skyld: hvis alt virker, kan du slette dem.",
 		"datos.antes.ocupa":       "%s: de gamle data fylder %s.",
 		"datos.antes.borrar":      "Slet data fra før migreringen",
 		"datos.antes.pregunta":    "Data i %s fra før migreringen (%s) slettes. Dine nuværende data røres ikke: de er allerede i det nye format og kontrolleret. Det kan ikke fortrydes.",
@@ -67,7 +67,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"de": {
 		"datos.antes":             "Daten von vor der Migration",
-		"datos.antes.ayuda":       "Photos und Contacts haben Ihre Daten in ein neues, schnelleres Format übertragen und geprüft, dass alles vollständig ist. Die alten Daten wurden zur Sicherheit aufbewahrt: Wenn alles funktioniert, können Sie sie löschen.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads und Bases haben Ihre Daten in ein neues, schnelleres Format übertragen und geprüft, dass alles vollständig ist. Die alten Daten wurden zur Sicherheit aufbewahrt: Wenn alles funktioniert, können Sie sie löschen.",
 		"datos.antes.ocupa":       "%s: Die alten Daten belegen %s.",
 		"datos.antes.borrar":      "Daten von vor der Migration löschen",
 		"datos.antes.pregunta":    "Die Daten von %s von vor der Migration (%s) werden gelöscht. Ihre aktuellen Daten bleiben unberührt: Sie liegen bereits geprüft im neuen Format vor. Das kann nicht rückgängig gemacht werden.",
@@ -79,7 +79,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"el": {
 		"datos.antes":             "Δεδομένα πριν από τη μεταφορά",
-		"datos.antes.ayuda":       "Το Photos και το Contacts μετέφεραν τα δεδομένα σας σε νέα, ταχύτερη μορφή και έλεγξαν ότι δεν λείπει τίποτα. Τα παλιά δεδομένα κρατήθηκαν για κάθε ενδεχόμενο: αν όλα λειτουργούν, μπορείτε να τα διαγράψετε.",
+		"datos.antes.ayuda":       "Το Photos, το Contacts, το Calendar, το Notepads και το Bases μετέφεραν τα δεδομένα σας σε νέα, ταχύτερη μορφή και έλεγξαν ότι δεν λείπει τίποτα. Τα παλιά δεδομένα κρατήθηκαν για κάθε ενδεχόμενο: αν όλα λειτουργούν, μπορείτε να τα διαγράψετε.",
 		"datos.antes.ocupa":       "%s: τα παλιά δεδομένα καταλαμβάνουν %s.",
 		"datos.antes.borrar":      "Διαγραφή των δεδομένων πριν από τη μεταφορά",
 		"datos.antes.pregunta":    "Θα διαγραφούν τα δεδομένα του %s πριν από τη μεταφορά (%s). Τα τωρινά σας δεδομένα δεν αγγίζονται: είναι ήδη στη νέα μορφή, ελεγμένα. Δεν μπορεί να αναιρεθεί.",
@@ -91,7 +91,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"et": {
 		"datos.antes":             "Andmed enne üleviimist",
-		"datos.antes.ayuda":       "Photos ja Contacts viisid teie andmed uude, kiiremasse vormingusse ja kontrollisid, et kõik on olemas. Vanad andmed jäeti igaks juhuks alles: kui kõik töötab, võite need kustutada.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads ja Bases viisid teie andmed uude, kiiremasse vormingusse ja kontrollisid, et kõik on olemas. Vanad andmed jäeti igaks juhuks alles: kui kõik töötab, võite need kustutada.",
 		"datos.antes.ocupa":       "%s: vanad andmed võtavad %s.",
 		"datos.antes.borrar":      "Kustuta enne üleviimist olnud andmed",
 		"datos.antes.pregunta":    "Rakenduse %s enne üleviimist olnud andmed (%s) kustutatakse. Praegusi andmeid see ei puuduta: need on juba uues vormingus ja kontrollitud. Seda ei saa tagasi võtta.",
@@ -103,7 +103,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"fi": {
 		"datos.antes":             "Siirtoa edeltävät tiedot",
-		"datos.antes.ayuda":       "Photos ja Contacts siirsivät tietosi uuteen, nopeampaan muotoon ja tarkistivat, että kaikki on tallessa. Vanhat tiedot säilytettiin varmuuden vuoksi: jos kaikki toimii, voit poistaa ne.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads ja Bases siirsivät tietosi uuteen, nopeampaan muotoon ja tarkistivat, että kaikki on tallessa. Vanhat tiedot säilytettiin varmuuden vuoksi: jos kaikki toimii, voit poistaa ne.",
 		"datos.antes.ocupa":       "%s: vanhat tiedot vievät %s.",
 		"datos.antes.borrar":      "Poista siirtoa edeltävät tiedot",
 		"datos.antes.pregunta":    "Sovelluksen %s siirtoa edeltävät tiedot (%s) poistetaan. Nykyisiin tietoihisi ei kosketa: ne ovat jo uudessa muodossa ja tarkistettuja. Tätä ei voi kumota.",
@@ -115,7 +115,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"fr": {
 		"datos.antes":             "Données d’avant la migration",
-		"datos.antes.ayuda":       "Photos et Contacts ont transféré vos données vers un nouveau format, plus rapide, et ont vérifié que tout y était. Les anciennes données ont été conservées par précaution : si tout fonctionne, vous pouvez les supprimer.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads et Bases ont transféré vos données vers un nouveau format, plus rapide, et ont vérifié que tout y était. Les anciennes données ont été conservées par précaution : si tout fonctionne, vous pouvez les supprimer.",
 		"datos.antes.ocupa":       "%s : les anciennes données occupent %s.",
 		"datos.antes.borrar":      "Supprimer les données d’avant la migration",
 		"datos.antes.pregunta":    "Les données de %s d’avant la migration (%s) seront supprimées. Vos données actuelles ne sont pas touchées : elles sont déjà dans le nouveau format, vérifiées. Cette action est irréversible.",
@@ -127,7 +127,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"ga": {
 		"datos.antes":             "Sonraí ó roimh an imirce",
-		"datos.antes.ayuda":       "D’aistrigh Photos agus Contacts do shonraí go formáid nua, níos tapúla, agus sheiceáil siad go raibh gach rud ann. Coinníodh na seanshonraí ar eagla na heagla: má oibríonn gach rud, is féidir leat iad a scriosadh.",
+		"datos.antes.ayuda":       "D’aistrigh Photos, Contacts, Calendar, Notepads agus Bases do shonraí go formáid nua, níos tapúla, agus sheiceáil siad go raibh gach rud ann. Coinníodh na seanshonraí ar eagla na heagla: má oibríonn gach rud, is féidir leat iad a scriosadh.",
 		"datos.antes.ocupa":       "%s: tá %s á thógáil ag na seanshonraí.",
 		"datos.antes.borrar":      "Scrios na sonraí ó roimh an imirce",
 		"datos.antes.pregunta":    "Scriosfar sonraí %s ó roimh an imirce (%s). Ní dhéanfar aon athrú ar do shonraí reatha: tá siad san fhormáid nua cheana féin, seiceáilte. Ní féidir é seo a chealú.",
@@ -139,7 +139,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"hr": {
 		"datos.antes":             "Podaci od prije migracije",
-		"datos.antes.ayuda":       "Photos i Contacts prenijeli su vaše podatke u novi, brži format i provjerili da je sve tu. Stari podaci sačuvani su za svaki slučaj: ako sve radi, možete ih izbrisati.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads i Bases prenijeli su vaše podatke u novi, brži format i provjerili da je sve tu. Stari podaci sačuvani su za svaki slučaj: ako sve radi, možete ih izbrisati.",
 		"datos.antes.ocupa":       "%s: stari podaci zauzimaju %s.",
 		"datos.antes.borrar":      "Izbriši podatke od prije migracije",
 		"datos.antes.pregunta":    "Izbrisat će se podaci aplikacije %s od prije migracije (%s). Vaši sadašnji podaci ostaju netaknuti: već su u novom formatu i provjereni. To se ne može poništiti.",
@@ -151,7 +151,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"hu": {
 		"datos.antes":             "Az átállás előtti adatok",
-		"datos.antes.ayuda":       "A Photos és a Contacts új, gyorsabb formátumba vitte át az adatait, és ellenőrizte, hogy minden megvan. A régi adatokat biztonsági okból megőrizte: ha minden működik, törölheti őket.",
+		"datos.antes.ayuda":       "A Photos, a Contacts, a Calendar, a Notepads és a Bases új, gyorsabb formátumba vitte át az adatait, és ellenőrizte, hogy minden megvan. A régi adatokat biztonsági okból megőrizte: ha minden működik, törölheti őket.",
 		"datos.antes.ocupa":       "%s: a régi adatok %s helyet foglalnak.",
 		"datos.antes.borrar":      "Az átállás előtti adatok törlése",
 		"datos.antes.pregunta":    "Törlődnek a(z) %s átállás előtti adatai (%s). A jelenlegi adatokhoz nem nyúl: azok már ellenőrizve, az új formátumban vannak. Ez nem vonható vissza.",
@@ -163,7 +163,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"is": {
 		"datos.antes":             "Gögn frá því fyrir flutninginn",
-		"datos.antes.ayuda":       "Photos og Contacts fluttu gögnin þín á nýtt og hraðvirkara snið og gengu úr skugga um að allt væri með. Gömlu gögnin voru geymd til öryggis: ef allt virkar geturðu eytt þeim.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads og Bases fluttu gögnin þín á nýtt og hraðvirkara snið og gengu úr skugga um að allt væri með. Gömlu gögnin voru geymd til öryggis: ef allt virkar geturðu eytt þeim.",
 		"datos.antes.ocupa":       "%s: gömlu gögnin taka %s.",
 		"datos.antes.borrar":      "Eyða gögnum frá því fyrir flutninginn",
 		"datos.antes.pregunta":    "Gögnum %s frá því fyrir flutninginn (%s) verður eytt. Núverandi gögn þín eru ekki snert: þau eru þegar á nýja sniðinu, yfirfarin. Ekki er hægt að afturkalla þetta.",
@@ -175,7 +175,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"it": {
 		"datos.antes":             "Dati di prima della migrazione",
-		"datos.antes.ayuda":       "Photos e Contacts hanno spostato i tuoi dati in un formato nuovo, più veloce, e hanno verificato che ci fosse tutto. I dati vecchi sono stati conservati per sicurezza: se tutto funziona, puoi eliminarli.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads e Bases hanno spostato i tuoi dati in un formato nuovo, più veloce, e hanno verificato che ci fosse tutto. I dati vecchi sono stati conservati per sicurezza: se tutto funziona, puoi eliminarli.",
 		"datos.antes.ocupa":       "%s: i dati vecchi occupano %s.",
 		"datos.antes.borrar":      "Elimina i dati di prima della migrazione",
 		"datos.antes.pregunta":    "Verranno eliminati i dati di %s di prima della migrazione (%s). I dati attuali non vengono toccati: sono già nel nuovo formato, verificati. Non si può annullare.",
@@ -187,7 +187,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"lt": {
 		"datos.antes":             "Duomenys, buvę prieš perkėlimą",
-		"datos.antes.ayuda":       "„Photos“ ir „Contacts“ perkėlė jūsų duomenis į naują, spartesnį formatą ir patikrino, ar viskas vietoje. Seni duomenys išsaugoti dėl viso pikto: jei viskas veikia, galite juos ištrinti.",
+		"datos.antes.ayuda":       "„Photos“, „Contacts“, „Calendar“, „Notepads“ ir „Bases“ perkėlė jūsų duomenis į naują, spartesnį formatą ir patikrino, ar viskas vietoje. Seni duomenys išsaugoti dėl viso pikto: jei viskas veikia, galite juos ištrinti.",
 		"datos.antes.ocupa":       "%s: seni duomenys užima %s.",
 		"datos.antes.borrar":      "Ištrinti duomenis, buvusius prieš perkėlimą",
 		"datos.antes.pregunta":    "Bus ištrinti %s duomenys, buvę prieš perkėlimą (%s). Dabartinių jūsų duomenų tai neliečia: jie jau patikrinti ir naujame formate. To negalima atšaukti.",
@@ -199,7 +199,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"lv": {
 		"datos.antes":             "Dati no laika pirms migrācijas",
-		"datos.antes.ayuda":       "Photos un Contacts pārcēla jūsu datus jaunā, ātrākā formātā un pārbaudīja, vai viss ir vietā. Vecie dati drošības pēc tika saglabāti: ja viss darbojas, varat tos dzēst.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads un Bases pārcēla jūsu datus jaunā, ātrākā formātā un pārbaudīja, vai viss ir vietā. Vecie dati drošības pēc tika saglabāti: ja viss darbojas, varat tos dzēst.",
 		"datos.antes.ocupa":       "%s: vecie dati aizņem %s.",
 		"datos.antes.borrar":      "Dzēst datus no laika pirms migrācijas",
 		"datos.antes.pregunta":    "Tiks dzēsti %s dati no laika pirms migrācijas (%s). Jūsu pašreizējie dati netiek skarti: tie jau ir jaunajā formātā un pārbaudīti. To nevar atsaukt.",
@@ -211,7 +211,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"mt": {
 		"datos.antes":             "Data minn qabel il-migrazzjoni",
-		"datos.antes.ayuda":       "Photos u Contacts ċaqilqu d-data tiegħek għal format ġdid u aktar mgħaġġel u ċċekkjaw li kollox kien hemm. Id-data l-qadima nżammet għal kull eventwalità: jekk kollox jaħdem, tista' tħassarha.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads u Bases ċaqilqu d-data tiegħek għal format ġdid u aktar mgħaġġel u ċċekkjaw li kollox kien hemm. Id-data l-qadima nżammet għal kull eventwalità: jekk kollox jaħdem, tista' tħassarha.",
 		"datos.antes.ocupa":       "%s: id-data l-qadima tieħu %s.",
 		"datos.antes.borrar":      "Ħassar id-data minn qabel il-migrazzjoni",
 		"datos.antes.pregunta":    "Se titħassar id-data ta' %s minn qabel il-migrazzjoni (%s). Id-data tal-lum ma tintmessx: diġà tinsab fil-format il-ġdid, iċċekkjata. Dan ma jistax jitreġġa' lura.",
@@ -223,7 +223,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"nb": {
 		"datos.antes":             "Data fra før migreringen",
-		"datos.antes.ayuda":       "Photos og Contacts flyttet dataene dine til et nytt, raskere format og kontrollerte at alt var med. De gamle dataene ble tatt vare på for sikkerhets skyld: hvis alt fungerer, kan du slette dem.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads og Bases flyttet dataene dine til et nytt, raskere format og kontrollerte at alt var med. De gamle dataene ble tatt vare på for sikkerhets skyld: hvis alt fungerer, kan du slette dem.",
 		"datos.antes.ocupa":       "%s: de gamle dataene tar opp %s.",
 		"datos.antes.borrar":      "Slett data fra før migreringen",
 		"datos.antes.pregunta":    "Dataene til %s fra før migreringen (%s) slettes. De nåværende dataene dine røres ikke: de er allerede i det nye formatet, kontrollert. Dette kan ikke angres.",
@@ -235,7 +235,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"nl": {
 		"datos.antes":             "Gegevens van vóór de migratie",
-		"datos.antes.ayuda":       "Photos en Contacts hebben je gegevens naar een nieuw, sneller formaat overgezet en gecontroleerd of alles er was. De oude gegevens zijn voor de zekerheid bewaard: als alles werkt, kun je ze verwijderen.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads en Bases hebben je gegevens naar een nieuw, sneller formaat overgezet en gecontroleerd of alles er was. De oude gegevens zijn voor de zekerheid bewaard: als alles werkt, kun je ze verwijderen.",
 		"datos.antes.ocupa":       "%s: de oude gegevens nemen %s in beslag.",
 		"datos.antes.borrar":      "Gegevens van vóór de migratie verwijderen",
 		"datos.antes.pregunta":    "De gegevens van %s van vóór de migratie (%s) worden verwijderd. Je huidige gegevens blijven onaangeroerd: ze staan al gecontroleerd in het nieuwe formaat. Dit kan niet ongedaan worden gemaakt.",
@@ -247,7 +247,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"pl": {
 		"datos.antes":             "Dane sprzed migracji",
-		"datos.antes.ayuda":       "Photos i Contacts przeniosły Twoje dane do nowego, szybszego formatu i sprawdziły, czy wszystko jest na miejscu. Stare dane zachowano na wszelki wypadek: jeśli wszystko działa, możesz je usunąć.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads i Bases przeniosły Twoje dane do nowego, szybszego formatu i sprawdziły, czy wszystko jest na miejscu. Stare dane zachowano na wszelki wypadek: jeśli wszystko działa, możesz je usunąć.",
 		"datos.antes.ocupa":       "%s: stare dane zajmują %s.",
 		"datos.antes.borrar":      "Usuń dane sprzed migracji",
 		"datos.antes.pregunta":    "Zostaną usunięte dane aplikacji %s sprzed migracji (%s). Obecne dane pozostaną nietknięte: są już w nowym formacie i zostały sprawdzone. Tej operacji nie można cofnąć.",
@@ -259,7 +259,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"pt": {
 		"datos.antes":             "Dados de antes da migração",
-		"datos.antes.ayuda":       "O Photos e o Contacts passaram os seus dados para um formato novo, mais rápido, e verificaram que estava tudo lá. Os dados antigos foram guardados por precaução: se tudo funcionar, pode eliminá-los.",
+		"datos.antes.ayuda":       "O Photos, o Contacts, o Calendar, o Notepads e o Bases passaram os seus dados para um formato novo, mais rápido, e verificaram que estava tudo lá. Os dados antigos foram guardados por precaução: se tudo funcionar, pode eliminá-los.",
 		"datos.antes.ocupa":       "%s: os dados antigos ocupam %s.",
 		"datos.antes.borrar":      "Eliminar os dados de antes da migração",
 		"datos.antes.pregunta":    "Os dados do %s de antes da migração (%s) serão eliminados. Os seus dados atuais não são tocados: já estão no novo formato, verificados. Não é possível anular.",
@@ -271,7 +271,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"ro": {
 		"datos.antes":             "Date de dinainte de migrare",
-		"datos.antes.ayuda":       "Photos și Contacts v-au mutat datele într-un format nou, mai rapid, și au verificat că totul este acolo. Datele vechi au fost păstrate pentru orice eventualitate: dacă totul funcționează, le puteți șterge.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads și Bases v-au mutat datele într-un format nou, mai rapid, și au verificat că totul este acolo. Datele vechi au fost păstrate pentru orice eventualitate: dacă totul funcționează, le puteți șterge.",
 		"datos.antes.ocupa":       "%s: datele vechi ocupă %s.",
 		"datos.antes.borrar":      "Ștergeți datele de dinainte de migrare",
 		"datos.antes.pregunta":    "Datele aplicației %s de dinainte de migrare (%s) vor fi șterse. Datele actuale nu sunt atinse: sunt deja în noul format, verificate. Acțiunea nu poate fi anulată.",
@@ -283,7 +283,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"sk": {
 		"datos.antes":             "Údaje spred migrácie",
-		"datos.antes.ayuda":       "Photos a Contacts previedli vaše údaje do nového, rýchlejšieho formátu a overili, že je všetko na mieste. Staré údaje sa pre istotu ponechali: ak všetko funguje, môžete ich odstrániť.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads a Bases previedli vaše údaje do nového, rýchlejšieho formátu a overili, že je všetko na mieste. Staré údaje sa pre istotu ponechali: ak všetko funguje, môžete ich odstrániť.",
 		"datos.antes.ocupa":       "%s: staré údaje zaberajú %s.",
 		"datos.antes.borrar":      "Odstrániť údaje spred migrácie",
 		"datos.antes.pregunta":    "Odstránia sa údaje aplikácie %s spred migrácie (%s). Vašich súčasných údajov sa to nedotkne: už sú v novom formáte a overené. Nedá sa to vrátiť.",
@@ -295,7 +295,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"sl": {
 		"datos.antes":             "Podatki izpred selitve",
-		"datos.antes.ayuda":       "Photos in Contacts sta vaše podatke prenesla v nov, hitrejši zapis in preverila, da je vse na svojem mestu. Stari podatki so bili za vsak primer shranjeni: če vse deluje, jih lahko izbrišete.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads in Bases so vaše podatke prenesli v nov, hitrejši zapis in preverili, da je vse na svojem mestu. Stari podatki so bili za vsak primer shranjeni: če vse deluje, jih lahko izbrišete.",
 		"datos.antes.ocupa":       "%s: stari podatki zasedajo %s.",
 		"datos.antes.borrar":      "Izbriši podatke izpred selitve",
 		"datos.antes.pregunta":    "Izbrisani bodo podatki aplikacije %s izpred selitve (%s). Vaših trenutnih podatkov to ne zadeva: so že v novem zapisu in preverjeni. Tega ni mogoče razveljaviti.",
@@ -307,7 +307,7 @@ var traduccionesAntes = map[i18n.Locale]map[string]string{
 	},
 	"sv": {
 		"datos.antes":             "Data från före migreringen",
-		"datos.antes.ayuda":       "Photos och Contacts flyttade dina data till ett nytt, snabbare format och kontrollerade att allt fanns med. De gamla data sparades för säkerhets skull: om allt fungerar kan du radera dem.",
+		"datos.antes.ayuda":       "Photos, Contacts, Calendar, Notepads och Bases flyttade dina data till ett nytt, snabbare format och kontrollerade att allt fanns med. De gamla data sparades för säkerhets skull: om allt fungerar kan du radera dem.",
 		"datos.antes.ocupa":       "%s: de gamla data tar upp %s.",
 		"datos.antes.borrar":      "Radera data från före migreringen",
 		"datos.antes.pregunta":    "Data i %s från före migreringen (%s) raderas. Dina nuvarande data rörs inte: de finns redan i det nya formatet, kontrollerade. Det går inte att ångra.",

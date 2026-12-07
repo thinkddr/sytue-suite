@@ -12,7 +12,6 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 )
 
 // EL COMPOSITOR NO OFRECE LO QUE EL CIFRADO NO DEJA HACER. Programar, encuesta, tarea y
@@ -37,12 +36,13 @@ func TestDisponibleConCifrado(t *testing.T) {
 }
 
 // salaCifrada es la sala de prueba con el cifrado puesto o quitado. El ciclo de vida
-// del dispositivo no se arranca: solo cuenta que exista.
+// del dispositivo no se arranca: solo cuenta que exista, así que basta un `Cifrado`
+// vacío, que existe también con `edicionlocal` (matrix_local.go).
 func salaCifrada(t *testing.T, s *servicioFalso, cifrado bool) *Sala {
 	t.Helper()
 	sa, _ := salaDePrueba(t, s)
 	if cifrado {
-		sa.Cifrado = NuevoCifrado(sa, nil, mx.Config{}, nil)
+		sa.Cifrado = &Cifrado{}
 	}
 	sa.Arrancar(context.Background())
 	return sa

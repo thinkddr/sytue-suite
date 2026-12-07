@@ -56,6 +56,10 @@ const (
 	// EventChannelDeleted anuncia que un canal se ha borrado: los clientes lo
 	// quitan de la barra lateral y lo cierran si lo tenían abierto.
 	EventChannelDeleted = "chat.channel.deleted"
+	// EventChannelMadePrivate anuncia que un canal público ha pasado a privado. El
+	// relay, además de difundirlo, vuelve a autorizar cada suscripción de la sala:
+	// quien lo leía por ser del equipo deja de recibirlo sin cerrar el socket.
+	EventChannelMadePrivate = "chat.channel.made_private"
 )
 
 // Store es la superficie de persistencia que consume el servicio.
@@ -386,6 +390,27 @@ func (s *Service) GetChannel(ctx context.Context, id uuid.UUID, sub string) (dom
 // UpdateChannel renombra/retematiza/archiva un canal (admin).
 func (s *Service) UpdateChannel(ctx context.Context, id uuid.UUID, actor string, upd store.UpdateChannelRecord) (domain.Channel, error) {
 	return s.store.UpdateChannel(ctx, id, actor, upd)
+}
+
+// MakeChannelPrivate convierte un canal público en privado (admin del canal o del
+// equipo, y miembro) y lo anuncia a la sala. Solo se anuncia si ha cambiado algo:
+// pedirlo sobre uno que ya era privado no es un error, pero tampoco una novedad.
+//
+// No deja un mensaje en el canal: con el cifrado de extremo a extremo (ADR 0077) el
+// servicio no puede escribir en la conversación, y ningún otro cambio de canal
+// (renombrar, archivar, el tema) lo deja. La constancia es el aviso en vivo, la
+// etiqueta «Privado» y la traza de acceso de la organización (`rooms.channel.private`).
+func (s *Service) MakeChannelPrivate(ctx context.Context, id uuid.UUID, actor string) (domain.Channel, error) {
+	ch, cambiado, err := s.pstore.MakeChannelPrivate(ctx, id, actor)
+	if err != nil {
+		return domain.Channel{}, err
+	}
+	if cambiado {
+		s.publish(ctx, EventChannelMadePrivate, id, map[string]any{
+			"channel_id": id, "actor": actor, "kind": ch.Kind,
+		})
+	}
+	return ch, nil
 }
 
 // JoinChannel une al usuario a un canal público y anuncia el alta al roster.

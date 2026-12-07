@@ -86,8 +86,8 @@ type signedData struct {
 	DigestAlgorithms []algorithmIdentifier `asn1:"set"`
 	EncapContentInfo encapContentInfo
 	Certificates     asn1.RawValue `asn1:"optional,tag:0"`
-	// CRLs no se usa, pero el campo tiene que existir: una firma ajena que las
-	// traiga fallaría al parsear si el struct no las contempla.
+	// CRLs son los datos de revocación que una firma ajena trae consigo; se sacan
+	// en Signature.CRLs y Signature.OCSPs y los juzga quien llama.
 	CRLs        asn1.RawValue `asn1:"optional,tag:1"`
 	SignerInfos []signerInfo  `asn1:"set"`
 }
@@ -336,6 +336,13 @@ type Signature struct {
 	// No se verifica aquí: es otro SignedData, de otra autoridad, y su confianza
 	// se decide con otras anclas.
 	TimestampToken []byte
+	// ResumenDebil: la firma resume con SHA-1. Solo sale de [InspectRecibida] y
+	// [InspectEncapsulatedRecibida]; el resto de la suite la rechaza.
+	ResumenDebil bool
+	// CRLs y OCSPs son los datos de revocación que la firma trae DENTRO (el campo
+	// crls del SignedData y el atributo firmado adbe-revocationInfoArchival), en
+	// DER y sin comprobar: quién los firmó y qué dicen lo decide quien llama.
+	CRLs, OCSPs [][]byte
 }
 
 // Verify comprueba una firma CMS desprendida sobre content y devuelve quién la
@@ -377,7 +384,7 @@ func Inspect(der, content []byte) (*Signature, error) {
 	if len(sd.EncapContentInfo.Content.FullBytes) != 0 {
 		return nil, errors.New("cms: la firma lleva el contenido dentro y aquí solo se admiten firmas desprendidas")
 	}
-	return integridad(sd, content, oidData)
+	return integridad(sd, content, oidData, false)
 }
 
 // VerifyEncapsulated verifica un SignedData que lleva el contenido DENTRO y
@@ -413,13 +420,19 @@ func InspectEncapsulated(der []byte, tipo asn1.ObjectIdentifier) (*Signature, []
 	if !sd.EncapContentInfo.ContentType.Equal(tipo) {
 		return nil, nil, fmt.Errorf("cms: el contenido es %v y se esperaba %v", sd.EncapContentInfo.ContentType, tipo)
 	}
+	return encapsulado(sd, tipo, false)
+}
+
+// encapsulado saca el contenido de dentro de un SignedData y comprueba su
+// integridad.
+func encapsulado(sd signedData, tipo asn1.ObjectIdentifier, legado bool) (*Signature, []byte, error) {
 	// Con `explicit`, FullBytes incluye la envoltura [0]; Bytes contiene el OCTET
 	// STRING de dentro, cuyos bytes son el contenido que se resume.
 	var content []byte
 	if _, err := asn1.Unmarshal(sd.EncapContentInfo.Content.Bytes, &content); err != nil || len(content) == 0 {
 		return nil, nil, errors.New("cms: el contenido de dentro no es un OCTET STRING")
 	}
-	sig, err := integridad(sd, content, tipo)
+	sig, err := integridad(sd, content, tipo, legado)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -428,16 +441,20 @@ func InspectEncapsulated(der []byte, tipo asn1.ObjectIdentifier) (*Signature, []
 
 // integridad es lo común a las dos formas: resumen, firma sobre los atributos y
 // signing-certificate-v2. La cadena va aparte, en confiar.
-func integridad(sd signedData, content []byte, tipo asn1.ObjectIdentifier) (*Signature, error) {
+//
+// `legado` es la verificación de lo RECIBIDO (recibida.go): admite además el
+// resumen SHA-1 de las firmas antiguas, y lo dice en Signature.ResumenDebil.
+func integridad(sd signedData, content []byte, tipo asn1.ObjectIdentifier, legado bool) (*Signature, error) {
 	si, signer, certs, err := firmanteDe(sd)
 	if err != nil {
 		return nil, err
 	}
 
-	hash, err := hashFromOID(si.DigestAlgorithm.Algorithm)
+	hash, err := resumenDe(si.DigestAlgorithm.Algorithm, legado)
 	if err != nil {
 		return nil, err
 	}
+	crls, ocsps := revocacionDeSignedData(sd.CRLs)
 	if len(si.SignedAttrs.FullBytes) == 0 {
 		// Sin atributos firmados la firma cubre el contenido mismo (RFC 5652
 		// §5.4), y solo se admite con contenido de tipo data: un sello de tiempo
@@ -445,16 +462,13 @@ func integridad(sd signedData, content []byte, tipo asn1.ObjectIdentifier) (*Sig
 		if !tipo.Equal(oidData) {
 			return nil, errors.New("cms: la firma no lleva atributos firmados")
 		}
-		algo, err := verifyAlgorithm(si.SignatureAlgorithm.Algorithm, hash, signer.PublicKey)
-		if err != nil {
-			return nil, err
-		}
-		if err := comprobarFirma(signer, algo, si.SignatureAlgorithm, hash, content, si.Signature); err != nil {
+		if err := comprobarValor(signer, si, hash, content); err != nil {
 			return nil, err
 		}
 		return &Signature{
 			Signer: signer, Certificates: certs, Value: si.Signature,
 			TimestampToken: selloDe(si.UnsignedAttrs), SinAtributosFirmados: true,
+			ResumenDebil: hash == crypto.SHA1, CRLs: crls, OCSPs: ocsps,
 		}, nil
 	}
 	attrs, err := parseAttributes(si.SignedAttrs)
@@ -471,18 +485,28 @@ func integridad(sd signedData, content []byte, tipo asn1.ObjectIdentifier) (*Sig
 		return nil, err
 	}
 
-	algo, err := verifyAlgorithm(si.SignatureAlgorithm.Algorithm, hash, signer.PublicKey)
-	if err != nil {
-		return nil, err
-	}
 	// Lo firmado es el SET OF de atributos, no el [0] con el que viaja.
-	if err := comprobarFirma(signer, algo, si.SignatureAlgorithm, hash, retag(si.SignedAttrs.FullBytes, 0x31), si.Signature); err != nil {
+	if err := comprobarValor(signer, si, hash, retag(si.SignedAttrs.FullBytes, 0x31)); err != nil {
 		return nil, err
 	}
+	c2, o2 := revocacionArchivada(attrs)
 	return &Signature{
 		Signer: signer, SigningTime: signingTime(attrs), Certificates: certs,
 		Value: si.Signature, TimestampToken: selloDe(si.UnsignedAttrs),
+		ResumenDebil: hash == crypto.SHA1, CRLs: append(crls, c2...), OCSPs: append(ocsps, o2...),
 	}, nil
+}
+
+// comprobarValor verifica el valor de la firma de un SignerInfo sobre `datos`.
+func comprobarValor(signer *x509.Certificate, si signerInfo, hash crypto.Hash, datos []byte) error {
+	if hash == crypto.SHA1 {
+		return comprobarSHA1(signer, si.SignatureAlgorithm, datos, si.Signature)
+	}
+	algo, err := verifyAlgorithm(si.SignatureAlgorithm.Algorithm, hash, signer.PublicKey)
+	if err != nil {
+		return err
+	}
+	return comprobarFirma(signer, algo, si.SignatureAlgorithm, hash, datos, si.Signature)
 }
 
 // confiar construye la cadena del firmante hasta opts.Roots con los intermedios
@@ -579,25 +603,67 @@ func firmanteDe(sd signedData) (signerInfo, *x509.Certificate, []*x509.Certifica
 	if len(sd.Certificates.Bytes) > maxBytesCertificados {
 		return vacío, nil, nil, fmt.Errorf("cms: los certificados incrustados pasan de %d bytes", maxBytesCertificados)
 	}
-	certs, err := x509.ParseCertificates(sd.Certificates.Bytes)
-	if err != nil {
-		if strings.Contains(err.Error(), "negative serial number") {
-			return vacío, nil, nil, ErrSerieNegativa
-		}
-		return vacío, nil, nil, fmt.Errorf("cms: los certificados incrustados no se pueden leer: %w", err)
-	}
+	certs, errCerts := certificadosDe(sd.Certificates.Bytes)
 	si := sd.SignerInfos[0]
 	signer, err := findSigner(certs, si.SID)
 	if err != nil {
+		// Si alguno no se pudo leer, lo más probable es que el firmante sea ese: se
+		// cuenta por qué, que es más útil que «no viene en la firma».
+		if errCerts != nil {
+			return vacío, nil, nil, errCerts
+		}
 		return vacío, nil, nil, err
 	}
 	return si, signer, certs, nil
 }
 
+// certificadosDe lee el CertificateSet de un SignedData uno a uno. Lo que no es un
+// certificado X.509 —un certificado de atributos, que algunas autoridades de
+// sellado incluyen— se salta, y uno ilegible no tumba a los demás: basta con que
+// se lea el del firmante. Devuelve además el primer error, para contarlo si el
+// firmante resulta ser el que no se pudo leer.
+func certificadosDe(crudo []byte) ([]*x509.Certificate, error) {
+	var certs []*x509.Certificate
+	var primero error
+	for len(crudo) > 0 {
+		var uno asn1.RawValue
+		resto, err := asn1.Unmarshal(crudo, &uno)
+		if err != nil {
+			if primero == nil {
+				primero = fmt.Errorf("cms: los certificados incrustados no se pueden leer: %w", err)
+			}
+			break
+		}
+		crudo = resto
+		if uno.Class != asn1.ClassUniversal || uno.Tag != asn1.TagSequence {
+			continue // [1] v1AttrCert, [2] v2AttrCert, [3] other: no son X.509
+		}
+		cert, err := x509.ParseCertificate(uno.FullBytes)
+		if err != nil {
+			if primero == nil {
+				primero = fmt.Errorf("cms: los certificados incrustados no se pueden leer: %w", err)
+				if strings.Contains(err.Error(), "negative serial number") {
+					primero = ErrSerieNegativa
+				}
+			}
+			continue
+		}
+		certs = append(certs, cert)
+	}
+	return certs, primero
+}
+
 // findSigner localiza el certificado del firmante entre los incrustados.
 func findSigner(certs []*x509.Certificate, sid asn1.RawValue) (*x509.Certificate, error) {
 	if sid.Class == asn1.ClassContextSpecific {
-		return nil, errors.New("cms: el firmante se identifica por subjectKeyIdentifier y aquí solo se admite issuerAndSerialNumber")
+		// [0] subjectKeyIdentifier (RFC 5652 §5.3): lo usan firmadores con
+		// certificados sin emisor estable. Se busca por la extensión del certificado.
+		for _, c := range certs {
+			if sid.Tag == 0 && len(c.SubjectKeyId) > 0 && bytes.Equal(c.SubjectKeyId, sid.Bytes) {
+				return c, nil
+			}
+		}
+		return nil, errors.New("cms: el certificado del firmante no viene en la firma")
 	}
 	var ias issuerAndSerial
 	if _, err := asn1.Unmarshal(sid.FullBytes, &ias); err != nil {

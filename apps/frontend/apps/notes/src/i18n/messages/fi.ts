@@ -535,6 +535,7 @@ export const fi: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Osio, joka avautuu ja sulkeutuu',
   'editor.tableDesc': 'Rivit ja sarakkeet',
   'editor.columnsDesc': 'Jaa sisältö sarakkeisiin',
+  'editor.removeColumns': 'Poista sarakkeet',
   'editor.hrDesc': 'Erota osiot viivalla',
   'editor.statusDesc': 'Värillinen tunniste tilalle',
   'editor.dateDesc': 'Kalenterista valittu päivämäärä',

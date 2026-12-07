@@ -331,6 +331,7 @@ func (m *Maquetado) tabla(bloques []Bloque, indice func(int) int, y, ancho float
 		cm := maq[k]
 		dx := x0 + p.estilo.relleno[3]
 		dy := y0 + p.estilo.relleno[0] + (h-p.estilo.vertical()-cm.Alto)/2 // `vertical-align: middle`
+		primera := len(m.Lineas)
 		for _, l := range cm.Lineas {
 			l.Bloque = indice(p.desde + l.Bloque)
 			l.Y, l.Base, l.X0, l.X1 = l.Y+dy, l.Base+dy, l.X0+dx, l.X1+dx
@@ -345,6 +346,7 @@ func (m *Maquetado) tabla(bloques []Bloque, indice func(int) int, y, ancho float
 			a.Bloque, a.X, a.Y = indice(p.desde+a.Bloque), a.X+dx, a.Y+dy
 			m.Adornos = append(m.Adornos, a)
 		}
+		m.ponerLados(cm, primera, func(b int) int { return indice(p.desde + b) }, dx, dy)
 		for i, cb := range cm.Bloques {
 			cb.Y, cb.X = cb.Y+dy, cb.X+dx
 			cajas[p.desde+i] = cb

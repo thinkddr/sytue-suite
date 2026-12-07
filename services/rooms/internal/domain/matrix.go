@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 package domain
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 const MatrixControllerLocalpart = "rooms_controller"
 
@@ -21,6 +24,12 @@ var (
 	// SYTUE_MAIL_SIN_MATRIX). Un ámbito que solo tiene la de Matrix tiene que pasar
 	// a la bóveda; en la API es el 409 `storage_matrix_retired`.
 	ErrMatrixStorageRetired = errors.New("rooms: Matrix storage authority retired for this product")
+	// ErrMatrixIdentityDenied: el espejo que Rooms guarda del ciclo de vida de la
+	// cuenta (matrix_identity_access, matrix_tenant_access) la tiene denegada. Es
+	// un ErrForbidden (errors.Is) para todo lo de Matrix; tiene nombre propio
+	// porque la autoridad del correo de la bóveda no depende de ese espejo, sino de
+	// la comprobación en vivo contra Sytue ID (store/autoridad_sin_espejo.go).
+	ErrMatrixIdentityDenied = fmt.Errorf("rooms: Matrix identity denied by the account lifecycle mirror: %w", ErrForbidden)
 )
 
 // MatrixEventRef identifies ciphertext in Matrix. It contains no content or keys.

@@ -2435,6 +2435,8 @@ export const hu: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Sokszög',
   'pdf.kind.FreeText': 'Szövegdoboz',
   'pdf.kind.Stamp': 'Bélyegző',
+  'pdf.fields.xfaDynamic':
+    'Dinamikus XFA-űrlap: az oldalait az olvasóprogram állítja elő, itt nem jelennek meg. A kitöltött adatok mentésre kerülnek, és az Acrobat vagy a Foxit megjeleníti őket az űrlapon.',
   'pdf.fields.empty': 'Ebben a dokumentumban nincsenek űrlapmezők.',
   'pdf.fields.checked': 'Bejelölve',
   'pdf.fields.choose': 'Válasszon…',
@@ -2473,12 +2475,18 @@ export const hu: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite':
     'Nem ellenőrzött: a dokumentumnak több aláírása van, mint amennyit ellenőrzünk.',
   'pdf.verify.reason.serie_negativa': 'Érvénytelen tanúsítvány: negatív sorozatszám.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Régi algoritmust (SHA-1) használ, amely már nem számít biztonságosnak: az aláírást ellenőrizzük, de nem tekintjük teljesen érvényesnek.',
+  'pdf.verify.reason.revocado': 'Az aláíró tanúsítványa a mérvadó időpontban vissza volt vonva.',
+  'pdf.verify.reason.formulario_relleno': 'Az aláírás után csak űrlapmezőket töltöttek ki.',
   'pdf.verify.reason.sin_atributos':
     'Az aláírás nem tartalmaz aláírt attribútumokat (nincs aláírt időpont és tartalomtípus).',
   'pdf.verify.certificate': '{subject}, kiállította: {issuer}',
   'pdf.verify.validity': 'A tanúsítvány érvényes: {from} – {to}',
   'pdf.verify.timestamp': 'Időbélyeg: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Nincs időbélyeg',
+  'pdf.verify.notRevoked':
+    'Nincs visszavonva a dokumentumba ágyazott érvényesítési adatok szerint ({date}).',
   'pdf.verify.changesAllowed':
     'Utána csak további aláírásokat vagy érvényesítési adatokat adtak hozzá.',
   'pdf.verify.changesPages': 'Aláírás után módosítva: {pages}. oldal.',
@@ -2865,6 +2873,8 @@ export const hu: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Névtelen réteg',
   'pdf.edit.fits': 'Elfér {pt} pt-ben',
   'pdf.edit.unknownLettersShort': 'ismeretlen betűk',
+  'pdf.error.xfaDynamic':
+    'Ez egy dinamikus XFA-űrlap (LiveCycle): az oldalait az olvasóprogram állítja elő, és itt nem tölthető ki.',
   'pdf.error.unknownLetters':
     'A szöveg betűtípusa nem adja meg, milyen betűket használ, ezért nem írható át. Törölni lehet.',
   'pdf.edit.subsetShort': 'részhalmaz betűtípus',

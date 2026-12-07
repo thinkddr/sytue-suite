@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"time"
@@ -419,4 +420,78 @@ func (a *Account) Avatar(ctx context.Context) ([]byte, string, error) {
 		return nil, "", errors.New("api: el avatar pesa más de lo que Sytue ID admite")
 	}
 	return datos, resp.Header.Get("Content-Type"), nil
+}
+
+// Trazos de una rúbrica: cada trazo es una lista de puntos [x, y] en el lienzo de firma
+// de CertiPDF, 480×148 con el eje vertical hacia abajo (`LienzoDeFirma`).
+type Trazos = [][][2]float64
+
+// El lienzo de firma, el mismo que valida Sytue ID (`rubricaAncho`, `rubricaAlto`).
+const anchoRubrica, altoRubrica = 480.0, 148.0
+
+// Rubrica es la firma dibujada que la persona pidió recordar al firmar en CertiPDF
+// («Recordar mi firma»), guardada cifrada en su cuenta (`GET /me/rubrica`). Devuelve
+// (nil, nil) —y NO un error— si no hay ninguna: no tenerla es lo normal.
+//
+// Vive en la cuenta y no en el equipo porque se olvida desde Mi cuenta, y porque firmar
+// en otro dispositivo no debería obligar a dibujarla otra vez: la web y el nativo leen
+// la misma.
+func (a *Account) Rubrica(ctx context.Context) (Trazos, error) {
+	r, err := JSON[struct {
+		Trazos Trazos `json:"trazos"`
+	}](ctx, a.c, Request{Path: "/me/rubrica"})
+	var httpErr *Error
+	if errors.As(err, &httpErr) && httpErr.Status == http.StatusNotFound {
+		return nil, nil
+	}
+	if err != nil || len(r.Trazos) == 0 {
+		return nil, err
+	}
+	return r.Trazos, nil
+}
+
+// GuardarRubrica guarda (o sustituye) la rúbrica. Viaja redondeada a la décima y metida
+// en el lienzo, como la de la web (`redondear`): un trazo que se sale un poco del lienzo
+// al arrastrar es corriente, y Sytue ID rechaza entera la rúbrica con un punto fuera.
+func (a *Account) GuardarRubrica(ctx context.Context, trazos Trazos) error {
+	datos, err := json.Marshal(map[string]Trazos{"trazos": RedondearRubrica(trazos)})
+	if err != nil {
+		return err
+	}
+	return a.vaciaCon(ctx, http.MethodPut, "/me/rubrica", datos)
+}
+
+// OlvidarRubrica la borra de la cuenta. No es un fallo que no hubiera ninguna.
+func (a *Account) OlvidarRubrica(ctx context.Context) error {
+	return a.sinCuerpo(ctx, "/me/rubrica")
+}
+
+// RedondearRubrica es lo que viaja de una rúbrica: sin trazos vacíos, con cada punto
+// dentro del lienzo y a la décima.
+func RedondearRubrica(trazos Trazos) Trazos {
+	en := func(v, tope float64) float64 { return math.Round(min(tope, max(0, v))*10) / 10 }
+	r := make(Trazos, 0, len(trazos))
+	for _, t := range trazos {
+		if len(t) == 0 {
+			continue
+		}
+		u := make([][2]float64, len(t))
+		for i, p := range t {
+			u[i] = [2]float64{en(p[0], anchoRubrica), en(p[1], altoRubrica)}
+		}
+		r = append(r, u)
+	}
+	return r
+}
+
+// vaciaCon manda un cuerpo JSON y tira la respuesta.
+func (a *Account) vaciaCon(ctx context.Context, metodo, ruta string, cuerpo []byte) error {
+	resp, err := a.c.Do(ctx, Request{
+		Method: metodo, Path: ruta, Body: cuerpo,
+		Header: http.Header{"Content-Type": {"application/json"}},
+	})
+	if err != nil {
+		return err
+	}
+	return resp.Body.Close()
 }

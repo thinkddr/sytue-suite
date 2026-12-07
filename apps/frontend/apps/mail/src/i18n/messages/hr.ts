@@ -122,6 +122,7 @@ export const hr: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Vrijeme za poništavanje je spremljeno',
   'settings.readingSaved': 'Postavke čitanja spremljene',
+  'settings.onThisDevice': 'Na ovom uređaju',
   'settings.readingTitle': 'Čitanje',
   'settings.autoAdvanceTitle': 'Nakon arhiviranja ili brisanja',
   'settings.autoAdvanceDescription': 'Što se otvara kad razgovor koji čitate napusti mapu.',

@@ -824,13 +824,14 @@ export async function migrateDriveSource(
     if (roots !== 1) refuse('roots');
     // Otra importación de esta época que corría a la vez deja sus copias junto a
     // las nuestras: se juntan si son idénticas. Una divergente sigue siendo un
-    // conflicto explícito, nunca gana el reloj.
+    // conflicto explícito, nunca gana el reloj. Si la otra sigue publicando, deja
+    // copias nuevas DESPUÉS de juntar: se vuelve a leer y a juntar mientras haya
+    // algo que juntar (con tope), en vez de tomar por conflicto lo que llegó tarde.
     catalog = await repository.catalog(signal);
-    if (
-      duplicated(groupHeads(catalog)) &&
-      (await mergeImportCopies(host, state.epoch, catalog, signal))
-    )
+    for (let vuelta = 0; vuelta < 32 && duplicated(groupHeads(catalog)); vuelta++) {
+      if (!(await mergeImportCopies(host, state.epoch, catalog, signal))) break;
       catalog = await repository.catalog(signal);
+    }
     const seen = new Set<string>();
     for (const version of catalog) {
       const meta = json(storageJSONBytes(version.commit.metadata, 8 << 10));

@@ -4,7 +4,6 @@
 package traer_test
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,29 +15,25 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/calendar"
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts"
-	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almanaque"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/correo"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/libreta"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/traer"
 )
 
-// agenda abre los calendarios de Sytue Office de la carpeta de datos, como Calendar.
+// agenda abre los calendarios de Sytue Office de la carpeta de datos, como Calendar: su
+// almanaque SQLite (`local/almanaque`).
+// VISTO EN ROJO (2026-12-06): con Traer escribiendo aún en el almacén de antes, «la
+// posterior, calendar: {… Repetidos:2 Actualizados:3 …}» y «nuevo-1@sytue no dice
+// "Revisar la caldera"»: lo de aquí y lo traído iban a sitios distintos.
 func agenda(t *testing.T, datos string) (*calendar.Repository, func()) {
 	t.Helper()
-	rec, err := almacen.Abrir(context.Background(), filepath.Join(datos, "Datos", "calendar"), "calendar", "instalacion")
+	k, err := almanaque.AbrirRepositorio(t.Context(), filepath.Join(datos, "Datos", "calendar"), "instalacion", almanaque.Opciones{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	k, err := calendar.New(rec.Config)
-	if err != nil {
-		rec.Cerrar()
-		t.Fatal(err)
-	}
-	if err := almacen.Preparar(t.Context(), k); err != nil {
-		t.Fatal(err)
-	}
-	return k, func() { k.Close(); rec.Cerrar() }
+	return k, k.Close
 }
 
 // agendaDe abre los contactos de Sytue Office de la carpeta de datos, como Contacts: su

@@ -5,6 +5,11 @@
 
 El catálogo y sus validaciones son los del generador de Xcode, no otra tabla.
 Sin --insertar no firma. Nunca publica ni modifica capacidades o perfiles.
+
+Con --conjunto, la extensión de widgets es la de Sytue One en las tiendas de Apple
+(`<app>-widgets-conjunto`, generar.py): el mismo identificador y derechos que la de
+siempre, con los widgets de las secciones que el anfitrión lleva dentro. Sin él, la de
+siempre, que es la del .dmg de Developer ID.
 """
 import argparse
 import importlib.util
@@ -109,7 +114,12 @@ def abre_puente(ejecutable, puente):
             return datos.find(ruta) != -1
 
 
-def insertar(productos, host, destino, identidad, app, generador, incluir_widgets=True):
+def producto_widgets(app, conjunto=False):
+    """El .appex de widgets de `app`; con `conjunto`, el de Sytue One en las tiendas."""
+    return "Sytue-" + app["clave"] + "-Widgets" + ("-Conjunto" if conjunto else "") + ".appex"
+
+
+def insertar(productos, host, destino, identidad, app, generador, incluir_widgets=True, conjunto=False):
     """Firma sólo el contenido anidado. File Provider no depende de WidgetKit."""
     plataforma = "ios" if destino == "ios" else "macos"
     info = plist_del_host(host, plataforma)
@@ -139,7 +149,7 @@ def insertar(productos, host, destino, identidad, app, generador, incluir_widget
             os.chmod(carpeta, 0o755)
         planes = []
         if incluir_widgets:
-            planes.append(("Sytue-" + app["clave"] + "-Widgets.appex", app["id"] + ".widgets", "widgets",
+            planes.append((producto_widgets(app, conjunto), app["id"] + ".widgets", "widgets",
                            generador.grupo_widgets(), "NSFileProtectionComplete" if plataforma == "ios" else "", ""))
         if app.get("archivos"):
             planes.append(("Archivos.appex", app["id"] + ".archivos", "archivos", "group." + app["id"],
@@ -263,12 +273,12 @@ def minimo_apple(plataforma):
     return tuple(int(n) for n in valores[0].split("."))
 
 
-def verificar(productos, plataforma, apps, puente, version=None, build=None, incluir_widgets=True):
+def verificar(productos, plataforma, apps, puente, version=None, build=None, incluir_widgets=True, conjunto=False):
     """Comprueba los productos reales, no sólo los ajustes declarados de Xcode."""
     productos_esperados = [("Archivos.appex", a["id"] + ".archivos", "com.apple.fileprovider-nonui")
                            for a in apps if a.get("archivos")]
     if incluir_widgets:
-        productos_esperados += [("Sytue-" + a["clave"] + "-Widgets.appex", a["id"] + ".widgets", "com.apple.widgetkit-extension") for a in apps]
+        productos_esperados += [(producto_widgets(a, conjunto), a["id"] + ".widgets", "com.apple.widgetkit-extension") for a in apps]
         productos_esperados += [(puente + ".framework", "eu.sytue.widgetbridge", "")]
     for nombre, identificador, punto in productos_esperados:
         extension = bool(punto)
@@ -334,6 +344,8 @@ def main():
     parser.add_argument("--salida", required=True, type=pathlib.Path)
     parser.add_argument("--plataforma", required=True, choices=("ios", "macos"))
     parser.add_argument("--sin-widgets", action="store_true", help="sólo File Provider; independiente del interruptor WidgetKit")
+    parser.add_argument("--conjunto", action="store_true",
+                        help="la extensión de Sytue One en las tiendas de Apple, con los widgets de sus secciones")
     parser.add_argument("--version")
     parser.add_argument("--build")
     parser.add_argument("--insertar", type=pathlib.Path, help="incorporar y firmar el widget antes de la firma del host")
@@ -347,6 +359,8 @@ def main():
     if len(set(nombres)) != len(nombres) or any(a not in catalogo for a in nombres):
         parser.error("las apps deben pertenecer al catálogo WidgetKit y no repetirse")
     apps = [catalogo[n] for n in nombres]
+    if opciones.conjunto and (opciones.sin_widgets or not all(a.get("conjunto") for a in apps)):
+        parser.error("--conjunto es para los widgets de una app que lleva otras dentro (conjunto_apple)")
     if opciones.insertar:
         # Compilar se puede siempre (el CI lo hace); meterlo en un host firmado, solo con
         # el interruptor SYTUE_WIDGETS_APPLE encendido (Sytue.xcconfig).
@@ -377,7 +391,7 @@ def main():
         argumentos += ["-target", fuente.PUENTE_WIDGETS]
     for app in apps:
         if not opciones.sin_widgets:
-            argumentos += ["-target", app["clave"] + "-widgets"]
+            argumentos += ["-target", app["clave"] + "-widgets" + ("-conjunto" if opciones.conjunto else "")]
         if app.get("archivos"):
             argumentos += ["-target", app["clave"] + "-archivos"]
     argumentos += ["build", "SYMROOT=" + str(productos.parent), "OBJROOT=" + str(objetos),
@@ -389,9 +403,11 @@ def main():
     if opciones.build:
         argumentos += ["CURRENT_PROJECT_VERSION=" + opciones.build]
     ejecutar(argumentos)
-    verificar(productos, opciones.plataforma, apps, fuente.PUENTE_WIDGETS, opciones.version, opciones.build, not opciones.sin_widgets)
+    verificar(productos, opciones.plataforma, apps, fuente.PUENTE_WIDGETS, opciones.version, opciones.build, not opciones.sin_widgets,
+              opciones.conjunto)
     if opciones.insertar:
-        insertar(productos, opciones.insertar.resolve(), opciones.destino, opciones.identidad, apps[0], fuente, not opciones.sin_widgets)
+        insertar(productos, opciones.insertar.resolve(), opciones.destino, opciones.identidad, apps[0], fuente, not opciones.sin_widgets,
+                 opciones.conjunto)
 
 
 if __name__ == "__main__":

@@ -287,19 +287,26 @@ func (s *Store) CreateMailbox(ctx context.Context, accountID uuid.UUID, parentID
 	}
 	var mb domain.Mailbox
 	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
-		row := tx.QueryRow(ctx, `
-			INSERT INTO mailboxes (tenant, account_id, parent_id, name)
-			VALUES ($1, $2, $3, $4)
-			RETURNING id, tenant, account_id, parent_id, name, role, uid_validity, uid_next, created_at, updated_at`,
-			tenantOf(ctx), accountID, parentID, name)
 		var err error
-		mb, err = scanMailboxRow(row)
+		mb, err = createMailboxTx(ctx, tx, accountID, parentID, name)
 		return err
 	})
 	if isUniqueViolation(err) {
 		return domain.Mailbox{}, domain.ErrMailboxExists
 	}
 	return mb, err
+}
+
+// createMailboxTx es el INSERT de CreateMailbox sobre una transacción abierta: la
+// importación crea la carpeta que pide en la misma admisión que guarda el mensaje
+// (InboundLegacyAdmission.CreateMailbox). El nombre ya viene validado.
+func createMailboxTx(ctx context.Context, tx pgx.Tx, accountID uuid.UUID, parentID *uuid.UUID, name string) (domain.Mailbox, error) {
+	row := tx.QueryRow(ctx, `
+		INSERT INTO mailboxes (tenant, account_id, parent_id, name)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id, tenant, account_id, parent_id, name, role, uid_validity, uid_next, created_at, updated_at`,
+		tenantOf(ctx), accountID, parentID, name)
+	return scanMailboxRow(row)
 }
 
 // ---------------------------------------------------------------------------

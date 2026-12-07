@@ -220,6 +220,7 @@
   "editor.quoteDesc": "Une citation mise en valeur",
   "editor.readingTime": "{minutes} min de lecture",
   "editor.redo": "Rétablir",
+  "editor.removeColumns": "Retirer les colonnes",
   "editor.replace": "Remplacer",
   "editor.replaceAll": "Tout remplacer",
   "editor.replaceWith": "Remplacer par",

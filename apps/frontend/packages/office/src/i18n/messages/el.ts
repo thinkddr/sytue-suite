@@ -2468,6 +2468,8 @@ export const el: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Πολύγωνο',
   'pdf.kind.FreeText': 'Πλαίσιο κειμένου',
   'pdf.kind.Stamp': 'Σφραγίδα',
+  'pdf.fields.xfaDynamic':
+    'Δυναμική φόρμα XFA: οι σελίδες της δημιουργούνται από το πρόγραμμα ανάγνωσης και δεν εμφανίζονται εδώ. Όσα συμπληρώσετε αποθηκεύονται και το Acrobat ή το Foxit θα τα εμφανίσουν στη φόρμα.',
   'pdf.fields.empty': 'Αυτό το έγγραφο δεν έχει πεδία φόρμας.',
   'pdf.fields.checked': 'Επιλεγμένο',
   'pdf.fields.choose': 'Επιλογή…',
@@ -2507,12 +2509,19 @@ export const el: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite':
     'Δεν επαληθεύτηκε: το έγγραφο έχει περισσότερες υπογραφές από όσες ελέγχονται.',
   'pdf.verify.reason.serie_negativa': 'Μη έγκυρο πιστοποιητικό: αρνητικός σειριακός αριθμός.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Χρησιμοποιεί έναν παλιό αλγόριθμο (SHA-1) που δεν θεωρείται πλέον ασφαλής: η υπογραφή ελέγχεται, αλλά δεν θεωρείται πλήρως έγκυρη.',
+  'pdf.verify.reason.revocado':
+    'Το πιστοποιητικό του υπογράφοντος είχε ανακληθεί τη σχετική χρονική στιγμή.',
+  'pdf.verify.reason.formulario_relleno': 'Μετά την υπογραφή συμπληρώθηκαν μόνο πεδία της φόρμας.',
   'pdf.verify.reason.sin_atributos':
     'Η υπογραφή δεν έχει υπογεγραμμένα χαρακτηριστικά (χωρίς υπογεγραμμένη ώρα ή τύπο περιεχομένου).',
   'pdf.verify.certificate': '{subject}, εκδόθηκε από {issuer}',
   'pdf.verify.validity': 'Πιστοποιητικό έγκυρο από {from} έως {to}',
   'pdf.verify.timestamp': 'Χρονοσήμανση: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Χωρίς χρονοσήμανση',
+  'pdf.verify.notRevoked':
+    'Δεν έχει ανακληθεί, σύμφωνα με τα δεδομένα επικύρωσης που είναι ενσωματωμένα στο έγγραφο ({date}).',
   'pdf.verify.changesAllowed':
     'Στη συνέχεια προστέθηκαν μόνο άλλες υπογραφές ή δεδομένα επικύρωσης.',
   'pdf.verify.changesPages': 'Τροποποιήθηκε μετά την υπογραφή: σελίδες {pages}.',
@@ -2904,6 +2913,8 @@ export const el: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Επίπεδο χωρίς όνομα',
   'pdf.edit.fits': 'Χωρά σε {pt} pt',
   'pdf.edit.unknownLettersShort': 'άγνωστα γράμματα',
+  'pdf.error.xfaDynamic':
+    'Πρόκειται για δυναμική φόρμα XFA (LiveCycle): οι σελίδες της δημιουργούνται από το πρόγραμμα ανάγνωσης και δεν μπορεί να συμπληρωθεί εδώ.',
   'pdf.error.unknownLetters':
     'Η γραμματοσειρά αυτού του κειμένου δεν δηλώνει ποια γράμματα χρησιμοποιεί, οπότε δεν μπορεί να ξαναγραφτεί. Μπορεί να διαγραφεί.',
   'pdf.edit.subsetShort': 'υποσύνολο γραμματοσειράς',

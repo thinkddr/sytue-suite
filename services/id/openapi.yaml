@@ -571,10 +571,13 @@ paths:
       tags: [Identity]
       summary: Estado del derecho de acceso de Sytue One durante el alta
       description: >-
-        Devuelve el contrato local de 6 EUR por usuario/mes, asientos, miembros
-        activos y paid_until. `entitled` solo es true tras verificar el pago
-        contra la API autenticada de Mollie; una sesión sin derecho no contiene
-        claim tenant y no da acceso a ninguna API de la suite.
+        Devuelve el contrato local (plan, asientos, paid_until), los miembros
+        activos y las plazas concedidas, y el precio por usuario y mes del plan
+        que rige, con el descuento educativo si la organización lo tiene
+        (`platform/pkg/commerce`). `entitled` solo es true tras verificar el pago
+        contra la API autenticada de Mollie, o con plazas concedidas que cubran a
+        la plantilla; una sesión sin derecho no contiene claim tenant y no da
+        acceso a ninguna API de la suite.
       security: [{ bearerAuth: [] }]
       responses:
         "200":
@@ -586,12 +589,27 @@ paths:
                 required: [status, seats, active_members, unit_price_cents, currency, entitled]
                 properties:
                   status: { type: string, enum: [pending, active, past_due, canceled] }
-                  seats: { type: integer, minimum: 1, maximum: 10000 }
+                  seats: { type: integer, minimum: 0, maximum: 10000 }
                   active_members: { type: integer, minimum: 0 }
-                  unit_price_cents: { type: integer, const: 600 }
+                  granted_seats: { type: integer, minimum: 0 }
+                  unit_price_cents:
+                    type: integer
+                    minimum: 0
+                    description: >-
+                      Precio por usuario y mes del plan que rige: 500 el Pro (250 con
+                      descuento educativo), 2500 el Enterprise y 0 el personal
+                      gratuito. Es la tarifa de un contrato NUEVO: uno vivo conserva el
+                      precio con el que se firmó.
                   currency: { type: string, const: EUR }
+                  education: { type: boolean }
                   paid_until: { type: [string, "null"], format: date-time }
                   entitled: { type: boolean }
+                  plan: { type: string, enum: [personal_free, pro, enterprise] }
+                  contracted_plan: { type: string, enum: ["", personal_free, pro, enterprise] }
+                  storage_bytes: { type: integer, minimum: 0 }
+                  mailbox_bytes: { type: integer, minimum: 0 }
+                  personal: { type: boolean }
+                  upgrade_available: { type: boolean }
         "401": { description: Sesión de alta ausente o inválida }
 
   /api/v1/onboarding/subscription/checkout:
@@ -599,8 +617,10 @@ paths:
       tags: [Identity]
       summary: Crear el primer pago de la suscripción mensual
       description: >-
-        El importe se calcula exclusivamente en servidor a 600 céntimos EUR por
-        asiento. La URL devuelta pertenece al checkout HTTPS de Mollie.
+        El importe se calcula exclusivamente en servidor: asientos por el precio
+        del plan elegido, con el descuento educativo si la organización lo tiene.
+        Ese precio queda fijado en el contrato. La URL devuelta pertenece al
+        checkout HTTPS de Mollie.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -611,6 +631,7 @@ paths:
               required: [seats]
               properties:
                 seats: { type: integer, minimum: 1, maximum: 10000 }
+                plan: { type: string, enum: [pro, enterprise], default: pro }
       responses:
         "201":
           description: Checkout creado
@@ -618,12 +639,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [checkout_url, amount_cents, currency, seats]
+                required: [checkout_url, amount_cents, currency, seats, plan]
                 properties:
                   checkout_url: { type: string, format: uri }
-                  amount_cents: { type: integer, minimum: 600 }
+                  amount_cents: { type: integer, minimum: 250 }
                   currency: { type: string, const: EUR }
                   seats: { type: integer }
+                  plan: { type: string, enum: [pro, enterprise] }
         "409": { description: La organización ya tiene derecho activo }
 
   /billing/webhooks/mollie:

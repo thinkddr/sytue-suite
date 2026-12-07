@@ -7,6 +7,7 @@ import (
 	"context"
 	"path/filepath"
 	"runtime"
+	"slices"
 
 	"fyne.io/fyne/v2"
 
@@ -20,11 +21,24 @@ import (
 
 // ConsumidorAlmacenamiento derives the recipient from this installed app's
 // registered return scheme. It does not grant a foreign Android UID authority.
+//
+// The scheme is this view's (secciones.go): inside a bundle, a section's Suite
+// consumes as its own product, ConsumidorAlmacenamientoDe(section, product).
 func (s *Suite) ConsumidorAlmacenamiento(product string) (string, error) {
-	if s == nil || s.app == nil || !storage.Product(product) {
+	if s == nil || s.compartida == nil {
 		return "", auth.ErrTrabajoSesion
 	}
-	app, err := productoAplicacionNativa(s.app)
+	return s.ConsumidorAlmacenamientoDe(s.producto, product)
+}
+
+// consumidorDe is ConsumidorAlmacenamiento's rule for the native app whose return
+// scheme is `scheme`: "" for its own data, the app for the Drive another app
+// consumes, and ErrTrabajoCompartidoNoDisponible otherwise.
+func consumidorDe(scheme, product string) (string, error) {
+	if !storage.Product(product) {
+		return "", auth.ErrTrabajoSesion
+	}
+	app, err := aplicacionDeEsquema(scheme)
 	if err != nil {
 		return "", err
 	}
@@ -41,7 +55,21 @@ func productoAplicacionNativa(app fyne.App) (string, error) {
 	if app == nil {
 		return "", auth.ErrTrabajoSesion
 	}
-	scheme := app.Metadata().Custom["esquema"]
+	return aplicacionDeEsquema(app.Metadata().Custom["esquema"])
+}
+
+// aplicacionNativa is the storage product of this view's native app: the binary's,
+// or the section's inside a bundle (secciones.go).
+func (s *Suite) aplicacionNativa() (string, error) {
+	if s == nil || s.compartida == nil || s.app == nil {
+		return "", auth.ErrTrabajoSesion
+	}
+	return aplicacionDeEsquema(s.esquemaPropio())
+}
+
+// aplicacionDeEsquema is the storage product whose native app returns by `scheme`
+// (the Hub's data are "hub" and return by `sytue-one`).
+func aplicacionDeEsquema(scheme string) (string, error) {
 	for _, product := range storage.Products() {
 		if scheme == api.Esquema(storage.NativeApp(product)) {
 			return product, nil
@@ -125,6 +153,10 @@ func (s *Suite) directoriosAlmacenPrivado(ctx context.Context) ([]almacenPrivado
 	return append(dirs, boveda...), nil
 }
 
+// estadoTrabajoCompartido es ajustes.EstadoTrabajoSesionCompartido. Las pruebas lo
+// cambian para ver la salida de un iOS sin App Group, que en el escritorio no existe.
+var estadoTrabajoCompartido = ajustes.EstadoTrabajoSesionCompartido
+
 func (s *Suite) directoriosDiarioMatrix(ctx context.Context) ([]almacenPrivado, error) {
 	legacy, err := s.directorioCacheActual(ctx)
 	if err != nil {
@@ -134,12 +166,16 @@ func (s *Suite) directoriosDiarioMatrix(ctx context.Context) ([]almacenPrivado, 
 	if runtime.GOOS == "android" {
 		return dirs, nil
 	}
-	available, err := ajustes.EstadoTrabajoSesionCompartido()
+	available, err := estadoTrabajoCompartido()
 	if err != nil {
 		return nil, err
 	}
 	if !available {
-		return nil, ajustes.ErrTrabajoCompartidoNoDisponible
+		// iOS sin App Group: como Android sin intermediario, los diarios que esta app
+		// ve son los suyos. Los de otras apps no los escribe nadie sin el grupo
+		// (AlmacenPrivadoAplicacion y AlmacenConsumidor lo exigen), y con el error la
+		// salida legada fallaba siempre, también descartando.
+		return dirs, nil
 	}
 	for _, app := range storage.Products() {
 		dir, err := directorioAlmacenAplicacion(app)
@@ -149,15 +185,22 @@ func (s *Suite) directoriosDiarioMatrix(ctx context.Context) ([]almacenPrivado, 
 		if dir == legacy {
 			continue
 		}
-		if _, err := offline.JournalRelocationVisible(ctx, dir); err != nil {
-			return nil, err
-		}
 		products := []string{app}
 		for _, product := range storage.Products() {
 			if storage.NativeReturnApp(product, app) != "" {
 				products = append(products, product)
 			}
 		}
+		if _, err := offline.JournalRelocationVisible(ctx, dir); err != nil && slices.ContainsFunc(products, ProductoConMatrix) {
+			return nil, err
+		}
+		// La reubicación del diario de una app que ya no usa Matrix solo la terminaba
+		// su fábrica nativa de Matrix (AlmacenPrivadoAplicacion), que desde la 0091 no
+		// arranca nadie. Si se quedó a medias o se dañó, no la va a resolver nadie, y
+		// con el error cada Salir de cualquier app fallaba, también descartando. Su
+		// destino se cuenta y se limpia como un directorio más: lo de Matrix que haya
+		// no cuenta y se borra al salir (diario_matrix_retirado.go). Lo de Mail y
+		// Rooms sí se termina, y su duda sigue reteniendo la salida.
 		if dir != legacy {
 			dirs = append(dirs, almacenPrivado{ruta: dir, productos: products})
 		}

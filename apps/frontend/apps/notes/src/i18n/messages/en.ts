@@ -560,6 +560,7 @@ export const en = {
   'editor.expandDesc': 'A section that opens and closes',
   'editor.tableDesc': 'Rows and columns',
   'editor.columnsDesc': 'Lay content out in columns',
+  'editor.removeColumns': 'Remove columns',
   'editor.hrDesc': 'Separate sections with a line',
   'editor.statusDesc': 'A coloured label for a status',
   'editor.dateDesc': 'A date picked from the calendar',

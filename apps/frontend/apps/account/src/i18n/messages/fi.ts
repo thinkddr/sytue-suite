@@ -243,7 +243,11 @@ export const fi: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Käyttäjänimi ei ole vapaana.',
   'recovery.username.recent': 'Vaihdoit käyttäjänimesi alle 30 päivää sitten.',
   'recovery.username.is_address':
-    'Henkilökohtaisella tilillä käyttäjänimesi on Sytue-osoitteesi, joten sitä ei voi vaihtaa täällä.',
+    'Käyttäjänimesi on Sytue-osoitteesi, eikä sen postilaatikkoa voitu siirtää, joten mikään ei muuttunut.',
+  'recovery.username.address_hint':
+    'Käyttäjänimesi on Sytue-osoitteesi: sen vaihtaminen vaihtaa osoitteesi. Vanhaan osoitteeseen lähetetyt viestit tulevat edelleen sinulle, eikä kukaan muu voi ottaa sitä. Voit vaihtaa sen kerran 30 päivässä.',
+  'recovery.username.address_changed':
+    'Osoitteesi on nyt {address}. Vanhaan osoitteeseen lähetetyt viestit tulevat yhä sinulle.',
   'recovery.phone.none':
     'Sinulla ei ole vielä matkapuhelinnumeroa: lisää se, niin voit kirjautua myös sillä.',
   'recovery.phone.new': 'Uusi matkapuhelinnumero',

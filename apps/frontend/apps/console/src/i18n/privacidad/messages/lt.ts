@@ -80,6 +80,15 @@ export const lt: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Terminas pratęstas',
   'privacidad.evento.erasureStarted': 'Ištrynimas pradėtas',
   'privacidad.evento.erasureCompleted': 'Ištrynimas baigtas',
+  'privacidad.copia.titulo': 'Duomenų kopija',
+  'privacidad.copia.explica':
+    'Kopiją asmuo susikuria pats skiltyje „Jūsų duomenys“, prisijungęs savo paskyra: taip į ją patenka ir tai, kas užšifruota ištisiniu šifravimu ir atsidaro tik jo įrenginiuose, o niekas organizacijoje jos nemato. Jis gauna el. laišką su nuoroda, o istorija pažymi, kada kopija sukurta.',
+  'privacidad.copia.pedir': 'Paprašykite kopijos',
+  'privacidad.copia.pedida': 'El. laiškas išsiųstas: asmuo jau gali susikurti kopiją.',
+  'privacidad.copia.sinCuenta':
+    'Šis asmuo neturi paskyros jūsų organizacijoje: paruoškite kopiją rankiniu būdu ir sprendime įrašykite, kas jam perduota.',
+  'privacidad.evento.copyRequested': 'Paprašyta susikurti kopiją',
+  'privacidad.evento.copyExported': 'Asmuo susikūrė kopiją',
   'privacidad.supresion.titulo': 'Ištrinti paskyrą',
   'privacidad.supresion.explica':
     'Paskyra uždaroma iš karto ir negrįžtamai, o jos prisijungimo būdai ištrinami. Per kelias minutes profilis anonimizuojamas ir ištrinama tai, ką kitos paslaugos saugo apie asmenį. Tai, ką asmuo sukūrė organizacijai (pašto dėžutė, failai, įvykiai), lieka organizacijai.',

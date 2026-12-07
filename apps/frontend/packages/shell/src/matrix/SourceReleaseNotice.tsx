@@ -145,7 +145,7 @@ export function SourceReleaseNotice({
       ) : null}
       <Modal open={open} onClose={() => setOpen(false)} title={t('vault.releaseTitle')}>
         <div class="flex flex-col gap-4">
-          <p class="text-text-muted text-sm">{t('vault.releaseBody')}</p>
+          <p class="text-text-muted text-sm">{t('vault.retiredBody')}</p>
           <p class="text-text-muted text-sm">{t('vault.releaseSignIn')}</p>
           <Checkbox
             checked={understood}

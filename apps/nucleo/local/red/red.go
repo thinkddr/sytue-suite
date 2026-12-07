@@ -63,6 +63,10 @@ const (
 	// VIES es comprobar un NIF-IVA europeo en el servicio de la Comisión Europea desde
 	// el ERP: solo con [Portero.Puntual], mientras dura la consulta que pide la persona.
 	VIES Proposito = "vies"
+	// WebYCorreo es «Comprobar la web y el correo» de un contacto del ERP: pedir su
+	// web y consultar los MX del dominio de su correo. Solo con [Portero.Puntual] y
+	// [Portero.Resolvedor], mientras dura la comprobación que pide la persona.
+	WebYCorreo Proposito = "web-y-correo"
 )
 
 // Destino es un sitio al que se puede ir, y por qué.

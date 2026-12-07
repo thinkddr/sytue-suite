@@ -173,6 +173,13 @@ export const ro: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     'Ștergeți „{name}” pentru toată lumea? Mesajele sale nu vor mai fi disponibile. Acțiunea nu poate fi anulată.',
   'channel.deleteFailed': 'Canalul nu a putut fi șters.',
+  'channel.makePrivate': 'Fă canalul privat',
+  'channel.confirmMakePrivate':
+    'Faceți „{name}” privat? De acum înainte, doar membrii săi îl vor vedea și îl vor găsi la căutare; restul echipei nu îl va mai vedea și nu i se va mai putea alătura. Mesajele rămân. Un canal privat nu mai poate redeveni public.',
+  'channel.makePrivateFailed': 'Canalul nu a putut fi făcut privat.',
+  'channel.makePrivateDefault':
+    'Canalele implicite ale echipei rămân publice: oricine se alătură echipei este adăugat în ele.',
+  'channel.nowPrivate': '„{name}” este acum privat: îl văd doar membrii săi.',
   'dm.delete': 'Șterge conversația',
   'dm.confirmDelete':
     'Ștergeți conversația cu {name}? Se șterge doar pentru dvs.: ceilalți o păstrează. Dacă cineva scrie din nou, va reapărea doar cu mesajele noi.',

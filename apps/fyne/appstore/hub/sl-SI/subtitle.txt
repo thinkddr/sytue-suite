@@ -1,1 +1,1 @@
-Portal in zaganjalnik paketa
+Delovni paket v eni aplikaciji

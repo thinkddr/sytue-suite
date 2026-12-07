@@ -344,6 +344,8 @@ func (t *TarjetaMensaje) conFormato() *formatoTarjeta {
 		d := notes.Leer(c.HTML)
 		d.Imagenes = func(src string) image.Image { return l.Imagen(m, src, visibles) }
 		f.prosa = notes.NuevaProsa(d)
+		// La rueda vertical sobre un `<pre>` que se desplaza de lado es del hilo.
+		f.prosa.Pagina = l.pagina
 		f.prosa.AlEnlace = func(h string) {
 			if l.AlAbrirEnlace != nil {
 				l.AlAbrirEnlace(h)

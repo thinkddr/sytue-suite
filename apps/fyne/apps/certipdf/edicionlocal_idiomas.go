@@ -29,6 +29,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "Няма доверени сертификати в {carpeta}: проверката показва дали документът е променен, но не и кой го е подписал. Добавете там основните сертификати (.pem, .crt, .cer), на които имате доверие.",
 		"anclasElegir":  "Избор на папка…",
 		"revocacion":    "Не се проверява дали сертификатът е отменен (OCSP, CRL): за проверката не се осъществява връзка с никого.",
+		"ocrTesseract":  "Текстът се добавя като невидим слой: в сканираното изображение не се променя нито един пиксел. Разпознава се с Tesseract на това устройство; документът не го напуска.",
+		"ocrWindows":    "Текстът се добавя като невидим слой: в сканираното изображение не се променя нито един пиксел. Разпознава се с OCR на Windows на това устройство; документът не го напуска.",
 	},
 	"cs": {
 		"firmaAqui":     "Certifikát a klíč neopustí toto zařízení: podpis se vytvoří zde a neukládají se.",
@@ -46,6 +48,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "V {carpeta} nejsou žádné důvěryhodné certifikáty: kontrola řekne, zda se dokument změnil, ale ne, kdo ho podepsal. Přidejte tam kořenové certifikáty (.pem, .crt, .cer), kterým důvěřujete.",
 		"anclasElegir":  "Vybrat složku…",
 		"revocacion":    "Neověřuje se, zda byl certifikát odvolán (OCSP, CRL): kvůli ověření se nikam nepřipojuje.",
+		"ocrTesseract":  "Text se přidá jako neviditelná vrstva: ve skenu se nezmění ani pixel. Rozpoznává se pomocí Tesseractu v tomto zařízení; dokument ho neopustí.",
+		"ocrWindows":    "Text se přidá jako neviditelná vrstva: ve skenu se nezmění ani pixel. Rozpoznává se pomocí OCR systému Windows v tomto zařízení; dokument ho neopustí.",
 	},
 	"da": {
 		"firmaAqui":     "Certifikatet og nøglen forlader ikke denne enhed: signaturen laves her, og de gemmes ikke.",
@@ -63,6 +67,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "Der er ingen betroede certifikater i {carpeta}: kontrollen viser, om dokumentet er ændret, men ikke hvem der underskrev det. Læg de rodcertifikater (.pem, .crt, .cer), du stoler på, der.",
 		"anclasElegir":  "Vælg mappe…",
 		"revocacion":    "Det kontrolleres ikke, om et certifikat er tilbagekaldt (OCSP, CRL): der kontaktes ingen for at kontrollere.",
+		"ocrTesseract":  "Teksten tilføjes som et usynligt lag: ikke en eneste pixel i scanningen ændres. Den genkendes med Tesseract på denne enhed; dokumentet forlader den ikke.",
+		"ocrWindows":    "Teksten tilføjes som et usynligt lag: ikke en eneste pixel i scanningen ændres. Den genkendes med Windows' OCR på denne enhed; dokumentet forlader den ikke.",
 	},
 	"de": {
 		"firmaAqui":     "Zertifikat und Schlüssel verlassen dieses Gerät nicht: Die Signatur entsteht hier, und beide werden nicht gespeichert.",
@@ -80,6 +86,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "In {carpeta} gibt es keine vertrauenswürdigen Zertifikate: Die Prüfung zeigt, ob das Dokument geändert wurde, aber nicht, wer es unterschrieben hat. Legen Sie dort die Stammzertifikate (.pem, .crt, .cer) ab, denen Sie vertrauen.",
 		"anclasElegir":  "Ordner wählen…",
 		"revocacion":    "Ob ein Zertifikat widerrufen wurde (OCSP, CRL), wird nicht geprüft: Für die Prüfung wird niemand kontaktiert.",
+		"ocrTesseract":  "Der Text wird als unsichtbare Ebene hinzugefügt: Am Scan ändert sich kein Pixel. Erkannt wird er mit Tesseract auf diesem Gerät; das Dokument verlässt es nicht.",
+		"ocrWindows":    "Der Text wird als unsichtbare Ebene hinzugefügt: Am Scan ändert sich kein Pixel. Erkannt wird er mit der Texterkennung von Windows auf diesem Gerät; das Dokument verlässt es nicht.",
 	},
 	"el": {
 		"firmaAqui":     "Το πιστοποιητικό και το κλειδί δεν φεύγουν από αυτή τη συσκευή: η υπογραφή γίνεται εδώ και δεν αποθηκεύονται.",
@@ -97,6 +105,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "Δεν υπάρχουν αξιόπιστα πιστοποιητικά στο {carpeta}: ο έλεγχος δείχνει αν το έγγραφο άλλαξε, αλλά όχι ποιος το υπέγραψε. Προσθέστε εκεί τα πιστοποιητικά ρίζας (.pem, .crt, .cer) που εμπιστεύεστε.",
 		"anclasElegir":  "Επιλογή φακέλου…",
 		"revocacion":    "Δεν ελέγχεται αν ένα πιστοποιητικό έχει ανακληθεί (OCSP, CRL): δεν γίνεται σύνδεση με κανέναν για επαλήθευση.",
+		"ocrTesseract":  "Το κείμενο προστίθεται ως αόρατο επίπεδο: δεν αλλάζει ούτε ένα εικονοστοιχείο της σάρωσης. Αναγνωρίζεται με το Tesseract σε αυτή τη συσκευή· το έγγραφο δεν φεύγει από αυτήν.",
+		"ocrWindows":    "Το κείμενο προστίθεται ως αόρατο επίπεδο: δεν αλλάζει ούτε ένα εικονοστοιχείο της σάρωσης. Αναγνωρίζεται με το OCR των Windows σε αυτή τη συσκευή· το έγγραφο δεν φεύγει από αυτήν.",
 	},
 	"et": {
 		"firmaAqui":     "Sertifikaat ja võti ei lahku sellest seadmest: allkiri tehakse siin ja neid ei salvestata.",
@@ -114,6 +124,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "Kaustas {carpeta} pole usaldusväärseid sertifikaate: kontroll näitab, kas dokumenti on muudetud, aga mitte, kes selle allkirjastas. Lisage sinna juursertifikaadid (.pem, .crt, .cer), mida usaldate.",
 		"anclasElegir":  "Vali kaust…",
 		"revocacion":    "Seda, kas sertifikaat on tühistatud (OCSP, CRL), ei kontrollita: kontrollimiseks ei võeta kellegagi ühendust.",
+		"ocrTesseract":  "Tekst lisatakse nähtamatu kihina: skannis ei muutu ühtki pikslit. See tuvastatakse Tesseractiga selles seadmes; dokument ei lahku sellest.",
+		"ocrWindows":    "Tekst lisatakse nähtamatu kihina: skannis ei muutu ühtki pikslit. See tuvastatakse Windowsi OCR-iga selles seadmes; dokument ei lahku sellest.",
 	},
 	"fi": {
 		"firmaAqui":     "Varmenne ja avain eivät poistu tältä laitteelta: allekirjoitus tehdään täällä, eikä niitä tallenneta.",
@@ -131,6 +143,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "Kansiossa {carpeta} ei ole luotettuja varmenteita: tarkistus kertoo, onko asiakirjaa muutettu, mutta ei sitä, kuka sen allekirjoitti. Lisää sinne luottamasi juurivarmenteet (.pem, .crt, .cer).",
 		"anclasElegir":  "Valitse kansio…",
 		"revocacion":    "Sitä, onko varmenne peruutettu (OCSP, CRL), ei tarkisteta: tarkistusta varten ei oteta yhteyttä mihinkään.",
+		"ocrTesseract":  "Teksti lisätään näkymättömänä kerroksena: skannauksesta ei muutu pikseliäkään. Se tunnistetaan Tesseractilla tällä laitteella; asiakirja ei poistu siltä.",
+		"ocrWindows":    "Teksti lisätään näkymättömänä kerroksena: skannauksesta ei muutu pikseliäkään. Se tunnistetaan Windowsin tekstintunnistuksella tällä laitteella; asiakirja ei poistu siltä.",
 	},
 	"fr": {
 		"firmaAqui":     "Le certificat et la clé ne quittent pas cet appareil : la signature se fait ici et ils ne sont pas enregistrés.",
@@ -148,6 +162,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "Il n’y a aucun certificat de confiance dans {carpeta} : la vérification indique si le document a changé, mais pas qui l’a signé. Ajoutez-y les certificats racine (.pem, .crt, .cer) auxquels vous faites confiance.",
 		"anclasElegir":  "Choisir un dossier…",
 		"revocacion":    "La révocation éventuelle d’un certificat (OCSP, CRL) n’est pas vérifiée : personne n’est contacté pour vérifier.",
+		"ocrTesseract":  "Le texte est ajouté sous forme de calque invisible : pas un pixel du scan ne change. Il est reconnu avec Tesseract sur cet appareil ; le document ne le quitte pas.",
+		"ocrWindows":    "Le texte est ajouté sous forme de calque invisible : pas un pixel du scan ne change. Il est reconnu avec l’OCR de Windows sur cet appareil ; le document ne le quitte pas.",
 	},
 	"ga": {
 		"firmaAqui":     "Ní fhágann an deimhniú ná an eochair an gléas seo: déantar an síniú anseo agus ní shábháiltear iad.",
@@ -165,6 +181,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "Níl aon deimhniú iontaofa in {carpeta}: insíonn an seiceáil ar athraíodh an doiciméad, ach ní cé a shínigh é. Cuir ansin na fréamhdheimhnithe (.pem, .crt, .cer) a bhfuil muinín agat astu.",
 		"anclasElegir":  "Roghnaigh fillteán…",
 		"revocacion":    "Ní sheiceáiltear an bhfuil deimhniú cúlghairthe (OCSP, CRL): ní dhéantar teagmháil le haon duine chun é a fhíorú.",
+		"ocrTesseract":  "Cuirtear an téacs leis mar shraith dhofheicthe: ní athraítear picteilín ar bith den scanadh. Aithnítear é le Tesseract ar an ngléas seo; ní fhágann an doiciméad é.",
+		"ocrWindows":    "Cuirtear an téacs leis mar shraith dhofheicthe: ní athraítear picteilín ar bith den scanadh. Aithnítear é le OCR Windows ar an ngléas seo; ní fhágann an doiciméad é.",
 	},
 	"hr": {
 		"firmaAqui":     "Certifikat i ključ ne napuštaju ovaj uređaj: potpis se izrađuje ovdje i oni se ne spremaju.",
@@ -182,6 +200,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "U {carpeta} nema pouzdanih certifikata: provjera pokazuje je li se dokument promijenio, ali ne i tko ga je potpisao. Dodajte ondje korijenske certifikate (.pem, .crt, .cer) kojima vjerujete.",
 		"anclasElegir":  "Odaberi mapu…",
 		"revocacion":    "Ne provjerava se je li certifikat opozvan (OCSP, CRL): radi provjere se nikoga ne kontaktira.",
+		"ocrTesseract":  "Tekst se dodaje kao nevidljivi sloj: na skenu se ne mijenja ni piksel. Prepoznaje se pomoću Tesseracta na ovom uređaju; dokument ga ne napušta.",
+		"ocrWindows":    "Tekst se dodaje kao nevidljivi sloj: na skenu se ne mijenja ni piksel. Prepoznaje se pomoću OCR-a sustava Windows na ovom uređaju; dokument ga ne napušta.",
 	},
 	"hu": {
 		"firmaAqui":     "A tanúsítvány és a kulcs nem hagyja el ezt az eszközt: az aláírás itt készül, és nem tárolódnak.",
@@ -199,6 +219,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "Nincsenek megbízható tanúsítványok itt: {carpeta}. Az ellenőrzés megmutatja, hogy változott-e a dokumentum, de azt nem, ki írta alá. Tegye oda azokat a főtanúsítványokat (.pem, .crt, .cer), amelyekben megbízik.",
 		"anclasElegir":  "Mappa kiválasztása…",
 		"revocacion":    "Nem ellenőrzi, hogy egy tanúsítványt visszavontak-e (OCSP, CRL): az ellenőrzéshez senkihez sem kapcsolódik.",
+		"ocrTesseract":  "A szöveg láthatatlan rétegként kerül hozzáadásra: a szkennelt képen egyetlen pixel sem változik. A felismerés a Tesseracttal történik ezen az eszközön; a dokumentum nem hagyja el.",
+		"ocrWindows":    "A szöveg láthatatlan rétegként kerül hozzáadásra: a szkennelt képen egyetlen pixel sem változik. A felismerés a Windows szövegfelismerőjével történik ezen az eszközön; a dokumentum nem hagyja el.",
 	},
 	"is": {
 		"firmaAqui":     "Skilríkin og lykillinn fara ekki úr þessu tæki: undirritunin fer fram hér og þau eru ekki vistuð.",
@@ -216,6 +238,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "Engin traust skilríki eru í {carpeta}: athugunin segir hvort skjalinu hafi verið breytt, en ekki hver undirritaði það. Settu þangað rótarskilríkin (.pem, .crt, .cer) sem þú treystir.",
 		"anclasElegir":  "Velja möppu…",
 		"revocacion":    "Ekki er athugað hvort skilríki hafi verið afturkölluð (OCSP, CRL): ekki er haft samband við neinn til að sannreyna.",
+		"ocrTesseract":  "Textanum er bætt við sem ósýnilegu lagi: ekki einn díll í skönnuninni breytist. Hann er greindur með Tesseract í þessu tæki; skjalið fer ekki úr því.",
+		"ocrWindows":    "Textanum er bætt við sem ósýnilegu lagi: ekki einn díll í skönnuninni breytist. Hann er greindur með OCR Windows í þessu tæki; skjalið fer ekki úr því.",
 	},
 	"it": {
 		"firmaAqui":     "Il certificato e la chiave non lasciano questo dispositivo: la firma si fa qui e non vengono salvati.",
@@ -233,6 +257,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "Non ci sono certificati attendibili in {carpeta}: la verifica dice se il documento è cambiato, ma non chi lo ha firmato. Aggiungi lì i certificati radice (.pem, .crt, .cer) di cui ti fidi.",
 		"anclasElegir":  "Scegli cartella…",
 		"revocacion":    "Non si verifica se un certificato sia stato revocato (OCSP, CRL): per verificare non si contatta nessuno.",
+		"ocrTesseract":  "Il testo viene aggiunto come livello invisibile: non cambia neanche un pixel della scansione. Viene riconosciuto con Tesseract su questo dispositivo; il documento non lo lascia.",
+		"ocrWindows":    "Il testo viene aggiunto come livello invisibile: non cambia neanche un pixel della scansione. Viene riconosciuto con l’OCR di Windows su questo dispositivo; il documento non lo lascia.",
 	},
 	"lt": {
 		"firmaAqui":     "Sertifikatas ir raktas nepalieka šio įrenginio: parašas sukuriamas čia, o jie neįrašomi.",
@@ -250,6 +276,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "Aplanke {carpeta} nėra patikimų sertifikatų: patikra parodo, ar dokumentas pakeistas, bet ne kas jį pasirašė. Įdėkite ten šakninius sertifikatus (.pem, .crt, .cer), kuriais pasitikite.",
 		"anclasElegir":  "Pasirinkti aplanką…",
 		"revocacion":    "Nepatikrinama, ar sertifikatas buvo atšauktas (OCSP, CRL): tikrinant su niekuo nesusisiekiama.",
+		"ocrTesseract":  "Tekstas pridedamas kaip nematomas sluoksnis: nuskaitytame vaizde nepasikeičia nė vienas pikselis. Jis atpažįstamas su Tesseract šiame įrenginyje; dokumentas jo nepalieka.",
+		"ocrWindows":    "Tekstas pridedamas kaip nematomas sluoksnis: nuskaitytame vaizde nepasikeičia nė vienas pikselis. Jis atpažįstamas su Windows OCR šiame įrenginyje; dokumentas jo nepalieka.",
 	},
 	"lv": {
 		"firmaAqui":     "Sertifikāts un atslēga neatstāj šo ierīci: paraksts tiek izveidots šeit, un tie netiek saglabāti.",
@@ -267,6 +295,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "Mapē {carpeta} nav uzticamu sertifikātu: pārbaude parāda, vai dokuments ir mainīts, bet ne to, kas to parakstīja. Ielieciet tur saknes sertifikātus (.pem, .crt, .cer), kuriem uzticaties.",
 		"anclasElegir":  "Izvēlēties mapi…",
 		"revocacion":    "Netiek pārbaudīts, vai sertifikāts ir atsaukts (OCSP, CRL): pārbaudei netiek sazināts ne ar vienu.",
+		"ocrTesseract":  "Teksts tiek pievienots kā neredzams slānis: skenējumā nemainās neviens pikselis. Tas tiek atpazīts ar Tesseract šajā ierīcē; dokuments to neatstāj.",
+		"ocrWindows":    "Teksts tiek pievienots kā neredzams slānis: skenējumā nemainās neviens pikselis. Tas tiek atpazīts ar Windows OCR šajā ierīcē; dokuments to neatstāj.",
 	},
 	"mt": {
 		"firmaAqui":     "Iċ-ċertifikat u ċ-ċavetta ma jitilqux minn dan it-tagħmir: il-firma ssir hawn u ma jiġux issejvjati.",
@@ -284,6 +314,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "M’hemmx ċertifikati fdati f’{carpeta}: il-verifika turi jekk id-dokument inbidilx, iżda mhux min iffirmah. Żid hemm iċ-ċertifikati għerq (.pem, .crt, .cer) li tafda.",
 		"anclasElegir":  "Agħżel folder…",
 		"revocacion":    "Ma jiġix ikkontrollat jekk ċertifikat ġiex revokat (OCSP, CRL): ma jiġi kkuntattjat ħadd biex jivverifika.",
+		"ocrTesseract":  "It-test jiżdied bħala saff inviżibbli: lanqas pixel wieħed tal-iskennjar ma jinbidel. Jingħaraf b’Tesseract fuq dan it-tagħmir; id-dokument ma jitilqux.",
+		"ocrWindows":    "It-test jiżdied bħala saff inviżibbli: lanqas pixel wieħed tal-iskennjar ma jinbidel. Jingħaraf bl-OCR tal-Windows fuq dan it-tagħmir; id-dokument ma jitilqux.",
 	},
 	"nb": {
 		"firmaAqui":     "Sertifikatet og nøkkelen forlater ikke denne enheten: signaturen lages her, og de lagres ikke.",
@@ -301,6 +333,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "Det finnes ingen klarerte sertifikater i {carpeta}: kontrollen viser om dokumentet er endret, men ikke hvem som signerte det. Legg rotsertifikatene (.pem, .crt, .cer) du stoler på, der.",
 		"anclasElegir":  "Velg mappe…",
 		"revocacion":    "Om et sertifikat er tilbakekalt (OCSP, CRL), kontrolleres ikke: ingen kontaktes for å kontrollere.",
+		"ocrTesseract":  "Teksten legges til som et usynlig lag: ikke én piksel i skanningen endres. Den gjenkjennes med Tesseract på denne enheten; dokumentet forlater den ikke.",
+		"ocrWindows":    "Teksten legges til som et usynlig lag: ikke én piksel i skanningen endres. Den gjenkjennes med Windows' OCR på denne enheten; dokumentet forlater den ikke.",
 	},
 	"nl": {
 		"firmaAqui":     "Het certificaat en de sleutel verlaten dit apparaat niet: de handtekening wordt hier gezet en ze worden niet opgeslagen.",
@@ -318,6 +352,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "Er staan geen vertrouwde certificaten in {carpeta}: de controle zegt of het document is gewijzigd, maar niet wie het heeft ondertekend. Zet daar de basiscertificaten (.pem, .crt, .cer) die je vertrouwt.",
 		"anclasElegir":  "Map kiezen…",
 		"revocacion":    "Of een certificaat is ingetrokken (OCSP, CRL) wordt niet gecontroleerd: er wordt niemand gecontacteerd om te verifiëren.",
+		"ocrTesseract":  "De tekst wordt toegevoegd als onzichtbare laag: aan de scan verandert geen pixel. Hij wordt herkend met Tesseract op dit apparaat; het document verlaat het niet.",
+		"ocrWindows":    "De tekst wordt toegevoegd als onzichtbare laag: aan de scan verandert geen pixel. Hij wordt herkend met de OCR van Windows op dit apparaat; het document verlaat het niet.",
 	},
 	"pl": {
 		"firmaAqui":     "Certyfikat i klucz nie opuszczają tego urządzenia: podpis powstaje tutaj, a one nie są zapisywane.",
@@ -335,6 +371,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "W {carpeta} nie ma zaufanych certyfikatów: weryfikacja pokazuje, czy dokument się zmienił, ale nie, kto go podpisał. Dodaj tam certyfikaty główne (.pem, .crt, .cer), którym ufasz.",
 		"anclasElegir":  "Wybierz folder…",
 		"revocacion":    "Nie sprawdza się, czy certyfikat został unieważniony (OCSP, CRL): w celu weryfikacji nie łączy się z nikim.",
+		"ocrTesseract":  "Tekst jest dodawany jako niewidoczna warstwa: w skanie nie zmienia się ani jeden piksel. Rozpoznaje go Tesseract na tym urządzeniu; dokument go nie opuszcza.",
+		"ocrWindows":    "Tekst jest dodawany jako niewidoczna warstwa: w skanie nie zmienia się ani jeden piksel. Rozpoznaje go OCR systemu Windows na tym urządzeniu; dokument go nie opuszcza.",
 	},
 	"pt": {
 		"firmaAqui":     "O certificado e a chave não saem deste dispositivo: a assinatura é feita aqui e não são guardados.",
@@ -352,6 +390,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "Não há certificados de confiança em {carpeta}: a verificação diz se o documento mudou, mas não quem o assinou. Coloque lá os certificados de raiz (.pem, .crt, .cer) em que confia.",
 		"anclasElegir":  "Escolher pasta…",
 		"revocacion":    "Não se verifica se um certificado foi revogado (OCSP, CRL): não se contacta ninguém para verificar.",
+		"ocrTesseract":  "O texto é adicionado como uma camada invisível: não muda nem um píxel da digitalização. É reconhecido com o Tesseract neste dispositivo; o documento não sai dele.",
+		"ocrWindows":    "O texto é adicionado como uma camada invisível: não muda nem um píxel da digitalização. É reconhecido com o OCR do Windows neste dispositivo; o documento não sai dele.",
 	},
 	"ro": {
 		"firmaAqui":     "Certificatul și cheia nu părăsesc acest dispozitiv: semnătura se face aici și nu sunt salvate.",
@@ -369,6 +409,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "Nu există certificate de încredere în {carpeta}: verificarea arată dacă documentul s-a schimbat, dar nu cine l-a semnat. Adăugați acolo certificatele rădăcină (.pem, .crt, .cer) în care aveți încredere.",
 		"anclasElegir":  "Alege dosarul…",
 		"revocacion":    "Nu se verifică dacă un certificat a fost revocat (OCSP, CRL): pentru verificare nu se contactează nimeni.",
+		"ocrTesseract":  "Textul se adaugă ca strat invizibil: nu se schimbă niciun pixel din scanare. Este recunoscut cu Tesseract pe acest dispozitiv; documentul nu îl părăsește.",
+		"ocrWindows":    "Textul se adaugă ca strat invizibil: nu se schimbă niciun pixel din scanare. Este recunoscut cu OCR-ul Windows pe acest dispozitiv; documentul nu îl părăsește.",
 	},
 	"sk": {
 		"firmaAqui":     "Certifikát a kľúč neopustia toto zariadenie: podpis sa vytvorí tu a neukladajú sa.",
@@ -386,6 +428,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "V {carpeta} nie sú žiadne dôveryhodné certifikáty: kontrola ukáže, či sa dokument zmenil, ale nie, kto ho podpísal. Pridajte tam koreňové certifikáty (.pem, .crt, .cer), ktorým dôverujete.",
 		"anclasElegir":  "Vybrať priečinok…",
 		"revocacion":    "Neoveruje sa, či bol certifikát odvolaný (OCSP, CRL): kvôli overeniu sa nikam nepripája.",
+		"ocrTesseract":  "Text sa pridá ako neviditeľná vrstva: v skene sa nezmení ani pixel. Rozpoznáva sa pomocou Tesseractu v tomto zariadení; dokument ho neopustí.",
+		"ocrWindows":    "Text sa pridá ako neviditeľná vrstva: v skene sa nezmení ani pixel. Rozpoznáva sa pomocou OCR systému Windows v tomto zariadení; dokument ho neopustí.",
 	},
 	"sl": {
 		"firmaAqui":     "Potrdilo in ključ ne zapustita te naprave: podpis nastane tukaj in se ne shranita.",
@@ -403,6 +447,8 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "V {carpeta} ni zaupanja vrednih potrdil: preverjanje pove, ali se je dokument spremenil, ne pa, kdo ga je podpisal. Tja dodajte korenska potrdila (.pem, .crt, .cer), ki jim zaupate.",
 		"anclasElegir":  "Izberi mapo…",
 		"revocacion":    "Ne preverja se, ali je bilo potrdilo preklicano (OCSP, CRL): za preverjanje se ne vzpostavi stik z nikomer.",
+		"ocrTesseract":  "Besedilo se doda kot nevidna plast: v optično prebranem dokumentu se ne spremeni niti en piksel. Prepozna se s Tesseractom na tej napravi; dokument je ne zapusti.",
+		"ocrWindows":    "Besedilo se doda kot nevidna plast: v optično prebranem dokumentu se ne spremeni niti en piksel. Prepozna se z OCR-jem sistema Windows na tej napravi; dokument je ne zapusti.",
 	},
 	"sv": {
 		"firmaAqui":     "Certifikatet och nyckeln lämnar inte den här enheten: signaturen görs här och de sparas inte.",
@@ -420,5 +466,7 @@ var traduccionesLocales = map[i18n.Locale]map[string]string{
 		"anclasNinguno": "Det finns inga betrodda certifikat i {carpeta}: kontrollen visar om dokumentet har ändrats, men inte vem som signerade det. Lägg de rotcertifikat (.pem, .crt, .cer) du litar på där.",
 		"anclasElegir":  "Välj mapp…",
 		"revocacion":    "Om ett certifikat har återkallats (OCSP, CRL) kontrolleras inte: ingen kontaktas för att verifiera.",
+		"ocrTesseract":  "Texten läggs till som ett osynligt lager: inte en enda pixel i skanningen ändras. Den känns igen med Tesseract på den här enheten; dokumentet lämnar den inte.",
+		"ocrWindows":    "Texten läggs till som ett osynligt lager: inte en enda pixel i skanningen ändras. Den känns igen med Windows OCR på den här enheten; dokumentet lämnar den inte.",
 	},
 }

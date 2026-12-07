@@ -79,6 +79,15 @@ export const et: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Tähtaega pikendati',
   'privacidad.evento.erasureStarted': 'Kustutamine alustatud',
   'privacidad.evento.erasureCompleted': 'Kustutamine lõpetatud',
+  'privacidad.copia.titulo': 'Andmete koopia',
+  'privacidad.copia.explica':
+    'Koopia teeb inimene ise jaotises „Teie andmed“, oma sisselogimisega: nii on selles ka otspunktkrüpteeritud sisu, mis avaneb ainult tema seadmetes, ja keegi organisatsioonis seda ei näe. Ta saab lingiga e-kirja ja ajalugu märgib, millal koopia tehti.',
+  'privacidad.copia.pedir': 'Palu koopia teha',
+  'privacidad.copia.pedida': 'E-kiri saadetud: inimene saab nüüd koopia teha.',
+  'privacidad.copia.sinCuenta':
+    'Sellel inimesel pole sinu organisatsioonis kontot: valmista koopia käsitsi ja kirjuta lahendusse, mis talle anti.',
+  'privacidad.evento.copyRequested': 'Paluti koopia teha',
+  'privacidad.evento.copyExported': 'Inimene tegi koopia',
   'privacidad.supresion.titulo': 'Kustuta konto',
   'privacidad.supresion.explica':
     'Konto suletakse kohe ja tagasivõtmatult ning selle sisselogimisviisid kustutatakse. Mõne minuti jooksul profiil anonüümitakse ja kustutatakse, mida teised teenused isiku kohta hoiavad. See, mille isik organisatsiooni jaoks lõi (postkast, failid, sündmused), jääb organisatsioonile.',

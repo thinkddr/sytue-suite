@@ -366,3 +366,88 @@ func esViolacionRLS(err error) bool {
 	var pe *pgconn.PgError
 	return errors.As(err, &pe) && pe.Code == "42501"
 }
+
+// La copia de una solicitud de acceso o de portabilidad la pide quien administra y
+// la genera la propia persona en «Tus datos» (ADR 0089): se le escribe con el enlace,
+// queda en la historia, no se repite en un día, y cuando la persona la genera la
+// historia lo anota sola. Si el correo no sale, no consta que se le pidió.
+//
+// VISTO EN ROJO contra el código sin la ruta: «pedir la copia: 404 not_found».
+func TestCopiaRGPDLaPideLaOrganizacionYLaGeneraLaPersona(t *testing.T) {
+	l := newLiveServer(t)
+	mc := &captureMailer{}
+	l.srv.mailer = mc
+	org, admin := l.seedOrgAdmin(t, "acme")
+	tok := l.token(t, admin.ID, org.Slug, []string{"admin"})
+	rosa := l.addMember(t, org, "rosa@acme.test", domain.RoleMember)
+
+	nueva := func(kind, email string) string {
+		t.Helper()
+		rr, body := l.do(t, http.MethodPost, "/api/v1/admin/privacy/requests", tok, map[string]any{
+			"subject_email": email, "kind": kind, "channel": "email",
+		})
+		if rr.Code != http.StatusCreated {
+			t.Fatalf("alta %s: %d %v", kind, rr.Code, body)
+		}
+		return body["request"].(map[string]any)["id"].(string)
+	}
+	acciones := func(id string) string {
+		t.Helper()
+		_, body := l.do(t, http.MethodGet, "/api/v1/admin/privacy/requests/"+id, tok, nil)
+		eventos, _ := body["events"].([]any)
+		out := make([]string, 0, len(eventos))
+		for _, e := range eventos {
+			out = append(out, e.(map[string]any)["action"].(string))
+		}
+		return strings.Join(out, " ")
+	}
+	exportar := func() {
+		t.Helper()
+		rr, _ := l.do(t, http.MethodGet, "/api/v1/me/export?format=json", l.token(t, rosa.ID, org.Slug, nil), nil)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("exportar: %d", rr.Code)
+		}
+	}
+	pedir := func(id string) (int, string) {
+		t.Helper()
+		rr, body := l.do(t, http.MethodPost, "/api/v1/admin/privacy/requests/"+id+"/copy", tok, nil)
+		return rr.Code, codigoDeError(body)
+	}
+
+	acceso := nueva("access", "rosa@acme.test")
+	// Sin pedírsela, exportar no anota nada en la solicitud.
+	exportar()
+	if a := acciones(acceso); strings.Contains(a, "copy.") {
+		t.Fatalf("sin pedirla ya consta una copia: %s", a)
+	}
+
+	if code, cod := pedir(acceso); code != http.StatusOK {
+		t.Fatalf("pedir la copia: %d %s", code, cod)
+	}
+	if mc.copiaTo != "rosa@acme.test" || mc.copiaOrg != org.Name || !strings.HasSuffix(mc.copiaLink, "/one/acme/datos") {
+		t.Fatalf("correo: a %q de %q con %q", mc.copiaTo, mc.copiaOrg, mc.copiaLink)
+	}
+	if code, cod := pedir(acceso); code != http.StatusTooManyRequests || cod != "copy_recent" {
+		t.Fatalf("otra vez el mismo día: %d %s", code, cod)
+	}
+	exportar()
+	if a := acciones(acceso); !strings.Contains(a, "copy.requested") || !strings.Contains(a, "copy.exported") {
+		t.Fatalf("historia: %s", a)
+	}
+
+	// Ni una supresión ni alguien sin cuenta aquí: esas se atienden a mano.
+	for _, id := range []string{nueva("erasure", "rosa@acme.test"), nueva("access", "cliente@fuera.test")} {
+		if code, cod := pedir(id); code != http.StatusConflict || cod != "copy_not_allowed" {
+			t.Fatalf("copia no admitida: %d %s", code, cod)
+		}
+	}
+
+	portabilidad := nueva("portability", "rosa@acme.test")
+	mc.copiaFalla = errors.New("el servidor de correo no contesta")
+	if code, _ := pedir(portabilidad); code < http.StatusInternalServerError {
+		t.Fatalf("sin correo: %d", code)
+	}
+	if a := acciones(portabilidad); strings.Contains(a, "copy.requested") {
+		t.Fatalf("consta que se pidió aunque el correo no salió: %s", a)
+	}
+}

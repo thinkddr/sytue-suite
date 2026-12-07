@@ -287,6 +287,16 @@ type Buzon struct {
 	// AjustesOcultos son las filas de la página de ajustes que no se ofrecen, por su
 	// clave (PaginaAjustes.Ocultas). Nil: todas.
 	AjustesOcultos map[string]bool
+	// Preferencias es donde se guardan «Deshacer el envío» y «Lectura» (preferencias.go):
+	// el almacén por persona de la sesión. Nil: valen lo que dure la ventana, y se
+	// quedan en deshacerSinAlmacen y lecturaSinAlmacen.
+	Preferencias       AlmacenAjustes
+	deshacerSinAlmacen int
+	lecturaSinAlmacen  lecturaGuardada
+	// AjustesDelDispositivo dice que esas dos filas se guardan en este dispositivo y no
+	// en la cuenta, y la página lo dice («En este dispositivo»). Solo con el correo en
+	// la bóveda, que es cuando en la web dejan de ser de la cuenta.
+	AjustesDelDispositivo bool
 	// autorespuestas es lo que contestó el servidor de cada cuenta sobre su respuesta
 	// automática la última vez que se abrieron los Ajustes, por cuenta; solo con un
 	// servicio que cumple api.MailRespuestas (la edición local, respuesta_cuenta.go).

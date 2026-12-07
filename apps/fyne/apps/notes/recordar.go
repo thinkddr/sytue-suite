@@ -29,7 +29,7 @@ import (
 // equipo desbloqueado. No de un programa del propio usuario, que ya puede leer el llavero.
 
 // Recordador es lo que hace falta del sistema: cómo se llama su verificación («Touch
-// ID», «Windows Hello»), la verificación misma y el almacén. Lo rellena `cmd/notes` con
+// ID», «Windows Hello»), la verificación misma y el almacén. Lo rellena `secciones/notes` con
 // `escritorio.Verificar` y `auth.*Secreto`; el guardián, con dobles.
 type Recordador struct {
 	Metodo    string

@@ -191,6 +191,13 @@ export const it: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     'Eliminare «{name}» per tutti? I suoi messaggi non saranno più disponibili. L’operazione non può essere annullata.',
   'channel.deleteFailed': 'Non è stato possibile eliminare il canale.',
+  'channel.makePrivate': 'Rendi privato il canale',
+  'channel.confirmMakePrivate':
+    'Rendere privato «{name}»? D’ora in poi solo i suoi membri lo vedranno e lo troveranno nella ricerca; il resto del team non lo vedrà più e non potrà unirsi. I messaggi restano. Un canale privato non può tornare pubblico.',
+  'channel.makePrivateFailed': 'Non è stato possibile rendere privato il canale.',
+  'channel.makePrivateDefault':
+    'I canali predefiniti del team restano pubblici: chi entra nel team viene aggiunto automaticamente.',
+  'channel.nowPrivate': '«{name}» ora è privato: lo vedono solo i suoi membri.',
   'dm.delete': 'Elimina chat',
   'dm.confirmDelete':
     'Eliminare la chat con {name}? Viene eliminata solo per te: gli altri la conservano. Se qualcuno scrive di nuovo, ricomparirà solo con i nuovi messaggi.',

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -49,8 +50,36 @@ type outboundIntent struct {
 }
 
 func (r *Repository) validOutgoing(attempt api.MailOutgoingAttempt) bool {
-	return attempt.Scope == r.cfg.Scope && attempt.Epoch == r.cfg.MigrationState.Epoch && canonicalDraftUUID(attempt.Operation)
+	return r.outgoingHere(attempt) && canonicalDraftUUID(attempt.Operation)
 }
+
+// outgoingHere: el envío es de este ámbito y de la época con la que se abrió el
+// repositorio. Lo que no lo es no sale nunca de aquí (EnvioAjeno).
+func (r *Repository) outgoingHere(attempt api.MailOutgoingAttempt) bool {
+	return attempt.Scope == r.cfg.Scope && attempt.Epoch == r.cfg.MigrationState.Epoch
+}
+
+// EnvioAjeno dice si la fila `raw` del diario de envíos, guardada con el id `id`,
+// es una intención bien formada de OTRO ámbito o de OTRA época que este
+// repositorio. Ninguna de esas sale nunca de aquí: CommitOutbound la rechaza con
+// validOutgoing, y PendingOutbound la salta. Lo que no se entiende o está mal
+// formado (sin época, con otro id) no es ajeno, es una fila que no vale: no se
+// sabe de quién es, y no se retira.
+//
+// Decir que es ajena no basta para borrarla: quien la retira tiene que saber
+// además que ningún otro cliente puede enviarla (la bóveda con su autoridad,
+// mail/application.retirarEnviosAjenos).
+func (r *Repository) EnvioAjeno(id string, raw []byte) bool {
+	var work struct {
+		Attempt api.MailOutgoingAttempt `json:"attempt"`
+	}
+	if json.Unmarshal(raw, &work) != nil {
+		return false
+	}
+	attempt := work.Attempt
+	return attempt.Operation == id && canonicalDraftUUID(id) && attempt.Scope.Valid() && storage.MigrationEpoch(attempt.Epoch) && !r.outgoingHere(attempt)
+}
+
 func (r *Repository) outboundOwner() string { return r.draftRevisionOwner() }
 func (r *Repository) validateOutbound(work outboundIntent) error {
 	if work.Version != 1 || !r.validOutgoing(work.Attempt) || work.Input.Validate() != nil || work.Input.Operation != work.Attempt.Operation || work.Input.Epoch != work.Attempt.Epoch || work.Size <= 0 || work.Size > r.messageLimit() || !storage.Identifier(work.Message.ID) || !storage.Identifier(work.SentMailbox) || !storage.Identifier(work.DraftMailbox) {
@@ -133,9 +162,15 @@ func (r *Repository) prepareOutboundLocked(ctx context.Context, s storage.Atomic
 	return r.cfg.Journal.Write(r.outboundOwner(), outboundNamespace, input.Operation, work)
 }
 
+// OutboundMessageID es el mensaje de un envío: el que se ve en «Programados» mientras
+// espera su hora y el que vuelve a Borradores, entero, si se cancela. «Deshacer» de la
+// web reabre ese borrador (`scheduled.cancel` lo devuelve) en vez de una copia de texto
+// sin adjuntos que, al volver a enviarla, saldría sin ellos.
+func OutboundMessageID(operation string) string { return api.MailOutboundMessageID(operation) }
+
 func (r *Repository) prepareOutgoing(ctx context.Context, s storage.AtomicCatalogSnapshot, attempt api.MailOutgoingAttempt, input api.MailOutgoing, raw []byte) (outboundIntent, error) {
 	var work outboundIntent
-	draft, err := r.prepareDraftFromRaw(ctx, s, "outgoing_"+input.Operation, input.From, raw)
+	draft, err := r.prepareDraftFromRaw(ctx, s, OutboundMessageID(input.Operation), input.From, raw)
 	if err != nil {
 		return work, err
 	}
@@ -171,6 +206,12 @@ func (r *Repository) prepareOutgoing(ctx context.Context, s storage.AtomicCatalo
 func (r *Repository) loadOutbound(operation string) (outboundIntent, error) {
 	var work outboundIntent
 	found, err := r.cfg.Journal.Read(r.outboundOwner(), outboundNamespace, operation, &work)
+	if found && err != nil {
+		// Se leyó y no se entiende: es una fila que no vale, como la que no pasa
+		// validateOutbound, y no un fallo del diario.
+		clear(work.Envelope)
+		return outboundIntent{}, ErrRecord
+	}
 	if err != nil {
 		return work, err
 	}
@@ -178,6 +219,131 @@ func (r *Repository) loadOutbound(operation string) (outboundIntent, error) {
 		return work, ErrNotFound
 	}
 	return work, r.validateOutbound(work)
+}
+
+// decodeOutbound es la intención de una fila del diario solo si vale en este
+// repositorio: se entiende, es la de su id y pasa validateOutbound.
+func (r *Repository) decodeOutbound(id string, raw []byte) (outboundIntent, bool) {
+	var work outboundIntent
+	if json.Unmarshal(raw, &work) != nil || work.Attempt.Operation != id || r.validateOutbound(work) != nil {
+		clear(work.Envelope)
+		return outboundIntent{}, false
+	}
+	return work, true
+}
+
+// recorrerEnvios llama a fn con cada intención del diario que vale y devuelve las
+// filas de las que no. Una que no vale no detiene a las demás: antes, una sola
+// (una de otra época o de otro ámbito, que en la web puede estar en el diario
+// que comparten el Mail de Matrix y el de la bóveda, o una que no se entiende)
+// hacía fallar la lista entera, y el trabajador no enviaba nada, en cada paso y
+// sin decirlo. Saltarla no es aceptarla: no se le da a fn, así que ni se envía
+// ni se enseña como programada; tampoco se borra.
+func (r *Repository) recorrerEnvios(ctx context.Context, fn func(outboundIntent)) ([]offline.Record, error) {
+	rows, err := r.cfg.Journal.List(r.outboundOwner(), outboundNamespace)
+	if err != nil {
+		return nil, err
+	}
+	var saltados []offline.Record
+	for _, row := range rows {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		work, ok := r.decodeOutbound(row.ID, row.Value)
+		if !ok {
+			saltados = append(saltados, row)
+			continue
+		}
+		fn(work)
+		clear(work.Envelope)
+	}
+	return saltados, nil
+}
+
+// EnviosSaltados son los envíos que no salen desde aquí porque no valen en este
+// repositorio, con lo que se puede leer de ellos (`outbound.skipped`):
+//   - las filas del diario que el trabajador salta. Siguen en el diario y cuentan
+//     como trabajo pendiente al cerrar sesión, así que no se borran sin que la
+//     persona lo sepa: las retira ella con DescartarEnvioSaltado;
+//   - los trabajos compartidos del catálogo que no valen aquí y de los que este
+//     dispositivo no tiene fila. El descubrimiento no los adopta.
+//
+// Una fila que no vale y cuyo trabajo compartido sí vale está aquí hasta que el
+// siguiente descubrimiento (el de «Programados», o el del trabajador cada 30 s) la
+// rehace desde el catálogo.
+func (r *Repository) EnviosSaltados(parent context.Context) ([]api.MailEnvioSaltado, error) {
+	var out []api.MailEnvioSaltado
+	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
+		aqui := map[string]bool{}
+		saltados, err := r.recorrerEnvios(ctx, func(work outboundIntent) { aqui[work.Attempt.Operation] = true })
+		if err != nil {
+			return err
+		}
+		for _, row := range saltados {
+			aqui[row.ID] = true
+			var work outboundIntent
+			_ = json.Unmarshal(row.Value, &work) // solo para reconocerla: lo que se entienda
+			clear(work.Envelope)
+			out = append(out, api.MailEnvioSaltado{MailScheduled: programado(row.ID, work.Input, work.Message, work.ReleaseAt), Descartable: true})
+		}
+		ids, err := sharedOutboundIDs(s)
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if aqui[id] {
+				continue
+			}
+			job, err := r.readSharedJob(ctx, s, id)
+			clear(job.Envelope)
+			if errors.Is(err, ErrRecord) {
+				out = append(out, api.MailEnvioSaltado{MailScheduled: programado(id, job.Input, job.Message, job.ReleaseAt)})
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+// programado es cómo se enseña un envío: en «Programados», y también el que no vale
+// en EnviosSaltados, para que la persona sepa cuál es (de ese no se valida nada,
+// porque no es para enviarlo).
+func programado(id string, input model.Submission, message api.MailMessage, release time.Time) api.MailScheduled {
+	return api.MailScheduled{ID: id, From: input.From, Recipients: slices.Clone(input.Recipients), Subject: message.Subject, ReleaseAt: release, CreatedAt: message.Date}
+}
+
+// DescartarEnvioSaltado retira del diario de este dispositivo un envío saltado,
+// porque la persona lo ha pedido viéndolo en EnviosSaltados. Es la salida que no
+// tira nada más: sin ella, una sola fila que no sale nunca y cuenta como pendiente
+// obligaba a «Descartar y cerrar sesión», que vacía el almacén entero, borradores y
+// envíos que sí valen incluidos.
+//
+// Con el cerrojo de la fila se vuelve a mirar: una que vale no está saltada y no se
+// toca (ErrConflict; un envío que vale se cancela con CancelOutbound). No retira nada
+// del catálogo ni del relé: si el catálogo tiene un trabajo compartido de ese id que
+// vale, el descubrimiento lo vuelve a adoptar, porque eso sale igual desde cualquier
+// dispositivo y se para cancelándolo. El fichero preparado de la fila, si lo tenía,
+// se queda hasta cerrar sesión: su referencia está en una fila que no vale y no se
+// borra nada por ella.
+func (r *Repository) DescartarEnvioSaltado(parent context.Context, id string) error {
+	return r.run(parent, true, func(ctx context.Context, _ storage.AtomicCatalogSnapshot) error {
+		return r.cfg.Journal.Exclusive(ctx, r.outboundOwner(), outboundNamespace, id, func() error {
+			var raw json.RawMessage
+			found, err := r.cfg.Journal.Read(r.outboundOwner(), outboundNamespace, id, &raw)
+			defer clear(raw)
+			if err != nil {
+				return err
+			}
+			if !found {
+				return ErrNotFound
+			}
+			if work, ok := r.decodeOutbound(id, raw); ok {
+				clear(work.Envelope)
+				return ErrConflict
+			}
+			return r.cfg.Journal.Delete(r.outboundOwner(), outboundNamespace, id)
+		})
+	})
 }
 
 func (r *Repository) CommitOutbound(parent context.Context, attempt api.MailOutgoingAttempt) (api.MailOutgoingStatus, error) {
@@ -394,24 +560,12 @@ func (r *Repository) cleanupOutbound(parent context.Context, attempt api.MailOut
 func (r *Repository) PendingOutbound(parent context.Context) ([]api.MailOutgoingAttempt, error) {
 	var out []api.MailOutgoingAttempt
 	err := r.run(parent, true, func(ctx context.Context, _ storage.AtomicCatalogSnapshot) error {
-		rows, err := r.cfg.Journal.List(r.outboundOwner(), outboundNamespace)
-		if err != nil {
-			return err
-		}
-		for _, row := range rows {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			var work outboundIntent
-			if json.Unmarshal(row.Value, &work) != nil || work.Attempt.Operation != row.ID || r.validateOutbound(work) != nil {
-				return ErrRecord
-			}
+		_, err := r.recorrerEnvios(ctx, func(work outboundIntent) {
 			if !work.Canceled {
 				out = append(out, work.Attempt)
 			}
-			clear(work.Envelope)
-		}
-		return nil
+		})
+		return err
 	})
 	return out, err
 }

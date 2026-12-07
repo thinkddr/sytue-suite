@@ -11,12 +11,15 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/jsonleer"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
@@ -81,8 +84,13 @@ type Repository struct {
 	entries       map[storage.Reference]storage.RecordEntry
 	byObject      map[string][]storage.ObjectVersion
 	heads         map[string][]storage.ObjectVersion
-	revision      catalogRevision
-	loaded        loadedStamp
+	// selections es lo que ha dado Selected por cada tipo con estas cabezas (selected.go).
+	selections map[string][]storage.ObjectVersion
+	// listado es lo que ha dado Entries con estas cabezas, sin copiar (catalog.go); nil si
+	// no se ha pedido. Se suelta con ellas, como selections.
+	listado  []Entry
+	revision catalogRevision
+	loaded   loadedStamp
 	// verified es lo ya comprobado (verified_cache.go); nil si el Crypto no lo pide.
 	verified *verifiedCache
 }
@@ -176,6 +184,8 @@ func (r *Repository) Close() {
 	r.verified.close()
 	r.loaded = loadedStamp{}
 	r.heads = nil
+	r.selections = nil
+	r.listado = nil
 	r.catalog = storage.AtomicCatalogSnapshot{}
 	r.entries = nil
 	r.byObject = nil
@@ -207,10 +217,6 @@ func (r *Repository) refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	heads := map[string][]storage.ObjectVersion{}
-	for _, version := range snapshot.Heads {
-		heads[version.ObjectID] = append(heads[version.ObjectID], version)
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closed {
@@ -219,11 +225,33 @@ func (r *Repository) refresh(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	r.binding = snapshot.Binding
 	loaded := loadedStamp{value: stamp, valid: stamped}
+	if changed, extended := snapshot.ExtendedFrom(r.catalog); extended && r.heads != nil && r.byObject != nil {
+		// Solo se añadieron versiones de los objetos changed: lo de los demás es lo mismo,
+		// y se rehace solo lo suyo. Los mapas son otros, como al cargarlo todo: quien
+		// tomó los de antes (mutation_content.go) los sigue viendo como eran.
+		heads, byObject := maps.Clone(r.heads), maps.Clone(r.byObject)
+		for _, object := range changed {
+			heads[object] = objectHeads(snapshot.Heads, object)
+			byObject[object] = objectHistory(snapshot.History, object)
+		}
+		r.binding = snapshot.Binding
+		r.noteHeadsAmongLocked(heads, loaded, changed)
+		r.selections = r.reselectLocked(heads, changed)
+		r.listado = nil
+		r.loaded, r.heads, r.catalog, r.entries, r.byObject = loaded, heads, snapshot, snapshot.Entries, byObject
+		return nil
+	}
+	heads := map[string][]storage.ObjectVersion{}
+	for _, version := range snapshot.Heads {
+		heads[version.ObjectID] = append(heads[version.ObjectID], version)
+	}
+	r.binding = snapshot.Binding
 	r.noteHeadsLocked(heads, loaded)
 	r.loaded = loaded
 	r.heads = heads
+	r.selections = nil
+	r.listado = nil
 	r.catalog = snapshot
 	r.entries = snapshot.Entries
 	r.byObject = make(map[string][]storage.ObjectVersion)
@@ -231,6 +259,32 @@ func (r *Repository) refresh(ctx context.Context) error {
 		r.byObject[version.ObjectID] = append(r.byObject[version.ObjectID], cloneVersion(version))
 	}
 	return nil
+}
+
+// objectHeads son las cabezas de object, que van juntas en las del catálogo (ordenadas
+// por objeto), como las agrupa refresh al cargarlo todo.
+func objectHeads(heads []storage.ObjectVersion, object string) []storage.ObjectVersion {
+	start, _ := slices.BinarySearchFunc(heads, object, func(v storage.ObjectVersion, id string) int { return strings.Compare(v.ObjectID, id) })
+	end := start
+	for end < len(heads) && heads[end].ObjectID == object {
+		end++
+	}
+	if start == end {
+		return nil
+	}
+	return slices.Clone(heads[start:end])
+}
+
+// objectHistory son las versiones de object en el orden de la historia, copiadas, como
+// las agrupa refresh al cargarlo todo.
+func objectHistory(history []storage.ObjectVersion, object string) []storage.ObjectVersion {
+	var out []storage.ObjectVersion
+	for _, version := range history {
+		if version.ObjectID == object {
+			out = append(out, cloneVersion(version))
+		}
+	}
+	return out
 }
 
 func (r *Repository) ReadyVersion(kind, id string) (storage.ObjectVersion, error) {
@@ -258,7 +312,7 @@ func (r *Repository) versionLocked(kind, id string) (storage.ObjectVersion, erro
 
 func (r *Repository) description(version storage.ObjectVersion) (entity, error) {
 	var value entity
-	if json.Unmarshal(version.Commit.Metadata, &value) != nil || value.Kind != r.cfg.EntityKind || !storage.SourceCursorValid(storage.LegacySourceCursor{Kind: value.Entity, ID: value.ID}) || value.SHA256 == "" || len(value.SHA256) != 64 || version.ObjectID != r.object(value.Entity, value.ID) {
+	if jsonleer.Leer(version.Commit.Metadata, &value) != nil || value.Kind != r.cfg.EntityKind || !storage.SourceCursorValid(storage.LegacySourceCursor{Kind: value.Entity, ID: value.ID}) || value.SHA256 == "" || len(value.SHA256) != 64 || version.ObjectID != r.object(value.Entity, value.ID) {
 		return value, ErrSource
 	}
 	if value.Binary != r.binaryKind(value.Entity) || value.Size < 0 || value.Size > storage.MaxFileBytes || !value.Binary && value.Size != 0 {
@@ -274,7 +328,7 @@ func (r *Repository) readRecordJSON(ctx context.Context, version storage.ObjectV
 	}
 	defer clear(record.Payload)
 	var value content
-	if record.Validate(r.cfg.Scope) != nil || record.ObjectID != version.ObjectID || record.RevisionID != pointer.RevisionID || record.Role != "content" || json.Unmarshal(record.Payload, &value) != nil || value.Kind != r.cfg.EntityKind {
+	if record.Validate(r.cfg.Scope) != nil || record.ObjectID != version.ObjectID || record.RevisionID != pointer.RevisionID || record.Role != "content" || jsonleer.Leer(record.Payload, &value) != nil || value.Kind != r.cfg.EntityKind {
 		return nil, ErrSource
 	}
 	return value.JSON, nil

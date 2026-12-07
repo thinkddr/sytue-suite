@@ -688,6 +688,7 @@
   "settings.install": "Instalar",
   "settings.mailClientsDescription": "Thunderbird, Outlook, Apple Mail ou o telemóvel entram com uma palavra-passe de aplicação, criada no Sytue ID.",
   "settings.manage": "Gerir",
+  "settings.onThisDevice": "Neste dispositivo",
   "settings.openId": "Abrir o Sytue ID",
   "settings.readingSaved": "Definições de leitura guardadas",
   "settings.readingTitle": "Leitura",

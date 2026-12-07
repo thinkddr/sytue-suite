@@ -5,12 +5,19 @@
 // el runner de platform/pkg/pg las aplique al arrancar (o vía CLI).
 package db
 
-import "embed"
+import (
+	"embed"
 
-// Migrations contiene los ficheros *.up.sql / *.down.sql de db/migrations.
+	"git.sytue.eu/sytue/one/platform/pkg/pg"
+)
+
+// Migrations contiene los ficheros *.up.sql / *.down.sql de db/migrations, con la
+// tabla común de la traza de acceso expandida (pg.MarcadorTraza).
 //
 //go:embed all:migrations
-var Migrations embed.FS
+var migrationFiles embed.FS
+
+var Migrations = pg.WithAuditLogDDL(migrationFiles)
 
 // MigrationsDir es la subcarpeta dentro de Migrations donde viven los .sql.
 const MigrationsDir = "migrations"

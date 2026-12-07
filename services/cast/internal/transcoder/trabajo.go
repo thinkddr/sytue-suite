@@ -83,6 +83,8 @@ func (w *trabajador) procesar(ctx context.Context, j domain.Job, v domain.Video)
 		return w.procesarPoster(ctx, t, j, v, dir, salida)
 	case domain.JobQualities:
 		return w.procesarCalidades(ctx, t, v, dir, salida)
+	case domain.JobConvert:
+		return w.procesarConversion(ctx, t, j, v, dir, salida)
 	default:
 		return resultado{}, fmt.Errorf("%w: %q", ErrClaseDesconocida, j.Kind)
 	}
@@ -124,6 +126,7 @@ func (w *trabajador) procesarSubida(ctx context.Context, t tenancy.Tenant, v dom
 		return resultado{}, err
 	}
 	est := estadoDe(s)
+	est.OriginalType = tipoDelOriginal(s)
 	est.HlsKey = ptr(service.Prefijo(v) + claveHLS)
 	est.HlsQualities = domain.AInt32(lados(esc))
 	conWebM(&est, v, lados(esc))
@@ -236,9 +239,11 @@ func (w *trabajador) procesarPoster(ctx context.Context, t tenancy.Tenant, j dom
 	if err != nil {
 		return resultado{}, err
 	}
+	// Como diferencia y no como total: lo que otro trabajo sume mientras (una
+	// conversión que termina) no se pisa. La store no baja de bytes_original.
 	est := store.Estado{
 		PosterKey:  ptr(service.Prefijo(v) + clavePosterJPG),
-		BytesTotal: ptr(max(v.BytesTotal-antes+derivadas, v.BytesOriginal)),
+		BytesDelta: ptr(derivadas - antes),
 	}
 	return resultado{estado: est, bytesDerivadas: derivadas}, nil
 }
@@ -282,9 +287,10 @@ func elegidasDe(v domain.Video) []int {
 	return out
 }
 
-// estadoDe son las medidas del vídeo que toda transcodificación completa anota.
+// estadoDe son las medidas del vídeo que toda transcodificación completa anota,
+// también si tiene sonido (lo que la lista de conversiones enseña).
 func estadoDe(s Sonda) store.Estado {
-	est := store.Estado{}
+	est := store.Estado{HasAudio: ptr(s.TieneAudio)}
 	if s.Duracion > 0 {
 		est.DurationMS = ptr(s.Duracion.Milliseconds())
 	}
@@ -292,6 +298,15 @@ func estadoDe(s Sonda) store.Estado {
 		est.Width, est.Height = ptr(int32(s.Ancho)), ptr(int32(s.Alto)) //nolint:gosec // G115: dimensiones de un vídeo, caben de sobra
 	}
 	return est
+}
+
+// tipoDelOriginal es el Content-Type del original según su contenedor, o nil si
+// no se reconoce. La store no pisa el que se guardó al subirlo.
+func tipoDelOriginal(s Sonda) *string {
+	if t := domain.TipoDeContenedor(s.Formato, s.Marca, s.CodecVideo, s.CodecAudio); t != "" {
+		return &t
+	}
+	return nil
 }
 
 // posterSalvoPropio es la clave del póster generado, salvo que el dueño ya

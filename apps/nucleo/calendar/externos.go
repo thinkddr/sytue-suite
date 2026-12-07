@@ -105,8 +105,8 @@ func (r *Repository) ObjetosCrudos(ctx context.Context, calendar string) ([]Obje
 		return nil, err
 	}
 	var out []ObjetoCrudo
-	for _, row := range s.Rows() {
-		if row.Kind != "object" || s.Deleted(row) {
+	for _, row := range s.RowsOf("object") {
+		if s.Deleted(row) {
 			continue
 		}
 		var o struct {
@@ -211,8 +211,8 @@ func (r *Repository) reemplazarCrudo(s *model.Snapshot, calendar, id, uid, esper
 
 // hayObjetoConUID: en calendar ya hay un objeto vivo con ese UID.
 func hayObjetoConUID(s *model.Snapshot, calendar, uid string) bool {
-	for _, row := range s.Rows() {
-		if row.Kind != "object" || s.Deleted(row) {
+	for _, row := range s.RowsOf("object") {
+		if s.Deleted(row) {
 			continue
 		}
 		var o struct {

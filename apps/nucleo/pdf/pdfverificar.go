@@ -31,9 +31,15 @@
 // confianza sale «sin_anclas» y la firma, como mucho, indeterminada: es verdad que
 // el documento no ha cambiado y es verdad que no sabemos quién es el firmante.
 //
-// LO QUE NO SE HACE, para que nadie lo descubra tarde: no se consulta la REVOCACIÓN
-// (OCSP o CRL). Exigiría salir a la red de cada autoridad —que no siempre es de la
-// UE— en cada apertura. Lo dice la pantalla, siempre.
+// LA REVOCACIÓN se comprueba con lo que el fichero TRAE DENTRO (CRL y respuestas
+// OCSP del /DSS y de la propia firma: es lo que hace «LTV» a un PDF), nunca saliendo
+// a la red: exigiría llamar a cada autoridad —que no siempre es de la UE— en cada
+// apertura. Sin datos dentro no se sabe, y lo dice la pantalla (pdfrevocacion.go).
+//
+// LAS FIRMAS ANTIGUAS (SHA-1, adbe.pkcs7.sha1, adbe.x509.rsa_sha1) se verifican,
+// porque un contrato de 2012 sigue siendo de quien lo firmó, pero nunca salen
+// «válidas»: salen indeterminadas con MotivoAlgoritmoDebil, porque SHA-1 ya no
+// resiste a quien quiera fabricar dos documentos con el mismo resumen.
 //
 // ENTRADA NO CONFIABLE. El fichero viene de fuera, así que todo va acotado: cuántas
 // firmas se verifican, cuántos campos se recorren y a qué profundidad, cuántos
@@ -44,6 +50,8 @@ package pdf
 import (
 	"bytes"
 	"crypto"
+	"crypto/rsa"
+	"crypto/sha1" //nolint:gosec // G505: solo para VERIFICAR firmas antiguas, que salen marcadas como débiles
 	"crypto/x509"
 	"encoding/asn1"
 	"encoding/hex"
@@ -99,6 +107,16 @@ const (
 	// MotivoSerieNegativa: el certificado lleva un número de serie negativo, que
 	// RFC 5280 prohíbe. Decisión del 2026-10-16: se rechaza (firma inválida).
 	MotivoSerieNegativa = "serie_negativa"
+	// MotivoAlgoritmoDebil: la firma (o su sello) resume con SHA-1. Se comprueba y
+	// cuadra, pero no pasa de indeterminada.
+	MotivoAlgoritmoDebil = "algoritmo_debil"
+	// MotivoRevocado: los datos de revocación que el fichero trae dentro dicen que
+	// el certificado estaba revocado a la hora de referencia.
+	MotivoRevocado = "revocado"
+	// MotivoFormularioRelleno es informativo: después de firmar solo se rellenaron
+	// campos del formulario, que es lo que un formulario firmado espera. No cambia
+	// el veredicto (igual que Acrobat, Foxit y pyHanko).
+	MotivoFormularioRelleno = "formulario_relleno"
 	// MotivoSinAtributos es informativo: la firma no lleva atributos firmados
 	// (ni hora ni tipo de contenido firmados). Se verifica igual y no cambia el
 	// veredicto (decisión del 2026-10-16).
@@ -116,7 +134,15 @@ const (
 const (
 	AlcanceNinguno    = "ninguno"    // la firma cubre el fichero entero
 	AlcancePermitidos = "permitidos" // solo otras firmas, sellos o datos de validación
+	// AlcanceFormulario: además de lo permitido, se rellenaron campos.
+	AlcanceFormulario = "formulario"
 	AlcanceOtros      = "otros"
+)
+
+// Estados de revocación, según los datos que el fichero trae dentro.
+const (
+	RevocacionVigente  = "vigente"  // una CRL u OCSP de su emisor dice que no estaba revocado
+	RevocacionRevocado = "revocado" // dice que sí; la fecha va en RevocacionFecha
 )
 
 // OpcionesVerificacion dice contra qué se confía. Todo es opcional.
@@ -161,6 +187,11 @@ type CambiosPosteriores struct {
 	// Paginas son las que cambiaron (desde 1); Objetos, el resto de lo cambiado.
 	Paginas []int `json:"paginas,omitempty"`
 	Objetos int   `json:"objetos,omitempty"`
+	// Campos son los del formulario que se rellenaron después (nombre completo).
+	Campos []string `json:"campos,omitempty"`
+	// soloValidacion: lo único añadido es información de validación (/DSS y
+	// /VRI, pdfltv.go), que DocMDP no restringe (EN 319 142-1 §5.4).
+	soloValidacion bool
 }
 
 // FirmaVerificada es el informe de una firma.
@@ -183,6 +214,11 @@ type FirmaVerificada struct {
 	Cambios        CambiosPosteriores `json:"cambios"`
 	// Certificacion es el /P de una firma de certificación (DocMDP); 0 si no lo es.
 	Certificacion int `json:"certificacion,omitempty"`
+	// Revocacion es lo que dicen los datos de revocación incrustados sobre el
+	// certificado del firmante; vacío si el fichero no trae ninguno que lo nombre.
+	// RevocacionFecha es cuándo se revocó, o de cuándo es el dato que lo da por bueno.
+	Revocacion      string `json:"revocacion,omitempty"`
+	RevocacionFecha string `json:"revocacion_fecha,omitempty"`
 }
 
 func (f *FirmaVerificada) motivo(m string) { f.Motivos = append(f.Motivos, m) }
@@ -192,10 +228,10 @@ func (f *FirmaVerificada) cerrar() FirmaVerificada {
 	f.Veredicto = VeredictoValida
 	for _, m := range f.Motivos {
 		switch m {
-		case MotivoRango, MotivoFormato, MotivoIntegridad, MotivoCertificacion, MotivoSerieNegativa:
+		case MotivoRango, MotivoFormato, MotivoIntegridad, MotivoCertificacion, MotivoSerieNegativa, MotivoRevocado:
 			f.Veredicto = VeredictoInvalida
 			return *f
-		case MotivoSinAtributos:
+		case MotivoSinAtributos, MotivoFormularioRelleno:
 		case MotivoCambios:
 			f.Veredicto = VeredictoModificada
 		default:
@@ -237,6 +273,8 @@ type campoDeFirma struct {
 	// num es el objeto donde está escrito el /V: el suyo si es indirecto, el del
 	// campo si va dentro. Es lo que ata el hueco a ESTE diccionario.
 	num int
+	// lock es el /Lock del campo: qué campos quedan bloqueados al firmarlo.
+	lock pdfDict
 }
 
 // camposDeFirma recorre el árbol del formulario, /Kids incluidos: un campo de
@@ -292,7 +330,8 @@ func (r *recorridoCampos) recorrer(arr pdfArray, padre string, ftHeredado pdfNam
 				if ref, ok := cd["V"].(pdfRef); ok {
 					num = ref.Num
 				}
-				r.out = append(r.out, campoDeFirma{nombre: nombre, sig: sig, num: num})
+				lock, _ := r.d.resolver(cd["Lock"]).(pdfDict)
+				r.out = append(r.out, campoDeFirma{nombre: nombre, sig: sig, num: num, lock: lock})
 				continue
 			}
 		}
@@ -339,11 +378,20 @@ func (d *PDFDoc) verificarFirma(c campoDeFirma, opts OpcionesVerificacion) Firma
 		return f.cerrar()
 	}
 	f.Cambios = d.cambiosTras(r.fin, f.Certificacion == 3)
-	if f.Cambios.Alcance == AlcanceOtros {
+	switch f.Cambios.Alcance {
+	case AlcanceOtros:
 		f.motivo(MotivoCambios)
+	case AlcanceFormulario:
+		// Rellenar es lo que un formulario firmado espera, salvo en los campos que
+		// ESTA firma bloqueó (FieldMDP o el /Lock de su campo).
+		if d.bloqueaAlguno(c, f.Cambios.Campos) {
+			f.motivo(MotivoCambios)
+		} else {
+			f.motivo(MotivoFormularioRelleno)
+		}
 	}
 	// /P 1 no admite NADA después, ni siquiera otra firma.
-	if (f.Certificacion == 1 && f.Cambios.Alcance != AlcanceNinguno) ||
+	if (f.Certificacion == 1 && f.Cambios.Alcance != AlcanceNinguno && !f.Cambios.soloValidacion) ||
 		(f.Certificacion > 1 && f.Cambios.Alcance == AlcanceOtros) {
 		f.motivo(MotivoCertificacion)
 	}
@@ -356,9 +404,13 @@ func (d *PDFDoc) verificarFirma(c campoDeFirma, opts OpcionesVerificacion) Firma
 		d.verificarCMS(&f, r.der, contenido, opts)
 	case "sello_documento":
 		d.verificarSelloDeDocumento(&f, r.der, contenido, opts)
+	case subFiltroPKCS7SHA1:
+		d.verificarPKCS7SHA1(&f, r.der, contenido, opts)
+	case subFiltroX509RSA:
+		d.verificarX509RSA(&f, c, r.der, contenido, opts)
 	default:
-		// adbe.pkcs7.sha1, adbe.x509.rsa_sha1…: SHA-1 o formatos que hace años
-		// que no emite nadie. Mejor decir «no se sabe comprobar» que adivinar.
+		// Un /SubFilter que no es de la norma: mejor decir «no se sabe comprobar»
+		// que adivinar.
 		f.motivo(MotivoFormato)
 	}
 	return f.cerrar()
@@ -366,20 +418,28 @@ func (d *PDFDoc) verificarFirma(c campoDeFirma, opts OpcionesVerificacion) Firma
 
 // verificarCMS es la firma corriente: CMS desprendido sobre los dos tramos.
 func (d *PDFDoc) verificarCMS(f *FirmaVerificada, der, contenido []byte, opts OpcionesVerificacion) {
-	sig, err := cms.Inspect(der, contenido)
+	sig, err := cms.InspectRecibida(der, contenido)
 	if err != nil {
 		f.motivo(motivoDeCMS(err))
 		return
 	}
+	d.cerrarCMS(f, sig, opts)
+}
+
+// cerrarCMS es lo común a toda firma CMS ya comprobada: atributos, sello, firmante.
+func (d *PDFDoc) cerrarCMS(f *FirmaVerificada, sig *cms.Signature, opts OpcionesVerificacion) {
 	f.Integra = true
 	if sig.SinAtributosFirmados {
 		f.motivo(MotivoSinAtributos)
 	}
+	debil := sig.ResumenDebil
 
 	hora := opts.Ahora
 	if sig.TimestampToken != nil {
 		var fecha time.Time
-		f.Sello, fecha = selloDeFirma(sig.TimestampToken, sig.Value, opts)
+		var selloDebil bool
+		f.Sello, fecha, selloDebil = selloDeFirma(sig.TimestampToken, sig.Value, opts)
+		debil = debil || selloDebil
 		switch {
 		case !f.Sello.Integro:
 			f.motivo(MotivoSelloInvalido)
@@ -391,7 +451,93 @@ func (d *PDFDoc) verificarCMS(f *FirmaVerificada, der, contenido []byte, opts Op
 			hora = fecha
 		}
 	}
+	if debil {
+		f.motivo(MotivoAlgoritmoDebil)
+	}
 	d.juzgarFirmante(f, sig, hora, anclasDe(opts.Anclas), []x509.ExtKeyUsage{x509.ExtKeyUsageAny})
+}
+
+// Los dos /SubFilter antiguos de la norma (ISO 32000-1 §12.8.3), que Acrobat dejó
+// de emitir pero que llevan los PDF firmados hasta mediados de la década de 2010.
+const (
+	subFiltroPKCS7SHA1 = "adbe.pkcs7.sha1"
+	subFiltroX509RSA   = "adbe.x509.rsa_sha1"
+)
+
+// verificarPKCS7SHA1 es /SubFilter /adbe.pkcs7.sha1: el CMS lleva DENTRO el SHA-1
+// de los dos tramos y firma ese resumen. Siempre es débil: el vínculo con el
+// documento es SHA-1 aunque la firma del CMS use otro resumen.
+func (d *PDFDoc) verificarPKCS7SHA1(f *FirmaVerificada, der, contenido []byte, opts OpcionesVerificacion) {
+	sig, dentro, err := cms.InspectEncapsulatedRecibida(der, oidDatosCMS)
+	if err != nil {
+		f.motivo(motivoDeCMS(err))
+		return
+	}
+	resumen := sha1.Sum(contenido) //nolint:gosec // G401: ver la cabecera del fichero
+	if !bytes.Equal(dentro, resumen[:]) {
+		f.motivo(MotivoIntegridad)
+		return
+	}
+	sig.ResumenDebil = true
+	d.cerrarCMS(f, sig, opts)
+}
+
+// verificarX509RSA es /SubFilter /adbe.x509.rsa_sha1: el /Contents es la firma
+// PKCS#1 a secas (dentro de un OCTET STRING) y los certificados van en /Cert. A
+// pesar del nombre, Acrobat firmó así también con SHA-256 y superiores, así que se
+// prueba cada resumen; solo SHA-1 se marca como débil.
+func (d *PDFDoc) verificarX509RSA(f *FirmaVerificada, c campoDeFirma, der, contenido []byte, opts OpcionesVerificacion) {
+	var firma []byte
+	if _, err := asn1.Unmarshal(der, &firma); err != nil || len(firma) == 0 {
+		f.motivo(MotivoFormato)
+		return
+	}
+	certs := d.certificadosDeFirma(c.sig)
+	if len(certs) == 0 {
+		f.motivo(MotivoFormato)
+		return
+	}
+	pub, ok := certs[0].PublicKey.(*rsa.PublicKey)
+	if !ok {
+		f.motivo(MotivoFormato)
+		return
+	}
+	sig := &cms.Signature{Signer: certs[0], Certificates: certs, Value: firma, SinAtributosFirmados: true}
+	for _, h := range []crypto.Hash{crypto.SHA256, crypto.SHA384, crypto.SHA512, crypto.SHA1} {
+		r := h.New()
+		r.Write(contenido)
+		if rsa.VerifyPKCS1v15(pub, h, r.Sum(nil), firma) == nil {
+			sig.ResumenDebil = h == crypto.SHA1
+			d.cerrarCMS(f, sig, opts)
+			return
+		}
+	}
+	f.motivo(MotivoIntegridad)
+}
+
+// certificadosDeFirma lee el /Cert de un diccionario de firma: una cadena con el
+// certificado del firmante, o un array con él primero y su cadena detrás.
+func (d *PDFDoc) certificadosDeFirma(sig pdfDict) []*x509.Certificate {
+	var crudos []pdfString
+	switch v := d.resolver(sig["Cert"]).(type) {
+	case pdfString:
+		crudos = append(crudos, v)
+	case pdfArray:
+		for _, x := range v {
+			if s, ok := d.resolver(x).(pdfString); ok && len(crudos) < 16 {
+				crudos = append(crudos, s)
+			}
+		}
+	}
+	var out []*x509.Certificate
+	for _, cr := range crudos {
+		cert, err := x509.ParseCertificate(cr)
+		if err != nil {
+			return nil
+		}
+		out = append(out, cert)
+	}
+	return out
 }
 
 // motivoDeCMS traduce el error de una firma que no se pudo comprobar.
@@ -409,7 +555,7 @@ func motivoDeCMS(err error) string {
 // de tiempo cuyo TSTInfo sella el resumen de los dos tramos (PAdES B-LTA). No hay
 // firmante humano: el «firmante» es la autoridad, y la hora es la del sello.
 func (d *PDFDoc) verificarSelloDeDocumento(f *FirmaVerificada, der, contenido []byte, opts OpcionesVerificacion) {
-	sig, tst, err := cms.InspectEncapsulated(der, oidTokenSello)
+	sig, tst, err := cms.InspectEncapsulatedRecibida(der, oidTokenSello)
 	if err != nil {
 		f.motivo(motivoDeCMS(err))
 		return
@@ -419,9 +565,13 @@ func (d *PDFDoc) verificarSelloDeDocumento(f *FirmaVerificada, der, contenido []
 		f.motivo(MotivoFormato)
 		return
 	}
-	if !sellaEsto(info.HuellaMensaje, contenido) {
+	sella, debil := sellaEsto(info.HuellaMensaje, contenido)
+	if !sella {
 		f.motivo(MotivoIntegridad)
 		return
+	}
+	if debil || sig.ResumenDebil {
+		f.motivo(MotivoAlgoritmoDebil)
 	}
 	f.Integra = true
 	f.Sello = &SelloLeido{Fecha: info.Generado.UTC().Format(time.RFC3339), Autoridad: sig.Signer.Subject.CommonName, Integro: true}
@@ -453,6 +603,7 @@ func (d *PDFDoc) juzgarFirmante(f *FirmaVerificada, sig *cms.Signature, hora tim
 	if hora.Before(sig.Signer.NotBefore) || hora.After(sig.Signer.NotAfter) {
 		f.motivo(MotivoCaducado)
 	}
+	d.juzgarRevocacion(f, sig, cadena, hora)
 }
 
 // confianzaDe busca una cadena hasta alguna de las anclas. La VIGENCIA se juzga
@@ -559,16 +710,23 @@ func certificadoLeido(c *x509.Certificate) CertificadoLeido {
 // selloDeFirma comprueba el sello que cuelga de una firma: que está bien firmado,
 // que sella el resumen de `valor` —el valor de ESTA firma— y de quién es. Devuelve
 // también la hora que atestigua.
-func selloDeFirma(token, valor []byte, opts OpcionesVerificacion) (*SelloLeido, time.Time) {
+//
+// El tercer valor dice si el sello se apoya en SHA-1 (los de las firmas antiguas).
+func selloDeFirma(token, valor []byte, opts OpcionesVerificacion) (*SelloLeido, time.Time, bool) {
 	s := &SelloLeido{Confianza: ConfianzaSinAnclas}
-	sig, tst, err := cms.InspectEncapsulated(token, oidTokenSello)
+	sig, tst, err := cms.InspectEncapsulatedRecibida(token, oidTokenSello)
 	if err != nil {
-		return s, time.Time{}
+		return s, time.Time{}, false
 	}
 	var info infoDelSello
-	if _, err := asn1.Unmarshal(tst, &info); err != nil || !sellaEsto(info.HuellaMensaje, valor) {
-		return s, time.Time{}
+	if _, err := asn1.Unmarshal(tst, &info); err != nil {
+		return s, time.Time{}, false
 	}
+	sella, debil := sellaEsto(info.HuellaMensaje, valor)
+	if !sella {
+		return s, time.Time{}, false
+	}
+	debil = debil || sig.ResumenDebil
 	s.Integro = true
 	s.Fecha = info.Generado.UTC().Format(time.RFC3339)
 	s.Autoridad = sig.Signer.Subject.CommonName
@@ -582,19 +740,23 @@ func selloDeFirma(token, valor []byte, opts OpcionesVerificacion) (*SelloLeido, 
 				[]x509.ExtKeyUsage{x509.ExtKeyUsageTimeStamping})
 		}
 	}
-	return s, info.Generado
+	return s, info.Generado, debil
 }
 
 var (
 	oidSHA384 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 2}
 	oidSHA512 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 3}
+	// oidSHA1Sello solo se usa para LEER sellos antiguos.
+	oidSHA1Sello = asn1.ObjectIdentifier{1, 3, 14, 3, 2, 26}
 )
 
-// sellaEsto dice si la huella de un TSTInfo es la de `datos`. SHA-1 no se admite,
-// igual que en el resto de la suite.
-func sellaEsto(h huellaDeMensaje, datos []byte) bool {
+// sellaEsto dice si la huella de un TSTInfo es la de `datos`, y si es SHA-1: los
+// sellos de las firmas antiguas lo son, y quien llama lo marca como débil.
+func sellaEsto(h huellaDeMensaje, datos []byte) (sella, debil bool) {
 	var alg crypto.Hash
 	switch a := h.Algoritmo.Algorithm; {
+	case a.Equal(oidSHA1Sello):
+		alg, debil = crypto.SHA1, true
 	case a.Equal(oidSHA256):
 		alg = crypto.SHA256
 	case a.Equal(oidSHA384):
@@ -602,11 +764,11 @@ func sellaEsto(h huellaDeMensaje, datos []byte) bool {
 	case a.Equal(oidSHA512):
 		alg = crypto.SHA512
 	default:
-		return false
+		return false, false
 	}
 	s := alg.New()
 	s.Write(datos)
-	return bytes.Equal(s.Sum(nil), h.Huella)
+	return bytes.Equal(s.Sum(nil), h.Huella), debil
 }
 
 // permisoDocMDP es el /P de una firma de certificación, o 0 si no lo es. Cuenta
@@ -755,7 +917,7 @@ func (d *PDFDoc) cambiosTras(fin int, anotaciones bool) CambiosPosteriores {
 		return c
 	}
 
-	cmp := comparador{antes: antes, despues: d, raiz: raizNueva.Num, anotaciones: anotaciones}
+	cmp := comparador{antes: antes, despues: d, raiz: raizNueva.Num, anotaciones: anotaciones, relleno: map[string]bool{}}
 	paginaDe := d.paginasPorObjeto()
 	paginas := map[int]bool{}
 	comparados := 0
@@ -782,9 +944,17 @@ func (d *PDFDoc) cambiosTras(fin int, anotaciones bool) CambiosPosteriores {
 		c.Paginas = append(c.Paginas, p)
 	}
 	sort.Ints(c.Paginas)
-	if len(c.Paginas) > 0 || c.Objetos > 0 {
+	switch {
+	case len(c.Paginas) > 0 || c.Objetos > 0:
 		c.Alcance = AlcanceOtros
+	case len(cmp.relleno) > 0:
+		c.Alcance = AlcanceFormulario
 	}
+	for nombre := range cmp.relleno {
+		c.Campos = append(c.Campos, nombre)
+	}
+	c.soloValidacion = c.Alcance == AlcancePermitidos && d.soloValidacionTras(fin, cmp)
+	sort.Strings(c.Campos)
 	return c
 }
 
@@ -836,6 +1006,8 @@ type comparador struct {
 	antes, despues *PDFDoc
 	raiz           int
 	anotaciones    bool // DocMDP /P 3: las anotaciones se pueden crear, cambiar y borrar
+	// relleno apunta los campos del formulario que cambiaron de valor.
+	relleno map[string]bool
 }
 
 type reglaCambio func(viejo, nuevo pdfObj) bool
@@ -887,10 +1059,131 @@ func (k comparador) permitido(num int, viejo, nuevo pdfObj) bool {
 	if dss, ok := catalogo["DSS"].(pdfRef); ok && dss.Num == num {
 		return true
 	}
+	return k.permitidoEnCampo(num, viejo, nuevo)
+}
+
+// permitidoEnCampo: lo que puede cambiar en un campo del formulario sin que sea
+// tocar el documento: firmar uno de firma que estaba vacío, o rellenar uno.
+func (k comparador) permitidoEnCampo(num int, viejo, nuevo pdfObj) bool {
 	// Un campo de firma que estaba vacío y ahora está firmado: se le añade /V.
 	if vd, ok := viejo.(pdfDict); ok && vd["V"] == nil {
 		if ft, _ := k.antes.resolver(vd["FT"]).(pdfName); ft == "Sig" {
 			return k.soloCambia(viejo, nuevo, map[pdfName]reglaCambio{"V": k.esFirma, "AP": cualquiera})
+		}
+	}
+	if nombre, ok := k.esRelleno(num, viejo, nuevo); ok {
+		k.relleno[nombre] = true
+		return true
+	}
+	return false
+}
+
+// nombreXFA es con lo que se apunta en CambiosPosteriores.Campos el relleno de un
+// formulario XFA: sus datos van en un solo flujo, sin nombres de campo.
+const nombreXFA = "(XFA)"
+
+// esRelleno dice si el objeto redefinido es un campo del formulario (o uno de sus
+// widgets) al que solo se le cambió el VALOR y su dibujo, y devuelve su nombre
+// completo. Es lo que hace cualquier lector al rellenar un formulario ya firmado:
+// /V con lo escrito, /AP con cómo se ve, /AS en casillas y radios, /I en las
+// listas, /RV en el texto enriquecido y /M con la fecha. Ni el /Rect, ni el tipo,
+// ni las acciones: un campo que cambia de sitio o de comportamiento no se ha
+// rellenado, se ha cambiado.
+func (k comparador) esRelleno(num int, viejo, nuevo pdfObj) (string, bool) {
+	if st, ok := nuevo.(*pdfStream); ok {
+		// Los datos de un formulario XFA híbrido: el flujo «datasets» del /XFA.
+		if _, era := viejo.(*pdfStream); era && st != nil && k.esDatosXFA(num) {
+			return nombreXFA, true
+		}
+		return "", false
+	}
+	vd, ok := viejo.(pdfDict)
+	if !ok {
+		return "", false
+	}
+	var ft pdfName
+	nombre := ""
+	for nodo, i := vd, 0; nodo != nil && i < profCampos; i++ {
+		if ft == "" {
+			ft, _ = k.antes.resolver(nodo["FT"]).(pdfName)
+		}
+		if t, ok := k.antes.resolver(nodo["T"]).(pdfString); ok {
+			if nombre != "" {
+				nombre = "." + nombre
+			}
+			nombre = decodificarTextoPDF(t) + nombre
+		}
+		nodo, _ = k.antes.resolver(nodo["Parent"]).(pdfDict)
+	}
+	if nombre == "" || (ft != "Tx" && ft != "Btn" && ft != "Ch") {
+		return "", false
+	}
+	if !k.soloCambia(viejo, nuevo, map[pdfName]reglaCambio{
+		"V": cualquiera, "AP": cualquiera, "AS": cualquiera, "I": cualquiera, "RV": cualquiera, "M": cualquiera,
+	}) {
+		return "", false
+	}
+	return nombre, true
+}
+
+// esDatosXFA: el objeto es el paquete «datasets» del /XFA del formulario que se
+// firmó. Los demás paquetes (la plantilla, la configuración) no son datos.
+func (k comparador) esDatosXFA(num int) bool {
+	raiz, _ := k.antes.resolver(pdfRef{Num: k.raiz}).(pdfDict)
+	forma, _ := k.antes.resolver(raiz["AcroForm"]).(pdfDict)
+	xfa, _ := k.antes.resolver(forma["XFA"]).(pdfArray)
+	for i := 0; i+1 < len(xfa); i += 2 {
+		nombre, _ := k.antes.resolver(xfa[i]).(pdfString)
+		if ref, ok := xfa[i+1].(pdfRef); ok && ref.Num == num && string(nombre) == "datasets" {
+			return true
+		}
+	}
+	return false
+}
+
+// bloqueaAlguno dice si ESTA firma bloqueó alguno de los campos rellenados
+// después: por su transformación FieldMDP (§12.8.2.4) o por el /Lock de su campo
+// (§12.7.4.5), que dicen lo mismo con las mismas claves.
+func (d *PDFDoc) bloqueaAlguno(c campoDeFirma, campos []string) bool {
+	cerrojos := []pdfDict{c.lock}
+	refs, _ := d.resolver(c.sig["Reference"]).(pdfArray)
+	for i, r := range refs {
+		if i >= 8 {
+			break
+		}
+		rd, _ := d.resolver(r).(pdfDict)
+		if m, _ := d.resolver(rd["TransformMethod"]).(pdfName); m == "FieldMDP" {
+			params, _ := d.resolver(rd["TransformParams"]).(pdfDict)
+			cerrojos = append(cerrojos, params)
+		}
+	}
+	for _, cerrojo := range cerrojos {
+		if cerrojo != nil && d.cerrojoBloquea(cerrojo, campos) {
+			return true
+		}
+	}
+	return false
+}
+
+// cerrojoBloquea aplica un diccionario de bloqueo (/Action All, Include o
+// Exclude, con sus /Fields) a los campos rellenados.
+func (d *PDFDoc) cerrojoBloquea(cerrojo pdfDict, campos []string) bool {
+	accion, _ := d.resolver(cerrojo["Action"]).(pdfName)
+	nombrados := map[string]bool{}
+	lista, _ := d.resolver(cerrojo["Fields"]).(pdfArray)
+	for i, x := range lista {
+		if s, ok := d.resolver(x).(pdfString); ok && i < maxCamposRecorridos {
+			nombrados[decodificarTextoPDF(s)] = true
+		}
+	}
+	for _, campo := range campos {
+		// Nombrar un campo con hijos bloquea a todos los que cuelgan de él.
+		nombrado := nombrados[campo]
+		for i := 0; i < len(campo) && !nombrado; i++ {
+			nombrado = campo[i] == '.' && nombrados[campo[:i]]
+		}
+		if accion == "All" || (accion == "Include" && nombrado) || (accion == "Exclude" && !nombrado) {
+			return true
 		}
 	}
 	return false
@@ -929,6 +1222,9 @@ func (k comparador) formularioConFirmas(viejo, nuevo pdfObj) bool {
 	}
 	return k.soloCambia(viejo, nuevo, map[pdfName]reglaCambio{
 		"Fields": k.soloAnadeFirmas, "SigFlags": cualquiera, "DR": cualquiera, "DA": cualquiera,
+		// Quien rellena pide a veces al lector que redibuje los campos: cambia cómo
+		// se pinta el valor, no el valor.
+		"NeedAppearances": cualquiera,
 	})
 }
 

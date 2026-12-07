@@ -27,7 +27,10 @@ export type Motivo =
   | 'sello_no_confiable'
   | 'limite'
   | 'serie_negativa'
-  | 'sin_atributos';
+  | 'sin_atributos'
+  | 'algoritmo_debil'
+  | 'revocado'
+  | 'formulario_relleno';
 
 export interface CertificadoLeido {
   sujeto: string;
@@ -51,9 +54,12 @@ export interface CambiosPosteriores {
   bytes_firmados: number;
   bytes_totales: number;
   revisiones: number;
-  alcance: 'ninguno' | 'permitidos' | 'otros';
+  /** «formulario»: después solo se rellenaron campos, que la firma permite. */
+  alcance: 'ninguno' | 'permitidos' | 'formulario' | 'otros';
   paginas?: number[];
   objetos?: number;
+  /** Nombres de los campos rellenados después de firmar. */
+  campos?: string[];
 }
 
 export interface FirmaVerificada extends FirmaLeida {
@@ -68,6 +74,9 @@ export interface FirmaVerificada extends FirmaLeida {
   sello?: SelloLeido;
   cambios: CambiosPosteriores;
   certificacion?: number;
+  /** Lo que dicen los datos de revocación incrustados; vacío si no traen nada. */
+  revocacion?: 'vigente' | 'revocado';
+  revocacion_fecha?: string;
 }
 
 export interface InformeVerificacion {
@@ -90,6 +99,9 @@ const MOTIVOS: Record<Motivo, DocsKey> = {
   limite: 'pdf.verify.reason.limite',
   serie_negativa: 'pdf.verify.reason.serie_negativa',
   sin_atributos: 'pdf.verify.reason.sin_atributos',
+  algoritmo_debil: 'pdf.verify.reason.algoritmo_debil',
+  revocado: 'pdf.verify.reason.revocado',
+  formulario_relleno: 'pdf.verify.reason.formulario_relleno',
 };
 
 /** Clave del texto de un motivo; uno que el motor añada y aquí no se conozca

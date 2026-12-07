@@ -98,6 +98,7 @@ export const sl: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Obvestila aplikacije {app} po vrsti',
   'inbox.prefsKindCritical': 'Vedno vklopljena: zahtevajo vaše ukrepanje',
   'inbox.prefsKind.messages': 'Nova e-sporočila',
+  'inbox.prefsKind.heldMail': 'Pošta, zadržana do premika v trezor',
   'inbox.prefsKind.directMessages': 'Neposredna sporočila',
   'inbox.prefsKind.mentions': 'Omembe',
   'inbox.prefsKind.invitations': 'Povabila',
@@ -771,6 +772,8 @@ export const sl: AppCatalog<typeof en> = {
   'search.partial':
     'Brez odgovora: {sources}. Nekateri rezultati zato morda manjkajo. Poskusite znova čez trenutek.',
   'search.partialJoin': ' in ',
+  'recent.onDevice':
+    'Tu ni prikazano: {sources}. Dejavnost je šifrirana v vaših napravah; vidite jo v ustrezni aplikaciji.',
   'search.showing': 'Prikazano {count} od {total} rezultatov.',
   'search.loadMore': 'Naloži več rezultatov',
   'search.loadMoreFailed': 'Več rezultatov ni bilo mogoče naložiti. Poskusite znova.',

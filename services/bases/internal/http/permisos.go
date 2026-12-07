@@ -14,6 +14,7 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 	"git.sytue.eu/sytue/one/platform/pkg/peticiones"
 	"git.sytue.eu/sytue/one/services/bases/internal/domain"
+	"git.sytue.eu/sytue/one/services/bases/internal/store"
 )
 
 // PERMISOS: PERSONAS, GRUPOS Y PROPIEDAD
@@ -137,10 +138,10 @@ func (h *Handlers) concederPermiso(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, errorAPI(err))
 		return
 	}
-	// A una persona, la base le aparece en su widget. A un grupo o a toda la
-	// organización no se avisa uno a uno: lo ven al abrir la app o en el latido.
-	if p.PrincipalKind == domain.PrincipalUsuario {
-		hubnotify.AvisarTambien(r.Context(), p.PrincipalID)
+	// A quien recibe el permiso, la base le aparece en su widget: a la persona, o a todo
+	// el grupo o toda la organización por el Hub (store.DestinoDeLaSenal).
+	if d := store.DestinoDeLaSenal(p.PrincipalKind, p.PrincipalID); d != "" {
+		hubnotify.AvisarTambien(r.Context(), d)
 	}
 	httpx.JSON(w, r, http.StatusCreated, p)
 }

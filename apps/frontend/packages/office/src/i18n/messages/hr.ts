@@ -2445,6 +2445,8 @@ export const hr: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Mnogokut',
   'pdf.kind.FreeText': 'Tekstni okvir',
   'pdf.kind.Stamp': 'Pečat',
+  'pdf.fields.xfaDynamic':
+    'Dinamički XFA obrazac: njegove stranice generira čitač i ovdje se ne prikazuju. Ono što ispunite sprema se, a Acrobat ili Foxit prikazat će to u obrascu.',
   'pdf.fields.empty': 'Ovaj dokument nema polja obrasca.',
   'pdf.fields.checked': 'Označeno',
   'pdf.fields.choose': 'Odaberi…',
@@ -2480,12 +2482,18 @@ export const hr: AppCatalog<typeof en> = {
   'pdf.verify.reason.sello_no_confiable': 'Tijelu za vremenske žigove se ne vjeruje.',
   'pdf.verify.reason.limite': 'Nije provjereno: dokument ima više potpisa nego što se provjerava.',
   'pdf.verify.reason.serie_negativa': 'Nevažeći certifikat: negativan serijski broj.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Koristi stari algoritam (SHA-1) koji se više ne smatra sigurnim: potpis se provjerava, ali se ne smatra potpuno valjanim.',
+  'pdf.verify.reason.revocado': 'Certifikat potpisnika bio je opozvan u mjerodavnom trenutku.',
+  'pdf.verify.reason.formulario_relleno': 'Nakon potpisivanja ispunjena su samo polja obrasca.',
   'pdf.verify.reason.sin_atributos':
     'Potpis nema potpisanih atributa (nema potpisanog vremena ni vrste sadržaja).',
   'pdf.verify.certificate': '{subject}, izdao {issuer}',
   'pdf.verify.validity': 'Potvrda vrijedi od {from} do {to}',
   'pdf.verify.timestamp': 'Vremenski žig: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Bez vremenskog žiga',
+  'pdf.verify.notRevoked':
+    'Nije opozvan prema podacima za provjeru ugrađenima u dokument ({date}).',
   'pdf.verify.changesAllowed': 'Nakon toga dodani su samo drugi potpisi ili podaci za provjeru.',
   'pdf.verify.changesPages': 'Promijenjeno nakon potpisivanja: stranice {pages}.',
   'pdf.verify.changesObjects': 'Drugi dijelovi datoteke promijenjeni su nakon potpisivanja.',
@@ -2864,6 +2872,8 @@ export const hr: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Sloj bez naziva',
   'pdf.edit.fits': 'Stane u {pt} pt',
   'pdf.edit.unknownLettersShort': 'nepoznata slova',
+  'pdf.error.xfaDynamic':
+    'Ovo je dinamički XFA obrazac (LiveCycle): njegove stranice generira čitač i ovdje ga nije moguće ispuniti.',
   'pdf.error.unknownLetters':
     'Font ovog teksta ne navodi koja slova koristi, pa se tekst ne može prepisati. Može se izbrisati.',
   'pdf.edit.subsetShort': 'podskup fonta',

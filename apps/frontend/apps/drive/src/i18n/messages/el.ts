@@ -208,6 +208,9 @@ export const el: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 επιλεγμένο', other: '{count} επιλεγμένα' },
   'files.selection.move': 'Μετακίνηση',
   'files.selection.download': 'Λήψη',
+  'files.zip.tooLarge':
+    'Η επιλογή ξεπερνά τα 512 MB και δεν χωρά σε ZIP που προετοιμάζεται στο πρόγραμμα περιήγησης. Μπορεί να ληφθεί σε μέρη.',
+  'files.zip.failed': 'Δεν ήταν δυνατή η προετοιμασία του ZIP.',
   'files.selection.trash': 'Κάδος',
   'files.selection.clear': 'Καθαρισμός επιλογής',
   'shortcuts.title': 'Συντομεύσεις πληκτρολογίου',

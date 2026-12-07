@@ -25,6 +25,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/auth/authtest"
 	"git.sytue.eu/sytue/one/apps/nucleo/bases"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/tablas"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/records"
@@ -41,12 +42,21 @@ import (
 // prueba corre en los dos (porCadaPuerto); TestContratoDeBasesVenLoMismo hace lo mismo
 // en los dos y compara lo que enseña la pantalla.
 //
-// Diferencias aceptadas entre los dos puertos (puertoDeBases):
+// Desde el 2026-12-06 corre también sobre la base SQLite de Sytue Office
+// (`local/tablas`, el plan B de §5.6), que no es un puerto del motor sino otro almacén de
+// filas debajo del MISMO repositorio (`bases.NewSobre`).
 //
-//   - liberar: solo el almacén en disco quita del disco el fichero de un adjunto
-//     soltado (al compactarse); en una sala de la conectada un fichero publicado no se
-//     borra nunca. Lo que se ve por la API es lo mismo: el adjunto ya no está.
+// Diferencias aceptadas entre los puertos (puertoDeBases):
+//
+//   - liberar: solo el almacén en disco (al compactarse) y SQLite (al borrar) quitan del
+//     disco el fichero de un adjunto soltado; en una sala de la conectada un fichero
+//     publicado no se borra nunca. Lo que se ve por la API es lo mismo: el adjunto ya no
+//     está.
 //   - lineaCortada: solo el disco puede dejar a medias la última línea de su diario.
+//   - sinRespuestaPerdida: en SQLite no hay respuesta que perder: una escritura se
+//     confirma o no, en el mismo proceso.
+//   - veAlLeer: en SQLite, lo que escribe otro proceso se ve al leer (la revisión es la
+//     de la base); en el motor, al escribir o refrescar.
 //
 // VISTO EN ROJO (2026-11-25): esperando el valor de antes de la fórmula tras cambiarla,
 // TestContratoDeBasesRegistros falló en los dos puertos con el mismo mensaje; abriendo
@@ -62,6 +72,14 @@ import (
 // devolvía un registro vacío; renombrar otra vez lo que un corte dejó a medias retomaba
 // lo cortado y perdía el nombre nuevo; y lo repetido no se anotaba en la actividad
 // (TestContratoDeBasesRepetirTrasUnCorte).
+//
+// VISTO EN ROJO (2026-12-06), solo en SQLite: sin quitar del disco el fichero que ya no
+// cita nadie, TestContratoDeBasesAdjuntos falló («soltando, el fichero del borrado
+// sigue en el disco: 2 → 2»); y guardando tras escribir lo leído antes sin la fila
+// escrita (mutarFilas sin foto.con), fallaron TestContratoDeBasesEsquema («un campo de
+// moneda sin moneda va en euros»), TestContratoDeBasesRegistros («HTTP 422
+// Unprocessable Entity en local:bases»), TestContratoDeBasesAdjuntos («adjuntar a un
+// campo que no es de adjuntos: HTTP 404 Not Found») y TestContratoDeBasesComentarios.
 
 const sujetoDeBases = "instalacion-1"
 
@@ -90,12 +108,17 @@ type puertoDeBases struct {
 	nombre string
 	nuevo  func(t *testing.T) *almacenDeBases
 	// liberar, con el almacén cerrado, hace que se vaya del disco lo que ya nadie cita
-	// y dice cuántos ficheros de adjuntos quedan antes y después; nil si el puerto no
-	// borra nunca un fichero publicado (ver arriba).
-	liberar func(t *testing.T, a *almacenDeBases) (antes, despues int)
+	// (en SQLite ya se fue al borrar); nil si el puerto no borra nunca un fichero
+	// publicado (ver arriba).
+	liberar func(t *testing.T, a *almacenDeBases)
 	// lineaCortada deja a medias la última escritura del almacén; nil si el puerto no lo
 	// puede simular.
 	lineaCortada func(t *testing.T, a *almacenDeBases)
+	// sinRespuestaPerdida: en el puerto no hay escrituras hechas cuya respuesta se
+	// pierda (aperturaDeBases.corte).
+	sinRespuestaPerdida bool
+	// veAlLeer: un proceso ve lo que escribe otro en cuanto lee, no al escribir.
+	veAlLeer bool
 }
 
 var errCorteDeBases = errors.New("prueba: la escritura se hizo pero la respuesta se perdió")
@@ -136,6 +159,12 @@ func fachadaDeBases(t *testing.T, cfg records.Config, actividad string, o apertu
 	if err != nil {
 		t.Fatal(err)
 	}
+	return fachadaSobre(t, repo, actividad, o)
+}
+
+// fachadaSobre es fachadaDeBases con el repositorio ya hecho.
+func fachadaSobre(t *testing.T, repo *bases.Repository, actividad string, o aperturaDeBases) (*api.Bases, func()) {
+	t.Helper()
 	if !o.comoLaConectada {
 		repo.Actividad = bases.NuevaActividad(actividad)
 		repo.SoltarAdjuntos = true
@@ -218,18 +247,16 @@ var puertosDeBases = []puertoDeBases{
 			return b, func() { cerrar(); rec.Cerrar() }
 		}
 		return a
-	}, liberar: func(t *testing.T, a *almacenDeBases) (int, int) {
+	}, liberar: func(t *testing.T, a *almacenDeBases) {
 		t.Helper()
 		rec, err := almacen.Abrir(context.Background(), a.dir, "bases", sujetoDeBases)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer rec.Cerrar()
-		antes := objetosDelAlmacen(t, a.dir)
 		if _, err := rec.Compactar(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		return antes, objetosDelAlmacen(t, a.dir)
 	}, lineaCortada: func(t *testing.T, a *almacenDeBases) {
 		t.Helper()
 		f, err := os.OpenFile(filepath.Join(a.dir, "registros.jsonl"), os.O_APPEND|os.O_WRONLY, 0)
@@ -241,6 +268,25 @@ var puertosDeBases = []puertoDeBases{
 			t.Fatal(err)
 		}
 	}},
+	{nombre: "en SQLite", sinRespuestaPerdida: true, veAlLeer: true, nuevo: func(t *testing.T) *almacenDeBases {
+		dir := t.TempDir()
+		a := &almacenDeBases{dir: dir, actividad: filepath.Join(dir, bases.FicheroActividad)}
+		a.abrir = func(t *testing.T, _ string, o aperturaDeBases) (*api.Bases, func()) {
+			t.Helper()
+			// Cada proceso abre la base: dos procesos sobre la misma, como Bases y el Hub
+			// en el equipo.
+			x, err := tablas.Abrir(context.Background(), dir, sujetoDeBases)
+			if err != nil {
+				t.Fatal(err)
+			}
+			repo, err := x.Repositorio()
+			if err != nil {
+				t.Fatal(err)
+			}
+			return fachadaSobre(t, repo, a.actividad, o)
+		}
+		return a
+	}, liberar: func(*testing.T, *almacenDeBases) {}},
 }
 
 // porCadaPuerto corre prueba en cada puerto, con un almacén nuevo.
@@ -670,6 +716,11 @@ func TestContratoDeBasesAdjuntos(t *testing.T) {
 				t.Fatalf("subir texto: %+v %v", nota, err)
 			}
 			cerrar()
+			// Los ficheros de adjuntos en el disco antes de borrar uno.
+			antes := 0
+			if p.liberar != nil {
+				antes = objetosDelAlmacen(t, a.dir)
+			}
 
 			b, cerrar = a.abrir(t, proceso, aperturaDeBases{comoLaConectada: conectada})
 			r, err := b.GetRecord(ctx, fila.ID)
@@ -709,7 +760,8 @@ func TestContratoDeBasesAdjuntos(t *testing.T) {
 			if p.liberar == nil {
 				continue
 			}
-			antes, despues := p.liberar(t, a)
+			p.liberar(t, a)
+			despues := objetosDelAlmacen(t, a.dir)
 			if !conectada && despues >= antes {
 				t.Fatalf("soltando, el fichero del borrado sigue en el disco: %d → %d", antes, despues)
 			}
@@ -841,7 +893,7 @@ func vistaDeBases(t *testing.T, b *api.Bases) []string {
 	}
 	nombreDe := map[string]string{}
 	var out []string
-	var tablas []api.BasesTable
+	var todas []api.BasesTable
 	for _, base := range lista {
 		ts, err := b.ListTables(ctx, base.ID)
 		if err != nil {
@@ -853,10 +905,10 @@ func vistaDeBases(t *testing.T, b *api.Bases) []string {
 				nombreDe[f.ID] = f.Name
 			}
 		}
-		tablas = append(tablas, ts...)
+		todas = append(todas, ts...)
 	}
 	// Los registros se nombran por su primer campo.
-	for _, x := range tablas {
+	for _, x := range todas {
 		p, err := b.ListRecords(ctx, x.ID, "", "", 0)
 		if err != nil {
 			t.Fatal(err)
@@ -876,7 +928,7 @@ func vistaDeBases(t *testing.T, b *api.Bases) []string {
 	for _, base := range lista {
 		out = append(out, fmt.Sprintf("base %q %q %s", base.Name, base.Description, base.Role))
 	}
-	for _, x := range tablas {
+	for _, x := range todas {
 		out = append(out, fmt.Sprintf("tabla %q %d", x.Name, x.Position))
 		for _, f := range x.Fields {
 			out = append(out, nombrar(fmt.Sprintf("  campo %q %s %v %s %q %s %d", f.Name, f.Kind, f.Choices, f.LinkTableID, f.Formula, f.Currency, f.Position)))
@@ -967,27 +1019,30 @@ func juegoDeBasesParaComparar(t *testing.T, a *almacenDeBases) []string {
 	return antes
 }
 
-// Lo que enseña la pantalla tras el mismo juego es lo mismo en los dos puertos, y lo
+// Lo que enseña la pantalla tras el mismo juego es lo mismo en todos los puertos, y lo
 // escrito sobrevive a reabrir.
 func TestContratoDeBasesVenLoMismo(t *testing.T) {
 	var vistas [][]string
 	for _, p := range puertosDeBases {
 		t.Run(p.nombre, func(t *testing.T) { vistas = append(vistas, juegoDeBasesParaComparar(t, p.nuevo(t))) })
 	}
-	if len(vistas) == 2 && !slices.Equal(vistas[0], vistas[1]) {
-		t.Fatalf("los dos puertos no enseñan lo mismo:\n%s: %q\n%s: %q", puertosDeBases[0].nombre, vistas[0], puertosDeBases[1].nombre, vistas[1])
+	for i := 1; i < len(vistas); i++ {
+		if !slices.Equal(vistas[0], vistas[i]) {
+			t.Fatalf("los puertos no enseñan lo mismo:\n%s: %q\n%s: %q", puertosDeBases[0].nombre, vistas[0], puertosDeBases[i].nombre, vistas[i])
+		}
 	}
-	if len(vistas) == 2 && len(vistas[0]) < 15 {
+	if len(vistas) == len(puertosDeBases) && len(vistas[0]) < 15 {
 		t.Fatalf("el juego enseña demasiado poco para comparar: %q", vistas[0])
 	}
 }
 
 // Dos procesos sobre el mismo almacén (Bases y el «Traer» del Hub): cada uno ve lo que
-// escribe el otro al volver a leer (que en Bases es al escribir: leer no vuelve a leer
-// el almacén), el que escribe una celda después del otro lo hace sobre lo de ese otro (y
-// lo dice: hay conflicto si no lo había visto) y al reabrir está todo y abre.
+// escribe el otro al volver a leer (que en Bases sobre el motor es al escribir: leer no
+// vuelve a leer el almacén; sobre SQLite, al leer), el que escribe una celda después del
+// otro lo hace sobre lo de ese otro (y lo dice: hay conflicto si no lo había visto) y al
+// reabrir está todo y abre.
 func TestContratoDeBasesDosProcesos(t *testing.T) {
-	porCadaPuerto(t, func(t *testing.T, _ puertoDeBases, a *almacenDeBases) {
+	porCadaPuerto(t, func(t *testing.T, p puertoDeBases, a *almacenDeBases) {
 		ctx := t.Context()
 		bA, cerrarA := a.abrir(t, "bases", aperturaDeBases{})
 		base, _ := bA.CreateBase(ctx, "Compartida")
@@ -1001,8 +1056,12 @@ func TestContratoDeBasesDosProcesos(t *testing.T) {
 		if _, err := bB.CreateRecord(ctx, tabla.ID, map[string]any{campo.ID: "de B"}, nil); err != nil {
 			t.Fatal(err)
 		}
-		if p, err := bA.ListRecords(ctx, tabla.ID, "", "", 0); err != nil || len(p.Records) != 1 {
-			t.Fatalf("A no vuelve a leer al leer: %+v %v", p.Records, err)
+		alLeer := 1
+		if p.veAlLeer {
+			alLeer = 2
+		}
+		if pg, err := bA.ListRecords(ctx, tabla.ID, "", "", 0); err != nil || len(pg.Records) != alLeer {
+			t.Fatalf("lo de B, para A, al leer: %+v %v (quería %d)", pg.Records, err, alLeer)
 		}
 		if _, err := bA.WriteCell(ctx, fila.ID, campo.ID, api.BasesCell{Value: "A lo cambia", Expected: "de A"}, "op-a"); err != nil {
 			t.Fatal(err)
@@ -1018,8 +1077,8 @@ func TestContratoDeBasesDosProcesos(t *testing.T) {
 		cerrarA()
 		b, cerrar := a.abrir(t, "bases", aperturaDeBases{})
 		defer cerrar()
-		p, err := b.ListRecordsCon(ctx, tabla.ID, "", "", 0, api.BasesLectura{Sort: campo.ID + ":asc"})
-		if got := nombres(t, p, campo.ID); err != nil || !slices.Equal(got, []string{"B lo cambia después", "de B"}) {
+		pg, err := b.ListRecordsCon(ctx, tabla.ID, "", "", 0, api.BasesLectura{Sort: campo.ID + ":asc"})
+		if got := nombres(t, pg, campo.ID); err != nil || !slices.Equal(got, []string{"B lo cambia después", "de B"}) {
 			t.Fatalf("al reabrir, lo de los dos: %q %v", got, err)
 		}
 	})
@@ -1033,6 +1092,9 @@ func TestContratoDeBasesDosProcesos(t *testing.T) {
 // TestContratoDeBasesRepetirTrasUnCorte.
 func TestContratoDeBasesCorteAMitad(t *testing.T) {
 	porCadaPuerto(t, func(t *testing.T, p puertoDeBases, a *almacenDeBases) {
+		if p.sinRespuestaPerdida {
+			t.Skip("una escritura en SQLite se confirma o no, en el mismo proceso: no hay respuesta que perder")
+		}
 		ctx := t.Context()
 		corte := &atomic.Bool{}
 		b, cerrar := a.abrir(t, "app", aperturaDeBases{corte: corte})
@@ -1090,7 +1152,10 @@ func TestContratoDeBasesCorteAMitad(t *testing.T) {
 // el registro escrito. Fuera de esa repetición, la misma alta otra vez es otra fila, y
 // un cambio distinto del mismo objeto (renombrar a otra cosa) no retoma el cortado.
 func TestContratoDeBasesRepetirTrasUnCorte(t *testing.T) {
-	porCadaPuerto(t, func(t *testing.T, _ puertoDeBases, a *almacenDeBases) {
+	porCadaPuerto(t, func(t *testing.T, p puertoDeBases, a *almacenDeBases) {
+		if p.sinRespuestaPerdida {
+			t.Skip("una escritura en SQLite se confirma o no, en el mismo proceso: no hay respuesta que perder")
+		}
 		ctx := t.Context()
 		corte := &atomic.Bool{}
 		b, cerrar := a.abrir(t, "app", aperturaDeBases{corte: corte})

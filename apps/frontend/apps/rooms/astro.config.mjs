@@ -7,7 +7,7 @@ import { sytueHealthEndpoint } from '@sytue/config/astro-health';
 import { sytuePrecarga } from '@sytue/config/astro-precarga';
 import { sytueNoEncontrada } from '@sytue/config/astro-404';
 import { sytueArranque } from '@sytue/config/astro-arranque';
-import { sytueSecurity } from '@sytue/config/astro-security';
+import { sytueCsp, sytueSecurity } from '@sytue/config/astro-security';
 
 /**
  * Sytue Chat — Astro 7 + Preact 10 (islands). SSR (output: 'server') porque el
@@ -30,7 +30,10 @@ export default defineConfig({
   // Sin esto, Astro descarta el Host real y `Astro.url` acaba en
   // localhost: checkOrigin rechaza entonces todo POST con 403 (ver
   // @sytue/config/astro-security).
-  security: sytueSecurity,
+  // Y con `sytueCsp`, scripts sin 'unsafe-inline': los de arranque (con el registro del
+  // Service Worker) llegan de /arranque.js; la ventana de la llamada es una página
+  // propia con su política, y el Worker de e2ee de LiveKit es un fichero de este origen.
+  security: { ...sytueSecurity, csp: sytueCsp() },
   adapter: node({ mode: 'standalone' }),
   integrations: [
     sytuePrecarga(),

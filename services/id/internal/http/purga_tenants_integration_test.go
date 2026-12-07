@@ -9,6 +9,7 @@ import (
 	"context"
 	"io/fs"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,11 +76,18 @@ var esquemasPurga = map[string]esquemaPurga{
 	},
 	"drive": {
 		fsys: drivedb.Migrations, dir: drivedb.MigrationsDir, objetos: true,
+		// El túnel del NAS conectado (gancho de la mig. 0045): el sitio y el
+		// recurso son del proxy de la plataforma y se desmontan; lo que hay en el
+		// NAS es de la organización y no se anota.
+		claves: []string{"tunel-nas:p-se-va:7:70"},
 		siembra: []string{
 			`WITH f AS (INSERT INTO folders (tenant, name, is_root) VALUES ($1, '', true) RETURNING id),
 			      x AS (INSERT INTO files (tenant, folder_id, name, storage_key)
 			            SELECT $1, id, 'informe.pdf', 'shared/drive/legado-comun' FROM f RETURNING id)
 			 INSERT INTO file_versions (tenant, file_id, version, storage_key) SELECT $1, id, 1, 'shared/drive/' || $1 || '/v1' FROM x`,
+			`INSERT INTO external_storage (tenant, kind, endpoint, bucket, access_key, accepted_terms_at, tunnel_site_id, tunnel_resource_id)
+			 SELECT $1::text, 'nas', 'https://nas-' || $1::text || '.clientes.example', '', 'ana', now(), s, s * 10
+			 FROM (SELECT CASE WHEN $1::text = 'p-se-va' THEN 7 ELSE 8 END AS s) x`,
 		},
 	},
 	"docs": {
@@ -96,6 +104,17 @@ var esquemasPurga = map[string]esquemaPurga{
 	},
 	"rooms": {
 		fsys: roomsdb.Migrations, dir: roomsdb.MigrationsDir, objetos: true,
+		// Las salas de Matrix del tenant (gancho de las migs 0086 y 0087): las de
+		// sus canales, sus borradores y el almacenamiento privado de cada persona;
+		// el trabajador de Rooms las borra en Synapse. Ids de la versión 12, 43
+		// caracteres tras la exclamación. Los borradores y el almacenamiento son de
+		// ámbito ligado: la 0086 no los veía con la fusión encendida y la orden
+		// salía solo con la sala del canal.
+		claves: []string{
+			"matrix-room:!p_se_va_borrador" + strings.Repeat("x", 27),
+			"matrix-room:!p_se_va_canal" + strings.Repeat("x", 30),
+			"matrix-room:!p_se_va_libreta" + strings.Repeat("x", 28),
+		},
 		siembra: []string{
 			`WITH t AS (INSERT INTO teams (tenant, slug, name) VALUES ($1, 'equipo', 'Equipo') RETURNING id),
 			      c AS (INSERT INTO channels (tenant, team_id, slug, name) SELECT $1, id, 'general', 'General' FROM t RETURNING id)
@@ -104,6 +123,12 @@ var esquemasPurga = map[string]esquemaPurga{
 			// en la purgada (gancho de la mig 0084), no en las demás.
 			`INSERT INTO politica_contacto_externo (tenant, modo, confianza)
 			 VALUES ($1::text, 'confianza', ARRAY[CASE WHEN $1::text = 'p-se-va' THEN 'otra-organizacion' ELSE 'p-se-va' END, 'tercera'])`,
+			`INSERT INTO matrix_channel_rooms (tenant, channel_id, room_id)
+			 SELECT tenant, id, '!' || rpad(replace(tenant, '-', '_') || '_canal', 43, 'x') FROM channels WHERE tenant = $1::text`,
+			`INSERT INTO matrix_draft_rooms (tenant, subject, room_id)
+			 VALUES ($1::text, 'ana', '!' || rpad(replace($1::text, '-', '_') || '_borrador', 43, 'x'))`,
+			`INSERT INTO matrix_storage_rooms (tenant, subject, product, room_id)
+			 VALUES ($1::text, 'ana', 'contacts', '!' || rpad(replace($1::text, '-', '_') || '_libreta', 43, 'x'))`,
 		},
 	},
 	"hub": {
@@ -119,7 +144,18 @@ var esquemasPurga = map[string]esquemaPurga{
 	},
 	"cloud": {
 		fsys: clouddb.Migrations, dir: clouddb.MigrationsDir, objetos: true,
-		siembra: []string{`INSERT INTO projects (tenant, slug, name) VALUES ($1, 'w-' || $1, 'Web')`},
+		// Lo que Cloud tiene fuera de su base y solo nombran sus filas: el log de un
+		// build y el bucket de un servicio de almacenamiento (`sytue-app-<id sin
+		// guiones>`, controller.storageBucketName).
+		claves: []string{"bucket:sytue-app-0000000000000000000000000000c10d", "build-logs/b-p-se-va.log"},
+		siembra: []string{
+			`WITH p AS (INSERT INTO projects (tenant, slug, name) VALUES ($1, 'w-' || $1, 'Web') RETURNING id)
+			 INSERT INTO builds (tenant, project_id, logs_key) SELECT $1, id, 'build-logs/b-' || $1 || '.log' FROM p`,
+			`INSERT INTO managed_services (id, tenant, project_id, kind, name)
+			 SELECT CASE WHEN tenant = 'p-se-va' THEN '00000000-0000-0000-0000-00000000c10d'::uuid
+			             ELSE '00000000-0000-0000-0000-00000000aaaa'::uuid END, tenant, id, 'storage', 'ficheros'
+			 FROM projects WHERE tenant = $1`,
+		},
 	},
 	"analytics": {
 		fsys: analyticsdb.Migrations, dir: analyticsdb.MigrationsDir,
@@ -294,6 +330,17 @@ func TestPurgaPorServicio(t *testing.T) {
 				_ = admin.QueryRow(ctx, `SELECT count(*) FROM blobs_candidatos WHERE storage_key = 'shared/drive/legado-comun'`).Scan(&n)
 				if n != 1 {
 					t.Fatal("el blob compartido entre organizaciones no quedó como candidato al barrido")
+				}
+			}
+			if svc == "cloud" {
+				// El slug del proyecto purgado queda retenido (CLOUD-08) aunque la fila del
+				// proyecto ya no esté; el de la otra organización, no: sigue siendo suyo.
+				var retenidos []string
+				if err := admin.QueryRow(ctx, `SELECT coalesce(array_agg(slug ORDER BY slug), '{}') FROM slugs_de_tenants_purgados`).Scan(&retenidos); err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Equal(retenidos, []string{"w-" + sePurga}) {
+					t.Fatalf("slugs retenidos por la purga: %v; quiero solo w-%s", retenidos, sePurga)
 				}
 			}
 			if svc == "rooms" {

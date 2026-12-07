@@ -3,6 +3,7 @@ package service
 
 import (
 	"context"
+	"errors"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/ingress/matrixproof"
@@ -11,6 +12,20 @@ import (
 )
 
 func (s *Service) matrixAuthorityScope(ctx context.Context, actor, product string) error {
+	return s.ambitoDeAutoridad(ctx, actor, product, false)
+}
+
+// ambitoDeLaBoveda es matrixAuthorityScope para lo que también sirve a la bóveda
+// del correo: la lectura de la autoridad y la verificación de sus pruebas y
+// recibos. La comprobación en vivo contra Sytue ID corta igual (una cuenta de baja
+// o fuera de la organización no pasa); el espejo de Matrix denegado no corta
+// aquí, porque lo vuelve a mirar el store, que solo lo salta en lo que no es de
+// Matrix (store/autoridad_sin_espejo.go).
+func (s *Service) ambitoDeLaBoveda(ctx context.Context, actor, product string) error {
+	return s.ambitoDeAutoridad(ctx, actor, product, true)
+}
+
+func (s *Service) ambitoDeAutoridad(ctx context.Context, actor, product string, espejoEnElStore bool) error {
 	tenant, err := tenancy.From(ctx)
 	scope := storage.Scope{Tenant: tenant.Slug, Subject: actor, Product: product}
 	if s == nil || s.pstore == nil || s.matrix == nil {
@@ -20,13 +35,18 @@ func (s *Service) matrixAuthorityScope(ctx context.Context, actor, product strin
 		return domain.ErrInvalidInput
 	}
 	if err := s.matrixNativeActor(ctx, actor); err != nil {
+		// matrixNativeActor mira el espejo después de Sytue ID: si lo que falla es
+		// el espejo, Sytue ID ya dijo que sí.
+		if espejoEnElStore && errors.Is(err, domain.ErrMatrixIdentityDenied) {
+			return nil
+		}
 		return err
 	}
 	return nil
 }
 
 func (s *Service) MatrixStorageAuthority(ctx context.Context, actor, product string) (matrixproof.Authority, error) {
-	if err := s.matrixAuthorityScope(ctx, actor, product); err != nil {
+	if err := s.ambitoDeLaBoveda(ctx, actor, product); err != nil {
 		return matrixproof.Authority{}, err
 	}
 	return s.pstore.MatrixStorageAuthority(ctx, actor, product)
@@ -47,7 +67,9 @@ func (s *Service) ConfirmMatrixRoot(ctx context.Context, actor, product string, 
 }
 
 func (s *Service) VerifyMatrixStorageAction(ctx context.Context, actor, product string, expected matrixproof.Action, proof matrixproof.SignedAction) (matrixproof.Authorization, error) {
-	if err := s.matrixAuthorityScope(ctx, actor, product); err != nil {
+	// Una prueba de Matrix sigue pasando por el espejo en el store
+	// (withMatrixAuthority); una de la bóveda, no.
+	if err := s.ambitoDeLaBoveda(ctx, actor, product); err != nil {
 		return matrixproof.Authorization{}, err
 	}
 	return s.pstore.VerifyMatrixStorageAction(ctx, actor, product, expected, proof)

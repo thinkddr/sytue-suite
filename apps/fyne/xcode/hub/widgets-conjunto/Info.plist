@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>Sytue One</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>XPC!</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.widgetkit-extension</string>
+	</dict>
+	<key>SytueWidgetActions</key>
+	<array>
+		<string>open</string>
+	</array>
+	<key>SytueWidgetBundle</key>
+	<string>eu.sytue.one</string>
+	<key>SytueWidgetGroup</key>
+	<string>group.eu.sytue.suite</string>
+	<key>SytueWidgetProduct</key>
+	<string>one</string>
+	<key>SytueWidgetScheme</key>
+	<string>sytue-one</string>
+	<key>SytueWidgetSecciones</key>
+	<array>
+		<dict>
+			<key>actions</key>
+			<array>
+				<string>open</string>
+				<string>create</string>
+			</array>
+			<key>name</key>
+			<string>Sytue Docus</string>
+			<key>product</key>
+			<string>docs</string>
+			<key>scheme</key>
+			<string>sytue-docs</string>
+		</dict>
+		<dict>
+			<key>actions</key>
+			<array>
+				<string>open</string>
+				<string>create</string>
+			</array>
+			<key>name</key>
+			<string>Sytue Calcus</string>
+			<key>product</key>
+			<string>sheets</string>
+			<key>scheme</key>
+			<string>sytue-sheets</string>
+		</dict>
+		<dict>
+			<key>actions</key>
+			<array>
+				<string>open</string>
+				<string>create</string>
+			</array>
+			<key>name</key>
+			<string>Sytue Diapos</string>
+			<key>product</key>
+			<string>slides</string>
+			<key>scheme</key>
+			<string>sytue-slides</string>
+		</dict>
+		<dict>
+			<key>actions</key>
+			<array>
+				<string>open</string>
+			</array>
+			<key>name</key>
+			<string>Sytue CertiPDF</string>
+			<key>product</key>
+			<string>pdf</string>
+			<key>scheme</key>
+			<string>sytue-pdf</string>
+		</dict>
+		<dict>
+			<key>actions</key>
+			<array>
+				<string>open</string>
+				<string>create</string>
+			</array>
+			<key>name</key>
+			<string>Sytue Notepads</string>
+			<key>product</key>
+			<string>notes</string>
+			<key>scheme</key>
+			<string>sytue-notes</string>
+		</dict>
+		<dict>
+			<key>actions</key>
+			<array>
+				<string>open</string>
+			</array>
+			<key>name</key>
+			<string>Sytue Drive</string>
+			<key>product</key>
+			<string>drive</string>
+			<key>scheme</key>
+			<string>sytue-drive</string>
+		</dict>
+		<dict>
+			<key>actions</key>
+			<array>
+				<string>open</string>
+				<string>upload</string>
+			</array>
+			<key>name</key>
+			<string>Sytue Photos</string>
+			<key>product</key>
+			<string>photos</string>
+			<key>scheme</key>
+			<string>sytue-photos</string>
+		</dict>
+		<dict>
+			<key>actions</key>
+			<array>
+				<string>open</string>
+			</array>
+			<key>name</key>
+			<string>Sytue Bases</string>
+			<key>product</key>
+			<string>bases</string>
+			<key>scheme</key>
+			<string>sytue-bases</string>
+		</dict>
+		<dict>
+			<key>actions</key>
+			<array>
+				<string>open</string>
+			</array>
+			<key>name</key>
+			<string>Sytue ERP</string>
+			<key>product</key>
+			<string>erp</string>
+			<key>scheme</key>
+			<string>sytue-erp</string>
+		</dict>
+	</array>
+</dict>
+</plist>

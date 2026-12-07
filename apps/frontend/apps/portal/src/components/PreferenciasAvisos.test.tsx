@@ -278,6 +278,8 @@ describe('PreferenciasAvisos', () => {
       ),
     ).toEqual(['mail:messages', 'mail:accessRequests', 'mail:accessGranted']);
     expect(grupo?.textContent).toContain(en['inbox.prefsKind.messages']);
+    // El correo retenido hasta pasar a la bóveda es crítico: fijo, aunque se calle Mail.
+    expect(tipoFijo('mail:heldMail')?.disabled).toBe(true);
     // Los tipos no se cuelan entre los interruptores de producto.
     expect(interruptores().map((i) => i.dataset['origen'])).not.toContain(undefined);
 

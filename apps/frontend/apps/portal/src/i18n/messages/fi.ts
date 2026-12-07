@@ -89,6 +89,7 @@ export const fi: AppCatalog<typeof en> = {
   'inbox.prefsKindsOf': 'Sovelluksen {app} ilmoitukset tyypeittäin',
   'inbox.prefsKindCritical': 'Aina käytössä: nämä vaativat toimiasi',
   'inbox.prefsKind.messages': 'Uudet sähköpostit',
+  'inbox.prefsKind.heldMail': 'Holviin siirtoa odottava posti',
   'inbox.prefsKind.directMessages': 'Yksityisviestit',
   'inbox.prefsKind.mentions': 'Maininnat',
   'inbox.prefsKind.invitations': 'Kutsut',
@@ -753,6 +754,8 @@ export const fi: AppCatalog<typeof en> = {
   'search.partial':
     '{sources} ei vastannut, joten osa tuloksista voi puuttua. Yritä hetken kuluttua uudelleen.',
   'search.partialJoin': ' ja ',
+  'recent.onDevice':
+    'Ei näytetä tässä: {sources}. Toiminta on salattu laitteillasi; näet sen kyseisessä sovelluksessa.',
   'search.showing': 'Näytetään {count}/{total} tulosta.',
   'search.loadMore': 'Lataa lisää tuloksia',
   'search.loadMoreFailed': 'Lisää tuloksia ei voitu ladata. Yritä uudelleen.',

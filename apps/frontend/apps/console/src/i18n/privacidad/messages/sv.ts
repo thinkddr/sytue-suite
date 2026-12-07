@@ -81,6 +81,15 @@ export const sv: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Fristen förlängd',
   'privacidad.evento.erasureStarted': 'Radering startad',
   'privacidad.evento.erasureCompleted': 'Radering klar',
+  'privacidad.copia.titulo': 'Kopia av uppgifterna',
+  'privacidad.copia.explica':
+    'Personen skapar kopian själv under ”Dina uppgifter”, med sin egen inloggning: då kommer även det som är end-to-end-krypterat med, som bara öppnas på personens enheter, och ingen i organisationen ser den. Personen får ett mejl med länken, och historiken noterar när kopian skapas.',
+  'privacidad.copia.pedir': 'Be om kopian',
+  'privacidad.copia.pedida': 'Mejl skickat: personen kan nu skapa sin kopia.',
+  'privacidad.copia.sinCuenta':
+    'Den här personen har inget konto i din organisation: ta fram kopian för hand och skriv i beslutet vad personen fick.',
+  'privacidad.evento.copyRequested': 'Ombedd att skapa sin kopia',
+  'privacidad.evento.copyExported': 'Har skapat sin kopia',
   'privacidad.supresion.titulo': 'Radera kontot',
   'privacidad.supresion.explica':
     'Kontot stängs direkt och oåterkalleligt, och dess inloggningsmetoder raderas. Inom några minuter anonymiseras profilen och det som andra tjänster sparar om personen raderas. Det personen skapat för organisationen (brevlåda, filer, händelser) stannar i organisationen.',

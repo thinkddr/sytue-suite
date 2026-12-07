@@ -146,6 +146,11 @@ config:
     -----END CERTIFICATE-----
   # OID de política, si la autoridad elegida exige uno.
   selloPolitica: ""
+  # Raíces (PEM) en las que se confía al VERIFICAR las firmas de un PDF. Vacío, verificar
+  # dice si el documento cambió después de firmarlo y si el sello es bueno, pero no si el
+  # firmante es de confianza («sin anclas»). Elegirlas (p. ej. de la lista de confianza
+  # de la UE) es decisión del despliegue; son certificados públicos, no secretos.
+  firmaAnclas: ""
   # Secret con `sello-usuario` y `sello-clave` para las autoridades que piden
   # autenticación básica. La credencial NUNCA en values: con ella se emiten sellos
   # a nombre de la organización.

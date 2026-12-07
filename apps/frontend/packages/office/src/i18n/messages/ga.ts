@@ -2491,6 +2491,8 @@ export const ga: AppCatalog<typeof en> = {
   'pdf.kind.Polygon': 'Polagán',
   'pdf.kind.FreeText': 'Bosca téacs',
   'pdf.kind.Stamp': 'Stampa',
+  'pdf.fields.xfaDynamic':
+    'Foirm dhinimiciúil XFA: gineann an léitheoir a leathanaigh agus ní thaispeántar anseo iad. Sábháiltear a líonann tú, agus taispeánfaidh Acrobat nó Foxit san fhoirm é.',
   'pdf.fields.empty': 'Níl aon réimsí foirme sa doiciméad seo.',
   'pdf.fields.checked': 'Ticeáilte',
   'pdf.fields.choose': 'Roghnaigh…',
@@ -2526,12 +2528,18 @@ export const ga: AppCatalog<typeof en> = {
   'pdf.verify.reason.sello_no_confiable': 'Ní iontaofa an t-údarás stampaí ama.',
   'pdf.verify.reason.limite': 'Gan fíorú: tá níos mó sínithe sa doiciméad ná mar a sheiceáiltear.',
   'pdf.verify.reason.serie_negativa': 'Teastas neamhbhailí: sraithuimhir dhiúltach.',
+  'pdf.verify.reason.algoritmo_debil':
+    'Úsáideann sé seanalgartam (SHA-1) nach meastar a bheith slán a thuilleadh: seiceáiltear an síniú, ach ní ghlactar leis mar shíniú lánbhailí.',
+  'pdf.verify.reason.revocado': 'Bhí teastas an tsínitheora cúlghairthe ag an am ábhartha.',
+  'pdf.verify.reason.formulario_relleno': 'Tar éis an tsínithe, níor líonadh ach réimsí foirme.',
   'pdf.verify.reason.sin_atributos':
     'Níl aon tréithe sínithe ag an síniú (gan am ná cineál ábhair sínithe).',
   'pdf.verify.certificate': '{subject}, arna eisiúint ag {issuer}',
   'pdf.verify.validity': 'Deimhniú bailí ó {from} go {to}',
   'pdf.verify.timestamp': 'Stampa ama: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Gan stampa ama',
+  'pdf.verify.notRevoked':
+    'Níor cúlghaireadh é, de réir na sonraí bailíochtaithe atá leabaithe sa doiciméad ({date}).',
   'pdf.verify.changesAllowed':
     'Ina dhiaidh sin, níor cuireadh ach sínithe eile nó sonraí bailíochtaithe leis.',
   'pdf.verify.changesPages': 'Athraithe tar éis é a shíniú: leathanaigh {pages}.',
@@ -2921,6 +2929,8 @@ export const ga: AppCatalog<typeof en> = {
   'pdf.edit.layerUnnamed': 'Sraith gan ainm',
   'pdf.edit.fits': 'Luíonn sé i {pt} pt',
   'pdf.edit.unknownLettersShort': 'litreacha anaithnide',
+  'pdf.error.xfaDynamic':
+    'Is foirm dhinimiciúil XFA (LiveCycle) í seo: gineann an léitheoir a leathanaigh agus ní féidir í a líonadh anseo.',
   'pdf.error.unknownLetters':
     'Ní insíonn cló an téacs seo cé na litreacha a úsáideann sé, mar sin ní féidir é a athscríobh. Is féidir é a scriosadh.',
   'pdf.edit.subsetShort': 'cló fo-thacair',

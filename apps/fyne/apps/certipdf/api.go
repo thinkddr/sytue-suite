@@ -74,6 +74,10 @@ type Campo struct {
 	SoloLectura  bool     `json:"solo_lectura"`
 	VariasLineas bool     `json:"varias_lineas,omitempty"`
 	Contrasena   bool     `json:"contrasena,omitempty"`
+	// Multiple: lista que admite varias opciones; Valor son las elegidas, una por línea.
+	Multiple bool `json:"multiple,omitempty"`
+	// Calculado: su valor sale de otros campos y el motor lo recalcula al rellenar.
+	Calculado bool `json:"calculado,omitempty"`
 }
 
 // FirmaLeida es lo que una firma DECLARA. Nada de esto está verificado: ver el
@@ -158,10 +162,13 @@ type Contenido struct {
 	Adjuntos    []Adjunto        `json:"adjuntos"`
 	Anotaciones []AnotacionLeida `json:"anotaciones"`
 	Campos      []Campo          `json:"campos"`
-	Firmas      []FirmaLeida     `json:"firmas"`
-	Cifrado     bool             `json:"cifrado"`
-	Permisos    Permisos         `json:"permisos"`
-	Huella      Huella           `json:"huella"`
+	// XFA es la clase de formulario XFA: en uno «dinamico» las páginas las genera el
+	// lector y Campos son los de su plantilla. Vacío si no es XFA.
+	XFA      string       `json:"xfa,omitempty"`
+	Firmas   []FirmaLeida `json:"firmas"`
+	Cifrado  bool         `json:"cifrado"`
+	Permisos Permisos     `json:"permisos"`
+	Huella   Huella       `json:"huella"`
 }
 
 // AnotacionNueva es una anotación que se pide poner (`op: anotar`): el `AnotacionNueva`

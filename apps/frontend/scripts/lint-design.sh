@@ -151,10 +151,13 @@ fi
 # pantalla que ve el 100% de los usuarios. Ahí seguía vivo `min-height:100vh` en
 # el <body> del login mientras este gate salía en verde, porque su BUSCAR es
 # `apps packages` relativo a apps/frontend y services/ no existe para él.
-# El patrón del segundo grep es `[0-9]vh` seguido de algo que no sea letra: así
-# caza `100vh;` dentro de la cadena CSS y no `100dvh`, que es el arreglo.
+# El patrón del segundo grep es un NÚMERO seguido de `vh` y de algo que no sea letra:
+# así caza `100vh;` dentro de la cadena CSS y no `100dvh`, que es el arreglo. El
+# número empieza donde no hay letra ni dígito delante: con `[0-9]vh` a secas saltaba
+# con la marca de vídeo `"m4vh"` de Cast (services/cast/internal/domain), que no es
+# ninguna altura.
 VH="$( { grep -rnE "h-screen|min-h-screen|100vh|[0-9]vh\]" "${BUSCAR[@]}" 2>/dev/null
-         grep -rnE "[0-9]vh([^a-z]|$)" ../../services --include='*.go' 2>/dev/null; } |
+         grep -rnE "(^|[^a-zA-Z0-9])[0-9]+vh([^a-z]|$)" ../../services --include='*.go' 2>/dev/null; } |
   grep -vE ":[[:space:]]*(//|\*|/\*)" || true)"
 if [ -n "$VH" ]; then
   echo "✗ Altura en vh: en Chrome Android mide más que la pantalla visible y corta el contenido."

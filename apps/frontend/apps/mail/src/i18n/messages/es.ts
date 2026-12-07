@@ -202,6 +202,7 @@ export const es: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Ventana de deshacer guardada',
   'settings.readingSaved': 'Ajustes de lectura guardados',
+  'settings.onThisDevice': 'En este dispositivo',
   'settings.readingTitle': 'Lectura',
   'settings.autoAdvanceTitle': 'Después de archivar o eliminar',
   'settings.autoAdvanceDescription':

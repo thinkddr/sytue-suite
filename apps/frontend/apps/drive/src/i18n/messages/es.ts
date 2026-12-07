@@ -226,6 +226,9 @@ export const es: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 seleccionado', other: '{count} seleccionados' },
   'files.selection.move': 'Mover',
   'files.selection.download': 'Descargar',
+  'files.zip.tooLarge':
+    'Lo elegido pasa de 512 MB: no cabe en un ZIP preparado en el navegador. Se puede descargar por partes.',
+  'files.zip.failed': 'No se pudo preparar el ZIP.',
   'files.selection.trash': 'Papelera',
   'files.selection.clear': 'Quitar la selección',
   'shortcuts.title': 'Atajos de teclado',

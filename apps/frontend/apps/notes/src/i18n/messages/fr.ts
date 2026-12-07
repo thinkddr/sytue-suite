@@ -553,6 +553,7 @@ export const fr: AppCatalog<typeof en> = {
   'editor.expandDesc': 'Une section qui s’ouvre et se ferme',
   'editor.tableDesc': 'Lignes et colonnes',
   'editor.columnsDesc': 'Répartissez le contenu en colonnes',
+  'editor.removeColumns': 'Retirer les colonnes',
   'editor.hrDesc': 'Séparez les sections par une ligne',
   'editor.statusDesc': 'Une étiquette de couleur pour le statut',
   'editor.dateDesc': 'Une date choisie dans le calendrier',

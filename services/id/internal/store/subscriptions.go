@@ -6,6 +6,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -17,16 +18,37 @@ import (
 
 const subscriptionCols = `org_id, provider_customer_id, provider_subscription_id,
 	status, seats, unit_price_cents, currency, paid_until,
-	created_at, updated_at, plan`
+	created_at, updated_at, plan, previous_unit_price_cents, price_changed_at`
 
-func scanSubscription(row pgx.Row) (domain.OrgSubscription, error) {
+// subscriptionColsDe son las mismas columnas con el alias de la tabla delante,
+// para los JOIN: subscription_payments también tiene org_id, status, currency,
+// created_at y updated_at, y sin alias PostgreSQL contesta «column reference is
+// ambiguous». Salen de subscriptionCols para que una columna nueva no se olvide
+// en una de las dos listas.
+func subscriptionColsDe(alias string) string {
+	cols := strings.Split(subscriptionCols, ",")
+	for i, c := range cols {
+		cols[i] = alias + "." + strings.TrimSpace(c)
+	}
+	return strings.Join(cols, ", ")
+}
+
+// scanSubscription lee subscriptionCols y, detrás, las columnas que añada un
+// JOIN (`extra`).
+func scanSubscription(row pgx.Row, extra ...any) (domain.OrgSubscription, error) {
 	var sub domain.OrgSubscription
-	var paidUntil *time.Time
-	err := row.Scan(&sub.OrgID, &sub.ProviderCustomerID, &sub.ProviderSubscriptionID,
+	var paidUntil, rebajadoEn *time.Time
+	var precioAnterior *int
+	err := row.Scan(append([]any{
+		&sub.OrgID, &sub.ProviderCustomerID, &sub.ProviderSubscriptionID,
 		&sub.Status, &sub.Seats, &sub.UnitPriceCents, &sub.Currency, &paidUntil,
-		&sub.CreatedAt, &sub.UpdatedAt, &sub.Plan)
+		&sub.CreatedAt, &sub.UpdatedAt, &sub.Plan, &precioAnterior, &rebajadoEn,
+	}, extra...)...)
 	if paidUntil != nil {
 		sub.PaidUntil = *paidUntil
+	}
+	if precioAnterior != nil && rebajadoEn != nil {
+		sub.PrecioAnteriorCents, sub.PrecioRebajadoEn = *precioAnterior, *rebajadoEn
 	}
 	return sub, err
 }
@@ -109,10 +131,12 @@ func (s *Store) RegisterSubscriptionCheckout(ctx context.Context, orgID, custome
 		// que permite al webhook comprobar que el importe que Mollie dice haber
 		// cobrado es EXACTAMENTE el del contrato que se le pidió. Solo si no hay
 		// una suscripción activa: un checkout nuevo no pisa un contrato vigente.
+		// Un contrato nuevo no hereda el precio de antes de una rebaja del anterior.
 		if _, err := q.Exec(ctx, `INSERT INTO org_subscriptions (org_id, provider_customer_id, seats, plan, unit_price_cents)
 			VALUES ($1,$2,$3,$4,$5) ON CONFLICT (org_id) DO UPDATE SET
 			provider_customer_id=excluded.provider_customer_id, seats=excluded.seats,
-			plan=excluded.plan, unit_price_cents=excluded.unit_price_cents
+			plan=excluded.plan, unit_price_cents=excluded.unit_price_cents,
+			previous_unit_price_cents=NULL, price_changed_at=NULL
 			WHERE org_subscriptions.status <> 'active'`, orgID, customerID, seats, plan, amountCents/seats); err != nil {
 			return errf("RegisterSubscriptionCheckout subscription", err)
 		}
@@ -127,29 +151,31 @@ func (s *Store) RegisterSubscriptionCheckout(ctx context.Context, orgID, custome
 func (s *Store) SubscriptionForPayment(ctx context.Context, paymentID string) (domain.OrgSubscription, int, string, error) {
 	var amount int
 	var paymentStatus string
-	row := s.DB().QueryRow(ctx, `SELECT `+subscriptionCols+`, p.amount_cents, p.status
+	row := s.DB().QueryRow(ctx, `SELECT `+subscriptionColsDe("s")+`, p.amount_cents, p.status
 		FROM subscription_payments p JOIN org_subscriptions s ON s.org_id=p.org_id
 		WHERE p.provider_payment_id=$1`, paymentID)
-	sub, err := scanSubscriptionWithPayment(row, &amount, &paymentStatus)
+	sub, err := scanSubscription(row, &amount, &paymentStatus)
 	return sub, amount, paymentStatus, errf("SubscriptionForPayment", err)
-}
-
-func scanSubscriptionWithPayment(row pgx.Row, amount *int, status *string) (domain.OrgSubscription, error) {
-	var sub domain.OrgSubscription
-	var paidUntil *time.Time
-	err := row.Scan(&sub.OrgID, &sub.ProviderCustomerID, &sub.ProviderSubscriptionID,
-		&sub.Status, &sub.Seats, &sub.UnitPriceCents, &sub.Currency, &paidUntil,
-		&sub.CreatedAt, &sub.UpdatedAt, &sub.Plan, amount, status)
-	if paidUntil != nil {
-		sub.PaidUntil = *paidUntil
-	}
-	return sub, err
 }
 
 func (s *Store) SubscriptionForProviderID(ctx context.Context, providerID string) (domain.OrgSubscription, error) {
 	sub, err := scanSubscription(s.DB().QueryRow(ctx, `SELECT `+subscriptionCols+
 		` FROM org_subscriptions WHERE provider_subscription_id=$1`, providerID))
 	return sub, errf("SubscriptionForProviderID", err)
+}
+
+// RebajarPrecioDeContrato deja el contrato vivo de la organización en
+// `aCents` por usuario, recordando el precio de antes y cuándo cambió
+// (domain.OrgSubscription.CobraLoFirmado). Solo si sigue activo y con el precio
+// `deCents` que se leyó: si otro lo cambió entretanto, no pisa nada y dice false.
+func (s *Store) RebajarPrecioDeContrato(ctx context.Context, orgID string, deCents, aCents int, cuando time.Time) (bool, error) {
+	tag, err := s.DB().Exec(ctx, `UPDATE org_subscriptions SET
+		previous_unit_price_cents=unit_price_cents, unit_price_cents=$3, price_changed_at=$4
+		WHERE org_id=$1 AND unit_price_cents=$2 AND status='active'`, orgID, deCents, aCents, cuando)
+	if err != nil {
+		return false, errf("RebajarPrecioDeContrato", err)
+	}
+	return tag.RowsAffected() == 1, nil
 }
 
 // RecordVerifiedPayment aplica un estado obtenido por GET autenticado a Mollie.

@@ -27,10 +27,10 @@
 // Sin llamadas: «Reuniones» no se pinta y `Conectar` se queda nil. «Llamar» de la
 // cabecera solo sale con una cuenta de Teams o de Google, como «Reunión de Microsoft
 // Teams» o «Reunión de Google Meet»: crea el enlace y lo publica en el canal, y se entra
-// con la app oficial (D-21). OJO: la
-// pantalla (`apps/rooms`) importa `apps/fyne/llamada` sin condición, así que este binario
-// todavía ENLAZA LiveKit aunque no lo use; dejarlo fuera pide la etiqueta `edicionlocal`
-// en ese paquete (§5.3), que es un cambio compartido pendiente.
+// con la app oficial (D-21). La pantalla (`apps/rooms`) importa `apps/fyne/llamada`, que
+// con `edicionlocal` es solo su API vacía (`llamada_sin.go`, sin LiveKit), y deja fuera
+// su cifrado y su cliente de Matrix (`matrix.go`, `llamada_cifrada.go`): este binario no
+// enlaza `cifrado`, `sesion`, `nucleo/matrix` ni `nucleo/auth` (local/guardian_test.go).
 package main
 
 import (
@@ -55,11 +55,14 @@ import (
 )
 
 // La pantalla habla con el agregador como con el servicio de Rooms, y le pide las
-// reuniones de Teams y de Meet (RO-05, RO-06).
+// reuniones de Teams y de Meet (RO-05, RO-06). Pasar un canal a privado lo decide el
+// agregador canal a canal: solo donde el proveedor sabe (Matrix) y quien mira puede.
 var (
 	_ rooms.Servicio         = (*chat.Agregador)(nil)
 	_ rooms.CreadorReuniones = (*chat.Agregador)(nil)
 	_ rooms.Presencias       = (*chat.Agregador)(nil).Presencias
+	_ rooms.HacedorPrivado   = (*chat.Agregador)(nil)
+	_ rooms.DecidePrivado    = (*chat.Agregador)(nil)
 )
 
 func main() {

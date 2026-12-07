@@ -45,6 +45,12 @@ export const et: Catalog = {
     'Mõistan, et kõik pärast krüpteerimisele üleminekut kirjutatu läheb kaotsi',
   'vault.releaseSignIn': 'Isiku kinnitamiseks palub Sytue ID teil esmalt uuesti sisse logida.',
   'vault.releaseFailed': 'Serveri andmete juurde naasmine ebaõnnestus. Proovige uuesti.',
+  'vault.retiredBody':
+    'Selle rakenduse andmed krüpteeriti arvuti- või mobiilirakendusest ja rakendused seda krüpteerimist enam ei kasuta. Jätkamiseks naaske koopia juurde, mille server tol hetkel säilitas. Kõik, mis kirjutati hiljem mis tahes seadmes, läheb kaotsi ja seda ei saa taastada.',
+  'vault.releaseElsewhere':
+    'Selle rakenduse andmed krüpteeriti arvuti- või mobiilirakendusest ja rakendused seda krüpteerimist enam ei kasuta. Serveri andmete juurde naasmiseks avage rakendus, millele need kuuluvad.',
+  'vault.releaseBuilding':
+    'Selle rakenduse andmete krüpteerimist alustati teises seadmes ja see pole veel lõppenud. Proovige hiljem uuesti.',
   'vault.moveTitle': 'Teisalda Drive krüpteeritud seifi',
   'vault.moveOffer':
     'Sinu Drive on endiselt salvestatud eelmise krüpteeringuga. Teisalda see seifi, mida kasutavad veeb ja sinu teised seadmed.',
@@ -62,9 +68,9 @@ export const et: Catalog = {
     "Teine seade teisaldab sinu Drive'i krüpteeritud seifi. Oota, kuni see lõpeb, ja proovi uuesti.",
   'vault.copyCancel': 'Tühista kopeerimine',
   'vault.copyCancelHint':
-    'Kui kopeerimine on seisma jäänud, võid selle tühistada: midagi ei kustutata ja saad seda sellest seadmest korrata.',
+    'Kui kopeerimine on seisma jäänud, võid selle tühistada: midagi ei kustutata.',
   'vault.releaseNotice':
-    'Selle rakenduse andmed krüpteeriti arvuti- või mobiilirakendusest. Siin on näha koopia, mille server tol hetkel säilitas; hiljem kirjutatu on ainult krüpteeritud andmetes. Kui neid enam avada ei saa, saate naasta serveri andmete juurde.',
+    'Selle rakenduse andmed krüpteeriti arvuti- või mobiilirakendusest ja rakendused seda krüpteerimist enam ei kasuta. Siin on näha koopia, mille server tol hetkel säilitas. Selle muutmiseks naaske serveri andmete juurde.',
   'notifications.kind.security.storage.released':
     '{name}: naasmine teie serveris olevate andmete juurde',
   'vault.signInAgain': 'Logi uuesti Sytue ID-sse',
@@ -75,6 +81,8 @@ export const et: Catalog = {
   'vault.emptyUnderstood': 'Saan aru, et kadunud võtmega krüptitud andmed kustutatakse',
   'vault.failed':
     'Krüptitud andmeid ei õnnestunud avada. Proovi uuesti või logi uuesti Sytue ID-sse. Kui võti on kadunud, võid selle rakenduse krüptitud andmed tühjendada.',
+  'vault.accessDenied':
+    'Sinu kontol pole praegu selles organisatsioonis juurdepääsu oma krüptitud andmetele. Kui arvad, et see on viga, pöördu oma organisatsiooni haldajate poole.',
   'vault.moreInfo': 'Lisateave',
   'vault.attention': 'Sinu krüpteeritud andmed vajavad tähelepanu',
   'matrix.incoming': 'Kinnita see seade',
@@ -132,6 +140,9 @@ export const et: Catalog = {
   'shell.skipToContent': 'Hüppa sisu juurde',
   'shell.appSwitcher': 'Sytue One — komplekti rakendused',
   'shell.apps': 'Sytue One rakendused',
+  'shell.sections': 'Jaotised',
+  'shell.sections.home': 'Avaleht',
+  'shell.sections.open': 'Mine teise jaotisesse',
   'shell.shortcutHint': 'Kiirklahv: {keys}',
   'shell.shortcuts.title': 'Kiirklahvid',
   'shell.shortcuts.group': 'Kogu komplekt',
@@ -246,6 +257,8 @@ export const et: Catalog = {
   'notifications.mailUnread': { one: '{count} lugemata kiri', other: '{count} lugemata kirja' },
   'notifications.markAllRead': 'Märgi kõik loetuks',
   'notifications.kind.mail.message.received': 'Uus e-kiri saatjalt {from}',
+  'notifications.kind.mail.inbound.deferred':
+    'Sinu uus post ootab: ava Mail ja vii see hoidlasse. Muidu saadetakse see mõne päeva pärast saatjatele tagasi.',
   'notifications.kind.calendar.invitation': '{actor} kutsus teid: „{title}“',
   'notifications.kind.calendar.reminder.due': 'Meeldetuletus: {title}',
   'notifications.kind.notes.reminder.due': 'Meeldetuletus: {title}',
@@ -339,6 +352,7 @@ export const et: Catalog = {
   'account.language': 'Keel',
   'account.languageRestart': 'Rakendub rakenduse järgmisel avamisel',
   'account.myAccount': 'Minu konto (Sytue ID)',
+  'account.deleteAccount': 'Kustuta minu konto',
   'account.signIn': 'Logi sisse',
   'account.signedOutTitle': 'Te pole sisse logitud',
   'account.signedOutDescription': "Logige sisse oma Sytue One'i kontoga, et näha siin oma andmeid.",
@@ -346,8 +360,11 @@ export const et: Catalog = {
   'account.signOutFailed':
     'Sellest seadmest väljalogimine ebaõnnestus. Drive võib olla endiselt ühendatud. Proovi uuesti.',
   'account.signOutPending.title': 'Üles laadimata märkmed',
+  'account.signOutPending.titleMixed': 'Saatmata muudatused',
   'account.signOutPending.body':
     'Notepadsil on selles seadmes märkmeid, mida pole veel üles laaditud ({count}). Välja logides need kustutatakse sellest.',
+  'account.signOutPending.bodyMixed':
+    'Selles seadmes on muudatusi, mida pole veel saadetud ({count}): Notepadsi märkmed, järjekorras e-kirjad või üleslaadimised. „Laadi üles ja logi välja“ saadab ainult märkmed ega saa seda teha, kuni Notes palub naasta serveri andmete juurde: see tuleb enne Notesis ära teha. Ülejäänu saadetakse, kui selle rakendus avatakse ühendusega. Loobumisel kustutatakse sellest seadmest kõik.',
   'account.signOutPending.upload': 'Laadi üles ja logi välja',
   'account.signOutPending.discard': 'Loobu ja logi välja',
   'presence.online': 'Võrgus',

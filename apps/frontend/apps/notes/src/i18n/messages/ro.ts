@@ -554,6 +554,7 @@ export const ro: AppCatalog<typeof en> = {
   'editor.expandDesc': 'O secțiune care se deschide și se închide',
   'editor.tableDesc': 'Rânduri și coloane',
   'editor.columnsDesc': 'Așază conținutul pe coloane',
+  'editor.removeColumns': 'Elimină coloanele',
   'editor.hrDesc': 'Separă secțiunile cu o linie',
   'editor.statusDesc': 'O etichetă colorată pentru stare',
   'editor.dateDesc': 'O dată aleasă din calendar',

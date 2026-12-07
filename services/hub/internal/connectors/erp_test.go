@@ -15,7 +15,7 @@ import (
 
 func TestERPConnectorSearchAndRecent(t *testing.T) {
 	var gotAuth, gotQuery string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(conFuente(t, "erp", fuenteLegacy, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/search" {
 			t.Errorf("ruta inesperada: %s (quiero /api/v1/search)", r.URL.Path)
 		}
@@ -71,7 +71,7 @@ func TestERPConnectorSearchAndRecent(t *testing.T) {
 	}
 
 	// 2. Recent sin término
-	recentHits, err := c.Recent(context.Background(), "tok-xyz", 10)
+	recentHits, err := c.Recent(deAna(), "tok-xyz", 10)
 	if err != nil {
 		t.Fatalf("Recent: %v", err)
 	}

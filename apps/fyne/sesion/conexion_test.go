@@ -257,7 +257,7 @@ func TestOfflineScopeRejectsOtherAppSessionBeforeWatcherAdoptsIt(t *testing.T) {
 	aparte(t)
 	ajustes.MarcarSesion()
 	generation := ajustes.Leer().Sesion
-	s := &Suite{generacionSesion: generation}
+	s := &Suite{compartida: &compartida{generacionSesion: generation}}
 	if s.scopeCache() != generation {
 		t.Fatal("adopted session rejected")
 	}

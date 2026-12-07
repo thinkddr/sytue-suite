@@ -24,9 +24,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/notes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/red"
-	privateNotes "git.sytue.eu/sytue/one/apps/nucleo/notes"
 )
 
 // servidorDeImagenes es un servidor de imágenes `httptest` (TLS) que apunta cada
@@ -163,24 +161,17 @@ func TestLaImagenDeUnaNotaSaleSoloPorElPermisoPuntual(t *testing.T) {
 	}
 }
 
-// El repositorio de Sytue Office (`notes.NewLocal`) guarda la nota de imagen por URL tal
-// cual la deja la pantalla: su `data.url` y la imagen dentro, con su dirección por origen.
-func TestElAlmacenGuardaLaImagenDeLaDireccion(t *testing.T) {
+// El repositorio de Sytue Office (los cuadernos, con las reglas de `notes.NewLocal`)
+// guarda la nota de imagen por URL tal cual la deja la pantalla: su `data.url` y la imagen
+// dentro, con su dirección por origen.
+func TestLosCuadernosGuardanLaImagenDeLaDireccion(t *testing.T) {
 	ctx := t.Context()
-	rec, err := almacen.Abrir(context.Background(), t.TempDir(), "notes", "instalacion-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rec.Cerrar()
-	repo, err := privateNotes.NewLocal(rec.Config)
+	repo, _, _, err := abrirCuadernos(ctx, t.TempDir(), "instalacion-1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer repo.Close()
-	if err := almacen.Preparar(ctx, repo); err != nil {
-		t.Fatal(err)
-	}
-	svc, err := api.NewNotes("", nil, nil).WithPrivateData(notasLocales{repo, rec})
+	svc, err := api.NewNotes("", nil, nil).WithPrivateData(repo)
 	if err != nil {
 		t.Fatal(err)
 	}

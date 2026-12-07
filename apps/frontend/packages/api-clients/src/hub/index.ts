@@ -96,8 +96,12 @@ interface HubSearchWire {
     /** RFC3339 (Go *time.Time). */
     timestamp?: string;
   }[];
-  /** Un bloque por origen, con su latencia y su error parcial si lo hubo. */
-  sources?: { source: ProductKey; took_ms?: number; error?: string }[];
+  /**
+   * Un bloque por origen, con su latencia y su error parcial si lo hubo. `private`,
+   * solo en `/recent`: la fuente de ese producto ya no es la del servidor (ADR 0086)
+   * y su actividad vive en el repositorio privado de la persona.
+   */
+  sources?: { source: ProductKey; took_ms?: number; error?: string; private?: boolean }[];
   total?: number;
   has_more?: boolean;
   interpreted?: {
@@ -108,6 +112,14 @@ interface HubSearchWire {
     from?: string;
     to?: string;
   };
+}
+
+/** La actividad reciente con lo que el Hub dice de cada origen (`recentDetail`). */
+export interface RecentDetail {
+  results: SearchResult[];
+  fallidos: { source: ProductKey; error: string }[];
+  /** Productos cuya actividad vive en el repositorio privado: el Hub no la da. */
+  enDispositivo: ProductKey[];
 }
 
 /** Los orígenes que fallaron, del bloque `sources` del Hub. */
@@ -317,6 +329,16 @@ export class HubClient {
    * `limit` es POR ORIGEN, no total: el Hub lo acota a su maximo configurado.
    */
   async recent(options?: { sources?: ProductKey[]; limit?: number }): Promise<SearchResult[]> {
+    return (await this.recentDetail(options)).results;
+  }
+
+  /**
+   * `recent` con lo que el Hub dice de cada origen: los que fallaron (`fallidos`) y
+   * los que viven en el repositorio privado de la persona (`enDispositivo`), cuya
+   * actividad el Hub no da porque lo que tiene está congelado (ADR 0078, enmienda del
+   * 2026-12-06). Una pantalla que enseña la actividad tiene que decir que esos faltan.
+   */
+  async recentDetail(options?: { sources?: ProductKey[]; limit?: number }): Promise<RecentDetail> {
     const r = await this.http.json<HubSearchWire>({
       path: '/recent',
       query: {
@@ -324,7 +346,11 @@ export class HubClient {
         ...(options?.limit !== undefined ? { limit: options.limit } : {}),
       },
     });
-    return hitsToResults(r.hits);
+    return {
+      results: hitsToResults(r.hits),
+      fallidos: fallidosDe(r.sources),
+      enDispositivo: (r.sources ?? []).filter((s) => s.private === true).map((s) => s.source),
+    };
   }
 
   /**

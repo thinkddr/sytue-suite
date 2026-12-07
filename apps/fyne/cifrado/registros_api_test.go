@@ -6,6 +6,7 @@ package cifrado
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -14,7 +15,10 @@ import (
 	"fyne.io/fyne/v2/container"
 	fynetest "fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
+	"github.com/zalando/go-keyring"
 
+	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
@@ -25,45 +29,27 @@ var (
 	personaB = auth.IdentitySnapshot{Issuer: "https://id", Client: "contacts", Subject: "persona-b", Organization: "acme"}
 )
 
-type matrixFalsa struct {
-	objeto   fyne.CanvasObject
-	retries  int
-	retiros  int
-	arrancar func() bool
-	arranco  []bool
-}
-
-func (m *matrixFalsa) Retire() { m.retiros++ }
-
-func (m *matrixFalsa) Objeto() fyne.CanvasObject { return m.objeto }
-
-// Retry es lo que haría PrivateApplication: preguntar a CanStart antes de abrir Matrix.
-func (m *matrixFalsa) Retry() {
-	m.retries++
-	m.arranco = append(m.arranco, m.arrancar())
-}
-
 type bancoRegistros struct {
-	t        *testing.T
-	host     *registros
-	matrix   *matrixFalsa
-	ui       chan func()
-	owner    auth.IdentitySnapshot
-	inside   bool
-	modos    map[string]string
-	fallo    error
-	mu       sync.Mutex
-	pedidos  []storage.Scope
-	montajes []*CuentaAPI
-	soltadas int
-	apiVista fyne.CanvasObject
+	t         *testing.T
+	host      *registros
+	sinSesion fyne.CanvasObject
+	ui        chan func()
+	owner     auth.IdentitySnapshot
+	inside    bool
+	modos     map[string]string
+	fallo     error
+	mu        sync.Mutex
+	pedidos   []storage.Scope
+	montajes  []*CuentaAPI
+	soltadas  int
+	apiVista  fyne.CanvasObject
 }
 
 func nuevoBancoRegistros(t *testing.T) *bancoRegistros {
 	t.Helper()
 	fynetest.NewTempApp(t)
 	b := &bancoRegistros{t: t, ui: make(chan func(), 8), owner: personaA, inside: true, modos: map[string]string{}, apiVista: widget.NewLabel("api")}
-	b.matrix = &matrixFalsa{objeto: widget.NewLabel("matrix")}
+	b.sinSesion = widget.NewLabel("sin sesión")
 	b.host = &registros{
 		product:   "contacts",
 		translate: func(k string) string { return k },
@@ -83,11 +69,10 @@ func nuevoBancoRegistros(t *testing.T) *bancoRegistros {
 			b.montajes = append(b.montajes, cuenta)
 			return ApplicationView{Object: b.apiVista, Detach: func() { b.soltadas++ }}, nil
 		},
-		dispatch: func(f func()) { b.ui <- f },
-		slot:     container.NewStack(),
+		dispatch:  func(f func()) { b.ui <- f },
+		slot:      container.NewStack(),
+		sinSesion: func() fyne.CanvasObject { return b.sinSesion },
 	}
-	b.host.matrix = b.matrix
-	b.matrix.arrancar = b.host.matrixPuedeEmpezar
 	return b
 }
 
@@ -109,21 +94,27 @@ func (b *bancoRegistros) enseña() fyne.CanvasObject {
 	return b.host.slot.Objects[0]
 }
 
-// Una cuenta en `legacy` va por la API, como la web, y Matrix no arranca: abrirlo
-// importaría los datos y congelaría la fuente que la web sigue usando.
-func TestRegistrosLegacyVaPorLaAPIYNoArrancaMatrix(t *testing.T) {
+// retenida es lo que dice la fuente retenida que enseña la app, o "" si enseña otra cosa.
+func (b *bancoRegistros) retenida() string {
+	b.t.Helper()
+	pila, ok := b.enseña().(*fyne.Container)
+	if !ok || len(pila.Objects) != 1 {
+		return ""
+	}
+	if v, ok := pila.Objects[0].(*ui.Vacio); ok {
+		return v.Descripcion
+	}
+	return ""
+}
+
+// Una cuenta en `legacy` va por la API, como la web.
+func TestRegistrosLegacyVaPorLaAPI(t *testing.T) {
 	b := nuevoBancoRegistros(t)
 	b.modos["persona-a"] = FuenteLegacy
 	b.host.adoptar()
-	if b.host.matrixPuedeEmpezar() {
-		t.Fatal("Matrix puede arrancar antes de decidir")
-	}
 	b.esperar()
 	if len(b.montajes) != 1 || b.enseña() != b.apiVista {
 		t.Fatalf("montajes %d; enseña %v", len(b.montajes), b.enseña())
-	}
-	if b.matrix.retries != 0 || b.host.matrixPuedeEmpezar() {
-		t.Fatalf("Matrix se arrancó para una cuenta legacy (retries %d)", b.matrix.retries)
 	}
 	want := storage.Scope{Tenant: "acme", Subject: "persona-a", Product: "contacts"}
 	if len(b.pedidos) != 1 || b.pedidos[0] != want || b.montajes[0].PrivateStorageScope() != want {
@@ -134,26 +125,36 @@ func TestRegistrosLegacyVaPorLaAPIYNoArrancaMatrix(t *testing.T) {
 	}
 }
 
-// Una fuente ya migrada (sus datos están en Matrix) sigue por Matrix, y solo para
-// esa cuenta.
-func TestRegistrosMigradaSigueEnMatrix(t *testing.T) {
-	for _, modo := range []string{"frozen", "private", "building"} {
-		t.Run(modo, func(t *testing.T) {
-			b := nuevoBancoRegistros(t)
-			b.modos["persona-a"] = modo
-			b.host.adoptar()
-			b.esperar()
-			if len(b.montajes) != 0 || b.enseña() != b.matrix.objeto {
-				t.Fatalf("montó la API para una fuente %s", modo)
-			}
-			if b.matrix.retries != 1 || !b.matrix.arranco[0] {
-				t.Fatalf("Matrix no arrancó: %v", b.matrix.arranco)
-			}
-			b.owner = personaB
-			if b.host.matrixPuedeEmpezar() {
-				t.Fatal("Matrix puede arrancar para otra cuenta sin decidir")
-			}
-		})
+// Una fuente que ya no está en `legacy` (sus datos se copiaron a Matrix) no monta la
+// API, que el servidor no deja escribir, ni Matrix, que las apps ya no usan: enseña la
+// fuente retenida. Sin Soltar, la vista dice dónde se suelta; con la fuente a medio
+// construir, que todavía no se puede.
+//
+// VISTO EN ROJO (2026-12-06) con la rama de Matrix de antes (destinoMatrix y la app de
+// Matrix en el hueco): «frozen: la app enseña "" en vez de la fuente retenida».
+func TestRegistrosFueraDeLegacyEnseñaLaFuenteRetenida(t *testing.T) {
+	soltar := func(context.Context, api.Session, storage.Scope) error { return nil }
+	for _, c := range []struct {
+		modo   string
+		soltar SoltarFuente
+		dice   string
+	}{
+		{"frozen", soltar, "vault.retiredBody vault.releaseSignIn"},
+		{"private", soltar, "vault.retiredBody vault.releaseSignIn"},
+		{"building", soltar, "vault.releaseBuilding"},
+		{"frozen", nil, "vault.releaseElsewhere"},
+	} {
+		b := nuevoBancoRegistros(t)
+		b.modos["persona-a"] = c.modo
+		b.host.devolver = c.soltar
+		b.host.adoptar()
+		b.esperar()
+		if len(b.montajes) != 0 {
+			t.Fatalf("%s: montó la API", c.modo)
+		}
+		if dice := b.retenida(); dice != c.dice {
+			t.Fatalf("%s: la app enseña %q en vez de la fuente retenida", c.modo, dice)
+		}
 	}
 }
 
@@ -174,12 +175,9 @@ func TestRegistrosOtraCuentaSueltaLaVistaYVuelveADecidir(t *testing.T) {
 	if err := vieja.Check(context.Background()); err == nil {
 		t.Fatal("la cuenta de la vista anterior sigue valiendo")
 	}
-	if b.host.matrixPuedeEmpezar() {
-		t.Fatal("Matrix puede arrancar antes de decidir la cuenta nueva")
-	}
 	b.esperar()
-	if b.matrix.retries != 1 || !b.matrix.arranco[0] || b.enseña() != b.matrix.objeto {
-		t.Fatal("la cuenta nueva, migrada, no fue a Matrix")
+	if b.retenida() == "" {
+		t.Fatal("la cuenta nueva, migrada, no enseña la fuente retenida")
 	}
 	// Refrescar el token (misma cuenta) no vuelve a decidir.
 	b.host.adoptar()
@@ -204,13 +202,14 @@ func TestRegistrosRespuestaDeOtraCuentaSeDescarta(t *testing.T) {
 	}
 }
 
-// Sin poder leer el modo no se elige nada: ni API ni Matrix, y se puede reintentar.
+// Sin poder leer el modo no se elige nada: ni la API ni la fuente retenida, y se puede
+// reintentar.
 func TestRegistrosSinModoNoEligeNada(t *testing.T) {
 	b := nuevoBancoRegistros(t)
 	b.fallo = errors.New("sin red")
 	b.host.adoptar()
 	b.esperar()
-	if len(b.montajes) != 0 || b.matrix.retries != 0 || b.host.matrixPuedeEmpezar() {
+	if len(b.montajes) != 0 || b.retenida() == "vault.releaseElsewhere" {
 		t.Fatal("eligió destino sin saber el modo")
 	}
 	b.fallo = nil
@@ -222,13 +221,17 @@ func TestRegistrosSinModoNoEligeNada(t *testing.T) {
 	}
 }
 
-// Fuera de la sesión no se pregunta nada: la de Matrix enseña «Iniciar sesión».
+// Fuera de la sesión no se pregunta nada: la app enseña su página de «Iniciar sesión»,
+// que ya no es la de Matrix.
+//
+// VISTO EN ROJO (2026-12-06) enseñando otra vista sin sesión, como la de Matrix de
+// antes: «preguntó el modo sin sesión, o no enseña la página de iniciar sesión».
 func TestRegistrosFueraNoPregunta(t *testing.T) {
 	b := nuevoBancoRegistros(t)
 	b.inside = false
 	b.host.adoptar()
-	if len(b.pedidos) != 0 || b.enseña() != b.matrix.objeto {
-		t.Fatal("preguntó el modo sin sesión")
+	if len(b.pedidos) != 0 || b.enseña() != b.sinSesion {
+		t.Fatal("preguntó el modo sin sesión, o no enseña la página de iniciar sesión")
 	}
 }
 
@@ -293,10 +296,9 @@ func TestRegistrosVolverAEntrarNoReviveLaVistaVieja(t *testing.T) {
 	}
 }
 
-// «Soltar la fuente» desde el panel de Matrix: solo para la cuenta que va por
-// Matrix, con una reidentificación si el servicio la pide y para la MISMA cuenta, y
-// otro intento si la época cambió entre leerla y soltarla; después Matrix se suelta
-// y la cuenta pasa a la API.
+// «Soltar la fuente» desde la fuente retenida: solo para la cuenta que la enseña, con
+// una reidentificación si el servicio la pide y para la MISMA cuenta, y otro intento si
+// la época cambió entre leerla y soltarla; después la cuenta pasa a la API.
 func TestRegistrosSoltarLaFuenteVuelveALaAPI(t *testing.T) {
 	b := nuevoBancoRegistros(t)
 	b.modos["persona-a"] = "frozen"
@@ -317,8 +319,8 @@ func TestRegistrosSoltarLaFuenteVuelveALaAPI(t *testing.T) {
 	b.host.reidentificar = func(context.Context) error { reidentificaciones++; return nil }
 	b.host.adoptar()
 	b.esperar()
-	if b.enseña() != b.matrix.objeto {
-		t.Fatal("una fuente congelada no fue a Matrix")
+	if b.retenida() == "" {
+		t.Fatal("una fuente congelada no enseña la fuente retenida")
 	}
 	if err := b.host.soltarFuente(context.Background()); err != nil {
 		t.Fatal(err)
@@ -329,12 +331,12 @@ func TestRegistrosSoltarLaFuenteVuelveALaAPI(t *testing.T) {
 	}
 	b.esperar() // soltada
 	b.esperar() // el modo nuevo
-	if b.matrix.retiros != 1 || len(b.montajes) != 1 || b.enseña() != b.apiVista || b.host.matrixPuedeEmpezar() {
-		t.Fatalf("retiros %d, montajes %d", b.matrix.retiros, len(b.montajes))
+	if len(b.montajes) != 1 || b.enseña() != b.apiVista {
+		t.Fatalf("montajes %d", len(b.montajes))
 	}
-	// Ya por la API: no hay nada que soltar desde Matrix.
+	// Ya por la API: no hay nada que soltar.
 	if err := b.host.soltarFuente(context.Background()); !errors.Is(err, auth.ErrAuthorizationChanged) || len(llamadas) != 3 {
-		t.Fatal("soltó una cuenta que no va por Matrix", err)
+		t.Fatal("soltó una cuenta que no enseña la fuente retenida", err)
 	}
 }
 
@@ -353,7 +355,251 @@ func TestRegistrosSoltarLaFuenteNoCruzaDeCuenta(t *testing.T) {
 	if err := b.host.soltarFuente(context.Background()); !errors.Is(err, auth.ErrAuthorizationChanged) || llamadas != 1 {
 		t.Fatalf("err %v, llamadas %d", err, llamadas)
 	}
-	if b.matrix.retiros != 0 {
-		t.Fatal("soltó Matrix sin soltar la fuente")
+	if len(b.ui) != 0 || len(b.pedidos) != 1 {
+		t.Fatal("volvió a decidir sin haber soltado la fuente")
+	}
+}
+
+// sinDecision falla si, en un rato, la app vuelve con otra decisión.
+func (b *bancoRegistros) sinDecision(que string) {
+	b.t.Helper()
+	select {
+	case f := <-b.ui:
+		f()
+		b.t.Fatal(que)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// Volver a mirar ya montó la API (la fuente se soltó a la vez en otro sitio, o el aviso
+// de otra app llegó antes): la vuelta del propio Soltar no la desmonta ni monta otra
+// encima, que se quedaría sin soltar.
+//
+// VISTO EN ROJO (2026-12-06): «después de soltar, la vista de la API se cambió por
+// otra».
+func TestRegistrosSoltadaConLaAPIYaMontadaNoMontaOtra(t *testing.T) {
+	b := nuevoBancoRegistros(t)
+	b.modos["persona-a"] = "frozen"
+	b.host.adoptar()
+	b.esperar()
+	b.mu.Lock()
+	b.modos["persona-a"] = FuenteLegacy
+	b.mu.Unlock()
+	b.host.revisar()
+	b.esperar()
+	if len(b.montajes) != 1 || b.enseña() != b.apiVista {
+		t.Fatalf("volver a mirar no montó la API (%d)", len(b.montajes))
+	}
+	b.host.soltada(personaA)
+	if b.enseña() != b.apiVista {
+		t.Fatal("después de soltar, la vista de la API se cambió por otra")
+	}
+	b.sinDecision("después de soltar se volvió a decidir con la API montada")
+}
+
+// Dos lecturas del modo que se cruzan montan UNA vista: «Reintentar» pulsado dos veces
+// antes de que se pinte la de cargar.
+//
+// VISTO EN ROJO (2026-12-06) sin comparar la ronda en decidido: «2 vistas montadas por
+// dos decisiones».
+func TestRegistrosDosLecturasCruzadasMontanUnaVista(t *testing.T) {
+	b := nuevoBancoRegistros(t)
+	b.fallo = errors.New("sin red")
+	b.host.adoptar()
+	b.esperar()
+	b.mu.Lock()
+	b.fallo = nil
+	b.modos["persona-a"] = FuenteLegacy
+	b.mu.Unlock()
+	b.host.decidir()
+	b.host.decidir()
+	b.esperar()
+	b.esperar()
+	if len(b.montajes) != 1 {
+		t.Fatalf("%d vistas montadas por dos decisiones", len(b.montajes))
+	}
+}
+
+// Volver a mirar con una decisión en marcha no monta otra vista: vale la última.
+//
+// VISTO EN ROJO (2026-12-06) sin comparar la ronda en la vuelta de revisar: «2 vistas
+// montadas al volver a mirar con una decisión en marcha».
+func TestRegistrosVolverAMirarConUnaDecisionEnMarcha(t *testing.T) {
+	b := nuevoBancoRegistros(t)
+	b.modos["persona-a"] = "frozen"
+	b.host.adoptar()
+	b.esperar()
+	b.mu.Lock()
+	b.modos["persona-a"] = FuenteLegacy
+	b.mu.Unlock()
+	b.host.revisar()
+	b.host.decidir()
+	b.esperar()
+	b.esperar()
+	if len(b.montajes) != 1 {
+		t.Fatalf("%d vistas montadas al volver a mirar con una decisión en marcha", len(b.montajes))
+	}
+}
+
+// modoDePrueba es el servidor de la prueba con la suite de verdad: el modo de la fuente
+// de la cuenta, que cambia cuando alguien la suelta.
+type modoDePrueba struct {
+	mu       sync.Mutex
+	modo     string
+	lecturas int
+}
+
+func (m *modoDePrueba) leer(context.Context, api.Session, storage.Scope) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.lecturas++
+	return m.modo, nil
+}
+
+func (m *modoDePrueba) leidas() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.lecturas
+}
+
+func (m *modoDePrueba) poner(modo string) {
+	m.mu.Lock()
+	m.modo = modo
+	m.mu.Unlock()
+}
+
+// suiteConCuenta es la suite de verdad con alice dentro: lo que se prueba es lo que la
+// app engancha a la suite, no solo el anfitrión suelto.
+func suiteConCuenta(t *testing.T) *sesion.Suite {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	t.Setenv("APPDATA", home)
+	keyring.MockInit()
+	a := appDeOne{fynetest.NewApp()}
+	t.Cleanup(a.Quit)
+	s := sesion.Abrir(a, "sytue.eu")
+	tokens := auth.Tokens{Issuer: s.URL("id"), Cliente: auth.ClientID, Access: "tok", Refresh: "r", Subject: "alice", Organizacion: "acme", Expiry: time.Now().Add(time.Hour)}
+	if err := s.Sesion.AdoptarCon(t.Context(), tokens); err != nil || !s.Estado().Dentro() {
+		t.Fatalf("alice no está dentro: %v", err)
+	}
+	return s
+}
+
+// registrosDePrueba monta una app de registros de `producto` sobre la suite; su vista de
+// la API es `vista`.
+func registrosDePrueba(t *testing.T, s *sesion.Suite, producto string, modo *modoDePrueba, soltar SoltarFuente, vista fyne.CanvasObject) *AplicacionRegistros[*MailApplicationRepository] {
+	t.Helper()
+	app, err := NuevaAplicacionRegistros(AplicacionRegistrosConfig[*MailApplicationRepository]{
+		Matrix: PrivateApplicationConfig[*MailApplicationRepository]{Suite: s, Product: producto, Translate: func(k string) string { return k }},
+		Modo:   modo.leer,
+		API:    func(Cuenta) (ApplicationView, error) { return ApplicationView{Object: vista}, nil },
+		Soltar: soltar,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { fyne.DoAndWait(app.Close) })
+	return app
+}
+
+// hastaQue espera, corriendo lo que la app dejó para el hilo de la interfaz, a que se
+// cumpla `cond`.
+func hastaQue(t *testing.T, que string, cond func() bool) {
+	t.Helper()
+	limite := time.Now().Add(5 * time.Second)
+	for {
+		var ok bool
+		fyne.DoAndWait(func() { ok = cond() })
+		if ok {
+			return
+		}
+		if time.Now().After(limite) {
+			t.Fatal(que)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// enseñaRetenida dice si la app enseña la fuente retenida.
+func enseñaRetenida(app interface{ Objeto() fyne.CanvasObject }) bool {
+	pila, ok := app.Objeto().(*fyne.Container)
+	if !ok || len(pila.Objects) != 1 {
+		return false
+	}
+	raiz, ok := pila.Objects[0].(*fyne.Container)
+	if !ok || len(raiz.Objects) != 1 {
+		return false
+	}
+	_, ok = raiz.Objects[0].(*ui.Vacio)
+	return ok
+}
+
+func enseñaVista(app interface{ Objeto() fyne.CanvasObject }, vista fyne.CanvasObject) bool {
+	pila, ok := app.Objeto().(*fyne.Container)
+	return ok && len(pila.Objects) == 1 && pila.Objects[0] == vista
+}
+
+// Quien suelta la fuente en la web o en otro dispositivo y vuelve a la app la encuentra
+// por la API, sin cerrarla del todo: One se queda semanas en la bandeja con su agenda
+// vacía, y una fuente retenida sin Soltar no tenía ningún botón. Mientras la fuente siga
+// retenida, volver no cambia la vista (la casilla sigue como estaba).
+//
+// VISTO EN ROJO (2026-12-06): «tras volver a la app sigue la fuente retenida».
+func TestRegistrosVolverALaAppMiraOtraVezLaFuente(t *testing.T) {
+	s := suiteConCuenta(t)
+	modo := &modoDePrueba{modo: "frozen"}
+	vista := widget.NewLabel("api")
+	app := registrosDePrueba(t, s, "contacts", modo, nil, vista)
+	fyne.DoAndWait(app.Start)
+	hastaQue(t, "una fuente congelada no enseña la fuente retenida", func() bool { return enseñaRetenida(app) })
+	var retenida fyne.CanvasObject
+	fyne.DoAndWait(func() { retenida = app.Objeto().(*fyne.Container).Objects[0] })
+
+	fyne.DoAndWait(func() { s.ProbarPrimerPlano(true) })
+	// Hasta que la vuelta de esa lectura haya pasado por el hilo de la interfaz.
+	hastaQue(t, "volver a la app no volvió a leer el modo", func() bool { return modo.leidas() == 2 && !app.host.revisando })
+	fyne.DoAndWait(func() {
+		if app.Objeto().(*fyne.Container).Objects[0] != retenida {
+			t.Error("la vista cambió con la fuente aún retenida")
+		}
+	})
+
+	modo.poner(FuenteLegacy)
+	fyne.DoAndWait(func() { s.ProbarPrimerPlano(true) })
+	hastaQue(t, "tras volver a la app sigue la fuente retenida", func() bool { return enseñaVista(app, vista) })
+}
+
+// Soltar la fuente en una app avisa a las demás de ese producto en el mismo proceso: en
+// Sytue One, la agenda del Hub y la libreta de Mail no tienen Soltar ni se ven, y al
+// cambiar de sección no se vuelve a la app.
+//
+// VISTO EN ROJO (2026-12-06): «la otra vista de la misma cuenta sigue en la fuente
+// retenida».
+func TestRegistrosSoltarAvisaALasDelMismoProducto(t *testing.T) {
+	s := suiteConCuenta(t)
+	modo := &modoDePrueba{modo: "frozen"}
+	soltar := func(context.Context, api.Session, storage.Scope) error { modo.poner(FuenteLegacy); return nil }
+	propia, otra := widget.NewLabel("contacts"), widget.NewLabel("libreta")
+	contactos := registrosDePrueba(t, s, "contacts", modo, soltar, propia)
+	libreta := registrosDePrueba(t, s, "contacts", modo, nil, otra)
+	ajena := &modoDePrueba{modo: "frozen"}
+	notas := registrosDePrueba(t, s, "notes", ajena, nil, widget.NewLabel("notes"))
+	fyne.DoAndWait(func() { contactos.Start(); libreta.Start(); notas.Start() })
+	hastaQue(t, "las fuentes congeladas no enseñan la fuente retenida", func() bool {
+		return enseñaRetenida(contactos) && enseñaRetenida(libreta) && enseñaRetenida(notas)
+	})
+	// Notes ya está en legacy en el servidor: si el aviso le llegara, lo montaría.
+	ajena.poner(FuenteLegacy)
+	if err := contactos.host.soltarFuente(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	hastaQue(t, "la app que soltó no pasa a la API", func() bool { return enseñaVista(contactos, propia) })
+	hastaQue(t, "la otra vista de la misma cuenta sigue en la fuente retenida", func() bool { return enseñaVista(libreta, otra) })
+	fyne.DoAndWait(func() {})
+	if n := ajena.leidas(); n != 1 || !enseñaRetenida(notas) {
+		t.Fatalf("soltar Contacts hizo mirar otra vez a Notes (%d lecturas)", n)
 	}
 }

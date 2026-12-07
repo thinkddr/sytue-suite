@@ -62,6 +62,21 @@ var catalogo = map[string][]string{
 	"cmd/diapos":    {"office"},
 	"cmd/calcus":    {"office"},
 	"cmd/certipdf":  {"office"},
+	// Lo de cada `cmd/<app>` que pasa a sección (`apps/fyne/conjunto`): el mismo catálogo
+	// que su `cmd`, que es el que conjunto.Solo carga (Seccion.Traductor). Las filas de las
+	// que aún no existen no estorban: así el que mueve una app no toca esta tabla.
+	"secciones/bases":    {"bases"},
+	"secciones/erp":      {"erp"},
+	"secciones/docus":    {"office"},
+	"secciones/calcus":   {"office"},
+	"secciones/diapos":   {"office"},
+	"secciones/certipdf": {"office"},
+	"secciones/notes":    {"notes"},
+	"secciones/drive":    {"drive"},
+	"secciones/photos":   {"photos"},
+	"secciones/contacts": {"contacts"},
+	"secciones/mail":     {"mail"},
+	"secciones/hub":      {"console", "portal"},
 	// Sytue Office, la edición local (PLAN-EDICION-LOCAL §5.14): cada app, el catálogo de
 	// su par conectado. Sus textos PROPIOS (Ajustes, cuentas, nube…) no tienen web: van
 	// en tablas `map[string][2]string` de su paquete, que clavesPropias da de alta.
@@ -303,6 +318,7 @@ var literalesQueNoSonClaves = map[string]bool{
 	"pages.withdrawal.requested": true,
 	"rooms.report":               true,
 	"cast.report":                true,
+	"mail.inbound.deferred":      true,
 	// El tipo del aviso del Hub que desbloquea en vivo la franja de solo lectura
 	// (`peticion.Opciones.Concedido`): se compara con el `type` que llega, no se
 	// traduce. Su título sale de `notifications.kind.<tipo>` del catálogo común.
@@ -339,6 +355,11 @@ var literalesQueNoSonClaves = map[string]bool{
 	// El orden de la libreta de Contacts (`contactos/orden.go`), «ordenar por
 	// apellido», como el `localStorage` de la web (`client/orden.ts`).
 	"sytue.contacts.orden": true,
+	// «Deshacer el envío» y «Lectura» de Mail en este dispositivo
+	// (`apps/mail/preferencias.go`), con las claves del `localStorage` de la web
+	// (`client/ajustesDelDispositivo.ts`): se guardan, no se traducen.
+	"sytue.mail.undoSend": true,
+	"sytue.mail.lectura":  true,
 	// Tipos de aviso del Hub (`sesion/actualizar.go`, `ui/barraavisos.go`): se mandan o
 	// se comparan con el `type`; el título sale de `notifications.kind.<tipo>`.
 	"one.update.available":  true,

@@ -201,6 +201,24 @@ func TestGuardarMandaSoloLoQueCambio(t *testing.T) {
 	}
 }
 
+// TestListaMultipleJuntaLasElegidasEnElOrdenDeLaLista: el valor que se manda es el
+// que el motor lee y escribe, una opción por línea y en el orden de la lista, se
+// marquen en el orden que se marquen.
+func TestListaMultipleJuntaLasElegidasEnElOrdenDeLaLista(t *testing.T) {
+	opciones := []string{"Castellano", "Frances", "Italiano"}
+	v := conOpcionDeLista(opciones, "", "Italiano", true)
+	v = conOpcionDeLista(opciones, v, "Castellano", true)
+	if v != "Castellano\nItaliano" {
+		t.Fatalf("valor = %q", v)
+	}
+	if v = conOpcionDeLista(opciones, v, "Castellano", false); v != "Italiano" {
+		t.Fatalf("al desmarcar, valor = %q", v)
+	}
+	if v = conOpcionDeLista(opciones, v, "Italiano", false); v != "" {
+		t.Fatalf("sin ninguna, valor = %q", v)
+	}
+}
+
 // motorDeCampos finge `/pdf/form` con `op: detectar`: apunta qué se pidió y propone dos.
 type motorDeCampos struct{ op, pagina string }
 

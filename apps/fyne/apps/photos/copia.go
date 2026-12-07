@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -18,6 +17,7 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/carrete"
+	privatePhotos "git.sytue.eu/sytue/one/apps/nucleo/photos"
 )
 
 // # La copia de seguridad de la galería
@@ -128,6 +128,14 @@ type DestinoCopia interface {
 	// Indexar lo apunta en la galería de Sytue. [ErrNoIndexable] si syphotos no sabe
 	// medirlo: ahí no hay nada que reintentar.
 	Indexar(ctx context.Context, id string) error
+}
+
+// DestinoLeido es el destino que aprovecha la huella que la copia ya ha sacado de lo que
+// sube para no leerlo entero otra vez: el de la fototeca local, que lo enlaza o lo copia
+// y sin ella leía un vídeo de gigas dos veces más (FO-09). Drive no la necesita: subir
+// ya es leerlo.
+type DestinoLeido interface {
+	SubirLeido(ctx context.Context, ruta, nombre, tipo string, leida privatePhotos.HuellaLeida) (Subido, error)
 }
 
 // Errores de la copia que la interfaz distingue.
@@ -579,6 +587,8 @@ type paraSubir struct {
 	ruta, tipo string
 	// suma es la de lo que sube, si no es el original (una foto convertida).
 	suma string
+	// leida es la huella de lo que sube, el original o lo convertido.
+	leida privatePhotos.HuellaLeida
 	// indexar: la galería de Sytue sabe medirlo.
 	indexar bool
 	limpiar func()
@@ -587,12 +597,12 @@ type paraSubir struct {
 // preparar decide qué se sube de un elemento ya abierto (reglas 3 y 4): el original si
 // la galería de Sytue lo sabe medir o si es un vídeo; si no, un JPEG con sus metadatos;
 // y si el sistema no sabe hacerlo, el original sin indexar, que sigue siendo la copia.
-func (c *Copia) preparar(ctx context.Context, e carrete.Elemento, ruta string) paraSubir {
+func (c *Copia) preparar(ctx context.Context, e carrete.Elemento, ruta string, leida privatePhotos.HuellaLeida) paraSubir {
 	tipo := e.Tipo
 	if tipo == "" {
 		tipo = carrete.TipoDe(e.Nombre)
 	}
-	original := paraSubir{ruta: ruta, tipo: tipo, limpiar: func() {}}
+	original := paraSubir{ruta: ruta, tipo: tipo, leida: leida, limpiar: func() {}}
 	switch {
 	case e.Video || carrete.EsVideo(tipo):
 		return original
@@ -605,12 +615,12 @@ func (c *Copia) preparar(ctx context.Context, e carrete.Elemento, ruta string) p
 		limpiar()
 		return original
 	}
-	suma, err := sumaDe(jpeg)
+	convertida, err := huellaDe(ctx, jpeg)
 	if err != nil {
 		limpiar()
 		return original
 	}
-	return paraSubir{ruta: jpeg, tipo: "image/jpeg", suma: suma, indexar: true, limpiar: limpiar}
+	return paraSubir{ruta: jpeg, tipo: "image/jpeg", suma: convertida.Suma, leida: convertida, indexar: true, limpiar: limpiar}
 }
 
 // una resuelve un elemento: lo sube si su contenido no está ya en el destino. Dice si
@@ -621,14 +631,15 @@ func (c *Copia) una(ctx context.Context, cuenta string, e carrete.Elemento, d De
 	if err != nil {
 		return false, err
 	}
-	suma, err := sumaDe(ruta)
+	leida, err := huellaDe(ctx, ruta)
 	if err != nil {
 		return false, err
 	}
+	suma := leida.Suma
 	if c.yaEsta(cuenta, e, suma) {
 		return false, nil
 	}
-	s := c.preparar(ctx, e, ruta)
+	s := c.preparar(ctx, e, ruta, leida)
 	defer s.limpiar()
 	if s.suma != "" && c.yaEsta(cuenta, e, s.suma) {
 		// La foto convertida ya estaba: otro dispositivo con la misma fototeca la subió.
@@ -641,7 +652,12 @@ func (c *Copia) una(ctx context.Context, cuenta string, e carrete.Elemento, d De
 		nombre = nombreLibre(nombreCopia(e, s.tipo), r.Nombres)
 		r.Nombres[nombre] = true
 	})
-	subido, err := d.Subir(ctx, s.ruta, nombre, s.tipo)
+	var subido Subido
+	if dl, ok := d.(DestinoLeido); ok {
+		subido, err = dl.SubirLeido(ctx, s.ruta, nombre, s.tipo, s.leida)
+	} else {
+		subido, err = d.Subir(ctx, s.ruta, nombre, s.tipo)
+	}
 	if err != nil {
 		return false, err
 	}
@@ -685,17 +701,15 @@ func SyphotosMide(tipo string) bool {
 	return false
 }
 
-func sumaDe(ruta string) (string, error) {
+// huellaDe lee entero el fichero de ruta: su SHA-256, y su tamaño y su fecha para que el
+// destino no tenga que volver a leerlo (DestinoLeido).
+func huellaDe(ctx context.Context, ruta string) (privatePhotos.HuellaLeida, error) {
 	f, err := os.Open(ruta) //nolint:gosec // la copia local que acaba de dejar la galería
 	if err != nil {
-		return "", err
+		return privatePhotos.HuellaLeida{}, err
 	}
 	defer func() { _ = f.Close() }()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return privatePhotos.HuellaDe(ctx, f, privatePhotos.HuellaLeida{})
 }
 
 // nombreCopia es el nombre con el que sube un elemento: la fecha de la toma, en la hora

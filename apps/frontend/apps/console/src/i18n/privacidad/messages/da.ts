@@ -80,6 +80,15 @@ export const da: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Fristen er forlænget',
   'privacidad.evento.erasureStarted': 'Sletning startet',
   'privacidad.evento.erasureCompleted': 'Sletning afsluttet',
+  'privacidad.copia.titulo': 'Kopi af data',
+  'privacidad.copia.explica':
+    'Personen danner selv kopien under »Dine data« med sit eget login: Så kommer det end-to-end-krypterede med, som kun kan åbnes på personens enheder, og ingen i organisationen ser den. Personen får en e-mail med linket, og historikken noterer, hvornår kopien dannes.',
+  'privacidad.copia.pedir': 'Bed om kopien',
+  'privacidad.copia.pedida': 'E-mail sendt: Personen kan nu danne sin kopi.',
+  'privacidad.copia.sinCuenta':
+    'Denne person har ingen konto i din organisation: Lav kopien manuelt, og skriv i afgørelsen, hvad personen fik udleveret.',
+  'privacidad.evento.copyRequested': 'Bedt om at danne sin kopi',
+  'privacidad.evento.copyExported': 'Har dannet sin kopi',
   'privacidad.supresion.titulo': 'Slet kontoen',
   'privacidad.supresion.explica':
     'Kontoen lukkes straks og uigenkaldeligt, og dens login-metoder slettes. Inden for få minutter anonymiseres profilen, og det, andre tjenester gemmer om personen, slettes. Det, personen har oprettet for organisationen (postkasse, filer, begivenheder), forbliver i organisationen.',

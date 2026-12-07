@@ -12,7 +12,7 @@
  * —que redirige a login— sino este documento mínimo. Quien llegue sin fragmento
  * ve el mensaje de enlace caducado, que es exactamente lo que ha pasado.
  */
-import { SUFIJO_ICONOS, basePathScript, themeInitScript, withBase } from '@sytue/ui';
+import { SUFIJO_ICONOS, withBase } from '@sytue/ui';
 import { serverEnv } from '@sytue/auth/server';
 import { htmlLangAttrs } from '@sytue/i18n';
 import { WopiViewer } from '../components/WopiViewer';
@@ -50,15 +50,10 @@ const prefijo = serverEnv(import.meta.env).SYTUE_BASE_PATH ?? import.meta.env.BA
       href={withBase(prefijo, '/apple-touch-icon.png') + SUFIJO_ICONOS}
     />
     <title>{title}</title>
-    <!-- Prefija /api y /auth con el `base` de esta app: en producción cada
-         app se sirve bajo su prefijo y la raíz del host es un 404. -->
-    <script
-      is:inline
-      set:html={basePathScript(
-        serverEnv(import.meta.env).SYTUE_BASE_PATH ?? import.meta.env.BASE_URL,
-      )}
-    ></script>
-    <script is:inline set:html={themeInitScript}></script>
+    <!-- Prefija /api y /auth con el `base` de esta app (en producción cada app se
+         sirve bajo su prefijo y la raíz del host es un 404) y aplica el tema: de este
+         origen, no en línea (`sytueArranque()`). -->
+    <script is:inline src={withBase(prefijo, '/arranque.js')}></script>
   </head>
   <body class="bg-bg text-text h-full antialiased">
     <!-- client:only y no client:load: todo lo que pinta depende del fragmento de

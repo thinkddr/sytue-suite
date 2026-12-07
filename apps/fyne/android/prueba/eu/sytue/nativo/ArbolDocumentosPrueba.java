@@ -58,6 +58,9 @@ public final class ArbolDocumentosPrueba {
         int pedidas = a.pedido.getFlags();
         exigir((pedidas & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0 && (pedidas & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0,
                 "pide escribir y guardar el permiso");
+        // VISTO EN ROJO en ci-mobile el 2026-12-05 (una vez, en la edición local) y siempre con
+        // una pausa entre contestar y quitar: el fragmento se quitaba DESPUÉS de contestar, en
+        // el hilo principal, y elegir() ya había vuelto.
         exigir(a.fm.vivos == 0, "el fragmento se quita");
         exigir(ArbolDocumentos.vigente(a, arbol), "el permiso de leer y escribir queda guardado");
         ArbolDocumentos.soltar(a, arbol);

@@ -165,6 +165,13 @@ export const fi: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     'Poistetaanko ”{name}” kaikilta? Sen viestit eivät ole enää saatavilla. Toimintoa ei voi kumota.',
   'channel.deleteFailed': 'Kanavan poistaminen epäonnistui.',
+  'channel.makePrivate': 'Muuta kanava yksityiseksi',
+  'channel.confirmMakePrivate':
+    'Muutetaanko ”{name}” yksityiseksi? Tästä lähtien vain sen jäsenet näkevät sen ja löytävät sen hausta; muu tiimi ei enää näe sitä eikä voi liittyä. Viestit säilyvät. Yksityistä kanavaa ei voi muuttaa takaisin julkiseksi.',
+  'channel.makePrivateFailed': 'Kanavan muuttaminen yksityiseksi epäonnistui.',
+  'channel.makePrivateDefault':
+    'Tiimin oletuskanavat pysyvät julkisina: jokainen tiimiin liittyvä lisätään niihin.',
+  'channel.nowPrivate': '”{name}” on nyt yksityinen: vain sen jäsenet näkevät sen.',
   'dm.delete': 'Poista keskustelu',
   'dm.confirmDelete':
     'Poistetaanko keskustelu käyttäjän {name} kanssa? Se poistetaan vain sinulta: muut säilyttävät sen. Jos joku kirjoittaa uudelleen, se palaa näkyviin vain uusien viestien kanssa.',

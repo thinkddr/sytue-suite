@@ -357,7 +357,7 @@ func TestSinRLSMiUnidadAisladaPorPersona(t *testing.T) {
 				t.Fatalf("ListSharedWithMe de bob = %+v (%v), esperaba el fichero compartido por alice", compartidos, err)
 			}
 			// Bob no puede revocar el share creado por Alice sobre el fichero de Alice.
-			if err := st.RevokeShare(ctxBob, sh.ID); !errors.Is(err, domain.ErrNotFound) {
+			if _, err := st.RevokeShare(ctxBob, sh.ID); !errors.Is(err, domain.ErrNotFound) {
 				t.Errorf("RevokeShare por bob sobre share de alice: %v, esperaba ErrNotFound", err)
 			}
 		})

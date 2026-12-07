@@ -8,6 +8,31 @@ import { encodeStorageScopeHeader, storageScopeHeader } from '@sytue/config/matr
 import type { DriveBrowserAPI } from '../components/FileBrowser.js';
 import { collectPrivateDriveFile } from '@sytue/offline/vault/drive';
 import type { PrivateDriveSession } from './private-drive.js';
+import { nombreDelZip, RutasZip, zipAlmacenado, type EntradaZip } from '../lib/zipAlmacenado.js';
+
+/**
+ * Lo que cabe en un ZIP armado en la página. Todo lo descifrado vive en memoria hasta
+ * que se entrega, así que el tope es de memoria y no de formato (el ZIP sin ZIP64 llega
+ * a 4 GiB): 512 MiB caben en un navegador de escritorio sin que la pestaña se caiga. Lo
+ * que pase de ahí se descarga por partes o desde la app de escritorio, que escribe el ZIP
+ * en el disco mientras descifra (`apps/nucleo/drive/zip.go`).
+ */
+export const MAX_ZIP_BOVEDA = 512 * 1024 * 1024;
+/**
+ * Entradas del ZIP y elementos elegidos: los de la suite para el ZIP de Drive, en el
+ * servicio y en el dispositivo (`MaxDriveZipFiles` y `MaxDriveSelectionItems` de
+ * `apps/nucleo/storage/drive_zip.go`).
+ */
+export const MAX_ENTRADAS_ZIP_BOVEDA = 5000;
+export const MAX_ELEGIDOS_ZIP_BOVEDA = 1000;
+
+/** La selección no cabe en un ZIP de la página. Se sabe antes de descifrar nada. */
+export class ZipDemasiadoGrande extends Error {
+  constructor() {
+    super('drive_private_zip_too_large');
+    this.name = 'ZipDemasiadoGrande';
+  }
+}
 
 function unavailable(): never {
   throw new MatrixSecurityError('unsupported');
@@ -383,7 +408,89 @@ export class PrivateDriveBrowser {
     this.urls.delete(url);
   }
   async download(item: DriveResource, child?: AbortSignal, version?: number): Promise<void> {
-    const url = await this.blobURL(item, undefined, child, version);
+    this.entregar(await this.blobURL(item, undefined, child, version), item.name, child);
+  }
+  /**
+   * Lo elegido (ficheros y carpetas enteras, con todo lo que llevan dentro) en un ZIP
+   * armado aquí con los ficheros ya descifrados: el de `/api/zip` lo arma el servicio,
+   * que no ve los de la bóveda. Primero se recorre y se suma, y solo si cabe se descifra:
+   * pasarse del tope se dice antes de bajar un byte.
+   *
+   * Lo elegido dos veces (una subcarpeta marcada también suelta, desde una búsqueda) entra
+   * una sola: lo de arriba de la selección se apunta antes que lo de dentro de las carpetas.
+   */
+  async zip(
+    items: DriveResource[],
+    child?: AbortSignal,
+    topes = { bytes: MAX_ZIP_BOVEDA, entradas: MAX_ENTRADAS_ZIP_BOVEDA },
+  ): Promise<Blob> {
+    const signal = this.scope(child);
+    if (items.length > MAX_ELEGIDOS_ZIP_BOVEDA) throw new ZipDemasiadoGrande();
+    const rutas = new RutasZip(),
+      vistos = new Set<string>(),
+      plan: { ruta: string; item?: DriveResource; fecha?: Date }[] = [],
+      carpetas: { item: DriveResource; ruta: string }[] = [];
+    let total = 0;
+    const anotar = (item: DriveResource, padre: string) => {
+      if (!item.id) throw new MatrixSecurityError('reference');
+      if (vistos.has(item.id)) return;
+      vistos.add(item.id);
+      if (plan.length >= topes.entradas) throw new ZipDemasiadoGrande();
+      const ruta = rutas.unica(padre, item.name),
+        fecha = item.modifiedAt ? { fecha: new Date(item.modifiedAt) } : {};
+      if (item.isDirectory) {
+        plan.push({ ruta: ruta + '/', ...fecha });
+        carpetas.push({ item, ruta: ruta + '/' });
+        return;
+      }
+      const tamano = item.size;
+      if (typeof tamano !== 'number' || !Number.isSafeInteger(tamano) || tamano < 0)
+        throw new MatrixSecurityError('unsupported');
+      total += tamano;
+      if (total > topes.bytes) throw new ZipDemasiadoGrande();
+      plan.push({ ruta, item, ...fecha });
+    };
+    for (const item of items) anotar(item, '');
+    for (let i = 0; i < carpetas.length; i++) {
+      const { item, ruta } = carpetas[i]!;
+      let cursor: string | undefined;
+      do {
+        const page = await this.listChildren(item, cursor, signal);
+        for (const hijo of page.items) anotar(hijo, ruta);
+        cursor = page.nextCursor;
+      } while (cursor);
+    }
+    const entradas: EntradaZip[] = [];
+    let restante = topes.bytes;
+    for (const { ruta, item, fecha } of plan) {
+      const conFecha = fecha ? { fecha } : {};
+      if (!item) {
+        entradas.push({ ruta, ...conFecha });
+        continue;
+      }
+      // El tamaño de la fila puede haber cambiado desde que se listó: el tope es lo que
+      // queda del total, no lo que decía la lista.
+      const datos = await this.blob(item, restante, signal);
+      restante -= datos.size;
+      entradas.push({ ruta, datos, ...conFecha });
+    }
+    const zip = await zipAlmacenado(entradas, () => {
+      this.check();
+      signal.throwIfAborted();
+    });
+    this.check();
+    return zip;
+  }
+  /** Descarga {@link zip}: con el nombre de la carpeta si es lo único elegido. */
+  async downloadZip(items: DriveResource[], child?: AbortSignal): Promise<void> {
+    const solo = items.length === 1 && items[0]!.isDirectory ? items[0]!.name : undefined;
+    const zip = await this.zip(items, child);
+    this.scope(child).throwIfAborted();
+    const url = URL.createObjectURL(zip);
+    this.urls.add(url);
+    this.entregar(url, nombreDelZip(solo), child);
+  }
+  private entregar(url: string, name: string, child?: AbortSignal): void {
     try {
       this.scope(child).throwIfAborted();
     } catch (error) {
@@ -392,7 +499,7 @@ export class PrivateDriveBrowser {
     }
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = item.name;
+    anchor.download = name;
     anchor.rel = 'noopener';
     anchor.click();
     setTimeout(() => this.releaseURL(url), 60000);

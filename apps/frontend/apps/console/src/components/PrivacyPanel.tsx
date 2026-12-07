@@ -97,6 +97,8 @@ const ETIQUETA_EVENTO: Record<string, Clave> = {
   extended: 'privacidad.evento.extended',
   'erasure.started': 'privacidad.evento.erasureStarted',
   'erasure.completed': 'privacidad.evento.erasureCompleted',
+  'copy.requested': 'privacidad.evento.copyRequested',
+  'copy.exported': 'privacidad.evento.copyExported',
 };
 
 const ERROR_ALTA: Record<'subject' | 'email' | 'date', Clave> = {
@@ -493,7 +495,7 @@ function Detalle({
   const [notas, setNotas] = useState('');
   const [motivoProrroga, setMotivoProrroga] = useState('');
   const [confirmacion, setConfirmacion] = useState('');
-  const [ocupado, setOcupado] = useState<'' | 'guardar' | 'prorrogar' | 'suprimir'>('');
+  const [ocupado, setOcupado] = useState<'' | 'guardar' | 'prorrogar' | 'suprimir' | 'copia'>('');
   const [error, setError] = useState('');
 
   const leer = useCallback(async (): Promise<void> => {
@@ -516,7 +518,7 @@ function Detalle({
   }, [leer]);
 
   async function enviar(
-    que: 'guardar' | 'prorrogar' | 'suprimir',
+    que: 'guardar' | 'prorrogar' | 'suprimir' | 'copia',
     ruta: string,
     metodo: string,
     cuerpo: unknown,
@@ -663,6 +665,40 @@ function Detalle({
                   {t('privacidad.detalle.prorrogar')}
                 </Button>
               </div>
+            </section>
+          ) : null}
+
+          {(s.kind === 'access' || s.kind === 'portability') && !s.closed_at ? (
+            // La copia no se genera aquí: el servidor no puede abrir lo cifrado de
+            // extremo a extremo y quien administra no debe poder sacar el buzón de
+            // otra persona. Se le pide a ella, que la genera con su sesión (ADR 0089).
+            <section class="border-border flex flex-col gap-2 border-t pt-4">
+              <h3 class="text-text text-sm font-semibold">{t('privacidad.copia.titulo')}</h3>
+              {s.subject_user_id ? (
+                <>
+                  <p class="text-text-muted text-sm">{t('privacidad.copia.explica')}</p>
+                  <div class="flex justify-end">
+                    <Button
+                      variant="secondary"
+                      loading={ocupado === 'copia'}
+                      onClick={() =>
+                        void enviar(
+                          'copia',
+                          `${base}/copy`,
+                          'POST',
+                          {},
+                          t('privacidad.copia.pedida'),
+                          t('privacidad.error.upstream'),
+                        )
+                      }
+                    >
+                      {t('privacidad.copia.pedir')}
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <p class="text-text-muted text-sm">{t('privacidad.copia.sinCuenta')}</p>
+              )}
             </section>
           ) : null}
 

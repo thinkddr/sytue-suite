@@ -11,6 +11,7 @@ package calendarhttp
 
 import (
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -48,7 +49,11 @@ func init() { httpx.EnableWebDAVMethods() }
 func NewRouter(d Deps) http.Handler {
 	var traza func(http.Handler) http.Handler
 	if d.Traza != nil {
-		traza = d.Traza.Middleware(ReglasDeTraza...)
+		reglas := ReglasDeTraza
+		if d.CalDAV != nil {
+			reglas = append(slices.Clone(reglas), reglasDAV(d.Cfg.CalDAVPrefix)...)
+		}
+		traza = d.Traza.Middleware(reglas...)
 	}
 	r := httpx.NewRouter(httpx.RouterOptions{RequestTimeout: 60 * time.Second, Traza: traza})
 	httpx.MountHealth(r, d.Cfg.Version, 3*time.Second, d.ReadyCheckers...)

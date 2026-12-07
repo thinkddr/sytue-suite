@@ -244,7 +244,11 @@ export const is: AppCatalog<typeof en> = {
   'recovery.username.taken': 'Þetta notandanafn er ekki laust.',
   'recovery.username.recent': 'Þú breyttir notandanafninu fyrir minna en 30 dögum.',
   'recovery.username.is_address':
-    'Í persónulegum aðgangi er notandanafnið Sytue-netfangið þitt og því er ekki hægt að breyta því hér.',
+    'Notandanafnið þitt er Sytue-netfangið þitt og ekki tókst að flytja pósthólfið, svo ekkert breyttist.',
+  'recovery.username.address_hint':
+    'Notandanafnið þitt er Sytue-netfangið þitt: ef þú breytir því breytist netfangið. Póstur á gamla netfangið berst þér áfram og enginn annar getur tekið það. Þú getur breytt því einu sinni á 30 daga fresti.',
+  'recovery.username.address_changed':
+    'Netfangið þitt er nú {address}. Póstur á gamla netfangið berst þér enn.',
   'recovery.phone.none':
     'Ekkert farsímanúmer ennþá: bættu einu við til að skrá þig líka inn með því.',
   'recovery.phone.new': 'Nýtt farsímanúmer',

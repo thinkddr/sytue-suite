@@ -28,6 +28,13 @@ import (
 // Las que se escriben, se renombran, se arrastran o tienen el foco van SIEMPRE colgadas:
 // soltarlas les quitaría el foco y lo escrito (`Tarjeta.fija`).
 //
+// EL TABULADOR. El gestor de foco de Fyne solo recorre lo que está en el árbol, así que
+// con lo colgado se paraba una vista más allá y daba la vuelta. Dos cosas lo arreglan:
+// la tarjeta que se lleva el foco sin verse se trae a la vista (`mostrar`), y con ella
+// se cuelga la vista siguiente; y la primera y la última de cada columna van siempre
+// colgadas, para que el tabulador pase de la última de una columna a la PRIMERA de la
+// siguiente (y Mayúsculas+Tab, al revés) aunque estén a una página de distancia.
+//
 // El mínimo de la columna es el de todas, así que el desplazador mide lo mismo que antes
 // y la barra no cambia; y el ancho al que se mide, el de la última vez que se colocó
 // (`Lienzo.anchos`), como lo medían las tarjetas con su tamaño de entonces.
@@ -66,6 +73,9 @@ func (l *Lienzo) nuevaColumnaVirtual(clave claveColumna, hueco float32, destino 
 	cv.c = container.NewWithoutLayout()
 	cv.c.Layout = cv
 	l.virtuales = append(l.virtuales, cv)
+	for _, t := range tarjetas {
+		t.alEnfocar = func() { cv.mostrar(t) }
+	}
 	if cv.ancho > 0 {
 		// Lo que se colgaría al ancho de la última vez: el primer pintado de la columna
 		// nueva no espera a su Layout para tener tarjetas.
@@ -188,8 +198,10 @@ func (cv *columnaVirtual) montar() bool {
 	}
 	desde, hasta, todo := cv.vista()
 	objs := make([]fyne.CanvasObject, 0, len(cv.c.Objects)+1)
+	ultima := len(cv.todas) - 1
 	for i, t := range cv.todas {
-		dentro := todo || (cv.ys[i]+cv.altos[i] >= desde && cv.ys[i] <= hasta) || t.fija()
+		dentro := todo || (cv.ys[i]+cv.altos[i] >= desde && cv.ys[i] <= hasta) || t.fija() ||
+			i == 0 || i == ultima // las del tabulador entre columnas (ver arriba)
 		t.fuera = !dentro
 		if dentro {
 			objs = append(objs, t)
@@ -215,6 +227,38 @@ func (cv *columnaVirtual) colocar() {
 		t.Move(fyne.NewPos(x, cv.ys[i]))
 		t.Resize(fyne.NewSize(w, cv.altos[i]))
 	}
+}
+
+// mostrar trae a la vista la tarjeta que se ha llevado el foco sin que se vea nada de
+// ella: el tabulador la alcanzó porque estaba colgada (una vista más allá, o la primera
+// o la última de la columna). Por arriba, su borde de arriba al de la vista; por abajo,
+// su borde de abajo al de la vista, sin pasarse del de arriba si es más alta que ella.
+// La que se ve aunque sea un poco no se mueve: un clic nunca desplaza.
+func (cv *columnaVirtual) mostrar(t *Tarjeta) {
+	s := cv.l.desplazador
+	i := slices.Index(cv.todas, t)
+	if s == nil || s.Content == nil || i < 0 || len(cv.ys) != len(cv.todas) {
+		return
+	}
+	arriba, ok := dentroDe(s.Content, cv.c)
+	if !ok {
+		return
+	}
+	alto := s.Size().Height
+	desde := arriba.Y + cv.ys[i]
+	hasta := desde + cv.altos[i]
+	y := s.Offset.Y
+	switch {
+	case hasta <= y:
+		y = desde - cv.hueco
+	case desde >= y+alto:
+		y = min(hasta-alto+cv.hueco, desde-cv.hueco)
+	default:
+		return
+	}
+	s.ScrollToOffset(fyne.NewPos(s.Offset.X, max(y, 0)))
+	// ScrollToOffset no avisa a OnScrolled: las tarjetas que entran, a mano.
+	cv.l.alDesplazar()
 }
 
 // alDesplazar cuelga lo que entra en la vista y suelta lo que sale.

@@ -1,0 +1,16 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (c) 2026 Daniel Delgado Ramos
+--
+-- LA TRAZA DE ACCESO (docs/security.md §1.7), que Analytics era el único servicio
+-- con datos de cliente en no tener: quién dio de alta o retiró un sitio, cambió
+-- los eventos que se miden o consultó sus cifras, cuándo y desde dónde. Las cifras
+-- son agregados sin visitantes, pero son de la organización, y quién las mira y
+-- quién apaga la medición tiene que poder reconstruirse. La escribe
+-- platform/pkg/auditlog desde el router de la API; la tabla y sus garantías (RLS,
+-- fusión, retención de acceso.* a doce meses, solo de añadir) son las comunes de
+-- platform/pkg/pg/audit_log_v1.sql:
+-- sytue:audit-log-v1
+--
+-- Si db.Migrations no expandiera el marcador, esto falla en vez de dejar el
+-- servicio sin traza en silencio.
+SELECT 'audit_log'::regclass;

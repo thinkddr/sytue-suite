@@ -206,6 +206,9 @@ export const da: AppCatalog<typeof en> = {
   'files.selection.count': { one: '1 valgt', other: '{count} valgt' },
   'files.selection.move': 'Flyt',
   'files.selection.download': 'Download',
+  'files.zip.tooLarge':
+    'Markeringen fylder over 512 MB og kan ikke være i en ZIP, der laves i browseren. Den kan downloades i dele.',
+  'files.zip.failed': 'ZIP-filen kunne ikke klargøres.',
   'files.selection.trash': 'Papirkurv',
   'files.selection.clear': 'Ryd markering',
   'shortcuts.title': 'Tastaturgenveje',

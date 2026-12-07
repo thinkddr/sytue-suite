@@ -168,6 +168,13 @@ export const nl: AppCatalog<typeof en> = {
   'channel.confirmDelete':
     '“{name}” voor iedereen verwijderen? De berichten zijn dan niet meer beschikbaar. Dit kan niet ongedaan worden gemaakt.',
   'channel.deleteFailed': 'Het kanaal kon niet worden verwijderd.',
+  'channel.makePrivate': 'Kanaal privé maken',
+  'channel.confirmMakePrivate':
+    '“{name}” privé maken? Vanaf nu kunnen alleen de leden het zien en vinden via zoeken; de rest van het team ziet het niet meer en kan niet meer deelnemen. De berichten blijven bewaard. Een privékanaal kan niet weer openbaar worden.',
+  'channel.makePrivateFailed': 'Het kanaal kon niet privé worden gemaakt.',
+  'channel.makePrivateDefault':
+    'De standaardkanalen van het team blijven openbaar: iedereen die bij het team komt, wordt eraan toegevoegd.',
+  'channel.nowPrivate': '“{name}” is nu privé: alleen de leden kunnen het zien.',
   'dm.delete': 'Chat verwijderen',
   'dm.confirmDelete':
     'De chat met {name} verwijderen? Hij wordt alleen voor jou verwijderd: de anderen houden hem. Als iemand opnieuw schrijft, komt hij terug met alleen de nieuwe berichten.',

@@ -3,15 +3,16 @@
 
 package cifrado
 
-// AplicacionDrive es el Drive privado de una app nativa que elige por cuenta
-// entre la bóveda directa y Matrix (drive_boveda.go). Es lo que usan Photos y PDF,
-// que consumen el repositorio de Drive; la app Drive monta lo mismo con sus
-// propias piezas (cmd/drive). Como AplicacionRegistros: la app de Matrix de
-// siempre, con su CanStart en manos de este anfitrión, y al lado la bóveda.
+// AplicacionDrive es el Drive privado de una app nativa que lo consume: Photos y PDF,
+// y de paso la ofimática y Mail (DriveOficina). La app Drive monta lo mismo con sus
+// propias piezas (secciones/drive). Va siempre por la bóveda directa (ADR 0086): desde
+// el 2026-12-06 las apps no usan Matrix para Drive (ElegirAlmacenDrive), así que la
+// app de Matrix ni se construye ni arranca, como en AplicacionRegistros. Una cuenta
+// con la fuente retenida la ve en la puerta de la bóveda (PuertaDriveDeSesion), con
+// su salida.
 
 import (
 	"context"
-	"sync"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -26,28 +27,35 @@ import (
 
 // AplicacionDriveConfig es el Drive privado de una app.
 type AplicacionDriveConfig struct {
-	// Matrix es la app de Matrix de siempre, con Product "drive". Su CanStart lo
-	// pone este anfitrión; el que traiga se respeta además (Puede).
+	// Matrix era la app de Matrix de siempre, con Product "drive". Ya no se
+	// construye: de ella se usan Suite (con NativeApp), Product, Translate, CanStart
+	// y State. Application, Window, Build, BeforeOpen, Mount y SoltarFuente quedan
+	// sin usar; los anfitriones de secciones/ los siguen rellenando hasta que se
+	// quite su parte de Matrix.
 	Matrix PrivateApplicationConfig[*privateDrive.Repository]
 	// MontarBoveda monta la vista sobre el repositorio de la bóveda, ya
-	// inicializado. Es el Mount de Matrix con la cuenta de la bóveda.
+	// inicializado.
 	MontarBoveda func(context.Context, Cuenta, *privateDrive.Repository) (ApplicationView, error)
-	// AlDecidir, si está, sabe dónde va la cuenta en cuanto se decide (en el hilo de
-	// la interfaz): la ofimática no abre el Drive de Matrix, solo lo dice.
-	AlDecidir func(AlmacenDrive)
+	// SinSoltar: la fuente retenida se enseña sin su salida, diciendo que se suelta
+	// desde la app del producto, y un fallo de carga con la bóveda abierta solo deja
+	// reintentar (sin «Vaciar»). Para quien usa Drive de paso (DriveOficina): así solo
+	// suelta y vacía quien enseña el Drive entero (ADR 0091).
+	SinSoltar bool
+	// AlRetener, si está, sabe en el hilo de la interfaz que la puerta se paró en la
+	// fuente retenida.
+	AlRetener func()
 }
 
-// AplicacionDrive elige por cuenta entre la bóveda y Matrix. Sus métodos se
-// llaman desde el hilo de la interfaz.
+// AplicacionDrive es el Drive de la bóveda de una app. Sus métodos se llaman desde
+// el hilo de la interfaz.
 type AplicacionDrive struct {
-	host   *anfitrionDrive
-	matrix *PrivateApplication[*privateDrive.Repository]
+	host *anfitrionDrive
 }
 
 // NuevaAplicacionDrive monta la app; Start la arranca.
 func NuevaAplicacionDrive(cfg AplicacionDriveConfig) (*AplicacionDrive, error) {
-	suite := cfg.Matrix.Suite
-	if suite == nil || suite.Sesion == nil || cfg.Matrix.Product != "drive" || cfg.Matrix.Translate == nil || cfg.MontarBoveda == nil {
+	suite := cfg.Matrix.suite()
+	if suite.SinSesion() || cfg.Matrix.Product != "drive" || cfg.Matrix.Translate == nil || cfg.MontarBoveda == nil {
 		return nil, ErrPrivateResources
 	}
 	fabrica, err := NuevaFabricaBoveda(suite, "drive")
@@ -61,12 +69,6 @@ func NuevaAplicacionDrive(cfg AplicacionDriveConfig) (*AplicacionDrive, error) {
 			return suite.Sesion.SnapshotIdentity(), suite.Estado().Dentro()
 		},
 		puede: cfg.Matrix.CanStart,
-		elegir: func(ctx context.Context, owner auth.IdentitySnapshot) (AlmacenDrive, error) {
-			return ElegirAlmacenDrive(ctx, ConsultaDriveDeSesion(suite, owner))
-		},
-		puerta: func(lista func(context.Context, *pqvault.Vault)) (puertaDrive, error) {
-			return PuertaDriveDeSesion(suite, translate, lista)
-		},
 		abrir: func(ctx context.Context, vault *pqvault.Vault) (*RecursosBoveda, repositorioBoveda, error) {
 			recursos, repository, err := AbrirDriveBoveda(ctx, fabrica, suite.URL("drive"), vault)
 			if err != nil {
@@ -74,50 +76,45 @@ func NuevaAplicacionDrive(cfg AplicacionDriveConfig) (*AplicacionDrive, error) {
 			}
 			return recursos, repository, nil
 		},
-		montar:    cfg.MontarBoveda,
-		alDecidir: cfg.AlDecidir,
-		estado:    cfg.Matrix.State,
-		dispatch:  fyne.Do,
-		slot:      container.NewStack(),
+		montar:   cfg.MontarBoveda,
+		estado:   cfg.Matrix.State,
+		dispatch: fyne.Do,
+		slot:     container.NewStack(),
+		sinSesion: func() fyne.CanvasObject {
+			return ui.NuevaPaginaSinSesionCon(translate, func() { go func() { _ = suite.Entrar(context.Background()) }() })
+		},
+		sinVaciar: cfg.SinSoltar,
 	}
-	matrixCfg := cfg.Matrix
-	matrixCfg.CanStart = host.matrixPuedeEmpezar
-	matrix, err := NewPrivateApplication(matrixCfg)
-	if err != nil {
-		return nil, err
+	host.puerta = func(lista func(context.Context, *pqvault.Vault)) (puertaDrive, error) {
+		puerta, err := PuertaDriveDeSesion(suite, translate, lista)
+		if err != nil {
+			return nil, err
+		}
+		if cfg.SinSoltar {
+			puerta.cfg.Soltar = nil
+			puerta.cfg.SinVaciar = true
+		}
+		puerta.cfg.AlRetener = cfg.AlRetener
+		return puerta, nil
 	}
-	host.matrix = matrix
 	suite.AlCambiar(func(sesion.Estado) { fyne.Do(host.adoptar) })
-	return &AplicacionDrive{host: host, matrix: matrix}, nil
+	return &AplicacionDrive{host: host}, nil
 }
 
 func (a *AplicacionDrive) Objeto() fyne.CanvasObject { return a.host.slot }
 
-// Start arranca la app de Matrix (que, sin decidir, se queda esperando) y decide.
-func (a *AplicacionDrive) Start() {
-	a.matrix.Start()
-	a.host.adoptar()
-}
+// Start abre la puerta de la bóveda para la cuenta de la sesión.
+func (a *AplicacionDrive) Start() { a.host.adoptar() }
 
-// Retry vuelve a intentar lo que toque: Matrix si la cuenta va por Matrix; si no,
-// decidir (o abrir la puerta) otra vez.
+// Retry vuelve a intentarlo: abre otra vez la puerta si el Drive no está montado.
 func (a *AplicacionDrive) Retry() { a.host.reintentar() }
 
-// EnMatrix dice si la cuenta se decidió mandar a Matrix.
-func (a *AplicacionDrive) EnMatrix() bool { return a.host.va(DriveEnMatrix) }
+// Show era enseñar el panel de Matrix. Sin Matrix no hace nada: la vista ya está a
+// la vista. Sigue porque lo llama el anfitrión de PDF (secciones/certipdf).
+func (a *AplicacionDrive) Show() {}
 
-// Show enseña el panel de Matrix cuando la cuenta va por Matrix.
-func (a *AplicacionDrive) Show() {
-	if a.host.va(DriveEnMatrix) {
-		a.matrix.Show()
-	}
-}
-
-// Close desmonta lo de la bóveda y cierra la app de Matrix.
-func (a *AplicacionDrive) Close() {
-	a.host.cerrar()
-	a.matrix.Close()
-}
+// Close desmonta lo de la bóveda.
+func (a *AplicacionDrive) Close() { a.host.cerrar() }
 
 // puertaDrive es lo que el anfitrión usa de PuertaBoveda (sustituible en pruebas).
 type puertaDrive interface {
@@ -142,15 +139,16 @@ type anfitrionDrive struct {
 	translate func(string) string
 	identity  func() (auth.IdentitySnapshot, bool)
 	puede     func() bool
-	elegir    func(context.Context, auth.IdentitySnapshot) (AlmacenDrive, error)
 	puerta    func(func(context.Context, *pqvault.Vault)) (puertaDrive, error)
 	abrir     func(context.Context, *pqvault.Vault) (*RecursosBoveda, repositorioBoveda, error)
 	montar    func(context.Context, Cuenta, *privateDrive.Repository) (ApplicationView, error)
-	alDecidir func(AlmacenDrive)
 	estado    func(ApplicationState, error)
 	dispatch  func(func())
-	matrix    appMatrix
 	slot      *fyne.Container
+	// sinSesion es la página de quien no ha entrado, con su «Iniciar sesión».
+	sinSesion func() fyne.CanvasObject
+	// sinVaciar: un fallo de carga solo deja reintentar (AplicacionDriveConfig.SinSoltar).
+	sinVaciar bool
 
 	owner   auth.IdentitySnapshot
 	inside  bool
@@ -164,32 +162,12 @@ type anfitrionDrive struct {
 	recursos *RecursosBoveda
 	repo     repositorioBoveda
 	vista    *ApplicationView
-
-	// mu guarda destino y para: los lee CanStart de la app de Matrix.
-	mu      sync.Mutex
-	destino AlmacenDrive
-	para    auth.IdentitySnapshot
 }
 
 func (h *anfitrionDrive) puedeEmpezar() bool { return h.puede == nil || h.puede() }
 
-// matrixPuedeEmpezar es el CanStart de la app de Matrix: solo para la cuenta que
-// se decidió mandar a Matrix. Sin esto, una cuenta cuyo Drive está en la bóveda
-// abriría Matrix y escribiría donde la web ya no lee.
-func (h *anfitrionDrive) matrixPuedeEmpezar() bool {
-	owner, inside := h.identity()
-	h.mu.Lock()
-	propia := inside && !h.cerrado && h.destino == DriveEnMatrix && h.para == owner
-	h.mu.Unlock()
-	return propia && h.puedeEmpezar()
-}
-
-func (h *anfitrionDrive) va(destino AlmacenDrive) bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.destino == destino
-}
-
+// adoptar sigue a la sesión: otra cuenta (o salir) desmonta lo de la anterior y
+// abre la puerta para la nueva. Refrescar el token no cambia nada.
 func (h *anfitrionDrive) adoptar() {
 	if h.cerrado {
 		return
@@ -201,14 +179,16 @@ func (h *anfitrionDrive) adoptar() {
 	h.soltar()
 	h.owner, h.inside = owner, inside
 	if !inside || owner.Subject == "" {
-		h.enseñar(h.matrix.Objeto())
+		h.enseñar(h.sinSesion())
 		return
 	}
 	h.life, h.stop = context.WithCancel(context.Background()) //nolint:gosec // G118: soltar y cerrar llaman a stop.
 	if h.puedeEmpezar() {
-		h.decidir()
+		h.abrirPuerta(h.life, h.owner, false)
 	} else {
-		h.enseñar(h.matrix.Objeto())
+		// Photos solo lo pide cuando hace falta, y la ofimática al pulsar «Guardar en
+		// Drive»: hasta entonces, nada.
+		h.enseñar(container.NewStack())
 	}
 }
 
@@ -217,40 +197,16 @@ func (h *anfitrionDrive) reintentar() {
 		return
 	}
 	if h.life == nil {
-		// Sin arrancar (Photos solo la pide cuando hace falta): adoptar decide.
+		// Sin arrancar: adoptar decide.
 		h.adoptar()
 		return
 	}
-	h.mu.Lock()
-	destino := h.destino
-	h.mu.Unlock()
-	switch {
-	case destino == DriveEnMatrix:
-		h.matrix.Retry()
-	case destino == DriveEnBoveda && h.repo != nil:
-		// Ya montada: nada que reintentar.
-	default:
-		if h.puedeEmpezar() {
-			h.soltarBoveda()
-			h.decidir()
-		}
-	}
-}
-
-func (h *anfitrionDrive) decidir() {
-	life, owner := h.life, h.owner
-	if life == nil || h.ocupado {
+	if h.repo != nil || !h.puedeEmpezar() {
+		// Ya montada, o aún no hace falta.
 		return
 	}
-	h.mu.Lock()
-	h.destino, h.para = 0, auth.IdentitySnapshot{}
-	h.mu.Unlock()
-	h.ocupado = true
-	h.enseñarCargando()
-	go func() {
-		almacen, err := h.elegir(life, owner)
-		h.dispatch(func() { h.decidido(life, owner, almacen, err) })
-	}()
+	h.soltarBoveda()
+	h.abrirPuerta(h.life, h.owner, false)
 }
 
 func (h *anfitrionDrive) actual(life context.Context, owner auth.IdentitySnapshot) bool {
@@ -261,36 +217,13 @@ func (h *anfitrionDrive) actual(life context.Context, owner auth.IdentitySnapsho
 	return inside && actual == owner
 }
 
-func (h *anfitrionDrive) decidido(life context.Context, owner auth.IdentitySnapshot, almacen AlmacenDrive, err error) {
-	if !h.actual(life, owner) {
-		return
-	}
-	h.ocupado = false
-	if err != nil {
-		h.fallar(err) //nolint:contextcheck // Soltar la bóveda vive más que esta decisión: espera a la vista y cierra sin cancelar.
-		return
-	}
-	h.mu.Lock()
-	h.destino, h.para = almacen, owner
-	h.mu.Unlock()
-	if h.alDecidir != nil {
-		h.alDecidir(almacen)
-	}
-	if almacen == DriveEnMatrix {
-		h.enseñar(h.matrix.Objeto())
-		h.matrix.Retry()
-		return
-	}
-	h.abrirPuerta(life, owner, false)
-}
-
 func (h *anfitrionDrive) abrirPuerta(life context.Context, owner auth.IdentitySnapshot, vaciar bool) {
 	var vigente puertaDrive
 	puerta, err := h.puerta(func(ctx context.Context, vault *pqvault.Vault) {
 		h.bovedaLista(life, owner, vigente, ctx, vault)
 	})
 	if err != nil {
-		h.fallar(err) //nolint:contextcheck // Soltar la bóveda vive más que esta decisión: espera a la vista y cierra sin cancelar.
+		h.fallar(err) //nolint:contextcheck // Soltar la bóveda vive más que esta apertura: espera a la vista y cierra sin cancelar.
 		return
 	}
 	vigente = puerta
@@ -332,7 +265,7 @@ func (h *anfitrionDrive) inicializada(life context.Context, owner auth.IdentityS
 	}
 	if err == nil && vigente {
 		var view ApplicationView
-		view, err = h.montar(recursos.Context(), recursos, repo.DriveRepository()) //nolint:contextcheck // La vista vive lo que la cuenta, no lo que la decisión.
+		view, err = h.montar(recursos.Context(), recursos, repo.DriveRepository()) //nolint:contextcheck // La vista vive lo que la cuenta, no lo que la apertura.
 		if err == nil {
 			h.recursos, h.repo, h.vista = recursos, repo, &view
 			h.enseñar(view.Object)
@@ -349,7 +282,7 @@ func (h *anfitrionDrive) inicializada(life context.Context, owner auth.IdentityS
 		recursos.Close()
 	}
 	if vigente {
-		h.fallarAbierta(err) //nolint:contextcheck // Soltar la bóveda vive más que esta decisión: espera a la vista y cierra sin cancelar.
+		h.fallarAbierta(err) //nolint:contextcheck // Soltar la bóveda vive más que esta apertura: espera a la vista y cierra sin cancelar.
 	}
 }
 
@@ -357,44 +290,32 @@ func (h *anfitrionDrive) inicializada(life context.Context, owner auth.IdentityS
 // (la importación del servidor no cuadra, o la fuente ya no está): además de
 // reintentar, deja vaciar, como la web. Sin esta salida, una bóveda recién vaciada
 // cuya fuente ya era `private` se quedaba en «reintentar» para siempre.
+//
+// Solo si el fallo es de lo guardado (vaciarArreglaDrive): ante uno pasajero —sin red,
+// un 503— se reintenta, porque vaciar suelta la fuente descartando lo escrito desde la
+// migración y estrena la bóveda del Drive entero.
+//
+// Sin la salida si es el Drive de paso (sinVaciar): vaciar desde «Guardar en Drive» de
+// la ofimática o desde Mail soltaba la fuente y borraba el Drive entero —originales de
+// Photos, PDF, adjuntos— con un texto que habla de «los datos de esta app». Se vacía
+// desde la app Drive, la que enseña el Drive entero.
 func (h *anfitrionDrive) fallarAbierta(err error) {
 	h.fallo = err
 	h.fallar(err)
 	vacio, ok := h.slot.Objects[0].(*ui.Vacio)
-	if !ok {
+	if !ok || h.sinVaciar || !vaciarArreglaDrive(err) {
 		return
 	}
-	vaciar := ui.NuevoBoton(h.translate("vault.empty"), h.pedirVaciado)
-	vaciar.Variante = ui.Secundario
-	vacio.AccionSecundaria = vaciar
-	vacio.Refresh()
+	conSalidaVaciar(vacio, h.translate, h.pedirVaciado)
 }
 
-// pedirVaciado enseña la confirmación de vaciar, con su casilla obligatoria.
+// pedirVaciado enseña la confirmación de vaciar, con su casilla obligatoria
+// (confirmacionVaciar, la misma que la del correo).
 func (h *anfitrionDrive) pedirVaciado() {
 	if h.cerrado || h.ocupado || h.life == nil {
 		return
 	}
-	var accion *ui.Boton
-	entiendo := ui.NuevaCasilla(h.translate("vault.emptyUnderstood"), func(marcada bool) {
-		accion.Inerte = !marcada
-		accion.Refresh()
-	})
-	accion = ui.NuevoBoton(h.translate("vault.empty"), func() {
-		if entiendo.Marcada {
-			h.vaciar()
-		}
-	})
-	accion.Variante = ui.Peligro
-	accion.Inerte = true
-	volver := ui.NuevoBoton(h.translate("action.back"), func() { h.fallarAbierta(h.fallo) })
-	volver.Variante = ui.Secundario
-	cuerpo := widget.NewLabel(h.translate("vault.emptyBody"))
-	cuerpo.Wrapping = fyne.TextWrapWord
-	h.enseñar(container.NewVBox(
-		widget.NewLabelWithStyle(h.translate("vault.emptyTitle"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		cuerpo, entiendo, container.NewHBox(accion, volver),
-	))
+	h.enseñar(confirmacionVaciar(h.translate, h.vaciar, func() { h.fallarAbierta(h.fallo) }))
 }
 
 // vaciar abre la puerta vaciando: suelta la fuente del servidor (AntesDeVaciar) y
@@ -404,17 +325,10 @@ func (h *anfitrionDrive) vaciar() {
 		return
 	}
 	h.soltarBoveda()
-	h.mu.Lock()
-	h.destino, h.para = DriveEnBoveda, h.owner
-	h.mu.Unlock()
 	h.abrirPuerta(h.life, h.owner, true)
 }
 
 func (h *anfitrionDrive) fallar(err error) {
-	// Sin destino: ni Matrix ni la bóveda hasta volver a decidir.
-	h.mu.Lock()
-	h.destino, h.para = 0, auth.IdentitySnapshot{}
-	h.mu.Unlock()
 	h.soltarBoveda()
 	// El código corto (drive.import.row_heads, http.409…) debajo del aviso: sin él,
 	// en producción no había forma de saber qué comprobación lo rechazó.
@@ -457,17 +371,12 @@ func (h *anfitrionDrive) soltar() {
 		h.stop()
 	}
 	h.life, h.stop, h.ocupado = nil, nil, false
-	h.mu.Lock()
-	h.destino, h.para = 0, auth.IdentitySnapshot{}
-	h.mu.Unlock()
 	h.soltarBoveda()
 }
 
 func (h *anfitrionDrive) cerrar() {
 	h.soltar()
-	h.mu.Lock()
 	h.cerrado = true
-	h.mu.Unlock()
 }
 
 func (h *anfitrionDrive) enseñarCargando() {

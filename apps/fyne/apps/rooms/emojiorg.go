@@ -52,6 +52,8 @@ func PonerCatalogoOrg(es []api.RoomsCustomEmoji) {
 	for _, e := range es {
 		catalogoOrg.fichero[e.Name] = e.FileID
 	}
+	// Un `:nombre:` repartido como texto puede ser ahora un emoji, o al revés.
+	olvidarMaquetaciones()
 }
 
 // ficheroPropio es el fichero de `nombre` si es de la organización.

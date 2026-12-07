@@ -239,6 +239,8 @@
   "files.viewGrid": "Rutenettvisning",
   "files.viewLabel": "Filvisning",
   "files.viewList": "Listevisning",
+  "files.zip.failed": "ZIP-filen kunne ikke klargjøres.",
+  "files.zip.tooLarge": "Utvalget er større enn 512 MB og får ikke plass i en ZIP som lages i nettleseren. Det kan lastes ned i deler.",
   "label.applied": "Klassifisert som «{name}».",
   "label.blocks": "Hindrer at det opprettes offentlige lenker til denne filen",
   "label.cleared": "Klassifiseringen er fjernet.",

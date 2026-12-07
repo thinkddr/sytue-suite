@@ -21,20 +21,17 @@ import (
 
 func sinTesseract() (string, bool) { return "", false }
 
-func TestPalabrasDeTSV(t *testing.T) {
-	tsv := "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n" +
-		"1\t1\t0\t0\t0\t0\t0\t0\t800\t600\t-1\t\n" +
-		"5\t1\t1\t1\t1\t1\t36\t92\t120\t30\t96.5\tContrato\n" +
-		"5\t1\t1\t1\t1\t2\t170\t92\t60\t30\t91\tde\n" +
-		"5\t1\t1\t1\t1\t3\t240\t92\t0\t30\t-1\t \n"
-	got := palabrasDeTSV([]byte(tsv))
-	if len(got) != 2 || got[0] != (api.PDFPalabra{Texto: "Contrato", X: 36, Y: 92, Ancho: 120, Alto: 30}) || got[1].Texto != "de" {
-		t.Fatalf("%+v", got)
-	}
+// conModeloDetras es el reconocedor de la app sin tesseract, con el OCR del sistema que
+// se dé y la IA que devuelva asistir.
+func conModeloDetras(sistema api.PDFOCRDelSistema, ia func(context.Context, api.PeticionIA) (string, error)) *api.PDFOCRDelEquipo {
+	r := nuevoReconocedor(func() func(context.Context, api.PeticionIA) (string, error) { return ia })
+	r.Buscar = sinTesseract
+	r.Sistema = sistema
+	return r
 }
 
 func TestSinOCRNiIANoSeOfreceReconocer(t *testing.T) {
-	r := &reconocedor{asistir: func() func(context.Context, api.PeticionIA) (string, error) { return nil }, buscar: sinTesseract}
+	r := conModeloDetras(nil, nil)
 	if _, err := r.Idiomas(t.Context()); !errors.Is(err, api.ErrOCRNoDisponible) {
 		t.Fatal(err)
 	}
@@ -58,7 +55,7 @@ func TestElModeloTranscribeYLasLineasVanEnSuFranja(t *testing.T) {
 		pedida = q
 		return "Primera línea\n\n  Segunda  \n", nil
 	}
-	r := &reconocedor{asistir: func() func(context.Context, api.PeticionIA) (string, error) { return ia }, buscar: sinTesseract}
+	r := conModeloDetras(nil, ia)
 	if idiomas, err := r.Idiomas(t.Context()); err != nil || len(idiomas) != 0 {
 		t.Fatal("con el modelo se ofrece, sin idiomas que elegir", idiomas, err)
 	}
@@ -69,8 +66,36 @@ func TestElModeloTranscribeYLasLineasVanEnSuFranja(t *testing.T) {
 	if got[0].Texto != "Primera línea" || got[1].Texto != "Segunda" || got[0].Y >= got[1].Y || got[0].X != 50 || got[0].Ancho != 900 {
 		t.Fatalf("franjas: %+v", got)
 	}
-	if !strings.Contains(r.descripcion("es"), "se le envía la imagen") {
+	if !strings.Contains(notaOCR(r, "es"), "se le envía la imagen") {
 		t.Fatal("la nota dice que la imagen sale hacia el modelo")
+	}
+}
+
+// sistemaListo es un OCR del sistema que está y reconoce una palabra.
+type sistemaListo struct{}
+
+func (sistemaListo) Disponible() bool           { return true }
+func (sistemaListo) Idiomas() ([]string, error) { return []string{"spa"}, nil }
+func (sistemaListo) Reconocer(context.Context, []byte, string) ([]api.PDFPalabra, error) {
+	return []api.PDFPalabra{{Texto: "Contrato"}}, nil
+}
+
+// Con el OCR del sistema, el modelo no se toca y la nota dice que nada sale del equipo, en
+// el idioma de la app (las notas del equipo son las de la bóveda, en `apps/certipdf`).
+//
+// VISTO EN ROJO (2026-12-06): con notaOCR sin mirar Donde, falló con la nota del modelo
+// («El texto se añade como capa invisible. Lo transcribe el modelo de IA…»).
+func TestConElOCRDelSistemaElModeloNoSeUsa(t *testing.T) {
+	usado := false
+	r := conModeloDetras(sistemaListo{}, func(context.Context, api.PeticionIA) (string, error) { usado = true; return "x", nil })
+	if got, err := r.Reconocer(t.Context(), pngDe(t, 10, 10), "image/png", "spa"); err != nil || len(got) != 1 || usado {
+		t.Fatal(got, err, usado)
+	}
+	if nota := notaOCR(r, "es"); !strings.Contains(nota, "OCR de Windows") || !strings.Contains(nota, "no sale") {
+		t.Fatal(nota)
+	}
+	if nota := notaOCR(r, "en"); !strings.Contains(nota, "Windows OCR") {
+		t.Fatal(nota)
 	}
 }
 
@@ -78,7 +103,7 @@ func TestElModeloTranscribeYLasLineasVanEnSuFranja(t *testing.T) {
 // (una página con texto dibujada a PNG y vuelta a PDF), reconocido por el tesseract del
 // equipo a través del motor local, con la capa de texto escrita encima.
 func TestTesseractReconoceUnEscaneoYQuedaLaCapa(t *testing.T) {
-	if _, ok := buscarTesseract(); !ok {
+	if _, ok := api.BuscarTesseract(); !ok {
 		t.Skip("tesseract no está instalado")
 	}
 	disco, err := archivos.Abrir(filepath.Join(t.TempDir(), "Drive"), archivos.Opciones{Instalacion: "prueba"})
@@ -89,7 +114,7 @@ func TestTesseractReconoceUnEscaneoYQuedaLaCapa(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &reconocedor{asistir: func() func(context.Context, api.PeticionIA) (string, error) { return nil }, buscar: buscarTesseract}
+	r := nuevoReconocedor(func() func(context.Context, api.PeticionIA) (string, error) { return nil })
 	pdf.ConLocal(api.PDFLocal{Reconocedor: r})
 
 	w := pdfsimple.Nuevo()

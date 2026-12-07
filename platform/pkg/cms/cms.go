@@ -9,12 +9,14 @@ package cms
 import shared "git.sytue.eu/sytue/one/apps/nucleo/cms"
 
 var (
-	ErrNoCorresponde    = shared.ErrNoCorresponde
-	ErrSerieNegativa    = shared.ErrSerieNegativa
-	ErrSinAnclas        = shared.ErrSinAnclas
-	Inspect             = shared.Inspect
-	InspectEncapsulated = shared.InspectEncapsulated
-	Sign                = shared.Sign
+	ErrNoCorresponde            = shared.ErrNoCorresponde
+	ErrSerieNegativa            = shared.ErrSerieNegativa
+	ErrSinAnclas                = shared.ErrSinAnclas
+	Inspect                     = shared.Inspect
+	InspectEncapsulated         = shared.InspectEncapsulated
+	InspectEncapsulatedRecibida = shared.InspectEncapsulatedRecibida
+	InspectRecibida             = shared.InspectRecibida
+	Sign                        = shared.Sign
 )
 
 type Signature = shared.Signature

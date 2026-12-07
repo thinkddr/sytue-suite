@@ -1,19 +1,13 @@
 ---
 /**
- * Layout base de Sytue Chat. Guarda de sesion del lado servidor, script de tema
- * (sin flash) y slot para la isla raiz que monta la Sytue Shell + la app. El
+ * Layout base de Sytue Chat. Guarda de sesion del lado servidor, arranque (tema
+ * sin flash, prefijo y Service Worker) y slot para la isla raiz que monta la Sytue Shell + la app. El
  * access token NO se envia al navegador como dato. docs/design.md §1.
  */
 import { APP_VIEWPORT, appDomains, brand, returnToCanonico } from '@sytue/config';
 import { serverEnv } from '@sytue/auth/server';
 import '../styles/app.css';
-import {
-  SUFIJO_ICONOS,
-  basePathScript,
-  swRegisterScript,
-  themeInitScript,
-  withBase,
-} from '@sytue/ui';
+import { SUFIJO_ICONOS, withBase } from '@sytue/ui';
 import { htmlLangAttrs } from '@sytue/i18n';
 import { bff, toBffContext } from '../lib/bff.js';
 import { roomsT } from '../i18n/index.js';
@@ -95,18 +89,12 @@ const prefijo = serverEnv(import.meta.env).SYTUE_BASE_PATH ?? import.meta.env.BA
       rel="apple-touch-icon"
       href={withBase(prefijo, '/apple-touch-icon.png') + SUFIJO_ICONOS}
     />
-    <!-- Prefija /api y /auth con el `base` de esta app: en producción cada
-         app se sirve bajo su prefijo y la raíz del host es un 404. -->
-    <script
-      is:inline
-      set:html={basePathScript(
-        serverEnv(import.meta.env).SYTUE_BASE_PATH ?? import.meta.env.BASE_URL,
-      )}
-    ></script>
-    <script is:inline set:html={themeInitScript}></script>
-    <!-- Registra el Service Worker (app-shell offline + Web Push). Tras la carga para no
-         competir con el arranque; no rompe el SSR (solo corre en el navegador). -->
-    <script is:inline set:html={swRegisterScript(import.meta.env.BASE_URL)}></script>
+    <!-- Prefija /api y /auth con el `base` de esta app (en producción cada app se
+         sirve bajo su prefijo y la raíz del host es un 404), aplica el tema sin flash y
+         registra el Service Worker (app-shell offline + Web Push) tras la carga. Es un
+         fichero de este origen y no tres scripts en línea: la CSP de scripts no lleva
+         'unsafe-inline' (`sytueArranque({ serviceWorker: true })`). -->
+    <script is:inline src={withBase(prefijo, '/arranque.js')}></script>
   </head>
   <body class="bg-bg text-text h-full antialiased">
     <slot name="app" />

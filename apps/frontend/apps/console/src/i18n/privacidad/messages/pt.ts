@@ -80,6 +80,15 @@ export const pt: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Prazo prorrogado',
   'privacidad.evento.erasureStarted': 'Apagamento iniciado',
   'privacidad.evento.erasureCompleted': 'Apagamento concluído',
+  'privacidad.copia.titulo': 'Cópia dos seus dados',
+  'privacidad.copia.explica':
+    'A cópia é gerada pela própria pessoa em «Os seus dados», com a sessão dela: assim inclui o que está cifrado ponto a ponto, que só se abre nos dispositivos dela, e ninguém da organização a vê. Recebe um e-mail com a ligação, e o histórico regista quando a gera.',
+  'privacidad.copia.pedir': 'Pedir a cópia à pessoa',
+  'privacidad.copia.pedida': 'E-mail enviado: a pessoa já pode gerar a sua cópia.',
+  'privacidad.copia.sinCuenta':
+    'Esta pessoa não tem conta na sua organização: prepare a cópia à mão e escreva na resolução o que lhe foi entregue.',
+  'privacidad.evento.copyRequested': 'Foi-lhe pedido que gerasse a sua cópia',
+  'privacidad.evento.copyExported': 'Gerou a sua cópia',
   'privacidad.supresion.titulo': 'Apagar a conta',
   'privacidad.supresion.explica':
     'A conta é encerrada de imediato, sem volta atrás, e os seus métodos de início de sessão são eliminados. Em poucos minutos, o perfil é anonimizado e é eliminado o que os outros serviços guardam sobre a pessoa. O que a pessoa criou para a organização (caixa de correio, ficheiros, eventos) fica na organização.',

@@ -123,6 +123,23 @@ func Presentables(desplegadas []string) []Producto {
 	return out
 }
 
+// SoloDentro deja de `apps` lo que este binario lleva dentro (`dentro`, por clave de
+// producto), en su orden: la rejilla de Sytue One, que no abre apps de fuera
+// ([Vista.ConContenidos]). Como en Presentables, `one` se queda: no es tesela, es la
+// puerta de vuelta a casa. Con `dentro` nil —el Hub suelto— no quita nada.
+func SoloDentro(apps []Producto, dentro map[string]bool) []Producto {
+	if dentro == nil {
+		return apps
+	}
+	out := make([]Producto, 0, len(dentro)+1)
+	for _, p := range apps {
+		if p.Marca == iconos.One || dentro[p.Marca.Clave()] {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // ---- Abrir otra aplicación ----
 
 // El mecanismo —esquema, respaldo web y la tabla de qué app abre qué fichero— vive en

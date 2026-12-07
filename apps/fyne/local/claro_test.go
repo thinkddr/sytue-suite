@@ -16,17 +16,18 @@ import (
 	"testing"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
-	"git.sytue.eu/sytue/one/apps/nucleo/notes"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/cuadernos"
 )
 
 // TestLosDatosEstanEnClaro (R-CLARO, §8.1): lo que la persona escribe queda en su carpeta
-// de datos SIN cifrar, por el camino de la cáscara (`l.Almacen`, `l.Biblioteca`): el texto
-// de una nota se encuentra en el diario de `Datos/notes` (dentro de su JSON, en base64 o
-// tal cual: base64 no es cifrado) y el de un documento de Docus, tal cual en su JSON de
+// de datos SIN cifrar, por el camino de las apps (los cuadernos de Notepads, `l.Biblioteca`):
+// el texto de una nota se encuentra en `Datos/notes` (dentro de su JSON, en base64 o tal
+// cual: base64 no es cifrado) y el de un documento de Docus, tal cual en su JSON de
 // `Documentos/docs`. Ninguna clave hace falta para leerlos.
 //
 // VISTO EN ROJO (2026-11-25): buscando otro texto que el escrito, falló en los dos.
+// Y de nuevo con la nota en los cuadernos SQLite (2026-12-06): buscando otro texto, «el
+// texto de la nota no está en claro».
 func TestLosDatosEstanEnClaro(t *testing.T) {
 	casaDePrueba(t)
 	l, err := abrirDePrueba(t, "notes")
@@ -36,15 +37,8 @@ func TestLosDatosEstanEnClaro(t *testing.T) {
 	ctx := t.Context()
 	const nota, documento = "comprar pan y aceite de oliva", "acta de la reunión del martes"
 
-	rec, err := l.Almacen(ctx, "notes")
+	repo, err := cuadernos.AbrirRepositorio(ctx, l.Espacio.Rutas.Producto("notes"), l.Espacio.ID, cuadernos.Opciones{})
 	if err != nil {
-		t.Fatal(err)
-	}
-	repo, err := notes.NewLocal(rec.Config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := almacen.Preparar(ctx, repo); err != nil {
 		t.Fatal(err)
 	}
 	libro, err := repo.CreateNotebook(ctx, api.NotebookInput{Title: "Casa"})

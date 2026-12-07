@@ -222,6 +222,7 @@
   "editor.quoteDesc": "Izcelts citāts",
   "editor.readingTime": "{minutes} min lasīšanas",
   "editor.redo": "Atkārtot",
+  "editor.removeColumns": "Noņemt kolonnas",
   "editor.replace": "Aizstāt",
   "editor.replaceAll": "Aizstāt visu",
   "editor.replaceWith": "Aizstāt ar",

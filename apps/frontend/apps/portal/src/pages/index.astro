@@ -10,7 +10,11 @@ import { useT } from '../i18n/index.js';
 import { Launcher } from '../components/Launcher';
 import { bff, toBffContext, idBaseUrl, hubInternalUrl, driveInternalUrl } from '../lib/auth';
 import { almacenamientoExternoDisponible } from '../lib/almacenamiento-externo';
-import { cargarPrimerosPasos, clavePrimerosPasos, guionAntesDePintar } from '../lib/primeros-pasos';
+import {
+  cargarPrimerosPasos,
+  clavePrimerosPasos,
+  GUION_ANTES_DE_PINTAR,
+} from '../lib/primeros-pasos';
 import { puedeAdministrar } from '@sytue/ui';
 import { permsFromAccessToken } from '@sytue/auth/server';
 import { esCuentaPersonal, sinAdminPorPlan } from '@sytue/auth';
@@ -117,8 +121,9 @@ const primerosPasos = (await pasosPendientes) ?? undefined;
     clavePasos={clavePasos}
   />
   {/* Detrás de la isla y antes del primer pintado: lo que este navegador recuerda
-      de los «Primeros pasos» (ocultos, ya instalada), que el servidor no ve. */}
-  <script is:inline set:html={guionAntesDePintar(clavePasos)} />
+      de los «Primeros pasos» (ocultos, ya instalada), que el servidor no ve. Es
+      constante y va firmado por hash en la CSP (astro.config.mjs). */}
+  <script is:inline set:html={GUION_ANTES_DE_PINTAR} />
   <p class="text-text-muted mx-auto max-w-3xl px-6 pt-2 pb-8 text-center text-xs">
     {t('privacy.notice')}
   </p>

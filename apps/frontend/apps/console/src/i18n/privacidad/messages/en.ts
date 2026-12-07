@@ -81,6 +81,15 @@ export const en = {
   'privacidad.evento.extended': 'Deadline extended',
   'privacidad.evento.erasureStarted': 'Erasure started',
   'privacidad.evento.erasureCompleted': 'Erasure completed',
+  'privacidad.copia.titulo': 'Copy of their data',
+  'privacidad.copia.explica':
+    'The person generates the copy in “Your data”, signed in as themselves: that way it includes what is end-to-end encrypted, which only opens on their devices, and nobody in the organisation sees it. They receive an email with the link, and the history notes when they generate it.',
+  'privacidad.copia.pedir': 'Ask them for their copy',
+  'privacidad.copia.pedida': 'Email sent: they can now generate their copy.',
+  'privacidad.copia.sinCuenta':
+    'This person has no account in your organisation: prepare the copy by hand and write in the resolution what they were given.',
+  'privacidad.evento.copyRequested': 'They were asked to generate their copy',
+  'privacidad.evento.copyExported': 'They generated their copy',
   'privacidad.supresion.titulo': 'Erase the account',
   'privacidad.supresion.explica':
     'The account is closed at once with no way back and its sign-in methods are deleted. Within minutes its profile is anonymised and what other services keep about the person is deleted. What the person created for the organisation (mailbox, files, events) stays with the organisation.',

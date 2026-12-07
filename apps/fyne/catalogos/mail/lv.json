@@ -701,6 +701,7 @@
   "settings.install": "Instalēt",
   "settings.mailClientsDescription": "Thunderbird, Outlook, Apple Mail vai tālrunis pierakstās ar lietotnes paroli, ko izveidojat Sytue ID.",
   "settings.manage": "Pārvaldīt",
+  "settings.onThisDevice": "Šajā ierīcē",
   "settings.openId": "Atvērt Sytue ID",
   "settings.readingSaved": "Lasīšanas iestatījumi saglabāti",
   "settings.readingTitle": "Lasīšana",

@@ -21,9 +21,10 @@ import (
 // prueba.
 func TestLosTextosLocalesDelERPEstanEnTodosLosIdiomas(t *testing.T) {
 	for nombre, p := range map[string]i18n.Propios{
-		"ErroresLocales": {Base: ErroresLocales, Traducciones: traduccionesErrores},
-		"TextosEnvio":    {Base: TextosEnvio, Traducciones: traduccionesEnvio},
-		"TextosVIES":     {Base: TextosVIES, Traducciones: traduccionesVIES},
+		"ErroresLocales":  {Base: ErroresLocales, Traducciones: traduccionesErrores},
+		"TextosEnvio":     {Base: TextosEnvio, Traducciones: traduccionesEnvio},
+		"TextosVIES":      {Base: TextosVIES, Traducciones: traduccionesVIES},
+		"TextosWebCorreo": {Base: TextosWebCorreo, Traducciones: traduccionesWebCorreo},
 	} {
 		for _, f := range p.Faltan() {
 			t.Errorf("%s: %s", nombre, f)

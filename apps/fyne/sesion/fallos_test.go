@@ -108,7 +108,7 @@ func TestOlvidarElFalloLoBorra(t *testing.T) {
 		t.Fatal(err)
 	}
 	salida.Close()
-	s := &Suite{fallos: f}
+	s := &Suite{compartida: &compartida{fallos: f}}
 	if !strings.Contains(s.FalloAnterior(), motivoPrueba) {
 		t.Fatalf("FalloAnterior = %q", s.FalloAnterior())
 	}

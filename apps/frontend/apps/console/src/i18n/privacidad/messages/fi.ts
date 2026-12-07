@@ -81,6 +81,15 @@ export const fi: AppCatalog<typeof en> = {
   'privacidad.evento.extended': 'Määräaikaa pidennetty',
   'privacidad.evento.erasureStarted': 'Poisto aloitettu',
   'privacidad.evento.erasureCompleted': 'Poisto valmis',
+  'privacidad.copia.titulo': 'Kopio tiedoista',
+  'privacidad.copia.explica':
+    'Henkilö luo kopion itse kohdassa ”Tietosi” omalla kirjautumisellaan: näin siihen tulee myös päästä päähän salattu sisältö, joka aukeaa vain hänen laitteillaan, eikä kukaan organisaatiossa näe sitä. Hän saa sähköpostin, jossa on linkki, ja historia merkitsee, milloin kopio luotiin.',
+  'privacidad.copia.pedir': 'Pyydä kopiota',
+  'privacidad.copia.pedida': 'Sähköposti lähetetty: henkilö voi nyt luoda kopion.',
+  'privacidad.copia.sinCuenta':
+    'Tällä henkilöllä ei ole tiliä organisaatiossasi: valmistele kopio käsin ja kirjoita ratkaisuun, mitä hänelle annettiin.',
+  'privacidad.evento.copyRequested': 'Pyydetty luomaan kopio',
+  'privacidad.evento.copyExported': 'Henkilö loi kopion',
   'privacidad.supresion.titulo': 'Poista tili',
   'privacidad.supresion.explica':
     'Tili suljetaan heti eikä sitä voi palauttaa, ja sen kirjautumistavat poistetaan. Muutamassa minuutissa profiili anonymisoidaan ja poistetaan se, mitä muut palvelut säilyttävät henkilöstä. Se, mitä henkilö loi organisaatiolle (postilaatikko, tiedostot, tapahtumat), jää organisaatiolle.',

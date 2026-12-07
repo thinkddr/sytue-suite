@@ -44,6 +44,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -82,7 +83,22 @@ func oidcDe(apex string, movil bool) *auth.OIDC {
 }
 
 // Suite es lo transversal de esta app. El cero no vale: se monta con Abrir.
+//
+// Es una VISTA sobre lo transversal del proceso (`compartida`), con el producto desde el
+// que se mira. La que devuelve Abrir es la del producto del binario —el de su
+// `FyneApp.toml`—, y con un producto por binario es la única que hay. Dentro de un
+// conjunto (secciones.go) cada sección tiene la suya (Seccion): la misma sesión, el
+// mismo Hub y el mismo estado, con SU producto donde importa cuál es.
 type Suite struct {
+	*compartida
+	// producto es la sección que ve esta suite; vacío, el producto del binario.
+	producto string
+}
+
+// compartida es lo de la suite que hay UNA vez por proceso, lleve el binario un
+// producto o varios: la sesión, el Hub, la apariencia, los receptores de vida y lo de
+// cada producto (`receptores`, el widget), guardado por producto.
+type compartida struct {
 	// Sesion entrega un access token vigente. Es lo que se le pasa a los clientes de
 	// `api`, que lo esperan como `api.Session`.
 	Sesion *auth.Session
@@ -108,33 +124,22 @@ type Suite struct {
 	fallos fallos
 	// despertar es el registro de esta app en el Hub para el aviso silencioso de iOS
 	// (despertar.go).
-	despertar      despertarSuite
-	presencia      api.EstadoPresencia
-	mensaje        string
-	alCambiar      []func(Estado)
-	alAbrirURL     []func(*url.URL)
-	consentimiento *autorizacionApp
-	matrixConsent  *matrixAuthorization
+	despertar despertarSuite
+	presencia api.EstadoPresencia
+	mensaje   string
+	alCambiar []func(Estado)
 	// alVolver y alFondo son los apuntados a la vida de la app (primerplano.go).
 	alVolver, alFondo []func()
-	sinDueno          []*url.URL // llegaron antes de Arrancar; los recibe cada receptor que se apunte hasta entonces
-	// alFallarLocal lo pone AceptarFicheros; nil es «esta app no abre ficheros sueltos».
-	alFallarLocal  func()
-	ventanaLocal   fyne.Window
-	confirmarLocal func(w fyne.Window, nombre string, aceptar func(recordar bool))
-	// localesAntes son los ficheros de la máquina que llegaron antes de AceptarFicheros:
-	// al arrancar con uno, AlAbrirFichero se apunta primero y los recibe cuando aún no
-	// se sabe si esta app los abre.
-	localesAntes []func()
-	// propias son las rutas que la app atiende con su propio AlAbrirURL (RutaPropia):
-	// AlAbrirFichero no las toma por un destino que no existe.
-	propias []func(*url.URL) bool
-	// noEncontrado enseña la página «no encontrada» (noencontrado.go); arrancada dice si
-	// el `main` ya ha registrado a sus receptores, y con ello si un enlace sin dueño es
-	// uno que esta app no reconoce.
-	noEncontrado func()
-	arrancada    bool
-	haciaDonde   time.Duration // cada cuánto pide el Hub que se lata; 0 aún sin saberlo
+	// principal son los receptores del producto del binario, y secciones los de cada
+	// producto que un conjunto lleva dentro (secciones.go); `conjunto` es lo demás que
+	// declaró ConSecciones. Sin conjunto, todo es del principal, como siempre.
+	principal receptores
+	secciones map[string]*receptores
+	conjunto  conjuntoSuite
+	// arrancada dice si el `main` ya ha registrado a sus receptores, y con ello si un
+	// enlace sin dueño es uno que esta app no reconoce.
+	arrancada  bool
+	haciaDonde time.Duration // cada cuánto pide el Hub que se lata; 0 aún sin saberlo
 	// orgs y reentrar son los dobles de Sytue ID y del navegador para probar el cambio de
 	// organización (organizacion.go); nil, los de verdad.
 	orgs     organizador
@@ -252,10 +257,12 @@ func Abrir(a fyne.App, apex string) *Suite {
 	sinGraficos(a, estado)
 	tema.Elegir(estado.Tema)
 
-	s := &Suite{app: a, apex: apex, visto: estado, abierta: make(chan struct{}), fallos: caidas}
+	s := &Suite{compartida: &compartida{app: a, apex: apex, visto: estado, abierta: make(chan struct{}), fallos: caidas}}
 	s.prepararFondo(conductorDe(a))
 	s.engancharVida(a)
-	s.oidc = oidcDe(apex, a.Driver().Device().IsMobile())
+	// La Mac App Store vuelve por el esquema como el móvil (vuelta_tienda.go), así que
+	// también renueva con su client_id.
+	s.oidc = oidcDe(apex, a.Driver().Device().IsMobile() || vueltaPorEsquema)
 	s.oidc.Open = func(destino string) error {
 		s.mu.Lock()
 		s.autorizando = destino
@@ -474,13 +481,17 @@ func (s *Suite) AlCambiar(f func(Estado)) {
 // dos —el de su ruta propia y el de AlAbrirFichero— y cada receptor mira si el enlace es
 // suyo: dárselo solo al primero lo perdía cuando el primero no era el suyo. Lo que llega
 // después de Arrancar va a los que ya están y a nadie más.
+//
+// En la suite de una sección de un conjunto (Seccion) es AlAbrirURLDe de su producto:
+// solo le llega lo suyo, y lo que esperaba en su cola mientras se montaba.
 func (s *Suite) AlAbrirURL(f func(*url.URL)) {
 	if f == nil {
 		return
 	}
 	s.mu.Lock()
-	s.alAbrirURL = append(s.alAbrirURL, f)
-	pendientes := append([]*url.URL(nil), s.sinDueno...)
+	r := s.receptoresLocked()
+	r.alAbrirURL = append(r.alAbrirURL, f)
+	pendientes := slices.Clone(r.cola)
 	s.mu.Unlock()
 	for _, u := range pendientes {
 		f(u)
@@ -594,13 +605,20 @@ func (s *Suite) importar(ctx context.Context, ap api.Apertura, comentarios bool)
 // finArranque cierra el reparto de lo que llegó antes de Arrancar —cada `main` apunta a
 // sus receptores antes— y dice si algo de eso no lo iba a recoger nadie: un enlace a un
 // destino que esta app no tiene.
+//
+// En un conjunto, además, lo que llegó para una sección se le lleva ahora: `alLlegar`
+// de cada producto, en el orden en que llegó (secciones.go).
 func (s *Suite) finArranque() bool {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.arrancada = true
-	llegados := s.sinDueno
-	s.sinDueno = nil
-	if len(s.alAbrirURL) > 0 {
+	llegados := s.principal.cola
+	s.principal.cola = nil
+	nadie := len(s.principal.alAbrirURL) == 0
+	llegadas := s.conjunto.llegadas
+	s.conjunto.llegadas = nil
+	s.mu.Unlock()
+	s.llevarLlegadas(llegadas)
+	if !nadie {
 		return false // ya lo recibieron, y cada uno decidió si era suyo
 	}
 	for _, u := range llegados {
@@ -611,7 +629,11 @@ func (s *Suite) finArranque() bool {
 	return false
 }
 
-func (s *Suite) recibirURL(u *url.URL) {
+func (s *Suite) recibirURL(u *url.URL) { s.recibirURLPara(u, false) }
+
+// recibirURLPara es recibirURL. Con `aqui`, lo que llega es de ESTA suite (lo soltado
+// sobre su ventana: AceptarFicheros) y no se reparte por producto.
+func (s *Suite) recibirURLPara(u *url.URL, aqui bool) {
 	// Mientras se pide Face ID al conectar la escena, nada llega a nadie (fondo.go).
 	s.mu.Lock()
 	if s.verificando {
@@ -633,21 +655,13 @@ func (s *Suite) recibirURL(u *url.URL) {
 	if s.esBusquedaAntigua(u) {
 		return
 	}
-	s.mu.Lock()
-	quienes := append([]func(*url.URL){}, s.alAbrirURL...)
-	desconocido := len(quienes) == 0 && s.arrancada && !esRaiz(u)
-	if !s.arrancada {
-		s.sinDueno = append(s.sinDueno, u)
+	destino := s.producto
+	if !aqui {
+		s.mu.Lock()
+		destino = s.destinoLocked(u)
+		s.mu.Unlock()
 	}
-	s.mu.Unlock()
-	if desconocido {
-		// Nadie de esta app atiende enlaces y ya no va a apuntarse nadie: el destino
-		// no existe aquí.
-		s.NoEncontrado()
-	}
-	for _, f := range quienes {
-		f(u)
-	}
+	s.entregar(destino, u)
 }
 
 // avisar llama a los apuntados en el hilo de la interfaz. Se llama SIN el cerrojo.
@@ -768,7 +782,8 @@ func (s *Suite) entrarCon(ctx context.Context, transition *privateTransition, pe
 			}
 		}()
 	}
-	if s.app.Driver().Device().IsMobile() {
+	movil := s.app.Driver().Device().IsMobile()
+	if movil || vueltaPorEsquema {
 		esquema := s.app.Metadata().Custom["esquema"]
 		if esquema == "" {
 			return errors.New("sesion: FyneApp.toml no declara Development.esquema")
@@ -776,9 +791,9 @@ func (s *Suite) entrarCon(ctx context.Context, transition *privateTransition, pe
 		nuevos, err = s.oidc.LoginEsquemaCon(ctx, esquema+"://auth/callback", peticion)
 	} else {
 		nuevos, err = s.oidc.LoginCon(ctx, peticion)
-		if err == nil {
-			aparecer(s.app)
-		}
+	}
+	if err == nil && !movil {
+		aparecer(s.app)
 	}
 	if err != nil {
 		// Se deja escrito AQUÍ y no en cada llamada: ocho de las trece apps la lanzan
@@ -912,6 +927,30 @@ func (s *Suite) Salir() {
 func (s *Suite) salirClasico(ctx context.Context) error { return s.salirClasicoConGuardia(ctx, nil) }
 
 func (s *Suite) salirClasicoConGuardia(ctx context.Context, guard func() error) error {
+	return s.salirClasicoConLimpieza(ctx, guard, nil)
+}
+
+// apagarDespertaresAlSalir es lo que las dos salidas (la clásica y la protegida de
+// trabajo_privado.go) hacen con el despertar de los widgets, con la sesión que aún vale
+// y antes de revocarla. Primero los aparatos de iOS de las quince apps de aquí, que el
+// Hub despertaba para su widget (despertar.go); después el interruptor, que es el
+// consentimiento de quien lo encendió y no del aparato: quien entre después lo encuentra
+// apagado, y nadie lo registra sin que lo pida.
+func (s *Suite) apagarDespertaresAlSalir() {
+	s.olvidarDespertares(context.Background(), false) //nolint:contextcheck // se avisa a los aparatos aunque se cancele la salida: no puede quedar uno despertando a una cuenta cerrada.
+	if a := ajustes.Leer(); a.DespertarWidgets || a.DespertarDe != "" {
+		// Sin contexto a propósito: apagarlo no puede abandonarse a medias porque se
+		// cancele la salida; quien entre después lo encontraría encendido.
+		if err := ajustes.Cambiar(func(a *ajustes.Ajustes) { a.DespertarWidgets, a.DespertarDe = false, "" }); err != nil {
+			slog.Warn("sesion: no se ha podido apagar el despertar de los widgets", "error", err)
+		}
+	}
+}
+
+// salirClasicoConLimpieza es salirClasicoConGuardia con `limpiar`, si está, dentro de la
+// limpieza del cierre y antes de vaciar el almacén: lo que la salida sin testigo borra
+// de los diarios privados (salidaLegada) solo se borra si la sesión se cierra.
+func (s *Suite) salirClasicoConLimpieza(ctx context.Context, guard func() error, limpiar func(context.Context) error) error {
 	// The legacy cleanup removes secrets without the private-work shutdown
 	// protocol. Never run it while a private presenter is registered.
 	s.privateWorkMu.Lock()
@@ -938,17 +977,7 @@ func (s *Suite) salirClasicoConGuardia(ctx context.Context, guard func() error) 
 			return err
 		}
 	}
-	// Los aparatos de iOS de las quince apps de aquí, que el Hub despertaba para su
-	// widget: con la sesión que aún vale, antes de revocarla (despertar.go).
-	s.olvidarDespertares(context.Background(), false) //nolint:contextcheck // se avisa a los aparatos aunque se cancele la salida: no puede quedar uno despertando a una cuenta cerrada.
-	// Y el interruptor, que es el consentimiento de quien lo encendió y no del aparato:
-	// quien entre después lo encuentra apagado, y nadie lo registra sin que lo pida.
-	if a := ajustes.Leer(); a.DespertarWidgets || a.DespertarDe != "" {
-		//nolint:contextcheck // apagarlo no puede abandonarse a medias porque se cancele la salida: quien entre después lo encontraría encendido.
-		if err := ajustes.Cambiar(func(a *ajustes.Ajustes) { a.DespertarWidgets, a.DespertarDe = false, "" }); err != nil {
-			slog.Warn("sesion: no se ha podido apagar el despertar de los widgets", "error", err)
-		}
-	}
+	s.apagarDespertaresAlSalir() //nolint:contextcheck // sin el contexto de la salida a propósito: ni el aviso a los aparatos ni el interruptor pueden quedar a medias si se cancela.
 	// La contraseña del proveedor de archivos de Drive, que sigue valiendo sin sesión. La
 	// primera: su token puede necesitar el refresh que se revoca justo debajo.
 	s.revocarArchivos(ctx)
@@ -975,6 +1004,11 @@ func (s *Suite) salirClasicoConGuardia(ctx context.Context, guard func() error) 
 	reabrirAlmacen := s.detenerTareasAlmacenamiento()
 	defer reabrirAlmacen()
 	errCierre := s.Sesion.LogoutConGuardia(ctx, guard, func() error {
+		if limpiar != nil {
+			if err := limpiar(ctx); err != nil {
+				return err
+			}
+		}
 		if err := s.vaciarAlmacenCon(ctx); err != nil {
 			return err
 		}

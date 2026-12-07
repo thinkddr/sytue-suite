@@ -22,7 +22,7 @@ func (s *Store) MatrixActorAllowed(ctx context.Context, subject string) error {
 			return err
 		}
 		if denied {
-			return domain.ErrForbidden
+			return domain.ErrMatrixIdentityDenied
 		}
 		return nil
 	})

@@ -122,6 +122,7 @@ export const bg: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Времето за отмяна е запазено',
   'settings.readingSaved': 'Настройките за четене са запазени',
+  'settings.onThisDevice': 'На това устройство',
   'settings.readingTitle': 'Четене',
   'settings.autoAdvanceTitle': 'След архивиране или изтриване',
   'settings.autoAdvanceDescription':

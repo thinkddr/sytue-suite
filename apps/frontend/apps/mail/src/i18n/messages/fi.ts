@@ -122,6 +122,7 @@ export const fi: AppCatalog<typeof en> = {
   'settings.undoSendOption': '{count} s',
   'settings.undoSendSaved': 'Perumisaika tallennettu',
   'settings.readingSaved': 'Lukemisasetukset tallennettu',
+  'settings.onThisDevice': 'Tällä laitteella',
   'settings.readingTitle': 'Lukeminen',
   'settings.autoAdvanceTitle': 'Arkistoinnin tai poistamisen jälkeen',
   'settings.autoAdvanceDescription': 'Mikä avautuu, kun luettava keskustelu poistuu kansiosta.',

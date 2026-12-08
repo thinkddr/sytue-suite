@@ -62,6 +62,11 @@ export function MatrixDeviceGate(props: GateProps): JSX.Element {
       current = false;
     };
   }, [loaded, attempt]);
+  // Sin la rama no hay puerta que avise: se avisa aquí, como ella (`host.failed`).
+  const host = props.host;
+  useEffect(() => {
+    if (failed) host.failed?.();
+  }, [failed, host]);
   if (loaded) return <loaded.MatrixDeviceGate {...props} />;
   const t = props.host.translate ?? createTranslate(props.locale);
   return (

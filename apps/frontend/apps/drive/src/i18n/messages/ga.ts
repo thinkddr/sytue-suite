@@ -262,6 +262,7 @@ export const ga: AppCatalog<typeof en> = {
   'files.loadMore': 'Lódáil tuilleadh',
   'files.loadMoreFailed': 'Níorbh fhéidir tuilleadh comhad a lódáil.',
   'files.retry': 'Bain triail eile as',
+  'files.refresh': 'Athnuaigh',
   'files.cancel': 'Cealaigh',
   'files.create': 'Cruthaigh',
   'files.error.sessionTitle': 'Tá do sheisiún imithe in éag',
@@ -817,4 +818,19 @@ export const ga: AppCatalog<typeof en> = {
   'preview.next': 'Ar aghaidh',
   'preview.position': '{current} as {total}',
   'preview.unsupported': 'Níl réamhamharc ar fáil don chineál comhaid seo.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Fós ar an bhfreastalaí',
+  'servidor.subtitle':
+    'Coinníonn an freastalaí é seo agus soláthraíonn sé é fós: an méid a chomhroinneann tú, an méid a tháinig tar éis do shonraí a chriptiú, agus an méid a d’athraigh ó shin.',
+  'servidor.shared': 'Comhroinnte',
+  'servidor.changed': 'Athraithe ón gcriptiú',
+  'servidor.inVault':
+    'Tá cóip i do shonraí criptithe ón am a criptíodh iad; is í seo an ceann a fheiceann na daoine lena gcomhroinneann tú é.',
+  'servidor.link': 'Nasc poiblí',
+  'servidor.stopSharing': 'Stop ag comhroinnt',
+  'servidor.stopped': 'Níl sé á chomhroinnt a thuilleadh.',
+  'servidor.stopFailed': 'Níorbh fhéidir stop a chur leis an gcomhroinnt. Bain triail eile as.',
+  'servidor.loadFailed': 'Níorbh fhéidir an méid atá fós ar an bhfreastalaí a lódáil.',
+  'servidor.back': 'Siar',
 };

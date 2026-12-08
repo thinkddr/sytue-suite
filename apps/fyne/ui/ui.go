@@ -111,14 +111,45 @@ const (
 	Medio
 	SemiNegrita
 	Negrita
-	// Cursiva es `italic` (Figtree Italic).
+	// Cursiva es `italic` (la cursiva de verdad de la familia, no una inclinada).
 	Cursiva
 	// Mono es `font-mono` (JetBrains Mono).
 	Mono
-	// ExtraNegrita es el 800 (`font-extrabold`): el peso de los títulos de la hoja en la
-	// forma Marco. Va al final para no mover los valores de los demás.
+	// ExtraNegrita es el 800 (`font-extrabold`). La letra de la interfaz acaba en 700, así
+	// que se pinta con la negra (ver tema.ExtraNegra); se conserva como peso porque el
+	// número existe en la web. Va detrás de los demás para no mover sus valores.
 	ExtraNegrita
+	// Los pesos del CONTENIDO de un documento: los mismos cuatro y la cursiva, con la
+	// letra de los documentos (Figtree, `--font-document`) en vez de la de la interfaz.
+	// Se llega a ellos con Peso.Documento, no a mano.
+	docNormal
+	docMedio
+	docSemiNegrita
+	docNegrita
+	docCursiva
 )
+
+// Documento es este mismo peso con la letra del CONTENIDO de los documentos: lo que se
+// pinta DENTRO de la página de Docus, de una diapositiva o de la rejilla de Calcus —el
+// rótulo de un gráfico, el nodo de un diagrama, la cabecera de una columna— va con la
+// letra del documento y no con la de la interfaz que lo rodea, como en la web
+// (`--font-document`). Mono no cambia: la monoespaciada es la misma en los dos sitios.
+func (p Peso) Documento() Peso {
+	switch p {
+	case Normal:
+		return docNormal
+	case Medio:
+		return docMedio
+	case SemiNegrita:
+		return docSemiNegrita
+	case Negrita, ExtraNegrita:
+		return docNegrita
+	case Cursiva:
+		return docCursiva
+	case Mono, docNormal, docMedio, docSemiNegrita, docNegrita, docCursiva:
+	}
+	return p
+}
 
 // Cara es el recurso de fuente de este peso. Es pública porque una fila que se
 // RECICLA cambia de peso sin rehacer el `canvas.Text` —leído a no leído, cincuenta
@@ -139,6 +170,16 @@ func (p Peso) cara() fyne.Resource {
 		return tema.Cursiva
 	case Mono:
 		return tema.Mono
+	case docNormal:
+		return tema.DocRegular
+	case docMedio:
+		return tema.DocMedia
+	case docSemiNegrita:
+		return tema.DocSemiNegra
+	case docNegrita:
+		return tema.DocNegra
+	case docCursiva:
+		return tema.DocCursiva
 	case Normal:
 	}
 	return tema.Regular
@@ -172,7 +213,7 @@ func MedirConCara(texto string, e tema.Escalon, cara fyne.Resource) fyne.Size {
 	return fyne.NewSize(tam.Width, e.Linea)
 }
 
-// Texto crea el `canvas.Text` de la suite: cara de Figtree explícita y tamaño de la
+// Texto crea el `canvas.Text` de la suite: cara de la familia explícita y tamaño de la
 // escala. Se mide con Medir y los dos usan la MISMA cara.
 func Texto(s string, e tema.Escalon, p Peso, c color.Color) *canvas.Text {
 	return TextoConCara(s, e, p.cara(), c)
@@ -216,6 +257,16 @@ func ColocarTexto(t *canvas.Text, e tema.Escalon, x, y float32) {
 	t.Move(fyne.NewPos(x, y+desfaseTexto(t.TextSize, e.Linea, t.FontSource, t.TextStyle)))
 	t.Resize(caja)
 }
+
+// TachadoLetra y SubrayadoLetra son dónde van las rayas de `line-through` y `underline`
+// en la letra de la interfaz, en em desde la línea base: el `yStrikeoutPosition` (OS/2)
+// y el `underlinePosition` (post) de IBM Plex Sans, 0,31 por encima y 0,095 por debajo.
+// En Figtree eran 0,3 y 0,1. Quien pinta una raya a mano —Fyne no las tiene— las pide
+// aquí, con LineaBase, en vez de escribirse las métricas de una fuente.
+const (
+	TachadoLetra   float32 = 0.31
+	SubrayadoLetra float32 = 0.095
+)
 
 // LineaBase es dónde cae la línea base de un texto de ese escalón y ese peso DENTRO de su
 // caja de línea, contando desde arriba, tal como la pinta ColocarTexto. Es lo que necesita
@@ -450,12 +501,12 @@ func (c *Caja) Pintar(relleno, borde color.NRGBA) {
 }
 
 // bordeSobre compone el borde de la hoja sobre el relleno OPACO de la propia caja, que es
-// lo que hace el navegador (`background-clip: border-box`: el `rgba(tinta, .12)` del borde
+// lo que hace el navegador (`background-clip: border-box`: el `rgba` de tinta del borde
 // se ve sobre el fondo del elemento). `tema.Color` da los bordes aplanados sobre
 // `surface`, y en una caja de otro relleno eso no acierta: medido el 2026-09-27 en oscuro,
-// el borde de los menús y de las tarjetas sobre `surface-raised` salía #2d3b42 y la web
-// pinta #32434b (Δ 9). Con relleno translúcido conserva el alfa; un borde ya
-// compuesto queda como viene.
+// con la paleta de entonces, el borde de los menús y de las tarjetas sobre
+// `surface-raised` salía #2d3b42 y la web pintaba #32434b (Δ 9). Con relleno translúcido
+// conserva el alfa; un borde ya compuesto queda como viene.
 func bordeSobre(borde, relleno color.NRGBA) color.NRGBA {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	if crudo, ok := tokens.BordeCrudo(borde, v); ok {
@@ -520,6 +571,12 @@ type Columna struct {
 	// Encaja es `items-center`: cada hijo se queda con su ancho mínimo y va centrado
 	// en la columna, en vez de estirarse.
 	Encaja bool
+	// Tope es, con Encaja, el `max-w-full` de cada hijo: ninguno pasa del ancho de la
+	// columna, y el que no cabe se queda con ese ancho (un botón recorta su rótulo con
+	// «…»), como las acciones del estado vacío. Sin él, el hijo más ancho que la columna
+	// se sale por los dos lados: le pasaba a la casilla de la fuente retenida del Hub en
+	// un teléfono, que con los atajos debajo iba de -23,6 a 383,6 en 360 de ancho.
+	Tope bool
 }
 
 var _ fyne.Layout = Columna{}
@@ -564,7 +621,8 @@ func (c Columna) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
 }
 
 // Layout coloca los hijos de arriba abajo, en píxeles enteros: estirados al ancho de
-// la columna, o con el suyo y centrados si `Encaja`.
+// la columna, o con el suyo y centrados si `Encaja` (sin pasar del de la columna si
+// además `Tope`).
 func (c Columna) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	var y float32
 	for _, o := range objs {
@@ -573,6 +631,9 @@ func (c Columna) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		}
 		m := o.MinSize()
 		if c.Encaja {
+			if c.Tope {
+				m.Width = min(m.Width, t.Width)
+			}
 			o.Move(fyne.NewPos((t.Width-m.Width)/2, y))
 			o.Resize(m)
 		} else {

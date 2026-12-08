@@ -4,7 +4,7 @@
  * sin flash, prefijo y Service Worker) y slot para la isla raiz que monta la Sytue Shell + la app. El
  * access token NO se envia al navegador como dato. docs/design.md §1.
  */
-import { APP_VIEWPORT, appDomains, brand, returnToCanonico } from '@sytue/config';
+import { APP_VIEWPORT, appDomains, returnToCanonico, themeColors } from '@sytue/config';
 import { serverEnv } from '@sytue/auth/server';
 import '../styles/app.css';
 import { SUFIJO_ICONOS, withBase } from '@sytue/ui';
@@ -78,10 +78,19 @@ const prefijo = serverEnv(import.meta.env).SYTUE_BASE_PATH ?? import.meta.env.BA
       type="image/svg+xml"
     />
     <!-- PWA (Ola 18): instalable + tema del cromo (barra del SO en standalone), uno por
-         esquema para que siga a la topbar: blanca en claro, tinta noche en oscuro. -->
+         esquema para que siga a la topbar, que va sobre el marco (`frame-bg`): gris frío en
+         claro, grafito en oscuro. -->
     <link rel="manifest" href={withBase(prefijo, '/manifest.webmanifest')} />
-    <meta name="theme-color" content={brand.neutral[0]} media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content={brand.neutral[900]} media="(prefers-color-scheme: dark)" />
+    <meta
+      name="theme-color"
+      content={themeColors.light['frame-bg']}
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content={themeColors.dark['frame-bg']}
+      media="(prefers-color-scheme: dark)"
+    />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Sytue Rooms" />

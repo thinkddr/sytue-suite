@@ -15,6 +15,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/certipdf"
 	"git.sytue.eu/sytue/one/apps/fyne/local"
+	"git.sytue.eu/sytue/one/apps/nucleo/brainpool"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/red"
 	localpdf "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
@@ -25,7 +26,9 @@ import (
 //     que ella puede ampliar o recortar; sin elegir ninguna, la firma sale sin sello y la
 //     pantalla lo dice. Es la única conexión de la firma, y solo lleva la huella.
 //   - P-06: las anclas de confianza son los certificados que la persona deja en una
-//     carpeta (por defecto `<ajustes>/anclas`), y se leen cada vez que se verifica.
+//     carpeta (por defecto `<ajustes>/anclas`), y se leen cada vez que se verifica. Puede
+//     confiar además en los certificados raíz del sistema (ADR 0094), apagado por omisión:
+//     una firma que solo respalden ellos sale marcada como tal, nunca como cualificada.
 //
 // Las dos cosas se guardan en los ajustes personales (`l.Personal()`), con guion bajo en la
 // clave para que `catalogos` no las tome por claves de i18n.
@@ -33,6 +36,7 @@ const (
 	claveSello   = "certipdf_sello"
 	claveSellos  = "certipdf_sellos"
 	claveAnclas  = "certipdf_anclas"
+	claveSistema = "certipdf_raices_sistema"
 	plazoDeSello = 20 * time.Second
 	// maxAncla acota cada fichero de la carpeta: un certificado son unos KB.
 	maxAncla = 256 << 10
@@ -151,7 +155,7 @@ func certificadosAncla(carpeta string) []*x509.Certificate {
 
 func certificadosDe(datos []byte) []*x509.Certificate {
 	if !bytes.Contains(datos, []byte("-----BEGIN")) {
-		c, err := x509.ParseCertificate(datos)
+		c, err := brainpool.ParseCertificate(datos)
 		if err != nil {
 			return nil
 		}
@@ -167,10 +171,21 @@ func certificadosDe(datos []byte) []*x509.Certificate {
 		if b.Type != "CERTIFICATE" {
 			continue
 		}
-		if c, err := x509.ParseCertificate(b.Bytes); err == nil {
+		if c, err := brainpool.ParseCertificate(b.Bytes); err == nil {
 			out = append(out, c)
 		}
 	}
+}
+
+// raicesSistema es si la persona confía también en los certificados raíz del sistema.
+func (a *ajustesFirma) raicesSistema() bool { return a.personal.Leer(claveSistema) == "1" }
+
+func (a *ajustesFirma) ponerRaicesSistema(si bool) {
+	v := ""
+	if si {
+		v = "1"
+	}
+	a.personal.Poner(claveSistema, v)
 }
 
 // pantalla da a CertiPDF los dos ajustes.
@@ -185,6 +200,8 @@ func (a *ajustesFirma) pantalla(p *certipdf.Pantalla, titulo string) {
 				listo()
 			})
 		},
+		Sistema:      a.raicesSistema,
+		PonerSistema: a.ponerRaicesSistema,
 	}
 }
 

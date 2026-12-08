@@ -78,8 +78,14 @@ export const nb: Catalog = {
   'vault.emptyBody':
     'Dataene appen krypterte med den tapte nøkkelen slettes fra Sytue, og en ny nøkkel opprettes. Resten av kontoen din påvirkes ikke. Dette kan ikke angres.',
   'vault.emptyUnderstood': 'Jeg forstår at data kryptert med den tapte nøkkelen blir slettet',
+  'vault.emptyMailBody':
+    'Appens krypterte e-post slettes fra Sytue, og en ny nøkkel opprettes. Mail begynner på nytt fra kopien serveren tok vare på da e-posten din gikk over til kryptering; var den kryptert fra starten, begynner den tom. Det som bare finnes i hvelvet, går tapt: e-post du har fått siden den kom dit, kopien av det du har sendt, og det du har endret (mapper, utkast, signaturer og filtre). Planlagte utsendelser som ikke er sendt ennå, blir ikke sendt. Innstillingene på denne enheten og resten av kontoen din påvirkes ikke. Dette kan ikke angres.',
+  'vault.emptyMailUnderstood':
+    'Jeg forstår at mottatt e-post og det jeg har gjort i Mail siden den kom i hvelvet, blir slettet',
   'vault.failed':
     'De krypterte dataene kunne ikke åpnes. Prøv igjen eller logg på Sytue ID igjen. Hvis nøkkelen er tapt, kan du tømme appens krypterte data.',
+  'vault.failedMail':
+    'Den krypterte e-posten din kunne ikke åpnes. Prøv igjen eller logg på Sytue ID igjen. Hvis den fortsatt ikke åpnes, kan du tømme den; først ser du hva som går tapt.',
   'vault.accessDenied':
     'Kontoen din har ikke tilgang til de krypterte dataene sine i denne organisasjonen akkurat nå. Hvis du mener dette er en feil, kontakt dem som administrerer organisasjonen din.',
   'vault.moreInfo': 'Mer informasjon',

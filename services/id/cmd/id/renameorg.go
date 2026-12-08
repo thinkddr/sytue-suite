@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
+	idhttp "git.sytue.eu/sytue/one/services/id/internal/http"
 	"git.sytue.eu/sytue/one/services/id/internal/merge"
 	"git.sytue.eu/sytue/one/services/id/internal/store"
 )
@@ -107,12 +109,43 @@ func renameOrg(ctx context.Context, st *store.Store, idDSN, from, to string) (mo
 			resultErr = errors.Join(resultErr, closeErr)
 		}
 	}()
-	return renameOrgOwned(ctx, st.WithDatabase(owner.Identity()), owner, from, to)
+	return renameOrgOwned(ctx, st.WithDatabase(owner.Identity()), owner, from, to, intent.ID == "")
 }
 
-func renameOrgOwned(ctx context.Context, owned *store.Store, owner *merge.Ownership, from, to string) (moved int, resultErr error) {
+// renameNoSoportado es el informe de D2 como error: la CLI lo imprime entero, con
+// lo que puede hacer el operador en cada línea.
+type renameNoSoportado struct {
+	to      string
+	informe merge.Informe
+}
+
+func (e *renameNoSoportado) Error() string {
+	motivo := "hay datos que esta versión no sabe mover"
+	if len(e.informe.Blockers) == 0 {
+		motivo = "no se ha podido comprobar cada servicio"
+	}
+	return fmt.Sprintf("no soportado: %s; no se ha reservado %q ni se ha movido nada:\n%s",
+		motivo, e.to, strings.TrimRight(e.informe.Texto(), "\n"))
+}
+
+func renameOrgOwned(ctx context.Context, owned *store.Store, owner *merge.Ownership, from, to string, nueva bool) (moved int, resultErr error) {
 	if err := configureCommandCallIdentity(ctx, owned); err != nil {
 		return 0, err
+	}
+	// D2: lo que el motor no sabe mover se dice ANTES de reservar el nombre. Sin
+	// esto, PrepareOrgRename apartaba el slug de destino y era el preflight de la
+	// admisión, después, el que fallaba: el nombre quedaba reservado por una
+	// intención que nunca podría completarse. Una intención que ya existe (un
+	// reintento) tiene el nombre apartado de antes y la comprueba la admisión,
+	// como siempre.
+	if nueva {
+		informe, err := merge.ComprobarFusionOwned(ctx, owner, from, to, idhttp.BajasRestaurablesDesde(time.Now()))
+		if err != nil {
+			return 0, err
+		}
+		if !informe.OK {
+			return 0, &renameNoSoportado{to: to, informe: informe}
+		}
 	}
 	intent, err := owned.PrepareOrgRename(ctx, owner.JobID(), from, to)
 	if err != nil {

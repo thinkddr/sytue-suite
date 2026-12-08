@@ -3431,6 +3431,64 @@ export const de: AppCatalog<typeof en> = {
     'Die Zusammenführung ist unumkehrbar: Mitglieder und sämtliche Daten der Quellorganisation wechseln zur Zielorganisation, und die Quelle wird geschlossen.',
   'platform.merge.target': 'Zielorganisation',
   'platform.merge.confirm': 'Geben Sie {slug} ein, um zu bestätigen',
+  'platform.merge.checking': 'Es wird geprüft, ob diese Zusammenführung möglich ist …',
+  'platform.merge.checkFailed':
+    'Es konnte nicht geprüft werden, ob diese Zusammenführung möglich ist. Es wurde nichts beantragt; versuchen Sie es gleich noch einmal.',
+  'platform.merge.supported':
+    'Es wurde keine Blockade gefunden, die diese Version erkennen kann. Vor dem Verschieben wird erneut geprüft.',
+  'platform.merge.blocked.title': 'Diese Zusammenführung wird in dieser Version nicht unterstützt',
+  'platform.merge.blocked.hint':
+    'Es wurde nichts beantragt und niemand um Freigabe gebeten. Das kann diese Version nicht verschieben:',
+  'platform.merge.unverified.title':
+    'Es konnte nicht geprüft werden, ob diese Zusammenführung möglich ist',
+  'platform.merge.unverified.hint':
+    'Es wurde nichts beantragt. Was nicht geprüft werden konnte, gilt nicht als in Ordnung; versuchen Sie es erneut, wenn diese Dienste antworten:',
+  'platform.merge.blocked.org.source': 'Quelle',
+  'platform.merge.blocked.org.target': 'Ziel',
+  'platform.merge.blocked.people': { one: '{count} Person', other: '{count} Personen' },
+  'platform.merge.blocked.rows': { one: '{count} Datensatz', other: '{count} Datensätze' },
+  'platform.merge.blocked.gone': {
+    one: '{count} davon hat kein Konto mehr und kann nichts freigeben; das blockiert, bis Sytue es entfernen kann',
+    other:
+      '{count} davon haben kein Konto mehr und können nichts freigeben; das blockiert, bis Sytue es entfernen kann',
+  },
+  'platform.merge.blocked.restorable': {
+    one: '{count} davon hat ein gekündigtes, aber noch wiederherstellbares Konto: Solange es gekündigt ist, kann die Person nichts tun, aber eine Administration ihrer Organisation kann es innerhalb der Frist wiederherstellen',
+    other:
+      '{count} davon haben ein gekündigtes, aber noch wiederherstellbares Konto: Solange es gekündigt ist, können sie nichts tun, aber eine Administration ihrer Organisation kann es innerhalb der Frist wiederherstellen',
+  },
+  'platform.merge.blocked.external': {
+    one: '{count} davon ist kein Sytue-ID-Konto, daher kann es niemand über ein Konto freigeben',
+    other:
+      '{count} davon sind keine Sytue-ID-Konten, daher kann es niemand über ein Konto freigeben',
+  },
+  'platform.merge.blocked.kind.fuente': 'Private Quelle eingefroren oder in Kopie',
+  'platform.merge.blocked.kind.copia': 'Aufbewahrte Kopien einer privaten Quelle',
+  'platform.merge.blocked.kind.enLasDos':
+    'Dieselbe Person mit Freigabeverlauf in beiden Organisationen',
+  'platform.merge.blocked.kind.boveda': 'Verschlüsselter Tresor',
+  'platform.merge.blocked.kind.entrada': 'Verschlüsselter privater Eingang',
+  'platform.merge.blocked.kind.matrix': 'Rooms-Speicher (Matrix)',
+  'platform.merge.blocked.kind.documentos': 'Ende-zu-Ende-verschlüsselte Dokumente',
+  'platform.merge.blocked.kind.choque': 'In beiden Organisationen vorhandener Schlüssel',
+  'platform.merge.blocked.kind.otro': 'An die Organisation gebundene Daten',
+  'platform.merge.blocked.help.fuente':
+    'Nur die jeweilige Person kann sie freigeben, und in dieser Version hebt das die Blockade nicht auf, weil die Kopien bleiben. Bitten Sie deshalb niemanden um die Freigabe.',
+  'platform.merge.blocked.help.fuenteSoltable':
+    'Nur die jeweilige Person kann sie freigeben, und das ist ihre Entscheidung: Der Server kehrt zum Stand beim Einfrieren zurück, und was danach geschrieben wurde, bleibt nur auf ihren Geräten. Gibt sie sie frei, blockiert diese Zeile die Zusammenführung nicht mehr.',
+  'platform.merge.blocked.help.copia':
+    'Sie bleiben, auch wenn die Person die Quelle freigibt. Diese Version kann sie nicht entfernen.',
+  'platform.merge.blocked.help.enLasDos':
+    'Das Zusammenlegen zweier Freigabeverläufe derselben Person wird noch nicht unterstützt.',
+  'platform.merge.blocked.help.cifrado':
+    'Nicht unterstützt: Die Verschlüsselung enthält die Organisation, und der Server kann sie nicht neu erstellen.',
+  'platform.merge.blocked.help.choque':
+    'Nicht unterstützt: Die Zusammenführung wählt nicht aus, welcher der beiden bleibt, und das Verschieben würde mitten in der Zusammenführung scheitern.',
+  'platform.merge.blocked.help.otro':
+    'Nicht unterstützt: Die Zusammenführung kann diese Daten nicht verschieben.',
+  'platform.merge.problem.sinConexion': '{service}: keine Verbindung zum Prüfen',
+  'platform.merge.problem.sinPolitica': '{service}: enthält Tabellen ohne Zusammenführungsvertrag',
+  'platform.merge.problem.error': '{service}: die Prüfung ist fehlgeschlagen',
   'platform.prompt.statusReason': 'Grund für diese Änderung:',
   'platform.toast.statusSaved': 'Status aktualisiert.',
   'platform.toast.seatsGranted': 'Plätze gewährt.',
@@ -3528,6 +3586,12 @@ export const de: AppCatalog<typeof en> = {
   'platform.approval.queuedHint':
     'Es ist noch nichts passiert. Ein anderes Konto mit globalen Administrationsrechten muss freigeben, und es läuft in einem Tag ab.',
   'platform.approval.samePerson': 'Sie können nicht freigeben, was Sie selbst beantragt haben',
+  'platform.approval.mergeBlocked':
+    'Diese Zusammenführung ist jetzt nicht möglich: {services} enthalten Daten, die diese Version nicht verschieben kann. Der Antrag bleibt offen: Es wurde nichts freigegeben oder verschoben.',
+  'platform.approval.mergeUnverified':
+    'Diese Zusammenführung konnte in {services} nicht geprüft werden. Der Antrag bleibt offen: Es wurde nichts freigegeben oder verschoben.',
+  'platform.approval.mergeCheckFailed':
+    'Diese Zusammenführung konnte gerade nicht geprüft werden. Der Antrag bleibt offen: Es wurde nichts freigegeben oder verschoben; versuchen Sie es gleich noch einmal.',
   'platform.approval.waiting': {
     one: '{count} Vorgang wartet',
     other: '{count} Vorgänge warten',

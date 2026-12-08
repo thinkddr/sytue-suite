@@ -204,7 +204,7 @@ func pastillaEstado(s api.TagState, v tema.Variante) fyne.CanvasObject {
 		rotulo = s.Emoji + " " + s.Name
 	}
 	fondo := tonoO(s.Color, tema.Color("primary", v))
-	caja := ui.NuevaCaja(fondo, fondo, tema.RadioPill)
+	caja := ui.NuevaCaja(fondo, fondo, tema.RadioSM)
 	dentro := container.New(ui.Margen{Izq: PXPastilla, Der: PXPastilla, Arr: PYPastilla, Abj: PYPastilla},
 		lineaTok(rotulo, tema.TextoSM, ui.Normal, "on-primary", v))
 	return container.New(&enCaja{caja: caja}, append(caja.Objetos(), dentro)...)

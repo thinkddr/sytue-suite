@@ -78,6 +78,31 @@ type Campo struct {
 	Multiple bool `json:"multiple,omitempty"`
 	// Calculado: su valor sale de otros campos y el motor lo recalcula al rellenar.
 	Calculado bool `json:"calculado,omitempty"`
+	// PorDefecto es su /DV: lo que deja «Restablecer». Sin él, vacío.
+	PorDefecto string `json:"por_defecto,omitempty"`
+	// Restablece, en un botón, es su acción ResetForm.
+	Restablece *Restablecimiento `json:"restablece,omitempty"`
+	// Formato es lo que piden los guiones del campo: con qué se enseña un ejemplo y
+	// se avisa al vuelo. Al guardar decide el motor.
+	Formato *FormatoCampo `json:"formato,omitempty"`
+}
+
+// Restablecimiento es la acción ResetForm: los campos que nombra (todos si no nombra
+// ninguno) o, con Excepto, todos menos esos. Un nombre abarca a sus descendientes.
+type Restablecimiento struct {
+	Campos  []string `json:"campos,omitempty"`
+	Excepto bool     `json:"excepto,omitempty"`
+}
+
+// FormatoCampo es `FormatoCampo` de api.ts: lo que un campo pide, leído de sus
+// guiones por el motor. Admite es necesaria, no suficiente (un 31 de febrero la cumple).
+type FormatoCampo struct {
+	Clase   string   `json:"clase,omitempty"`
+	Patron  string   `json:"patron,omitempty"`
+	Ejemplo string   `json:"ejemplo,omitempty"`
+	Admite  string   `json:"admite,omitempty"`
+	Minimo  *float64 `json:"minimo,omitempty"`
+	Maximo  *float64 `json:"maximo,omitempty"`
 }
 
 // FirmaLeida es lo que una firma DECLARA. Nada de esto está verificado: ver el
@@ -150,16 +175,47 @@ type Adjunto struct {
 	Tipo string `json:"tipo,omitempty"`
 	// Pagina es donde está pegado, o -1 si cuelga del documento entero.
 	Pagina int `json:"pagina"`
+	// Carpeta y Valores son de una cartera PDF: la ruta de su carpeta («» en la raíz) y
+	// lo que dice de él cada columna, por su clave en [Portfolio].Columnas.
+	Carpeta string            `json:"carpeta,omitempty"`
+	Valores map[string]string `json:"valores,omitempty"`
+	// Cual es cuál de los que se llaman igual (0, el primero): en una cartera puede
+	// haber un «informe.pdf» en cada carpeta. Con el nombre, pide este y no otro.
+	Cual int `json:"cual,omitempty"`
+}
+
+// ColumnaPortfolio es una columna de la lista de una cartera PDF.
+type ColumnaPortfolio struct {
+	Clave  string `json:"clave"`
+	Nombre string `json:"nombre"`
+	// Tipo: «texto», «fecha» y «numero» son del documento; «nombre», «descripcion»,
+	// «modificado», «creado», «tamano» y «comprimido», del fichero.
+	Tipo string `json:"tipo"`
+}
+
+// Portfolio es una cartera PDF (`/Collection`): un PDF cuyo contenido son los ficheros
+// que lleva dentro y cuya página es una portada. Es el `Portfolio` de `api.ts`.
+type Portfolio struct {
+	// Vista: «detalles», «iconos» u «oculta» (se abre el documento inicial).
+	Vista string `json:"vista"`
+	// Inicial e InicialCual son el Nombre y el Cual del adjunto que se abre al empezar.
+	Inicial     string             `json:"inicial,omitempty"`
+	InicialCual int                `json:"inicial_cual,omitempty"`
+	Columnas    []ColumnaPortfolio `json:"columnas"`
+	// Carpetas son todas, la raíz («») la primera; también las vacías.
+	Carpetas []string `json:"carpetas"`
 }
 
 // Contenido es lo que devuelve `op: contenido`: todo lo que la pantalla necesita saber
 // del documento sin haber dibujado ni una página.
 type Contenido struct {
-	Paginas     []Pagina         `json:"paginas"`
-	Total       int              `json:"total"`
-	Indice      []Marcador       `json:"indice"`
-	Enlaces     []Enlace         `json:"enlaces"`
-	Adjuntos    []Adjunto        `json:"adjuntos"`
+	Paginas  []Pagina   `json:"paginas"`
+	Total    int        `json:"total"`
+	Indice   []Marcador `json:"indice"`
+	Enlaces  []Enlace   `json:"enlaces"`
+	Adjuntos []Adjunto  `json:"adjuntos"`
+	// Portfolio solo lo trae una cartera PDF: cómo enseñar sus adjuntos.
+	Portfolio   *Portfolio       `json:"portfolio,omitempty"`
 	Anotaciones []AnotacionLeida `json:"anotaciones"`
 	Campos      []Campo          `json:"campos"`
 	// XFA es la clase de formulario XFA: en uno «dinamico» las páginas las genera el

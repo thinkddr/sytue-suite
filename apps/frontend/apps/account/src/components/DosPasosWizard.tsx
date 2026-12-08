@@ -26,7 +26,22 @@ import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import { Button, CopyField, FieldGroup, FieldHint, InlineHelp, Input, Wizard } from '@sytue/ui';
 import type { T } from '../i18n/index.js';
+import { pideVolverAEntrar } from '../lib/volverAEntrar.js';
+import { motivoDelServicio, type TextosDelServicio } from '../lib/motivo.js';
 import { CodigosRecuperacion } from './CodigosRecuperacion.js';
+import { VolverAEntrar } from './VolverAEntrar.js';
+
+/*
+ * Qué quiere decir cada código de Sytue ID al empezar y al confirmar (D25), sacado de
+ * handleMFATOTPEnroll y handleMFATOTPConfirm (services/id/internal/http/me_security.go):
+ * el mismo `conflict` es «ya está activa» al empezar y «no hay alta en curso» al
+ * confirmar.
+ */
+const AL_EMPEZAR: TextosDelServicio = { conflict: 'security.mfa.already_on' };
+const AL_CONFIRMAR: TextosDelServicio = {
+  bad_request: 'security.mfa.code_wrong',
+  conflict: 'security.mfa.no_setup',
+};
 
 interface Enrolamiento {
   otpauth_uri: string;
@@ -62,16 +77,13 @@ export function DosPasosWizard({
   const [guardados, setGuardados] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
+  // Activar el segundo factor pide haberse identificado hace poco (`mfa_reauth`): con
+  // una sesión vieja no es un error del paso, es «vuelve a entrar» con su botón.
+  const [volverAEntrar, setVolverAEntrar] = useState(false);
 
-  /** El mensaje del servicio dice por qué falló mejor que uno genérico. */
-  async function motivo(res: Response | null): Promise<string> {
-    if (!res) return t('security.failed');
-    try {
-      const cuerpo = (await res.json()) as { message?: string; error?: string };
-      return cuerpo.message || cuerpo.error || t('security.failed');
-    } catch {
-      return t('security.failed');
-    }
+  /** Por qué falló, en el idioma del asistente; `null` (sin red) dice el genérico. */
+  function motivo(res: Response | null, textos: TextosDelServicio): Promise<string> {
+    return motivoDelServicio(res, t, textos);
   }
 
   async function pedir(ruta: string, init: RequestInit): Promise<Response | null> {
@@ -92,9 +104,15 @@ export function DosPasosWizard({
     }
     setOcupado(true);
     setError('');
+    setVolverAEntrar(false);
     const res = await pedir('/api/mfa/enroll', { method: 'POST' });
+    if (res && (await pideVolverAEntrar(res))) {
+      setVolverAEntrar(true);
+      setOcupado(false);
+      return;
+    }
     if (!res?.ok) {
-      setError(await motivo(res));
+      setError(await motivo(res, AL_EMPEZAR));
       setOcupado(false);
       return;
     }
@@ -106,14 +124,22 @@ export function DosPasosWizard({
   async function confirmar(): Promise<void> {
     setOcupado(true);
     setError('');
+    setVolverAEntrar(false);
     const res = await pedir('/api/mfa/confirm', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ code: codigoLimpio }),
     });
+    // Confirmar tiene más margen que empezar, pero también vence. Lo escrito se
+    // queda: el código no está mal, falta entrar otra vez.
+    if (res && (await pideVolverAEntrar(res))) {
+      setVolverAEntrar(true);
+      setOcupado(false);
+      return;
+    }
     if (!res?.ok) {
       // El error se queda en ESTE paso, junto al campo, con lo escrito intacto.
-      setError(await motivo(res));
+      setError(await motivo(res, AL_CONFIRMAR));
       setOcupado(false);
       return;
     }
@@ -129,11 +155,16 @@ export function DosPasosWizard({
   // los blancos no son parte del código, y con ellos «Activar» no se habilitaba.
   const codigoLimpio = codigo.replace(/\s+/g, '');
   const codigoListo = /^\d{6,8}$/.test(codigoLimpio);
-  const errorDelPaso = error ? (
-    <InlineHelp tone="danger" class="mt-4">
-      {error}
-    </InlineHelp>
+  const avisoVolverAEntrar = volverAEntrar ? (
+    <VolverAEntrar t={t} motivo={t('security.mfa.reautenticar')} class="mt-4" />
   ) : null;
+  const errorDelPaso =
+    avisoVolverAEntrar ??
+    (error ? (
+      <InlineHelp tone="danger" class="mt-4">
+        {error}
+      </InlineHelp>
+    ) : null);
 
   const pasos = [
     {
@@ -188,29 +219,32 @@ export function DosPasosWizard({
       onNext: () => confirmar(),
       content: (
         // Intro en el campo envía: es lo que se espera tras teclear un código.
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (codigoListo && !ocupado) void confirmar();
-          }}
-        >
-          <FieldGroup label={t('security.mfa.code')} htmlFor="mfa-codigo" required>
-            <Input
-              id="mfa-codigo"
-              inputMode="numeric"
-              autocomplete="one-time-code"
-              maxLength={8}
-              value={codigo}
-              aria-describedby="mfa-codigo-pista"
-              invalid={Boolean(error)}
-              onInput={(e: Event) => setCodigo((e.target as HTMLInputElement).value)}
-              required
-            />
-            <FieldHint id="mfa-codigo-pista" tone={error ? 'danger' : 'neutral'}>
-              {error || t('security.mfa.code.hint')}
-            </FieldHint>
-          </FieldGroup>
-        </form>
+        <>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (codigoListo && !ocupado) void confirmar();
+            }}
+          >
+            <FieldGroup label={t('security.mfa.code')} htmlFor="mfa-codigo" required>
+              <Input
+                id="mfa-codigo"
+                inputMode="numeric"
+                autocomplete="one-time-code"
+                maxLength={8}
+                value={codigo}
+                aria-describedby="mfa-codigo-pista"
+                invalid={Boolean(error)}
+                onInput={(e: Event) => setCodigo((e.target as HTMLInputElement).value)}
+                required
+              />
+              <FieldHint id="mfa-codigo-pista" tone={error ? 'danger' : 'neutral'}>
+                {error || t('security.mfa.code.hint')}
+              </FieldHint>
+            </FieldGroup>
+          </form>
+          {avisoVolverAEntrar}
+        </>
       ),
     },
     {
@@ -264,6 +298,7 @@ export function DosPasosWizard({
       current={paso}
       onCurrentChange={(i) => {
         setError('');
+        setVolverAEntrar(false);
         setPaso(i);
       }}
       busy={ocupado}

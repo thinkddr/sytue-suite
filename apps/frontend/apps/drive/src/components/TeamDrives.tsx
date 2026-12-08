@@ -240,7 +240,7 @@ function RoleBadge({ role, t }: { role: Role; t: T }) {
   return (
     <span
       class={cx(
-        'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium',
+        'inline-flex shrink-0 items-center gap-1 rounded-sm border px-2 py-0.5 text-xs font-medium',
         role === 'manager'
           ? 'border-primary/40 text-primary-text'
           : role === 'editor'
@@ -258,7 +258,7 @@ function ArchivedBadge({ t }: { t: T }) {
   return (
     <span
       class={cx(
-        'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium',
+        'inline-flex shrink-0 items-center gap-1 rounded-sm border px-2 py-0.5 text-xs font-medium',
         'border-border text-text-subtle',
       )}
       title={t('team.archivedBadgeTitle')}

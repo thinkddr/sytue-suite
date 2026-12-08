@@ -779,6 +779,48 @@
   };
 
   /**
+   * Sube un sobre a Sytue ID (PUT /e2e/envelopes) con la sesión de este origen. Si
+   * el servidor lo rechaza, el error lleva el `code` de la API y el `status`:
+   * empezar de cero puede rechazarse por algo que la persona sí puede arreglar, y
+   * la página tiene que saber qué para decirlo. Es el único sitio que lo hace: el
+   * relevo y el alta de una passkey lo tenían copiado, y la copia del alta no
+   * decía por qué fallaba.
+   */
+  E.putEnvelope = function (f, sub, env, reset) {
+    return f("/e2e/envelopes", {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ envelope: env, reset: !!reset, sub: sub }),
+    }).then(function (r) {
+      if (r.ok) return undefined;
+      return r
+        .json()
+        .catch(function () {})
+        .then(function (body) {
+          var err = new Error("envelope");
+          err.code = (body && body.error && body.error.code) || "";
+          err.status = r.status;
+          throw err;
+        });
+    });
+  };
+
+  /** El sobre de passkey de `key` cerrado con la KEK de la PRF de `cred`. No toca `key`. */
+  function passkeyEnvelope(o, key) {
+    return passkeyPRFInput().then(function (prfInput) {
+      return sealEnvelope({
+        kek: o.kek,
+        kind: "passkey",
+        user: o.sub,
+        cred: o.cred,
+        kdf: { alg: "webauthn-prf-hkdf-sha256", prf_salt: b64(prfInput) },
+        key: key,
+      });
+    });
+  }
+
+  /**
    * El sobre de una passkey recién dada de alta (ADR 0085): la clave de desbloqueo
    * que ya tiene este navegador, cerrada con la KEK de la PRF de ESA passkey, y
    * subida con la sesión. Así la passkey desbloquea desde ya en cualquier
@@ -787,46 +829,66 @@
    */
   E.enrollPasskey = function (o) {
     var f = o.fetch || global.fetch.bind(global);
-    return Promise.all([E.load("auk:" + o.sub), passkeyPRFInput()]).then(
-      function (r) {
-        var rec = r[0];
-        if (!rec) return false;
-        return E.revealUnlock(o.sub, rec).then(function (key) {
-          return sealEnvelope({
-            kek: o.kek,
-            kind: "passkey",
-            user: o.sub,
-            cred: o.cred,
-            kdf: { alg: "webauthn-prf-hkdf-sha256", prf_salt: b64(r[1]) },
-            key: key,
-          })
-            .then(
-              function (env) {
-                wipe(key);
-                if (env.hint !== rec.hint) throw new Error("hint");
-                return f("/e2e/envelopes", {
-                  method: "PUT",
-                  credentials: "same-origin",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    envelope: env,
-                    reset: false,
-                    sub: o.sub,
-                  }),
-                });
-              },
-              function (err) {
-                wipe(key);
-                throw err;
-              },
-            )
-            .then(function (res) {
-              if (!res.ok) throw new Error("envelope");
+    return E.load("auk:" + o.sub).then(function (rec) {
+      if (!rec) return false;
+      return E.revealUnlock(o.sub, rec).then(function (key) {
+        return passkeyEnvelope(o, key)
+          .then(
+            function (env) {
+              wipe(key);
+              if (env.hint !== rec.hint) throw new Error("hint");
+              return E.putEnvelope(f, o.sub, env, false);
+            },
+            function (err) {
+              wipe(key);
+              throw err;
+            },
+          )
+          .then(function () {
+            return true;
+          });
+      });
+    });
+  };
+
+  /**
+   * La PRIMERA clave de desbloqueo de una cuenta que no ha tenido nunca ninguna (D4:
+   * entra por el SSO de su organización y no tiene contraseña de Sytue), creada en
+   * el alta de su primera passkey con PRF y cerrada solo para ella. Es la misma
+   * regla con la que el relevo crea la primera clave (`!cfg.hint`): el servidor solo
+   * pinta `first` sin ninguna fila de sobres, ni la lápida, y sin contraseña, y el
+   * almacén sigue rechazando una segunda huella.
+   *
+   * La clave se guarda aquí SOLO si el servidor acepta el sobre: si otro dispositivo
+   * creó la suya a la vez (409), esta no vale y el siguiente inicio de sesión abre la
+   * de aquel, como en el relevo. Devuelve true si la clave quedó creada.
+   */
+  E.firstPasskeyKey = function (o) {
+    var f = o.fetch || global.fetch.bind(global);
+    var key = random(32);
+    return passkeyEnvelope(o, key)
+      .then(function (env) {
+        return E.putEnvelope(f, o.sub, env, false).then(
+          function () {
+            return E.saveUnlock(o.sub, key).then(function () {
               return true;
             });
-        });
-      },
-    );
+          },
+          function () {
+            return false;
+          },
+        );
+      })
+      .then(
+        function (done) {
+          wipe(key);
+          return done;
+        },
+        function (err) {
+          wipe(key);
+          throw err;
+        },
+      );
   };
 
   /**

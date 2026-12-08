@@ -63,6 +63,11 @@ type Profile struct {
 	// servir una foto rancia de la caché.
 	HasAvatar     bool   `json:"has_avatar"`
 	AvatarVersion string `json:"avatar_version"`
+	// RecoverableWithoutSignin dice si «olvidé mi contraseña» devolvería el acceso sin
+	// haber entrado (ADR 0041): sin contraseña, con correo de recuperación confirmado o
+	// con el de acceso fuera de Sytue. Solo lo trae `GET /me` (`handleMe`), y no lo trae
+	// un Sytue ID de antes: nil es «no se sabe», no «no».
+	RecoverableWithoutSignin *bool `json:"recoverable_without_signin,omitempty"`
 	// ActiveOrg es el slug de la organización ACTIVA, que es lo que la web enseña como
 	// «Organización: …». Lo pone `GET /me` a partir del claim `tenant` DE ESTE TOKEN
 	// (`handleMe`), o sea la misma fuente que lee la web (`userFromClaims`), resuelta
@@ -215,6 +220,10 @@ func (a *Account) Passkeys(ctx context.Context) ([]Passkey, error) {
 // El servicio rechaza la última si es el único factor con el que se cumple la
 // verificación en dos pasos, y su mensaje explica cómo salir del paso: quien llame
 // enseña ESE y no uno propio.
+//
+// Y pide que el token salga de una identificación de hace menos de cinco minutos
+// (su `auth_time`): si no, contesta 403 con el código `passkey_reauth`. Reintentar
+// da lo mismo; quien llame manda a volver a iniciar sesión y repetirlo después.
 func (a *Account) DeletePasskey(ctx context.Context, id string) error {
 	return a.sinCuerpo(ctx, "/webauthn/credentials/"+url.PathEscape(id))
 }

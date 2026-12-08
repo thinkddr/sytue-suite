@@ -44,6 +44,20 @@ type FuenteRetenidaConfig struct {
 	Reintentar func()
 	// Contexto es la vida de la cuenta: Soltar corre con él y muere con él.
 	Contexto context.Context
+	// Atajos son lo que la persona puede hacer sin los datos de esta app (en el Hub,
+	// «Mi cuenta» y «Tus datos», que se abren en la web). Van debajo de la salida y
+	// responden siempre, también con «Soltar» en marcha: no sueltan nada.
+	Atajos []AtajoRetenida
+}
+
+// AtajoRetenida es un botón de la fuente retenida (y del fallo de leer su modo) que no
+// depende de los datos retenidos: abre otra cosa y no toca la fuente. Lo añadió la
+// decisión del dueño del 2026-12-07 para que la vista del Hub, que la tapa entera, no
+// deje a mano solo «Soltar»: revocar un aparato perdido o bajarse la copia de todo no
+// esperan a que se suelte la fuente.
+type AtajoRetenida struct {
+	Etiqueta string
+	Abrir    func()
 }
 
 // NuevaFuenteRetenida monta la vista. Soltar con éxito no la cambia: quien la monta
@@ -103,9 +117,34 @@ func (f *fuenteRetenida) pintar() {
 		}
 		v.Accion = accion
 	}
+	v.Accion = conAtajos(v.Accion, f.cfg.Atajos)
 	f.raiz.Objects = []fyne.CanvasObject{v}
 	f.raiz.Refresh()
 	ui.RecolocarBarraSuite(f.raiz)
+}
+
+// conAtajos pone los atajos debajo de `accion`, cada uno en su botón secundario, uno
+// encima de otro y centrados: en un teléfono no caben al lado. Siempre responden; ni
+// «Soltar» en marcha los apaga. Sin atajos devuelve `accion` tal cual, y la vista no
+// cambia de forma.
+//
+// Cada pieza va centrada SIN pasar del ancho de la columna (ui.Columna con Tope), que
+// es el que le da el estado vacío: el de la pantalla menos su margen. Con
+// container.NewCenter, que da siempre el mínimo, la acción de soltar —la casilla de
+// «Entiendo…» con su rótulo a 384— se salía por los dos lados en un teléfono. El hueco
+// entre piezas es el de las acciones del estado vacío cuando no caben en una fila.
+func conAtajos(accion fyne.CanvasObject, atajos []AtajoRetenida) fyne.CanvasObject {
+	if len(atajos) == 0 {
+		return accion
+	}
+	columna := container.New(ui.Columna{Hueco: ui.HuecoAccionesVacio, Encaja: true, Tope: true})
+	if accion != nil {
+		columna.Add(accion)
+	}
+	for _, a := range atajos {
+		columna.Add(ui.NuevoBoton(a.Etiqueta, a.Abrir).Con(ui.Secundario, ui.TallaMD))
+	}
+	return columna
 }
 
 // soltar pide al servidor volver a `legacy`. Corre fuera del hilo de la interfaz; un

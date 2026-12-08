@@ -1093,7 +1093,10 @@ func (e *ejecucion) sombrear(nombre pdfName) {
 			e.l.r.dibujarMalla(tris, e.estado.ctm, e.estado.alfaRelleno, e.estado.recorte)
 		}
 		e.cerrarTexto()
-		e.l.dibujarMalla(tris, e.estado.ctm, &e.l.sb)
+		// Sin SVG que leer no se escribe: una malla grande son megas de cadena.
+		if !e.l.soloRaster {
+			e.l.dibujarMalla(tris, e.estado.ctm, &e.l.sb)
+		}
 		return
 	}
 

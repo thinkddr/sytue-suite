@@ -313,21 +313,24 @@ func TestElCajonEntraDesdeLaIzquierda(t *testing.T) {
 	a.entrada = 0
 }
 
-// TestElCajonDelTraslucidoVaSobreUnaBaseOpaca: Carril traslúcido deja ver un punto
-// de lo que tiene debajo. En escritorio es el fondo ambiental; en el cajón del teléfono
-// es el contenido, y el texto se colaba entre los rótulos del menú. La web le pone su
-// mismo color sobre `neutral-50` (`nav.bg-sidebar` por debajo de 768, appearance.css).
-// Con un carril opaco —claro y oscuro— la base no se pinta.
-//
-// VISTO EN ROJO sin el suelo del cajón en el reparto: la base ni se coloca ni se esconde (mide
-// 0×0 y sigue a la vista con el carril opaco).
-func TestElCajonDelTraslucidoVaSobreUnaBaseOpaca(t *testing.T) {
+// TestElCajonVaSobreUnCarrilOpaco: el carril del traslúcido fue un velo que dejaba ver lo
+// que tenía debajo. En escritorio era el fondo ambiental; en el cajón del teléfono era el
+// contenido, y el texto se colaba entre los rótulos del menú, así que se le ponía una base
+// de `neutral-50` (`nav.bg-sidebar` por debajo de 768, appearance.css). Desde el ADR 0092
+// ningún carril es un velo: los tres temas lo pintan opaco y la base no hace falta en
+// ninguno. Se queda como seguro —igual que la regla de la web— por si una paleta vuelve a
+// traer un carril con alfa: entonces este test falla en su primera comprobación, que es
+// donde hay que decidir.
+func TestElCajonVaSobreUnCarrilOpaco(t *testing.T) {
 	tema.ElegirForma("carril")
 	t.Cleanup(tema.FormaDeLosGuardianes)
 	t.Cleanup(func() { tema.Elegir("") })
-	for variante, quiero := range map[string]bool{"claro": false, "oscuro": false, "traslucido": true} {
+	for _, variante := range []string{"claro", "oscuro", "traslucido"} {
 		tema.Elegir(variante)
 		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		if a := tema.Color("sidebar-bg", v).A; a != 0xff {
+			t.Errorf("en %s el carril lleva alfa %d: nada deja ver lo que tiene detrás (ADR 0092)", variante, a)
+		}
 		menu := NuevoLateral("Navegación principal", nil)
 		a := NuevoArmazon(iconoFalso())
 		a.Menu = menu
@@ -335,20 +338,8 @@ func TestElCajonDelTraslucidoVaSobreUnaBaseOpaca(t *testing.T) {
 		a.Resize(fyne.NewSize(360, 740))
 		r := test.WidgetRenderer(a).(*armazonRenderer)
 		r.Layout(a.Size())
-		if r.base.Visible() != quiero {
-			t.Errorf("en %s la base del cajón visible=%v y quiero %v", variante, r.base.Visible(), quiero)
-		}
-		if !quiero {
-			continue
-		}
-		if r.base.Size() != menu.Size() || r.base.FillColor != color.Color(tema.Color("neutral-50", v)) {
-			t.Errorf("la base mide %v y pinta %v; quiero el tamaño del menú (%v) y `neutral-50`", r.base.Size(), r.base.FillColor, menu.Size())
-		}
-		// Cerrado el cajón, fuera.
-		a.CajonAbierto = false
-		r.Layout(a.Size())
 		if r.base.Visible() {
-			t.Error("con el cajón cerrado la base sigue a la vista")
+			t.Errorf("en %s la base del cajón se pinta bajo un carril que ya es opaco", variante)
 		}
 	}
 }

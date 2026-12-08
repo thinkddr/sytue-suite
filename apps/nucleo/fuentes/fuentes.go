@@ -5,19 +5,30 @@
 //
 // Bytes de TTF y nada más: quien los quiera los convierte con lo que use su toolkit
 // —`opentype.ParseCollection` en Gio, `fyne.NewStaticResource` en Fyne—. Están aquí, y
-// no dentro del tema de uno de los dos, porque son 280 KB por copia y la copia que se
-// queda atrás es la que un día enseña otra letra.
+// no dentro del tema de uno de los dos, porque son más de un mega por copia y la copia
+// que se queda atrás es la que un día enseña otra letra.
 //
-// Figtree (SIL OFL 1.1, ver OFL.txt), instancias ESTÁTICAS de
-// github.com/erikdkennedy/figtree. Estáticas y no la variable que usa la web: ni Gio ni
-// Fyne instancian los ejes de variación, así que una variable saldría siempre en su peso
-// por defecto y «SemiBold» sería un nombre sin efecto.
+// Son DOS familias, con dos oficios (ADR 0092):
+//
+//   - [Nombres], la letra de la INTERFAZ: IBM Plex Sans v3.006 (SIL OFL 1.1, ver
+//     OFL-IBMPlexSans.txt), las instancias estáticas de github.com/IBM/plex tal como las
+//     publica `@ibm/plex-sans` 2.0.0. Trae latín, griego y cirílico, así que los 26
+//     idiomas de la suite se pintan con una sola familia. Es la primera de `--font-sans`
+//     en la web (`packages/config/src/theme.css`).
+//   - [Documento], la letra por defecto del CONTENIDO de los documentos —Docus, Diapos,
+//     Calcus—: Figtree (SIL OFL 1.1, ver OFL.txt), instancias estáticas de
+//     github.com/erikdkennedy/figtree. Fue la letra de toda la suite hasta el ADR 0092 y
+//     se queda donde ya había texto escrito con ella: cambiarla recompondría cada
+//     documento guardado. Es `--font-document` en la web.
+//
+// Estáticas y no las variables que usa la web: ni Gio ni Fyne instancian los ejes de
+// variación, así que una variable saldría siempre en su peso por defecto y «SemiBold»
+// sería un nombre sin efecto.
 //
 // Y la cara monoespaciada, [Mono]: JetBrains Mono Regular v2.304 (SIL OFL 1.1, ver
 // OFL-JetBrainsMono.txt), estática, de github.com/JetBrains/JetBrainsMono. Es la primera
-// familia del `--font-mono` de la web (`packages/config/src/theme.css`); la web no la
-// autoaloja y el navegador cae a la del sistema, pero aquí no hay pila de respaldo que
-// valga: sin ella un PEM o un identificador salían en Figtree, sin columnas.
+// familia del `--font-mono` de la web; aquí no hay pila de respaldo que valga: sin ella
+// un PEM o un identificador salían en la letra de la interfaz, sin columnas.
 //
 // [Matematica] es Noto Sans Math Regular v3.000 (SIL OFL 1.1, ver
 // OFL-NotoSansMath.txt), el TTF hinted original de la release
@@ -30,27 +41,37 @@ import (
 	"io/fs"
 )
 
-//go:embed OFL.txt Figtree-Regular.ttf Figtree-Medium.ttf Figtree-SemiBold.ttf Figtree-Bold.ttf Figtree-ExtraBold.ttf Figtree-Italic.ttf Figtree-BoldItalic.ttf JetBrainsMono-Regular.ttf NotoSansMath-Regular.ttf OFL-NotoSansMath.txt
+//go:embed OFL.txt OFL-IBMPlexSans.txt OFL-NotoSansMath.txt
+//go:embed IBMPlexSans-Regular.ttf IBMPlexSans-Medium.ttf IBMPlexSans-SemiBold.ttf IBMPlexSans-Bold.ttf IBMPlexSans-Italic.ttf IBMPlexSans-BoldItalic.ttf
+//go:embed Figtree-Regular.ttf Figtree-Medium.ttf Figtree-SemiBold.ttf Figtree-Bold.ttf Figtree-Italic.ttf Figtree-BoldItalic.ttf
+//go:embed JetBrainsMono-Regular.ttf NotoSansMath-Regular.ttf
 var ttf embed.FS
 
 // FS contiene las caras .ttf y las licencias embebidas, por su nombre de fichero.
 var FS fs.FS = ttf
 
-// ExtraNegra es Figtree ExtraBold (800), de la misma procedencia que las demás: el peso
-// de los títulos de la hoja en la forma Marco (`--sytue-title-weight`). No está en
-// Nombres, que son las seis caras del texto corriente.
-const ExtraNegra = "Figtree-ExtraBold.ttf"
-
 // Mono es el fichero de la cara monoespaciada. No está en Nombres, que es la familia
-// de la marca: quien recorre Nombres para armar su colección de Figtree no la quiere.
+// de la interfaz: quien recorre Nombres para armar su colección no la quiere.
 const Mono = "JetBrainsMono-Regular.ttf"
 
-// Matematica es la cara de reserva para símbolos. No pertenece a Nombres, que
-// enumera sólo la familia Figtree de la marca.
+// Matematica es la cara de reserva para símbolos. No pertenece a Nombres ni a Documento.
 const Matematica = "NotoSansMath-Regular.ttf"
 
-// Nombres son las seis caras de Figtree, en el orden en que se declaran.
+// Nombres son las seis caras de la INTERFAZ (IBM Plex Sans), en el orden en que se
+// declaran: normal, media, seminegra, negra, cursiva y negra cursiva. No hay 800: la
+// familia acaba en 700 y quien pida más peso recibe la negra.
 var Nombres = []string{
+	"IBMPlexSans-Regular.ttf",
+	"IBMPlexSans-Medium.ttf",
+	"IBMPlexSans-SemiBold.ttf",
+	"IBMPlexSans-Bold.ttf",
+	"IBMPlexSans-Italic.ttf",
+	"IBMPlexSans-BoldItalic.ttf",
+}
+
+// Documento son las seis caras de Figtree, la letra por defecto del contenido de los
+// documentos, en el mismo orden que Nombres.
+var Documento = []string{
 	"Figtree-Regular.ttf",
 	"Figtree-Medium.ttf",
 	"Figtree-SemiBold.ttf",

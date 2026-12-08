@@ -58,18 +58,18 @@ func TestDescargasMideLoQueMideLaWeb(t *testing.T) {
 			titulo:  caja{144, 32, 992, 42}, entrada: caja{144, 78, 992, 22}, version: caja{144, 104, 992, 16},
 			destacadas: caja{144, 144, 992, 30},
 			tarjeta0:   caja{144, 186, 322.65625, 106}, tarjeta1: caja{478.65625, 186, 322.671875, 106},
-			enlace0: caja{161, 253, 72.390625, 22},
+			enlace0: caja{161, 253, 72.25, 22},
 			resto:   caja{144, 316, 992, 30}, lista: caja{144, 358, 992, 208},
-			enlaceFila0: caja{1046.609375, 382, 72.390625, 22}, nombreFila1: caja{161, 440, 76.640625, 22},
+			enlaceFila0: caja{1046.75, 382, 72.25, 22}, nombreFila1: caja{161, 440, 75.75, 22},
 		},
 		{
 			ventana: 360,
 			titulo:  caja{16, 32, 328, 84}, entrada: caja{16, 120, 328, 88}, version: caja{16, 212, 328, 16},
 			destacadas: caja{16, 252, 328, 30},
 			tarjeta0:   caja{16, 294, 328, 106}, tarjeta1: caja{16, 412, 328, 106},
-			enlace0: caja{33, 361, 72.390625, 22},
+			enlace0: caja{33, 361, 72.25, 22},
 			resto:   caja{16, 542, 328, 30}, lista: caja{16, 584, 328, 208},
-			enlaceFila0: caja{254.609375, 608, 72.390625, 22}, nombreFila1: caja{33, 666, 76.640625, 22},
+			enlaceFila0: caja{254.75, 608, 72.25, 22}, nombreFila1: caja{33, 666, 75.75, 22},
 		},
 	}
 	// Los anchos de rótulo salen a ≤0,17 del navegador (ADR 0048 §texto); la geometría

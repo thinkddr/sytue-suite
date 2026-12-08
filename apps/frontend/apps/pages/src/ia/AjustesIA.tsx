@@ -278,7 +278,7 @@ export function AjustesIA({ locale, administra }: AjustesIAProps): JSX.Element {
           <div class="flex items-center justify-between gap-3">
             <h2 class="sytue-overline text-text-muted">{t('ai.settings.key_state')}</h2>
             <span
-              class={`rounded-pill px-2.5 py-0.5 text-xs font-semibold ${
+              class={`rounded-sm px-2.5 py-0.5 text-xs font-semibold ${
                 conClave ? 'bg-success-bg text-success-text' : 'bg-warning-bg text-warning-text'
               }`}
             >
@@ -304,12 +304,14 @@ export function AjustesIA({ locale, administra }: AjustesIAProps): JSX.Element {
           <h2 class="sytue-overline text-text-muted">{t('ai.settings.quota_title')}</h2>
           {conClave ? (
             <>
-              <p class="text-text mt-2 text-2xl font-bold">{t('ai.settings.quota_unlimited')}</p>
+              <p class="text-text mt-2 text-2xl font-semibold">
+                {t('ai.settings.quota_unlimited')}
+              </p>
               <p class="text-text-muted mt-1 text-xs">{t('ai.settings.quota_unlimited_help')}</p>
             </>
           ) : (
             <>
-              <p class="text-text mt-2 text-2xl font-bold tabular-nums">
+              <p class="text-text mt-2 text-2xl font-semibold tabular-nums">
                 {quota.used} / {quota.limit}
               </p>
               <Meter

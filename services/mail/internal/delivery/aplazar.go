@@ -17,17 +17,24 @@ package delivery
 // mensaje, ni en claro ni cifrado.
 //
 // Solo se pregunta a Rooms si el plan vigente es de Matrix (o de antes de
-// guardar su autoridad, que también lo es): con un plan de la bóveda, sin
-// entrada privada o sin plan, el correo sigue su camino de siempre sin ninguna
-// llamada.
+// guardar su autoridad, que también lo es): con un plan de la bóveda o sin
+// entrada privada, el correo sigue su camino de siempre sin ninguna llamada.
 //
+//   - La época es privada pero no tiene ningún plan → se aplaza (`sin_plan`),
+//     sin preguntar a Rooms. Pasa cuando una app antigua de Matrix hizo el
+//     comienzo de la copia y no llegó a dar de alta la entrada. La admisión no
+//     tendría con qué cifrar y fallaría en DATA, y un 4xx en DATA es para el
+//     mensaje entero: los destinatarios de delante lo recibían otra vez en cada
+//     reintento, y los de detrás, nunca. Abrir Mail da de alta el plan de esa
+//     época, así que también se avisa.
 //   - Rooms contesta `storage_matrix_retired` → se aplaza (motivo `retirada`).
 //   - Rooms da la autoridad de la bóveda → el traspaso está hecho pero el plan
 //     aún es el de Matrix → se aplaza hasta que la bóveda rote (`traspaso`).
 //   - Rooms da la autoridad de Matrix → se entrega, como siempre.
 //   - Rooms no contesta, o contesta algo que no sirve → se aplaza
 //     (`sin_respuesta`): un retraso se recupera; un correo cifrado para un plan
-//     perdido, no.
+//     perdido, no. Este no lleva el 450 4.2.1 de los demás sino un 451 4.3.0
+//     (ErrRoomsNoContesta): no es algo que la persona tenga que hacer.
 //
 // Sin Rooms configurado (desarrollo) no se aplaza nada. Cada aplazamiento queda
 // en el registro (cuenta, generación del plan y motivo, sin direcciones) y en el
@@ -65,11 +72,30 @@ import (
 // webhook, 503 con Retry-After.
 var ErrAplazada = errors.New("delivery: entrega aplazada hasta que la cuenta pase su correo a la bóveda")
 
+// ErrRoomsNoContesta acompaña a ErrAplazada cuando el motivo es
+// MotivoSinRespuesta: el correo espera porque no se ha podido preguntar a Rooms,
+// no porque la persona tenga que pasar su correo a la bóveda. El MX no lo contesta
+// con el 450 4.2.1 de la bóveda sino como cualquier otro fallo al decidir (451
+// 4.3.0, smtp.rcptAplazado): nuestra propia cola de salida lee ese 4.2.1 de
+// nuestro MX como «quien lo va a recibir tiene que abrir Sytue Mail» y se lo cuenta
+// a quien escribió (ADR 0087, D22 y D23), y en una caída de Rooms eso es falso.
+var ErrRoomsNoContesta = errors.New("delivery: Rooms no contesta")
+
+// Aplazamiento es el error de un correo que tiene que esperar por `motivo`: es
+// ErrAplazada y, si Rooms no contestó, también ErrRoomsNoContesta.
+func Aplazamiento(motivo string) error {
+	if motivo == MotivoSinRespuesta {
+		return fmt.Errorf("%w (%s): %w", ErrAplazada, motivo, ErrRoomsNoContesta)
+	}
+	return fmt.Errorf("%w (%s)", ErrAplazada, motivo)
+}
+
 // Motivos de un aplazamiento, en el registro y en el contador.
 const (
 	MotivoRetirada     = "retirada"
 	MotivoTraspaso     = "traspaso"
 	MotivoSinRespuesta = "sin_respuesta"
+	MotivoSinPlan      = "sin_plan"
 )
 
 // consultaAutoridad acota la pregunta a Rooms desde RCPT: sin respuesta en ese
@@ -129,14 +155,19 @@ func (in *Inbound) Aplazar(ctx context.Context, rcpt store.ResolvedAddress) erro
 	if err != nil {
 		return fmt.Errorf("delivery: leer el plan de entrada: %w", err)
 	}
-	if !plan.Privada || plan.Generacion == 0 || plan.AutoridadUsuario == vaultproof.UserID(plan.Scope) {
+	if !plan.Privada || plan.AutoridadUsuario == vaultproof.UserID(plan.Scope) {
 		return nil
 	}
-	consulta, cancelar := context.WithTimeout(ctx, consultaAutoridad)
-	defer cancelar()
-	autoridad, err := in.autoridad.ReadStorageAuthority(consulta, plan.Scope)
+	var autoridad matrixproof.Authority
+	if plan.Generacion != 0 {
+		consulta, cancelar := context.WithTimeout(ctx, consultaAutoridad)
+		defer cancelar()
+		autoridad, err = in.autoridad.ReadStorageAuthority(consulta, plan.Scope)
+	}
 	var motivo string
 	switch {
+	case plan.Generacion == 0:
+		motivo = MotivoSinPlan
 	case errors.Is(err, callaccess.ErrStorageMatrixRetired):
 		motivo = MotivoRetirada
 	case err != nil:
@@ -148,7 +179,7 @@ func (in *Inbound) Aplazar(ctx context.Context, rcpt store.ResolvedAddress) erro
 	}
 	in.anotarAplazada(ctx, rcpt, plan, motivo, err)
 	in.avisarAplazada(ctx, rcpt, motivo)
-	return fmt.Errorf("%w (%s)", ErrAplazada, motivo)
+	return Aplazamiento(motivo)
 }
 
 // avisarAplazada avisa a la persona, en la campana del Hub, de que su correo nuevo
@@ -222,10 +253,16 @@ func (in *Inbound) anotarAplazada(ctx context.Context, rcpt store.ResolvedAddres
 		return
 	}
 	attrs := []any{"tenant", rcpt.Tenant, "account", rcpt.AccountID.String(), "generacion", plan.Generacion, "motivo", motivo}
-	if motivo == MotivoSinRespuesta {
+	switch motivo {
+	case MotivoSinRespuesta:
 		// Una avería de Rooms retrasa el correo de todas las cuentas de Matrix:
 		// eso sí merece un aviso.
 		in.logger.WarnContext(ctx, "inbound: entrega aplazada, Rooms no dice si Matrix está retirada", append(attrs, "error", causa)...)
+		return
+	case MotivoSinPlan:
+		// Una época privada sin plan no la deja ningún cliente de ahora (dan de
+		// alta la entrada antes del comienzo): operación tiene que verla.
+		in.logger.WarnContext(ctx, "inbound: entrega aplazada, la época privada no tiene plan de entrada", attrs...)
 		return
 	}
 	in.logger.InfoContext(ctx, "inbound: entrega aplazada hasta el traspaso a la bóveda", attrs...)

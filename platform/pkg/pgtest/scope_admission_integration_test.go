@@ -173,7 +173,7 @@ func TestScopeAdmissionRejectsTransactionThatWaitedForReopeningCommit(t *testing
 	}
 	finished := make(chan error, 1)
 	go func() { finished <- stale.Commit(ctx) }()
-	pgtest.WaitForBlockingPID(ctx, t, h.Pool, stalePID, reopenPID)
+	pgtest.WaitBlocked(ctx, t, h.Pool, stalePID, reopenPID)
 	if err := reopening.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestScopeAdmissionClosingWaitsForPreviouslyAdmittedScopeWrite(t *testing.T)
 	finished := make(chan error, 1)
 	job := uuid.New()
 	go func() { finished <- pg.TransitionScopeAdmission(ctx, closing, job, "source", "target", "close") }()
-	pgtest.WaitForBlockingPID(ctx, t, h.Pool, closingPID, writerPID)
+	pgtest.WaitBlocked(ctx, t, h.Pool, closingPID, writerPID)
 	if err := admitted.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -360,7 +360,7 @@ func TestScopeAdmissionRollbackWaitsForWriterThenRetainsItsProof(t *testing.T) {
 	}
 	finished := make(chan error, 1)
 	go func() { _, err := down.Exec(ctx, `SELECT sytue_scope_admission_remove()`); finished <- err }()
-	pgtest.WaitForBlockingPID(ctx, t, h.Pool, downPID, writerPID)
+	pgtest.WaitBlocked(ctx, t, h.Pool, downPID, writerPID)
 	if err := writer.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}

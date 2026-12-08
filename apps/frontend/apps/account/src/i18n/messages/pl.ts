@@ -15,7 +15,7 @@ export const pl: AppCatalog<typeof en> = {
   'checkup.all_good': 'Wszystko w porządku: Twoje konto jest dobrze chronione.',
   'checkup.dos_pasos': 'Weryfikacja dwuetapowa jest wyłączona: samo hasło otwiera konto.',
   'checkup.recuperacion':
-    'Brak e-maila i telefonu do odzyskiwania: po utracie dostępu nie będzie drogi powrotu.',
+    'Bez klucza dostępu ani e-maila do odzyskiwania konta spoza Sytue zapomniane hasło może cię zostawić za drzwiami: skrzynka w Sytue nie otworzy się bez zalogowania. Dodaj jedno z nich; kluczem dostępu logujesz się bez hasła.',
   'checkup.sesiones': 'Sesje otwarte na innych urządzeniach: {count}',
   'checkup.contrasenas_app': 'Hasła aplikacji nieużywane od 90 dni: {count}',
   'checkup.dispositivos': 'Zaufane urządzenia niewidziane od 90 dni: {count}',
@@ -82,6 +82,18 @@ export const pl: AppCatalog<typeof en> = {
     'Twój zapisany podpis zostanie usunięty. Dokumenty już podpisane go zachowają; następnym razem przy podpisie odręcznym trzeba będzie narysować go od nowa.',
   'security.title': 'Bezpieczeństwo',
   'security.failed': 'Coś poszło nie tak. Spróbuj ponownie.',
+  'security.too_many': 'Zbyt wiele prób. Odczekaj kilka minut i spróbuj ponownie.',
+  'security.password.not_valid':
+    'Nowe hasło nie spełnia wymagań. Sprawdź listę i spróbuj ponownie.',
+  'security.mfa.not_verified': 'Kod lub hasło są nieprawidłowe.',
+  'security.mfa.already_on':
+    'Weryfikacja dwuetapowa jest już włączona. Wyłącz ją, zanim skonfigurujesz ją ponownie.',
+  'security.mfa.code_wrong':
+    'Ten kod jest nieprawidłowy. Sprawdź zegar na urządzeniu i spróbuj ponownie.',
+  'security.mfa.no_setup': 'Żadna konfiguracja nie jest w toku. Zacznij od nowa.',
+  'security.mfa.not_on': 'Weryfikacja dwuetapowa nie jest włączona.',
+  'security.passkeys.only_factor':
+    'Ten klucz dostępu to Twój jedyny sposób na przejście weryfikacji dwuetapowej. Najpierw skonfiguruj aplikację uwierzytelniającą albo wyłącz weryfikację dwuetapową.',
   'security.password.title': 'Hasło',
   'security.password.warning': 'Zmiana wylogowuje Cię wszędzie, także tutaj.',
   'security.password.current': 'Bieżące hasło',
@@ -115,6 +127,8 @@ export const pl: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Aby wyłączyć, podaj aktualny kod lub swoje hasło.',
   'security.mfa.code_or_password': 'Kod z aplikacji',
   'security.mfa.new_codes': 'Nowe kody odzyskiwania',
+  'security.mfa.reautenticar':
+    'Włączyć weryfikację dwuetapową lub wygenerować nowe kody odzyskiwania można tylko krótko po zalogowaniu. Zaloguj się ponownie i spróbuj jeszcze raz.',
   'security.codes.title': 'Kody odzyskiwania',
   'security.codes.once':
     'Pokazywane raz. Zapisz je w bezpiecznym miejscu: każdy działa tylko jeden raz.',
@@ -199,6 +213,10 @@ export const pl: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Ten klucz jest już zarejestrowany na tym koncie.',
   'security.passkeys.no_soportado': 'Ta przeglądarka nie obsługuje kluczy dostępu.',
   'security.passkeys.error': 'Nie udało się dodać klucza dostępu. Spróbuj ponownie.',
+  'security.passkeys.reautenticar':
+    'Dodać lub usunąć klucz dostępu można tylko w ciągu pięciu minut od zalogowania. Zaloguj się ponownie i spróbuj jeszcze raz.',
+  'security.passkeys.sin_prf':
+    'Klucz dostępu został dodany. Służy do logowania, ale nie może otworzyć Twoich zaszyfrowanych danych: ten uwierzytelniacz lub ta przeglądarka tego nie obsługuje. Dodaj kolejny; zwykle wystarczy klucz tego urządzenia.',
   'plan.title': 'Plan i miejsce',
   'plan.loading': 'Wczytywanie Twojego planu…',
   'plan.free': 'Plan bezpłatny',

@@ -34,7 +34,8 @@ tiene los suyos, escritos a mano en `PdfApp.tsx`:
   - cargando: la rueda de 16 y `pdf.loading` en `text-sm text-text-muted`, centrados;
   - sin documento (error de apertura, sin conexión, sesión caducada): la frase en
     `text-danger-text`, «Reintentar» a un clic y la salida al lado;
-  - contraseña: el formulario de `PideContrasena`.
+  - contraseña: el formulario de `PideContrasena`;
+  - certificado: el de `PideCertificado` (certificado.go).
 
 Lo PESADO —las hojas, su desplazamiento, los dibujos que ya llegaron— se construye UNA
 vez por documento y se conserva entre recomposiciones: elegir una herramienta rehace la
@@ -59,6 +60,11 @@ type Pantalla struct {
 	// no valía.
 	PideClave  bool
 	ErrorClave string
+	// PideCertificado enseña el de abrir con certificado (Adobe.PubSec), con el mismo
+	// ErrorClave debajo; cert es lo que lleva entre recomposiciones (certificado.go).
+	PideCertificado bool
+	cert            *pideCertificado
+	abriendoCert    bool
 	// Contenido es lo que devolvió `op: contenido`. Nil mientras no haya llegado.
 	Contenido *Contenido
 	// Zoom es el factor de dibujo; 1 es el tamaño natural de la página.
@@ -71,6 +77,9 @@ type Pantalla struct {
 	PaginaActual int
 	// Aviso es la franja verde de «hecho»; Error, la roja. Los dos YA traducidos.
 	Aviso, Error string
+	// rechazo es el campo que el formulario no admitió al guardar: el panel de campos
+	// lo señala debajo de él (`campoRechazado`).
+	rechazo *CampoRechazado
 	// Copia es la ruta de la copia que dejó la última operación, para abrirla.
 	Copia string
 	// Trabajando es que hay una operación en vuelo.
@@ -125,6 +134,9 @@ type Pantalla struct {
 	// Anclas son los certificados de confianza que la persona carga de una carpeta en la
 	// edición local (P-06). Nil: los del despliegue, como siempre.
 	Anclas *AjusteAnclas
+	// Revocacion es si la persona quiere que la revocación que el PDF no trae se pregunte
+	// en línea en la edición local (ADR 0093). Nil: lo decide el servicio, como siempre.
+	Revocacion *AjusteRevocacion
 	// NotaOCR dice, ya traducido, dónde se reconoce el texto en la edición local (el OCR
 	// del equipo o el modelo de la persona). Nil o "": la nota del servicio.
 	NotaOCR func() string
@@ -311,7 +323,7 @@ func (p *Pantalla) recomponer() {
 
 // enDocumento es si hay un documento que enseñar, con su cinta.
 func (p *Pantalla) enDocumento() bool {
-	return !p.PideClave && p.Contenido != nil
+	return !p.PideClave && !p.PideCertificado && p.Contenido != nil
 }
 
 // ClavesDelEstado son las claves de catálogo que pinta un estado: el título y la
@@ -347,6 +359,9 @@ func ClavesDelEstado(e editor.Estado) (titulo, descripcion string) {
 func (p *Pantalla) cuerpo() fyne.CanvasObject {
 	if p.PideClave {
 		return nuevoFormularioClave(p.t, p.ErrorClave, p.enviarClave)
+	}
+	if p.PideCertificado {
+		return p.formularioCertificado()
 	}
 	if p.Contenido != nil {
 		return p.documento()

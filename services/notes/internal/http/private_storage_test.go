@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -152,5 +153,39 @@ func TestPrivateNotesSourceRetiresMatrixBegin(t *testing.T) {
 	router.ServeHTTP(out, notesSourceRequest(t, http.MethodGet, "/private-storage/migration", "", &privateNotesHTTPScope))
 	if out.Code != http.StatusOK || !strings.Contains(out.Body.String(), `"mode":"legacy"`) {
 		t.Fatal("la lectura del modo dejó de servirse", out.Code, out.Body.String())
+	}
+}
+
+// Una fuente congelada sigue sirviendo su copia (las filas y el cuerpo de cada una).
+// Una app nativa ya instalada sin la fase A del ADR 0091 (la v4.0.26, la última
+// publicada el 2026-12-06) con la importación a Matrix a medias solo sale de su fallo,
+// dentro de la app, terminándola: esa vista ofrece «Reintentar» y nada más. Este test
+// se retira cuando haya publicada una release con la fase A, no antes.
+//
+// VISTO EN ROJO (2026-12-06), montando httpx.PrivateStorageMatrixRetired en lugar de
+// h.PrivateStoragePage y h.PrivateStorageBody: «Notes dejó de servir la copia congelada
+// /private-storage/migration/12345678-1234-1234-1234-123456789abc/rows 410
+// {"error":{"code":"private_storage_matrix_retired","message":"This app version copies
+// your data to an encryption the apps no longer use. Update the app: your data stays
+// on the server, unchanged."}} 0», y lo mismo con …/source/note/42.
+func TestPrivateNotesSourceKeepsFrozenSnapshotForInstalledApps(t *testing.T) {
+	epoch := "12345678-1234-1234-1234-123456789abc"
+	started := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	fixture := &notesSourceHTTPFixture{
+		state: storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: privateNotesHTTPScope, Mode: "frozen", Epoch: epoch, Rows: 1, StartedAt: &started}},
+		body:  []byte(`{"id":42}`),
+	}
+	handler := &Handlers{migration: fixture}
+	router := chi.NewRouter()
+	handler.montarFuentePrivada(router)
+	for i, read := range []struct{ path, want string }{
+		{"/private-storage/migration/" + epoch + "/rows", `"epoch":"` + epoch + `"`},
+		{"/private-storage/migration/" + epoch + "/source/note/42", `{"id":42}`},
+	} {
+		out := httptest.NewRecorder()
+		router.ServeHTTP(out, notesSourceRequest(t, http.MethodGet, read.path, "", &privateNotesHTTPScope))
+		if out.Code != http.StatusOK || !strings.Contains(out.Body.String(), read.want) || fixture.calls != i+1 {
+			t.Error("Notes dejó de servir la copia congelada", read.path, out.Code, out.Body.String(), fixture.calls)
+		}
 	}
 }

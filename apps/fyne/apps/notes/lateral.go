@@ -322,7 +322,7 @@ func (l *Lateral) pliegue(c Cuaderno, activa bool) fyne.CanvasObject {
 // marca es el emoji del cuaderno. Sin emoji va el punto de su color (`FilaLateral.Punto`):
 // la web pinta uno de los dos y nunca los dos.
 func (l *Lateral) marca(c Cuaderno, v tema.Variante) fyne.CanvasObject {
-	// ponytail: el emoji va como texto con la fuente de la suite, que es Figtree y no
+	// ponytail: el emoji va como texto con la fuente de la suite, que no
 	// trae emoji en color — sale el glifo de reserva del sistema, o una caja. Se arregla
 	// embebiendo una fuente de emoji, que son 10 MB por binario y toca a las seis apps
 	// que pintan uno; hoy ninguna lo hace.

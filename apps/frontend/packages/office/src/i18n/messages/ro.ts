@@ -2351,6 +2351,16 @@ export const ro: AppCatalog<typeof en> = {
   'pdf.password.help': 'Introduceți parola folosită pentru a-l proteja. Nu se stochează niciodată.',
   'pdf.password.placeholder': 'Parolă',
   'pdf.password.open': 'Deschideți',
+  // Abrir con certificado (Adobe.PubSec): no hay contraseña, hay destinatarios.
+  'pdf.certificate.title': 'Acest document este criptat pentru un certificat',
+  'pdf.certificate.help':
+    'Se deschide doar cu certificatul uneia dintre persoanele pentru care a fost criptat. Alegeți-l pe al dumneavoastră și introduceți parola lui: servește doar la deschiderea acestui document și nu se stochează.',
+  'pdf.error.certificatePassword': 'Parola certificatului nu este corectă.',
+  'pdf.error.notRecipient':
+    'Acest document nu este criptat pentru acest certificat. Deschideți-l cu certificatul uneia dintre persoanele cărora le-a fost trimis.',
+  'pdf.error.notCertificateEncrypted': 'Acest document nu este criptat cu un certificat.',
+  'pdf.error.recipientUnusable':
+    'Unul dintre certificate nu poate fi folosit pentru a cripta documentul: este nevoie de o cheie RSA sau pe curbă eliptică care permite criptarea.',
   'pdf.tool.hand': 'Deplasare',
   'pdf.tool.highlight': 'Evidențiați',
   'pdf.tool.underline': 'Subliniați',
@@ -2476,7 +2486,7 @@ export const ro: AppCatalog<typeof en> = {
   'pdf.kind.FreeText': 'Casetă text',
   'pdf.kind.Stamp': 'Ștampilă',
   'pdf.fields.xfaDynamic':
-    'Formular XFA dinamic: paginile sale sunt generate de cititor și nu sunt afișate aici. Ce completați se salvează, iar Acrobat sau Foxit îl vor afișa în formular.',
+    'Formular XFA dinamic: paginile sale sunt compuse aici din șablon, fără a-i rula scripturile (totaluri, numere de pagină), așa că Acrobat sau Foxit pot afișa mici diferențe. Ce completați se salvează în datele sale.',
   'pdf.fields.empty': 'Acest document nu are câmpuri de formular.',
   'pdf.fields.checked': 'Bifat',
   'pdf.fields.choose': 'Alegeți…',
@@ -2516,10 +2526,25 @@ export const ro: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite': 'Neverificată: documentul are mai multe semnături decât se verifică.',
   'pdf.verify.reason.serie_negativa': 'Certificat nevalid: număr de serie negativ.',
   'pdf.verify.reason.algoritmo_debil':
-    'Folosește un algoritm vechi (SHA-1) care nu mai este considerat sigur: semnătura este verificată, dar nu este considerată pe deplin validă.',
+    'Folosește un algoritm vechi (SHA-1 sau RSA cu o cheie sub 1024 de biți) care nu mai este considerat sigur: semnătura este verificată, dar nu este considerată pe deplin validă.',
   'pdf.verify.reason.revocado': 'Certificatul semnatarului era revocat la momentul relevant.',
   'pdf.verify.reason.formulario_relleno':
     'După semnare au fost completate doar câmpuri ale formularului.',
+  'pdf.verify.trust': 'Încredere în semnatar: {source}',
+  'pdf.verify.trustTimestamp': 'Încredere în marca temporală: {source}',
+  'pdf.verify.source.anchors': 'certificate de încredere configurate',
+  'pdf.verify.source.eu': 'lista de încredere a UE ({country}, {provider}, {service})',
+  'pdf.verify.source.system': 'certificat rădăcină al sistemului',
+  'pdf.verify.source.stale': 'Lista națională ({country}) ar fi trebuit deja reînnoită.',
+  'pdf.verify.qualified': 'Semnătură calificată conform listei de încredere a UE.',
+  'pdf.verify.euList.copy': 'Lista de încredere a UE: copie din {date}.',
+  'pdf.verify.euList.stale':
+    'Lista de încredere a UE: copia din {date} ar fi trebuit deja reînnoită.',
+  'pdf.verify.euList.offline':
+    'Lista de încredere a UE: nu a putut fi reînnoită; se folosește copia salvată din {date}.',
+  'pdf.verify.euList.none':
+    'Lista de încredere a UE este activată, dar încă nu există nicio copie verificată, deci nu a fost luată în considerare.',
+  'pdf.verify.euList.out': 'Liste naționale care nu au putut fi verificate: {countries}.',
   'pdf.verify.reason.sin_atributos':
     'Semnătura nu conține atribute semnate (nici oră, nici tip de conținut semnate).',
   'pdf.verify.certificate': '{subject}, emis de {issuer}',
@@ -2528,6 +2553,26 @@ export const ro: AppCatalog<typeof en> = {
   'pdf.verify.noTimestamp': 'Fără marcă temporală',
   'pdf.verify.notRevoked':
     'Nerevocat, conform datelor de validare încorporate în document ({date}).',
+  'pdf.verify.notRevokedOnline': 'Verificat online: nerevocat ({source}, {date}).',
+  'pdf.verify.revokedEmbedded':
+    'Revocat la {date}, conform datelor de validare încorporate în document.',
+  'pdf.verify.revokedOnline': 'Verificat online: revocat la {date} ({source}).',
+  'pdf.verify.revocationUnchecked':
+    'Nu s-a putut verifica online dacă certificatul este revocat. Acest lucru nu invalidează semnătura.',
+  'pdf.verify.revocationOnline':
+    'Dacă documentul nu conține datele de revocare, autoritatea care a emis certificatul este interogată online (OCSP, CRL).',
+  'pdf.verify.revocationReason.clave_comprometida': 'Motiv: cheia semnatarului a fost compromisă.',
+  'pdf.verify.revocationReason.autoridad_comprometida':
+    'Motiv: autoritatea emitentă a fost compromisă.',
+  'pdf.verify.revocationReason.afiliacion_cambiada':
+    'Motiv: s-au schimbat datele sau afilierea titularului.',
+  'pdf.verify.revocationReason.sustituido': 'Motiv: certificatul a fost înlocuit.',
+  'pdf.verify.revocationReason.cese_de_actividad': 'Motiv: încetarea activității.',
+  'pdf.verify.revocationReason.suspendido': 'Motiv: certificatul este suspendat.',
+  'pdf.verify.revocationReason.privilegio_retirado':
+    'Motiv: titularului i s-a retras un privilegiu.',
+  'pdf.verify.revocationReason.autoridad_atributos_comprometida':
+    'Motiv: autoritatea de atribute a fost compromisă.',
   'pdf.verify.changesAllowed': 'După aceea s-au adăugat doar alte semnături sau date de validare.',
   'pdf.verify.changesPages': 'Modificat după semnare: paginile {pages}.',
   'pdf.verify.changesObjects': 'Alte părți ale fișierului s-au modificat după semnare.',
@@ -2560,6 +2605,13 @@ export const ro: AppCatalog<typeof en> = {
   'pdf.signatures.invalidate.confirm':
     'Acest document este semnat, iar modificarea nu poate fi adăugată fără a atinge conținutul semnat: dacă continuați, semnăturile nu vor mai fi valabile. Salvați totuși?',
   'pdf.signatures.invalidate.apply': 'Salvați și invalidați semnăturile',
+  'pdf.error.letterUnavailable':
+    'Acest text conține litere care nu pot fi scrise aici fără a le modifica (scrieri de la dreapta la stânga sau cu litere legate). Editați-l în programul cu care a fost creat documentul.',
+  'pdf.redact.unreadable.confirm':
+    'O imagine din zona de înnegrit nu poate fi citită pixel cu pixel, așa că poate fi eliminată doar în întregime, lăsând un dreptunghi negru în locul ei. Eliminați întreaga imagine?',
+  'pdf.redact.unreadable.apply': 'Elimină întreaga imagine',
+  'pdf.saved.lettersSubstituted': 'Litere cu un font de înlocuire: {count}',
+  'pdf.saved.imagesRemoved': 'Imagini eliminate în întregime: {count}',
   'pdf.redact.clear': 'Goliți marcajele',
   'pdf.redact.confirm':
     'Anonimizarea șterge din fișier tot ce se află sub acele zone — text, imagini și desene: nu poate fi recuperat, căutat sau copiat. Rezultatul se salvează ca fișier nou, iar originalul rămâne cum este. Continuați?',
@@ -2644,6 +2696,17 @@ export const ro: AppCatalog<typeof en> = {
     'Permisiunile sunt o cerere scrisă în fișier, nu un lacăt: cine poate deschide documentul le poate ignora. Parola de deschidere este cea care protejează cu adevărat.',
   'pdf.dialog.proteger.metadata': 'Ce poartă cu el acest fișier',
   'pdf.dialog.proteger.clean': 'Eliminați metadatele',
+  // Proteger con certificado: los destinatarios en vez de una contraseña.
+  'pdf.dialog.proteger.modo.contrasena': 'Cu parolă',
+  'pdf.dialog.proteger.modo.certificado': 'Cu certificate',
+  'pdf.dialog.proteger.recipients': 'Cine îl va putea deschide',
+  'pdf.dialog.proteger.recipientsHelp':
+    'Alegeți certificatul (.cer, .crt sau .pem) fiecărei persoane. Doar ele îl vor putea deschide, fiecare cu propriul .p12: nu există nicio parolă de partajat. Adăugați-l și pe al dumneavoastră dacă doriți să-l puteți deschide.',
+  'pdf.dialog.proteger.notCertificate':
+    '„{v}” nu este un certificat: alegeți un fișier .cer, .crt sau .pem.',
+  'pdf.dialog.proteger.removeRecipient': 'Eliminați {v}',
+  'pdf.dialog.proteger.certTruth':
+    'Permisiunile sunt o cerere scrisă în fișier, nu un lacăt: cine poate deschide documentul le poate ignora. Ceea ce îl protejează cu adevărat este că doar aceste certificate îl deschid.',
   'pdf.dialog.firmar.title': 'Semnați cu un certificat',
   'pdf.dialog.firmar.sistema.buscar':
     'Folosiți un certificat de pe acest computer sau de pe un card',
@@ -2920,7 +2983,14 @@ export const ro: AppCatalog<typeof en> = {
   'pdf.edit.fits': 'Încape în {pt} pt',
   'pdf.edit.unknownLettersShort': 'litere necunoscute',
   'pdf.error.xfaDynamic':
-    'Este un formular XFA dinamic (LiveCycle): paginile sale sunt generate de cititor și nu poate fi completat aici.',
+    'Acest formular XFA dinamic (LiveCycle) nu poate fi completat aici: niciun câmp din șablonul său nu a putut fi interpretat.',
+  'pdf.error.fieldInvalid': 'Formularul nu acceptă una dintre valori: câmpul este marcat.',
+  'pdf.fields.invalid': 'Formularul nu acceptă această valoare.',
+  'pdf.fields.invalid.format': 'Valoarea nu are formatul cerut de formular.',
+  'pdf.fields.invalid.range': 'Trebuie să fie între {min} și {max}.',
+  'pdf.fields.invalid.min': 'Trebuie să fie cel puțin {min}.',
+  'pdf.fields.invalid.max': 'Trebuie să fie cel mult {max}.',
+  'pdf.fields.hint': 'De exemplu: {example}',
   'pdf.error.unknownLetters':
     'Fontul acestui text nu indică ce litere folosește, așa că nu poate fi rescris. Poate fi șters.',
   'pdf.edit.subsetShort': 'font subset',
@@ -3332,6 +3402,21 @@ export const ro: AppCatalog<typeof en> = {
     few: '{count} pagini nu aveau imagine de recunoscut',
     other: '{count} de pagini nu aveau imagine de recunoscut',
   },
+  // Validación a largo plazo (PAdES B-LT/B-LTA) desde el panel de firmas.
+  'pdf.ltv.title': 'Validare pe termen lung',
+  'pdf.ltv.help':
+    'Salvează în PDF ce este necesar pentru a verifica semnăturile peste ani, fără conexiune: lanțul de certificate și starea lor de revocare (PAdES B-LT). Ce s-a semnat nu se schimbă.',
+  'pdf.ltv.stamp': 'Aplicați și o marcă temporală documentului cu {authority} (B-LTA)',
+  'pdf.ltv.run': 'Adăugați validare pe termen lung',
+  'pdf.saved.ltv': 'Semnături cu validare pe termen lung: {count}',
+  'pdf.saved.ltv.asked': 'Stări de revocare consultate online: {count}',
+  'pdf.saved.ltv.missing': 'Certificate fără stare de revocare: {count}',
+  'pdf.saved.ltv.offline': 'Verificarea online a revocării este dezactivată în această instalare',
+  'pdf.saved.ltv.stamped': 'Document cu marcă temporală (B-LTA)',
+  'pdf.error.noSignatures': 'Acest document nu are semnături cărora să li se adauge validare.',
+  'pdf.error.timestampUnconfigured': 'Această instalare nu are o autoritate de marcare temporală.',
+  'pdf.error.timestampUnavailable':
+    'Autoritatea de marcare temporală nu a răspuns. Încercați din nou mai târziu.',
   'pdf.saved.pdfa.lost':
     'Documentul nu mai este PDF/A: această modificare nu respectă standardul de arhivare, așa că marcajul a fost eliminat',
   'pdf.saved.pdfa.downgraded':
@@ -3368,6 +3453,14 @@ export const ro: AppCatalog<typeof en> = {
   'pdf.attachments.save': 'Salvați fișierul',
   'pdf.attachments.saving': 'Se salvează…',
   'pdf.attachments.failed': '{name} nu a putut fi extras.',
+  'pdf.panel.portfolio': 'Portofoliu',
+  'pdf.portfolio.note':
+    'Acesta este un portofoliu PDF: contează fișierele pe care le conține. Pagina afișată este coperta sa.',
+  'pdf.portfolio.initial': 'Document inițial',
+  'pdf.portfolio.emptyFolder': 'Dosar gol',
+  'pdf.attachments.open': 'Deschide',
+  'pdf.attachments.openHint':
+    'Salvează o copie în dosarul PDF din Drive-ul tău și o deschide aici.',
   'pdf.detect.help':
     'Acest formular nu are câmpuri completabile. Sytue le poate găsi pe baza liniilor și casetelor desenate pe pagină.',
   'pdf.detect.run': 'Găsiți câmpurile de pe pagina {n}',
@@ -3383,6 +3476,7 @@ export const ro: AppCatalog<typeof en> = {
   'pdf.detect.unnamed': '(fără etichetă)',
   'pdf.detect.failed': 'Câmpurile nu au putut fi căutate.',
   'pdf.fields.export': 'Exportați datele',
+  'pdf.fields.reset': 'Resetează',
   'pdf.fields.import': 'Importați date…',
   'pdf.fields.imported': 'Date importate',
   'pdf.meta.editTitle': 'Corectați proprietățile documentului',

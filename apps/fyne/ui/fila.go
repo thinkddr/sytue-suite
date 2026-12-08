@@ -120,8 +120,8 @@ type FilaLista struct {
 
 	// Seleccionada es `aria-selected`: galón izquierdo teñido y fondo `bg-selected`.
 	Seleccionada bool
-	// SinLeer es el `unread` de la web: título y subtítulo en negrita y en
-	// `primary-text`.
+	// SinLeer es el `unread` de la web: título en negrita y subtítulo en seminegrita, los
+	// dos en tinta plena. Lo no leído se distingue por PESO, no por color (ADR 0092).
 	SinLeer bool
 	// ConCasilla enseña la casilla de selección delante de todo.
 	ConCasilla bool
@@ -411,7 +411,7 @@ func (r *filaListaRenderer) pesoTitulo() Peso {
 
 func (r *filaListaRenderer) pesoSubtitulo() Peso {
 	if r.f.SinLeer {
-		return Negrita
+		return SemiNegrita
 	}
 	return Normal
 }
@@ -437,8 +437,8 @@ func (r *filaListaRenderer) Refresh() {
 	tintaTitulo, pesoTitulo := tema.Color("text", v), Medio
 	tintaSub := tema.Color("text-muted", v)
 	if f.SinLeer {
-		tintaTitulo, pesoTitulo = tema.Color("primary-text", v), Negrita
-		tintaSub = tema.Color("primary-text", v)
+		pesoTitulo = Negrita
+		tintaSub = tema.Color("text", v)
 	}
 	r.titulo.Color, r.titulo.TextStyle = tintaTitulo, fyne.TextStyle{}
 	r.titulo.FontSource = pesoTitulo.cara()
@@ -610,6 +610,24 @@ func (f *FilaDrive) Lineas() int {
 	return n
 }
 
+// fileteFilaDrive es el pelo de entre dos filas: el `border-border/60` de la web, que es
+// el token CRUDO —un rgba de tinta— con su alfa al 60 % y compuesto sobre lo que la fila
+// tiene detrás, la hoja. `tema.Color` da los bordes ya aplanados sobre `surface`, y eso
+// solo acierta donde la hoja es `surface`: lo era hasta el ADR 0092. Con tres niveles la
+// hoja es el lienzo, y el pelo salía cinco o seis niveles más claro que en la web.
+//
+// Con `Aplanar` y no con `ConAlfa` + `SobreSRGB`: el 60 % de un 14 % es un 8,4 %, y
+// cuantizado dos veces a byte se va a un 8,6 %, que ya es un nivel.
+func fileteFilaDrive(v tema.Variante) color.NRGBA {
+	crudo := tokens.Crudo("border", v)
+	hoja := tema.Color(FondoHoja(), v)
+	if hoja.A != 0xff {
+		return tokens.SobreConAlfa(tokens.ConAlfa(crudo, 0.6), hoja)
+	}
+	tinta := color.NRGBA{R: crudo.R, G: crudo.G, B: crudo.B, A: 0xff}
+	return tokens.Aplanar(tinta, float64(crudo.A)/255*0.6, hoja)
+}
+
 // CreateRenderer compone la fila.
 func (f *FilaDrive) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
@@ -617,7 +635,7 @@ func (f *FilaDrive) CreateRenderer() fyne.WidgetRenderer {
 		f:         f,
 		base:      canvas.NewRectangle(tema.Color(FondoHoja(), v)),
 		velo:      canvas.NewRectangle(color.NRGBA{}),
-		linea:     canvas.NewRectangle(tokens.ConAlfa(tema.Color("border", v), 0.6)),
+		linea:     canvas.NewRectangle(fileteFilaDrive(v)),
 		tesela:    NuevaTeselaTipo(f.Extension, f.Carpeta, TeselaDrive),
 		nombre:    Texto(f.Nombre, tema.TextoBase, Medio, tema.Color("text", v)),
 		tamano:    Texto(f.Tamano, tema.TextoBase, Normal, tema.Color("text-muted", v)),
@@ -830,7 +848,7 @@ func (r *filaDriveRenderer) Refresh() {
 	f := r.f
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.base.FillColor = tema.Color(FondoHoja(), v)
-	r.linea.FillColor = tokens.ConAlfa(tema.Color("border", v), 0.6)
+	r.linea.FillColor = fileteFilaDrive(v)
 	for _, a := range r.anillo {
 		a.FillColor = tema.Color("primary", v)
 		a.Hidden = !f.Destino

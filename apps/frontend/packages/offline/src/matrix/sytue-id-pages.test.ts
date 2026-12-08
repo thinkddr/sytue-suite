@@ -106,7 +106,12 @@ interface E2E {
   productOpenAllowed: (origin: string, product: string) => boolean;
   bridgeVaultUnwrap: (m: Record<string, unknown>) => Promise<Record<string, unknown>>;
   bridgeVaultWrap: (m: Record<string, unknown>) => Promise<Record<string, unknown>>;
-  passkeyEnroll: (cfg: Record<string, unknown>, opts?: Record<string, unknown>) => Promise<boolean>;
+  /** `"noprf"`: the passkey was asked for and gave no PRF, so it cannot open anything. */
+  passkeyEnroll: (
+    cfg: Record<string, unknown>,
+    opts?: Record<string, unknown>,
+  ) => Promise<boolean | 'noprf'>;
+  putEnvelope: (f: typeof fetch, sub: string, env: Envelope, reset: boolean) => Promise<void>;
   passwordEnvelope: (o: {
     sub: string;
     current: string;
@@ -130,6 +135,10 @@ interface RelayResult {
   enroll?: boolean;
   /** The delivery came from the key this browser already held: nothing was typed now. */
   stored?: boolean;
+  /** With `lost`: the password envelope exists and no longer opens (it was reset). */
+  changed?: boolean;
+  /** With `lost`: a passkey the person still has opens the key. */
+  passkey?: boolean;
   startOver?: () => Promise<RelayResult>;
 }
 
@@ -729,6 +738,228 @@ describe('relay', () => {
     expectNoSecrets(calls, [key, passkeyKEK]);
   });
 
+  // Hallazgo 28: la clave solo la cerraba una passkey (cuenta que se desbloqueó por
+  // primera vez con ella, o un admin restableció el MFA y su sobre quedó). Entrar con
+  // la contraseña en un navegador sin la clave volvía sin nada, sin «Empezar de cero»:
+  // la cuenta se quedaba sin bóveda para siempre.
+  // VISTO EN ROJO (2026-12-06): expect(received).toBe(expected) Expected: true Received: undefined (r.lost)
+  test('a password sign-in where only passkeys sealed the key offers to start over, and says if one still opens it', async () => {
+    const e2e = load(fakeWindow(), 'comun.js', 'relay.js');
+    const { f, calls } = recorder();
+    const cfg = { ...base, hint: vectors.hint, envelopes: [vectors.passkey_envelope] };
+    await e2e.store.put('pending', await pendingPassword());
+    let r = await e2e.relay(cfg, { fetch: f, now: () => now });
+    expect(r.lost).toBe(true);
+    expect(r.passkey).toBe(true);
+    expect(r.changed).toBeFalsy();
+    expect(e2e.relayOutcome(cfg, r)).toBe('lost');
+    // Sin esa passkey (ya no es de la persona) o con solo la huella de la clave (la
+    // lápida que deja borrar la última passkey): lo mismo, sin nombrar ninguna passkey.
+    for (const rest of [{ creds: [] }, { envelopes: [] }]) {
+      await e2e.store.put('pending', await pendingPassword());
+      r = await e2e.relay({ ...cfg, ...rest }, { fetch: f, now: () => now });
+      expect(r.lost).toBe(true);
+      expect(r.passkey).toBe(false);
+    }
+    expect(calls).toEqual([]);
+    const restarted = await r.startOver!();
+    expect(restarted.unlocked).toBe(true);
+    const body = JSON.parse(calls[0]!.body) as { envelope: Envelope; reset: boolean };
+    expect(body.reset).toBe(true);
+    expect(body.envelope.kind).toBe('password');
+    const fresh = await e2e.openEnvelope(await kekKey(passwordKEK), vectors.user_id, body.envelope);
+    await storedOpens(e2e, vectors.user_id, fresh);
+    expectNoSecrets(calls, [fresh, passwordKEK]);
+  });
+
+  // Hallazgo 28: una cuenta sin sobre de contraseña (SSO sin contraseña, o que solo
+  // se desbloqueó con passkeys) que entra con una passkey sin sobre recibía «inicia
+  // sesión una vez con tu contraseña», que no abre nada: ni salida ni empezar de cero.
+  // VISTO EN ROJO (2026-12-06): expect(received).toBeFalsy() Received: true (r.enroll)
+  test('a passkey with no envelope, in an account without a password envelope, offers to start over', async () => {
+    const e2e = load(fakeWindow(), 'comun.js', 'relay.js');
+    const other = b64u(new TextEncoder().encode('otra-passkey'));
+    const otherEnvelope = await e2e.sealEnvelope({
+      kek: await kekKey(passkeyKEK),
+      kind: 'passkey',
+      user: vectors.user_id,
+      cred: other,
+      kdf: vectors.passkey_envelope.kdf,
+      key,
+    });
+    const pending = async () => ({
+      v: 2,
+      kind: 'passkey',
+      kek: await kekKey(passkeyKEK),
+      cred: vectors.credential_id,
+      legacy: [],
+      at: now - 1_000,
+    });
+    const { f, calls } = recorder();
+    await e2e.store.put('pending', await pending());
+    let r = await e2e.relay(
+      {
+        ...base,
+        hint: vectors.hint,
+        creds: [vectors.credential_id, other],
+        envelopes: [otherEnvelope],
+      },
+      { fetch: f, now: () => now },
+    );
+    expect(r.enroll).toBeFalsy();
+    expect(r.lost).toBe(true);
+    expect(r.passkey).toBe(true);
+    await e2e.store.put('pending', await pending());
+    r = await e2e.relay(
+      { ...base, hint: vectors.hint, envelopes: [] },
+      { fetch: f, now: () => now },
+    );
+    expect(r.lost).toBe(true);
+    expect(r.passkey).toBe(false);
+    expect(calls).toEqual([]);
+    const restarted = await r.startOver!();
+    expect(restarted.unlocked).toBe(true);
+    const body = JSON.parse(calls[0]!.body) as { envelope: Envelope; reset: boolean };
+    expect(body.reset).toBe(true);
+    expect(body.envelope.kind).toBe('passkey');
+    expect(body.envelope.credential_id).toBe(vectors.credential_id);
+    const fresh = await e2e.openEnvelope(await kekKey(passkeyKEK), vectors.user_id, body.envelope);
+    await storedOpens(e2e, vectors.user_id, fresh);
+    expectNoSecrets(calls, [fresh, passkeyKEK]);
+  });
+
+  // Hallazgo 41: con la contraseña restablecida y una passkey que aún abre la clave,
+  // el aviso solo ofrecía empezar de cero, que borra también el sobre de la passkey.
+  // VISTO EN ROJO (2026-12-06): expect(received).toBe(expected) Expected: true Received: undefined (r.changed)
+  test('a password that no longer opens it says when a passkey of the person still does', async () => {
+    const e2e = load(fakeWindow(), 'comun.js', 'relay.js');
+    const otherKEK = await e2e.passwordKEK('restablecida', passwordKDF);
+    const { f, calls } = recorder();
+    const cfg = {
+      ...base,
+      hint: vectors.hint,
+      envelopes: [vectors.password_envelope, vectors.passkey_envelope],
+    };
+    await e2e.store.put('pending', await pendingPassword(otherKEK));
+    let r = await e2e.relay(cfg, { fetch: f, now: () => now });
+    expect(r.lost).toBe(true);
+    expect(r.changed).toBe(true);
+    expect(r.passkey).toBe(true);
+    // Una passkey que ya no es de la persona no abre nada: no se nombra.
+    await e2e.store.put('pending', await pendingPassword(otherKEK));
+    r = await e2e.relay({ ...cfg, creds: [] }, { fetch: f, now: () => now });
+    expect(r.passkey).toBe(false);
+    expect(calls).toEqual([]);
+    const relay = source('relay.js');
+    expect(relay).toContain('"e2e-lost-passkey"');
+    expect(relay).toContain('"e2e-lost-new"');
+  });
+
+  // Revisión de 28 y 41: empezar de cero pide identificación reciente con el segundo
+  // factor verificado, y una llave sin PIN en una cuenta sin contraseña no la da
+  // nunca. El 403 se trataba como cualquier fallo: vuelta a la app sin decir nada, y
+  // la persona repetía lo mismo sin fin. Ahora la página dice qué falta (volver a
+  // entrar, o entrar con algo que verifique) y se queda con las dos salidas.
+  // VISTO EN ROJO (2026-12-06): expect(received).toEqual(expected) - "replaced": [] + "replaced": ["https://mail.sytue.eu/auth/callback?code=c&state=s"], - "verify": false + "verify": true, - "ways": false + "ways": true
+  test('when the server refuses to start over, the page says what is missing and stays', async () => {
+    const next = 'https://mail.sytue.eu/auth/callback?code=c&state=s';
+    async function refused(status: number, code: string) {
+      const replaced: string[] = [];
+      const listeners: Record<string, () => void> = {};
+      const el = (extra: Record<string, unknown> = {}) => ({ hidden: true, ...extra });
+      const control = (name: string, extra: Record<string, unknown>) => ({
+        ...extra,
+        addEventListener: (type: string, fn: () => void) =>
+          void (listeners[name + ':' + type] = fn),
+      });
+      const els: Record<string, Record<string, unknown>> = {
+        'e2e-relay': {
+          textContent: JSON.stringify({
+            ...base,
+            next,
+            hint: vectors.hint,
+            envelopes: [],
+            auth_age: 5_000,
+          }),
+        },
+        'e2e-next': { href: '' },
+        'e2e-working': el({ hidden: false }),
+        'e2e-lost': el(),
+        'e2e-lost-changed': el({ hidden: false }),
+        'e2e-lost-new': el(),
+        'e2e-lost-passkey': el(),
+        'e2e-understood': control('check', { checked: false }),
+        'e2e-restart': control('restart', { disabled: true }),
+        'e2e-reset-reauth': el(),
+        'e2e-reset-verify': el(),
+        'e2e-reset-ways': el(),
+      };
+      const puts: string[] = [];
+      const win = fakeWindow({
+        document: { getElementById: (id: string) => els[id] ?? null },
+        location: { origin: 'https://id.sytue.eu', replace: (u: string) => void replaced.push(u) },
+        navigator: { userAgent: 'Safari' },
+        fetch: async (url: string) => {
+          puts.push(url);
+          return new Response(code ? JSON.stringify({ error: { code, message: 'x' } }) : null, {
+            status,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        },
+        setTimeout: () => 0,
+        clearTimeout: () => {},
+      });
+      new Function('window', source('comun.js'))(win);
+      const e2e = win.SytueE2E as E2E;
+      e2e.store = memoryStore();
+      await e2e.store.put('pending', {
+        v: 2,
+        kind: 'passkey',
+        kek: await kekKey(passkeyKEK),
+        cred: vectors.credential_id,
+        legacy: [],
+        at: Date.now() - 1_000,
+      });
+      new Function('window', source('relay.js'))(win);
+      const settle = () => new Promise((resolve) => globalThis.setTimeout(resolve, 50));
+      await settle();
+      expect(els['e2e-lost']!.hidden).toBe(false);
+      els['e2e-understood']!.checked = true;
+      listeners['check:change']!();
+      listeners['restart:click']!();
+      await settle();
+      return {
+        puts,
+        replaced,
+        reauth: els['e2e-reset-reauth']!.hidden,
+        verify: els['e2e-reset-verify']!.hidden,
+        ways: els['e2e-reset-ways']!.hidden,
+      };
+    }
+    expect(await refused(403, 'unlock_reset_verify')).toEqual({
+      puts: ['/e2e/envelopes'],
+      replaced: [],
+      reauth: true,
+      verify: false,
+      ways: false,
+    });
+    expect(await refused(403, 'unlock_reset_reauth')).toEqual({
+      puts: ['/e2e/envelopes'],
+      replaced: [],
+      reauth: false,
+      verify: true,
+      ways: false,
+    });
+    // Cualquier otro fallo, como antes: a la app, sin desbloquear.
+    expect(await refused(500, '')).toEqual({
+      puts: ['/e2e/envelopes'],
+      replaced: [next],
+      reauth: true,
+      verify: true,
+      ways: true,
+    });
+  });
+
   test('the 0082 transition: the bridge gets keys for the old wrappers, a native app their IKM', async () => {
     const e2e = load(fakeWindow(), 'comun.js', 'relay.js');
     const boxed = await e2e.legacyBox({ kind: 'password', salt: oldSalt }, legacyIKM.slice());
@@ -1125,6 +1356,10 @@ describe('a new passkey unlocks from the moment it is added (ADR 0085)', () => {
     ).toBe(vectors.unlock_key);
   });
 
+  // Una passkey que se pidió y no dio PRF lo dice («noprf») en vez de volver como si
+  // nada: la página avisa de que sirve para entrar pero no abre los datos cifrados.
+  // VISTO EN ROJO (2026-12-07): con el autenticador sin PRF devolvía false, igual que
+  // un navegador sin la clave.
   test('a browser without the unlock key, or an authenticator without PRF, uploads nothing', async () => {
     const e2e = load(fakeWindow(), 'comun.js', 'passkey.js');
     const a = authenticator();
@@ -1134,8 +1369,165 @@ describe('a new passkey unlocks from the moment it is added (ADR 0085)', () => {
     await e2e.saveUnlock(vectors.user_id, key.slice());
     expect(
       await e2e.passkeyEnroll(cfg, { credentials: authenticator(null).credentials, fetch: f }),
-    ).toBe(false);
+    ).toBe('noprf');
+    // Sin ceremonia no hay nada que decir de la PRF: vuelve como siempre.
+    expect(await e2e.passkeyEnroll(cfg, { fetch: f })).toBe(false);
     expect(calls).toEqual([]);
+  });
+
+  // D4: una cuenta que no ha tenido nunca clave (ni contraseña: entra por el SSO de
+  // su organización) la crea con su primera passkey con PRF, en este origen y en el
+  // mismo alta. Antes salía sin hacer nada y la clave solo nacía si la persona volvía
+  // a entrar con esa passkey.
+  // VISTO EN ROJO (2026-12-07): passkeyEnroll devolvía false y no subía ningún sobre.
+  test('an account that never had a key creates it with its first passkey, and keeps it here', async () => {
+    for (const ceremony of [false, true]) {
+      const e2e = load(fakeWindow(), 'comun.js', 'passkey.js');
+      if (!ceremony)
+        await e2e.store.put('enroll', {
+          v: 2,
+          cred: vectors.credential_id,
+          kek: await kekKey(passkeyKEK),
+          at: Date.now() - 1_000,
+        });
+      const a = authenticator();
+      const { f, calls } = recorder();
+      expect(
+        await e2e.passkeyEnroll({ ...cfg, first: true }, { credentials: a.credentials, fetch: f }),
+      ).toBe(true);
+      expect(a.asked).toHaveLength(ceremony ? 1 : 0);
+      expect(calls.map((c) => c.url)).toEqual(['/e2e/envelopes']);
+      const body = JSON.parse(calls[0]!.body) as {
+        envelope: Envelope;
+        reset: boolean;
+        sub: string;
+      };
+      expect(body.reset).toBe(false);
+      expect(body.sub).toBe(vectors.user_id);
+      expect(body.envelope).toMatchObject({
+        kind: 'passkey',
+        credential_id: vectors.credential_id,
+      });
+      // Se abre con la KEK de esa passkey, y es la clave que este navegador guarda.
+      const created = await e2e.openEnvelope(
+        await kekKey(passkeyKEK),
+        vectors.user_id,
+        body.envelope,
+      );
+      const rec = (await e2e.load('auk:' + vectors.user_id)) as { hint: string } | null;
+      expect(rec?.hint).toBe(body.envelope.hint);
+      expect(rec?.hint).toBe(b64(await e2e.hint(created)));
+      expectNoSecrets(calls, [created, passkeyKEK]);
+      await expectSealedStore(e2e.store, [created, passkeyKEK]);
+    }
+  });
+
+  // Otro dispositivo creó la suya a la vez (el almacén contesta 409): esta no se
+  // guarda, y el siguiente inicio de sesión abre la de aquel, como en el relevo.
+  // VISTO EN ROJO (2026-12-07): antes de `first`, no subía ningún sobre; y guardando
+  // la clave antes del PUT, quedaba `auk:` de una clave que el servidor rechazó.
+  test('a first key the server refuses (another device made one) is not kept', async () => {
+    const e2e = load(fakeWindow(), 'comun.js', 'passkey.js');
+    const { f, calls } = recorder(() => null);
+    expect(
+      await e2e.passkeyEnroll(
+        { ...cfg, first: true },
+        { credentials: authenticator().credentials, fetch: f },
+      ),
+    ).toBe(false);
+    expect(calls.map((c) => c.url)).toEqual(['/e2e/envelopes']);
+    expect(await e2e.load('auk:' + vectors.user_id)).toBeNull();
+    // Y una sin PRF no crea nada: lo dice.
+    const otra = load(fakeWindow(), 'comun.js', 'passkey.js');
+    const vacio = recorder();
+    expect(
+      await otra.passkeyEnroll(
+        { ...cfg, first: true },
+        { credentials: authenticator(null).credentials, fetch: vacio.f },
+      ),
+    ).toBe('noprf');
+    expect(vacio.calls).toEqual([]);
+    expect(await otra.load('auk:' + vectors.user_id)).toBeNull();
+  });
+
+  /** The /e2e/passkey page over a document with its block, the sections and an authenticator. */
+  async function passkeyPage(prf: Uint8Array | null) {
+    const replaced: string[] = [];
+    const el = (extra: Record<string, unknown> = {}) => ({ hidden: true, ...extra });
+    const els: Record<string, Record<string, unknown>> = {
+      'e2e-passkey': {
+        textContent: JSON.stringify({ ...cfg, next: '/account?pk=ok#claves', first: true }),
+      },
+      'e2e-working': el({ hidden: false }),
+      'e2e-passkey-ask': el(),
+      'e2e-passkey-go': el({ addEventListener: () => {} }),
+      'e2e-passkey-noprf': el(),
+    };
+    const win = fakeWindow({
+      document: { getElementById: (id: string) => els[id] ?? null },
+      location: { origin: 'https://id.sytue.eu', replace: (u: string) => void replaced.push(u) },
+      navigator: { credentials: authenticator(prf).credentials },
+      PublicKeyCredential: function () {},
+      fetch: recorder().f,
+    });
+    new Function('window', source('comun.js'))(win);
+    (win.SytueE2E as E2E).store = memoryStore();
+    new Function('window', source('passkey.js'))(win);
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 50));
+    return {
+      replaced,
+      noprf: els['e2e-passkey-noprf']!.hidden,
+      working: els['e2e-working']!.hidden,
+    };
+  }
+
+  // La página no vuelve en silencio con una passkey que no abre nada: enseña el aviso
+  // con «Añadir otra passkey» y «Seguir sin desbloquear».
+  // VISTO EN ROJO (2026-12-07): volvía a «Mi cuenta» sin enseñar nada.
+  test('the page says when the new passkey cannot open the encrypted data, and stays', async () => {
+    expect(await passkeyPage(null)).toEqual({ replaced: [], noprf: false, working: true });
+    expect(await passkeyPage(unb64(vectors.prf_output))).toEqual({
+      replaced: ['https://id.sytue.eu/account?pk=ok#claves'],
+      noprf: true,
+      working: false,
+    });
+  });
+});
+
+// El PUT de un sobre, uno solo para el relevo y el alta de una passkey: lo copiaban
+// los dos, y el del alta no decía por qué lo rechazaba el servidor.
+// VISTO EN ROJO (2026-12-07): E.putEnvelope no existía; y sin el `code` en su error,
+// también la prueba del relevo que no deja empezar de cero.
+describe('putEnvelope', () => {
+  test('one PUT from this origin; a refusal carries the code and the status of the API', async () => {
+    const e2e = load(fakeWindow(), 'comun.js');
+    const { f, calls } = recorder();
+    await e2e.putEnvelope(f, vectors.user_id, vectors.passkey_envelope, false);
+    expect(calls.map((c) => c.url)).toEqual(['/e2e/envelopes']);
+    expect(JSON.parse(calls[0]!.body)).toEqual({
+      envelope: vectors.passkey_envelope,
+      reset: false,
+      sub: vectors.user_id,
+    });
+    const refused = (async () =>
+      new Response(JSON.stringify({ error: { code: 'unlock_reset_verify', message: 'x' } }), {
+        status: 403,
+      })) as unknown as typeof fetch;
+    const err = (await e2e
+      .putEnvelope(refused, vectors.user_id, vectors.passkey_envelope, true)
+      .then(
+        () => null,
+        (e: unknown) => e,
+      )) as { code?: string; status?: number } | null;
+    expect(err).toMatchObject({ code: 'unlock_reset_verify', status: 403 });
+    const broken = (async () => new Response('<html>', { status: 502 })) as unknown as typeof fetch;
+    const rota = (await e2e
+      .putEnvelope(broken, vectors.user_id, vectors.passkey_envelope, false)
+      .then(
+        () => null,
+        (e: unknown) => e,
+      )) as { code?: string; status?: number } | null;
+    expect(rota).toMatchObject({ code: '', status: 502 });
   });
 });
 
@@ -1907,5 +2299,194 @@ describe('the way back is never script', () => {
     const app = 'https://mail.sytue.eu/auth/callback?code=c&state=s';
     const back = await runPage('passkey.js', 'e2e-passkey', { sub: 'u', cred: 'AAAA', next: app });
     expect(back.replaced).toEqual([app]);
+  });
+});
+
+/*
+ * El alta de una passkey en la tarjeta de «Mi cuenta» y en /e2e/passkey/nueva
+ * (alta.js, D4). Sin PRF la passkey sirve para entrar pero no abre los datos: el alta
+ * no pasa por /e2e/passkey, va al aviso. Con PRF, sea porque el autenticador dice
+ * `enabled` al crearla o porque ya da los resultados, va a /e2e/passkey a cerrar la
+ * clave para ella. Antes solo se buscaban trozos de su texto desde Go.
+ *
+ * VISTO EN ROJO (2026-12-07): data-back con `javascript:alert(1)` llegaba a
+ * «/e2e/passkey?cred=BwcH&return_to=javascript%3Aalert(1)». Y cambiando el guion a
+ * mano: con `sinPRF=!pe`, `{prf:{}}` iba a /e2e/passkey; mirando solo `results`,
+ * `{enabled:true}` iba al aviso; mirando solo `enabled`, los resultados sin él iban
+ * al aviso; sin navigableReturn en ir(), se navegaba a «javascript:alert(1)»; sin la
+ * recarga, `reloads` era 0; y sin `pk.extensions`, la PRF no se pedía.
+ */
+describe('the passkey enrolment of «Mi cuenta» and /e2e/passkey/nueva', () => {
+  const credId = new Uint8Array([7, 7, 7]);
+  const cred = b64u(credId);
+  const okBack = encodeURIComponent('/account?pk=ok#claves');
+
+  /**
+   * Runs alta.js over a document with the block and its button, an authenticator whose
+   * creation reports `ext` and a server that accepts the passkey, and presses «Añadir».
+   */
+  async function enrol(
+    o: { ext?: Record<string, unknown>; back?: string; noprf?: string; at?: string } = {},
+  ) {
+    const navigated: string[] = [];
+    let reloads = 0;
+    const here = {
+      origin: 'https://id.sytue.eu',
+      href: o.at ?? 'https://id.sytue.eu/account',
+      reload: () => void reloads++,
+    };
+    let press: (() => void) | undefined;
+    const dataset: Record<string, string> = {};
+    if (o.back !== undefined) dataset.back = o.back;
+    if (o.noprf !== undefined) dataset.noprf = o.noprf;
+    const els: Record<string, Record<string, unknown>> = {
+      'pk-add': { hidden: true, dataset },
+      'pk-go': {
+        dataset: { add: 'add', wait: 'wait', cancel: 'cancel', dup: 'dup', err: 'err' },
+        addEventListener: (_: string, fn: () => void) => void (press = fn),
+      },
+      'pk-name': { value: 'YubiKey' },
+      'pk-err': { hidden: true },
+      'pk-reauth': { hidden: true },
+    };
+    const document = {
+      getElementById: (id: string) => els[id] ?? null,
+      // Un <a> resuelve su href contra la página, como en el navegador.
+      createElement: () => {
+        let href = '';
+        return {
+          get href() {
+            return href;
+          },
+          set href(v: string) {
+            href = new URL(v, here.href).href;
+          },
+        };
+      },
+    };
+    const asked: { publicKey: { extensions: unknown } }[] = [];
+    const credential = {
+      id: cred,
+      rawId: credId.buffer,
+      type: 'public-key',
+      response: {
+        attestationObject: new Uint8Array([1]).buffer,
+        clientDataJSON: new Uint8Array([2]).buffer,
+      },
+      getClientExtensionResults: () => o.ext ?? {},
+    };
+    const navigator = {
+      credentials: {
+        create: async (opts: { publicKey: { extensions: unknown } }) => {
+          asked.push(opts);
+          return credential;
+        },
+      },
+    };
+    const { f, calls } = recorder((url) =>
+      url === '/account/passkeys/begin'
+        ? {
+            challenge: b64u(new Uint8Array([3])),
+            rp: { id: 'id.sytue.eu', name: 'Sytue' },
+            user: { id: b64u(new Uint8Array([4])), name: 'ana', displayName: 'Ana' },
+            pubKeyCredParams: [],
+            excludeCredentials: [],
+          }
+        : {},
+    );
+    const win = fakeWindow({ PublicKeyCredential: function () {} });
+    // Asignar `window.location` navega; leerla da la página en la que se está.
+    Object.defineProperty(win, 'location', {
+      get: () => here,
+      set: (u: string) => {
+        navigated.push(String(u));
+      },
+    });
+    new Function('window', source('comun.js'))(win);
+    const e2e = win.SytueE2E as E2E;
+    e2e.store = memoryStore();
+    // El guion usa document, navigator, location y fetch sin `window.`: los globales.
+    new Function('window', 'document', 'navigator', 'location', 'fetch', source('alta.js'))(
+      win,
+      document,
+      navigator,
+      here,
+      f,
+    );
+    press!();
+    await new Promise((resolve) => globalThis.setTimeout(resolve, 50));
+    return {
+      navigated,
+      reloads,
+      calls: calls.map((c) => c.url),
+      prfAsked: asked[0]?.publicKey.extensions,
+      enroll: (await e2e.store.get('enroll')) as { cred?: string; kek?: unknown } | undefined,
+    };
+  }
+
+  test('a passkey without PRF does not go through /e2e/passkey: it goes to the notice', async () => {
+    for (const ext of [{}, { prf: {} }, { prf: { enabled: false } }]) {
+      const r = await enrol({ ext });
+      expect({ ext, navigated: r.navigated, enroll: r.enroll }).toEqual({
+        ext,
+        navigated: ['https://id.sytue.eu/account?pk=sinprf#claves'],
+        enroll: undefined,
+      });
+      expect(r.calls).toEqual(['/account/passkeys/begin', '/account/passkeys/finish']);
+      // La PRF se pide siempre, también para saber que no la hay.
+      expect(r.prfAsked).toHaveProperty('prf.eval.first');
+    }
+  });
+
+  test('a passkey that says `enabled` but gives no results goes to /e2e/passkey', async () => {
+    const r = await enrol({ ext: { prf: { enabled: true } } });
+    expect(r.navigated).toEqual([
+      `https://id.sytue.eu/e2e/passkey?cred=${cred}&return_to=${okBack}`,
+    ]);
+    // Sin resultados no hay KEK que dejar: /e2e/passkey pide la passkey una vez.
+    expect(r.enroll).toBeUndefined();
+  });
+
+  test('a passkey that gives the results without `enabled` leaves its KEK and goes on', async () => {
+    const r = await enrol({ ext: { prf: { results: { first: unb64(vectors.prf_output) } } } });
+    expect(r.navigated).toEqual([
+      `https://id.sytue.eu/e2e/passkey?cred=${cred}&return_to=${okBack}`,
+    ]);
+    expect(r.enroll?.cred).toBe(cred);
+    expect(r.enroll?.kek).toBeInstanceOf(CryptoKey);
+  });
+
+  test('data-noprf and data-back are followed only when navigableReturn takes them', async () => {
+    const app = 'https://mail.sytue.eu/auth/callback?code=c&state=s';
+    const noprf = '/e2e/passkey/nueva?pk=sinprf&return_to=' + encodeURIComponent(app);
+    expect((await enrol({ noprf })).navigated).toEqual(['https://id.sytue.eu' + noprf]);
+    const conPRF = { prf: { enabled: true } };
+    expect((await enrol({ ext: conPRF, back: app })).navigated).toEqual([
+      `https://id.sytue.eu/e2e/passkey?cred=${cred}&return_to=${encodeURIComponent(app)}`,
+    ]);
+    for (const hostile of ['javascript:alert(1)', '//evil.example/', 'data:text/html,x']) {
+      expect({ hostile, to: (await enrol({ noprf: hostile })).navigated }).toEqual({
+        hostile,
+        to: ['https://id.sytue.eu/account?pk=sinprf#claves'],
+      });
+      expect({ hostile, to: (await enrol({ ext: conPRF, back: hostile })).navigated }).toEqual({
+        hostile,
+        to: [`https://id.sytue.eu/e2e/passkey?cred=${cred}&return_to=${okBack}`],
+      });
+    }
+  });
+
+  test('going back to this same page with another fragment reloads it', async () => {
+    const same = await enrol({ at: 'https://id.sytue.eu/account?pk=sinprf' });
+    expect(same).toMatchObject({
+      navigated: ['https://id.sytue.eu/account?pk=sinprf#claves'],
+      reloads: 1,
+    });
+    const nueva = 'https://id.sytue.eu/e2e/passkey/nueva?pk=sinprf&return_to=%2Faccount';
+    expect(await enrol({ at: nueva + '#x', noprf: nueva })).toMatchObject({
+      navigated: [nueva],
+      reloads: 1,
+    });
+    expect(await enrol({ at: 'https://id.sytue.eu/account' })).toMatchObject({ reloads: 0 });
   });
 });

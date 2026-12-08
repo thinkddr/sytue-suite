@@ -245,6 +245,7 @@ export const et: AppCatalog<typeof en> = {
   'files.loadMore': 'Laadi rohkem',
   'files.loadMoreFailed': 'Rohkem faile ei õnnestunud laadida.',
   'files.retry': 'Proovi uuesti',
+  'files.refresh': 'Värskenda',
   'files.cancel': 'Loobu',
   'files.create': 'Loo',
   'files.error.sessionTitle': 'Seanss on aegunud',
@@ -721,4 +722,19 @@ export const et: AppCatalog<typeof en> = {
   'preview.next': 'Järgmine',
   'preview.position': '{current} / {total}',
   'preview.unsupported': 'Selle failitüübi jaoks eelvaade puudub.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Endiselt serveris',
+  'servidor.subtitle':
+    'Server hoiab ja pakub endiselt järgmist: mida te jagate, mis lisandus pärast teie andmete krüptimist ja mis on sellest ajast muutunud.',
+  'servidor.shared': 'Jagatud',
+  'servidor.changed': 'Muudetud pärast krüptimist',
+  'servidor.inVault':
+    'Teie krüptitud andmetes on koopia krüptimise hetkest; seda siin näevad inimesed, kellega te seda jagate.',
+  'servidor.link': 'Avalik link',
+  'servidor.stopSharing': 'Lõpeta jagamine',
+  'servidor.stopped': 'Seda enam ei jagata.',
+  'servidor.stopFailed': 'Jagamist ei õnnestunud lõpetada. Proovige uuesti.',
+  'servidor.loadFailed': 'Serverisse jäänut ei õnnestunud laadida.',
+  'servidor.back': 'Tagasi',
 };

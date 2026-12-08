@@ -203,7 +203,7 @@ func TestLasClasesDeLasQueSalenLosNumerosSiguenAHI(t *testing.T) {
 		{"las columnas del explorador", "apps/frontend/apps/drive/src/components/FileBrowser.tsx", "hidden w-24 shrink-0 text-right whitespace-nowrap tabular-nums sm:block"},
 		// El medidor y la insignia.
 		{"la barra del medidor", "apps/frontend/packages/ui/src/components/Meter.tsx", "h-1.5 w-full overflow-hidden rounded-full"},
-		{"la insignia", "apps/frontend/packages/ui/src/components/Badge.tsx", "px-2 py-1 text-xs"},
+		{"la insignia", "apps/frontend/packages/ui/src/components/Badge.tsx", "px-1.5 py-1 text-xs font-medium"},
 		{"el estado vacío", "apps/frontend/packages/ui/src/components/EmptyState.tsx", "gap-3 px-6 py-8 text-center"},
 	}
 	for _, c := range casos {
@@ -430,60 +430,100 @@ func TestLaCabeceraDeDriveMide36(t *testing.T) {
 	}
 }
 
-// TestLaListaDeDrivePintaSobreLaHoja: sobre papel la cabecera de columnas y las filas
-// son la hoja blanca, como `bg-[var(--sytue-sheet-bg)]` en la web, y no una franja gris.
+// TestLaListaDeDrivePintaSobreLaHoja: la cabecera de columnas y las filas son la hoja,
+// como `bg-[var(--sytue-sheet-bg)]` en la web, y no una franja de otro tono dentro de ella.
 //
-// VISTO EN ROJO (2026-11-06): las dos pintaban `bg`.
+// Qué tono la delataría depende del cromo. Sobre papel la hoja ES el lienzo (`bg`), la
+// zona de trabajo, y lo que no es son el papel (`surface`: una banda blanca, la lista
+// tratada como tarjeta) y el marco (`frame-bg`). En el Marco de color del traslúcido la
+// hoja es la superficie elevada, y ahí lo que se cuela es el `bg` a secas, que es un token
+// que existe siempre y con el que sobre papel no se nota nada.
+//
+// VISTO EN ROJO (2026-11-06): las dos pintaban `bg`, que es lo que caza el caso
+// traslúcido; pintando `surface` o `frame-bg` fallan los dos.
 func TestLaListaDeDrivePintaSobreLaHoja(t *testing.T) {
 	tema.ElegirForma("marco")
-	tema.ElegirCromo(tema.CromoPapel)
-	t.Cleanup(func() { tema.ElegirCromo(""); tema.FormaDeLosGuardianes() })
-	hoja := tema.Color("sheet-bg", tema.Claro)
-	if hoja == tema.Color("bg", tema.Claro) {
-		t.Fatal("sobre papel la hoja y el lienzo son del mismo color: la prueba no mira nada")
-	}
-	cab := NuevaCabeceraDrive("Nombre", "Tamaño", "Modificado")
-	if got := test.WidgetRenderer(cab).(*cabeceraDriveRenderer).base.FillColor; got != color.Color(hoja) {
-		t.Errorf("la cabecera de columnas pinta %v y la hoja es %v", got, hoja)
-	}
-	fila := NuevaFilaDrive("a.txt", "txt")
-	if got := test.WidgetRenderer(fila).(*filaDriveRenderer).base.FillColor; got != color.Color(hoja) {
-		t.Errorf("la fila pinta %v y la hoja es %v", got, hoja)
+	t.Cleanup(func() { tema.Elegir(""); tema.ElegirCromo(""); tema.FormaDeLosGuardianes() })
+	for _, c := range []struct {
+		modo, cromo string
+		v           tema.Variante
+		noEs        []string
+	}{
+		{"claro", tema.CromoPapel, tema.Claro, []string{"surface", "frame-bg"}},
+		{"traslucido", "", tema.Translucido, []string{"bg"}},
+	} {
+		tema.Elegir(c.modo)
+		tema.ElegirCromo(c.cromo)
+		hoja := tema.Color("sheet-bg", c.v)
+		for _, otro := range c.noEs {
+			if hoja == tema.Color(otro, c.v) {
+				t.Fatalf("%s, cromo %q: la hoja y `%s` son del mismo color: la prueba no mira nada", c.modo, c.cromo, otro)
+			}
+		}
+		cab := NuevaCabeceraDrive("Nombre", "Tamaño", "Modificado")
+		if got := test.WidgetRenderer(cab).(*cabeceraDriveRenderer).base.FillColor; got != color.Color(hoja) {
+			t.Errorf("%s, cromo %q: la cabecera de columnas pinta %v y la hoja es %v", c.modo, c.cromo, got, hoja)
+		}
+		fila := NuevaFilaDrive("a.txt", "txt")
+		if got := test.WidgetRenderer(fila).(*filaDriveRenderer).base.FillColor; got != color.Color(hoja) {
+			t.Errorf("%s, cromo %q: la fila pinta %v y la hoja es %v", c.modo, c.cromo, got, hoja)
+		}
 	}
 }
 
-// ---- Versalitas con tracking ----
+// ---- El rótulo de sección y el espaciado ----
 
-// TestLasVersalitasLlevanSuTracking es lo que hace que un rótulo de columna mida lo
-// que mide en la web.
+// TestElRotuloDeSeccionVaComoSeEscribe fija el `sytue-overline` del ADR 0092: el rótulo
+// de una columna o de una sección va en la caja en que se escribió y sin espaciado
+// entre letras, así que es un único texto y mide lo que mide suelto.
 //
-// `.sytue-overline` lleva `letter-spacing: 0.06em`, que a `--text-xs` son 0,72 px
-// con la raíz de 16. `canvas.Text` no sabe espaciar, así que el texto se compone
-// rune a rune; sin eso, «MODIFICADO» sale siete píxeles y pico más estrecho y la
-// cabecera no cuadra con el cuerpo.
-func TestLasVersalitasLlevanSuTracking(t *testing.T) {
-	// El paquete lo declara en EM (`letter-spacing: 0.06em`); a `--text-xs` son los
-	// 0,72 px que resultan de 0,06 × 12.
-	exacto(t, "tracking de las versalitas", TrackingOverline*tema.TextoXS.Tam, 0.72)
+// Fue versalita con `letter-spacing: 0.06em` —«MODIFICADO», letra a letra—; si alguien
+// vuelve a ponerle mayúsculas o tracking, este test lo dice.
+func TestElRotuloDeSeccionVaComoSeEscribe(t *testing.T) {
+	const rotulo = "Modificado"
+	e := NuevoVersal(rotulo, tema.TextoXS, PesoCabeceraTabla, tema.Color("text-muted", tema.Claro))
+	exacto(t, "ancho del rótulo", e.Ancho(), Medir(rotulo, tema.TextoXS, PesoCabeceraTabla).Width)
+	exacto(t, "MedirVersal", MedirVersal(rotulo, tema.TextoXS, PesoCabeceraTabla), e.Ancho())
+	objs := e.Objetos()
+	if len(objs) != 1 {
+		t.Fatalf("el rótulo son %d objetos; sin espaciado es un solo texto", len(objs))
+	}
+	if got := objs[0].(*fcanvas.Text).Text; got != rotulo {
+		t.Errorf("el rótulo pinta %q; va como se escribe, %q", got, rotulo)
+	}
+	// Y sigue sabiendo recortarse: el prefijo que cabe y sus puntos suspensivos.
+	e.Recortar(e.Ancho() / 2)
+	if got := objs[0].(*fcanvas.Text).Text; !strings.HasSuffix(got, "…") || !strings.HasPrefix(rotulo, strings.TrimSuffix(got, "…")) {
+		t.Errorf("recortado a la mitad pinta %q", got)
+	}
+	e.Recortar(e.Ancho())
+	if got := objs[0].(*fcanvas.Text).Text; got != rotulo {
+		t.Errorf("al volver a caber pinta %q y no %q", got, rotulo)
+	}
+}
 
-	const rotulo = "MODIFICADO"
-	e := NuevoVersal(rotulo, tema.TextoXS, Negrita, tema.Color("text", tema.Claro))
+// TestElEspaciadoSeSumaTrasCadaLetra es el `letter-spacing` que `canvas.Text` no sabe
+// hacer y que NuevoEspaciado compone rune a rune: el de CSS se añade DESPUÉS de cada
+// carácter, también del último.
+func TestElEspaciadoSeSumaTrasCadaLetra(t *testing.T) {
+	const rotulo, em = "MODIFICADO", float32(0.06)
+	paso := em * tema.TextoXS.Tam
+	exacto(t, "0,06 em a text-xs", paso, 0.72)
+
+	e := NuevoEspaciado(rotulo, tema.TextoXS, Negrita, tema.Color("text", tema.Claro), em)
 	suelto := Medir(rotulo, tema.TextoXS, Negrita).Width
-	if e.Ancho() <= suelto {
-		t.Errorf("el rótulo espaciado mide %v y uno suelto %v: el tracking no se está sumando", e.Ancho(), suelto)
+	if d, esperado := e.Ancho()-suelto, float32(len(rotulo))*paso; math.Abs(float64(d-esperado)) > 0.6 {
+		t.Errorf("el espaciado añade %v y diez caracteres a 0,72 son %v", d, esperado)
 	}
-	// Diez runas, diez avances: el de CSS se añade DESPUÉS de cada carácter,
-	// también del último.
-	esperado := float32(len(rotulo)) * TrackingOverline * tema.TextoXS.Tam
-	if d := e.Ancho() - suelto; math.Abs(float64(d-esperado)) > 0.6 {
-		t.Errorf("el tracking añade %v y diez caracteres a 0,72 son %v", d, esperado)
-	}
+	exacto(t, "MedirEspaciado", MedirEspaciado(rotulo, tema.TextoXS, Negrita, em), e.Ancho())
 	// Y los glifos van realmente separados: el segundo empieza después del primero
-	// más su avance más el tracking.
+	// más su avance más el espaciado.
 	e.Colocar(0, 0)
 	objs := e.Objetos()
-	primero := Medir("M", tema.TextoXS, Negrita).Width
-	exacto(t, "x de la segunda letra", objs[1].Position().X, primero+TrackingOverline*tema.TextoXS.Tam)
+	if len(objs) != len(rotulo) {
+		t.Fatalf("con espaciado son %d objetos; va uno por letra, %d", len(objs), len(rotulo))
+	}
+	exacto(t, "x de la segunda letra", objs[1].Position().X, Medir("M", tema.TextoXS, Negrita).Width+paso)
 }
 
 // ---- Rejilla ----
@@ -589,7 +629,7 @@ func TestLaTeselaDeTipoMide36YRedondeaA10(t *testing.T) {
 
 // ---- Insignia y contador ----
 
-// TestLaInsigniaMide20: `px-2 py-1 text-xs leading-none`.
+// TestLaInsigniaMide20: `px-1.5 py-1 text-xs font-medium leading-none`.
 //
 // `leading-none` es lo que decide el alto: la caja de línea NO son los 16 de
 // `--text-xs--line-height`, es el propio tamaño de letra (12). Con la caja de 16 la
@@ -597,7 +637,7 @@ func TestLaTeselaDeTipoMide36YRedondeaA10(t *testing.T) {
 func TestLaInsigniaMide20(t *testing.T) {
 	m := MedidaInsignia("Activo")
 	exacto(t, "alto de la insignia", m.Height, 4*2+12)
-	exacto(t, "relleno horizontal", m.Width-Medir("Activo", escalonInsignia, SemiNegrita).Width, 16)
+	exacto(t, "relleno horizontal", m.Width-Medir("Activo", escalonInsignia, pesoInsignia).Width, 12)
 	i := NuevaInsignia("Activo", InsigniaExito)
 	if got := i.MinSize(); got != m {
 		t.Errorf("MinSize de la insignia = %v y la declarada es %v", got, m)
@@ -612,7 +652,7 @@ func TestLaInsigniaMide20(t *testing.T) {
 // salía de su caja. Si la web deja de hacerlo, este guardián lo dice.
 func TestLaInsigniaSeRecortaYRecuperaSuTexto(t *testing.T) {
 	web := webref.Read(t, "apps/frontend/packages/ui/src/components/Badge.tsx")
-	for _, trozo := range []string{"'max-w-full px-2 py-1 text-xs',", `<span class="-my-1 min-w-0 truncate py-1">{children}</span>`} {
+	for _, trozo := range []string{"'max-w-full px-1.5 py-1 text-xs font-medium',", `<span class="-my-1 min-w-0 truncate py-1">{children}</span>`} {
 		if !strings.Contains(web, trozo) {
 			t.Errorf("Badge.tsx ya no dice %q: la insignia de la web ha dejado de recortar como la de aquí", trozo)
 		}
@@ -624,7 +664,7 @@ func TestLaInsigniaSeRecortaYRecuperaSuTexto(t *testing.T) {
 	if r.texto.Text == i.Texto {
 		t.Fatal("la etiqueta larga no se ha recortado")
 	}
-	if p := r.texto.Position(); p.X < 8 || p.X+Medir(r.texto.Text, escalonInsignia, SemiNegrita).Width > 88 {
+	if p := r.texto.Position(); p.X < MargenInsignia || p.X+Medir(r.texto.Text, escalonInsignia, pesoInsignia).Width > 96-MargenInsignia {
 		t.Fatalf("el texto sale del relleno de la insignia: %v, %q", p, r.texto.Text)
 	}
 	if i.AccessibilityLabel() != "Pendiente de aprobación" {

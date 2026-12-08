@@ -3433,6 +3433,66 @@ export const fr: AppCatalog<typeof en> = {
     "La fusion est irréversible : les personnes et toutes les données de l'organisation source passent à celle de destination, et la source est fermée.",
   'platform.merge.target': 'Organisation de destination',
   'platform.merge.confirm': 'Saisissez {slug} pour confirmer',
+  'platform.merge.checking': 'Vérification de la faisabilité de cette fusion…',
+  'platform.merge.checkFailed':
+    'Impossible de vérifier si cette fusion est possible. Rien n’a été demandé ; réessayez dans un instant.',
+  'platform.merge.supported':
+    'Aucun blocage parmi ceux que cette version sait détecter n’a été trouvé. Tout est revérifié avant de déplacer quoi que ce soit.',
+  'platform.merge.blocked.title': 'Cette fusion n’est pas prise en charge dans cette version',
+  'platform.merge.blocked.hint':
+    'Rien n’a été demandé et personne n’a été sollicité pour l’approuver. Voici ce que cette version ne sait pas déplacer :',
+  'platform.merge.unverified.title': 'Impossible de vérifier si cette fusion est possible',
+  'platform.merge.unverified.hint':
+    'Rien n’a été demandé. Ce qui n’a pas pu être vérifié n’est pas considéré comme bon ; réessayez quand ces services répondront :',
+  'platform.merge.blocked.org.source': 'Source',
+  'platform.merge.blocked.org.target': 'Destination',
+  'platform.merge.blocked.people': { one: '{count} personne', other: '{count} personnes' },
+  'platform.merge.blocked.rows': {
+    one: '{count} enregistrement',
+    other: '{count} enregistrements',
+  },
+  'platform.merge.blocked.gone': {
+    one: '{count} n’a plus de compte et ne peut rien libérer : cela bloque jusqu’à ce que Sytue sache le retirer',
+    other:
+      '{count} n’ont plus de compte et ne peuvent rien libérer : cela bloque jusqu’à ce que Sytue sache le retirer',
+  },
+  'platform.merge.blocked.restorable': {
+    one: '{count} a un compte fermé mais encore restaurable : tant qu’il reste fermé, la personne ne peut rien faire, mais l’administration de son organisation peut le restaurer dans le délai',
+    other:
+      '{count} ont un compte fermé mais encore restaurable : tant qu’il reste fermé, ces personnes ne peuvent rien faire, mais l’administration de leur organisation peut le restaurer dans le délai',
+  },
+  'platform.merge.blocked.external': {
+    one: '{count} n’est pas un compte Sytue ID, donc personne ne peut le libérer depuis un compte',
+    other:
+      '{count} ne sont pas des comptes Sytue ID, donc personne ne peut les libérer depuis un compte',
+  },
+  'platform.merge.blocked.kind.fuente': 'Source privée gelée ou en cours de copie',
+  'platform.merge.blocked.kind.copia': 'Copies conservées d’une source privée',
+  'platform.merge.blocked.kind.enLasDos':
+    'La même personne, avec un historique de libération, dans les deux organisations',
+  'platform.merge.blocked.kind.boveda': 'Coffre chiffré',
+  'platform.merge.blocked.kind.entrada': 'Entrée privée chiffrée',
+  'platform.merge.blocked.kind.matrix': 'Stockage de Rooms (Matrix)',
+  'platform.merge.blocked.kind.documentos': 'Documents chiffrés de bout en bout',
+  'platform.merge.blocked.kind.choque': 'Clé déjà présente dans les deux organisations',
+  'platform.merge.blocked.kind.otro': 'Données liées à l’organisation',
+  'platform.merge.blocked.help.fuente':
+    'Seule chaque personne peut la libérer, et dans cette version la libérer ne débloque pas la fusion car les copies restent. Ne demandez à personne de la libérer pour cela.',
+  'platform.merge.blocked.help.fuenteSoltable':
+    'Seule chaque personne peut la libérer, et c’est sa décision : le serveur revient à ce qu’il avait au moment du gel et ce qui a été écrit depuis ne reste que sur ses appareils. Si elle la libère, cette ligne ne bloque plus la fusion.',
+  'platform.merge.blocked.help.copia':
+    'Elles restent même si la personne libère la source. Cette version ne sait pas les retirer.',
+  'platform.merge.blocked.help.enLasDos':
+    'Réunir deux historiques de libération d’une même personne n’est pas encore pris en charge.',
+  'platform.merge.blocked.help.cifrado':
+    'Non pris en charge : le chiffrement inclut l’organisation et le serveur ne peut pas le refaire.',
+  'platform.merge.blocked.help.choque':
+    'Non pris en charge : le moteur ne choisit pas laquelle des deux conserver, et la déplacer échouerait au milieu de la fusion.',
+  'platform.merge.blocked.help.otro':
+    'Non pris en charge : le moteur de fusion ne sait pas déplacer ces données.',
+  'platform.merge.problem.sinConexion': '{service} : connexion impossible pour le vérifier',
+  'platform.merge.problem.sinPolitica': '{service} : contient des tables sans contrat de fusion',
+  'platform.merge.problem.error': '{service} : la vérification a échoué',
   'platform.prompt.statusReason': 'Motif de ce changement :',
   'platform.toast.statusSaved': 'Statut mis à jour.',
   'platform.toast.seatsGranted': 'Places accordées.',
@@ -3529,6 +3589,12 @@ export const fr: AppCatalog<typeof en> = {
   'platform.approval.queuedHint':
     'Rien ne s’est encore produit. Un autre compte d’administration globale doit l’approuver, et cela expire en un jour.',
   'platform.approval.samePerson': 'Vous ne pouvez pas approuver ce que vous avez demandé',
+  'platform.approval.mergeBlocked':
+    'Cette fusion n’est pas possible maintenant : {services} contiennent des données que cette version ne sait pas déplacer. La demande reste en attente : rien n’a été approuvé ni déplacé.',
+  'platform.approval.mergeUnverified':
+    'Cette fusion n’a pas pu être vérifiée dans {services}. La demande reste en attente : rien n’a été approuvé ni déplacé.',
+  'platform.approval.mergeCheckFailed':
+    'Cette fusion n’a pas pu être vérifiée pour le moment. La demande reste en attente : rien n’a été approuvé ni déplacé ; réessayez dans un instant.',
   'platform.approval.waiting': {
     one: '{count} opération en attente',
     other: '{count} opérations en attente',

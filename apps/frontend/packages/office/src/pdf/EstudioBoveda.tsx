@@ -50,7 +50,7 @@ import {
   rutaDelEstudio,
   type PdfProtegido,
 } from './FirmarEnDispositivo';
-import { ErrorPDF, pideContrasena, type Contenido } from './api';
+import { ErrorPDF, pideCertificado, pideContrasena, type Contenido } from './api';
 import { mensajeDeError } from './errores';
 import type { NoDisponible } from './Barra';
 import { PdfApp, type PdfAppProps } from './PdfApp';
@@ -203,11 +203,11 @@ export function EstudioBoveda({
           autor: autor || actor,
         });
         try {
-          // Se abre ya para saber si el motor sirve para ESTE PDF; la contraseña, si la
-          // pide, la pregunta el estudio con su pantalla de siempre.
+          // Se abre ya para saber si el motor sirve para ESTE PDF; la contraseña o el
+          // certificado, si los pide, los pregunta el estudio con su pantalla de siempre.
           await local.contenido('');
         } catch (e) {
-          if (!pideContrasena(e)) {
+          if (!pideContrasena(e) && !pideCertificado(e)) {
             await local.cerrar();
             throw e;
           }

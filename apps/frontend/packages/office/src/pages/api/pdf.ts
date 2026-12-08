@@ -5,6 +5,12 @@
  * BFF de Sytue PDF — LO QUE SE LEE del documento.
  *
  *   POST /api/pdf  { path, op: 'contenido' | 'render' | 'texto' | 'campos' | 'comparar' | 'verificar', … }
+ *   POST /api/pdf  { path, op: 'certificado', pkcs12, clavePkcs12 }  → { clave }
+ *
+ * `certificado` abre un PDF cifrado PARA un certificado (Adobe.PubSec, el «Proteger con
+ * certificado» de Acrobat y Foxit): el `.p12` y su contraseña pasan por aquí una vez,
+ * hacia el motor, y lo que vuelve es la ficha que desde entonces viaja como `clave`.
+ * Ni el `.p12` ni la contraseña se guardan, ni aquí ni en el servicio.
  *
  * El fichero vive en Drive y el motor en el servicio Docs, así que este puente
  * descarga el original con el token de la sesión y lo pasa por `/api/v1/pdf/*`.
@@ -22,6 +28,7 @@
 import type { APIRoute } from 'astro';
 import { DriveClient, bearer, cuerpoDeError } from '@sytue/api-clients';
 import { bff, toBffContext, docsBaseUrl, driveBaseUrl } from '../../lib/auth';
+import { base64ABytes } from '../../lib/base64';
 
 export const prerender = false;
 
@@ -41,6 +48,7 @@ const RUTAS: Record<string, string> = {
   'detectar-campos': '/pdf/form',
   'exportar-datos': '/pdf/form',
   'buscar-texto': '/pdf/edit',
+  certificado: '/pdf/certificate',
 };
 
 /**
@@ -56,8 +64,10 @@ const MAX_BYTES = 100 * 1024 * 1024;
 interface Cuerpo {
   /** Qué buscar y por qué cambiarlo (op `buscar-texto`). */
   busqueda?: unknown;
-  /** Nombre del fichero incrustado a extraer (op `adjunto`). */
+  /** Nombre del fichero incrustado a extraer (op `adjunto`)… */
   nombre?: unknown;
+  /** …y cuál de los que se llaman así (`Adjunto.cual`). */
+  cual?: unknown;
   path?: unknown;
   path2?: unknown; // el segundo documento, solo para comparar
   op?: unknown;
@@ -75,6 +85,9 @@ interface Cuerpo {
    * pierde la selección y la lectura en voz alta, así que aquí no se usa.
    */
   formato?: unknown;
+  /** Abrir con certificado: el `.p12`/`.pfx` en base64 y su contraseña. */
+  pkcs12?: unknown;
+  clavePkcs12?: unknown;
 }
 
 export const POST: APIRoute = async (ctx) => {
@@ -157,10 +170,32 @@ export const POST: APIRoute = async (ctx) => {
   }
   if (op === 'comprobar-archivo') form.append('op', 'comprobar-archivo');
   if (op === 'estado-ocr') form.append('op', 'estado');
+  if (op === 'certificado') {
+    const p12 = texto(cuerpo.pkcs12);
+    if (p12 === '') return json({ error: 'missing_certificate' }, 400);
+    let binario: Uint8Array<ArrayBuffer>;
+    try {
+      binario = base64ABytes(p12);
+    } catch {
+      return json({ error: 'missing_certificate' }, 400);
+    }
+    form.append('pkcs12', new Blob([binario]), 'certificado.p12');
+    // Sin `trim`: una contraseña puede acabar en espacio.
+    form.append('clave_p12', typeof cuerpo.clavePkcs12 === 'string' ? cuerpo.clavePkcs12 : '');
+  }
   if (op === 'adjunto') {
     const nombre = texto(cuerpo.nombre);
     if (nombre === '') return json({ error: 'missing_name' }, 400);
     form.append('nombre', nombre);
+    // Cuál de los que se llaman igual. Lo que no sea un entero ≥ 0 no se reenvía
+    // tal cual: el motor lo rechaza con su error.
+    if (cuerpo.cual !== undefined) {
+      const cual =
+        typeof cuerpo.cual === 'number' && Number.isSafeInteger(cuerpo.cual) && cuerpo.cual >= 0
+          ? cuerpo.cual
+          : -1;
+      form.append('cual', String(cual));
+    }
   }
 
   let res: Response;

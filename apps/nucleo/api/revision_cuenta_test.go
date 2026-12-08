@@ -35,6 +35,9 @@ type vectoresRevision struct {
 //
 // Visto en ROJO quitando la passkey como segundo factor (protegida = MFAEnabled): fallan
 // los dos casos de «una passkey basta».
+//
+// VISTO EN ROJO (2026-12-07): con los vectores de la versión 2 y el móvil aún contando
+// como forma de recuperar, fallaban los ocho casos que cambió el ADR 0041 (D3).
 func TestLaRevisionYLosPrimerosPasosSonLosDeLaWeb(t *testing.T) {
 	var v vectoresRevision
 	if err := json.Unmarshal([]byte(webref.Read(t, "apps/frontend/packages/shell/src/revisionCuenta.vectores.json")), &v); err != nil {
@@ -68,18 +71,31 @@ func TestLasAnclasSonLasDeLaWeb(t *testing.T) {
 
 // TestLaCargaDeLosPrimerosPasos junta las tres respuestas como el BFF del portal: lo que
 // falla no inventa pasos, y sin ninguna respuesta no hay tarjeta.
+//
+// VISTO EN ROJO (2026-12-07): con `PerfilDe` sin copiar `recoverable_without_signin`, la
+// cuenta que Sytue ID da por recuperable seguía viendo el paso de la recuperación.
 func TestLaCargaDeLosPrimerosPasos(t *testing.T) {
+	const meNueva = `{"id":"u-1","mfa_enabled":false,"has_avatar":false}`
 	casos := []struct {
 		nombre             string
 		me, llaves, contra int // código HTTP de cada ruta
+		cuerpoMe           string
 		hay                bool
 		claves             []ClavePaso
 	}{
-		{"cuenta nueva", 200, 200, 200, true, []ClavePaso{PasoDosPasos, PasoRecuperacion, PasoFoto, PasoDispositivos}},
-		{"sin passkeys no se pide la verificación", 200, 500, 200, true, []ClavePaso{PasoRecuperacion, PasoFoto, PasoDispositivos}},
-		{"sin contraseñas no se pide conectar", 200, 200, 500, true, []ClavePaso{PasoDosPasos, PasoRecuperacion, PasoFoto}},
-		{"sin /me no hay tarjeta", 500, 200, 200, true, []ClavePaso{}},
-		{"sin nada", 500, 500, 500, false, nil},
+		{"cuenta nueva", 200, 200, 200, meNueva, true, []ClavePaso{PasoDosPasos, PasoRecuperacion, PasoFoto, PasoDispositivos}},
+		// Sin saber de las passkeys no se pide ni la verificación ni la recuperación:
+		// cualquiera de las dos la cumpliría una passkey.
+		{"sin passkeys no se pide la verificación ni la recuperación", 200, 500, 200, meNueva, true, []ClavePaso{PasoFoto, PasoDispositivos}},
+		{"sin contraseñas no se pide conectar", 200, 200, 500, meNueva, true, []ClavePaso{PasoDosPasos, PasoRecuperacion, PasoFoto}},
+		{
+			"Sytue ID la da por recuperable sin entrar", 200, 200, 200,
+			`{"id":"u-1","mfa_enabled":false,"has_avatar":false,"recoverable_without_signin":true}`,
+			true,
+			[]ClavePaso{PasoDosPasos, PasoFoto, PasoDispositivos},
+		},
+		{"sin /me no hay tarjeta", 500, 200, 200, meNueva, true, []ClavePaso{}},
+		{"sin nada", 500, 500, 500, meNueva, false, nil},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
@@ -93,7 +109,7 @@ func TestLaCargaDeLosPrimerosPasos(t *testing.T) {
 					}
 				}
 			}
-			mux.HandleFunc("/api/v1/me", responder(c.me, `{"id":"u-1","mfa_enabled":false,"has_avatar":false}`))
+			mux.HandleFunc("/api/v1/me", responder(c.me, c.cuerpoMe))
 			mux.HandleFunc("/api/v1/webauthn/credentials", responder(c.llaves, `{"credentials":[]}`))
 			mux.HandleFunc("/api/v1/me/app-passwords", responder(c.contra, `{"app_passwords":[]}`))
 			srv := httptest.NewServer(mux)

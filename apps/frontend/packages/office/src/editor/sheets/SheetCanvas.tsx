@@ -7463,7 +7463,11 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         class="min-h-0 flex-1 overflow-auto"
         style={{ background: 'var(--editor-canvas-bg)' }}
       >
-        <div class="relative w-max" style={{ zoom: String(ctx.ui.zoom / 100), color: INK }}>
+        <div
+          // La letra de las celdas es la de los documentos, no la de la interfaz.
+          class="sytue-letra-doc relative w-max"
+          style={{ zoom: String(ctx.ui.zoom / 100), color: INK }}
+        >
           <div
             ref={gridRef}
             role="grid"

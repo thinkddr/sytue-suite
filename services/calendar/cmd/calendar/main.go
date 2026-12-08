@@ -24,7 +24,6 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/auditlog"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/platform/pkg/cache"
-	"git.sytue.eu/sytue/one/platform/pkg/callaccess"
 	"git.sytue.eu/sytue/one/platform/pkg/correo"
 	"git.sytue.eu/sytue/one/platform/pkg/events"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
@@ -210,13 +209,15 @@ func run() error {
 	go traza.Ejecutar(ctx)
 	go traza.Retener(ctx, 0)
 	router := calendarhttp.NewRouter(calendarhttp.Deps{
-		Traza:          traza,
-		Cfg:            cfg,
-		Service:        svc,
-		Verifier:       verifier,
-		CalDAV:         caldavBackend.Handler(),
-		PrivateIngress: st.PrivateIngressQueue(callaccess.New(cfg.RoomsURL, cfg.RoomsInternalSecret)),
-		Hub:            notifier,
+		Traza:    traza,
+		Cfg:      cfg,
+		Service:  svc,
+		Verifier: verifier,
+		CalDAV:   caldavBackend.Handler(),
+		// Sin entrada privada ni autoridad de Rooms (ADR 0091; ver NewRouter).
+		// ROOMS_URL y ROOMS_INTERNAL_SECRET se siguen leyendo sin efecto hasta que
+		// el chart deje de ponerlos, para no pedir un paso manual al desplegar.
+		Hub: notifier,
 		ReadyCheckers: []httpx.Checker{
 			httpx.CheckerFunc{Label: "postgres", Fn: st.Healthz},
 		},

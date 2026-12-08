@@ -15,7 +15,7 @@ export const lv: AppCatalog<typeof en> = {
   'checkup.all_good': 'Viss kārtībā: jūsu konts ir labi aizsargāts.',
   'checkup.dos_pasos': 'Divpakāpju verifikācija ir izslēgta: kontu atver tikai parole.',
   'checkup.recuperacion':
-    'Nav atkopšanas e-pasta vai tālruņa: zaudējot piekļuvi, atpakaļceļa nebūs.',
+    'Bez piekļuves atslēgas vai atkopšanas e-pasta ārpus Sytue aizmirsta parole var jūs atstāt ārā: Sytue pastkaste neatveras bez pieteikšanās. Pievienojiet vienu no tiem; ar piekļuves atslēgu piesakāties bez paroles.',
   'checkup.sesiones': 'Citās ierīcēs atvērtās sesijas: {count}',
   'checkup.contrasenas_app': 'Lietotņu paroles, kas nav lietotas 90 dienas: {count}',
   'checkup.dispositivos': 'Uzticamas ierīces, kas nav redzētas 90 dienas: {count}',
@@ -82,6 +82,18 @@ export const lv: AppCatalog<typeof en> = {
     'Jūsu saglabātais paraksts tiks dzēsts. Jau parakstītie dokumenti to saglabā; nākamreiz, parakstot ar roku, tas būs jāzīmē no jauna.',
   'security.title': 'Drošība',
   'security.failed': 'Kaut kas nogāja greizi. Mēģiniet vēlreiz.',
+  'security.too_many': 'Pārāk daudz mēģinājumu. Uzgaidiet dažas minūtes un mēģiniet vēlreiz.',
+  'security.password.not_valid':
+    'Jaunā parole neatbilst prasībām. Pārskatiet sarakstu un mēģiniet vēlreiz.',
+  'security.mfa.not_verified': 'Kods vai parole nav pareiza.',
+  'security.mfa.already_on':
+    'Divpakāpju pārbaude jau ir ieslēgta. Izslēdziet to, pirms to iestatāt vēlreiz.',
+  'security.mfa.code_wrong':
+    'Šis kods nav pareizs. Pārbaudiet ierīces pulksteni un mēģiniet vēlreiz.',
+  'security.mfa.no_setup': 'Nekas netiek iestatīts. Sāciet no jauna.',
+  'security.mfa.not_on': 'Divpakāpju pārbaude nav ieslēgta.',
+  'security.passkeys.only_factor':
+    'Šī piekļuves atslēga ir jūsu vienīgais veids, kā pabeigt divpakāpju pārbaudi. Vispirms iestatiet autentifikācijas lietotni vai izslēdziet divpakāpju pārbaudi.',
   'security.password.title': 'Parole',
   'security.password.warning': 'Mainot to, jūs tiksiet izrakstīts visur, arī šeit.',
   'security.password.current': 'Pašreizējā parole',
@@ -114,6 +126,8 @@ export const lv: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Lai izslēgtu, norādiet pašreizējo kodu vai savu paroli.',
   'security.mfa.code_or_password': 'Kods no lietotnes',
   'security.mfa.new_codes': 'Jauni atkopšanas kodi',
+  'security.mfa.reautenticar':
+    'Ieslēgt divpakāpju pārbaudi vai izveidot jaunus atkopšanas kodus var tikai neilgi pēc pierakstīšanās. Pierakstieties vēlreiz un mēģiniet atkārtoti.',
   'security.codes.title': 'Atkopšanas kodi',
   'security.codes.once':
     'Rāda vienreiz. Saglabājiet tos drošā vietā: katrs darbojas tikai vienu reizi.',
@@ -196,6 +210,10 @@ export const lv: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Šī atslēga jau ir reģistrēta šajā kontā.',
   'security.passkeys.no_soportado': 'Šī pārlūkprogramma neatbalsta piekļuves atslēgas.',
   'security.passkeys.error': 'Piekļuves atslēgu neizdevās pievienot. Mēģiniet vēlreiz.',
+  'security.passkeys.reautenticar':
+    'Piekļuves atslēgu var pievienot vai noņemt tikai piecu minūšu laikā pēc pierakstīšanās. Pierakstieties vēlreiz un mēģiniet atkārtoti.',
+  'security.passkeys.sin_prf':
+    'Piekļuves atslēga pievienota. Ar to var pierakstīties, taču tā nevar atvērt jūsu šifrētos datus: šis autentifikators vai šis pārlūks to neatbalsta. Pievienojiet citu; parasti der šīs ierīces atslēga.',
   'plan.title': 'Plāns un krātuve',
   'plan.loading': 'Ielādē jūsu plānu…',
   'plan.free': 'Bezmaksas plāns',

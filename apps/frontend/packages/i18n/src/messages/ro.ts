@@ -76,8 +76,14 @@ export const ro: Catalog = {
   'vault.emptyBody':
     'Datele pe care această aplicație le-a criptat cu cheia pierdută vor fi șterse din Sytue și va fi creată o cheie nouă. Restul contului tău nu este afectat. Acțiunea nu poate fi anulată.',
   'vault.emptyUnderstood': 'Înțeleg că datele criptate cu cheia pierdută vor fi șterse',
+  'vault.emptyMailBody':
+    'Corespondența criptată a acestei aplicații va fi ștearsă din Sytue și va fi creată o cheie nouă. Mail o ia de la capăt cu copia pe care serverul a păstrat-o când corespondența ta a trecut la criptare; dacă a fost criptată de la început, pornește goală. Se pierde ce există doar în seif: corespondența primită de când este acolo, copia a ceea ce ai trimis și ce ai modificat (dosare, ciorne, semnături și filtre). Trimiterile programate care nu au plecat nu vor pleca. Setările acestui dispozitiv și restul contului tău nu sunt afectate. Acțiunea nu poate fi anulată.',
+  'vault.emptyMailUnderstood':
+    'Înțeleg că vor fi șterse corespondența primită și ce am făcut în Mail de când este în seif',
   'vault.failed':
     'Datele criptate nu au putut fi deschise. Încearcă din nou sau conectează-te din nou la Sytue ID. Dacă cheia s-a pierdut, poți goli datele criptate ale acestei aplicații.',
+  'vault.failedMail':
+    'Corespondența ta criptată nu a putut fi deschisă. Încearcă din nou sau conectează-te din nou la Sytue ID. Dacă tot nu se deschide, o poți goli; înainte vei vedea ce se pierde.',
   'vault.accessDenied':
     'Contul tău nu are acces acum la datele sale criptate în această organizație. Dacă crezi că este o greșeală, contactează persoanele care administrează organizația ta.',
   'vault.moreInfo': 'Mai multe informații',

@@ -246,6 +246,7 @@ export const pt: AppCatalog<typeof en> = {
   'files.loadMore': 'Carregar mais',
   'files.loadMoreFailed': 'Não foi possível carregar mais ficheiros.',
   'files.retry': 'Tentar de novo',
+  'files.refresh': 'Atualizar',
   'files.cancel': 'Cancelar',
   'files.create': 'Criar',
   'files.error.sessionTitle': 'A sua sessão expirou',
@@ -723,4 +724,19 @@ export const pt: AppCatalog<typeof en> = {
   'preview.next': 'Seguinte',
   'preview.position': '{current} de {total}',
   'preview.unsupported': 'Não há pré-visualização para este tipo de ficheiro.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Ainda no servidor',
+  'servidor.subtitle':
+    'O servidor continua a guardar e a servir isto: o que partilha, o que chegou depois de os seus dados serem cifrados e o que mudou desde então.',
+  'servidor.shared': 'Partilhado',
+  'servidor.changed': 'Alterado desde a cifragem',
+  'servidor.inVault':
+    'Os seus dados cifrados têm uma cópia do momento da cifragem; esta é a que veem as pessoas com quem o partilha.',
+  'servidor.link': 'Ligação pública',
+  'servidor.stopSharing': 'Deixar de partilhar',
+  'servidor.stopped': 'Já não é partilhado.',
+  'servidor.stopFailed': 'Não foi possível deixar de partilhar. Tente de novo.',
+  'servidor.loadFailed': 'Não foi possível carregar o que ainda está no servidor.',
+  'servidor.back': 'Voltar',
 };

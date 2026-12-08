@@ -10,7 +10,7 @@ import { serverEnv } from '@sytue/auth/server';
 import { SUFIJO_ICONOS, withBase } from '@sytue/ui';
 import { bff, toBffContext, hubBaseUrl } from '../lib/auth';
 import { htmlLangAttrs } from '@sytue/i18n';
-import { APP_VIEWPORT, brand, returnToCanonico } from '@sytue/config';
+import { APP_VIEWPORT, returnToCanonico, themeColors } from '@sytue/config';
 import '../styles/global.css';
 
 interface Props {
@@ -82,11 +82,19 @@ const prefijo = serverEnv(import.meta.env).SYTUE_BASE_PATH ?? import.meta.env.BA
       type="image/svg+xml"
     />
     <!-- PWA instalable (ADR-0024): manifest + tema + icono iOS. El SW se registra abajo.
-         Dos theme-color, uno por esquema: la barra del navegador sigue a la topbar,
-         blanca en claro y de tinta noche en oscuro. -->
+         Dos theme-color, uno por esquema: la barra del navegador sigue a la topbar, que
+         va sobre el marco (`frame-bg`), gris frío en claro y grafito en oscuro. -->
     <link rel="manifest" href={withBase(prefijo, '/manifest.webmanifest')} />
-    <meta name="theme-color" content={brand.neutral[0]} media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content={brand.neutral[900]} media="(prefers-color-scheme: dark)" />
+    <meta
+      name="theme-color"
+      content={themeColors.light['frame-bg']}
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content={themeColors.dark['frame-bg']}
+      media="(prefers-color-scheme: dark)"
+    />
     <link
       rel="apple-touch-icon"
       href={withBase(prefijo, '/apple-touch-icon.png') + SUFIJO_ICONOS}

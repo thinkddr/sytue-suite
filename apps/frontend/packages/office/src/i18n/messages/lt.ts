@@ -2360,6 +2360,16 @@ export const lt: AppCatalog<typeof en> = {
   'pdf.password.help': 'Įveskite slaptažodį, kuriuo jis apsaugotas. Jis niekada nesaugomas.',
   'pdf.password.placeholder': 'Slaptažodis',
   'pdf.password.open': 'Atidaryti',
+  // Abrir con certificado (Adobe.PubSec): no hay contraseña, hay destinatarios.
+  'pdf.certificate.title': 'Šis dokumentas užšifruotas sertifikatui',
+  'pdf.certificate.help':
+    'Jį galima atidaryti tik sertifikatu vieno iš asmenų, kuriems jis užšifruotas. Pasirinkite savo ir įveskite jo slaptažodį: jis naudojamas tik šiam dokumentui atidaryti ir nesaugomas.',
+  'pdf.error.certificatePassword': 'Sertifikato slaptažodis neteisingas.',
+  'pdf.error.notRecipient':
+    'Šis dokumentas neužšifruotas šiam sertifikatui. Atidarykite jį sertifikatu vieno iš asmenų, kuriems jis išsiųstas.',
+  'pdf.error.notCertificateEncrypted': 'Šis dokumentas neužšifruotas sertifikatu.',
+  'pdf.error.recipientUnusable':
+    'Vieno iš sertifikatų negalima naudoti dokumentui užšifruoti: reikia RSA arba elipsinės kreivės rakto, leidžiančio šifruoti.',
   'pdf.tool.hand': 'Judėti',
   'pdf.tool.highlight': 'Paryškinti',
   'pdf.tool.underline': 'Pabraukti',
@@ -2485,7 +2495,7 @@ export const lt: AppCatalog<typeof en> = {
   'pdf.kind.FreeText': 'Teksto laukas',
   'pdf.kind.Stamp': 'Antspaudas',
   'pdf.fields.xfaDynamic':
-    'Dinaminė XFA forma: jos puslapius generuoja skaitytuvė ir čia jie nerodomi. Tai, ką užpildysite, išsaugoma, o „Acrobat“ arba „Foxit“ tai parodys formoje.',
+    'Dinaminė XFA forma: jos puslapiai čia sudaromi pagal šabloną, nevykdant jos scenarijų (sumų, puslapių numerių), todėl „Acrobat“ arba „Foxit“ gali rodyti nedidelių skirtumų. Tai, ką užpildysite, išsaugoma jos duomenyse.',
   'pdf.fields.empty': 'Šiame dokumente nėra formos laukų.',
   'pdf.fields.checked': 'Pažymėta',
   'pdf.fields.choose': 'Pasirinkti…',
@@ -2523,9 +2533,23 @@ export const lt: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite': 'Nepatikrinta: dokumente yra daugiau parašų, nei tikrinama.',
   'pdf.verify.reason.serie_negativa': 'Netinkamas sertifikatas: neigiamas serijos numeris.',
   'pdf.verify.reason.algoritmo_debil':
-    'Naudoja seną algoritmą (SHA-1), kuris nebelaikomas saugiu: parašas patikrinamas, bet nelaikomas visiškai galiojančiu.',
+    'Naudoja seną algoritmą (SHA-1 arba RSA su trumpesniu nei 1024 bitų raktu), kuris nebelaikomas saugiu: parašas patikrinamas, bet nelaikomas visiškai galiojančiu.',
   'pdf.verify.reason.revocado': 'Pasirašiusiojo sertifikatas atitinkamu metu buvo atšauktas.',
   'pdf.verify.reason.formulario_relleno': 'Po pasirašymo buvo užpildyti tik formos laukai.',
+  'pdf.verify.trust': 'Pasitikėjimas pasirašiusiuoju: {source}',
+  'pdf.verify.trustTimestamp': 'Pasitikėjimas laiko žyme: {source}',
+  'pdf.verify.source.anchors': 'nustatyti patikimi sertifikatai',
+  'pdf.verify.source.eu': 'ES patikimumo sąrašas ({country}, {provider}, {service})',
+  'pdf.verify.source.system': 'sistemos šakninis sertifikatas',
+  'pdf.verify.source.stale': 'Nacionalinis sąrašas ({country}) jau turėjo būti atnaujintas.',
+  'pdf.verify.qualified': 'Kvalifikuotas parašas pagal ES patikimumo sąrašą.',
+  'pdf.verify.euList.copy': 'ES patikimumo sąrašas: {date} kopija.',
+  'pdf.verify.euList.stale': 'ES patikimumo sąrašas: {date} kopija jau turėjo būti atnaujinta.',
+  'pdf.verify.euList.offline':
+    'ES patikimumo sąrašas: jo nepavyko atnaujinti; naudojama išsaugota {date} kopija.',
+  'pdf.verify.euList.none':
+    'ES patikimumo sąrašas įjungtas, bet dar nėra nė vienos patikrintos kopijos, todėl į jį neatsižvelgta.',
+  'pdf.verify.euList.out': 'Nacionaliniai sąrašai, kurių nepavyko patikrinti: {countries}.',
   'pdf.verify.reason.sin_atributos':
     'Parašas neturi pasirašytų atributų (nėra pasirašyto laiko ar turinio tipo).',
   'pdf.verify.certificate': '{subject}, išdavė {issuer}',
@@ -2533,6 +2557,25 @@ export const lt: AppCatalog<typeof en> = {
   'pdf.verify.timestamp': 'Laiko žymė: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Nėra laiko žymės',
   'pdf.verify.notRevoked': 'Neatšauktas pagal dokumente įterptus patvirtinimo duomenis ({date}).',
+  'pdf.verify.notRevokedOnline': 'Patikrinta internetu: neatšauktas ({source}, {date}).',
+  'pdf.verify.revokedEmbedded': 'Atšauktas {date} pagal dokumente įterptus patvirtinimo duomenis.',
+  'pdf.verify.revokedOnline': 'Patikrinta internetu: atšauktas {date} ({source}).',
+  'pdf.verify.revocationUnchecked':
+    'Nepavyko internetu patikrinti, ar sertifikatas atšauktas. Dėl to parašas netampa negaliojančiu.',
+  'pdf.verify.revocationOnline':
+    'Jei dokumente nėra atšaukimo duomenų, internetu klausiama sertifikatą išdavusios įstaigos (OCSP, CRL).',
+  'pdf.verify.revocationReason.clave_comprometida':
+    'Priežastis: pasirašiusiojo raktas buvo kompromituotas.',
+  'pdf.verify.revocationReason.autoridad_comprometida':
+    'Priežastis: išdavusi įstaiga buvo kompromituota.',
+  'pdf.verify.revocationReason.afiliacion_cambiada':
+    'Priežastis: pasikeitė turėtojo duomenys arba priklausomybė.',
+  'pdf.verify.revocationReason.sustituido': 'Priežastis: sertifikatas pakeistas kitu.',
+  'pdf.verify.revocationReason.cese_de_actividad': 'Priežastis: veiklos nutraukimas.',
+  'pdf.verify.revocationReason.suspendido': 'Priežastis: sertifikatas sustabdytas.',
+  'pdf.verify.revocationReason.privilegio_retirado': 'Priežastis: turėtojui atimta teisė.',
+  'pdf.verify.revocationReason.autoridad_atributos_comprometida':
+    'Priežastis: atributų įstaiga buvo kompromituota.',
   'pdf.verify.changesAllowed': 'Vėliau buvo pridėti tik kiti parašai arba patvirtinimo duomenys.',
   'pdf.verify.changesPages': 'Pakeista po pasirašymo: puslapiai {pages}.',
   'pdf.verify.changesObjects': 'Kitos failo dalys pasikeitė po pasirašymo.',
@@ -2567,6 +2610,13 @@ export const lt: AppCatalog<typeof en> = {
   'pdf.signatures.invalidate.confirm':
     'Šis dokumentas pasirašytas, o šio pakeitimo negalima pridėti nepakeičiant pasirašyto turinio: jei tęsite, parašai nebegalios. Vis tiek įrašyti?',
   'pdf.signatures.invalidate.apply': 'Įrašyti ir panaikinti parašų galiojimą',
+  'pdf.error.letterUnavailable':
+    'Šiame tekste yra raidžių, kurių čia negalima parašyti jų nepakeitus (rašmenys iš dešinės į kairę arba su sujungtomis raidėmis). Redaguokite jį programoje, kuria sukurtas dokumentas.',
+  'pdf.redact.unreadable.confirm':
+    'Užtamsinamos srities paveikslėlio negalima perskaityti taškas po taško, todėl jį galima pašalinti tik visą, jo vietoje paliekant juodą stačiakampį. Pašalinti visą paveikslėlį?',
+  'pdf.redact.unreadable.apply': 'Pašalinti visą paveikslėlį',
+  'pdf.saved.lettersSubstituted': 'Raidės pakaitiniu šriftu: {count}',
+  'pdf.saved.imagesRemoved': 'Visiškai pašalinti paveikslėliai: {count}',
   'pdf.redact.clear': 'Valyti žymes',
   'pdf.redact.confirm':
     'Užtamsinimas ištrina iš failo viską po tomis sritimis – tekstą, paveikslėlius ir brėžinius: to negalima atkurti, ieškoti ar kopijuoti. Rezultatas įrašomas kaip naujas failas, o originalas lieka koks buvo. Tęsti?',
@@ -2648,6 +2698,17 @@ export const lt: AppCatalog<typeof en> = {
     'Teisės yra faile įrašytas prašymas, o ne spyna: kas gali atidaryti dokumentą, gali jų nepaisyti. Iš tikrųjų apsaugo atidarymo slaptažodis.',
   'pdf.dialog.proteger.metadata': 'Ką šis failas neša su savimi',
   'pdf.dialog.proteger.clean': 'Pašalinti metaduomenis',
+  // Proteger con certificado: los destinatarios en vez de una contraseña.
+  'pdf.dialog.proteger.modo.contrasena': 'Slaptažodžiu',
+  'pdf.dialog.proteger.modo.certificado': 'Sertifikatais',
+  'pdf.dialog.proteger.recipients': 'Kas galės jį atidaryti',
+  'pdf.dialog.proteger.recipientsHelp':
+    'Pasirinkite kiekvieno asmens sertifikatą (.cer, .crt arba .pem). Atidaryti jį galės tik jie, kiekvienas savo .p12 failu: jokio slaptažodžio dalytis nereikia. Pridėkite ir savo, jei norite patys jį atidaryti.',
+  'pdf.dialog.proteger.notCertificate':
+    '„{v}“ nėra sertifikatas: pasirinkite .cer, .crt arba .pem failą.',
+  'pdf.dialog.proteger.removeRecipient': 'Pašalinti {v}',
+  'pdf.dialog.proteger.certTruth':
+    'Leidimai yra faile įrašytas prašymas, o ne spyna: kas gali atidaryti dokumentą, gali jų nepaisyti. Tikrai jį saugo tai, kad jį atidaro tik šie sertifikatai.',
   'pdf.dialog.firmar.title': 'Pasirašyti sertifikatu',
   'pdf.dialog.firmar.sistema.buscar': 'Naudoti šio kompiuterio ar kortelės sertifikatą',
   'pdf.dialog.firmar.sistema.buscando': 'Ieškoma sertifikatų…',
@@ -2919,7 +2980,14 @@ export const lt: AppCatalog<typeof en> = {
   'pdf.edit.fits': 'Telpa į {pt} pt',
   'pdf.edit.unknownLettersShort': 'nežinomos raidės',
   'pdf.error.xfaDynamic':
-    'Tai dinaminė XFA forma (LiveCycle): jos puslapius generuoja skaitytuvė ir čia jos užpildyti negalima.',
+    'Šios dinaminės XFA formos (LiveCycle) čia užpildyti negalima: nepavyko interpretuoti nė vieno jos šablono lauko.',
+  'pdf.error.fieldInvalid': 'Forma nepriima vienos iš reikšmių: laukas pažymėtas.',
+  'pdf.fields.invalid': 'Forma nepriima šios reikšmės.',
+  'pdf.fields.invalid.format': 'Reikšmė nėra tokio formato, kokio reikalauja forma.',
+  'pdf.fields.invalid.range': 'Turi būti nuo {min} iki {max}.',
+  'pdf.fields.invalid.min': 'Turi būti ne mažiau kaip {min}.',
+  'pdf.fields.invalid.max': 'Turi būti ne daugiau kaip {max}.',
+  'pdf.fields.hint': 'Pavyzdžiui: {example}',
   'pdf.error.unknownLetters':
     'Šio teksto šriftas nenurodo, kokias raides naudoja, todėl teksto negalima perrašyti. Jį galima ištrinti.',
   'pdf.edit.subsetShort': 'šrifto poaibis',
@@ -3350,6 +3418,21 @@ export const lt: AppCatalog<typeof en> = {
     many: '{count} puslapio neturėjo paveikslėlio atpažinti',
     other: '{count} puslapių neturėjo paveikslėlio atpažinti',
   },
+  // Validación a largo plazo (PAdES B-LT/B-LTA) desde el panel de firmas.
+  'pdf.ltv.title': 'Ilgalaikis patvirtinimas',
+  'pdf.ltv.help':
+    'Išsaugo PDF faile viską, ko reikia, kad parašus būtų galima patikrinti ir po kelerių metų be ryšio: sertifikatų grandinę ir ar jie buvo atšaukti (PAdES B-LT). Pasirašytas turinys nesikeičia.',
+  'pdf.ltv.stamp': 'Taip pat pažymėti dokumentą {authority} laiko žyma (B-LTA)',
+  'pdf.ltv.run': 'Pridėti ilgalaikį patvirtinimą',
+  'pdf.saved.ltv': 'Parašai su ilgalaikiu patvirtinimu: {count}',
+  'pdf.saved.ltv.asked': 'Internetu patikrintos atšaukimo būsenos: {count}',
+  'pdf.saved.ltv.missing': 'Sertifikatai be atšaukimo būsenos: {count}',
+  'pdf.saved.ltv.offline': 'Atšaukimo tikrinimas internetu šioje diegtyje išjungtas',
+  'pdf.saved.ltv.stamped': 'Dokumentas pažymėtas laiko žyma (B-LTA)',
+  'pdf.error.noSignatures':
+    'Šis dokumentas neturi parašų, kuriems būtų galima pridėti patvirtinimą.',
+  'pdf.error.timestampUnconfigured': 'Šioje diegtyje nėra laiko žymų tarnybos.',
+  'pdf.error.timestampUnavailable': 'Laiko žymų tarnyba neatsakė. Bandykite vėliau.',
   'pdf.saved.pdfa.lost':
     'Dokumentas nebėra PDF/A: šis pakeitimas neatitinka archyvavimo standarto, todėl žyma pašalinta',
   'pdf.saved.pdfa.downgraded':
@@ -3386,6 +3469,13 @@ export const lt: AppCatalog<typeof en> = {
   'pdf.attachments.save': 'Įrašyti failą',
   'pdf.attachments.saving': 'Įrašoma…',
   'pdf.attachments.failed': 'Nepavyko ištraukti: {name}.',
+  'pdf.panel.portfolio': 'Portfelis',
+  'pdf.portfolio.note':
+    'Tai PDF portfelis: svarbūs jame esantys failai. Rodomas puslapis yra jo viršelis.',
+  'pdf.portfolio.initial': 'Pradinis dokumentas',
+  'pdf.portfolio.emptyFolder': 'Tuščias aplankas',
+  'pdf.attachments.open': 'Atidaryti',
+  'pdf.attachments.openHint': 'Išsaugo kopiją jūsų Drive aplanke PDF ir atidaro ją čia.',
   'pdf.detect.help':
     'Ši forma neturi pildomų laukų. „Sytue“ gali juos rasti pagal puslapyje nubrėžtas linijas ir langelius.',
   'pdf.detect.run': 'Rasti laukus {n} puslapyje',
@@ -3401,6 +3491,7 @@ export const lt: AppCatalog<typeof en> = {
   'pdf.detect.unnamed': '(be žymos)',
   'pdf.detect.failed': 'Nepavyko ieškoti laukų.',
   'pdf.fields.export': 'Eksportuoti duomenis',
+  'pdf.fields.reset': 'Atkurti numatytąsias',
   'pdf.fields.import': 'Importuoti duomenis…',
   'pdf.fields.imported': 'Duomenys importuoti',
   'pdf.meta.editTitle': 'Pataisyti dokumento ypatybes',

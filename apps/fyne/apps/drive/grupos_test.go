@@ -119,7 +119,8 @@ func rotulosDeTramo(o fyne.CanvasObject) []string {
 }
 
 // TestRecientesPintaLosRotulosDeSusTramos: «Recientes» lleva un rótulo por tramo con
-// algo, en versalitas y en el orden de los tramos; «Destacados», ninguno.
+// algo, escrito como se escribe (sin versalitas desde el ADR 0092) y en el orden de los
+// tramos; «Destacados», ninguno.
 func TestRecientesPintaLosRotulosDeSusTramos(t *testing.T) {
 	ahora, local := jueves(t)
 	tr := traductor(t)
@@ -138,7 +139,7 @@ func TestRecientesPintaLosRotulosDeSusTramos(t *testing.T) {
 		var quiero []string
 		if s == Recientes {
 			for _, k := range []string{"recent.group.today", "recent.group.thisWeek", "recent.group.earlier"} {
-				quiero = append(quiero, strings.ToUpper(tr.T(k, nil)))
+				quiero = append(quiero, tr.T(k, nil))
 			}
 		}
 		if !slices.Equal(got, quiero) {

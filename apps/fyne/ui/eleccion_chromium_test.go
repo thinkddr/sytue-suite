@@ -51,7 +51,13 @@ func hex(c uint32) color.NRGBA {
 	return color.NRGBA{R: uint8(c >> 16), G: uint8(c >> 8), B: uint8(c), A: 255}
 }
 
-// Disabled: píxeles medidos en Chromium×2, paleta canónica final, 2026-10-04.
+// Disabled: píxeles medidos en Chromium×2, 2026-10-04. El apagado lleva el
+// `has-[:disabled]:opacity-50` de la etiqueta, así que deja ver la superficie: en claro
+// es blanca y la cifra medida vale tal cual; en oscuro es la cuenta con la `surface` de
+// ese tema: el gris crudo de Chromium (#747474) a medias con #1d2224 da (72,5, 75, 76), y
+// el medio nivel del rojo SUBE, porque el navegador compone el 50 % con alfa 128/255
+// (72,67). Es lo esperado de la web y no lo que sale de `atenuar`, que trunca el alfa a
+// 127 y pinta un nivel menos: el margen de `cerca`.
 func TestLaCasillaEsLaDeChromium(t *testing.T) {
 	encima := func(e *Eleccion) { e.MouseIn(nil) }
 	inerte := func(e *Eleccion) { e.Disable() }
@@ -64,7 +70,7 @@ func TestLaCasillaEsLaDeChromium(t *testing.T) {
 		quiero uint32
 		porque string
 	}{
-		{"sin marcar, borde", "claro", &Eleccion{}, nil, 0, 14, 0x767676, "el borde de Chromium, no `border-strong` (#839298)"},
+		{"sin marcar, borde", "claro", &Eleccion{}, nil, 0, 14, 0x767676, "el borde de Chromium, no `border-strong` (#82898b)"},
 		{"sin marcar, fondo", "claro", &Eleccion{}, nil, 14, 6, 0xffffff, "el fondo de Chromium"},
 		{"sin marcar, esquina", "claro", &Eleccion{}, nil, 1, 3, 0x767676, "la esquina de 2: con la de 3,5 aquí aún no hay borde"},
 		{"encima, borde", "claro", &Eleccion{}, encima, 0, 14, 0x4f4f4f, "el `:hover` del navegador oscurece el borde"},
@@ -83,7 +89,7 @@ func TestLaCasillaEsLaDeChromium(t *testing.T) {
 		{"marcada, relleno oscuro", "oscuro", &Eleccion{Marcada: true}, nil, 14, 6, 0x3cc4cc, "`accent-primary` en oscuro"},
 		{"marcada, tic oscuro", "oscuro", &Eleccion{Marcada: true}, nil, 8, 16, 0x3b3b3b, "acento claro: el tic no es blanco"},
 		{"marcada encima, oscuro", "oscuro", &Eleccion{Marcada: true}, encima, 14, 6, 0x68d1d8, "un acento claro se ACLARA con el ratón encima"},
-		{"marcada e inerte, oscuro", "oscuro", &Eleccion{Marcada: true}, inerte, 14, 6, 0x444849, "gris, al 50 % sobre la superficie"},
+		{"marcada e inerte, oscuro", "oscuro", &Eleccion{Marcada: true}, inerte, 14, 6, 0x494b4c, "gris, #747474 al 50 % sobre la superficie #1d2224"},
 		{"radio, hueco", "claro", &Eleccion{Redondo: true, Marcada: true}, nil, 3, 13, 0xffffff, "el hueco entre anillo y punto"},
 		{"radio, punto", "claro", &Eleccion{Redondo: true, Marcada: true}, nil, 14, 14, 0x0f7680, "el punto del acento"},
 		{"radio, borde del punto", "claro", &Eleccion{Redondo: true, Marcada: true}, nil, 14, 7, 0x0f7680, "el punto mide 0,6·l: con 0,5·l aquí aún es hueco"},

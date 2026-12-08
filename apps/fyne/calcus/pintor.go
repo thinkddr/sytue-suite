@@ -1050,8 +1050,8 @@ func (rr *rejillaRenderer) pintarTexto(cp *celdaPintada, c, f int, e Estilo, ico
 	t.FontSource, t.TextStyle = caraCelda(e.Fuente, negrita, cursiva)
 	// La cabecera y los totales de una tabla van a 600 (`fontWeight: '600'`), salvo que
 	// la celda ya sea negrita (el `<b>` de dentro manda) o cursiva.
-	if (papel == papelCabecera || papel == papelTotal) && !negrita && !cursiva && t.FontSource == tema.Regular {
-		t.FontSource = tema.SemiNegra
+	if (papel == papelCabecera || papel == papelTotal) && !negrita && !cursiva && t.FontSource == tema.DocRegular {
+		t.FontSource = tema.DocSemiNegra
 	}
 	t.TextStyle.Underline, t.TextStyle.Strikethrough = e.Subraya, e.Tacha
 	cp.otra.TextSize, cp.otra.FontSource, cp.otra.TextStyle = t.TextSize, t.FontSource, t.TextStyle
@@ -1221,14 +1221,16 @@ func (rr *rejillaRenderer) pintarCabeceras(v tema.Variante, vw vista, cols, fils
 func (rr *rejillaRenderer) cabecera(cb *cabeceraPintada, v tema.Variante, dentro, filoDer, filoAbajo bool,
 	texto string, x, y, w, h, z float32,
 ) {
-	fondo, peso, tinta, cara := tema.Color("bg-subtle", v), ui.Normal, tema.Color("text-muted", v), tema.Regular
+	// La rejilla entera —cabeceras incluidas— va con la letra del documento, como en la
+	// web (`sytue-letra-doc` en el lienzo de la hoja).
+	fondo, peso, tinta, cara := tema.Color("bg-subtle", v), ui.Normal.Documento(), tema.Color("text-muted", v), tema.DocRegular
 	if dentro {
 		// `color-mix(editor-select selected-strength, bg-subtle)` de superficie-hoja.css: el
 		// acento es el del editor (`primary-500`) y la fuerza, la de la selección del tema,
 		// que es el alfa del token `selected`. Mezclar el propio `selected` daba lo mismo
 		// mientras ese token fue el 500; ahora es el 600.
 		fuerza := float64(tokens.Crudo("selected", v).A) / 255
-		fondo, peso, tinta, cara = tokens.Aplanar(tema.Color("primary-500", v), fuerza, fondo), ui.Medio, tema.Color("text", v), tema.Media
+		fondo, peso, tinta, cara = tokens.Aplanar(tema.Color("primary-500", v), fuerza, fondo), ui.Medio.Documento(), tema.Color("text", v), tema.DocMedia
 	}
 	b := tema.Borde * z
 	der, abajo := tema.Color("border", v), tema.Color("border", v)
@@ -1387,13 +1389,13 @@ func caraCelda(fuente string, negrita, cursiva bool) (fyne.Resource, fyne.TextSt
 	}
 	switch {
 	case negrita && cursiva:
-		return tema.NegraCursiva, fyne.TextStyle{}
+		return tema.DocNegraCursiva, fyne.TextStyle{}
 	case cursiva:
-		return tema.Cursiva, fyne.TextStyle{}
+		return tema.DocCursiva, fyne.TextStyle{}
 	case negrita:
-		return tema.Negra, fyne.TextStyle{}
+		return tema.DocNegra, fyne.TextStyle{}
 	}
-	return tema.Regular, fyne.TextStyle{}
+	return tema.DocRegular, fyne.TextStyle{}
 }
 
 // caraDelSistema es la cara del equipo para esa familia (ver tema.CaraDelSistema).

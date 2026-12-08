@@ -97,6 +97,14 @@ export interface MatrixGateHost {
     ui: MatrixRecoveryUI,
     session: MatrixSessionAdapter,
   ) => Promise<SuiteMatrix>;
+  /**
+   * Se llama cuando la puerta se queda en «No se pudo configurar el cifrado» con su
+   * «Reintentar» (`matrix.failed`), o cuando la rama de Matrix no llega a bajar. Su
+   * «Reintentar» solo vuelve a intentar Matrix: Mail, que fue por Matrix porque no pudo
+   * leer dónde está el correo, ofrece en su lugar volver a preguntarlo (ADR 0087), como
+   * la app nativa (`correoMatrixDudoso`).
+   */
+  failed?: () => void;
 }
 
 const openMatrix: NonNullable<MatrixGateHost['open']> = (bootstrap, ui, session) =>
@@ -234,6 +242,17 @@ export function MatrixDeviceGate({
         : 'matrix.failed',
     );
   }, []);
+  // Quien monta la puerta se entera de que se quedó en el fallo (`host.failed`), y solo
+  // mientras Matrix no está abierto: el fallo de apertura, como el `ApplicationFailed`
+  // nativo. Con la app ya abierta, un fallo de la verificación (el otro lado cancela,
+  // «No coinciden», revocar un dispositivo) se queda en el candado; si avisara, Mail en
+  // la duda desmontaría el correo abierto, y lo que se estuviera escribiendo, para
+  // volver a preguntar a Rooms. La otra pestaña (`matrix.tab`) tampoco cuenta: su aviso
+  // ya dice qué hacer.
+  const stuck = error === 'matrix.failed' && !busy && !ready;
+  useEffect(() => {
+    if (stuck) host.failed?.();
+  }, [stuck, host]);
   const refresh = useCallback(
     async (instance: SuiteMatrix): Promise<boolean> => {
       const lifetime = lifetimeRef.current;

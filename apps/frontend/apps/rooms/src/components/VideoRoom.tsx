@@ -1291,7 +1291,7 @@ function EncryptedVideoRoom({
                     />
                     {isSpeaking ? (
                       <span
-                        class="rounded-pill text-2xs absolute top-2 left-2 z-10 inline-flex items-center gap-1 bg-[var(--sytue-primary-600)] px-2 py-0.5 font-semibold text-white"
+                        class="text-2xs absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-sm bg-[var(--sytue-primary-600)] px-2 py-0.5 font-semibold text-white"
                         title={t('meet.speaking')}
                       >
                         <span
@@ -1318,7 +1318,7 @@ function EncryptedVideoRoom({
                       {fijado === tile.id ? t('meet.unpin') : t('meet.pin')}
                     </button>
                     <span
-                      class="rounded-pill bg-neutral-1000/70 text-neutral-0 absolute bottom-2 left-2 z-10 max-w-[calc(100%-1rem)] truncate px-2 py-0.5 text-xs font-medium"
+                      class="bg-neutral-1000/70 text-neutral-0 absolute bottom-2 left-2 z-10 max-w-[calc(100%-1rem)] truncate rounded-sm px-2 py-0.5 text-xs font-medium"
                       title={tile.name}
                     >
                       {tile.name}
@@ -1381,7 +1381,7 @@ function EncryptedVideoRoom({
         // Con `opacity`+`translate` sigue ahí, y `pointer-events-none` evita que
         // se pulse una barra invisible.
         class={cx(
-          'border-neutral-0/10 rounded-pill absolute bottom-4 left-1/2 z-20 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center justify-center gap-1 border bg-neutral-900 px-2 py-1.5 shadow-[var(--shadow-lg)] transition-[opacity,transform] duration-200 motion-reduce:transition-none',
+          'border-neutral-0/10 absolute bottom-4 left-1/2 z-20 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center justify-center gap-1 rounded-xl border bg-neutral-900 px-2 py-1.5 shadow-[var(--shadow-lg)] transition-[opacity,transform] duration-200 motion-reduce:transition-none',
           controles
             ? 'translate-y-0 opacity-100'
             : 'pointer-events-none translate-y-4 opacity-0 motion-reduce:opacity-0',

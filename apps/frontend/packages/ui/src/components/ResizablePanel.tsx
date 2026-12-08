@@ -88,7 +88,16 @@ export function ResizablePanel({
         aria-valuemin={minimum}
         aria-valuemax={maximum}
         aria-valuenow={Math.round(width)}
-        class="bg-border hover:bg-primary focus-visible:bg-primary z-10 w-1.5 shrink-0 cursor-col-resize touch-none select-none focus-visible:outline-none max-md:hidden"
+        // Lo que se VE es un pelo de 1 px en el canto del panel; lo que se AGARRA son 6 px, en un
+        // pseudo-elemento que no ocupa sitio. Con los 6 px pintados de `border` el divisor era
+        // la raya más pesada de la pantalla, entre dos paneles que ya se distinguen por su
+        // fondo. Al pasar se tiñe la zona de agarre; con el foco del teclado, entera.
+        class={cx(
+          'bg-border hover:bg-primary focus-visible:bg-primary relative z-10 w-px shrink-0',
+          'cursor-col-resize touch-none select-none focus-visible:outline-none max-md:hidden',
+          "before:absolute before:inset-y-0 before:-right-[2px] before:-left-[3px] before:content-['']",
+          'hover:before:bg-selected focus-visible:before:bg-primary',
+        )}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           e.preventDefault();

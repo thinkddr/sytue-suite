@@ -114,6 +114,7 @@ export type {
   RawNode,
   RawVersion,
   ShareLink,
+  ServerItem,
   CreateShareInput,
   TrashItem,
 } from './drive/index.js';

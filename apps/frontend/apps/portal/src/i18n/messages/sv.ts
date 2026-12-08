@@ -721,7 +721,7 @@ export const sv: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'En kod eller säkerhetsnyckel utöver lösenordet håller andra ute.',
   'firstSteps.recovery.title': 'Lägg till ett sätt att återställa kontot',
   'firstSteps.recovery.body':
-    'En extra e-postadress eller ett mobilnummer så att du kommer in igen om du glömmer lösenordet.',
+    'En nyckel eller en e-postadress utanför Sytue, så att du kommer in igen om du glömmer lösenordet.',
   'firstSteps.photo.title': 'Lägg till en profilbild',
   'firstSteps.photo.body': 'Så att dina kollegor känner igen dig i mejl, chattar och möten.',
   'firstSteps.install.title': 'Installera Sytue One',

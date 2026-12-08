@@ -20,7 +20,9 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/recoverywrap"
+	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
+	"git.sytue.eu/sytue/one/services/id/internal/i18n"
 )
 
 // desbloqueoPeticion hace una petición del navegador al IdP desde su propio origen.
@@ -423,5 +425,295 @@ func TestLosSobresTienenSuPropioLimiteYCortanElAbuso(t *testing.T) {
 	}
 	if !cortado {
 		t.Fatal("cuarenta sobres seguidos de una sesión no se cortan con 429")
+	}
+}
+
+// sesionDesde abre una sesión de `userID` identificada hace `hace`, con `amr`.
+func (l *liveServer) sesionDesde(t *testing.T, userID, orgID string, hace time.Duration, amr ...string) *http.Cookie {
+	t.Helper()
+	raw, err := domain.GenerateToken(32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if _, err := l.st.InsertSession(l.ctx, nil, domain.Session{
+		TokenHash: domain.HashToken(raw), UserID: userID, OrgID: orgID,
+		AuthTime: now.Add(-hace), AMR: amr, UserAgent: "test", ExpiresAt: now.Add(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return &http.Cookie{Name: sessionCookieName, Value: raw}
+}
+
+// Empezar de cero borra todos los sobres y, con ellos, lo que cerraba la clave de
+// antes (las bóvedas de Drive y Mail): pide identificación reciente, con el segundo
+// factor si la cuenta lo tiene, como vaciar una bóveda. Guardar un sobre de la
+// misma clave sigue bastando con la sesión (hallazgo 41).
+//
+// Sin ver en rojo aquí: necesita Postgres, que en este entorno no hay.
+func TestEmpezarDeCeroPideIdentificacionReciente(t *testing.T) {
+	l := newLiveServer(t)
+	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresca := l.memberSession(t, "ana@acme.example", org.ID)
+	stored, err := l.st.GetSessionByToken(l.ctx, domain.HashToken(fresca.Value))
+	if err != nil {
+		t.Fatal(err)
+	}
+	userID := stored.UserID
+	kdf := l.salDe(t, "ana@acme.example")
+	key, _ := recoverywrap.NewUnlockKey()
+	sobre := sobreDe(t, recoverywrap.KindPassword, userID, "", kdf, "contraseña", nil, key)
+	vieja := l.sesionDesde(t, userID, org.ID, 10*time.Minute, "pwd")
+
+	if rec := l.desbloqueoPeticion(t, http.MethodPut, "/e2e/envelopes", vieja, map[string]any{"envelope": sobre}); rec.Code != http.StatusNoContent {
+		t.Fatalf("el sobre de la misma clave con una sesión de hace un rato: %d %s", rec.Code, rec.Body)
+	}
+	otra, _ := recoverywrap.NewUnlockKey()
+	nuevo := sobreDe(t, recoverywrap.KindPassword, userID, "", kdf, "contraseña", nil, otra)
+	if rec := l.desbloqueoPeticion(t, http.MethodPut, "/e2e/envelopes", vieja, map[string]any{"envelope": nuevo, "reset": true}); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "unlock_reset_reauth") {
+		t.Fatalf("empezar de cero con una sesión de hace diez minutos: %d %s", rec.Code, rec.Body)
+	}
+	if rows, _ := l.st.UnlockEnvelopes(l.ctx, userID); len(rows) != 1 || rows[0].Hint != base64.StdEncoding.EncodeToString(sobre.Hint) {
+		t.Fatalf("el intento rechazado tocó los sobres: %+v", rows)
+	}
+	// Con el segundo factor activado, una sesión reciente sin él tampoco basta, y el
+	// código es otro: volver a entrar igual no lo arregla, y el relevo lo dice. Lo
+	// mismo una passkey sin verificación (`webauthn` a secas, llave sin PIN).
+	if err := l.st.SetMFAEnabled(l.ctx, nil, userID, true); err != nil {
+		t.Fatal(err)
+	}
+	llaveSinPIN := l.sesionDesde(t, userID, org.ID, time.Minute, "webauthn")
+	for nombre, sess := range map[string]*http.Cookie{"contraseña sola": fresca, "llave sin PIN": llaveSinPIN} {
+		if rec := l.desbloqueoPeticion(t, http.MethodPut, "/e2e/envelopes", sess, map[string]any{"envelope": nuevo, "reset": true}); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "unlock_reset_verify") {
+			t.Fatalf("empezar de cero con %s en una cuenta con segundo factor: %d %s", nombre, rec.Code, rec.Body)
+		}
+	}
+	conMFA := l.sesionDesde(t, userID, org.ID, time.Minute, "pwd", "otp", "mfa")
+	if rec := l.desbloqueoPeticion(t, http.MethodPut, "/e2e/envelopes", conMFA, map[string]any{"envelope": nuevo, "reset": true}); rec.Code != http.StatusNoContent {
+		t.Fatalf("empezar de cero recién identificada con el segundo factor: %d %s", rec.Code, rec.Body)
+	}
+	if rows, _ := l.st.UnlockEnvelopes(l.ctx, userID); len(rows) != 1 || rows[0].Hint != base64.StdEncoding.EncodeToString(nuevo.Hint) {
+		t.Fatalf("tras empezar de cero: %+v", rows)
+	}
+}
+
+// Borrar la última passkey cuyo sobre era el único deja una lápida: la huella de la
+// clave, sin nada que abrir. Sin ella, el siguiente inicio de sesión en un navegador
+// sin la clave creaba otra en silencio y lo cerrado con la de antes (las bóvedas de
+// Drive y Mail) dejaba de abrirse (hallazgo 29). Mientras quede otro sobre, el de la
+// passkey borrada se va sin lápida, como antes.
+//
+// Sin ver en rojo aquí: necesita Postgres, que en este entorno no hay.
+func TestBorrarLaUltimaPasskeyConSobreDejaLaHuella(t *testing.T) {
+	l := newLiveServer(t)
+	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := l.memberSession(t, "ana@acme.example", org.ID)
+	stored, err := l.st.GetSessionByToken(l.ctx, domain.HashToken(sess.Value))
+	if err != nil {
+		t.Fatal(err)
+	}
+	userID := stored.UserID
+	key, _ := recoverywrap.NewUnlockKey()
+	prf := recoverywrap.KDF{Alg: recoverywrap.AlgPasskeyPRF, PRFSalt: recoverywrap.PasskeyPRFInput}
+	ids := map[string]string{}
+	for _, nombre := range []string{"portatil", "movil"} {
+		if err := l.st.InsertCredential(l.ctx, nil, domain.WebAuthnCredential{UserID: userID, CredID: []byte("cred-" + nombre), PublicKey: []byte{1}, Name: nombre}); err != nil {
+			t.Fatal(err)
+		}
+		cred := base64.RawURLEncoding.EncodeToString([]byte("cred-" + nombre))
+		pk := sobreDe(t, recoverywrap.KindPasskey, userID, cred, prf, "", bytes.Repeat([]byte{7}, 32), key)
+		if rec := l.desbloqueoPeticion(t, http.MethodPut, "/e2e/envelopes", sess, map[string]any{"envelope": pk}); rec.Code != http.StatusNoContent {
+			t.Fatalf("sobre de %s: %d %s", nombre, rec.Code, rec.Body)
+		}
+	}
+	creds, err := l.st.ListCredentialsForUser(l.ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range creds {
+		ids[string(c.CredID)] = c.ID
+	}
+	huella := base64.StdEncoding.EncodeToString(sobreDe(t, recoverywrap.KindPassword, userID, "", l.salDe(t, "ana@acme.example"), "x", nil, key).Hint)
+	borrar := func(cred string) {
+		t.Helper()
+		err := l.st.InTx(l.ctx, func(q pg.Querier) error {
+			_, e := l.st.DeleteCredentialForUser(l.ctx, q, userID, ids[cred])
+			return e
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Queda la del móvil: el sobre del portátil se va entero.
+	borrar("cred-portatil")
+	rows, _ := l.st.UnlockEnvelopes(l.ctx, userID)
+	if len(rows) != 1 || rows[0].CredentialID != base64.RawURLEncoding.EncodeToString([]byte("cred-movil")) || string(rows[0].Envelope) == "{}" {
+		t.Fatalf("tras borrar el portátil: %+v", rows)
+	}
+	// Era el último: queda la lápida, con la huella y sin el sobre.
+	borrar("cred-movil")
+	rows, _ = l.st.UnlockEnvelopes(l.ctx, userID)
+	if len(rows) != 1 || rows[0].Hint != huella || string(rows[0].Envelope) != "{}" {
+		t.Fatalf("tras borrar la última passkey: %+v", rows)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+	_, sobres, h, err := l.srv.unlockKDF(req, userID)
+	if err != nil || len(sobres) != 0 || h != huella {
+		t.Fatalf("el relevo ve %d sobres y la huella %q (%v); quiero 0 y %q", len(sobres), h, err, huella)
+	}
+	// La huella sigue mandando: otra clave no entra sin empezar de cero, y la misma sí.
+	otra, _ := recoverywrap.NewUnlockKey()
+	kdf := l.salDe(t, "ana@acme.example")
+	if rec := l.desbloqueoPeticion(t, http.MethodPut, "/e2e/envelopes", sess, map[string]any{"envelope": sobreDe(t, recoverywrap.KindPassword, userID, "", kdf, "contraseña", nil, otra)}); rec.Code != http.StatusConflict {
+		t.Fatalf("otra clave sobre la lápida sin empezar de cero: %d", rec.Code)
+	}
+	if rec := l.desbloqueoPeticion(t, http.MethodPut, "/e2e/envelopes", sess, map[string]any{"envelope": sobreDe(t, recoverywrap.KindPassword, userID, "", kdf, "contraseña", nil, key)}); rec.Code != http.StatusNoContent {
+		t.Fatalf("la misma clave, cerrada con la contraseña desde un navegador que la tenía: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// enlaceDelAlta es el botón «Añadir una passkey» del aviso del puente (D4).
+var enlaceDelAlta = regexp.MustCompile(`<a class="cta" href="([^"]+)">`)
+
+// D4: una cuenta sin contraseña y que no ha tenido nunca clave (entra por el SSO de
+// su organización) ve en el aviso del puente «Añadir una passkey», que lleva a
+// /e2e/passkey/nueva con la vuelta a esta misma autorización; y /e2e/passkey le
+// dice al guion que esa passkey crea la clave (`first`). Con contraseña o con
+// huella, ni el botón ni `first`: la clave la crea (o ya la creó) otra cosa.
+//
+// Sin ver en rojo aquí: necesita Postgres, que en este entorno no hay.
+func TestLaCuentaSinContrasenaCreaSuClaveConLaPrimeraPasskey(t *testing.T) {
+	l := newLiveServer(t)
+	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ana := l.memberSession(t, "ana@acme.example", org.ID, "federated")
+	stored, err := l.st.GetSessionByToken(l.ctx, domain.HashToken(ana.Value))
+	if err != nil {
+		t.Fatal(err)
+	}
+	anaID := stored.UserID
+	loc := i18n.From(httptest.NewRequest(http.MethodGet, "/", http.NoBody))
+
+	priv, _ := recoverywrap.NewDeliveryKey()
+	pub := recoverywrap.DeliveryPublic(priv)
+	puente := func(t *testing.T, sess *http.Cookie) string {
+		t.Helper()
+		sum := sha256.Sum256([]byte("verificador-de-prueba-con-longitud-suficiente"))
+		q := url.Values{
+			"client_id": {"sytue-contacts"}, "redirect_uri": {"https://contacts.sytue.eu/contacts/auth/callback"},
+			"response_type": {"code"}, "scope": {"openid"}, "state": {"st"}, "prompt": {"login"},
+			"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"},
+			"sytue_unlock": {"1"}, "sytue_unlock_key": {pub},
+		}
+		req := httptest.NewRequest(http.MethodGet, "/oauth2/authorize?"+q.Encode(), http.NoBody)
+		req.AddCookie(sess)
+		rec := httptest.NewRecorder()
+		l.mux.ServeHTTP(rec, req)
+		m := seccionFallida.FindStringSubmatch(rec.Body.String())
+		if rec.Code != http.StatusOK || m == nil {
+			t.Fatalf("el puente: %d %s", rec.Code, rec.Header().Get("Location"))
+		}
+		return m[1]
+	}
+	first := func(t *testing.T, sess *http.Cookie, cred, vuelta string) bool {
+		t.Helper()
+		rec := l.desbloqueoPeticion(t, http.MethodGet, "/e2e/passkey?"+url.Values{"cred": {cred}, "return_to": {vuelta}}.Encode(), sess, nil)
+		m := datosDelAlta.FindStringSubmatch(rec.Body.String())
+		if rec.Code != http.StatusOK || m == nil {
+			t.Fatalf("/e2e/passkey: %d %s", rec.Code, rec.Header().Get("Location"))
+		}
+		var datos passkeyDatos
+		if err := json.Unmarshal([]byte(m[1]), &datos); err != nil {
+			t.Fatal(err)
+		}
+		return datos.First
+	}
+	credencial := func(t *testing.T, userID, nombre string) string {
+		t.Helper()
+		if err := l.st.InsertCredential(l.ctx, nil, domain.WebAuthnCredential{UserID: userID, CredID: []byte("cred-" + nombre), PublicKey: []byte{1}, Name: nombre}); err != nil {
+			t.Fatal(err)
+		}
+		return base64.RawURLEncoding.EncodeToString([]byte("cred-" + nombre))
+	}
+
+	// Sin contraseña, sin clave y sin passkeys: el botón, sin «Iniciar sesión con una
+	// passkey» (llevaba a otro SSO y al mismo aviso) ni «Mi cuenta».
+	aviso := puente(t, ana)
+	m := enlaceDelAlta.FindStringSubmatch(aviso)
+	if m == nil || strings.Contains(aviso, `id="e2e-retry"`) || strings.Contains(aviso, `href="/account"`) {
+		t.Fatalf("el aviso de una cuenta SSO sin clave: %s", aviso)
+	}
+	alta, err := url.Parse(html.UnescapeString(m[1]))
+	if err != nil || alta.Path != "/e2e/passkey/nueva" {
+		t.Fatalf("el alta: %q", m[1])
+	}
+	vuelta := alta.Query().Get("return_to")
+	if back, err := url.Parse(vuelta); err != nil || back.Path != "/oauth2/authorize" || back.Query().Has("prompt") ||
+		back.Query().Get("sytue_unlock_key") != pub || back.Query().Get("state") != "st" {
+		t.Fatalf("la vuelta del alta: %q", vuelta)
+	}
+
+	// La página del alta: el bloque con la vuelta, y el texto que promete volver con
+	// los datos abiertos. Sin sesión, al inicio de sesión de vuelta aquí.
+	rec := l.desbloqueoPeticion(t, http.MethodGet, alta.RequestURI(), ana, nil)
+	if body := rec.Body.String(); rec.Code != http.StatusOK || !strings.Contains(body, `id="pk-add" hidden`) ||
+		!strings.Contains(body, ` data-back="`+html.EscapeString(vuelta)+`"`) ||
+		!strings.Contains(body, html.EscapeString(i18n.T(loc, "e2e.add_passkey_body"))) {
+		t.Fatalf("/e2e/passkey/nueva: %d", rec.Code)
+	}
+	rec = l.desbloqueoPeticion(t, http.MethodGet, withReturnTo("/e2e/passkey/nueva", "//evil.example/x"), ana, nil)
+	if !strings.Contains(rec.Body.String(), ` data-back="/account"`) {
+		t.Fatalf("una vuelta ajena no se queda en «Mi cuenta»: %d", rec.Code)
+	}
+	rec = l.desbloqueoPeticion(t, http.MethodGet, alta.RequestURI(), nil, nil)
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != withReturnTo("/login/", alta.RequestURI()) {
+		t.Fatalf("sin sesión: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+
+	// La passkey nueva crea la clave; con una passkey ya en la cuenta, entrar con ella
+	// vuelve a ser una salida del aviso.
+	portatil := credencial(t, anaID, "portatil")
+	if !first(t, ana, portatil, vuelta) {
+		t.Fatal("la primera passkey de una cuenta SSO sin clave no la crea")
+	}
+	if aviso := puente(t, ana); !strings.Contains(aviso, `id="e2e-retry"`) || !enlaceDelAlta.MatchString(aviso) {
+		t.Fatalf("con una passkey que aún no abre nada, el aviso: %s", aviso)
+	}
+
+	// Con huella (la clave ya existe): ni `first` ni el botón; una passkey nueva no
+	// abriría lo cerrado con la de antes.
+	key, _ := recoverywrap.NewUnlockKey()
+	prf := recoverywrap.KDF{Alg: recoverywrap.AlgPasskeyPRF, PRFSalt: recoverywrap.PasskeyPRFInput}
+	sobre := sobreDe(t, recoverywrap.KindPasskey, anaID, portatil, prf, "", bytes.Repeat([]byte{7}, 32), key)
+	if rec := l.desbloqueoPeticion(t, http.MethodPut, "/e2e/envelopes", ana, map[string]any{"envelope": sobre}); rec.Code != http.StatusNoContent {
+		t.Fatalf("el sobre de la primera passkey: %d %s", rec.Code, rec.Body)
+	}
+	if first(t, ana, credencial(t, anaID, "movil"), vuelta) {
+		t.Fatal("con la clave creada, otra passkey la crearía de nuevo")
+	}
+	if aviso := puente(t, ana); enlaceDelAlta.MatchString(aviso) {
+		t.Fatalf("con huella, el aviso sigue ofreciendo crear la clave: %s", aviso)
+	}
+
+	// Con contraseña: la clave nace con su sobre de contraseña al entrar con ella.
+	bea := l.mkUser(t, "bea@acme.example", "contraseña-de-bea-1")
+	if err := l.st.UpsertMembership(l.ctx, nil, domain.Membership{OrgID: org.ID, UserID: bea.ID, Role: domain.RoleMember}); err != nil {
+		t.Fatal(err)
+	}
+	beaSess := l.sesionDesde(t, bea.ID, org.ID, 0, "pwd")
+	if first(t, beaSess, credencial(t, bea.ID, "bea"), vuelta) {
+		t.Fatal("una cuenta con contraseña crearía la clave con la passkey")
+	}
+	if aviso := puente(t, beaSess); enlaceDelAlta.MatchString(aviso) {
+		t.Fatalf("con contraseña, el aviso ofrece crear la clave con una passkey: %s", aviso)
 	}
 }

@@ -30,13 +30,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/recoverywrap"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
+	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
@@ -258,7 +258,7 @@ func (s *Server) handleMeVaultKeyPut(w http.ResponseWriter, r *http.Request) {
 // cuenta tiene segundo factor, con él (TOTP o passkey con verificación).
 func identificacionRecienteDelToken(c tokenClaims, conMFA bool, ahora time.Time) bool {
 	fresca := !c.AuthTime.IsZero() && ahora.Sub(c.AuthTime) <= frescuraStepUp
-	return fresca && (!conMFA || slices.Contains(c.AMR, "mfa") || slices.Contains(c.AMR, "otp"))
+	return fresca && (!conMFA || authn.SegundoFactor(c.AMR))
 }
 
 // handleInternalVaultKeyLookup — POST /internal/vault-keys/lookup — la clave activa

@@ -765,7 +765,7 @@ export const lt: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Kodas ar saugos raktas be slaptažodžio neįleidžia kitų.',
   'firstSteps.recovery.title': 'Pridėkite paskyros atkūrimo būdą',
   'firstSteps.recovery.body':
-    'Kitas el. pašto adresas ar mobiliojo numeris, kad grįžtumėte pamiršę slaptažodį.',
+    'Prieigos raktas arba el. pašto adresas ne Sytue, kad grįžtumėte pamiršę slaptažodį.',
   'firstSteps.photo.title': 'Pridėkite profilio nuotrauką',
   'firstSteps.photo.body': 'Kad kolegos jus atpažintų laiškuose, pokalbiuose ir susitikimuose.',
   'firstSteps.install.title': 'Įdiekite Sytue One',

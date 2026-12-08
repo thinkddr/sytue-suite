@@ -46,7 +46,7 @@ if (typeof document === 'undefined') GlobalRegistrator.register();
 
 const t = docsT('es');
 const CORPUS = new URL('../../../../../nucleo/pdf/testdata/pdf/', import.meta.url);
-const P12 = new URL('../../../../../../platform/pkg/pkcs12/testdata/', import.meta.url);
+const P12 = new URL('../../../../../../apps/nucleo/pkcs12/testdata/', import.meta.url);
 const leer = async (base: URL, nombre: string) =>
   new Uint8Array(await Bun.file(new URL(nombre, base)).arrayBuffer());
 const latin1 = (b: Uint8Array) => Array.from(b, (c) => String.fromCharCode(c)).join('');
@@ -100,6 +100,13 @@ async function cuerpoDe(body: BodyInit | null | undefined): Promise<string> {
 const MARCA_PROTEGIDO = /\n%proteger \{[^\n]*"op":"proteger"[^\n]*\n/g;
 const protegido = (b: Uint8Array) => new RegExp(MARCA_PROTEGIDO.source).test(latin1(b));
 const deLatin1 = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+/**
+ * Lo que el motor falso trata como cifrado PARA un certificado (Adobe.PubSec): pide el
+ * certificado y se abre con la ficha que da `certificado` con la contraseña `secreta`.
+ */
+const MARCA_CERTIFICADO = '\n%cifrado-para-certificado\n';
+const FICHA = 'certificado:ficha-de-prueba';
+const paraCertificado = (b: Uint8Array) => latin1(b).includes(MARCA_CERTIFICADO);
 
 /**
  * Un motor FALSO con el contrato de `MotorPdf`: lee las páginas con el lector del
@@ -124,6 +131,8 @@ function motorFalso(registro: { abierto: number; llamadas: string[] }): CrearMot
       async abrir(pdf, clave) {
         if (protegido(pdf) && clave !== 'abre-me')
           throw new ErrorPDF('pdf_password_required', 'pdf_password_required');
+        if (paraCertificado(pdf) && clave !== FICHA)
+          throw new ErrorPDF('pdf_certificate_required', 'pdf_certificate_required');
         registro.abierto++;
         const doc = `f${++n}`;
         docs.set(doc, pdf.slice());
@@ -173,6 +182,14 @@ function motorFalso(registro: { abierto: number; llamadas: string[] }): CrearMot
           huella: {},
         } as unknown as Contenido;
         return { doc, contenido };
+      },
+      async certificado(pdf, pkcs12, clavePkcs12) {
+        registro.llamadas.push(`certificado ${pkcs12.length}`);
+        if (!paraCertificado(pdf))
+          throw new ErrorPDF('pdf_not_certificate_encrypted', 'pdf_not_certificate_encrypted');
+        if (clavePkcs12 !== 'secreta')
+          throw new ErrorPDF('pdf_certificate_password', 'pdf_certificate_password');
+        return FICHA;
       },
       async render(_doc, paginas) {
         const [a, b] = paginas.split('-').map(Number);
@@ -303,7 +320,7 @@ async function bovedaConActa() {
     return { repository: repositorio, signal: vida.signal, close: async () => vida.abort() };
   };
 
-  return { f, repositorio, pdf, abrirDrive, abiertas: () => abierta };
+  return { f, repositorio, carpeta, pdf, abrirDrive, abiertas: () => abierta };
 }
 
 test('con el Drive en la bóveda, /pdf?path= es el estudio de la bóveda (y si no, el de siempre)', async () => {
@@ -1021,6 +1038,148 @@ test('la cuarta entrega en el dispositivo: proteger, censurar, sellos, comparar,
     await f.close();
   }
 }, 60_000);
+
+test('un PDF cifrado para un certificado pide el .p12, se abre en el dispositivo con la ficha y el .p12 no sale', async () => {
+  const { f, repositorio, carpeta, pdf, abrirDrive } = await bovedaConActa();
+  const motor = { abierto: 0, llamadas: [] as string[] };
+  try {
+    const cifrado = new Uint8Array([...pdf, ...deLatin1(MARCA_CERTIFICADO)]);
+    await repositorio.upload(
+      carpeta,
+      'Cifrado.pdf',
+      'application/pdf',
+      new Blob([cifrado], { type: 'application/pdf' }),
+    );
+    act(() => {
+      render(
+        <EstudioBoveda
+          path="/Contratos/Cifrado.pdf"
+          locale="es"
+          actor="owner"
+          tenant="acme"
+          abrirDrive={abrirDrive}
+          crearMotor={motorFalso(motor)}
+        />,
+        host,
+      );
+    });
+    act(() => boton(t('pdf.device.open'))!.click());
+    // Pide el certificado, no una contraseña.
+    await hasta(() => (host.textContent ?? '').includes(t('pdf.certificate.title')));
+    expect(host.textContent).not.toContain(t('pdf.password.title'));
+    const abrir = boton(t('pdf.password.open'))!;
+    expect(abrir.disabled).toBe(true);
+
+    const p12 = await leer(P12, 'moderno.p12');
+    const fichero = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(fichero, 'files', { value: [new File([p12], 'yo.p12')] });
+    await act(async () => {
+      fichero.dispatchEvent(new Event('change', { bubbles: true }));
+      await tick(20);
+    });
+    await hasta(() => !boton(t('pdf.password.open'))!.disabled);
+    const clave = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    const escribir = (v: string) =>
+      act(() => {
+        clave.value = v;
+        clave.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+
+    // La contraseña del `.p12` mal: se dice eso, y el formulario sigue.
+    escribir('otra');
+    act(() => boton(t('pdf.password.open'))!.click());
+    await hasta(() => (host.textContent ?? '').includes(t('pdf.error.certificatePassword')));
+    expect(host.textContent).toContain(t('pdf.certificate.title'));
+
+    escribir('secreta');
+    act(() => boton(t('pdf.password.open'))!.click());
+    await hasta(() => host.querySelectorAll('[data-pagina-motor]').length === 2);
+    expect(motor.llamadas.filter((l) => l === `certificado ${p12.length}`)).toHaveLength(2);
+
+    // Ni el `.p12` ni su contraseña salieron del dispositivo.
+    const enBase64 = btoa(latin1(p12));
+    for (const e of enviado) {
+      expect(e.cuerpo).not.toContain(enBase64.slice(0, 64));
+      expect(e.cuerpo).not.toContain(latin1(p12.slice(0, 64)));
+      expect(e.cuerpo).not.toContain('secreta');
+    }
+  } finally {
+    await repositorio.close();
+    await f.close();
+  }
+}, 30_000);
+
+test('proteger con certificado: los destinatarios en PEM (un .cer en DER también), sin repetir, y lo que no es un certificado se dice', async () => {
+  const { f, repositorio, abrirDrive } = await bovedaConActa();
+  const motor = { abierto: 0, llamadas: [] as string[] };
+  try {
+    act(() => {
+      render(
+        <EstudioBoveda
+          path="/Contratos/Acta.pdf"
+          locale="es"
+          actor="owner"
+          tenant="acme"
+          abrirDrive={abrirDrive}
+          crearMotor={motorFalso(motor)}
+        />,
+        host,
+      );
+    });
+    act(() => boton(t('pdf.device.open'))!.click());
+    await hasta(() => host.querySelectorAll('[data-pagina-motor]').length === 2);
+    act(() => pestana(t('pdf.menu.sign')).click());
+    act(() => botonDeAccion(t('pdf.menu.protect'))!.click());
+    await hasta(() => document.querySelector('#pdf-herramienta') !== null);
+    act(() =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+        .find((b) => b.textContent === t('pdf.dialog.proteger.modo.certificado'))!
+        .click(),
+    );
+    expect(document.body.textContent).toContain(t('pdf.dialog.proteger.certTruth'));
+
+    // Sin destinatarios no se manda nada.
+    await enviarHerramienta();
+    expect(motor.llamadas.some((l) => l.startsWith('proteger '))).toBe(false);
+
+    const pem = new TextDecoder().decode(await leer(CORPUS, 'anclas/empresa-pruebas.crt'));
+    const der = Uint8Array.from(atob(pem.replace(/-----[A-Z ]+-----|\s/g, '')), (c) =>
+      c.charCodeAt(0),
+    );
+    const elegir = async (ficheros: File[]) => {
+      const input = document.querySelector<HTMLInputElement>(
+        '#pdf-herramienta input[type="file"]',
+      )!;
+      Object.defineProperty(input, 'files', { value: ficheros, configurable: true });
+      await act(async () => {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        await tick(20);
+      });
+    };
+    await elegir([new File(['hola'], 'notas.txt')]);
+    await hasta(() =>
+      (document.body.textContent ?? '').includes(
+        t('pdf.dialog.proteger.notCertificate', { v: 'notas.txt' }),
+      ),
+    );
+    // El mismo certificado en PEM y en DER es UN destinatario.
+    await elegir([new File([pem], 'ana.pem'), new File([der], 'ana.cer')]);
+    await hasta(() => document.querySelectorAll('[data-destinatarios] li').length > 0);
+    expect(document.querySelectorAll('[data-destinatarios] li')).toHaveLength(1);
+
+    await enviarHerramienta();
+    await hasta(() => motor.llamadas.some((l) => l.startsWith('proteger ')));
+    const llamada = motor.llamadas.find((l) => l.startsWith('proteger '))!;
+    const campos = JSON.parse(llamada.slice('proteger '.length)) as Record<string, string>;
+    expect(campos.op).toBe('proteger');
+    expect(campos.certificados?.match(/BEGIN CERTIFICATE/g)).toHaveLength(1);
+    expect(campos.usuario).toBeUndefined();
+    expect(campos.permisos).toBe('imprimir,copiar,modificar,anotar,rellenar,ensamblar');
+  } finally {
+    await repositorio.close();
+    await f.close();
+  }
+}, 30_000);
 
 test('una ruta que no está en la bóveda se dice con su estado vacío', async () => {
   const { f, repositorio, abrirDrive } = await bovedaConActa();

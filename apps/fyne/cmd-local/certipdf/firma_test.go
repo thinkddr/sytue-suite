@@ -76,6 +76,26 @@ func TestLasAnclasSeLeenDeLaCarpeta(t *testing.T) {
 	}
 }
 
+// TestLasRaicesDelSistemaSeGuardanApagadas (ADR 0094): apagadas de partida, la elección
+// se guarda en los ajustes personales y es lo que el motor consulta al verificar.
+func TestLasRaicesDelSistemaSeGuardanApagadas(t *testing.T) {
+	prefs := prefsDePrueba{}
+	a := &ajustesFirma{personal: prefs, porDefecto: t.TempDir()}
+	if a.raicesSistema() {
+		t.Fatal("de partida, encendidas")
+	}
+	p := &certipdf.Pantalla{}
+	a.pantalla(p, "Anclas")
+	p.Anclas.PonerSistema(true)
+	if !a.raicesSistema() || !p.Anclas.Sistema() || prefs[claveSistema] != "1" {
+		t.Fatal("encender no se guarda", prefs)
+	}
+	p.Anclas.PonerSistema(false)
+	if a.raicesSistema() {
+		t.Fatal("apagar no se guarda", prefs)
+	}
+}
+
 // certificadoDePrueba genera con openssl una identidad RSA, la deja en `dir` como
 // <nombre>.pem, <nombre>.key y <nombre>.p12 (clave «1234») y devuelve el certificado.
 func certificadoDePrueba(t *testing.T, dir, nombre string) *x509.Certificate {
@@ -208,5 +228,21 @@ func TestFirmaConElCertificadoDelSistemaDePuntaAPunta(t *testing.T) {
 	// El original no se tocó.
 	if raw, _ := os.ReadFile(suelto); !bytes.Equal(raw, original) {
 		t.Fatal("firmar cambió el original")
+	}
+}
+
+// TestAnclaEnCurvaBrainpool: una autoridad alemana en la carpeta de anclas, en PEM
+// o en DER, se lee; x509 la saltaba sin decir nada.
+func TestAnclaEnCurvaBrainpool(t *testing.T) {
+	enPEM, err := os.ReadFile("../../../nucleo/brainpool/testdata/autoridad-p384.crt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bloque, _ := pem.Decode(enPEM)
+	for nombre, datos := range map[string][]byte{"PEM": enPEM, "DER": bloque.Bytes} {
+		cs := certificadosDe(datos)
+		if len(cs) != 1 || cs[0].Subject.CommonName != "Autoridad brainpool de prueba" {
+			t.Fatalf("%s: %d certificados", nombre, len(cs))
+		}
 	}
 }

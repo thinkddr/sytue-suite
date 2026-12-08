@@ -27,7 +27,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -88,6 +88,11 @@ type ServiceResult struct {
 	// descartar material de un cliente en silencio es exactamente lo que no se
 	// puede hacer, aunque descartarlo sea lo correcto.
 	Prepared string `json:"prepared,omitempty"`
+	// Joined son, por tabla de estado, las filas `legacy` sin historia que se han
+	// retirado porque la persona ya tenía fila en la otra organización
+	// (pg.JuntarEstadoSinHistoria). No llevan nada de nadie, pero se cuentan y se
+	// auditan igual: que no se pierda nada no quiere decir que no haya pasado nada.
+	Joined map[string]int `json:"joined,omitempty"`
 }
 
 // PrepareFunc es el gancho OPCIONAL que una base puede definir para arreglar,
@@ -243,22 +248,45 @@ func MoveService(ctx context.Context, pool pg.Database, source, target string, r
 			return err
 		}
 		for _, table := range tables {
-			// El nombre de tabla viene del catálogo del propio esquema y se cita con
-			// pgx.Identifier; los valores de tenant van SIEMPRE parametrizados.
-			sql := fmt.Sprintf("UPDATE %s SET tenant = $1 WHERE tenant = $2",
-				pgx.Identifier{table}.Sanitize())
-			tag, err := tx.Exec(ctx, sql, target, source)
-			if err != nil {
-				return fmt.Errorf("merge: %s: %w", table, err)
-			}
-			if n := int(tag.RowsAffected()); n > 0 {
-				res.Rows[table] = n
-				res.Total += n
+			if err := moverTabla(ctx, tx, &res, table, slices.Contains(inventory.PrivateStates, table), source, target); err != nil {
+				return err
 			}
 		}
 		return callaccess.Flush(ctx, tx, "", firstCallRevoker(revokers))
 	})
 	return res, err
+}
+
+// moverTabla reetiqueta una tabla y lo anota en el resultado. Si es de estado,
+// antes deja una sola fila por persona (pg.JuntarEstadoSinHistoria): justo antes del
+// UPDATE, para que una fila nacida durante la fusión (un aviso del Hub) no lo haga
+// chocar con los servicios anteriores ya confirmados.
+func moverTabla(ctx context.Context, tx pgx.Tx, res *ServiceResult, table string, estado bool, source, target string) error {
+	if estado {
+		n, err := pg.JuntarEstadoSinHistoria(ctx, tx, table, source, target)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			if res.Joined == nil {
+				res.Joined = map[string]int{}
+			}
+			res.Joined[table] = n
+		}
+	}
+	// El nombre de tabla viene del catálogo del propio esquema y se cita con
+	// pgx.Identifier; los valores de tenant van SIEMPRE parametrizados.
+	sql := fmt.Sprintf("UPDATE %s SET tenant = $1 WHERE tenant = $2",
+		pgx.Identifier{table}.Sanitize())
+	tag, err := tx.Exec(ctx, sql, target, source)
+	if err != nil {
+		return fmt.Errorf("merge: %s: %w", table, err)
+	}
+	if n := int(tag.RowsAffected()); n > 0 {
+		res.Rows[table] = n
+		res.Total += n
+	}
+	return nil
 }
 
 // Leftover es una fila que TODAVÍA pertenece al origen después de mover.
@@ -366,38 +394,13 @@ func PreflightOwned(ctx context.Context, owner *Ownership, source, target string
 	return preflight(ctx, "", owner, source, target)
 }
 
+// preflight devuelve *PreflightError con TODOS los bloqueos y problemas (bloqueos.go). Aquí,
+// dentro de la admisión, no se separa a las personas sin cuenta: eso lo hace el
+// informe completo (ComprobarFusion), que se pide antes de la firma.
 func preflight(ctx context.Context, idDSN string, owner *Ownership, source, target string) error {
-	var problemas []string
-	for _, svc := range Services {
-		pool, closeDatabase, err := serviceDatabase(ctx, idDSN, owner, svc)
-		if err != nil {
-			problemas = append(problemas, fmt.Sprintf("%s: sin conexión (%v)", svc, err))
-			continue
-		}
-		var sinPolitica []string
-		err = pool.InTx(ctx, func(tx pgx.Tx) error {
-			inventory, err := pg.ConsultaInventarioDeFusion(ctx, tx)
-			if err != nil {
-				return err
-			}
-			sinPolitica = inventory.Missing
-			if len(sinPolitica) > 0 {
-				return nil
-			}
-			return pg.CheckScopeBoundMerge(ctx, tx, inventory, source, target)
-		})
-		closeDatabase()
-		switch {
-		case err != nil:
-			problemas = append(problemas, fmt.Sprintf("%s: %v", svc, err))
-		case len(sinPolitica) > 0:
-			sort.Strings(sinPolitica)
-			problemas = append(problemas, fmt.Sprintf("%s: sin política de fusión en %s",
-				svc, strings.Join(sinPolitica, ", ")))
-		}
-	}
-	if len(problemas) > 0 {
-		return fmt.Errorf("preflight de fusión: %s", strings.Join(problemas, "; "))
+	bloqueos, problemas := recorrer(ctx, idDSN, owner, source, target)
+	if len(bloqueos)+len(problemas) > 0 {
+		return &PreflightError{nuevoInforme(bloqueos, problemas)}
 	}
 	return nil
 }

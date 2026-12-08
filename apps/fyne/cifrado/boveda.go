@@ -75,9 +75,13 @@ type PuertaBovedaConfig struct {
 	// Dispatch lleva al hilo de la interfaz (fyne.Do si nil).
 	Dispatch func(func())
 	// AntesDeVaciar, si está, corre antes de vaciar la bóveda (fuera del hilo de la
-	// interfaz): Drive suelta ahí su fuente congelada, para que la bóveda nueva tenga
-	// de dónde importar. Si falla, no se vacía nada.
-	AntesDeVaciar func(context.Context) error
+	// interfaz), con lo que se vio de ella al confirmar (`visto`): Drive suelta ahí su
+	// fuente congelada, para que la bóveda nueva tenga de dónde importar, y antes mira
+	// que la bóveda siga así. Si falla, no se vacía nada. La puerta vacía después solo
+	// eso mismo (pqvault.Config.Expect): soltar puede pedir identificarse otra vez, que
+	// son minutos, y lo que otro dispositivo escriba en la bóveda mientras tanto no lo
+	// vio nadie al confirmar.
+	AntesDeVaciar func(ctx context.Context, visto api.PQVaultExpect) error
 	// Retenida, si está, corre con la bóveda recién abierta y antes de entregarla
 	// (fuera del hilo de la interfaz, con la intención de la cuenta): devuelve el modo
 	// de la fuente del servidor si está retenida, o "" si no. Con la fuente retenida
@@ -300,16 +304,25 @@ func (p *PuertaBoveda) IniciarVaciando(ctx context.Context) {
 	p.abrir(true) //nolint:contextcheck // abrir usa p.life, que deriva de ctx y vive lo que la puerta.
 }
 
-// vaciarCon es `vaciar` precedido de AntesDeVaciar.
+// vaciarCon es `vaciar` precedido de AntesDeVaciar. Con AntesDeVaciar, lee antes lo
+// que hay en la bóveda y vacía solo eso (Expect): si cambió mientras AntesDeVaciar
+// soltaba la fuente, pqvault.ErrChanged y no se vacía nada. Sin él, vaciar es lo
+// siguiente que pasa y vale lo que lea Reset al empezar, como hasta ahora.
 func (p *PuertaBoveda) vaciarCon(ctx context.Context, cfg pqvault.Config) (*pqvault.Vault, error) {
 	// Sin la clave no se sella la bóveda nueva: no se suelta nada hasta tenerla.
 	if len(cfg.UnlockKey) != recoverywrap.UnlockKeyLen {
 		return nil, pqvault.ErrSignin
 	}
 	if p.cfg.AntesDeVaciar != nil {
-		if err := p.cfg.AntesDeVaciar(ctx); err != nil {
+		llaves, err := p.cfg.Server.PQVaultKeys(ctx, p.cfg.Scope)
+		if err != nil {
 			return nil, errAntesDeVaciar{err}
 		}
+		visto := api.PQVaultExpect{VaultID: llaves.VaultID, Version: llaves.Version}
+		if err := p.cfg.AntesDeVaciar(ctx, visto); err != nil {
+			return nil, errAntesDeVaciar{err}
+		}
+		cfg.Expect = &visto
 	}
 	return p.cfg.vaciar(ctx, cfg)
 }
@@ -320,7 +333,8 @@ type errAntesDeVaciar struct{ err error }
 func (e errAntesDeVaciar) Error() string { return e.err.Error() }
 func (e errAntesDeVaciar) Unwrap() error { return e.err }
 
-// PedirVaciado enseña la confirmación de vaciar (nada, con SinVaciar).
+// PedirVaciado enseña la confirmación de vaciar (nada, con SinVaciar). Vale hasta la
+// próxima operación de la puerta, que la cierra (correr).
 func (p *PuertaBoveda) PedirVaciado() {
 	if p.cfg.SinVaciar {
 		return
@@ -461,6 +475,14 @@ func (p *PuertaBoveda) correr(op func(context.Context) (context.Context, *pqvaul
 		return
 	}
 	p.ocupada, p.estado = true, BovedaAbriendo
+	// Cada operación cierra la confirmación de vaciar, con la casilla sin marcar (al
+	// pintar). Vale para un intento: lo que se vacía se lee al pulsar, y lo de ahora
+	// puede tardar minutos (identificarse otra vez, soltar la fuente). Si acaba sin
+	// vaciar —otro dispositivo escribió, la fuente cambió, la red—, lo que haya después
+	// no lo vio nadie al marcarla, y un clic más no debe vaciarlo: «Vaciar» la pide
+	// otra vez, como en la web (PqVaultGate.tsx cierra la suya y desmarca las casillas
+	// al pulsar). Un vaciado pendiente de entrar no depende de ella (vaciarAlEntrar).
+	p.confirmando = false
 	life := p.life
 	p.mu.Unlock()
 	p.vista.pintar()
@@ -563,12 +585,13 @@ func nuevaVistaBoveda(p *PuertaBoveda) *vistaBoveda {
 	v.otraVez.Importance = widget.HighImportance
 	v.reintenta = widget.NewButton(t("action.retry"), p.Reintentar)
 	v.vaciar = widget.NewButton(t("vault.empty"), p.PedirVaciado)
-	cuerpo := widget.NewLabel(t("vault.emptyBody"))
+	claves := clavesVaciar(p.cfg.Scope.Product)
+	cuerpo := widget.NewLabel(t(claves.cuerpo))
 	cuerpo.Wrapping = fyne.TextWrapWord
 	v.vaciarYa = widget.NewButton(t("vault.empty"), func() { p.Vaciar(v.entiendo.Checked) })
 	v.vaciarYa.Importance = widget.DangerImportance
 	v.vaciarYa.Disable()
-	v.entiendo = widget.NewCheck(t("vault.emptyUnderstood"), func(marcada bool) {
+	v.entiendo = widget.NewCheck(t(claves.casilla), func(marcada bool) {
 		if marcada {
 			v.vaciarYa.Enable()
 		} else {
@@ -622,7 +645,7 @@ func (v *vistaBoveda) pintar() {
 	case BovedaNoAbre:
 		v.mensaje.SetText(t("vault.wrongKeyDevice"))
 	case BovedaFallo:
-		v.mensaje.SetText(t("vault.failed"))
+		v.mensaje.SetText(t(clavesVaciar(p.cfg.Scope.Product).fallo))
 	default:
 		v.mensaje.SetText("")
 	}

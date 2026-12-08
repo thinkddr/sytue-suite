@@ -619,6 +619,28 @@ export const is: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Of seint að hætta við; skilaboðin eru þegar farin',
   'scheduled.timeUpdated': 'Tími uppfærður',
   'scheduled.rescheduleGone': 'Of seint að breyta tímanum; skilaboðin eru þegar farin',
+  'scheduled.skippedTitle': 'Verða ekki send',
+  'scheduled.skippedTraspaso':
+    'Ekki sent: hætt var við það þegar pósturinn þinn var færður í hvelfinguna eða hún tæmd. Ef þess er enn þörf skaltu skrifa það aftur.',
+  'scheduled.skippedDudoso':
+    'Það gæti hafa verið sent. Athugaðu sendan póst áður en þú skrifar það aftur.',
+  'scheduled.skippedCancelando':
+    'Verið er að hætta við: það er ekki sent héðan og hætt verður við það um leið og sendiþjónninn svarar.',
+  'scheduled.skippedNoVale': 'Ekki hægt að senda héðan.',
+  'scheduled.skippedDiscard': 'Fjarlægja af lista',
+  'scheduled.skippedDiscardError': 'Ekki tókst að fjarlægja af listanum. Reyndu aftur síðar.',
+  'scheduled.skippedNotice': 'Það eru sendingar til að athuga í Tímasettum sendingum.',
+  'scheduled.skippedView': 'Skoða',
+  'scheduled.retainedTitle': 'Af þjóninum, ekki sent',
+  'scheduled.retainedBody':
+    'Þetta var í biðröð þjónsins þegar pósturinn þinn var færður í hvelfinguna og fer ekki af sjálfu sér.',
+  'scheduled.retainedSend': 'Senda',
+  'scheduled.retainedConfirmNow': 'Það verður sent núna.',
+  'scheduled.retainedConfirmAt': 'Það verður sent {date}.',
+  'scheduled.retainedQueued': 'Lokið: það verður sent á áætluðum tíma.',
+  'scheduled.retainedAlready':
+    'Þegar hefur verið beðið um að senda það, héðan eða úr öðru tæki, og ekki er hægt að biðja um það aftur.',
+  'scheduled.retainedError': 'Ekki tókst að senda. Reyndu aftur síðar.',
   'labels.title': 'Merki',
   'labels.whatTitle': 'Hvað merki er',
   'labels.whatBody':

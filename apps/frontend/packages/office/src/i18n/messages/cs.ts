@@ -2345,6 +2345,16 @@ export const cs: AppCatalog<typeof en> = {
   'pdf.password.help': 'Zadejte heslo, kterým byl chráněn. Nikdy se neukládá.',
   'pdf.password.placeholder': 'Heslo',
   'pdf.password.open': 'Otevřít',
+  // Abrir con certificado (Adobe.PubSec): no hay contraseña, hay destinatarios.
+  'pdf.certificate.title': 'Tento dokument je zašifrován pro certifikát',
+  'pdf.certificate.help':
+    'Otevře se jen certifikátem některé z osob, pro které byl zašifrován. Vyberte svůj a zadejte jeho heslo: slouží jen k otevření tohoto dokumentu a neukládá se.',
+  'pdf.error.certificatePassword': 'Heslo certifikátu není správné.',
+  'pdf.error.notRecipient':
+    'Tento dokument není zašifrován pro tento certifikát. Otevřete ho certifikátem některé z osob, kterým byl odeslán.',
+  'pdf.error.notCertificateEncrypted': 'Tento dokument není zašifrován certifikátem.',
+  'pdf.error.recipientUnusable':
+    'Jeden z certifikátů nelze použít k zašifrování dokumentu: je potřeba klíč RSA nebo klíč eliptické křivky, který šifrování povoluje.',
   'pdf.tool.hand': 'Posouvat',
   'pdf.tool.highlight': 'Zvýraznit',
   'pdf.tool.underline': 'Podtrhnout',
@@ -2469,7 +2479,7 @@ export const cs: AppCatalog<typeof en> = {
   'pdf.kind.FreeText': 'Textové pole',
   'pdf.kind.Stamp': 'Razítko',
   'pdf.fields.xfaDynamic':
-    'Dynamický formulář XFA: jeho stránky vytváří čtečka a zde se nezobrazují. Vyplněné údaje se uloží a Acrobat nebo Foxit je ve formuláři zobrazí.',
+    'Dynamický formulář XFA: jeho stránky se zde sestavují ze šablony bez spuštění jeho skriptů (součty, čísla stránek), takže v Acrobatu nebo Foxitu se mohou mírně lišit. Vyplněné údaje se uloží do jeho dat.',
   'pdf.fields.empty': 'Tento dokument nemá pole formuláře.',
   'pdf.fields.checked': 'Zaškrtnuto',
   'pdf.fields.choose': 'Vybrat…',
@@ -2505,9 +2515,23 @@ export const cs: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite': 'Neověřeno: dokument má více podpisů, než se kontroluje.',
   'pdf.verify.reason.serie_negativa': 'Neplatný certifikát: záporné sériové číslo.',
   'pdf.verify.reason.algoritmo_debil':
-    'Používá starý algoritmus (SHA-1), který se již nepovažuje za bezpečný: podpis se ověří, ale nepovažuje se za plně platný.',
+    'Používá starý algoritmus (SHA-1 nebo RSA s klíčem kratším než 1024 bitů), který se již nepovažuje za bezpečný: podpis se ověří, ale nepovažuje se za plně platný.',
   'pdf.verify.reason.revocado': 'Certifikát podepisujícího byl v rozhodném okamžiku odvolán.',
   'pdf.verify.reason.formulario_relleno': 'Po podpisu byla vyplněna pouze pole formuláře.',
+  'pdf.verify.trust': 'Důvěra v podepisujícího: {source}',
+  'pdf.verify.trustTimestamp': 'Důvěra v časové razítko: {source}',
+  'pdf.verify.source.anchors': 'nastavené důvěryhodné certifikáty',
+  'pdf.verify.source.eu': 'seznam důvěryhodných EU ({country}, {provider}, {service})',
+  'pdf.verify.source.system': 'kořenový certifikát systému',
+  'pdf.verify.source.stale': 'Národní seznam ({country}) už měl být obnoven.',
+  'pdf.verify.qualified': 'Kvalifikovaný podpis podle seznamu důvěryhodných EU.',
+  'pdf.verify.euList.copy': 'Seznam důvěryhodných EU: kopie z {date}.',
+  'pdf.verify.euList.stale': 'Seznam důvěryhodných EU: kopie z {date} už měla být obnovena.',
+  'pdf.verify.euList.offline':
+    'Seznam důvěryhodných EU: nepodařilo se ho obnovit; používá se uložená kopie z {date}.',
+  'pdf.verify.euList.none':
+    'Seznam důvěryhodných EU je zapnutý, ale zatím neexistuje žádná ověřená kopie, a proto nebyl zohledněn.',
+  'pdf.verify.euList.out': 'Národní seznamy, které se nepodařilo ověřit: {countries}.',
   'pdf.verify.reason.sin_atributos':
     'Podpis neobsahuje podepsané atributy (žádný podepsaný čas ani typ obsahu).',
   'pdf.verify.certificate': '{subject}, vydal {issuer}',
@@ -2515,6 +2539,24 @@ export const cs: AppCatalog<typeof en> = {
   'pdf.verify.timestamp': 'Časové razítko: {authority}, {date}',
   'pdf.verify.noTimestamp': 'Bez časového razítka',
   'pdf.verify.notRevoked': 'Neodvolán podle validačních údajů vložených v dokumentu ({date}).',
+  'pdf.verify.notRevokedOnline': 'Ověřeno online: neodvolán ({source}, {date}).',
+  'pdf.verify.revokedEmbedded': 'Odvolán {date} podle validačních dat vložených v dokumentu.',
+  'pdf.verify.revokedOnline': 'Ověřeno online: odvolán {date} ({source}).',
+  'pdf.verify.revocationUnchecked':
+    'Online se nepodařilo ověřit, zda je certifikát odvolán. Podpis tím neplatný není.',
+  'pdf.verify.revocationOnline':
+    'Pokud dokument neobsahuje údaje o odvolání, dotáže se online autority, která certifikát vydala (OCSP, CRL).',
+  'pdf.verify.revocationReason.clave_comprometida': 'Důvod: klíč podepisujícího byl kompromitován.',
+  'pdf.verify.revocationReason.autoridad_comprometida':
+    'Důvod: vydávající autorita byla kompromitována.',
+  'pdf.verify.revocationReason.afiliacion_cambiada':
+    'Důvod: změnily se údaje nebo příslušnost držitele.',
+  'pdf.verify.revocationReason.sustituido': 'Důvod: certifikát byl nahrazen.',
+  'pdf.verify.revocationReason.cese_de_actividad': 'Důvod: ukončení činnosti.',
+  'pdf.verify.revocationReason.suspendido': 'Důvod: certifikát je pozastaven.',
+  'pdf.verify.revocationReason.privilegio_retirado': 'Důvod: držiteli bylo odňato oprávnění.',
+  'pdf.verify.revocationReason.autoridad_atributos_comprometida':
+    'Důvod: autorita atributů byla kompromitována.',
   'pdf.verify.changesAllowed': 'Poté byly přidány jen další podpisy nebo validační data.',
   'pdf.verify.changesPages': 'Změněno po podpisu: strany {pages}.',
   'pdf.verify.changesObjects': 'Jiné části souboru se po podpisu změnily.',
@@ -2549,6 +2591,13 @@ export const cs: AppCatalog<typeof en> = {
   'pdf.signatures.invalidate.confirm':
     'Tento dokument je podepsaný a tuto změnu nelze přidat, aniž by se zasáhlo do podepsaného obsahu: pokud budete pokračovat, jeho podpisy přestanou být platné. Přesto uložit?',
   'pdf.signatures.invalidate.apply': 'Uložit a zneplatnit podpisy',
+  'pdf.error.letterUnavailable':
+    'Tento text obsahuje písmena, která zde nelze napsat beze změny (písma psaná zprava doleva nebo se spojovanými písmeny). Upravte jej v programu, ve kterém dokument vznikl.',
+  'pdf.redact.unreadable.confirm':
+    'Obrázek v začerňované oblasti nelze přečíst pixel po pixelu, takže jej lze odstranit jen celý a na jeho místě zůstane černý obdélník. Odstranit celý obrázek?',
+  'pdf.redact.unreadable.apply': 'Odstranit celý obrázek',
+  'pdf.saved.lettersSubstituted': 'Písmena v náhradním písmu: {count}',
+  'pdf.saved.imagesRemoved': 'Celé odstraněné obrázky: {count}',
   'pdf.redact.clear': 'Vymazat označení',
   'pdf.redact.confirm':
     'Začernění odstraní ze souboru vše pod těmito oblastmi – text, obrázky i kresby: nelze to obnovit, vyhledat ani zkopírovat. Výsledek se uloží jako nový soubor a originál zůstane beze změny. Pokračovat?',
@@ -2628,6 +2677,17 @@ export const cs: AppCatalog<typeof en> = {
     'Oprávnění jsou žádost zapsaná v souboru, ne zámek: kdo může dokument otevřít, může je ignorovat. Skutečně chrání heslo pro otevření.',
   'pdf.dialog.proteger.metadata': 'Co tento soubor nese s sebou',
   'pdf.dialog.proteger.clean': 'Odstranit metadata',
+  // Proteger con certificado: los destinatarios en vez de una contraseña.
+  'pdf.dialog.proteger.modo.contrasena': 'Heslem',
+  'pdf.dialog.proteger.modo.certificado': 'Certifikáty',
+  'pdf.dialog.proteger.recipients': 'Kdo ho bude moci otevřít',
+  'pdf.dialog.proteger.recipientsHelp':
+    'Vyberte certifikát (.cer, .crt nebo .pem) každé osoby. Otevřou ho jen ony, každá svým souborem .p12: není žádné heslo ke sdílení. Přidejte i svůj, pokud ho chcete moci otevřít sami.',
+  'pdf.dialog.proteger.notCertificate':
+    '„{v}“ není certifikát: vyberte soubor .cer, .crt nebo .pem.',
+  'pdf.dialog.proteger.removeRecipient': 'Odebrat {v}',
+  'pdf.dialog.proteger.certTruth':
+    'Oprávnění jsou žádost zapsaná v souboru, ne zámek: kdo může dokument otevřít, může je ignorovat. Skutečně ho chrání to, že ho otevřou jen tyto certifikáty.',
   'pdf.dialog.firmar.title': 'Podepsat certifikátem',
   'pdf.dialog.firmar.sistema.buscar': 'Použít certifikát z tohoto počítače nebo z karty',
   'pdf.dialog.firmar.sistema.buscando': 'Hledání certifikátů…',
@@ -2894,7 +2954,14 @@ export const cs: AppCatalog<typeof en> = {
   'pdf.edit.fits': 'Vejde se do {pt} b.',
   'pdf.edit.unknownLettersShort': 'neznámá písmena',
   'pdf.error.xfaDynamic':
-    'Jde o dynamický formulář XFA (LiveCycle): jeho stránky vytváří čtečka a zde jej nelze vyplnit.',
+    'Tento dynamický formulář XFA (LiveCycle) zde nelze vyplnit: nepodařilo se rozpoznat žádné pole jeho šablony.',
+  'pdf.error.fieldInvalid': 'Formulář nepřijímá jednu z hodnot: pole je označené.',
+  'pdf.fields.invalid': 'Formulář tuto hodnotu nepřijímá.',
+  'pdf.fields.invalid.format': 'Hodnota nemá formát, který formulář požaduje.',
+  'pdf.fields.invalid.range': 'Musí být mezi {min} a {max}.',
+  'pdf.fields.invalid.min': 'Musí být {min} nebo víc.',
+  'pdf.fields.invalid.max': 'Musí být {max} nebo méně.',
+  'pdf.fields.hint': 'Například: {example}',
   'pdf.error.unknownLetters':
     'Písmo tohoto textu neuvádí, jaká písmena používá, takže jej nelze přepsat. Lze jej smazat.',
   'pdf.edit.subsetShort': 'podmnožina písma',
@@ -3313,6 +3380,21 @@ export const cs: AppCatalog<typeof en> = {
     many: '{count} stránky neměly obrázek k rozpoznání',
     other: '{count} stránek nemělo obrázek k rozpoznání',
   },
+  // Validación a largo plazo (PAdES B-LT/B-LTA) desde el panel de firmas.
+  'pdf.ltv.title': 'Dlouhodobé ověření',
+  'pdf.ltv.help':
+    'Uloží do PDF vše potřebné k ověření podpisů i za několik let bez připojení: řetězec certifikátů a jejich stav odvolání (PAdES B-LT). Podepsaný obsah se nemění.',
+  'pdf.ltv.stamp': 'Opatřit dokument také časovým razítkem od {authority} (B-LTA)',
+  'pdf.ltv.run': 'Přidat dlouhodobé ověření',
+  'pdf.saved.ltv': 'Podpisy s dlouhodobým ověřením: {count}',
+  'pdf.saved.ltv.asked': 'Stavy odvolání zjištěné online: {count}',
+  'pdf.saved.ltv.missing': 'Certifikáty bez stavu odvolání: {count}',
+  'pdf.saved.ltv.offline': 'Online kontrola odvolání je v této instalaci vypnutá',
+  'pdf.saved.ltv.stamped': 'Dokument opatřen časovým razítkem (B-LTA)',
+  'pdf.error.noSignatures': 'Tento dokument nemá žádné podpisy, ke kterým by šlo přidat ověření.',
+  'pdf.error.timestampUnconfigured': 'Tato instalace nemá autoritu časových razítek.',
+  'pdf.error.timestampUnavailable':
+    'Autorita časových razítek neodpověděla. Zkuste to znovu později.',
   'pdf.saved.pdfa.lost':
     'Dokument už není PDF/A: tato změna nesplňuje archivní normu, proto bylo označení odstraněno',
   'pdf.saved.pdfa.downgraded':
@@ -3349,6 +3431,13 @@ export const cs: AppCatalog<typeof en> = {
   'pdf.attachments.save': 'Uložit soubor',
   'pdf.attachments.saving': 'Ukládání…',
   'pdf.attachments.failed': '{name} se nepodařilo extrahovat.',
+  'pdf.panel.portfolio': 'Portfolio',
+  'pdf.portfolio.note':
+    'Toto je portfolio PDF: podstatné jsou soubory, které obsahuje. Zobrazená stránka je jeho titulní list.',
+  'pdf.portfolio.initial': 'Úvodní dokument',
+  'pdf.portfolio.emptyFolder': 'Prázdná složka',
+  'pdf.attachments.open': 'Otevřít',
+  'pdf.attachments.openHint': 'Uloží kopii do složky PDF ve vašem Drive a otevře ji zde.',
   'pdf.detect.help':
     'Tento formulář nemá vyplnitelná pole. Sytue je dokáže najít podle čar a rámečků nakreslených na stránce.',
   'pdf.detect.run': 'Najít pole na stránce {n}',
@@ -3365,6 +3454,7 @@ export const cs: AppCatalog<typeof en> = {
   'pdf.detect.unnamed': '(bez popisku)',
   'pdf.detect.failed': 'Pole se nepodařilo vyhledat.',
   'pdf.fields.export': 'Exportovat data',
+  'pdf.fields.reset': 'Obnovit výchozí',
   'pdf.fields.import': 'Importovat data…',
   'pdf.fields.imported': 'Data importována',
   'pdf.meta.editTitle': 'Opravit vlastnosti dokumentu',

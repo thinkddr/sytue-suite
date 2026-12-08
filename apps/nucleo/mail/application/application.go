@@ -277,7 +277,23 @@ func (r *Application) configuration(caps storage.AppMigrationState, state storag
 	if crypto.StorageIdentityVersion() != storage.IsolatedIdentity {
 		publication = nil
 	}
-	return privateMail.Config{Metadata: r.cfg.Metadata, Usage: r.cfg.Usage, BindPublicationContext: publication, Context: r.life, Scope: r.scope, Crypto: crypto, Gateway: r.cfg.Gateway, Files: files, Journal: r.cfg.Journal, WorkLease: r.resources.WorkLease(), MigrationState: state, MaxMessageBytes: caps.MaxBodyBytes, Submission: submission, AuthorizeSubmission: r.resources.Revalidate}
+	return privateMail.Config{Metadata: r.cfg.Metadata, Usage: r.cfg.Usage, BindPublicationContext: publication, Context: r.life, Scope: r.scope, Crypto: crypto, Gateway: r.cfg.Gateway, Files: files, Journal: r.cfg.Journal, WorkLease: r.resources.WorkLease(), MigrationState: state, MaxMessageBytes: caps.MaxBodyBytes, Submission: submission, AuthorizeSubmission: r.resources.Revalidate, DestinoPropio: r.destinoPropio(crypto)}
+}
+
+// destinoPropio es el destino de publicación de la bóveda, solo para el repositorio
+// que escribe en ella y con su autoridad: con él, el núcleo marca sus envíos y
+// cancela en el relevo los de otro catálogo (lo que Matrix o una bóveda vaciada
+// dejaron programado). Con la autoridad de Matrix ese trabajo aún podría terminar
+// donde empezó, y no se toca. Si la bóveda no da su destino, no se cancela nada.
+func (r *Application) destinoPropio(crypto privateMail.Crypto) *storage.PublicationTarget {
+	if !r.conAutoridadDeBoveda() || crypto != privateMail.Crypto(r.cfg.Isolated) {
+		return nil
+	}
+	target, err := r.cfg.Isolated.StoragePublicationTarget()
+	if err != nil || !target.Valid() {
+		return nil
+	}
+	return &target
 }
 
 // captureVault fija la época del correo retenido con la bóveda como destino. Es

@@ -277,6 +277,7 @@ export const de: AppCatalog<typeof en> = {
   'files.loadMore': 'Mehr laden',
   'files.loadMoreFailed': 'Es konnten keine weiteren Dateien geladen werden.',
   'files.retry': 'Erneut versuchen',
+  'files.refresh': 'Aktualisieren',
   'files.cancel': 'Abbrechen',
   'files.create': 'Anlegen',
 
@@ -796,4 +797,19 @@ export const de: AppCatalog<typeof en> = {
   'preview.next': 'Weiter',
   'preview.position': '{current} von {total}',
   'preview.unsupported': 'Für diesen Dateityp gibt es keine Vorschau.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Noch auf dem Server',
+  'servidor.subtitle':
+    'Der Server bewahrt das weiterhin auf und stellt es bereit: was du freigibst, was nach der Verschlüsselung deiner Daten dazugekommen ist und was sich seitdem geändert hat.',
+  'servidor.shared': 'Freigegeben',
+  'servidor.changed': 'Seit der Verschlüsselung geändert',
+  'servidor.inVault':
+    'Deine verschlüsselten Daten enthalten eine Kopie vom Zeitpunkt der Verschlüsselung; diese hier sehen die Personen, für die du es freigibst.',
+  'servidor.link': 'Öffentlicher Link',
+  'servidor.stopSharing': 'Freigabe beenden',
+  'servidor.stopped': 'Es ist nicht mehr freigegeben.',
+  'servidor.stopFailed': 'Die Freigabe konnte nicht beendet werden. Versuche es erneut.',
+  'servidor.loadFailed': 'Was noch auf dem Server liegt, konnte nicht geladen werden.',
+  'servidor.back': 'Zurück',
 };

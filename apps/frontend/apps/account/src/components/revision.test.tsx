@@ -7,6 +7,9 @@
  * - con la verificación apagada sale el aviso con «Turn on», que lleva a #seguridad,
  *   y esa ancla existe en la página;
  * - con todo en orden, una sola línea positiva;
+ * - sin forma de volver a entrar si se olvida la contraseña, la tarjeta «Acceso y
+ *   recuperación» lo dice también, con el botón de añadir una clave de acceso; con
+ *   una passkey, no;
  * - montada junto a las demás tarjetas, cada recurso se pide UNA vez (antes
  *   `/api/me` salía tres veces, y la revisión habría sumado cinco peticiones más).
  */
@@ -33,6 +36,7 @@ const { AppPasswordsCard } = await import('./AppPasswordsCard.js');
 const t = traductor('en');
 let pedidas: string[] = [];
 let me: Record<string, unknown> = {};
+let passkeys: unknown[] = [];
 
 beforeEach(() => {
   pedidas = [];
@@ -41,7 +45,7 @@ beforeEach(() => {
     pedidas.push(clave);
     const cuerpos: Record<string, unknown> = {
       'GET /api/me': me,
-      'GET /api/passkeys': { credentials: [] },
+      'GET /api/passkeys': { credentials: passkeys },
       'GET /api/sessions': { sessions: [] },
       'GET /api/devices': { devices: [] },
       'GET /api/app-passwords': { app_passwords: [] },
@@ -58,6 +62,7 @@ afterEach(() => {
   act(() => render(null, document.body));
   document.body.innerHTML = '';
   globalThis.fetch = fetchOriginal;
+  passkeys = [];
   olvidarLecturas();
 });
 
@@ -109,11 +114,42 @@ describe('revisión de seguridad', () => {
   });
 
   test('todo en orden: una sola línea positiva', async () => {
-    me = { mfa_enabled: true, phone: '+34600000000' };
+    me = { mfa_enabled: true, recoverable_without_signin: true };
     await montarPagina();
     await esperar(() => revision()?.querySelector('[data-revision="ok"]') != null);
     expect(revision()!.textContent).toContain(en['checkup.all_good']);
     expect(revision()!.querySelectorAll('li').length).toBe(0);
+  });
+
+  // VISTO EN ROJO (2026-12-07): con la tarjeta de antes no hay `[data-aviso]` y la
+  // espera se agota.
+  test('sin forma de volver a entrar: la tarjeta de recuperación lo dice y lleva a la passkey', async () => {
+    me = { mfa_enabled: true, phone: '+34600000000', recoverable_without_signin: false };
+    await montarPagina();
+    const tarjeta = (): Element | null => document.getElementById('recuperacion');
+    await esperar(() => tarjeta()?.querySelector('[data-aviso="recuperacion"]') != null);
+    const aviso = tarjeta()!.querySelector('[data-aviso="recuperacion"]')!;
+    expect(aviso.textContent).toContain(en['checkup.recuperacion']);
+    const boton = aviso.querySelector('a')!;
+    expect(boton.textContent?.trim()).toBe(en['security.passkeys.add']);
+    expect(boton.getAttribute('href')).toBe('#seguridad');
+    // La revisión de arriba dice lo mismo: el criterio es uno.
+    await esperar(() => revision()?.querySelector('[data-revision="recuperacion"]') != null);
+  });
+
+  // VISTO EN ROJO (2026-12-07): con la tarjeta pasando una lista de passkeys vacía
+  // en vez de la leída, el aviso sale aunque haya llave.
+  test('con una passkey la tarjeta no avisa: vuelve a entrar sin contraseña', async () => {
+    me = { mfa_enabled: true, recoverable_without_signin: false };
+    passkeys = [{ id: 'llave' }];
+    await montarPagina();
+    await esperar(() => revision()?.querySelector('[data-revision="ok"]') != null);
+    // La tarjeta lee lo mismo que la revisión, pero lo pinta por su cuenta: se le da
+    // un momento antes de mirar que NO avisa, o la prueba pasaría por llegar pronto.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(document.querySelector('#recuperacion [data-aviso]') != null).toBe(false);
   });
 
   test('una sola petición por recurso al cargar la página', async () => {

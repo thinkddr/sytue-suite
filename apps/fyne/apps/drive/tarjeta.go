@@ -118,9 +118,9 @@ type TarjetaDrive struct {
 	// esquina: «Seleccionar X». Vacío, el nombre a secas, que no dice qué hace pulsarla.
 	RotuloCasilla string
 	// Tono es el color de grupo de una CARPETA, por turno (`cardTone` en
-	// FileBrowser.tsx): en la forma Marco la tarjeta es de color pleno, y lo de dentro
-	// toma la tinta de ese relleno (`.sytue-card-tone` de appearance.css). En Carril no
-	// pinta nada. Vacío, la tarjeta blanca de siempre.
+	// FileBrowser.tsx). No tiñe la tarjeta, que es neutra en las dos formas (ADR 0092):
+	// lo lleva el chip del icono en la franja de carpetas (`CardIcon`), y nada más.
+	// Vacío, el azul de `CardIcon` sin tono.
 	Tono ui.TonoTarjeta
 	// Franja es la tesela de la franja de carpetas que va sobre la LISTA en la forma
 	// Marco: baja, sin previsualización, con el icono en su chip y la casilla a la
@@ -332,8 +332,7 @@ func (t *TarjetaDrive) CreateRenderer() fyne.WidgetRenderer {
 		meta:   ui.Texto(t.Meta, tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
 	}
 	// `overflow-hidden rounded-lg`: la previsualización sigue las esquinas de arriba de la
-	// tarjeta. Con el gris sobre el lienzo no se notaba; con una carpeta de color pleno,
-	// sus picos asomaban fuera del redondeo (visto en ventana real).
+	// tarjeta; sin eso sus picos asoman fuera del redondeo (visto en ventana real).
 	r.previa.TopLeftCornerRadius, r.previa.TopRightCornerRadius = RadioTarjeta-tema.Borde, RadioTarjeta-tema.Borde
 	if t.Franja {
 		// En la franja lo que era la previsualización es el chip del icono.
@@ -464,27 +463,18 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 // tintasTarjeta son los colores de una tarjeta.
 type tintasTarjeta struct {
 	fondo, texto, apoyo, hundido, velo, filete, mas color.NRGBA
-	// pleno: es la tarjeta de recurso de color pleno.
-	pleno bool
 }
 
-// tintas son los de la superficie blanca o, para una carpeta en la forma Marco, los de
-// la tarjeta de recurso de color pleno: el relleno de su tono y, sobre él, las
-// reasignaciones de `.sytue-card-tone` —el texto y el de apoyo en la tinta del relleno,
-// el panel hundido y el velo a su 14 % y el filete a su 22 %—.
+// tintas son los de la superficie blanca, para un fichero y para una carpeta y en las dos
+// formas. Una carpeta fue en Marco una tarjeta de recurso de color pleno —el relleno de
+// su tono, con el texto, el panel hundido y el filete reasignados a la tinta de ese
+// relleno (`.sytue-card-tone`)— hasta el ADR 0092: una rejilla de bloques saturados pesaba
+// más que los nombres que había que leer en ella. El tono va solo en el chip del icono.
 func (t *TarjetaDrive) tintas(v tema.Variante) tintasTarjeta {
-	if t.Tono == "" || !tema.EsMarco() {
-		return tintasTarjeta{
-			fondo: tema.Color("surface", v), texto: tema.Color("text", v), apoyo: tema.Color("text-subtle", v),
-			hundido: tema.Color("surface-sunken", v), velo: tema.Color("bg-subtle", v),
-			filete: tema.Color("border", v), mas: tema.Color("text-muted", v),
-		}
-	}
-	fondo, tinta := ui.TonoSolido(t.Tono, v)
-	velo := tokens.Aplanar(tinta, 0.14, fondo)
 	return tintasTarjeta{
-		fondo: fondo, texto: tinta, apoyo: tinta, hundido: velo, velo: velo,
-		filete: tokens.Aplanar(tinta, 0.22, fondo), mas: tinta, pleno: true,
+		fondo: tema.Color("surface", v), texto: tema.Color("text", v), apoyo: tema.Color("text-subtle", v),
+		hundido: tema.Color("surface-sunken", v), velo: tema.Color("bg-subtle", v),
+		filete: tema.Color("border", v), mas: tema.Color("text-muted", v),
 	}
 }
 
@@ -506,9 +496,6 @@ func (r *tarjetaRenderer) Refresh() {
 		borde = tema.Color("primary", v)
 	}
 	c := r.t.tintas(v)
-	if c.pleno { // `border-color: transparent`: el de selección es el halo
-		borde = c.fondo
-	}
 	r.caja.Pintar(c.fondo, borde)
 	r.halo.FillColor = color.NRGBA{}
 	if r.t.grosorHalo() > 0 {
@@ -532,16 +519,13 @@ func (r *tarjetaRenderer) Refresh() {
 	r.previa.FillColor = c.hundido
 	r.filete.FillColor = c.filete
 	r.tesela.Poner(r.t.Extension, r.t.Carpeta, v)
-	if c.pleno {
-		r.tesela.SobreTono(c.hundido, c.texto)
-	}
 	if r.t.Franja {
-		// `CardIcon` dentro de la tarjeta de recurso: un velo del 22 % de su tinta, y el
-		// relleno del glifo a su 30 %.
-		chip := tokens.Aplanar(c.texto, 0.22, c.fondo)
+		// `CardIcon`: el glifo sobre el relleno SÓLIDO de su color de grupo, y el relleno
+		// del propio glifo al 30 % de su tinta. Es el único sitio de la tesela con color.
+		chip, tinta := ui.TonoSolido(r.t.Tono, v)
 		r.previa.FillColor = chip
-		r.carpeta.TenirCon(c.texto)
-		r.carpeta.Acento(tokens.Aplanar(c.texto, 0.30, chip))
+		r.carpeta.TenirCon(tinta)
+		r.carpeta.Acento(tokens.Aplanar(tinta, 0.30, chip))
 	}
 	if r.imagen != nil {
 		// Con miniatura, la tesela no se pinta: una imagen con transparencias la

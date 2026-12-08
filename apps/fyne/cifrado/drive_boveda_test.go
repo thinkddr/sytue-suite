@@ -166,8 +166,11 @@ func TestVaultFactoryRejectsForeignVaultAndClosesIt(t *testing.T) {
 }
 
 // Antes de vaciar la bóveda de Drive se suelta la fuente del servidor: con una
-// reautenticación (misma cuenta) o una época cambiada se reintenta una vez; con otra
-// cuenta tras entrar, no se suelta nada.
+// reautenticación (misma cuenta) se reintenta una vez; con otra cuenta tras entrar, no
+// se suelta nada; con la época cambiada, tampoco, ni se repite.
+//
+// VISTO EN ROJO (2026-12-06): repitiendo tras api.ErrFuenteCambiada, «época cambiada:
+// no repite» daba «error <nil>, quería api: la fuente del servidor ha cambiado».
 func TestSoltarFuenteAntesDeVaciar(t *testing.T) {
 	falla := errors.New("sin red")
 	casos := []struct {
@@ -183,7 +186,7 @@ func TestSoltarFuenteAntesDeVaciar(t *testing.T) {
 		{nombre: "reautentica", errores: []error{api.ErrReautenticacion, nil}, misma: true, llamadas: 2, entradas: 1},
 		{nombre: "otra cuenta", errores: []error{api.ErrReautenticacion}, llamadas: 1, entradas: 1, quiere: auth.ErrAuthorizationChanged},
 		{nombre: "no entra", errores: []error{api.ErrReautenticacion}, entrar: falla, llamadas: 1, entradas: 1, quiere: falla},
-		{nombre: "época cambiada", errores: []error{api.ErrFuenteCambiada, nil}, llamadas: 2},
+		{nombre: "época cambiada: no repite", errores: []error{api.ErrFuenteCambiada, nil}, llamadas: 1, quiere: api.ErrFuenteCambiada},
 		{nombre: "falla", errores: []error{falla}, llamadas: 1, quiere: falla},
 	}
 	for _, c := range casos {
@@ -280,7 +283,7 @@ func TestFuenteDriveRetenida(t *testing.T) {
 			if modo != c.quiero || !errors.Is(err, c.falla) {
 				t.Fatalf("= %q, %v; quería %q, %v", modo, err, c.quiero, c.falla)
 			}
-			// La época que enseña es la que soltará Soltar (soltarLaVista).
+			// La época que enseña es la que soltará Soltar (soltarVista).
 			if quiere := c.servidor.estado.Epoch; modo != "" && epoca != quiere || modo == "" && epoca != "" {
 				t.Fatalf("enseña la época %q; quería %q", epoca, quiere)
 			}
@@ -291,41 +294,66 @@ func TestFuenteDriveRetenida(t *testing.T) {
 	}
 }
 
-// Soltar la fuente retenida suelta la época que la persona vio al marcar la casilla, no
-// la que haya cuando pulsa. Si mientras la vista estaba abierta otro dispositivo soltó
-// esa época y empezó otra (y escribió en ella), soltar la nueva perdía lo escrito sin
-// que nadie lo hubiera visto: ahora no se suelta nada y se vuelve a mirar. Ya en
-// `legacy`, no hay nada que soltar.
+// Antes de vaciar, el Drive suelta la época que había al confirmar, y la repite tal cual
+// al volver de identificarse otra vez: el servidor la compara en el mismo paso que suelta.
+// Antes leía la época en cada intento y, tras identificarse (minutos), soltaba la de ese
+// momento, que podía haber empezado otro dispositivo. Y antes de cada intento mira que la
+// bóveda siga como se vio: si alguien escribió en ella, no suelta nada (soltar es
+// irreversible, y el vaciado de detrás se negaría). Ya en `legacy`, nada que soltar.
 //
-// VISTO EN ROJO (2026-12-06): soltando sin mirar la época, «otra época: no suelta» daba
-// «= <nil>, soltó true; quería api: la fuente del servidor ha cambiado, soltar false».
-func TestSoltarLaVista(t *testing.T) {
+// VISTO EN ROJO (2026-12-06): leyendo la época en cada intento, «otra época al volver
+// de identificarse» daba «= <nil>, soltó [0f8fad5b-d9cb-469f-a165-70867728950e
+// 6ba7b810-9dad-41d1-80b4-00c04fd430c8]; quería <nil>, [0f8fad5b-d9cb-469f-a165-70867728950e
+// 0f8fad5b-d9cb-469f-a165-70867728950e]». Sin mirar la bóveda, «la bóveda cambió: no
+// suelta» daba «= <nil>, soltó [0f8fad5b-d9cb-469f-a165-70867728950e]; quería pqvault:
+// la bóveda cambió desde que se vio; no se vació, []», y «la bóveda cambió al volver de
+// identificarse», «= <nil>, soltó [0f8fad5b-d9cb-469f-a165-70867728950e
+// 0f8fad5b-d9cb-469f-a165-70867728950e]; quería pqvault: la bóveda cambió desde que se
+// vio; no se vació, [0f8fad5b-d9cb-469f-a165-70867728950e]».
+func TestSoltarAntesDeVaciar(t *testing.T) {
 	falla := errors.New("sin red")
-	otra := fuenteDrive("frozen")
+	otra := fuenteDrive("private")
 	otra.Epoch = "6ba7b810-9dad-41d1-80b4-00c04fd430c8"
+	visto := api.PQVaultExpect{VaultID: "!pqv_1:sytue.eu", Version: 7}
+	escrita := api.PQVaultState{VaultID: visto.VaultID, Version: visto.Version + 1}
 	casos := []struct {
-		nombre   string
-		servidor estadoDriveFalso
-		vista    string
-		suelta   bool
-		quiere   error
+		nombre string
+		// antes es el servidor al confirmar; despues, al volver de identificarse.
+		antes, despues estadoDriveFalso
+		reautentica    bool
+		sueltas        []string
+		quiere         error
 	}{
-		{nombre: "la época que se vio", servidor: estadoDriveFalso{estado: fuenteDrive("frozen")}, vista: epocaDrive, suelta: true},
-		{nombre: "privada en la época que se vio", servidor: estadoDriveFalso{estado: fuenteDrive("private")}, vista: epocaDrive, suelta: true},
-		{nombre: "otra época: no suelta", servidor: estadoDriveFalso{estado: otra}, vista: epocaDrive, quiere: api.ErrFuenteCambiada},
-		{nombre: "se vio en legacy y ya está congelada: no suelta", servidor: estadoDriveFalso{estado: fuenteDrive("frozen")}, quiere: api.ErrFuenteCambiada},
-		{nombre: "ya en legacy: nada que soltar", servidor: estadoDriveFalso{estado: fuenteDrive("legacy")}, vista: epocaDrive},
-		{nombre: "sin saber la fuente: no suelta", servidor: estadoDriveFalso{errEstado: falla}, vista: epocaDrive, quiere: falla},
+		{nombre: "la época de al confirmar", antes: estadoDriveFalso{estado: fuenteDrive("frozen")}, sueltas: []string{epocaDrive}},
+		{nombre: "otra época al volver de identificarse", antes: estadoDriveFalso{estado: fuenteDrive("private")}, despues: estadoDriveFalso{estado: otra}, reautentica: true, sueltas: []string{epocaDrive, epocaDrive}},
+		{nombre: "ya en legacy: nada que soltar", antes: estadoDriveFalso{estado: fuenteDrive("legacy")}},
+		{nombre: "sin saber la fuente: no suelta", antes: estadoDriveFalso{errEstado: falla}, quiere: falla},
+		{nombre: "la bóveda cambió: no suelta", antes: estadoDriveFalso{estado: fuenteDrive("frozen"), llaves: escrita}, quiere: pqvault.ErrChanged},
+		{nombre: "la bóveda cambió al volver de identificarse", antes: estadoDriveFalso{estado: fuenteDrive("frozen")}, despues: estadoDriveFalso{estado: fuenteDrive("frozen"), llaves: escrita}, reautentica: true, sueltas: []string{epocaDrive}, quiere: pqvault.ErrChanged},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
-			solto := false
-			err := soltarLaVista(t.Context(), &c.servidor, scopeDriveBoveda, c.vista, func(context.Context) error {
-				solto = true
+			servidor := c.antes
+			if servidor.llaves.VaultID == "" {
+				servidor.llaves = api.PQVaultState{VaultID: visto.VaultID, Version: visto.Version}
+			}
+			if c.despues.llaves.VaultID == "" {
+				c.despues.llaves = servidor.llaves
+			}
+			var sueltas []string
+			err := soltarAntesDeVaciar(t.Context(), &servidor, scopeDriveBoveda, visto, func(_ context.Context, epoca string) error {
+				sueltas = append(sueltas, epoca)
+				if c.reautentica && len(sueltas) == 1 {
+					return api.ErrReautenticacion
+				}
 				return nil
-			})
-			if !errors.Is(err, c.quiere) || solto != c.suelta {
-				t.Fatalf("= %v, soltó %v; quería %v, soltar %v", err, solto, c.quiere, c.suelta)
+			}, func(context.Context) error {
+				// Mientras la persona se identifica, el servidor cambia.
+				servidor = c.despues
+				return nil
+			}, func() bool { return true })
+			if !errors.Is(err, c.quiere) || !slices.Equal(sueltas, c.sueltas) {
+				t.Fatalf("= %v, soltó %v; quería %v, %v", err, sueltas, c.quiere, c.sueltas)
 			}
 		})
 	}

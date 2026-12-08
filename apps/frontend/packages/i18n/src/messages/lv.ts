@@ -77,8 +77,14 @@ export const lv: Catalog = {
   'vault.emptyBody':
     'Dati, ko šī lietotne šifrēja ar zaudēto atslēgu, tiks dzēsti no Sytue, un tiks izveidota jauna atslēga. Pārējais jūsu konts netiek skarts. To nevar atsaukt.',
   'vault.emptyUnderstood': 'Saprotu, ka ar zaudēto atslēgu šifrētie dati tiks dzēsti',
+  'vault.emptyMailBody':
+    'Šīs lietotnes šifrētais pasts tiks dzēsts no Sytue, un tiks izveidota jauna atslēga. Mail sāk no jauna ar kopiju, ko serveris saglabāja, kad jūsu pasts pārgāja uz šifrēšanu; ja tas bija šifrēts no paša sākuma, tas sāk tukšs. Tiek zaudēts tas, kas ir tikai glabātuvē: pasts, kas saņemts, kopš tas ir tur, nosūtītā kopija un veiktās izmaiņas (mapes, melnraksti, paraksti un filtri). Ieplānotie sūtījumi, kas vēl nav nosūtīti, netiks nosūtīti. Šīs ierīces iestatījumi un pārējais jūsu konts netiek skarts. To nevar atsaukt.',
+  'vault.emptyMailUnderstood':
+    'Saprotu, ka tiks dzēsts saņemtais pasts un Mail veiktais, kopš tas ir glabātuvē',
   'vault.failed':
     'Šifrētos datus neizdevās atvērt. Mēģiniet vēlreiz vai pierakstieties Sytue ID vēlreiz. Ja atslēga ir zaudēta, varat iztukšot šīs lietotnes šifrētos datus.',
+  'vault.failedMail':
+    'Jūsu šifrēto pastu neizdevās atvērt. Mēģiniet vēlreiz vai pierakstieties Sytue ID vēlreiz. Ja tas joprojām neatveras, varat to iztukšot; pirms tam redzēsiet, kas tiek zaudēts.',
   'vault.accessDenied':
     'Jūsu kontam pašlaik nav piekļuves saviem šifrētajiem datiem šajā organizācijā. Ja domājat, ka tā ir kļūda, sazinieties ar savas organizācijas administrāciju.',
   'vault.moreInfo': 'Vairāk informācijas',

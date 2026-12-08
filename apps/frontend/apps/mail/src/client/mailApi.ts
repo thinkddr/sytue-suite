@@ -458,6 +458,89 @@ export interface ScheduledItem {
   createdAt: string;
 }
 
+/**
+ * Por qué un envío que estaba en la cola no saldrá, con el correo en la bóveda
+ * (`api.MailEnvioSaltado` del núcleo):
+ *  - `traspaso`: se canceló al pasar el correo a la bóveda o al vaciarla;
+ *  - `dudoso`: alguien lo estaba enviando y no se pudo cancelar: puede que saliera;
+ *  - `cancelando`: es de otro catálogo y el relevo aún no ha contestado;
+ *  - `''`: su fila no vale aquí (otra versión, otra época).
+ */
+export type MotivoSaltado = '' | 'traspaso' | 'dudoso' | 'cancelando';
+
+/** Un envío que no saldrá (sección «No saldrán» de «Programados»). */
+export interface SkippedSend extends ScheduledItem {
+  motivo: MotivoSaltado;
+  /** Si la persona lo puede quitar de la lista; los demás se van solos. */
+  descartable: boolean;
+}
+
+/**
+ * Sin la bóveda no hay envíos saltados: la cola es la del servidor. Están aquí
+ * porque `usePrivateMailApi` devuelve este módulo cuando no hay bóveda, y una
+ * función que faltase sería `undefined` al llamarla.
+ */
+export function listSkippedSends(): Promise<SkippedSend[]> {
+  return Promise.resolve([]);
+}
+
+/** Sin la bóveda no hay nada que quitar (ver `listSkippedSends`). */
+export function discardSkippedSend(_id: string): Promise<void> {
+  return Promise.resolve();
+}
+
+/**
+ * Un envío que se quedó en la cola del SERVIDOR al pasar el correo a la bóveda
+ * (`mail.RetainedOutbound` del núcleo): sección «Del servidor, sin enviar» de
+ * «Programados». No se reintenta solo; enviarlo es un consentimiento nuevo.
+ */
+export interface RetainedSend {
+  /** El id de la fila retenida, el que pide `sendRetained`. */
+  id: string;
+  from: string;
+  recipients: string[];
+  subject: string;
+  /** Estado en el servidor al traspasar (`queued`, `sending`, `sent`, `bounced`…). */
+  state: string;
+  releaseAt: string;
+  /** Si se puede enviar: retenido, sin ningún intento y con un sobre válido. */
+  eligible: boolean;
+  /**
+   * Ya se pidió enviarlo, desde aquí o desde otro dispositivo (el núcleo lo mira en su
+   * diario, en el catálogo y en el servidor de envío): no se enseña.
+   */
+  prepared: boolean;
+  /**
+   * Se podría enviar, pero el servidor de envío no contestó y no se sabe si otro
+   * dispositivo ya lo pidió. «Enviar» lo vuelve a preguntar; el aviso al cargar no lo
+   * cuenta.
+   */
+  unconfirmed: boolean;
+}
+
+/**
+ * El `code` con que `sendRetained` dice que ya se pidió enviarlo, desde aquí o desde
+ * otro dispositivo (el relevo tiene su operación): salió, está programado o se
+ * canceló, y la operación no se puede pedir otra vez. No es un fallo: no hay nada que
+ * reintentar.
+ */
+export const RETAINED_ALREADY = 'retained_already_requested';
+
+/** Sin la bóveda no hay nada retenido: la cola sigue siendo la del servidor. */
+export function listRetainedOutbound(): Promise<RetainedSend[]> {
+  return Promise.resolve([]);
+}
+
+/** Sin la bóveda no hay nada que enviar desde aquí (ver `listRetainedOutbound`). */
+export function sendRetained(_id: string): Promise<never> {
+  return Promise.reject(new MailHttpError(409, 'private_mail_operation_unavailable'));
+}
+
+/** Sin la bóveda no hay nada retenido que quitar (ver `listRetainedOutbound`). */
+export function discardRetained(_id: string): Promise<void> {
+  return Promise.resolve();
+}
+
 /** Lista una página (keyset) de los programados pendientes del usuario. */
 export function listScheduled(
   cursor?: string,

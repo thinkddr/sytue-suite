@@ -479,7 +479,7 @@
   /* El título de la página, escrito una vez: grande pero sin gritar (el 800 de la hoja de
      Marco es para la cabecera de un panel, no para una libreta). */
   .notes-page-title {
-    @apply text-text text-[1.625rem] leading-[2rem] font-bold tracking-[-0.015em] first-letter:uppercase sm:text-[1.875rem] sm:leading-[2.375rem];
+    @apply text-text text-[1.625rem] leading-[2rem] font-semibold tracking-[-0.015em] first-letter:uppercase sm:text-[1.875rem] sm:leading-[2.375rem];
   }
   /* Un rótulo de grupo dentro de una página: el día o el cuaderno de unas tareas. En
      minúsculas y en gris, como un margen escrito a lápiz; las versalitas espaciadas eran
@@ -727,7 +727,7 @@
     @apply mx-auto max-w-[46rem];
   }
   .notes-sheet-title {
-    @apply text-[1.625rem]! leading-[2rem] font-bold! tracking-[-0.015em];
+    @apply text-[1.625rem]! leading-[2rem] font-semibold! tracking-[-0.015em];
   }
 
   /* Filas de las páginas (tareas, resultados, archivo, papelera). */

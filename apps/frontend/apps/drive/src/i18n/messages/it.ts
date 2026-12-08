@@ -273,6 +273,7 @@ export const it: AppCatalog<typeof en> = {
   'files.loadMore': 'Carica altri',
   'files.loadMoreFailed': 'Non è stato possibile caricare altri file.',
   'files.retry': 'Riprova',
+  'files.refresh': 'Aggiorna',
   'files.cancel': 'Annulla',
   'files.create': 'Crea',
 
@@ -779,4 +780,19 @@ export const it: AppCatalog<typeof en> = {
   'preview.next': 'Successivo',
   'preview.position': '{current} di {total}',
   'preview.unsupported': 'Nessuna anteprima per questo tipo di file.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Ancora sul server',
+  'servidor.subtitle':
+    'Il server continua a conservare e servire questo: ciò che condividi, ciò che è arrivato dopo la cifratura dei tuoi dati e ciò che è cambiato da allora.',
+  'servidor.shared': 'Condiviso',
+  'servidor.changed': 'Modificato dopo la cifratura',
+  'servidor.inVault':
+    'I tuoi dati cifrati ne hanno una copia del momento della cifratura; questa è quella che vedono le persone con cui lo condividi.',
+  'servidor.link': 'Link pubblico',
+  'servidor.stopSharing': 'Interrompi la condivisione',
+  'servidor.stopped': 'Non è più condiviso.',
+  'servidor.stopFailed': 'Non è stato possibile interrompere la condivisione. Riprova.',
+  'servidor.loadFailed': 'Non è stato possibile caricare ciò che è ancora sul server.',
+  'servidor.back': 'Indietro',
 };

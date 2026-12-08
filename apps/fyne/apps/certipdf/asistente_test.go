@@ -81,10 +81,10 @@ func TestElAsistenteSeColocaComoEnLaWeb(t *testing.T) {
 		casiTexto(t, que+" ancho", o.Size().Width, ancho)
 		cerca(t, que+" alto", o.Size().Height, alto)
 	}
-	caja("«Resumir»", botones["Resumir"], 8, 195, 74.04688, 32)
-	caja("«Puntos clave»", botones["Puntos clave"], 86.04688, 195, 100.95313, 32)
-	caja("el campo", a.pregunta, 8, 235, 184.45313, 36)
-	caja("«Preguntar»", botones["Preguntar"], 196.45313, 235, 82.54688, 32)
+	caja("«Resumir»", botones["Resumir"], 8, 195, 76.062, 32)
+	caja("«Puntos clave»", botones["Puntos clave"], 88.062, 195, 102.906, 32)
+	caja("el campo", a.pregunta, 8, 235, 182.953, 36)
+	caja("«Preguntar»", botones["Preguntar"], 194.953, 235, 84.047, 32)
 	if !botones["Preguntar"].Inerte {
 		t.Error("«Preguntar» sin pregunta tiene que estar apagado")
 	}
@@ -118,10 +118,10 @@ func TestElAsistenteSeColocaComoEnLaWeb(t *testing.T) {
 	}{
 		{"Resumen", 8, 279},
 		{"El", 8, 301},
-		{"las", 114.64063, 301},
+		{"las", 114.016, 301},
 		{"1.200", 141.17188, 317},
-		{"Precio:", 19.875, 339},
-		{"Plazo:", 19.875, 361},
+		{"Precio:", 18.75, 339},
+		{"Plazo:", 18.75, 361},
 	} {
 		x := palabras[c.palabra]
 		if x == nil {
@@ -191,7 +191,7 @@ func TestEnUnEscaneoSeLeePrimero(t *testing.T) {
 		t.Fatal("un escaneo no ofrece leerlo")
 	}
 	cerca(t, "«Leer» x", absoluta(leer).X, 17)
-	cerca(t, "«Leer» y", absoluta(leer).Y, 244)
+	cerca(t, "«Leer» y", absoluta(leer).Y, 260)
 	cerca(t, "«Leer» ancho", leer.Size().Width, 253)
-	cerca(t, "«Resumir» y", absoluta(botones["Resumir"]).Y, 293)
+	cerca(t, "«Resumir» y", absoluta(botones["Resumir"]).Y, 309)
 }

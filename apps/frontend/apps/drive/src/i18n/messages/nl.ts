@@ -245,6 +245,7 @@ export const nl: AppCatalog<typeof en> = {
   'files.loadMore': 'Meer laden',
   'files.loadMoreFailed': 'Er konden geen bestanden meer worden geladen.',
   'files.retry': 'Opnieuw proberen',
+  'files.refresh': 'Vernieuwen',
   'files.cancel': 'Annuleren',
   'files.create': 'Maken',
   'files.error.sessionTitle': 'Je sessie is verlopen',
@@ -725,4 +726,19 @@ export const nl: AppCatalog<typeof en> = {
   'preview.next': 'Volgende',
   'preview.position': '{current} van {total}',
   'preview.unsupported': 'Er is geen voorbeeld voor dit bestandstype.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Nog op de server',
+  'servidor.subtitle':
+    'De server bewaart en levert dit nog steeds: wat je deelt, wat erbij is gekomen nadat je gegevens werden versleuteld en wat sindsdien is gewijzigd.',
+  'servidor.shared': 'Gedeeld',
+  'servidor.changed': 'Gewijzigd sinds de versleuteling',
+  'servidor.inVault':
+    'Je versleutelde gegevens bevatten een kopie van het moment van versleutelen; deze hier zien de mensen met wie je het deelt.',
+  'servidor.link': 'Openbare link',
+  'servidor.stopSharing': 'Stoppen met delen',
+  'servidor.stopped': 'Het wordt niet meer gedeeld.',
+  'servidor.stopFailed': 'Het delen kon niet worden gestopt. Probeer het opnieuw.',
+  'servidor.loadFailed': 'Wat nog op de server staat, kon niet worden geladen.',
+  'servidor.back': 'Terug',
 };

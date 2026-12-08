@@ -15,7 +15,7 @@ export const sk: AppCatalog<typeof en> = {
   'checkup.all_good': 'Všetko v poriadku: váš účet je dobre chránený.',
   'checkup.dos_pasos': 'Dvojstupňové overenie je vypnuté: na účet stačí samotné heslo.',
   'checkup.recuperacion':
-    'Chýba e-mail aj telefón na obnovenie: pri strate prístupu nebude cesta späť.',
+    'Bez prístupového kľúča alebo e-mailu na obnovenie mimo Sytue vás zabudnuté heslo môže nechať vonku: schránka v Sytue sa bez prihlásenia neotvorí. Pridajte jedno alebo druhé; s prístupovým kľúčom sa prihlásite bez hesla.',
   'checkup.sesiones': 'Relácie otvorené na iných zariadeniach: {count}',
   'checkup.contrasenas_app': 'Heslá aplikácií nepoužité 90 dní: {count}',
   'checkup.dispositivos': 'Dôveryhodné zariadenia nevidené 90 dní: {count}',
@@ -82,6 +82,18 @@ export const sk: AppCatalog<typeof en> = {
     'Váš uložený podpis sa odstráni. Už podpísané dokumenty si ho zachovajú; pri ďalšom ručnom podpise ho budete musieť nakresliť znova.',
   'security.title': 'Zabezpečenie',
   'security.failed': 'Niečo sa pokazilo. Skúste to znova.',
+  'security.too_many': 'Príliš veľa pokusov. Počkajte niekoľko minút a skúste to znova.',
+  'security.password.not_valid':
+    'Nové heslo nespĺňa požiadavky. Skontrolujte zoznam a skúste to znova.',
+  'security.mfa.not_verified': 'Kód alebo heslo nie sú správne.',
+  'security.mfa.already_on':
+    'Dvojkrokové overenie je už zapnuté. Pred opätovným nastavením ho vypnite.',
+  'security.mfa.code_wrong':
+    'Tento kód nie je správny. Skontrolujte čas v zariadení a skúste to znova.',
+  'security.mfa.no_setup': 'Neprebieha žiadne nastavenie. Začnite znova.',
+  'security.mfa.not_on': 'Dvojkrokové overenie nie je zapnuté.',
+  'security.passkeys.only_factor':
+    'Tento prístupový kľúč je váš jediný spôsob, ako dokončiť dvojkrokové overenie. Najprv nastavte overovaciu aplikáciu alebo dvojkrokové overenie vypnite.',
   'security.password.title': 'Heslo',
   'security.password.warning': 'Zmena vás odhlási všade, aj tu.',
   'security.password.current': 'Aktuálne heslo',
@@ -115,6 +127,8 @@ export const sk: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Na vypnutie zadajte aktuálny kód alebo svoje heslo.',
   'security.mfa.code_or_password': 'Kód z aplikácie',
   'security.mfa.new_codes': 'Nové kódy na obnovenie',
+  'security.mfa.reautenticar':
+    'Zapnúť dvojstupňové overenie alebo vytvoriť nové záchranné kódy sa dá len krátko po prihlásení. Prihláste sa znova a skúste to ešte raz.',
   'security.codes.title': 'Kódy na obnovenie',
   'security.codes.once':
     'Zobrazia sa iba raz. Uložte si ich na bezpečné miesto: každý funguje len jedenkrát.',
@@ -197,6 +211,10 @@ export const sk: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Tento kľúč je v tomto účte už zaregistrovaný.',
   'security.passkeys.no_soportado': 'Tento prehliadač nepodporuje prístupové kľúče.',
   'security.passkeys.error': 'Prístupový kľúč sa nepodarilo pridať. Skúste to znova.',
+  'security.passkeys.reautenticar':
+    'Pridať alebo odstrániť prístupový kľúč sa dá len do piatich minút od prihlásenia. Prihláste sa znova a skúste to ešte raz.',
+  'security.passkeys.sin_prf':
+    'Prístupový kľúč bol pridaný. Slúži na prihlásenie, ale nemôže otvoriť vaše šifrované údaje: tento overovač alebo tento prehliadač to nepodporuje. Pridajte ďalší; kľúč tohto zariadenia zvyčajne stačí.',
   'plan.title': 'Plán a úložisko',
   'plan.loading': 'Načítava sa váš plán…',
   'plan.free': 'Bezplatný plán',

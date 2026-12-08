@@ -56,26 +56,74 @@ func vaciarArreglaDrive(err error) bool {
 	return errors.Is(err, privateDrive.ErrSource) || privateDrive.ImportCheck(err) != ""
 }
 
-// ConVaciarTrasFallo es esta salida para un anfitrión de fuera del paquete: la app
-// Drive (secciones/drive), que monta su bóveda con sus propias piezas y sin ella se
-// quedaba en «Reintentar» con un Drive que no carga. Pone «Vaciar» en `vacio` solo si
-// `err` es de lo guardado (vaciarArreglaDrive); si no, `vacio` se queda con su
-// «Reintentar». Al pulsarlo, `enseñar` recibe la confirmación, cuyo «Atrás» vuelve a
-// `vacio`. `vaciar` solo se llama con la casilla marcada.
-func ConVaciarTrasFallo(vacio *ui.Vacio, err error, translate func(string) string, enseñar func(fyne.CanvasObject), vaciar func()) {
+// conVaciarSiArregla pone «Vaciar» en el aviso de un Drive cuya bóveda abrió solo si el
+// fallo es de lo guardado (vaciarArreglaDrive). Es la regla de las dos que lo ofrecen,
+// en un solo sitio: Photos y PDF (anfitrionDrive.fallarAbierta) y la app Drive
+// (ConVaciarTrasFallo).
+func conVaciarSiArregla(vacio *ui.Vacio, err error, translate func(string) string, pedir func()) {
 	if !vaciarArreglaDrive(err) {
 		return
 	}
-	conSalidaVaciar(vacio, translate, func() {
-		enseñar(confirmacionVaciar(translate, vaciar, func() { enseñar(vacio) }))
+	conSalidaVaciar(vacio, translate, pedir)
+}
+
+// SalidasTrasFallo son las salidas del aviso de un Drive cuya bóveda abrió y no cargó
+// (ConVaciarTrasFallo). Van con nombre para que no se puedan cruzar: cruzadas,
+// «Reintentar» vaciaba sin pedir confirmación.
+type SalidasTrasFallo struct {
+	// Vaciar es «Vaciar» ya confirmado: solo se llama con la casilla marcada.
+	Vaciar func()
+	// Reintentar, si está, sustituye al «Reintentar» del aviso: cierra lo de esta cuenta
+	// y abre una puerta nueva, como Photos y PDF (anfitrionDrive.reintentar). Volver a
+	// inicializar el mismo repositorio no mira la fuente: una fuente retenida que apareció
+	// después de abrir la puerta (otro dispositivo la congeló, o la importación se paró en
+	// `foreign_epoch`) se quedaba en «Reintentar» sin «Soltar» hasta cerrar la app. La
+	// puerta nueva la mira (PuertaBovedaConfig.Retenida) y la enseña con su salida.
+	Reintentar func()
+}
+
+// ConVaciarTrasFallo son estas salidas para un anfitrión de fuera del paquete: la app
+// Drive (secciones/drive), que monta su bóveda con sus propias piezas y sin ella se
+// quedaba en «Reintentar» con un Drive que no carga. Pone «Vaciar» en `vacio` solo si
+// `err` es de lo guardado (vaciarArreglaDrive); si no, `vacio` se queda con su
+// «Reintentar», que con salidas.Reintentar abre una puerta nueva. Al pulsar «Vaciar»,
+// `enseñar` recibe la confirmación, cuyo «Atrás» vuelve a `vacio`.
+func ConVaciarTrasFallo(vacio *ui.Vacio, err error, translate func(string) string, enseñar func(fyne.CanvasObject), salidas SalidasTrasFallo) {
+	if salidas.Reintentar != nil {
+		vacio.Accion = ui.NuevoBoton(translate("action.retry"), salidas.Reintentar)
+		vacio.Refresh()
+	}
+	conVaciarSiArregla(vacio, err, translate, func() {
+		enseñar(confirmacionVaciar(translate, "drive", salidas.Vaciar, func() { enseñar(vacio) }))
 	})
 }
 
+// clavesDeVaciar son los textos de «Vaciar» de un producto: lo que dice la
+// confirmación, lo que marca su casilla y el aviso del fallo que la ofrece.
+type clavesDeVaciar struct {
+	cuerpo, casilla, fallo string
+}
+
+// clavesVaciar dice qué se pierde al vaciar, según el producto. El texto común
+// («los datos cifrados de esta app») en el correo se quedaba corto: lo que se pierde
+// es el correo que solo está en la bóveda (el recibido desde que está en ella, la
+// copia de lo enviado, lo cambiado en Mail) y los programados que no han salido; lo
+// que guardó el servidor al pasar vuelve. Es la frase de la web (PqVaultGate,
+// `textosVaciar`), de las mismas claves.
+func clavesVaciar(producto string) clavesDeVaciar {
+	if producto == "mail" {
+		return clavesDeVaciar{cuerpo: "vault.emptyMailBody", casilla: "vault.emptyMailUnderstood", fallo: "vault.failedMail"}
+	}
+	return clavesDeVaciar{cuerpo: "vault.emptyBody", casilla: "vault.emptyUnderstood", fallo: "vault.failed"}
+}
+
 // confirmacionVaciar es la confirmación de vaciar, con su casilla obligatoria:
-// `vaciar` solo se llama con la casilla marcada; `volver` vuelve al aviso.
-func confirmacionVaciar(translate func(string) string, vaciar, volver func()) fyne.CanvasObject {
+// `vaciar` solo se llama con la casilla marcada; `volver` vuelve al aviso. Lo que
+// dice depende del producto (clavesVaciar).
+func confirmacionVaciar(translate func(string) string, producto string, vaciar, volver func()) fyne.CanvasObject {
+	claves := clavesVaciar(producto)
 	var accion *ui.Boton
-	entiendo := ui.NuevaCasilla(translate("vault.emptyUnderstood"), func(marcada bool) {
+	entiendo := ui.NuevaCasilla(translate(claves.casilla), func(marcada bool) {
 		accion.Inerte = !marcada
 		accion.Refresh()
 	})
@@ -88,7 +136,7 @@ func confirmacionVaciar(translate func(string) string, vaciar, volver func()) fy
 	accion.Inerte = true
 	atras := ui.NuevoBoton(translate("action.back"), volver)
 	atras.Variante = ui.Secundario
-	cuerpo := widget.NewLabel(translate("vault.emptyBody"))
+	cuerpo := widget.NewLabel(translate(claves.cuerpo))
 	cuerpo.Wrapping = fyne.TextWrapWord
 	return container.NewVBox(
 		widget.NewLabelWithStyle(translate("vault.emptyTitle"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),

@@ -662,16 +662,34 @@ var ErrNoRecuperable = errors.New("la cuenta no se puede restaurar")
 // CloseUser da de baja una cuenta dejando rastro, y revoca sus credenciales en
 // la misma transacción. Devuelve false si la cuenta ya estaba dada de baja
 // (idempotente: repetirlo no es un error, pero tampoco reescribe quién la dio).
+//
+// Es la baja de administración, de plataforma y del propio store, y falla
+// cerrada: si Rooms no confirma la revocación de Matrix, no cambia nada
+// (suspendExternalAccount). «Cerrada en Sytue ID ⇒ revocada en Matrix» es lo que
+// hace que un corte de administración corte de verdad.
 func (s *Store) CloseUser(ctx context.Context, q pg.Querier, id, porID, motivo string) (bool, error) {
+	return s.cerrarCuenta(ctx, q, id, porID, motivo, false)
+}
+
+// cerrarCuenta es CloseUser. Con aPeticionSuya —la baja que pide la propia
+// persona o la supresión RGPD— no espera a Rooms: si no contesta, la revocación
+// queda en el outbox y la baja se confirma (revocarCuentaSinEsperar).
+func (s *Store) cerrarCuenta(ctx context.Context, q pg.Querier, id, porID, motivo string, aPeticionSuya bool) (bool, error) {
 	if s.needsExternalAccessTransaction(q) {
 		var changed bool
 		err := s.InTx(ctx, func(tx pg.Querier) (err error) {
-			changed, err = s.CloseUser(ctx, tx, id, porID, motivo)
+			changed, err = s.cerrarCuenta(ctx, tx, id, porID, motivo, aPeticionSuya)
 			return err
 		})
 		return changed, err
 	}
-	if err := s.suspendExternalAccount(ctx, q, id, domain.StatusDeleted); err != nil {
+	var err error
+	if aPeticionSuya {
+		err = s.revocarCuentaSinEsperar(ctx, q, id)
+	} else {
+		err = s.suspendExternalAccount(ctx, q, id, domain.StatusDeleted)
+	}
+	if err != nil {
 		return false, err
 	}
 	tag, err := q.Exec(ctx, `UPDATE users

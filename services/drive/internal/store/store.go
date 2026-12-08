@@ -1651,13 +1651,22 @@ func restoreFolderTx(ctx context.Context, tx pgx.Tx, tenant string, id uuid.UUID
 // lleva ambitoSQL y se hace con la puerta de mantenimiento abierta (ver
 // conTodaLaOrganizacion): sin ella, con la RLS evaluada, una purga manual solo
 // vería su ámbito y daría por huérfano un blob que otro sigue usando.
+//
+// La fuente retenida de la bóveda también cuenta (drive_private_storage_source_blobs,
+// 0036): la importación lee el blob de ahí aunque la fila del fichero ya no exista.
+// Desde la valla por elemento (0047, ADR 0091) un fichero capturado y compartido se
+// puede purgar —Docs lo hace sin pasar por la puerta HTTP— y, sin esta línea, su
+// blob se borraba de S3 con la bóveda a medio importar. La instantánea es
+// inmutable y no se retira todavía, así que esos blobs se quedan hasta que exista
+// la retirada; la cuota sí se libera con la fila.
 func blobReferenced(ctx context.Context, tx pgx.Tx, tenant, storageKey string) (bool, error) {
 	var referenced bool
 	err := conTodaLaOrganizacion(ctx, tx, func() error {
 		return tx.QueryRow(ctx, `
 			SELECT EXISTS (SELECT 1 FROM files         WHERE tenant=$1 AND storage_key=$2)
 			    OR EXISTS (SELECT 1 FROM file_versions WHERE tenant=$1 AND storage_key=$2)
-			    OR EXISTS (SELECT 1 FROM cipher_blobs WHERE tenant=$1 AND storage_key=$2)`,
+			    OR EXISTS (SELECT 1 FROM cipher_blobs WHERE tenant=$1 AND storage_key=$2)
+			    OR EXISTS (SELECT 1 FROM drive_private_storage_source_blobs WHERE tenant=$1 AND storage_key=$2)`,
 			tenant, storageKey).Scan(&referenced)
 	})
 	if err != nil {
@@ -1858,13 +1867,15 @@ func markOrphanedBlobs(ctx context.Context, tx pgx.Tx, tenant string, deleted []
 		keys = append(keys, df.StorageKey)
 	}
 	stillReferenced := make(map[string]bool, len(keys))
-	// Como blobReferenced: toda la organización, no el ámbito de quien purga.
+	// Como blobReferenced: toda la organización, no el ámbito de quien purga, y la
+	// fuente retenida de la bóveda cuenta como referencia.
 	err := conTodaLaOrganizacion(ctx, tx, func() error {
 		rows, err := tx.Query(ctx, `
 			SELECT storage_key FROM files         WHERE tenant=$1 AND storage_key = ANY($2)
 			UNION
 			SELECT storage_key FROM file_versions WHERE tenant=$1 AND storage_key = ANY($2)
-			UNION SELECT storage_key FROM cipher_blobs WHERE tenant=$1 AND storage_key = ANY($2)`,
+			UNION SELECT storage_key FROM cipher_blobs WHERE tenant=$1 AND storage_key = ANY($2)
+			UNION SELECT storage_key FROM drive_private_storage_source_blobs WHERE tenant=$1 AND storage_key = ANY($2)`,
 			tenant, keys)
 		if err != nil {
 			return err

@@ -15,7 +15,7 @@ export const da: AppCatalog<typeof en> = {
   'checkup.all_good': 'Alt er i orden: din konto er godt beskyttet.',
   'checkup.dos_pasos': 'Totrinsbekræftelse er slået fra: din adgangskode alene åbner kontoen.',
   'checkup.recuperacion':
-    'Ingen gendannelses-e-mail eller telefon: mister du adgangen, er der ingen vej tilbage.',
+    'Uden en adgangsnøgle eller en e-mail til gendannelse uden for Sytue kan en glemt adgangskode lukke dig ude: en Sytue-postkasse åbner ikke, før du er logget ind. Tilføj den ene af dem; med en adgangsnøgle logger du ind uden adgangskode.',
   'checkup.sesiones': 'Åbne sessioner på andre enheder: {count}',
   'checkup.contrasenas_app': 'App-adgangskoder ubrugt i 90 dage: {count}',
   'checkup.dispositivos': 'Betroede enheder ikke set i 90 dage: {count}',
@@ -82,6 +82,17 @@ export const da: AppCatalog<typeof en> = {
     'Din gemte underskrift bliver slettet. Dokumenter, du allerede har underskrevet, beholder den; næste gang du underskriver i hånden, skal du tegne den igen.',
   'security.title': 'Sikkerhed',
   'security.failed': 'Noget gik galt. Prøv igen.',
+  'security.too_many': 'For mange forsøg. Vent et par minutter, og prøv igen.',
+  'security.password.not_valid':
+    'Den nye adgangskode opfylder ikke kravene. Se listen, og prøv igen.',
+  'security.mfa.not_verified': 'Koden eller adgangskoden er ikke korrekt.',
+  'security.mfa.already_on':
+    'Totrinsbekræftelse er allerede slået til. Slå den fra, før du sætter den op igen.',
+  'security.mfa.code_wrong': 'Den kode er ikke korrekt. Tjek uret på din enhed, og prøv igen.',
+  'security.mfa.no_setup': 'Der er ingen opsætning i gang. Start forfra.',
+  'security.mfa.not_on': 'Totrinsbekræftelse er ikke slået til.',
+  'security.passkeys.only_factor':
+    'Denne adgangsnøgle er din eneste måde at gennemføre totrinsbekræftelse på. Sæt først en godkendelsesapp op, eller slå totrinsbekræftelse fra.',
   'security.password.title': 'Adgangskode',
   'security.password.warning': 'Hvis du ændrer den, logges du ud overalt, også her.',
   'security.password.current': 'Nuværende adgangskode',
@@ -111,6 +122,8 @@ export const da: AppCatalog<typeof en> = {
     'For at slå den fra skal du angive en aktuel kode eller din adgangskode.',
   'security.mfa.code_or_password': 'Kode fra appen',
   'security.mfa.new_codes': 'Nye gendannelseskoder',
+  'security.mfa.reautenticar':
+    'Det er kun muligt at slå totrinsbekræftelse til eller lave nye gendannelseskoder kort efter login. Log ind igen, og prøv en gang til.',
   'security.codes.title': 'Gendannelseskoder',
   'security.codes.once': 'Vises én gang. Gem dem et sikkert sted: hver kode virker kun én gang.',
   'security.codes.saved': 'Jeg har gemt dem',
@@ -193,6 +206,10 @@ export const da: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Den nøgle er allerede registreret på denne konto.',
   'security.passkeys.no_soportado': 'Denne browser understøtter ikke adgangsnøgler.',
   'security.passkeys.error': 'Adgangsnøglen kunne ikke tilføjes. Prøv igen.',
+  'security.passkeys.reautenticar':
+    'Det er kun muligt at tilføje eller fjerne en adgangsnøgle inden for fem minutter efter login. Log ind igen, og prøv en gang til.',
+  'security.passkeys.sin_prf':
+    'Adgangsnøglen er tilføjet. Den kan bruges til at logge ind, men den kan ikke åbne dine krypterede data: Denne godkender eller denne browser understøtter det ikke. Tilføj en anden; den på denne enhed plejer at virke.',
   'plan.title': 'Abonnement og lagerplads',
   'plan.loading': 'Indlæser dit abonnement…',
   'plan.free': 'Gratis abonnement',

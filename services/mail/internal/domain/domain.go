@@ -228,11 +228,22 @@ type OutboundMessage struct {
 	// Hold != "", es la hora a la que el worker publicará el mensaje.
 	NextRetryAt time.Time `json:"next_retry_at"`
 	// Hold != "" marca una submission diferida (programado/deshacer); Subject se
-	// desnormaliza para pintar la lista de programados sin bajar el .eml.
+	// desnormaliza para pintar la lista de programados sin bajar el .eml, y para
+	// que los avisos a quien escribió digan de qué mensaje hablan.
 	Hold      string    `json:"hold,omitempty"`
 	Subject   string    `json:"subject,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+
+	// Lo que la cola recuerda para avisar a quien escribió (migración 0046). Solo
+	// lo usa el worker; no sale por la API.
+	//
+	// AutoSubmitted: es un mensaje automático (la respuesta de vacaciones), y de su
+	// retraso no se avisa. Recoveries: veces que el barrido la recogió de
+	// 'sending'. DelayNotifiedAt: cuándo se avisó de su retraso; cero, nunca.
+	AutoSubmitted   bool      `json:"-"`
+	Recoveries      int       `json:"-"`
+	DelayNotifiedAt time.Time `json:"-"`
 }
 
 // Address es una dirección de correo parseada (local@domain).

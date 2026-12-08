@@ -15,7 +15,7 @@ export const et: AppCatalog<typeof en> = {
   'checkup.all_good': 'Kõik on korras: teie konto on hästi kaitstud.',
   'checkup.dos_pasos': 'Kaheastmeline kinnitamine on väljas: kontole pääseb ainult parooliga.',
   'checkup.recuperacion':
-    'Taastamise e-posti ega telefoni pole: juurdepääsu kaotamisel pole teed tagasi.',
+    'Ilma pääsuvõtme või väljaspool Sytuet asuva taastamise e-postita võib unustatud parool teid välja jätta: Sytue postkast ei avane enne sisselogimist. Lisage üks neist kahest; pääsuvõtmega logite sisse ilma paroolita.',
   'checkup.sesiones': 'Teistes seadmetes avatud seansid: {count}',
   'checkup.contrasenas_app': '90 päeva kasutamata rakenduseparoolid: {count}',
   'checkup.dispositivos': '90 päeva nägemata usaldusväärsed seadmed: {count}',
@@ -82,6 +82,17 @@ export const et: AppCatalog<typeof en> = {
     'Sinu salvestatud allkiri kustutatakse. Juba allkirjastatud dokumendid säilitavad selle; järgmisel käsitsi allkirjastamisel pead selle uuesti joonistama.',
   'security.title': 'Turvalisus',
   'security.failed': 'Midagi läks valesti. Proovige uuesti.',
+  'security.too_many': 'Liiga palju katseid. Oodake mõni minut ja proovige uuesti.',
+  'security.password.not_valid':
+    'Uus parool ei vasta nõuetele. Vaadake loend üle ja proovige uuesti.',
+  'security.mfa.not_verified': 'Kood või parool ei ole õige.',
+  'security.mfa.already_on':
+    'Kaheastmeline kinnitamine on juba sees. Lülitage see välja, enne kui selle uuesti seadistate.',
+  'security.mfa.code_wrong': 'See kood ei ole õige. Kontrollige seadme kella ja proovige uuesti.',
+  'security.mfa.no_setup': 'Ühtegi seadistamist pole pooleli. Alustage uuesti.',
+  'security.mfa.not_on': 'Kaheastmeline kinnitamine ei ole sees.',
+  'security.passkeys.only_factor':
+    'See pääsuvõti on teie ainus viis kaheastmelise kinnitamise läbimiseks. Seadistage esmalt autentimisrakendus või lülitage kaheastmeline kinnitamine välja.',
   'security.password.title': 'Parool',
   'security.password.warning': 'Selle muutmine logib teid kõikjalt välja, ka siit.',
   'security.password.current': 'Praegune parool',
@@ -110,6 +121,8 @@ export const et: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Väljalülitamiseks sisestage kehtiv kood või oma parool.',
   'security.mfa.code_or_password': 'Kood rakendusest',
   'security.mfa.new_codes': 'Uued taastekoodid',
+  'security.mfa.reautenticar':
+    'Kaheastmelise kinnitamise sisselülitamine või uute taastekoodide loomine on võimalik ainult vahetult pärast sisselogimist. Logige uuesti sisse ja proovige veel kord.',
   'security.codes.title': 'Taastekoodid',
   'security.codes.once':
     'Näidatakse üks kord. Salvestage need turvalisse kohta: iga kood töötab ühe korra.',
@@ -193,6 +206,10 @@ export const et: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'See võti on sellel kontol juba registreeritud.',
   'security.passkeys.no_soportado': 'See brauser ei toeta pääsuvõtmeid.',
   'security.passkeys.error': 'Pääsuvõtit ei õnnestunud lisada. Proovige uuesti.',
+  'security.passkeys.reautenticar':
+    'Pääsuvõtit saab lisada või eemaldada ainult viie minuti jooksul pärast sisselogimist. Logige uuesti sisse ja proovige veel kord.',
+  'security.passkeys.sin_prf':
+    'Pääsuvõti on lisatud. Sellega saab sisse logida, kuid see ei saa teie krüpteeritud andmeid avada: see autentija või see brauser ei toeta seda. Lisage teine; selle seadme oma tavaliselt sobib.',
   'plan.title': 'Pakett ja salvestusruum',
   'plan.loading': 'Teie paketi laadimine…',
   'plan.free': 'Tasuta pakett',

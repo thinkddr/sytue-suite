@@ -621,6 +621,28 @@ export const hu: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'A törléshez már késő; az üzenet elment',
   'scheduled.timeUpdated': 'Időpont frissítve',
   'scheduled.rescheduleGone': 'Az átütemezéshez már késő; az üzenet elment',
+  'scheduled.skippedTitle': 'Nem mennek el',
+  'scheduled.skippedTraspaso':
+    'Nem ment el: törlődött, amikor a levelei átkerültek a széfbe, vagy amikor a széfet kiürítették. Ha még szükség van rá, írja meg újra.',
+  'scheduled.skippedDudoso':
+    'Lehet, hogy elment. Mielőtt újra megírná, nézze meg az elküldött üzenetek között.',
+  'scheduled.skippedCancelando':
+    'Törlés folyamatban: innen nem megy el, és törlődik, amint a küldőkiszolgáló válaszol.',
+  'scheduled.skippedNoVale': 'Innen nem küldhető el.',
+  'scheduled.skippedDiscard': 'Eltávolítás a listáról',
+  'scheduled.skippedDiscardError': 'Nem sikerült eltávolítani a listáról. Próbálja újra később.',
+  'scheduled.skippedNotice': 'Az Ütemezett küldések között van mit ellenőrizni.',
+  'scheduled.skippedView': 'Megtekintés',
+  'scheduled.retainedTitle': 'A szerverről, el nem küldve',
+  'scheduled.retainedBody':
+    'Ezek a szerver várólistáján voltak, amikor a levelei átkerültek a széfbe, és maguktól nem mennek el.',
+  'scheduled.retainedSend': 'Küldés',
+  'scheduled.retainedConfirmNow': 'Most elmegy.',
+  'scheduled.retainedConfirmAt': 'Elmegy: {date}.',
+  'scheduled.retainedQueued': 'Kész: a tervezett időben elmegy.',
+  'scheduled.retainedAlready':
+    'A küldését már kérték, innen vagy egy másik eszközről, és újra nem kérhető.',
+  'scheduled.retainedError': 'Nem sikerült elküldeni. Próbálja újra később.',
   'labels.title': 'Címkék',
   'labels.whatTitle': 'Mi a címke',
   'labels.whatBody':

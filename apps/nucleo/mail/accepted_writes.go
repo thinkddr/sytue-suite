@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 
@@ -129,6 +130,12 @@ func (r *Repository) recoverAcceptedDocumentIntent(ctx context.Context, s storag
 			}
 		}
 		if err := validateDocumentIntent(r.cfg.Scope, s.Binding, id, state, &work); err != nil {
+			if errors.Is(err, errTipoDesconocido) {
+				// La escribió una versión más nueva de la app (ver tiposConocidos). No se
+				// publica ni se borra: se queda en el diario para que la termine ella.
+				// Antes rompía cada operación del buzón en esta pestaña.
+				return nil
+			}
 			return err
 		}
 		recoverCtx := context.WithValue(ctx, recoveredDocumentContextKey{}, true)

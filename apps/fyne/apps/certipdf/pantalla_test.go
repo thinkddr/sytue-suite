@@ -137,7 +137,14 @@ func TestLasClavesDeLaPantallaExistenEnElCatalogo(t *testing.T) {
 		"pdf.menu.compare", "pdf.menu.versions", "pdf.menu.protect", "pdf.menu.sign",
 		"pdf.menu.download", "pdf.menu.print", "pdf.blocked.print",
 		"pdf.download.done", "pdf.download.failed",
+		// Las del formulario de abrir con certificado (certificado.go).
+		"pdf.certificate.title", "pdf.certificate.help", "pdf.dialog.firmar.p12",
+		"pdf.dialog.firmar.p12Clave", "pdf.open.pick", "pdf.password.open",
 	} {
+		pedidas[c] = true
+	}
+	// Y las de los errores que se traducen, entre ellos los del certificado.
+	for _, c := range erroresPDF {
 		pedidas[c] = true
 	}
 

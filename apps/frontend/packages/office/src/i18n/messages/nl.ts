@@ -2325,6 +2325,16 @@ export const nl: AppCatalog<typeof en> = {
     'Voer het wachtwoord in waarmee het is beveiligd. Het wordt nooit opgeslagen.',
   'pdf.password.placeholder': 'Wachtwoord',
   'pdf.password.open': 'Openen',
+  // Abrir con certificado (Adobe.PubSec): no hay contraseña, hay destinatarios.
+  'pdf.certificate.title': 'Dit document is versleuteld voor een certificaat',
+  'pdf.certificate.help':
+    'Het opent alleen met het certificaat van een van de personen voor wie het is versleuteld. Kies het uwe en voer het wachtwoord in: het dient alleen om dit document te openen en wordt nooit opgeslagen.',
+  'pdf.error.certificatePassword': 'Het wachtwoord van het certificaat is onjuist.',
+  'pdf.error.notRecipient':
+    'Dit document is niet versleuteld voor dat certificaat. Open het met het certificaat van een van de personen naar wie het is verstuurd.',
+  'pdf.error.notCertificateEncrypted': 'Dit document is niet met een certificaat versleuteld.',
+  'pdf.error.recipientUnusable':
+    'Een van de certificaten kan het document niet versleutelen: er is een RSA-sleutel of een sleutel op een elliptische kromme nodig die versleuteling toestaat.',
   'pdf.tool.hand': 'Verplaatsen',
   'pdf.tool.highlight': 'Markeren',
   'pdf.tool.underline': 'Onderstrepen',
@@ -2451,7 +2461,7 @@ export const nl: AppCatalog<typeof en> = {
   'pdf.kind.FreeText': 'Tekstvak',
   'pdf.kind.Stamp': 'Stempel',
   'pdf.fields.xfaDynamic':
-    "Dynamisch XFA-formulier: de pagina's worden door de lezer gegenereerd en worden hier niet getoond. Wat je invult wordt opgeslagen en Acrobat of Foxit toont het in het formulier.",
+    "Dynamisch XFA-formulier: de pagina's worden hier opgebouwd uit de sjabloon, zonder de scripts uit te voeren (totalen, paginanummers), dus Acrobat of Foxit kunnen kleine verschillen tonen. Wat je invult wordt in de gegevens opgeslagen.",
   'pdf.fields.empty': 'Dit document heeft geen formuliervelden.',
   'pdf.fields.checked': 'Aangevinkt',
   'pdf.fields.choose': 'Kiezen…',
@@ -2494,11 +2504,26 @@ export const nl: AppCatalog<typeof en> = {
     'Niet gecontroleerd: het document heeft meer handtekeningen dan er gecontroleerd worden.',
   'pdf.verify.reason.serie_negativa': 'Ongeldig certificaat: negatief serienummer.',
   'pdf.verify.reason.algoritmo_debil':
-    'Gebruikt een oud algoritme (SHA-1) dat niet meer als veilig geldt: de handtekening wordt gecontroleerd, maar niet als volledig geldig beschouwd.',
+    'Gebruikt een oud algoritme (SHA-1, of RSA met een sleutel van minder dan 1024 bits) dat niet meer als veilig geldt: de handtekening wordt gecontroleerd, maar niet als volledig geldig beschouwd.',
   'pdf.verify.reason.revocado':
     'Het certificaat van de ondertekenaar was op het relevante moment ingetrokken.',
   'pdf.verify.reason.formulario_relleno':
     'Na het ondertekenen zijn alleen formuliervelden ingevuld.',
+  'pdf.verify.trust': 'Vertrouwen in de ondertekenaar: {source}',
+  'pdf.verify.trustTimestamp': 'Vertrouwen in de tijdstempel: {source}',
+  'pdf.verify.source.anchors': 'ingestelde vertrouwde certificaten',
+  'pdf.verify.source.eu': 'EU-vertrouwenslijst ({country}, {provider}, {service})',
+  'pdf.verify.source.system': 'basiscertificaat van het systeem',
+  'pdf.verify.source.stale': 'De nationale lijst ({country}) had al vernieuwd moeten zijn.',
+  'pdf.verify.qualified': 'Gekwalificeerde handtekening volgens de EU-vertrouwenslijst.',
+  'pdf.verify.euList.copy': 'EU-vertrouwenslijst: kopie van {date}.',
+  'pdf.verify.euList.stale':
+    'EU-vertrouwenslijst: de kopie van {date} had al vernieuwd moeten zijn.',
+  'pdf.verify.euList.offline':
+    'EU-vertrouwenslijst: vernieuwen is niet gelukt; de opgeslagen kopie van {date} wordt gebruikt.',
+  'pdf.verify.euList.none':
+    'De EU-vertrouwenslijst staat aan, maar er is nog geen geverifieerde kopie, dus er is geen rekening mee gehouden.',
+  'pdf.verify.euList.out': 'Nationale lijsten die niet konden worden geverifieerd: {countries}.',
   'pdf.verify.reason.sin_atributos':
     'De handtekening bevat geen ondertekende attributen (geen ondertekende tijd of inhoudstype).',
   'pdf.verify.certificate': '{subject}, uitgegeven door {issuer}',
@@ -2507,6 +2532,26 @@ export const nl: AppCatalog<typeof en> = {
   'pdf.verify.noTimestamp': 'Geen tijdstempel',
   'pdf.verify.notRevoked':
     'Niet ingetrokken, volgens de validatiegegevens die in het document zijn ingesloten ({date}).',
+  'pdf.verify.notRevokedOnline': 'Online gecontroleerd: niet ingetrokken ({source}, {date}).',
+  'pdf.verify.revokedEmbedded':
+    'Ingetrokken op {date}, volgens de validatiegegevens die in het document zijn ingesloten.',
+  'pdf.verify.revokedOnline': 'Online gecontroleerd: ingetrokken op {date} ({source}).',
+  'pdf.verify.revocationUnchecked':
+    'Er kon niet online worden gecontroleerd of het certificaat is ingetrokken. Dit maakt de handtekening niet ongeldig.',
+  'pdf.verify.revocationOnline':
+    'Als het document geen intrekkingsgegevens bevat, wordt de instantie die het certificaat heeft uitgegeven online geraadpleegd (OCSP, CRL).',
+  'pdf.verify.revocationReason.clave_comprometida':
+    'Reden: de sleutel van de ondertekenaar is gecompromitteerd.',
+  'pdf.verify.revocationReason.autoridad_comprometida':
+    'Reden: de uitgevende instantie is gecompromitteerd.',
+  'pdf.verify.revocationReason.afiliacion_cambiada':
+    'Reden: de gegevens of de aansluiting van de houder zijn gewijzigd.',
+  'pdf.verify.revocationReason.sustituido': 'Reden: het certificaat is vervangen.',
+  'pdf.verify.revocationReason.cese_de_actividad': 'Reden: beëindiging van de activiteiten.',
+  'pdf.verify.revocationReason.suspendido': 'Reden: het certificaat is opgeschort.',
+  'pdf.verify.revocationReason.privilegio_retirado': 'Reden: de houder is een recht ontnomen.',
+  'pdf.verify.revocationReason.autoridad_atributos_comprometida':
+    'Reden: de attribuutinstantie is gecompromitteerd.',
   'pdf.verify.changesAllowed':
     'Daarna zijn alleen andere handtekeningen of validatiegegevens toegevoegd.',
   'pdf.verify.changesPages': "Gewijzigd na ondertekenen: pagina's {pages}.",
@@ -2536,6 +2581,13 @@ export const nl: AppCatalog<typeof en> = {
   'pdf.signatures.invalidate.confirm':
     'Dit document is ondertekend en deze wijziging kan niet worden toegevoegd zonder het ondertekende te raken: als u doorgaat, zijn de handtekeningen niet meer geldig. Toch opslaan?',
   'pdf.signatures.invalidate.apply': 'Opslaan en handtekeningen ongeldig maken',
+  'pdf.error.letterUnavailable':
+    'Deze tekst bevat letters die hier niet geschreven kunnen worden zonder ze te veranderen (schriften van rechts naar links of met verbonden letters). Bewerk hem in het programma waarmee het document is gemaakt.',
+  'pdf.redact.unreadable.confirm':
+    'Een afbeelding in het te zwarten gebied kan niet pixel voor pixel worden gelezen, dus kan alleen in zijn geheel worden verwijderd, met een zwart vlak op zijn plaats. De hele afbeelding verwijderen?',
+  'pdf.redact.unreadable.apply': 'De hele afbeelding verwijderen',
+  'pdf.saved.lettersSubstituted': 'Letters in een vervangend lettertype: {count}',
+  'pdf.saved.imagesRemoved': 'Volledig verwijderde afbeeldingen: {count}',
   'pdf.redact.clear': 'De markeringen wissen',
   'pdf.redact.confirm':
     'Onleesbaar maken verwijdert alles onder die gebieden uit het bestand — tekst, afbeeldingen en tekeningen: het kan niet worden hersteld, doorzocht of gekopieerd. Het resultaat wordt als nieuw bestand opgeslagen en het origineel blijft zoals het is. Doorgaan?',
@@ -2620,6 +2672,17 @@ export const nl: AppCatalog<typeof en> = {
     'Rechten zijn een verzoek dat in het bestand staat, geen slot: wie het document kan openen, kan ze negeren. Het wachtwoord om het te openen is het deel dat echt beschermt.',
   'pdf.dialog.proteger.metadata': 'Wat dit bestand met zich meedraagt',
   'pdf.dialog.proteger.clean': 'De metadata verwijderen',
+  // Proteger con certificado: los destinatarios en vez de una contraseña.
+  'pdf.dialog.proteger.modo.contrasena': 'Met wachtwoord',
+  'pdf.dialog.proteger.modo.certificado': 'Met certificaten',
+  'pdf.dialog.proteger.recipients': 'Wie het kan openen',
+  'pdf.dialog.proteger.recipientsHelp':
+    'Kies het certificaat (.cer, .crt of .pem) van elke persoon. Alleen zij kunnen het openen, elk met hun eigen .p12: er is geen wachtwoord om te delen. Voeg ook het uwe toe als u het zelf wilt kunnen openen.',
+  'pdf.dialog.proteger.notCertificate':
+    '“{v}” is geen certificaat: kies een .cer-, .crt- of .pem-bestand.',
+  'pdf.dialog.proteger.removeRecipient': '{v} verwijderen',
+  'pdf.dialog.proteger.certTruth':
+    'Rechten zijn een verzoek dat in het bestand staat, geen slot: wie het document kan openen, kan ze negeren. Wat het echt beschermt, is dat alleen deze certificaten het openen.',
   'pdf.dialog.firmar.title': 'Ondertekenen met een certificaat',
   'pdf.dialog.firmar.sistema.buscar': 'Een certificaat van deze computer of een kaart gebruiken',
   'pdf.dialog.firmar.sistema.buscando': 'Certificaten zoeken…',
@@ -2901,7 +2964,15 @@ export const nl: AppCatalog<typeof en> = {
   'pdf.edit.fits': 'Past in {pt} pt',
   'pdf.edit.unknownLettersShort': 'onbekende letters',
   'pdf.error.xfaDynamic':
-    "Dit is een dynamisch XFA-formulier (LiveCycle): de pagina's worden door de lezer gegenereerd en het kan hier niet worden ingevuld.",
+    'Dit dynamische XFA-formulier (LiveCycle) kan hier niet worden ingevuld: geen enkel veld van de sjabloon kon worden herkend.',
+  'pdf.error.fieldInvalid':
+    'Het formulier accepteert een van de waarden niet: het veld is gemarkeerd.',
+  'pdf.fields.invalid': 'Het formulier accepteert deze waarde niet.',
+  'pdf.fields.invalid.format': 'De waarde heeft niet de notatie die het formulier vraagt.',
+  'pdf.fields.invalid.range': 'De waarde moet tussen {min} en {max} liggen.',
+  'pdf.fields.invalid.min': 'De waarde moet minstens {min} zijn.',
+  'pdf.fields.invalid.max': 'De waarde mag hoogstens {max} zijn.',
+  'pdf.fields.hint': 'Bijvoorbeeld: {example}',
   'pdf.error.unknownLetters':
     'Het lettertype van deze tekst geeft niet aan welke letters het gebruikt, dus de tekst kan niet worden herschreven. Verwijderen kan wel.',
   'pdf.edit.subsetShort': 'subset-lettertype',
@@ -3309,6 +3380,22 @@ export const nl: AppCatalog<typeof en> = {
     one: '1 pagina had geen afbeelding om te herkennen',
     other: "{count} pagina's hadden geen afbeelding om te herkennen",
   },
+  // Validación a largo plazo (PAdES B-LT/B-LTA) desde el panel de firmas.
+  'pdf.ltv.title': 'Validatie op lange termijn',
+  'pdf.ltv.help':
+    'Slaat in de pdf op wat nodig is om de handtekeningen over jaren zonder verbinding te controleren: de certificaatketen en of een certificaat was ingetrokken (PAdES B-LT). Wat ondertekend is, verandert niet.',
+  'pdf.ltv.stamp': 'Het document ook een tijdstempel van {authority} geven (B-LTA)',
+  'pdf.ltv.run': 'Validatie op lange termijn toevoegen',
+  'pdf.saved.ltv': 'Handtekeningen met validatie op lange termijn: {count}',
+  'pdf.saved.ltv.asked': 'Online opgevraagde intrekkingsstatussen: {count}',
+  'pdf.saved.ltv.missing': 'Certificaten zonder intrekkingsstatus: {count}',
+  'pdf.saved.ltv.offline': 'Online controle op intrekking staat uit in deze installatie',
+  'pdf.saved.ltv.stamped': 'Document voorzien van tijdstempel (B-LTA)',
+  'pdf.error.noSignatures':
+    'Dit document heeft geen handtekeningen om validatie aan toe te voegen.',
+  'pdf.error.timestampUnconfigured': 'Deze installatie heeft geen tijdstempelautoriteit.',
+  'pdf.error.timestampUnavailable':
+    'De tijdstempelautoriteit antwoordde niet. Probeer het later opnieuw.',
   'pdf.saved.pdfa.lost':
     'Het document is geen PDF/A meer: deze wijziging voldoet niet aan de archiefnorm, daarom is de markering verwijderd',
   'pdf.saved.pdfa.downgraded':
@@ -3346,6 +3433,13 @@ export const nl: AppCatalog<typeof en> = {
   'pdf.attachments.save': 'Bestand opslaan',
   'pdf.attachments.saving': 'Opslaan…',
   'pdf.attachments.failed': '{name} kon niet worden uitgepakt.',
+  'pdf.panel.portfolio': 'Portfolio',
+  'pdf.portfolio.note':
+    'Dit is een PDF-portfolio: het gaat om de bestanden die erin zitten. De getoonde pagina is het voorblad.',
+  'pdf.portfolio.initial': 'Startdocument',
+  'pdf.portfolio.emptyFolder': 'Lege map',
+  'pdf.attachments.open': 'Openen',
+  'pdf.attachments.openHint': 'Slaat een kopie op in de PDF-map van je Drive en opent die hier.',
   'pdf.detect.help':
     'Dit formulier heeft geen invulbare velden. Sytue kan ze vinden aan de hand van de lijnen en vakken op de pagina.',
   'pdf.detect.run': 'Velden zoeken op pagina {n}',
@@ -3356,6 +3450,7 @@ export const nl: AppCatalog<typeof en> = {
   'pdf.detect.unnamed': '(geen label)',
   'pdf.detect.failed': 'Er kon niet naar de velden worden gezocht.',
   'pdf.fields.export': 'De gegevens exporteren',
+  'pdf.fields.reset': 'Herstellen',
   'pdf.fields.import': 'Gegevens importeren…',
   'pdf.fields.imported': 'Gegevens geïmporteerd',
   'pdf.meta.editTitle': 'De documenteigenschappen corrigeren',

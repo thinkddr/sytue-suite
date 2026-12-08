@@ -18,11 +18,12 @@
  * clic, el 500 no dejaba rastro y las aspas se llamaban todas igual.
  */
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
-import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { render, type ComponentChild } from 'preact';
 import { act } from 'preact/test-utils';
 import { useT as traductor } from '../i18n/index.js';
 import { en } from '../i18n/messages/en.js';
+import { es } from '../i18n/messages/es.js';
 import { olvidarLecturas } from '../lib/primeraLectura.js';
 
 const registrado = typeof document === 'undefined';
@@ -435,6 +436,87 @@ describe('seguridad', () => {
     await esperar(() => alertas().some((a) => a.includes(en['security.failed'])));
   });
 
+  // Quitar una passkey pide haberse identificado hace menos de cinco minutos
+  // (`passkey_reauth`). Con una sesión de hace días eso NO es «no se ha podido»:
+  // la tarjeta lo dice y ofrece volver a entrar, con `reauth=1` para que Sytue ID
+  // pida identificarse aunque la sesión SSO siga viva, y de vuelta a esta página.
+  // VISTO EN ROJO (2026-12-06): la tarjeta no decía nada del motivo ni ofrecía volver a entrar.
+  test('quitar una passkey con la sesión vieja manda a volver a entrar', async () => {
+    respuestas['GET /api/me'] = [200, { mfa_enabled: false }];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [{ id: 'k1', name: 'YubiKey' }] }];
+    respuestas['DELETE /api/passkeys/k1'] = [
+      403,
+      {
+        error: {
+          code: 'passkey_reauth',
+          message: 'Adding or removing a passkey needs a fresh sign-in.',
+        },
+      },
+    ];
+    await montar(<SeguridadCard t={t} />);
+    const nombre = t('security.passkeys.remove_named', { name: 'YubiKey' });
+    await esperar(() => !!botonPorNombre(nombre));
+
+    await pulsar(nombre);
+    await contestar(en['security.passkeys.remove']);
+    await esperar(() => alertas().some((a) => a.includes(en['security.passkeys.reautenticar'])));
+    const ir = spyOn(window.location, 'assign').mockImplementation(() => undefined);
+    try {
+      const volver = botonPorNombre(en['security.password.signin_again']);
+      expect(volver).toBeDefined();
+      await act(async () => {
+        volver!.click();
+      });
+      expect(ir).toHaveBeenCalledTimes(1);
+      const destino = new URL(String(ir.mock.calls[0]![0]), window.location.origin);
+      expect(destino.pathname.endsWith('/auth/login')).toBe(true);
+      expect(destino.searchParams.get('reauth')).toBe('1');
+      expect(destino.searchParams.get('returnTo')).toBe(window.location.pathname);
+    } finally {
+      ir.mockRestore();
+    }
+  });
+
+  // Sacar códigos de recuperación nuevos pide haberse identificado hace poco
+  // (`mfa_reauth`): con una sesión vieja robada daban el código con el que el paso del
+  // segundo factor abre una sesión fresca. La tarjeta lo dice junto al botón y ofrece
+  // volver a entrar, como con las passkeys; los botones no se quedan bloqueados.
+  // VISTO EN ROJO (2026-12-07): la tarjeta no decía el motivo ni ofrecía volver a entrar.
+  test('pedir códigos nuevos con la sesión vieja manda a volver a entrar', async () => {
+    respuestas['GET /api/me'] = [200, { mfa_enabled: true }];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [] }];
+    respuestas['POST /api/mfa/recovery-codes'] = [
+      403,
+      {
+        error: {
+          code: 'mfa_reauth',
+          message:
+            'Setting up two-step verification or getting new recovery codes needs a fresh sign-in.',
+        },
+      },
+    ];
+    await montar(<SeguridadCard t={t} />);
+    await esperar(() => !!botonPorNombre(en['security.mfa.new_codes']));
+
+    await pulsar(en['security.mfa.new_codes']);
+    await contestar(en['security.mfa.new_codes']);
+    await esperar(() => alertas().some((a) => a.includes(en['security.mfa.reautenticar'])));
+    expect(botonPorNombre(en['security.mfa.new_codes'])?.disabled).toBe(false);
+    const ir = spyOn(window.location, 'assign').mockImplementation(() => undefined);
+    try {
+      const volver = botonPorNombre(en['security.password.signin_again']);
+      expect(volver).toBeDefined();
+      await act(async () => {
+        volver!.click();
+      });
+      expect(ir).toHaveBeenCalledTimes(1);
+      const destino = new URL(String(ir.mock.calls[0]![0]), window.location.origin);
+      expect(destino.searchParams.get('reauth')).toBe('1');
+    } finally {
+      ir.mockRestore();
+    }
+  });
+
   test('pedir códigos nuevos sin red lo dice y no deja los botones bloqueados', async () => {
     respuestas['GET /api/me'] = [200, { mfa_enabled: true }];
     respuestas['GET /api/passkeys'] = [200, { credentials: [] }];
@@ -532,6 +614,129 @@ describe('seguridad', () => {
       current_password: 'la-de-antes-123',
       new_password: 'otra-mejor-456',
     });
+  });
+
+  // D25: Sytue ID dice por qué con `{ error: { code, message, params }, request_id }`
+  // (httpx.Fail) y el BFF lo reenvía tal cual. Su `message` va SIEMPRE en inglés
+  // (`Content-Language: en`): la tarjeta lo dice en su idioma, por `code`, y lo que no
+  // tiene texto (un 500) con el genérico. Nunca el inglés en una interfaz en español.
+  // VISTO EN ROJO (2026-12-07): con el lector que enseñaba `message`, esta prueba y las
+  // dos siguientes esperaban el texto en español y acababan en «Expected: true
+  // Received: false».
+  test('si Sytue ID rechaza la contraseña, la tarjeta dice su motivo en su idioma', async () => {
+    const tEs = traductor('es');
+    respuestas['GET /api/me'] = [200, { mfa_enabled: false, id: 'ana-sub' }];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [] }];
+    await montar(<SeguridadCard t={tEs} sobreDeSeguridad={async () => null} />);
+    await esperar(() => document.body.textContent?.includes(es['security.mfa.off']) ?? false);
+    for (const [estado, code, message, clave] of [
+      [401, 'unauthorized', 'The current password is not correct.', 'recovery.wrong_password'],
+      [
+        400,
+        'bad_request',
+        'The password must include letters and at least one number.',
+        'security.password.not_valid',
+      ],
+      [429, 'too_many_requests', 'Too many requests.', 'security.too_many'],
+      [500, 'internal', 'Internal server error.', 'security.failed'],
+    ] as const) {
+      respuestas['POST /api/password'] = [estado, { error: { code, message }, request_id: 'r-1' }];
+      await escribir('pwd-actual', 'la-de-antes-123');
+      await escribir('pwd-nueva', 'otra-mejor-456');
+      await act(async () => {
+        botonPorNombre(es['security.password.submit'])!.click();
+      });
+      await esperar(() => alertas().some((a) => a.includes(es[clave])));
+      expect({ code, ingles: alertas().some((a) => a.includes(message)) }).toEqual({
+        code,
+        ingles: false,
+      });
+    }
+  });
+
+  test('si Sytue ID no deja quitar la última passkey, la tarjeta dice por qué en su idioma', async () => {
+    const tEs = traductor('es');
+    const message =
+      'This is your only way to complete two-step verification. Set up an authenticator app first, or turn two-step verification off.';
+    respuestas['GET /api/me'] = [200, { mfa_enabled: true }];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [{ id: 'k1', name: 'YubiKey' }] }];
+    respuestas['DELETE /api/passkeys/k1'] = [409, { error: { code: 'conflict', message } }];
+    await montar(<SeguridadCard t={tEs} />);
+    const nombre = tEs('security.passkeys.remove_named', { name: 'YubiKey' });
+    await esperar(() => !!botonPorNombre(nombre));
+
+    await pulsar(nombre);
+    await contestar(es['security.passkeys.remove']);
+    await esperar(() => alertas().some((a) => a.includes(es['security.passkeys.only_factor'])));
+    expect(alertas().some((a) => a.includes(message))).toBe(false);
+  });
+
+  test('si Sytue ID no da códigos nuevos, la tarjeta dice por qué en su idioma', async () => {
+    const tEs = traductor('es');
+    respuestas['GET /api/me'] = [200, { mfa_enabled: true }];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [] }];
+    respuestas['POST /api/mfa/recovery-codes'] = [
+      409,
+      { error: { code: 'conflict', message: 'App verification is not on.' } },
+    ];
+    await montar(<SeguridadCard t={tEs} />);
+    await esperar(() => !!botonPorNombre(es['security.mfa.new_codes']));
+
+    await pulsar(es['security.mfa.new_codes']);
+    await contestar(es['security.mfa.new_codes']);
+    await esperar(() => alertas().some((a) => a.includes(es['security.mfa.not_on'])));
+    expect(alertas().some((a) => a.includes('App verification is not on.'))).toBe(false);
+  });
+
+  // D4: una passkey cuyo autenticador no da PRF sirve para entrar, pero no abrirá los
+  // datos cifrados. La tarjeta lo dice en vez de dar el alta por buena sin más, y no
+  // manda a Sytue ID a hacerle un sobre que no puede tener.
+  // VISTO EN ROJO (2026-12-07): con el alta de antes ninguna alerta decía que no abre
+  // los datos cifrados.
+  test('una passkey sin PRF se añade y la tarjeta avisa de que no abre los datos cifrados', async () => {
+    respuestas['GET /api/me'] = [200, { mfa_enabled: false }];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [] }];
+    respuestas['POST /api/passkeys/begin'] = [
+      200,
+      {
+        challenge: 'AAAA',
+        rp: { id: 'sytue.eu', name: 'Sytue' },
+        user: { id: 'AAAA', name: 'ana', displayName: 'Ana' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+      },
+    ];
+    respuestas['POST /api/passkeys/finish'] = [201, { credential_id: 'oKGio6Sl', name: 'Llave' }];
+    const antes = Object.getOwnPropertyDescriptor(navigator, 'credentials');
+    Object.defineProperty(navigator, 'credentials', {
+      configurable: true,
+      value: {
+        create: async () => ({
+          id: 'oKGio6Sl',
+          rawId: new Uint8Array([0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5]).buffer,
+          type: 'public-key',
+          response: { attestationObject: new ArrayBuffer(4), clientDataJSON: new ArrayBuffer(4) },
+          getClientExtensionResults: () => ({ prf: { enabled: false } }),
+        }),
+      },
+    });
+    const w = window as unknown as { PublicKeyCredential?: unknown };
+    w.PublicKeyCredential = function () {};
+    const ir = spyOn(window.location, 'assign').mockImplementation(() => undefined);
+    try {
+      await montar(<SeguridadCard t={t} />);
+      await esperar(() => !!botonPorNombre(en['security.passkeys.add']));
+      await act(async () => {
+        botonPorNombre(en['security.passkeys.add'])!.click();
+      });
+      await esperar(() => alertas().some((a) => a.includes(en['security.passkeys.sin_prf'])));
+      expect(pedidas).toContain('POST /api/passkeys/finish');
+      expect(ir).not.toHaveBeenCalled();
+    } finally {
+      ir.mockRestore();
+      delete w.PublicKeyCredential;
+      if (antes) Object.defineProperty(navigator, 'credentials', antes);
+      else delete (navigator as unknown as { credentials?: unknown }).credentials;
+    }
   });
 });
 

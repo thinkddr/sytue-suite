@@ -24,6 +24,7 @@ function aBuffer(s: string): ArrayBuffer {
 }
 
 import { paginaDeLaPasskeyNueva } from './desbloqueo.js';
+import { pideVolverAEntrar } from './volverAEntrar.js';
 
 /** ArrayBuffer → base64url (lo que devuelve el autenticador). */
 function aBase64Url(buf: ArrayBuffer): string {
@@ -41,7 +42,19 @@ export type FalloPasskey =
   | 'duplicada'
   /** El navegador no sabe de passkeys. */
   | 'no_soportado'
+  /**
+   * Sytue ID pide haberse identificado hace menos de cinco minutos (`passkey_reauth`).
+   * Repetirlo no lo arregla: hay que volver a entrar, y la tarjeta lo ofrece.
+   */
+  | 'reautenticar'
   | 'error';
+
+/**
+ * El alta salió bien, pero hay algo que decir (D4). `sin_prf`: el autenticador (o el
+ * navegador) no da PRF, así que la passkey sirve para entrar pero no abrirá los
+ * datos cifrados, ni ahora ni en su primer uso.
+ */
+export type AvisoPasskey = 'sin_prf';
 
 export function soportaPasskeys(): boolean {
   return (
@@ -52,17 +65,18 @@ export function soportaPasskeys(): boolean {
 }
 
 /**
- * Da de alta una passkey. Devuelve `null` si fue bien, o el motivo si no.
+ * Da de alta una passkey. Devuelve `null` si fue bien, el motivo si no, o
+ * `sin_prf` si se dio de alta pero no abrirá los datos cifrados.
  *
  * Los motivos se distinguen por el `name` de la excepción del navegador: sin eso,
  * cancelar el diálogo, tener la llave ya registrada y que fallara el servidor se
  * leen igual, y la persona no sabe si volver a intentarlo.
  */
-export async function altaPasskey(nombre: string): Promise<FalloPasskey | null> {
+export async function altaPasskey(nombre: string): Promise<FalloPasskey | AvisoPasskey | null> {
   if (!soportaPasskeys()) return 'no_soportado';
   try {
     const res = await fetch('/api/passkeys/begin', { method: 'POST' });
-    if (!res.ok) return 'error';
+    if (!res.ok) return (await pideVolverAEntrar(res)) ? 'reautenticar' : 'error';
     const o = (await res.json()) as {
       challenge: string;
       rp: PublicKeyCredentialRpEntity;
@@ -113,17 +127,17 @@ export async function altaPasskey(nombre: string): Promise<FalloPasskey | null> 
         clientDataJSON: aBase64Url(att.clientDataJSON),
       }),
     });
-    if (!fin.ok) return 'error';
+    // También aquí: el reto vive cinco minutos y la ventana puede vencer en medio.
+    if (!fin.ok) return (await pideVolverAEntrar(fin)) ? 'reautenticar' : 'error';
     // ADR 0085: una passkey con PRF desbloquea desde ya. Sytue ID le hace su sobre
     // en su página (pide la passkey una vez) y vuelve aquí.
     const extensiones = (cred.getClientExtensionResults?.() ?? {}) as {
       prf?: { enabled?: boolean };
     };
-    const prf = extensiones.prf;
-    if (prf?.enabled === true) {
-      const destino = paginaDeLaPasskeyNueva(aBase64Url(cred.rawId), window.location.href);
-      if (destino) window.location.assign(destino);
-    }
+    // Sin PRF no hay sobre que hacerle: no viaja a ninguna parte, y se dice.
+    if (extensiones.prf?.enabled !== true) return 'sin_prf';
+    const destino = paginaDeLaPasskeyNueva(aBase64Url(cred.rawId), window.location.href);
+    if (destino) window.location.assign(destino);
     return null;
   } catch (e) {
     const nombreErr = e instanceof Error ? e.name : '';

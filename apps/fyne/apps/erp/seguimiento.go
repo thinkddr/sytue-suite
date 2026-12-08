@@ -39,8 +39,6 @@ const (
 	// SeccionGap el `space-y-2` de las demás.
 	TituloSeccionMB float32 = 2 * 0.25 * tema.Rem
 	SeccionGap      float32 = 2 * 0.25 * tema.Rem
-	// TrackingWide es el `tracking-wide` de los `<h3>`.
-	TrackingWide float32 = 0.025
 	// AsientoPX y AsientoPY son el `px-4 py-3` de un asiento.
 	AsientoPX float32 = 4 * 0.25 * tema.Rem
 	AsientoPY float32 = 3 * 0.25 * tema.Rem
@@ -77,7 +75,7 @@ var AltoNota = 2*tema.TextoSM.Linea + 2*NotaPY + 2*tema.Borde
 // tituloSeccion es el `<h3 class="text-xs font-semibold tracking-wide uppercase
 // text-text-subtle">` de cada bloque.
 func tituloSeccion(texto string, v tema.Variante) *ui.Versal {
-	return ui.NuevoVersalCon(texto, tema.TextoXS, ui.SemiNegrita, tema.Color("text-subtle", v), TrackingWide)
+	return ui.NuevoVersal(texto, tema.TextoXS, ui.SemiNegrita, tema.Color("text-subtle", v))
 }
 
 // pila apila bloques con su margen de arriba, a todo el ancho.
@@ -944,7 +942,7 @@ func (f *Ficha) trazabilidad(v tema.Variante) (fyne.CanvasObject, float32) {
 	r := f.Registro
 	p := &pila{}
 	p.add(canvas.NewRectangle(tema.Color("border", v)), tema.Borde, 0)
-	t := ui.NuevoVersalCon(f.t("form.auditTitle"), tema.TextoXS, ui.Medio, tema.Color("text-muted", v), TrackingEtapa)
+	t := ui.NuevoVersal(f.t("form.auditTitle"), tema.TextoXS, ui.Medio, tema.Color("text-muted", v))
 	copiar := ui.NuevoEnlace(f.t("form.copyId"), tema.TextoXS, ui.Normal, "primary", f.AlCopiarID)
 	fl := &fila{
 		izq:  []pieza{{t.Objeto(), t.Ancho(), tema.TextoXS.Linea, false}},

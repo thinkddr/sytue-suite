@@ -12,12 +12,20 @@
 import { pdfEnBlanco } from './blanco';
 
 /** Crea el PDF con ese nombre y devuelve su ruta en Drive. Lanza si falla. */
-export async function crearPdfEnBlanco(nombre: string): Promise<string> {
+export function crearPdfEnBlanco(nombre: string): Promise<string> {
+  return subirPdf(nombre, new Blob([pdfEnBlanco()]));
+}
+
+/**
+ * Deja un PDF en la carpeta /PDF de Drive y devuelve su ruta. Es como se abre aquí
+ * lo que no está en Drive: también un documento de dentro de una cartera PDF.
+ */
+export async function subirPdf(nombre: string, cuerpo: Blob): Promise<string> {
   const res = await fetch(`/api/pdf-abrir?name=${encodeURIComponent(nombre)}`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'content-type': 'application/octet-stream' },
-    body: new Blob([pdfEnBlanco()]),
+    body: cuerpo,
   });
   if (!res.ok) throw new Error(`pdf-abrir: ${res.status}`);
   const { path } = (await res.json()) as { path: string };

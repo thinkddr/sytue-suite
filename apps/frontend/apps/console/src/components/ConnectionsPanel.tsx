@@ -166,9 +166,7 @@ function Inner({
         <CardBody>
           <p class="text-text-muted mb-4 text-sm">{t('conn.intro')}</p>
           <div class="border-border bg-surface-raised mb-4 rounded-lg border p-3">
-            <span class="text-text-muted text-xs font-semibold uppercase">
-              {t('conn.redirectUri')}
-            </span>
+            <span class="text-text-muted text-xs font-semibold">{t('conn.redirectUri')}</span>
             <code class="mt-1 block text-sm break-all">{redirectUri(publicUrl)}</code>
             <p class="text-text-muted mt-1 text-xs">{t('conn.redirectUriHelp')}</p>
           </div>

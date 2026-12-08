@@ -755,7 +755,7 @@ export const pl: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Kod lub klucz bezpieczeństwa oprócz hasła nie wpuszcza innych.',
   'firstSteps.recovery.title': 'Dodaj sposób odzyskania konta',
   'firstSteps.recovery.body':
-    'Drugi adres e-mail lub numer komórki, by wrócić, gdy zapomnisz hasła.',
+    'Klucz dostępu lub adres e-mail spoza Sytue, by wrócić, gdy zapomnisz hasła.',
   'firstSteps.photo.title': 'Dodaj zdjęcie profilowe',
   'firstSteps.photo.body': 'Żeby w zespole rozpoznawano cię w poczcie, czatach i na spotkaniach.',
   'firstSteps.install.title': 'Zainstaluj Sytue One',

@@ -1300,8 +1300,9 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
               {/* `sticky`: el mes se queda arriba mientras se recorre, que es lo que
               permite saber dónde estás en una galería de miles. Opaca y del color
               de la hoja: pegada tapa las fotos, y suelta no pinta una banda (con
-              `bg-bg`, sobre papel era gris dentro de la hoja blanca). En Carril no hay
-              hoja que pinte y el fondo es el lienzo: `bg-bg`, como `ui.FondoHoja`. */}
+              `bg-bg`, donde la hoja no es el lienzo —el traslúcido con el cromo de
+              color—, sale una franja de otro gris). En Carril no hay hoja que pinte y
+              el fondo es el lienzo: `bg-bg`, como `ui.FondoHoja`. */}
               <h2
                 class={cx(
                   // `flex-wrap`: seleccionando, en un teléfono, el mes, el recuento y
@@ -2176,7 +2177,7 @@ export function Visor({
                 </span>
                 <div class="min-w-0 flex-1">
                   <div class="mb-0.5 flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-bold tracking-wider text-white/70 uppercase">
+                    <span class="text-xs font-semibold text-white/70">
                       {t('viewer.infoDescriptionTitle')}
                     </span>
                     {/* Blanco y no `text-primary-text`: ese token es la tinta del tema
@@ -2265,7 +2266,7 @@ export function Visor({
                 {/* Sección destacada: Descripción y etiquetas (Sytue AI) */}
                 <section class="bg-bg-subtle border-border rounded-lg border p-3">
                   <div class="mb-1.5 flex items-center justify-between gap-2">
-                    <h3 class="text-text flex items-center gap-1.5 text-xs font-semibold tracking-wider uppercase">
+                    <h3 class="text-text flex items-center gap-1.5 text-xs font-semibold">
                       <Icon name="text" size={14} class="text-primary shrink-0" />
                       {t('viewer.infoDescriptionTitle')}
                     </h3>
@@ -2336,7 +2337,7 @@ export function Visor({
                     </div>
                   ) : descripcion ? (
                     <div class="space-y-2">
-                      <p class="text-text bg-bg/70 border-border/60 rounded border p-2.5 text-xs leading-relaxed select-text sm:text-sm">
+                      <p class="text-text bg-bg border-border rounded border p-2.5 text-xs leading-relaxed select-text sm:text-sm">
                         {descripcion}
                       </p>
                       {etiquetas && etiquetas.length > 0 ? (
@@ -2344,7 +2345,7 @@ export function Visor({
                           {etiquetas.map((tag) => (
                             <span
                               key={tag}
-                              class="bg-surface text-text-muted border-border rounded-full border px-2 py-0.5 text-[11px]"
+                              class="bg-surface text-text-muted border-border rounded-sm border px-2 py-0.5 text-[11px]"
                             >
                               #{tag}
                             </span>
@@ -2371,7 +2372,7 @@ export function Visor({
                 </section>
 
                 {/* Metadatos técnicos */}
-                <h4 class="text-text-muted pt-1 text-xs font-medium tracking-wider uppercase">
+                <h4 class="text-text-muted pt-1 text-xs font-medium">
                   {t('viewer.infoTechnical')}
                 </h4>
 

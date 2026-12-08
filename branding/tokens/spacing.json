@@ -22,13 +22,13 @@
     "24": "6rem"
   },
   "radii": {
-    "$note": "Escala de esquinas compartida por toda la suite: sm (4) para botones (vía --radius-control) y lo menudo, md (9) para campos e ítems de menú, lg (14) para tarjetas, paneles, menús y diálogos. Los radios de forma (control, nav, card, row, sheet) se reparten en theme.css, «Tokens de forma».",
+    "$note": "Escala corta de esquinas compartida por toda la suite: sm (4) para botones (vía --radius-control), etiquetas y casillas; md (6) para campos, ítems de menú y filas; lg (8) para tarjetas, paneles, menús y la hoja; xl (12) para diálogos. Los radios de forma (control, nav, card, row, sheet) se reparten en theme.css, «Tokens de forma».",
     "none": "0",
     "sm": "4px",
-    "md": "9px",
-    "lg": "14px",
-    "xl": "20px",
-    "2xl": "24px",
+    "md": "6px",
+    "lg": "8px",
+    "xl": "12px",
+    "2xl": "16px",
     "pill": "999px",
     "full": "50%"
   },

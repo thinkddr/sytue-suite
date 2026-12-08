@@ -78,8 +78,14 @@ export const da: Catalog = {
   'vault.emptyBody':
     'De data, som denne app krypterede med den mistede nøgle, slettes fra Sytue, og der oprettes en ny nøgle. Resten af din konto påvirkes ikke. Det kan ikke fortrydes.',
   'vault.emptyUnderstood': 'Jeg forstår, at data krypteret med den mistede nøgle bliver slettet',
+  'vault.emptyMailBody':
+    'Denne apps krypterede mail slettes fra Sytue, og der oprettes en ny nøgle. Mail starter forfra med den kopi, serveren gemte, da din mail gik over til kryptering; var den krypteret fra starten, starter den tom. Det, der kun findes i boksen, går tabt: mail, du har modtaget, siden den kom derind, kopien af det, du har sendt, og det, du har ændret (mapper, kladder, signaturer og filtre). Planlagte afsendelser, der ikke er sendt endnu, bliver ikke sendt. Denne enheds indstillinger og resten af din konto påvirkes ikke. Det kan ikke fortrydes.',
+  'vault.emptyMailUnderstood':
+    'Jeg forstår, at modtaget mail og det, jeg har gjort i Mail, siden den kom i boksen, bliver slettet',
   'vault.failed':
     'De krypterede data kunne ikke åbnes. Prøv igen, eller log ind på Sytue ID igen. Hvis nøglen er mistet, kan du tømme denne apps krypterede data.',
+  'vault.failedMail':
+    'Din krypterede mail kunne ikke åbnes. Prøv igen, eller log ind på Sytue ID igen. Hvis den stadig ikke åbner, kan du tømme den; først ser du, hvad der går tabt.',
   'vault.accessDenied':
     'Din konto har ikke adgang til sine krypterede data i denne organisation lige nu. Hvis du mener, at det er en fejl, så kontakt dem, der administrerer din organisation.',
   'vault.moreInfo': 'Flere oplysninger',

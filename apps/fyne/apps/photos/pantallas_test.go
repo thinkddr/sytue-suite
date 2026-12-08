@@ -197,9 +197,9 @@ func TestLasPantallasEnOscuro(t *testing.T) {
 		t.Run(nombre, func(t *testing.T) {
 			img := pintaPantalla(t, teca, construir(base))
 			guardar(t, nombre+"-oscuro", img)
-			// Una esquina de la ventana: el papel oscuro y no el claro.
+			// Una esquina de la ventana: el lienzo oscuro y no el claro.
 			if got := px(img, 2, int(ventanaAlto)-2); cerca(got, tema.Color("bg", tema.Claro)) {
-				t.Errorf("abajo a la izquierda hay %v, el papel CLARO, con el tema oscuro elegido", got)
+				t.Errorf("abajo a la izquierda hay %v, el lienzo CLARO, con el tema oscuro elegido", got)
 			}
 		})
 	}
@@ -324,8 +324,8 @@ func TestLaNavSonCincoPestanasDe32(t *testing.T) {
 	if len(n.Objects) != 6 {
 		t.Fatalf("la nav tiene %d pestañas y Nav.tsx pinta 6", len(n.Objects))
 	}
-	const total = 450.578125
-	anchos := []float32{71.09375, 90.65625, 88.765625, 96.265625, 87.796875}
+	const total = 453.703
+	anchos := []float32{70.797, 91.016, 89.609, 96.578, 89.703}
 	cinco := append(append([]fyne.CanvasObject{}, n.Objects[:SecCompartidos]...), n.Objects[SecCompartidos+1:]...)
 	for i, o := range cinco {
 		m := o.MinSize()
@@ -878,24 +878,6 @@ func TestElVeloDelRecorteOscureceTambienElPanel(t *testing.T) {
 	}
 }
 
-// buscarDesenfocado encuentra la caja con `backdrop-blur` y su posición en la ventana.
-func buscarDesenfocado(x fyne.CanvasObject, base fyne.Position) (*fyne.Container, fyne.Position) {
-	c, ok := x.(*fyne.Container)
-	if !ok {
-		return nil, base
-	}
-	p := base.Add(c.Position())
-	if _, es := c.Layout.(capaDesenfocada); es {
-		return c, p
-	}
-	for _, h := range c.Objects {
-		if d, o := buscarDesenfocado(h, p); d != nil {
-			return d, o
-		}
-	}
-	return nil, base
-}
-
 // TestElRotuloDeLaDescripcionCabeEnUnTelefono: el rótulo mide lo que su contenido sin
 // pasar de `max-w-xl` ni de lo que deja el `inset-x-4` (`absolute inset-x-4 mx-auto
 // w-fit max-w-xl`). Chromium con las clases de PhotosApp.tsx (2026-11-29, «Una cala
@@ -918,22 +900,24 @@ func TestElRotuloDeLaDescripcionCabeEnUnTelefono(t *testing.T) {
 	v.Ventana = 390
 	r, natural := rotuloDescripcion(v, d)
 	ancho := AnchoDelRotulo(natural, 390)
-	if lejos(ancho, 290.59375) {
+	if lejos(ancho, 264.47) {
 		t.Errorf("a 390 el rótulo mide %.2f de ancho y en la web 290,594: lo que su contenido", ancho)
 	}
 	if h := ui.AltoA(r, ancho); lejos(h, 60.5) {
 		t.Errorf("a 390 el rótulo mide %.2f de alto y en la web 60,5", h)
 	}
 	// Con menos sitio que su contenido, lo que deja el `inset-x-4`; y nunca más de `max-w-xl`.
-	if got := AnchoDelRotulo(natural, 300); got != 300-2*tema.Espacio(4) {
-		t.Errorf("en un hueco de 300 el rótulo mide %v y son %v", got, 300-2*tema.Espacio(4))
+	// A 250 y no a 300: sin versalitas ni tracking en su título (ADR 0092) el rótulo mide
+	// 264 y en un hueco de 300 cabía entero.
+	if got := AnchoDelRotulo(natural, 250); got != 250-2*tema.Espacio(4) {
+		t.Errorf("en un hueco de 250 el rótulo mide %v y son %v", got, 250-2*tema.Espacio(4))
 	}
 	if got := AnchoDelRotulo(2000, 1280); got != 36*tema.Rem {
 		t.Errorf("un rótulo largo mide %v a 1280 y su tope es `max-w-xl`, %v", got, float32(36*tema.Rem))
 	}
 	v.Ventana = 1280
 	r, natural = rotuloDescripcion(v, d)
-	if lejos(natural, 290.59375) {
+	if lejos(natural, 264.47) {
 		t.Errorf("a 1280 el rótulo mide %.2f de ancho y en la web 290,594", natural)
 	}
 	if h := ui.AltoA(r, AnchoDelRotulo(natural, 1280)); lejos(h, 61.875) {
@@ -1030,9 +1014,16 @@ func TestElAvisoYSueltaParaAnyadirMidenLoQueLaWeb(t *testing.T) {
 // TestLaCabeceraDelMesTieneElFondoDeLaWeb: el `bg-*` del `<h2>` del mes en PhotosApp.tsx
 // es el que pinta Fyne, en Marco y en Carril. El 2026-09-28 era `bg-surface`, una banda
 // blanca sobre el fondo de la página, y se cambió a `bg-bg` en los dos lados; sobre
-// papel, `bg-bg` era gris dentro de la hoja blanca y pasó a la hoja, salvo en Carril,
-// que no pinta hoja y sigue en el lienzo. VISTO EN ROJO con `fondoCabeceraMes = "surface"`
-// y, en Carril, con la web solo en `bg-[var(--sytue-sheet-bg)]` (blanca sobre gris).
+// papel, cuando la hoja era blanca, `bg-bg` salía gris dentro de ella y pasó a la hoja,
+// salvo en Carril, que no pinta hoja y sigue en el lienzo. VISTO EN ROJO con
+// `fondoCabeceraMes = "surface"` y, en Carril, con la web solo en
+// `bg-[var(--sytue-sheet-bg)]` (entonces, blanca sobre gris).
+//
+// Sobre papel la hoja y `bg` son el mismo color, y ahí un `bg-bg` en Marco —en la web o
+// aquí— no se nota: por eso Marco se mira además con el cromo de color en traslúcido,
+// donde la hoja es la superficie elevada. VISTO EN ROJO (2026-12-06): con
+// `fondoCabeceraMes = "bg"`, y con `bg` como token de Marco de la web, falla ese caso y
+// solo ese.
 func TestLaCabeceraDelMesTieneElFondoDeLaWeb(t *testing.T) {
 	app := webref.Read(t, "apps/frontend/apps/photos/src/components/PhotosApp.tsx")
 	h2 := regexp.MustCompile(`'text-text [^']*sticky[^']*'`).FindString(app)
@@ -1050,37 +1041,56 @@ func TestLaCabeceraDelMesTieneElFondoDeLaWeb(t *testing.T) {
 		"marco":  token(` bg-(?:\[var\(--sytue-)?([a-z-]+)\)?\]? `),
 		"carril": token(`in-data-\[forma=carril\]:bg-([a-z-]+) `),
 	}
-	tema.ElegirCromo(tema.CromoPapel)
-	t.Cleanup(func() { tema.ElegirForma(""); tema.ElegirCromo("") })
-	for _, forma := range []string{"marco", "carril"} {
-		tema.ElegirForma(forma)
+	t.Cleanup(func() { tema.Elegir(""); tema.ElegirForma(""); tema.ElegirCromo("") })
+	for _, c := range []struct {
+		forma, modo, cromo string
+		v                  tema.Variante
+		// noEs es el fondo que en ese caso tiene que ser de otro color que la hoja.
+		noEs string
+	}{
+		{"marco", "claro", tema.CromoPapel, tema.Claro, ""},
+		{"carril", "claro", tema.CromoPapel, tema.Claro, ""},
+		{"marco", "traslucido", "", tema.Translucido, "bg"},
+	} {
+		tema.Elegir(c.modo)
+		tema.ElegirCromo(c.cromo)
+		tema.ElegirForma(c.forma)
+		donde := fmt.Sprintf("%s (%s, cromo %q)", c.forma, c.modo, c.cromo)
+		if c.noEs != "" && tema.Color("sheet-bg", c.v) == tema.Color(c.noEs, c.v) {
+			t.Fatalf("en %s la hoja y `%s` son del mismo color: la prueba no distingue nada", donde, c.noEs)
+		}
 		v := vistaDePrueba(t, nil)
+		v.Variante = c.v
 		cab := cabeceraMes(v, GrupoMes{Titulo: "septiembre de 2026", Fotos: fotosDePrueba(1)}, Galeria{})
 		fondo, ok := cab.(*fyne.Container).Objects[0].(*fcanvas.Rectangle)
 		if !ok {
 			t.Fatal("la cabecera ya no lleva su fondo delante")
 		}
-		if fondo.FillColor != tema.Color(web[forma], v.Variante) {
-			t.Errorf("en %s la web pinta la cabecera con `%s` y Fyne con %v", forma, web[forma], fondo.FillColor)
+		if fondo.FillColor != tema.Color(web[c.forma], v.Variante) {
+			t.Errorf("en %s la web pinta la cabecera con `%s` y Fyne con %v", donde, web[c.forma], fondo.FillColor)
 		}
 	}
 }
 
 // TestSobrePapelLaPaginaEsLaHoja: la galería, sus recuadros sin fondo y la cabecera del
-// mes son lo que en la web va dentro de la hoja del AppShell, blanca sobre papel; el
+// mes son lo que en la web va dentro de la hoja del AppShell, y pintan la hoja; el
 // álbum público no lleva hoja y sigue en `bg`.
 //
+// Qué fondo los delataría depende del cromo. Sobre papel la hoja ES el lienzo (`bg`), la
+// zona de trabajo, y lo que no es son el papel (`surface`) —el blanco de las tarjetas,
+// que es lo que la página no debe ser— y el marco (`frame-bg`). En el Marco de color del
+// traslúcido la hoja es la superficie elevada: ahí es donde un `bg` a secas se ve dentro
+// de ella, y donde se ve que el álbum público, que no tiene hoja, no la pinta.
+//
 // VISTO EN ROJO (2026-11-06): con `bg` en Envolver, recuadro y la cabecera del mes, la
-// página entera salía gris donde la web es blanca.
+// página entera salía gris donde la web era blanca, como la hoja de entonces. Es lo que
+// hoy caza el caso traslúcido, y solo él.
+//
+// VISTO EN ROJO (2026-12-06): con `surface` o con `frame-bg` en cualquiera de los tres
+// fallan los dos casos; con la hoja en el álbum público, el traslúcido.
 func TestSobrePapelLaPaginaEsLaHoja(t *testing.T) {
 	tema.ElegirForma("marco")
-	tema.ElegirCromo(tema.CromoPapel)
-	t.Cleanup(func() { tema.ElegirForma(""); tema.ElegirCromo("") })
-	v := vistaDePrueba(t, nil)
-	hoja, lienzo := tema.Color("sheet-bg", v.Variante), tema.Color("bg", v.Variante)
-	if hoja == lienzo {
-		t.Fatal("sobre papel la hoja y el lienzo deberían ser de dos colores")
-	}
+	t.Cleanup(func() { tema.Elegir(""); tema.ElegirForma(""); tema.ElegirCromo("") })
 	fondoDe := func(c *fyne.Container) color.Color {
 		r, ok := c.Objects[0].(*fcanvas.Rectangle)
 		if !ok {
@@ -1088,15 +1098,39 @@ func TestSobrePapelLaPaginaEsLaHoja(t *testing.T) {
 		}
 		return r.FillColor
 	}
-	if got := fondoDe(Envolver(v, true, ui.PilaBloques())); got != hoja {
-		t.Errorf("la página pinta %v y la hoja es %v", got, hoja)
-	}
-	if got := fondoDe(PantallaPublica(v, "Álbum", 0, nil, nil)); got != lienzo {
-		t.Errorf("el álbum público pinta %v y su `<body>` es %v", got, lienzo)
-	}
-	img := pintaPantallaA(t, nil, recuadro(v, "", "border", tema.RadioMD, ui.Margen{}, ui.PilaBloques()), 80, 40)
-	if got := px(img, 40, 20); !cerca(got, hoja) {
-		t.Errorf("un recuadro sin fondo pinta %v por dentro y la hoja es %v", got, hoja)
+	for _, c := range []struct {
+		modo, cromo string
+		v           tema.Variante
+		noEs        []string
+	}{
+		{"claro", tema.CromoPapel, tema.Claro, []string{"surface", "frame-bg"}},
+		{"traslucido", "", tema.Translucido, []string{"bg"}},
+	} {
+		tema.Elegir(c.modo)
+		tema.ElegirCromo(c.cromo)
+		donde := fmt.Sprintf("%s, cromo %q", c.modo, c.cromo)
+		v := vistaDePrueba(t, nil)
+		v.Variante = c.v
+		hoja, lienzo := tema.Color("sheet-bg", c.v), tema.Color("bg", c.v)
+		for _, otro := range c.noEs {
+			if cerca(hoja, tema.Color(otro, c.v)) {
+				t.Fatalf("%s: la hoja y `%s` deberían ser de dos colores", donde, otro)
+			}
+		}
+		if got := fondoDe(Envolver(v, true, ui.PilaBloques())); got != hoja {
+			t.Errorf("%s: la página pinta %v y la hoja es %v", donde, got, hoja)
+		}
+		mes := cabeceraMes(v, GrupoMes{Titulo: "septiembre de 2026", Fotos: fotosDePrueba(1)}, Galeria{})
+		if got := fondoDe(mes.(*fyne.Container)); got != hoja {
+			t.Errorf("%s: la cabecera del mes pinta %v y la hoja es %v", donde, got, hoja)
+		}
+		if got := fondoDe(PantallaPublica(v, "Álbum", 0, nil, nil)); got != lienzo {
+			t.Errorf("%s: el álbum público pinta %v y su `<body>` es %v", donde, got, lienzo)
+		}
+		img := pintaPantallaA(t, nil, recuadro(v, "", "border", tema.RadioMD, ui.Margen{}, ui.PilaBloques()), 80, 40)
+		if got := px(img, 40, 20); !cerca(got, hoja) {
+			t.Errorf("%s: un recuadro sin fondo pinta %v por dentro y la hoja es %v", donde, got, hoja)
+		}
 	}
 }
 

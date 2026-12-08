@@ -222,7 +222,7 @@
   "firstSteps.mfa.title": "Ieslēdziet divpakāpju verifikāciju",
   "firstSteps.photo.body": "Lai kolēģi jūs atpazītu e-pastā, tērzēšanā un sapulcēs.",
   "firstSteps.photo.title": "Pievienojiet profila fotoattēlu",
-  "firstSteps.recovery.body": "Vēl viena e-pasta adrese vai mobilā tālruņa numurs, lai atgrieztos, ja aizmirstat paroli.",
+  "firstSteps.recovery.body": "Piekļuves atslēga vai e-pasta adrese ārpus Sytue, lai atgrieztos, ja aizmirstat paroli.",
   "firstSteps.recovery.title": "Pievienojiet konta atkopšanas veidu",
   "firstSteps.title": "Pirmie soļi",
   "inbox.actionsOf": "Darbības: “{title}”",

@@ -62,21 +62,22 @@ func TestSinBloqueTraslucidoNoSeDaLaTerceraAparienciaPorBuena(t *testing.T) {
 // vectores no pasan por expandir ni por el aplanado que están comprobando.
 func TestLaPaletaTraslucidaConservaLasCapasDeLaWeb(t *testing.T) {
 	for token, want := range map[string]color.NRGBA{
-		"bg":             {208, 228, 225, 255},
-		"surface":        {255, 255, 255, 168},
-		"surface-raised": {247, 251, 251, 255},
+		"bg":             {239, 241, 242, 255},
+		"frame-bg":       {229, 231, 232, 255},
+		"surface":        {255, 255, 255, 255}, // opaca desde el ADR 0092 (fue un velo al 66 %)
+		"surface-raised": {248, 250, 251, 255},
 		"text":           {15, 29, 32, 255},
-		"sidebar-bg":     {9, 84, 92, 235}, // el carril, de appearance.css: rgba(9, 84, 92, 0.92)
-		"header-bg":      {255, 255, 255, 107},
+		"sidebar-bg":     {9, 84, 92, 255}, // el carril, de appearance.css: macizo (fue al 92 %)
+		"header-bg":      {239, 241, 242, 255},
 		"card-blue":      {36, 87, 232, 41},
 		"card-violet":    {101, 70, 197, 43},
 		"card-mint":      {37, 118, 91, 43},
 		"card-rose":      {182, 64, 104, 41},
 		"card-amber":     {234, 214, 65, 66},
-		"border-subtle":  {15, 29, 32, 15},
-		"border":         {15, 29, 32, 31},
+		"border-subtle":  {15, 29, 32, 23},
+		"border":         {15, 29, 32, 36},
 		"border-strong":  {15, 29, 32, 158},
-		"overlay":        {15, 29, 32, 92},
+		"overlay":        {15, 29, 32, 128},
 	} {
 		if got := Crudo(token, Translucent); got != want {
 			t.Errorf("traslúcido %s = %v; literal CSS %v", token, got, want)

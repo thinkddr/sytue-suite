@@ -145,9 +145,12 @@ type API struct {
 	privateSource  privateSourceStore
 	privateIngress PrivateIngress
 	ingressQueue   httpx.PrivateIngressPort
-	cfg            config.Config
-	store          dataStore
-	compliance     complianceStore // legal hold + eDiscovery (admin/owner de la org)
+	// pendientes cierra lo que la cola aún no ha entregado antes de congelar el
+	// correo de una cuenta (private_storage.go). Nil: no se cierra nada.
+	pendientes entregasPendientes
+	cfg        config.Config
+	store      dataStore
+	compliance complianceStore // legal hold + eDiscovery (admin/owner de la org)
 	// importer es «Trae tus datos»: la misma admisión que el SMTP (import_message.go).
 	importer messageImporter
 	blobs    blobStore

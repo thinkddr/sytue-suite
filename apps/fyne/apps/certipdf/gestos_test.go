@@ -475,7 +475,7 @@ func TestLasFranjasDeLoMarcadoSonLasDeLaWeb(t *testing.T) {
 	cerca(t, "la de censura y", absoluta(franjas[1]).Y, 154)
 	cerca(t, "su alto", franjas[1].Size().Height, 42)
 
-	casiTexto(t, "el selector x", absoluta(tipo).X, 916.98438)
+	casiTexto(t, "el selector x", absoluta(tipo).X, 914.094)
 	cerca(t, "el selector y", absoluta(tipo).Y, 120)
 	cerca(t, "el selector ancho", tipo.Size().Width, 105)
 	cerca(t, "el selector alto", tipo.Size().Height, 26)
@@ -483,10 +483,10 @@ func TestLasFranjasDeLoMarcadoSonLasDeLaWeb(t *testing.T) {
 		a              *Accion
 		x, y, ancho, h float32
 	}{
-		{acciones["Quitar las marcas"][0], 1029.98438, 121, 108.40625, 24},
-		{acciones["Crear los campos"][0], 1146.39063, 121, 117.60938, 24},
-		{acciones["Quitar las marcas"][1], 963.5625, 163, 108.40625, 24},
-		{acciones["Censurar y guardar una copia"][0], 1079.96875, 162, 184.03125, 26},
+		{acciones["Quitar las marcas"][0], 1027.094, 121, 110.031, 24},
+		{acciones["Crear los campos"][0], 1145.125, 121, 118.875, 24},
+		{acciones["Quitar las marcas"][1], 959.688, 163, 110.031, 24},
+		{acciones["Censurar y guardar una copia"][0], 1077.719, 162, 186.281, 26},
 	} {
 		casiTexto(t, b.a.Texto+" x", absoluta(b.a).X, b.x)
 		cerca(t, b.a.Texto+" y", absoluta(b.a).Y, b.y)

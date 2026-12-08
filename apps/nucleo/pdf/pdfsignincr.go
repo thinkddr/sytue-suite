@@ -131,7 +131,7 @@ func huecoIncremental(doc *PDFDoc, opts OpcionesFirma) (conHueco, error) {
 		return conHueco{}, err
 	}
 	inicio, fin = inicio+base, fin+base
-	if err := escribirByteRange(sinFirmar[base:], [4]int{0, inicio, fin, len(sinFirmar) - fin}); err != nil {
+	if err := escribirByteRangeDeRelleno(sinFirmar[base:inicio], [4]int{0, inicio, fin, len(sinFirmar) - fin}); err != nil {
 		return conHueco{}, err
 	}
 	return conHueco{datos: sinFirmar, inicio: inicio, fin: fin}, nil

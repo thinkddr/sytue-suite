@@ -47,6 +47,13 @@ type outboundIntent struct {
 	Nonce        []byte                   `json:"nonce,omitempty"`
 	Shared       bool                     `json:"shared,omitempty"`
 	Proposal     *outboundProposal        `json:"proposal,omitempty"`
+	// Destino es el de publicación de la bóveda que creó la fila (Config.DestinoPropio).
+	// Una fila con el destino propio no se cancela nunca como de otro catálogo. Se
+	// llama `destino` y NO `target`: retirarTrabajoAjeno (mail/application) borra sin
+	// registro toda intención cuyo `target` es ajeno, y esta fila tiene que pasar por
+	// el relevo antes de irse. Las versiones viejas lo ignoran al leer, y al reescribir
+	// la fila lo pierden: por eso la guarda de verdad son las cabezas del catálogo.
+	Destino *storage.PublicationTarget `json:"destino,omitempty"`
 }
 
 func (r *Repository) validOutgoing(attempt api.MailOutgoingAttempt) bool {
@@ -200,7 +207,7 @@ func (r *Repository) prepareOutgoing(ctx context.Context, s storage.AtomicCatalo
 		clear(envelope)
 		return work, err
 	}
-	return outboundIntent{Version: 1, Attempt: attempt, Input: submission, DraftID: input.DraftID, Message: message, Envelope: envelope, SentMailbox: sent, DraftMailbox: drafts, Size: int64(len(raw)), SHA256: digest(raw), Fingerprint: fingerprint, ReleaseAt: input.ReleaseAt}, nil
+	return outboundIntent{Version: 1, Attempt: attempt, Input: submission, DraftID: input.DraftID, Message: message, Envelope: envelope, SentMailbox: sent, DraftMailbox: drafts, Size: int64(len(raw)), SHA256: digest(raw), Fingerprint: fingerprint, ReleaseAt: input.ReleaseAt, Destino: r.destinoPropio()}, nil
 }
 
 func (r *Repository) loadOutbound(operation string) (outboundIntent, error) {
@@ -239,32 +246,49 @@ func (r *Repository) decodeOutbound(id string, raw []byte) (outboundIntent, bool
 // hacía fallar la lista entera, y el trabajador no enviaba nada, en cada paso y
 // sin decirlo. Saltarla no es aceptarla: no se le da a fn, así que ni se envía
 // ni se enseña como programada; tampoco se borra.
-func (r *Repository) recorrerEnvios(ctx context.Context, fn func(outboundIntent)) ([]offline.Record, error) {
+//
+// Las que valen pero son de otro catálogo (outbound_otro_catalogo.go) tampoco se
+// le dan a fn: no salen desde aquí, se cancelan en el relevo. Se devuelven aparte,
+// sin sobre, para que EnviosSaltados las enseñe mientras no se han podido cancelar.
+func (r *Repository) recorrerEnvios(ctx context.Context, s storage.AtomicCatalogSnapshot, fn func(outboundIntent)) ([]offline.Record, []outboundIntent, error) {
 	rows, err := r.cfg.Journal.List(r.outboundOwner(), outboundNamespace)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	vistas := &ajenas{r: r, s: s}
 	var saltados []offline.Record
+	var ajenos []outboundIntent
 	for _, row := range rows {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		work, ok := r.decodeOutbound(row.ID, row.Value)
 		if !ok {
 			saltados = append(saltados, row)
 			continue
 		}
+		if vistas.es(work) {
+			clear(work.Envelope)
+			work.Envelope = nil
+			ajenos = append(ajenos, work)
+			continue
+		}
 		fn(work)
 		clear(work.Envelope)
 	}
-	return saltados, nil
+	return saltados, ajenos, nil
 }
 
-// EnviosSaltados son los envíos que no salen desde aquí porque no valen en este
-// repositorio, con lo que se puede leer de ellos (`outbound.skipped`):
-//   - las filas del diario que el trabajador salta. Siguen en el diario y cuentan
-//     como trabajo pendiente al cerrar sesión, así que no se borran sin que la
-//     persona lo sepa: las retira ella con DescartarEnvioSaltado;
+// EnviosSaltados son los envíos que no salen desde aquí, con lo que se puede leer de
+// ellos (`outbound.skipped`, «No saldrán» en Programados):
+//   - los que se retiraron sin salir y dejaron registro (outbound_otro_catalogo.go):
+//     cancelados en el relevo al traspasar o al vaciar la bóveda («traspaso»), o
+//     que pudieron salir antes («dudoso»). La persona los quita cuando quiera;
+//   - los de otro catálogo que aún no se han podido cancelar («cancelando»): siguen
+//     en el diario y cuentan como pendientes al cerrar sesión;
+//   - las filas del diario que el trabajador salta porque no valen aquí. Siguen en
+//     el diario y cuentan como trabajo pendiente al cerrar sesión, así que no se
+//     borran sin que la persona lo sepa: las retira ella con DescartarEnvioSaltado;
 //   - los trabajos compartidos del catálogo que no valen aquí y de los que este
 //     dispositivo no tiene fila. El descubrimiento no los adopta.
 //
@@ -275,11 +299,30 @@ func (r *Repository) EnviosSaltados(parent context.Context) ([]api.MailEnvioSalt
 	var out []api.MailEnvioSaltado
 	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
 		aqui := map[string]bool{}
-		saltados, err := r.recorrerEnvios(ctx, func(work outboundIntent) { aqui[work.Attempt.Operation] = true })
+		registros, err := r.enviosCancelados()
 		if err != nil {
 			return err
 		}
+		for _, registro := range registros {
+			aqui[registro.Programado.ID] = true
+			out = append(out, api.MailEnvioSaltado{MailScheduled: registro.Programado, Descartable: true, Motivo: registro.Motivo})
+		}
+		vale := map[string]bool{}
+		saltados, ajenos, err := r.recorrerEnvios(ctx, s, func(work outboundIntent) { vale[work.Attempt.Operation] = true })
+		if err != nil {
+			return err
+		}
+		for _, work := range ajenos {
+			if aqui[work.Attempt.Operation] {
+				continue // ya tiene registro: la próxima pasada retira la fila
+			}
+			aqui[work.Attempt.Operation] = true
+			out = append(out, api.MailEnvioSaltado{MailScheduled: programado(work.Attempt.Operation, work.Input, work.Message, work.ReleaseAt), Descartable: true, Motivo: api.MotivoSaltadoCancelando})
+		}
 		for _, row := range saltados {
+			if aqui[row.ID] {
+				continue
+			}
 			aqui[row.ID] = true
 			var work outboundIntent
 			_ = json.Unmarshal(row.Value, &work) // solo para reconocerla: lo que se entienda
@@ -291,7 +334,7 @@ func (r *Repository) EnviosSaltados(parent context.Context) ([]api.MailEnvioSalt
 			return err
 		}
 		for _, id := range ids {
-			if aqui[id] {
+			if aqui[id] || vale[id] {
 				continue
 			}
 			job, err := r.readSharedJob(ctx, s, id)
@@ -312,22 +355,31 @@ func programado(id string, input model.Submission, message api.MailMessage, rele
 	return api.MailScheduled{ID: id, From: input.From, Recipients: slices.Clone(input.Recipients), Subject: message.Subject, ReleaseAt: release, CreatedAt: message.Date}
 }
 
-// DescartarEnvioSaltado retira del diario de este dispositivo un envío saltado,
-// porque la persona lo ha pedido viéndolo en EnviosSaltados. Es la salida que no
-// tira nada más: sin ella, una sola fila que no sale nunca y cuenta como pendiente
-// obligaba a «Descartar y cerrar sesión», que vacía el almacén entero, borradores y
-// envíos que sí valen incluidos.
+// DescartarEnvioSaltado retira de este dispositivo un envío saltado, porque la
+// persona lo ha pedido viéndolo en EnviosSaltados. Es la salida que no tira nada
+// más: sin ella, una sola fila que no sale nunca y cuenta como pendiente obligaba a
+// «Descartar y cerrar sesión», que vacía el almacén entero, borradores y envíos que
+// sí valen incluidos.
 //
-// Con el cerrojo de la fila se vuelve a mirar: una que vale no está saltada y no se
-// toca (ErrConflict; un envío que vale se cancela con CancelOutbound). No retira nada
-// del catálogo ni del relé: si el catálogo tiene un trabajo compartido de ese id que
-// vale, el descubrimiento lo vuelve a adoptar, porque eso sale igual desde cualquier
-// dispositivo y se para cancelándolo. El fichero preparado de la fila, si lo tenía,
-// se queda hasta cerrar sesión: su referencia está en una fila que no vale y no se
-// borra nada por ella.
+// Con el cerrojo de la fila se vuelve a mirar qué es:
+//   - un registro de los que no salieron: se borra, con su MIME preparado;
+//   - uno de otro catálogo aún sin cancelar: se intenta cancelar ahora. Si el relevo
+//     no contesta se devuelve el error y no se retira nada, porque sin la valla del
+//     relevo «no saldrá» dejaría de ser cierto; si contesta algo que no se arregla,
+//     queda como «dudoso». Cancelado, se quita también de la lista;
+//   - una fila que vale no está saltada y no se toca (ErrConflict; un envío que vale
+//     se cancela con CancelOutbound);
+//   - una fila que no vale se borra. No retira nada del catálogo ni del relé: si el
+//     catálogo tiene un trabajo compartido de ese id que vale, el descubrimiento lo
+//     vuelve a adoptar, porque eso sale igual desde cualquier dispositivo y se para
+//     cancelándolo. El fichero preparado de esa fila, si lo tenía, se queda hasta
+//     cerrar sesión: su referencia está en una fila que no vale.
 func (r *Repository) DescartarEnvioSaltado(parent context.Context, id string) error {
-	return r.run(parent, true, func(ctx context.Context, _ storage.AtomicCatalogSnapshot) error {
+	return r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
 		return r.cfg.Journal.Exclusive(ctx, r.outboundOwner(), outboundNamespace, id, func() error {
+			if quitado, err := r.quitarRegistroCancelado(id); err != nil || quitado {
+				return err
+			}
 			var raw json.RawMessage
 			found, err := r.cfg.Journal.Read(r.outboundOwner(), outboundNamespace, id, &raw)
 			defer clear(raw)
@@ -337,13 +389,34 @@ func (r *Repository) DescartarEnvioSaltado(parent context.Context, id string) er
 			if !found {
 				return ErrNotFound
 			}
-			if work, ok := r.decodeOutbound(id, raw); ok {
-				clear(work.Envelope)
+			work, ok := r.decodeOutbound(id, raw)
+			if !ok {
+				return r.cfg.Journal.Delete(r.outboundOwner(), outboundNamespace, id)
+			}
+			clear(work.Envelope)
+			if !(&ajenas{r: r, s: s}).es(work) {
 				return ErrConflict
 			}
-			return r.cfg.Journal.Delete(r.outboundOwner(), outboundNamespace, id)
+			return r.descartarAjeno(ctx, s, id)
 		})
 	})
+}
+
+// descartarAjeno cancela ya un envío de otro catálogo que la persona quiere quitar.
+func (r *Repository) descartarAjeno(ctx context.Context, s storage.AtomicCatalogSnapshot, id string) error {
+	if r.cfg.Submission == nil || r.cfg.AuthorizeSubmission == nil {
+		return ErrNotReady
+	}
+	if err := r.resolverAjenoBloqueado(ctx, s, id); err != nil {
+		return err
+	}
+	var registro envioCancelado
+	found, err := r.cfg.Journal.Read(r.outboundOwner(), envioCanceladoNamespace, id, &registro)
+	if err != nil || !found || registro.Motivo != api.MotivoSaltadoTraspaso {
+		return err // sin registro (ya salió, o lo canceló otro) o «dudoso», que se enseña
+	}
+	_, err = r.quitarRegistroCancelado(id)
+	return err
 }
 
 func (r *Repository) CommitOutbound(parent context.Context, attempt api.MailOutgoingAttempt) (api.MailOutgoingStatus, error) {
@@ -559,8 +632,8 @@ func (r *Repository) cleanupOutbound(parent context.Context, attempt api.MailOut
 
 func (r *Repository) PendingOutbound(parent context.Context) ([]api.MailOutgoingAttempt, error) {
 	var out []api.MailOutgoingAttempt
-	err := r.run(parent, true, func(ctx context.Context, _ storage.AtomicCatalogSnapshot) error {
-		_, err := r.recorrerEnvios(ctx, func(work outboundIntent) {
+	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
+		_, _, err := r.recorrerEnvios(ctx, s, func(work outboundIntent) {
 			if !work.Canceled {
 				out = append(out, work.Attempt)
 			}

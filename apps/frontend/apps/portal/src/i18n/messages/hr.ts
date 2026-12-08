@@ -738,7 +738,7 @@ export const hr: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Kôd ili sigurnosni ključ uz lozinku drži druge vani.',
   'firstSteps.recovery.title': 'Dodajte način oporavka računa',
   'firstSteps.recovery.body':
-    'Drugi e-mail ili broj mobitela za ponovni ulazak ako zaboravite lozinku.',
+    'Pristupni ključ ili e-mail izvan Sytuea za ponovni ulazak ako zaboravite lozinku.',
   'firstSteps.photo.title': 'Dodajte profilnu fotografiju',
   'firstSteps.photo.body': 'Da vas kolege prepoznaju u e-pošti, razgovorima i na sastancima.',
   'firstSteps.install.title': 'Instalirajte Sytue One',

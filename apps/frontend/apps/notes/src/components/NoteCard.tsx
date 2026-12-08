@@ -867,7 +867,7 @@ export function NoteCard({
 
       {adjuntos.length > 0 ? (
         <div class="border-border mt-2 grid gap-1.5 border-t pt-2">
-          <span class="text-text-muted text-xs font-semibold tracking-wider uppercase">
+          <span class="text-text-muted text-xs font-semibold">
             {t('note.attachments')} ({adjuntos.length})
           </span>
           <div class="grid gap-1">

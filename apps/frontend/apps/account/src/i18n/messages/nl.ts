@@ -16,7 +16,7 @@ export const nl: AppCatalog<typeof en> = {
   'checkup.dos_pasos':
     'Verificatie in twee stappen staat uit: alleen je wachtwoord opent het account.',
   'checkup.recuperacion':
-    'Geen herstel-e-mail of telefoon: als je de toegang kwijtraakt, kom je er niet meer in.',
+    'Zonder passkey of herstel-e-mailadres buiten Sytue kan een vergeten wachtwoord je buitensluiten: een Sytue-mailbox gaat pas open als je bent ingelogd. Voeg een van de twee toe; met een passkey log je in zonder wachtwoord.',
   'checkup.sesiones': 'Open sessies op andere apparaten: {count}',
   'checkup.contrasenas_app': 'App-wachtwoorden 90 dagen ongebruikt: {count}',
   'checkup.dispositivos': 'Vertrouwde apparaten 90 dagen niet gezien: {count}',
@@ -83,6 +83,18 @@ export const nl: AppCatalog<typeof en> = {
     'Je bewaarde handtekening wordt verwijderd. Documenten die je al hebt ondertekend behouden hem; de volgende keer dat je met de hand ondertekent, moet je hem opnieuw tekenen.',
   'security.title': 'Beveiliging',
   'security.failed': 'Er is iets misgegaan. Probeer het opnieuw.',
+  'security.too_many': 'Te veel pogingen. Wacht een paar minuten en probeer het opnieuw.',
+  'security.password.not_valid':
+    'Het nieuwe wachtwoord voldoet niet aan de eisen. Bekijk de lijst en probeer het opnieuw.',
+  'security.mfa.not_verified': 'De code of het wachtwoord klopt niet.',
+  'security.mfa.already_on':
+    'Verificatie in twee stappen staat al aan. Zet die eerst uit voordat je die opnieuw instelt.',
+  'security.mfa.code_wrong':
+    'Die code klopt niet. Controleer de klok van je apparaat en probeer het opnieuw.',
+  'security.mfa.no_setup': 'Er is geen instelling bezig. Begin opnieuw.',
+  'security.mfa.not_on': 'Verificatie in twee stappen staat niet aan.',
+  'security.passkeys.only_factor':
+    'Deze passkey is je enige manier om de verificatie in twee stappen te voltooien. Stel eerst een authenticator-app in of zet verificatie in twee stappen uit.',
   'security.password.title': 'Wachtwoord',
   'security.password.warning': 'Als je het wijzigt, word je overal afgemeld, ook hier.',
   'security.password.current': 'Huidig wachtwoord',
@@ -115,6 +127,8 @@ export const nl: AppCatalog<typeof en> = {
     'Om het uit te schakelen geef je een actuele code of je wachtwoord op.',
   'security.mfa.code_or_password': 'Code uit de app',
   'security.mfa.new_codes': 'Nieuwe herstelcodes',
+  'security.mfa.reautenticar':
+    'Verificatie in twee stappen inschakelen of nieuwe herstelcodes maken kan alleen kort na het aanmelden. Meld je opnieuw aan en probeer het nog eens.',
   'security.codes.title': 'Herstelcodes',
   'security.codes.once':
     'Eenmalig getoond. Bewaar ze op een veilige plek: elke code werkt één keer.',
@@ -201,6 +215,10 @@ export const nl: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Die sleutel is al op dit account geregistreerd.',
   'security.passkeys.no_soportado': 'Deze browser ondersteunt geen passkeys.',
   'security.passkeys.error': 'De passkey kon niet worden toegevoegd. Probeer het opnieuw.',
+  'security.passkeys.reautenticar':
+    'Een passkey toevoegen of verwijderen kan alleen binnen vijf minuten na het aanmelden. Meld je opnieuw aan en probeer het nog eens.',
+  'security.passkeys.sin_prf':
+    'Passkey toegevoegd. Hij werkt om je aan te melden, maar kan je versleutelde gegevens niet openen: deze authenticator of deze browser ondersteunt dat niet. Voeg er nog een toe; die van dit apparaat werkt meestal.',
   'plan.title': 'Abonnement en opslag',
   'plan.loading': 'Je abonnement laden…',
   'plan.free': 'Gratis abonnement',

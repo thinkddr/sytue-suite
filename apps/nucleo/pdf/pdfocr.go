@@ -157,9 +157,14 @@ func (e *PDFEnsamblador) recursosConFuente(pp *paginaPendiente, nombre pdfName, 
 			fuentes[k] = x
 		}
 	case pdfRef:
-		if orig, ok := pp.origen.resolver(ya).(pdfDict); ok {
-			for k, x := range orig {
-				fuentes[k] = x
+		// `ya` ya está numerado en el DESTINO —lo dejó así copiarValor—, así que
+		// se lee de lo copiado. Resolverlo en el documento de origen leía OTRO
+		// objeto con ese número, y la página se quedaba sin sus fuentes.
+		if n := ya.Num; n >= 1 && n <= len(e.cuerpos) {
+			if copiado, ok := e.cuerpos[n-1].valor.(pdfDict); ok {
+				for k, x := range copiado {
+					fuentes[k] = x
+				}
 			}
 		}
 	}

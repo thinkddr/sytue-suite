@@ -17,7 +17,8 @@ import (
 )
 
 // RibbonGroup real, Chromium remoto 2026-10-04: raíz16, Figtree cargada,
-// grupo160, fila148, px-1.5=6; Herramientas mide66.25 y comienza en46.875.
+// grupo160, fila148, px-1.5=6; Herramientas medía 66.25 y comenzaba en 46.875 con
+// Figtree; con IBM Plex Sans (ADR 0092) comienza en 46.273.
 // Si el rótulo manda sobre la fila, la fila se centra bajo él.
 func TestElGrupoCentraSuFilaYSuRotulo(t *testing.T) {
 	boton := func() fyne.CanvasObject {
@@ -32,7 +33,7 @@ func TestElGrupoCentraSuFilaYSuRotulo(t *testing.T) {
 		comoLoDiceLaMedida string
 	}{
 		// Cinco botones: fila148 + px-1.5 a ambos lados =160.
-		{5, "Herramientas", MargenGrupo, 46.875, "medido en la web"},
+		{5, "Herramientas", MargenGrupo, 46.273438, "re-basado con IBM Plex Sans"},
 		// Un botón bajo un rótulo más ancho: la fila se centra bajo el rótulo.
 		{1, "Herramientas", 0, MargenGrupo, "el rótulo manda"},
 	} {

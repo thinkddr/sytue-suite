@@ -6,6 +6,7 @@ import { toEmailSummary, type RawMessage } from './mailPresentation.js';
 import * as legacyMailApi from './mailApi.js';
 import {
   MailHttpError,
+  RETAINED_ALREADY,
   TEMPLATE_BODY_MAX_BYTES,
   TEMPLATE_NAME_MAX,
   TEMPLATES_MAX,
@@ -27,8 +28,10 @@ import type {
   MailFilterInput,
   MessageBody,
   ReplyTemplate,
+  RetainedSend,
   ScheduledItem,
   SendInput,
+  SkippedSend,
   StorageQuota,
   Vacation,
 } from './mailApi.js';
@@ -80,11 +83,57 @@ interface View {
 interface RawScheduled {
   id: string;
   from: string;
-  recipients: string[];
+  recipients: string[] | null;
   subject: string;
   release_at: string;
   created_at: string;
 }
+interface RawSkipped extends RawScheduled {
+  descartable: boolean;
+  motivo?: string;
+}
+const programado = (v: RawScheduled): ScheduledItem => ({
+  id: v.id,
+  from: v.from,
+  recipients: v.recipients ?? [],
+  subject: v.subject,
+  releaseAt: v.release_at,
+  createdAt: v.created_at,
+});
+interface RawRetained {
+  source: { id: string };
+  from: string;
+  recipients: string[] | null;
+  subject?: string;
+  state: string;
+  release_at: string;
+  eligible: boolean;
+  prepared?: boolean;
+  unconfirmed?: boolean;
+}
+const retenido = (v: RawRetained): RetainedSend => ({
+  id: v.source.id,
+  from: v.from,
+  recipients: v.recipients ?? [],
+  subject: v.subject ?? '',
+  state: v.state,
+  releaseAt: v.release_at,
+  eligible: v.eligible,
+  prepared: v.prepared ?? false,
+  unconfirmed: v.unconfirmed ?? false,
+});
+/**
+ * El núcleo dice «ya está programado o ya salió» con el motivo fijo `envio_empezado`
+ * (`retenidoYaPedido` en Go): el rechazo solo trae `crypto_rejected` y ese motivo, y sin
+ * mirarlo la pantalla diría «no se pudo enviar» de algo que ya salió.
+ */
+const yaPedido = (error: unknown): boolean => {
+  const motivo = (error as { coreReason?: unknown } | null)?.coreReason;
+  return typeof motivo === 'string' && motivo.split('.').at(-1) === 'envio_empezado';
+};
+/** Un motivo que esta versión no conoce se enseña como el genérico («No sale desde aquí»). */
+const motivoSaltado = (v: string | undefined): SkippedSend['motivo'] =>
+  v === 'traspaso' || v === 'dudoso' || v === 'cancelando' ? v : '';
 interface DraftAttempt {
   scope: Record<string, string>;
   epoch: string;
@@ -683,18 +732,45 @@ export function createPrivateMailApi(client: PrivateMailClient) {
     },
     listScheduled: async (_cursor?: string) => {
       return {
-        scheduled: ((await call<RawScheduled[] | null>('scheduled')) ?? []).map(
-          (v): ScheduledItem => ({
-            id: v.id,
-            from: v.from,
-            recipients: v.recipients,
-            subject: v.subject,
-            releaseAt: v.release_at,
-            createdAt: v.created_at,
-          }),
-        ),
+        scheduled: ((await call<RawScheduled[] | null>('scheduled')) ?? []).map(programado),
         nextCursor: '',
       };
+    },
+    // «No saldrán»: lo que estaba en la cola y no sale (`EnviosSaltados` del núcleo).
+    listSkippedSends: async (): Promise<SkippedSend[]> =>
+      ((await call<RawSkipped[] | null>('outbound.skipped')) ?? []).map((v) => ({
+        ...programado(v),
+        motivo: motivoSaltado(v.motivo),
+        descartable: v.descartable,
+      })),
+    discardSkippedSend: async (id: string): Promise<void> => {
+      await call('outbound.skipped.discard', { id });
+    },
+    // «Del servidor, sin enviar»: lo que se quedó en la cola del servidor al traspasar.
+    listRetainedOutbound: async (): Promise<RetainedSend[]> =>
+      ((await call<RawRetained[] | null>('retained.outbound')) ?? []).map(retenido),
+    // Enviar uno es un consentimiento nuevo, el mismo que al enviar (`smtp-transit-v1`):
+    // el núcleo lo prepara con su MIME exacto y su hora, y se confirma como cualquier
+    // envío. Si la confirmación se corta, pedirlo otra vez repite la misma operación:
+    // no sale dos veces.
+    sendRetained: async (id: string): Promise<{ releaseAt: string }> => {
+      let attempt: OutgoingAttempt;
+      try {
+        attempt = await call<OutgoingAttempt>('retained.outbound.prepare', {
+          id,
+          consent: 'smtp-transit-v1',
+        });
+      } catch (error) {
+        if (yaPedido(error)) throw new MailHttpError(409, RETAINED_ALREADY);
+        throw error;
+      }
+      const status = await call<OutgoingStatus>('outbound.commit', { attempt });
+      return { releaseAt: status.ReleaseAt };
+    },
+    // Quitar uno de la lista sin enviarlo. Es de este dispositivo: el original sigue en
+    // el servidor, y en otro dispositivo (o aquí tras cerrar sesión) vuelve a salir.
+    discardRetained: async (id: string): Promise<void> => {
+      await call('retained.outbound.discard', { id });
     },
     // Cancelar no tira el mensaje: el núcleo lo devuelve entero a Borradores y dice
     // cuál es, para que «Deshacer» reabra ESE borrador (`handleUndoSend` en MailApp).

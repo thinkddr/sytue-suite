@@ -14,12 +14,10 @@
 package pdf
 
 import (
-	"encoding/binary"
 	"math"
 	"slices"
 	"strings"
 	"unicode"
-	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -94,13 +92,70 @@ func (d *PDFDoc) textoDePagina(i int, conAnotaciones bool) ([]PDFFragmento, erro
 // Se parte en tramos: los de derecha a izquierda (letras RTL y lo neutro entre
 // ellas) se invierten, los de izquierda a derecha (latín y cifras) se quedan
 // como están, y si manda la escritura RTL se invierte además el orden de los
-// tramos. Los paréntesis de un tramo invertido se cambian por su pareja.
+// tramos. Los paréntesis de un tramo invertido se cambian por su pareja, y cada
+// letra viaja con sus marcas (niqqud, harakat) detrás, como las pone HarfBuzz en
+// orden visual: invertir runa a runa dejaba la marca delante de otra letra. Es su
+// propia inversa, así que también pasa de orden lógico a visual (la edición).
 //
 // ponytail: no es el algoritmo bidi completo (UAX #9: niveles anidados,
 // marcas explícitas); basta para línea a línea, que es lo que trae un PDF.
 func ordenLogico(s string) string {
 	rs := []rune(s)
-	rtl, ltr := 0, 0
+	orden, espejada := ordenBidi(rs)
+	if orden == nil {
+		return s
+	}
+	var b strings.Builder
+	for _, i := range orden {
+		r := rs[i]
+		if par, ok := espejo[r]; ok && espejada[i] {
+			r = par
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// ordenBidi es ordenLogico sobre unidades cualesquiera, cada una con la runa que
+// dice su clase (una letra con sus marcas, la lam-alef de un glifo…): el orden en
+// que van (unidades[orden[k]] es la k-ésima) y cuáles caen en un tramo invertido,
+// que es donde un paréntesis se cambia por su pareja. Sin nada de derecha a
+// izquierda, orden es nil: se quedan como están.
+func ordenBidi(clases []rune) (orden []int, espejada []bool) {
+	rtl, ltr := direcciones(clases)
+	if rtl == 0 {
+		return nil, nil
+	}
+	tramos := tramosBidi(clases)
+	if rtl >= ltr {
+		slices.Reverse(tramos)
+	}
+	orden = make([]int, 0, len(clases))
+	espejada = make([]bool, len(clases))
+	for _, t := range tramos {
+		if !t.rtl {
+			for i := t.ini; i < t.fin; i++ {
+				orden = append(orden, i)
+			}
+			continue
+		}
+		for fin := t.fin; fin > t.ini; {
+			ini := fin - 1
+			for ini > t.ini && esMarca(clases[ini]) {
+				ini--
+			}
+			espejada[ini] = true
+			for i := ini; i < fin; i++ {
+				orden = append(orden, i)
+			}
+			fin = ini
+		}
+	}
+	return orden, espejada
+}
+
+// direcciones cuenta las letras de derecha a izquierda y las demás.
+func direcciones(rs []rune) (rtl, ltr int) {
 	for _, r := range rs {
 		switch {
 		case esRTL(r):
@@ -109,33 +164,27 @@ func ordenLogico(s string) string {
 			ltr++
 		}
 	}
-	if rtl == 0 {
-		return s
-	}
-	tramos := tramosBidi(rs)
-	if rtl >= ltr {
-		slices.Reverse(tramos)
-	}
-	var b strings.Builder
-	for _, t := range tramos {
-		if !t.rtl {
-			b.WriteString(string(t.rs))
-			continue
-		}
-		for k := len(t.rs) - 1; k >= 0; k-- {
-			r := t.rs[k]
-			if par, ok := espejo[r]; ok {
-				r = par
-			}
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
+	return rtl, ltr
 }
 
+// mandaRTL: el texto es de derecha a izquierda, con letras de esas escrituras y al
+// menos tantas como de las demás (el mismo criterio que ordenBidi).
+func mandaRTL(s string) bool {
+	rtl, ltr := direcciones([]rune(s))
+	return rtl > 0 && rtl >= ltr
+}
+
+// esMarca: un signo que va encima o debajo de la letra anterior. También las
+// ligaduras de shadda con otra haraka (U+FC5E–FC63), que Unicode da como letras de
+// presentación pero una fuente pinta sobre la letra, como la shadda.
+func esMarca(r rune) bool {
+	return unicode.In(r, unicode.Mn, unicode.Me) || (r >= 0xFC5E && r <= 0xFC63)
+}
+
+// tramoBidi son las unidades [ini, fin) de una misma dirección.
 type tramoBidi struct {
-	rs  []rune
-	rtl bool
+	ini, fin int
+	rtl      bool
 }
 
 // fuerteLTR: letra o cifra que no es de escritura RTL.
@@ -156,12 +205,12 @@ func tramosBidi(rs []rune) []tramoBidi {
 				}
 			}
 			j = fin + 1
-			tramos = append(tramos, tramoBidi{rs[i:j], false})
+			tramos = append(tramos, tramoBidi{i, j, false})
 		} else {
 			for j < len(rs) && !fuerteLTR(rs[j]) {
 				j++
 			}
-			tramos = append(tramos, tramoBidi{rs[i:j], true})
+			tramos = append(tramos, tramoBidi{i, j, true})
 		}
 		i = j
 	}
@@ -169,6 +218,21 @@ func tramosBidi(rs []rune) []tramoBidi {
 }
 
 var espejo = map[rune]rune{'(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{', '<': '>', '>': '<', '«': '»', '»': '«'}
+
+// textoDeGlifo es el texto de un glifo en el orden en que se pinta. Una ligadura de
+// una escritura de derecha a izquierda junta varias letras en un glifo (la lam-alef
+// árabe, «لا»), y su /ToUnicode las da en orden de lectura; en una cadena que avanza
+// hacia la derecha, que va en orden visual, van al revés. Sin darles la vuelta aquí,
+// ordenLogico invertía la línea y también el interior del glifo, y salía «ال», como
+// en pdftotext.
+func textoDeGlifo(t string, haciaLaDerecha bool) string {
+	if !haciaLaDerecha || utf8.RuneCountInString(t) < 2 || !strings.ContainsFunc(t, esRTL) {
+		return t
+	}
+	rs := []rune(t)
+	slices.Reverse(rs)
+	return string(rs)
+}
 
 // esRTL: letra de escritura de derecha a izquierda. Las cifras arábigo-índicas
 // son del bloque árabe pero se escriben de izquierda a derecha.
@@ -245,13 +309,20 @@ const (
 // avX y avY son el desplazamiento de la cadena en el espacio de texto: avY solo
 // en escritura vertical, donde la línea corre hacia abajo.
 func (r *recolectorTexto) anadir(e *ejecucion, glifos []glifo, avX, avY float64) {
-	texto := e.textoDeLaMarca(textoConHuecos(e, glifos))
+	seguida := e.marcaYaEmitida()
+	texto := e.textoDeLaMarca(textoConHuecos(e, glifos, avX >= 0))
+	escala := matriz{e.estado.escalaH, 0, 0, 1, 0, e.estado.subida}
+	fin := escala.por(matriz{1, 0, 0, 1, avX, avY}.por(e.tm)).por(e.estado.ctm)
 	if texto == "" {
+		// El texto de la marca ya está en el último fragmento, pero sus
+		// glifos siguen ocupando sitio: sin correr el final, la sílaba
+		// siguiente lo vería lejos y metería un espacio en mitad de la palabra.
+		if seguida && len(r.frags) > 0 {
+			r.finX, r.finY = fin[4], fin[5]
+		}
 		return
 	}
-	escala := matriz{e.estado.escalaH, 0, 0, 1, 0, e.estado.subida}
 	ini := escala.por(e.tm).por(e.estado.ctm)
-	fin := escala.por(matriz{1, 0, 0, 1, avX, avY}.por(e.tm)).por(e.estado.ctm)
 	tam := math.Abs(e.estado.tamano) * math.Hypot(ini[2], ini[3])
 	if len(glifos) > 0 {
 		if avMedio := math.Abs(avX) * math.Hypot(ini[0], ini[1]) / float64(len(glifos)); avMedio > tam {
@@ -324,11 +395,14 @@ func (r *recolectorTexto) unirAlUltimo(texto string, ini, fin matriz, avX, avY, 
 // espaciado entre letras (Tc) o el de palabra (Tw) abre un hueco de palabra
 // DENTRO de la cadena: un rótulo que separa «PARTS» de «SOLUTION» con Tc sobre
 // una sola «(SS) Tj» no tiene otro sitio donde decirlo.
-func textoConHuecos(e *ejecucion, glifos []glifo) string {
+//
+// haciaLaDerecha dice que los glifos avanzan hacia la derecha, que es lo normal:
+// entonces la cadena va en orden visual (textoDeGlifo).
+func textoConHuecos(e *ejecucion, glifos []glifo, haciaLaDerecha bool) string {
 	var sb strings.Builder
 	tam := math.Abs(e.estado.tamano)
 	for i, g := range glifos {
-		sb.WriteString(g.texto)
+		sb.WriteString(textoDeGlifo(g.texto, haciaLaDerecha))
 		if i+1 == len(glifos) || tam == 0 {
 			continue
 		}
@@ -377,35 +451,22 @@ func (lx *pdfLexer) operador() string {
 	return string(lx.buf[inicio:lx.pos])
 }
 
-// decodificarTextoPDF pasa una cadena de PDF a UTF-8. Detecta el prefijo UTF-16BE
-// (BOM FE FF) que usan los títulos y los formularios; el resto se trata como
-// WinAnsi, cuyos 128 primeros códigos coinciden con ASCII.
-func decodificarTextoPDF(s pdfString) string {
-	if len(s) >= 2 && s[0] == 0xFE && s[1] == 0xFF {
-		u := make([]uint16, 0, (len(s)-2)/2)
-		for i := 2; i+1 < len(s); i += 2 {
-			u = append(u, binary.BigEndian.Uint16(s[i:i+2]))
-		}
-		return string(utf16.Decode(u))
-	}
-	var sb strings.Builder
-	sb.Grow(len(s))
-	for _, b := range s {
-		if r, ok := winAnsiEspecial[b]; ok {
-			sb.WriteRune(r)
-			continue
-		}
-		sb.WriteRune(rune(b)) // el resto de WinAnsi coincide con Latin-1
-	}
-	return sb.String()
-}
-
 // winAnsiEspecial son los códigos 0x80-0x9F, donde WinAnsi (CP1252) se separa de
-// Latin-1: ahí viven las comillas tipográficas y la raya, que salen en cualquier
-// documento escrito en condiciones y sin esta tabla aparecerían como controles.
+// Latin-1: ahí viven las comillas tipográficas y la raya. Es la codificación de las
+// FUENTES; las cadenas de texto del documento van en PDFDocEncoding, que las tiene
+// en otro orden (pdfcadenatexto.go).
 var winAnsiEspecial = map[byte]rune{
 	0x80: '€', 0x82: '‚', 0x83: 'ƒ', 0x84: '„', 0x85: '…', 0x86: '†', 0x87: '‡',
 	0x88: 'ˆ', 0x89: '‰', 0x8A: 'Š', 0x8B: '‹', 0x8C: 'Œ', 0x8E: 'Ž',
 	0x91: '‘', 0x92: '’', 0x93: '“', 0x94: '”', 0x95: '•', 0x96: '–', 0x97: '—',
 	0x98: '˜', 0x99: '™', 0x9A: 'š', 0x9B: '›', 0x9C: 'œ', 0x9E: 'ž', 0x9F: 'Ÿ',
+}
+
+// textoWinAnsi es el texto de un código de una fuente simple de la que no se sabe
+// más: WinAnsi, que fuera de 0x80-0x9F coincide con Latin-1.
+func textoWinAnsi(c byte) string {
+	if r, ok := winAnsiEspecial[c]; ok {
+		return string(r)
+	}
+	return string(rune(c))
 }

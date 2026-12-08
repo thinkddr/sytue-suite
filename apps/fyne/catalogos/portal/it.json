@@ -221,7 +221,7 @@
   "firstSteps.mfa.title": "Attiva la verifica in due passaggi",
   "firstSteps.photo.body": "Così i colleghi ti riconoscono nelle email, nelle chat e nelle riunioni.",
   "firstSteps.photo.title": "Aggiungi una foto del profilo",
-  "firstSteps.recovery.body": "Un’altra email o un numero di cellulare per rientrare se dimentichi la password.",
+  "firstSteps.recovery.body": "Una passkey o un’email fuori da Sytue, per rientrare se dimentichi la password.",
   "firstSteps.recovery.title": "Aggiungi un modo per recuperare l’account",
   "firstSteps.title": "Primi passi",
   "inbox.actionsOf": "Azioni per «{title}»",

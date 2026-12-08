@@ -197,11 +197,10 @@ func huecoReescrito(doc *PDFDoc, opts OpcionesFirma) (conHueco, error) {
 	// el final del hueco hasta el final del fichero. El hueco queda fuera porque
 	// es donde va a caer la propia firma.
 	//
-	// Se escribe en el de ESTA firma —el último antes del hueco—, no en el primero
+	// Se escribe en el de ESTA firma, el que lleva el relleno, no en el primero
 	// del fichero: si el documento ya traía firmas, sus diccionarios viajan con
 	// el suyo delante y se pisaba aquel («el /ByteRange real no cabe»).
-	desde := max(bytes.LastIndex(sinFirmar[:inicio], []byte("/ByteRange [")), 0)
-	if err := escribirByteRange(sinFirmar[desde:], [4]int{0, inicio, fin, len(sinFirmar) - fin}); err != nil {
+	if err := escribirByteRangeDeRelleno(sinFirmar[:inicio], [4]int{0, inicio, fin, len(sinFirmar) - fin}); err != nil {
 		return conHueco{}, err
 	}
 	return conHueco{datos: sinFirmar, inicio: inicio, fin: fin}, nil
@@ -243,25 +242,9 @@ func cargarIdentidadDe(opts OpcionesFirma) ([]*x509.Certificate, crypto.Signer, 
 }
 
 func cargarIdentidad(certPEM, clavePEM []byte) ([]*x509.Certificate, crypto.Signer, error) {
-	var cadena []*x509.Certificate
-	resto := certPEM
-	for {
-		bloque, siguiente := pem.Decode(resto)
-		if bloque == nil {
-			break
-		}
-		resto = siguiente
-		if bloque.Type != "CERTIFICATE" {
-			continue
-		}
-		c, err := x509.ParseCertificate(bloque.Bytes)
-		if err != nil {
-			return nil, nil, fmt.Errorf("%w: %w", ErrCertificadoNoUsable, err)
-		}
-		cadena = append(cadena, c)
-	}
-	if len(cadena) == 0 {
-		return nil, nil, fmt.Errorf("%w: no hay ningún bloque CERTIFICATE", ErrCertificadoNoUsable)
+	cadena, err := certificadosPEM(certPEM)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	bloque, _ := pem.Decode(clavePEM)
@@ -279,6 +262,32 @@ func cargarIdentidad(certPEM, clavePEM []byte) ([]*x509.Certificate, crypto.Sign
 		return nil, nil, fmt.Errorf("%w: la clave no es la del certificado", ErrCertificadoNoUsable)
 	}
 	return cadena, clave, nil
+}
+
+// certificadosPEM son los bloques CERTIFICATE de un PEM, en su orden: la cadena de
+// quien firma o los destinatarios de un documento protegido con certificado.
+func certificadosPEM(certPEM []byte) ([]*x509.Certificate, error) {
+	var certs []*x509.Certificate
+	resto := certPEM
+	for {
+		bloque, siguiente := pem.Decode(resto)
+		if bloque == nil {
+			break
+		}
+		resto = siguiente
+		if bloque.Type != "CERTIFICATE" {
+			continue
+		}
+		c, err := x509.ParseCertificate(bloque.Bytes)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrCertificadoNoUsable, err)
+		}
+		certs = append(certs, c)
+	}
+	if len(certs) == 0 {
+		return nil, fmt.Errorf("%w: no hay ningún bloque CERTIFICATE", ErrCertificadoNoUsable)
+	}
+	return certs, nil
 }
 
 // parsearClave prueba los tres formatos en que llega una clave privada. Se
@@ -507,6 +516,28 @@ func localizarHueco(datos []byte) (int, int, error) {
 		return 0, 0, fmt.Errorf("pdf: el hueco /Contents no está cerrado")
 	}
 	return inicio, inicio + relFin + 1, nil
+}
+
+// escribirByteRangeDeRelleno escribe el /ByteRange en el ÚLTIMO de datos que
+// lleva el relleno de dictDeFirma, el de la firma que se está haciendo. El
+// primero que aparezca no vale: el catálogo copiado en un anexo incremental
+// puede traer en línea el de otra firma —/Perms /UR3, los derechos de uso de un
+// formulario de Adobe—, y escribir ahí rompía esa firma o, si no cabía, la
+// nuestra («el /ByteRange real no cabe en el reservado», issue6127.pdf de pdf.js).
+func escribirByteRangeDeRelleno(datos []byte, rango [4]int) error {
+	relleno := fmt.Sprintf("0 %d %d %d", marcaByteRange, marcaByteRange, marcaByteRange)
+	for fin := len(datos); ; {
+		marca := bytes.LastIndex(datos[:fin], []byte("/ByteRange ["))
+		if marca < 0 {
+			return fmt.Errorf("pdf: no se encontró el /ByteRange de la firma")
+		}
+		inicio := marca + len("/ByteRange [")
+		if cierre := bytes.IndexByte(datos[inicio:], ']'); cierre >= 0 &&
+			string(bytes.TrimSpace(datos[inicio:inicio+cierre])) == relleno {
+			return escribirByteRange(datos[marca:], rango)
+		}
+		fin = marca
+	}
 }
 
 // escribirByteRange sustituye los valores de relleno por los reales SIN cambiar

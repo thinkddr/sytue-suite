@@ -60,7 +60,7 @@ func TestMergeIdentityOutcomeWaitsForCommitOrRollback(t *testing.T) {
 				committed, err := store.New(reader).MergeIdentityOutcome(ctx, source, target)
 				done <- outcome{committed, err}
 			}()
-			pgtest.WaitForBlockingPID(ctx, t, h.Pool, readerPID, writerPID)
+			pgtest.WaitBlocked(ctx, t, h.Pool, readerPID, writerPID)
 			if commit {
 				err = writer.Commit(ctx)
 			} else {

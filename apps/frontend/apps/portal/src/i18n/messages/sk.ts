@@ -743,7 +743,7 @@ export const sk: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Kód alebo bezpečnostný kľúč popri hesle udrží ostatných vonku.',
   'firstSteps.recovery.title': 'Pridajte spôsob obnovenia účtu',
   'firstSteps.recovery.body':
-    'Ďalší e-mail alebo číslo mobilu, aby ste sa dostali späť, keď zabudnete heslo.',
+    'Prístupový kľúč alebo e-mail mimo Sytue, aby ste sa dostali späť, keď zabudnete heslo.',
   'firstSteps.photo.title': 'Pridajte profilovú fotku',
   'firstSteps.photo.body': 'Aby vás kolegovia spoznali v pošte, četoch a na stretnutiach.',
   'firstSteps.install.title': 'Nainštalujte Sytue One',

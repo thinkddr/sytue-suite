@@ -311,7 +311,7 @@ func (p *Pantalla) cargarCompartido() {
 	}
 	ctx, cancelar := p.ctx()
 	defer cancelar()
-	raices, err := p.svc.SharedWithMe(ctx)
+	raices, err := p.cuenta().SharedWithMe(ctx)
 	enHilo(func() {
 		c.Raices = raices
 		c.Fase = FaseDe(err, p.hayRed() || err == nil, len(raices))
@@ -351,7 +351,7 @@ func (p *Pantalla) engancharPeticion(r api.Compartido) {
 		return
 	}
 	pedida := r.EditRequested
-	peticion.Enganchar(&c.Peticion, p.svc.Peticiones(r.ID), peticion.Opciones{
+	peticion.Enganchar(&c.Peticion, p.cuenta().Peticiones(r.ID), peticion.Opciones{
 		SinPermiso: true,
 		YaPedida:   func(context.Context) (bool, error) { return pedida, nil },
 		Recomponer: p.Repintar,
@@ -390,7 +390,7 @@ func (p *Pantalla) verODescargarCompartido(x api.Compartido, raiz, sub string) {
 		bajar()
 		return
 	}
-	p.abrirVista(el, true, func(ctx context.Context) (io.ReadCloser, error) { return p.svc.SharedContent(ctx, raiz, sub) }, bajar)
+	p.abrirVista(el, true, func(ctx context.Context) (io.ReadCloser, error) { return p.cuenta().SharedContent(ctx, raiz, sub) }, bajar)
 }
 
 // cargarCarpetaCompartida pide lo de dentro. Un 403 o un 404 es que el share se revocó o
@@ -410,7 +410,7 @@ func (p *Pantalla) cargarCarpetaCompartida() {
 	}
 	ctx, cancelar := p.ctx()
 	defer cancelar()
-	l, err := p.svc.SharedList(ctx, raiz, sub)
+	l, err := p.cuenta().SharedList(ctx, raiz, sub)
 	enHilo(func() {
 		if c.Raiz == nil || c.Raiz.ID != raiz || c.Subcamino != sub {
 			return
@@ -433,7 +433,7 @@ func (p *Pantalla) descargarCompartido(raiz, sub, nombre string) {
 	}
 	ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancelar()
-	ruta, err := DescargarCompartido(ctx, p.svc, raiz, sub, nombre)
+	ruta, err := DescargarCompartido(ctx, p.cuenta(), raiz, sub, nombre)
 	if err != nil {
 		p.avisar(ui.AvisoPeligro, p.tr.T("files.error.network", nil), motivo(err))
 		return
@@ -460,7 +460,7 @@ func (p *Pantalla) subirACompartida() {
 			defer cancelar()
 			var err error
 			for i, e := range entradas {
-				if err = subirACompartidaUno(ctx, p.svc, raiz, sub, e); err != nil {
+				if err = subirACompartidaUno(ctx, p.cuenta(), raiz, sub, e); err != nil {
 					cerrar(entradas[i+1:]) // los flujos que ya no se suben
 					break
 				}

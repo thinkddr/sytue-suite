@@ -71,6 +71,8 @@ type respuestaTrabajoBroker struct {
 	Operacion string                 `json:"operation,omitempty"`
 	Permiso   string                 `json:"permit,omitempty"`
 	Trabajo   *registroTrabajoBroker `json:"work,omitempty"`
+	// Levantada solo viene al levantar: si el intermediario quitó una pausa huérfana.
+	Levantada *bool `json:"lifted,omitempty"`
 }
 
 type resultadoTrabajoBroker struct {
@@ -78,6 +80,7 @@ type resultadoTrabajoBroker struct {
 	Operacion string
 	Permiso   string
 	Trabajo   *registroTrabajoBroker
+	Levantada bool
 }
 
 // This client carries only opaque witnesses and local work metadata. Its Android
@@ -140,6 +143,12 @@ func (p pedidoTrabajoBroker) validarAccion(accion string) error {
 		}
 	case "soltar":
 		if !revisionDrive.MatchString(p.Permiso) || p.Ambito != nil {
+			return ErrProtocoloTrabajoSesion
+		}
+	case "renovar", "levantar":
+		// El arriendo de la pausa de un cierre y levantar la huérfana son de la sesión
+		// entera, como pausar: solo llevan el testigo.
+		if p.Ambito != nil || p.Pausada != nil || p.Exclusiva != nil {
 			return ErrProtocoloTrabajoSesion
 		}
 	default:
@@ -292,11 +301,23 @@ func (response respuestaTrabajoBroker) validar(accion string, p pedidoTrabajoBro
 	if err := response.validarDiario(accion, p); err != nil {
 		return resultadoTrabajoBroker{}, err
 	}
-	return resultadoTrabajoBroker{Acceso: access, Operacion: response.Operacion, Permiso: response.Permiso, Trabajo: response.Trabajo}, nil
+	result := resultadoTrabajoBroker{Acceso: access, Operacion: response.Operacion, Permiso: response.Permiso, Trabajo: response.Trabajo}
+	if response.Levantada != nil {
+		result.Levantada = *response.Levantada
+	}
+	return result, nil
 }
 
 func (response respuestaTrabajoBroker) validarAccion(accion string, p pedidoTrabajoBroker, access AccesoSesion) error {
+	if (accion == "levantar") != (response.Levantada != nil) {
+		return ErrProtocoloTrabajoSesion
+	}
 	switch accion {
+	case "levantar":
+		// Levantada y aún en pausa es una respuesta imposible: no se da por buena.
+		if *response.Levantada && access.Suspendido {
+			return ErrProtocoloTrabajoSesion
+		}
 	case "publicar":
 		if access.Activo != *p.Activa || access.Identidad != p.Identidad {
 			return ErrAccesoSesion

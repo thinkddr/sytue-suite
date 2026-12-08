@@ -127,26 +127,29 @@
   --sytue-violet-text: var(--sytue-violet-700);
   --sytue-violet-bg: #f0edfc;
 
-  /* ---- Neutros con un punto del COLOR: superficies y líneas (0-400) → texto (500-700)
-   * → superficies del tema oscuro (800+) ----
-   * Misma escalera de luminancia que la anterior, girada hacia el matiz del color.
-   * Los escalones que coinciden con un rol del tema llevan su nombre al lado. */
-  --sytue-neutral-0: #ffffff; /* superficie */
-  --sytue-neutral-25: #fafcfc;
-  --sytue-neutral-50: #f6f9f9;
-  --sytue-neutral-100: #f1f6f6; /* lienzo — bg de la suite */
-  --sytue-neutral-150: #e8efef; /* hundido */
-  --sytue-neutral-200: #e0e8e8; /* línea suave */
-  --sytue-neutral-300: #cad5d6; /* línea / borde */
-  --sytue-neutral-400: #919ea0; /* decorativo (no texto) */
-  --sytue-neutral-500: #586a6f; /* texto sutil */
+  /* ---- Neutros: superficies y líneas (0-400) → texto (500-800) → oscuros fijos (850+) ----
+   * Los fondos son un gris frío SIN tinte (OKLCH C≈0,0025, h≈229): el punto del color lo
+   * lleva la tinta del texto (500-800) y no el papel, que con él leía a menta en petróleo
+   * y a rosa junto al carril de Mail (ADR 0092). Los escalones que coinciden con un rol
+   * del tema claro llevan su nombre al lado; los del 850 en adelante NO son los roles
+   * del tema oscuro —esos van en su bloque—, sino los oscuros fijos de visores, vídeo
+   * y terminales, que no conmutan con el tema. */
+  --sytue-neutral-0: #ffffff; /* papel */
+  --sytue-neutral-25: #fbfcfc;
+  --sytue-neutral-50: #f5f7f8; /* lienzo — la zona de trabajo */
+  --sytue-neutral-100: #f0f2f3; /* paso de menú */
+  --sytue-neutral-150: #eaeced; /* marco */
+  --sytue-neutral-200: #dee0e1; /* hundido */
+  --sytue-neutral-300: #d0d3d5; /* línea / borde */
+  --sytue-neutral-400: #979c9e; /* decorativo (no texto) */
+  --sytue-neutral-500: #546569; /* texto sutil */
   --sytue-neutral-600: #43555a; /* texto atenuado */
   --sytue-neutral-700: #34464b;
   --sytue-neutral-800: #283639;
-  --sytue-neutral-850: #1a2628; /* oscuro: menús y superficie elevada */
-  --sytue-neutral-900: #131c1e; /* oscuro: superficie */
-  --sytue-neutral-950: #0a1011; /* oscuro: fondo */
-  --sytue-neutral-1000: #070c0d; /* oscuro: hundido */
+  --sytue-neutral-850: #202526; /* oscuro fijo: panel sobre el visor */
+  --sytue-neutral-900: #161b1d; /* oscuro fijo: visor y vídeo */
+  --sytue-neutral-950: #0b1011; /* oscuro fijo: terminal */
+  --sytue-neutral-1000: #080c0d; /* oscuro fijo: el más hondo */
 
   /* Cromo nombrado: la barra superior (chrome), el menú lateral (rail), la banda de
    * cabecera de panel (chrome-2) y su elevación (chrome-3). Claro como el contenido; el
@@ -158,8 +161,8 @@
    * error ni fallback, y el cromo se quedaría sin borde, sin hover y sin divisor. */
   --sytue-rail: #ffffff;
   --sytue-chrome: #ffffff;
-  --sytue-chrome-2: #f1f6f6;
-  --sytue-chrome-3: #f1f6f6;
+  --sytue-chrome-2: #f5f7f8;
+  --sytue-chrome-3: #f5f7f8;
   /* Texto e iconos sobre el cromo. `warning` es el relleno del medidor de cuota cuando
    * se acerca al límite, que vive en el menú lateral de Mail y Drive. */
   --sytue-on-chrome: #0f1d20;
@@ -167,9 +170,9 @@
   --sytue-on-chrome-warning: var(--sytue-warning-text);
   /* Estados SOBRE el cromo. theme.css los mapea a --color-chrome-* (utilidades
    * bg-chrome-hover, border-chrome-border…); los consume la topbar compartida por
-   * toda la suite. El velo es el hundido: se ve sobre la barra blanca (1,17:1) y
-   * también sobre la banda de cabecera (1,06:1). */
-  --sytue-chrome-hover: #e8efef;
+   * toda la suite. El velo es el paso de fila: se ve sobre la barra blanca (1,16:1) y
+   * también sobre la banda de cabecera (1,08:1). */
+  --sytue-chrome-hover: #eceeef;
   --sytue-chrome-active: var(--sytue-selected);
   --sytue-chrome-divider: var(--sytue-border);
   --sytue-chrome-border: var(--sytue-border);
@@ -267,41 +270,48 @@
   --sytue-card-amber: #f5efca;
 
   /* ---- Tema claro (rol semántico) ----
-     El lienzo es gris verdoso y las superficies, blancas: se despegan del fondo con
-     sombra suave en vez de con una línea. */
-  --sytue-bg: #f1f6f6;
+     TRES NIVELES de un mismo gris frío, sin tinte (ADR 0092), a pasos que se ven:
+       · el MARCO (`frame-bg`): detrás del menú lateral y de la barra, lo que rodea la hoja;
+       · el LIENZO (`bg`): la zona de trabajo —la hoja, el fondo de una página—, 1,10:1
+         sobre el marco;
+       · el PAPEL (`surface`): blanco, solo donde hay contenido —la lista, la tabla, la
+         tarjeta, el mensaje—, 1,07:1 sobre el lienzo y 1,19:1 sobre el marco.
+     El color lo ponen la acción, el foco y la tinta del texto; ningún fondo lo lleva. */
+  --sytue-bg: #f5f7f8;
+  --sytue-frame-bg: #eaeced;
   /* Un paso bajo la superficie Y bajo el lienzo: es el hover de una fila, y tiene que
-     verse tanto en una tarjeta blanca (1,17:1) como directamente sobre el lienzo. */
-  --sytue-bg-subtle: #e8efef;
+     verse tanto en una tarjeta blanca (1,16:1) como directamente sobre el lienzo (1,08:1). */
+  --sytue-bg-subtle: #eceeef;
   --sytue-surface: #ffffff;
   --sytue-surface-raised: #ffffff;
   --sytue-menu-surface: #ffffff;
-  --sytue-menu-hover: #ecf4f4;
-  --sytue-menu-selected: #d9efef;
-  --sytue-surface-sunken: #e8efef;
+  --sytue-menu-hover: #f0f2f3;
+  --sytue-menu-selected: #d9e9eb;
+  --sytue-surface-sunken: #dee0e1;
   --sytue-sidebar-bg: #ffffff;
   --sytue-sidebar-fg: #0f1d20;
   --sytue-sidebar-fg-muted: #43555a;
   /* Ítem activo del menú: tinte del primario, con la barra de `--sytue-indicator` que
-     pinta el componente. */
-  --sytue-sidebar-active-bg: #d9efef;
+     pinta el componente. Sobre el cromo «papel» —todas las apps— es papel blanco sobre
+     el marco, como una pestaña (appearance.css). */
+  --sytue-sidebar-active-bg: #d9e9eb;
   --sytue-sidebar-active-fg: #0a4a50;
-  --sytue-sidebar-hover-bg: #ecf4f4;
+  --sytue-sidebar-hover-bg: #f0f2f3;
   --sytue-topbar-bg: #ffffff;
   --sytue-topbar-fg: #0f1d20;
   /* Banda de cabecera de panel (canal de Rooms, paneles del editor, cabecera de
      modal y de tabla): el tono del lienzo sobre la superficie blanca, así se lee como
      cabecera sin necesitar borde. */
-  --sytue-header-bg: #f1f6f6;
+  --sytue-header-bg: #f5f7f8;
   --sytue-header-fg: #0f1d20;
   /* Tinta de líneas, con el punto de color del texto. TODOS los bordes derivan de aquí
      por opacidad, y como se declaran en :root con `var()`, conmutan solos cuando el
      tema oscuro cambia la tinta en el mismo elemento. */
   --sytue-ink-rgb: 15, 29, 32;
-  --sytue-border-subtle: rgba(15, 29, 32, 0.07);
-  --sytue-border: rgba(15, 29, 32, 0.12);
+  --sytue-border-subtle: rgba(15, 29, 32, 0.09);
+  --sytue-border: rgba(15, 29, 32, 0.14);
   /* Contorno de control: ver la nota de LÍNEAS arriba. El tema oscuro lo reasigna. */
-  --sytue-border-strong: rgba(15, 29, 32, 0.6);
+  --sytue-border-strong: rgba(15, 29, 32, 0.52);
   /* Esqueleto de carga: TINTA translúcida, la del filete, y no un tono de superficie.
      Fue `bg-subtle`, que es el hover de una fila: a 1,07:1 del lienzo en claro, 1,08:1
      de una tarjeta en oscuro y 1,02:1 en traslúcido, y con el pulso bajándolo a la
@@ -316,10 +326,12 @@
   --sytue-product-tile-ring: transparent;
   --sytue-text: #0f1d20;
   --sytue-text-muted: #43555a;
-  --sytue-text-subtle: #586a6f;
+  --sytue-text-subtle: #546569;
   /* Selección (fila/ítem elegido): tinte translúcido del primario 600. Intensidad
-     como token aparte (12 % claro, 16 % traslúcido y oscuro). */
-  --sytue-selected-strength: 12%;
+     como token aparte: 16 % en los tres modos. En claro fue del 12 %, y con el paso de
+     fila (`bg-subtle`) en gris neutro la fila bajo el cursor pesaba MÁS que la elegida
+     (1,21:1 contra 1,19:1 sobre blanco); ahora son 1,16:1 y 1,25:1. */
+  --sytue-selected-strength: 16%;
   --sytue-selected: color-mix(
     in srgb,
     var(--sytue-primary-600) var(--sytue-selected-strength),
@@ -328,7 +340,7 @@
   /* Foco: UN anillo del primario de 2px que contrasta ≥ 3:1 por su cuenta sobre blanco,
      lienzo y hundido (lo mide contraste-paleta.test.ts). */
   --sytue-focus-ring: #0f7680;
-  --sytue-overlay: rgba(15, 29, 32, 0.36);
+  --sytue-overlay: rgba(15, 29, 32, 0.5);
   /* La acción principal es el primario; los fondos de tarjeta no indican estado. */
   --sytue-primary: #0f7680;
   --sytue-primary-hover: #0c636b;
@@ -339,13 +351,6 @@
   --sytue-card-emphasis-warm: #ce6969;
   --sytue-on-card-emphasis: #ffffff;
   --sytue-on-card-emphasis-warm: #10141a;
-  /* Luz del fondo ambiental compartido por web y nativo. Los nombres son los de la
-     geometría (arranque, centro, final y foco cálido), no los del color: `blue` es hoy
-     otro tono. Renombrarlos toca las apps nativas y no cambia un píxel. */
-  --sytue-workspace-blue: #b6d8db;
-  --sytue-workspace-middle: #d0e4e1;
-  --sytue-workspace-mint: #ebe8d2;
-  --sytue-workspace-warm: rgba(247, 201, 72, 0.24);
 
   --sytue-card-cyan: #dff0f3;
   --sytue-card-coral: #f5e1dc;
@@ -371,47 +376,51 @@
   --sytue-on-card-solid-slate: #ffffff;
 }
 
-/* Tema oscuro elegido por la persona. */
+/* Tema oscuro elegido por la persona. La misma escalera de tres niveles que el claro,
+   en grafito con un punto del matiz de la tinta (OKLCH C≈0,008): marco, lienzo y
+   superficie, y lo elevado un paso por encima. Fue casi negro verdoso (#0a1011), un
+   pozo en el que la superficie apenas se despegaba del fondo (ADR 0092). */
 [data-theme='dark'] {
   --sytue-card-blue: rgba(36, 87, 232, 0.22);
   --sytue-card-violet: rgba(101, 70, 197, 0.25);
   --sytue-card-mint: rgba(37, 118, 91, 0.22);
   --sytue-card-rose: rgba(182, 64, 104, 0.22);
   --sytue-card-amber: rgba(234, 214, 65, 0.12);
-  --sytue-bg: #0a1011;
-  --sytue-bg-subtle: #182325;
-  --sytue-surface: #131c1e;
-  --sytue-surface-raised: #1a2628;
-  --sytue-menu-surface: #1a2628;
-  --sytue-menu-hover: #243336;
-  --sytue-menu-selected: #133f45;
-  --sytue-surface-sunken: #070c0d;
-  --sytue-rail: #0d1415;
-  --sytue-chrome: #0d1415;
-  --sytue-chrome-2: #182325;
-  --sytue-chrome-3: #182325;
-  --sytue-on-chrome: #e7efef;
-  --sytue-on-chrome-muted: #a6b8ba;
+  --sytue-bg: #161b1d;
+  --sytue-frame-bg: #101517;
+  --sytue-bg-subtle: #2a2f31;
+  --sytue-surface: #1d2224;
+  --sytue-surface-raised: #24292b;
+  --sytue-menu-surface: #24292b;
+  --sytue-menu-hover: #2f3436;
+  --sytue-menu-selected: #1d3f43;
+  --sytue-surface-sunken: #0b1012;
+  --sytue-rail: #101517;
+  --sytue-chrome: #101517;
+  --sytue-chrome-2: #161b1d;
+  --sytue-chrome-3: #161b1d;
+  --sytue-on-chrome: #e5ebec;
+  --sytue-on-chrome-muted: #bcc6c8;
   --sytue-on-chrome-warning: #e8b86a;
-  --sytue-chrome-hover: #243336;
+  --sytue-chrome-hover: #2f3436;
   --sytue-chrome-active: rgba(255, 255, 255, 0.14);
   --sytue-chrome-divider: rgba(255, 255, 255, 0.14);
   --sytue-chrome-border: rgba(255, 255, 255, 0.22);
-  --sytue-sidebar-active-bg: #133f45;
+  --sytue-sidebar-active-bg: #1d3f43;
   --sytue-sidebar-active-fg: #aee1e4;
   --sytue-indicator: #3cc4cc;
   --sytue-chrome-focus: #7fd3d8;
-  --sytue-header-fg: #e7efef;
+  --sytue-header-fg: #e5ebec;
   /* Tinta clara: el contorno de control baja (60% -> 42%): la tinta clara sobre fondo
      oscuro cunde más y al 54% gritaba. */
-  --sytue-ink-rgb: 231, 239, 239;
-  --sytue-border-strong: rgba(231, 239, 239, 0.42);
+  --sytue-ink-rgb: 229, 235, 236;
+  --sytue-border-strong: rgba(229, 235, 236, 0.42);
   /* El aro de la tesela de producto es contorno DECORATIVO sobre un color que ya
      contrasta: se queda en el 16% de siempre, no sigue al contorno de control. */
   --sytue-product-tile-ring: rgba(var(--sytue-ink-rgb), 0.16);
-  --sytue-text: #e7efef;
-  --sytue-text-muted: #a6b8ba;
-  --sytue-text-subtle: #8a9ea1;
+  --sytue-text: #e5ebec;
+  --sytue-text-muted: #bcc6c8;
+  --sytue-text-subtle: #a3aeb1;
   --sytue-selected-strength: 16%;
   --sytue-focus-ring: #7fd3d8;
   --sytue-overlay: rgba(0, 0, 0, 0.6);
@@ -438,22 +447,22 @@
   --sytue-primary: #3cc4cc;
   --sytue-primary-hover: #33b0b8;
   --sytue-primary-active: var(--sytue-primary-500);
-  --sytue-sidebar-bg: #0d1415;
-  --sytue-sidebar-fg: #e7efef;
-  --sytue-sidebar-fg-muted: #a6b8ba;
-  --sytue-sidebar-hover-bg: #161f21;
-  --sytue-topbar-bg: #0d1415;
-  --sytue-topbar-fg: #e7efef;
-  --sytue-header-bg: #182325;
-  --sytue-border: rgba(231, 239, 239, 0.11);
+  --sytue-sidebar-bg: #101517;
+  --sytue-sidebar-fg: #e5ebec;
+  --sytue-sidebar-fg-muted: #bcc6c8;
+  --sytue-sidebar-hover-bg: #161b1d;
+  --sytue-topbar-bg: #101517;
+  --sytue-topbar-fg: #e5ebec;
+  --sytue-header-bg: #161b1d;
+  --sytue-border: rgba(229, 235, 236, 0.14);
   --sytue-on-primary: #04161a;
-  --sytue-panel-surface: #161f21;
+  --sytue-panel-surface: #24292b;
   --sytue-card-emphasis: #2457e8;
   --sytue-card-emphasis-alt: #2e7485;
   --sytue-card-emphasis-warm: #ce6969;
   --sytue-on-card-emphasis: #ffffff;
   --sytue-on-card-emphasis-warm: #10141a;
-  --sytue-border-subtle: rgba(231, 239, 239, 0.06);
+  --sytue-border-subtle: rgba(229, 235, 236, 0.09);
   --sytue-selected: rgba(60, 196, 204, 0.16);
   --sytue-card-cyan: rgba(21, 122, 146, 0.22);
   --sytue-card-coral: rgba(206, 105, 105, 0.2);
@@ -479,25 +488,27 @@
   --sytue-on-card-solid-slate: #ffffff;
 }
 
-/* Velos que dejan ver el fondo multicolor; el desenfoque vive en las superficies compartidas. */
+/* Velos sobre un fondo de UN solo tono, apenas teñido del color: una pátina, no un
+   degradado de colores. El desenfoque vive en las superficies compartidas. */
 [data-theme='translucent'] {
-  --sytue-bg: #d0e4e1;
-  --sytue-bg-subtle: rgba(255, 255, 255, 0.26);
-  --sytue-surface: rgba(255, 255, 255, 0.66);
-  --sytue-surface-raised: #f7fbfb;
-  --sytue-menu-surface: #f7fbfb;
-  --sytue-menu-hover: #e6f1f1;
+  --sytue-bg: #eff1f2;
+  --sytue-frame-bg: #e5e7e8;
+  --sytue-bg-subtle: #e6e8e9;
+  --sytue-surface: #ffffff;
+  --sytue-surface-raised: #f8fafb;
+  --sytue-menu-surface: #f8fafb;
+  --sytue-menu-hover: #edeff0;
   --sytue-menu-selected: #d4ecec;
-  --sytue-surface-sunken: rgba(15, 29, 32, 0.06);
-  --sytue-sidebar-bg: rgba(255, 255, 255, 0.5);
+  --sytue-surface-sunken: #dfe1e2;
+  --sytue-sidebar-bg: #f1f3f4;
   --sytue-sidebar-fg: #0f1d20;
   --sytue-sidebar-fg-muted: #34464b;
   --sytue-sidebar-active-bg: rgba(15, 118, 128, 0.18);
   --sytue-sidebar-active-fg: #0a4a50;
   --sytue-sidebar-hover-bg: rgba(255, 255, 255, 0.45);
-  --sytue-topbar-bg: rgba(255, 255, 255, 0.5);
+  --sytue-topbar-bg: #f1f3f4;
   --sytue-topbar-fg: #0f1d20;
-  --sytue-header-bg: rgba(255, 255, 255, 0.42);
+  --sytue-header-bg: #eff1f2;
   --sytue-header-fg: #0f1d20;
   --sytue-primary: #0f7680;
   --sytue-primary-hover: #0c636b;
@@ -507,14 +518,14 @@
   --sytue-selected-strength: 16%;
   --sytue-indicator: #0c636b;
   --sytue-chrome-focus: #0c636b;
-  --sytue-border: rgba(15, 29, 32, 0.12);
+  --sytue-border: rgba(15, 29, 32, 0.14);
   --sytue-border-strong: rgba(15, 29, 32, 0.62);
   --sytue-text: #0f1d20;
   --sytue-text-muted: #34464b;
   --sytue-text-subtle: #415358;
   --sytue-on-primary: #ffffff;
   --sytue-focus-ring: #0c636b;
-  --sytue-overlay: rgba(15, 29, 32, 0.36);
+  --sytue-overlay: rgba(15, 29, 32, 0.5);
   --sytue-card-blue: rgba(36, 87, 232, 0.16);
   --sytue-card-violet: rgba(101, 70, 197, 0.17);
   --sytue-card-mint: rgba(37, 118, 91, 0.17);
@@ -528,15 +539,15 @@
   --sytue-card-emphasis-warm: #ce6969;
   --sytue-on-card-emphasis: #ffffff;
   --sytue-on-card-emphasis-warm: #10141a;
-  --sytue-rail: #eef6f6;
-  --sytue-chrome: #eef6f6;
-  --sytue-chrome-2: #e1efef;
-  --sytue-chrome-3: #e1efef;
+  --sytue-rail: #f2f4f5;
+  --sytue-chrome: #f2f4f5;
+  --sytue-chrome-2: #eaeced;
+  --sytue-chrome-3: #eaeced;
   --sytue-on-chrome: #0f1d20;
   --sytue-on-chrome-muted: #34464b;
   --sytue-chrome-hover: rgba(15, 29, 32, 0.06);
   --sytue-ink-rgb: 15, 29, 32;
-  --sytue-border-subtle: rgba(15, 29, 32, 0.06);
+  --sytue-border-subtle: rgba(15, 29, 32, 0.09);
   --sytue-card-cyan: rgba(21, 122, 146, 0.17);
   --sytue-card-coral: rgba(206, 105, 105, 0.2);
   --sytue-card-lime: rgba(175, 201, 77, 0.26);
@@ -569,40 +580,41 @@
     --sytue-card-mint: rgba(37, 118, 91, 0.22);
     --sytue-card-rose: rgba(182, 64, 104, 0.22);
     --sytue-card-amber: rgba(234, 214, 65, 0.12);
-    --sytue-bg: #0a1011;
-    --sytue-bg-subtle: #182325;
-    --sytue-surface: #131c1e;
-    --sytue-surface-raised: #1a2628;
-    --sytue-menu-surface: #1a2628;
-    --sytue-menu-hover: #243336;
-    --sytue-menu-selected: #133f45;
-    --sytue-surface-sunken: #070c0d;
-    --sytue-rail: #0d1415;
-    --sytue-chrome: #0d1415;
-    --sytue-chrome-2: #182325;
-    --sytue-chrome-3: #182325;
-    --sytue-on-chrome: #e7efef;
-    --sytue-on-chrome-muted: #a6b8ba;
+    --sytue-bg: #161b1d;
+    --sytue-frame-bg: #101517;
+    --sytue-bg-subtle: #2a2f31;
+    --sytue-surface: #1d2224;
+    --sytue-surface-raised: #24292b;
+    --sytue-menu-surface: #24292b;
+    --sytue-menu-hover: #2f3436;
+    --sytue-menu-selected: #1d3f43;
+    --sytue-surface-sunken: #0b1012;
+    --sytue-rail: #101517;
+    --sytue-chrome: #101517;
+    --sytue-chrome-2: #161b1d;
+    --sytue-chrome-3: #161b1d;
+    --sytue-on-chrome: #e5ebec;
+    --sytue-on-chrome-muted: #bcc6c8;
     --sytue-on-chrome-warning: #e8b86a;
-    --sytue-chrome-hover: #243336;
+    --sytue-chrome-hover: #2f3436;
     --sytue-chrome-active: rgba(255, 255, 255, 0.14);
     --sytue-chrome-divider: rgba(255, 255, 255, 0.14);
     --sytue-chrome-border: rgba(255, 255, 255, 0.22);
-    --sytue-sidebar-active-bg: #133f45;
+    --sytue-sidebar-active-bg: #1d3f43;
     --sytue-sidebar-active-fg: #aee1e4;
     --sytue-indicator: #3cc4cc;
     --sytue-chrome-focus: #7fd3d8;
-    --sytue-header-fg: #e7efef;
+    --sytue-header-fg: #e5ebec;
     /* Tinta clara: el contorno de control baja (60% -> 42%): la tinta clara sobre fondo
      oscuro cunde más y al 54% gritaba. */
-    --sytue-ink-rgb: 231, 239, 239;
-    --sytue-border-strong: rgba(231, 239, 239, 0.42);
+    --sytue-ink-rgb: 229, 235, 236;
+    --sytue-border-strong: rgba(229, 235, 236, 0.42);
     /* El aro de la tesela de producto es contorno DECORATIVO sobre un color que ya
      contrasta: se queda en el 16% de siempre, no sigue al contorno de control. */
     --sytue-product-tile-ring: rgba(var(--sytue-ink-rgb), 0.16);
-    --sytue-text: #e7efef;
-    --sytue-text-muted: #a6b8ba;
-    --sytue-text-subtle: #8a9ea1;
+    --sytue-text: #e5ebec;
+    --sytue-text-muted: #bcc6c8;
+    --sytue-text-subtle: #a3aeb1;
     --sytue-selected-strength: 16%;
     --sytue-focus-ring: #7fd3d8;
     --sytue-overlay: rgba(0, 0, 0, 0.6);
@@ -629,22 +641,22 @@
     --sytue-primary: #3cc4cc;
     --sytue-primary-hover: #33b0b8;
     --sytue-primary-active: var(--sytue-primary-500);
-    --sytue-sidebar-bg: #0d1415;
-    --sytue-sidebar-fg: #e7efef;
-    --sytue-sidebar-fg-muted: #a6b8ba;
-    --sytue-sidebar-hover-bg: #161f21;
-    --sytue-topbar-bg: #0d1415;
-    --sytue-topbar-fg: #e7efef;
-    --sytue-header-bg: #182325;
-    --sytue-border: rgba(231, 239, 239, 0.11);
+    --sytue-sidebar-bg: #101517;
+    --sytue-sidebar-fg: #e5ebec;
+    --sytue-sidebar-fg-muted: #bcc6c8;
+    --sytue-sidebar-hover-bg: #161b1d;
+    --sytue-topbar-bg: #101517;
+    --sytue-topbar-fg: #e5ebec;
+    --sytue-header-bg: #161b1d;
+    --sytue-border: rgba(229, 235, 236, 0.14);
     --sytue-on-primary: #04161a;
-    --sytue-panel-surface: #161f21;
+    --sytue-panel-surface: #24292b;
     --sytue-card-emphasis: #2457e8;
     --sytue-card-emphasis-alt: #2e7485;
     --sytue-card-emphasis-warm: #ce6969;
     --sytue-on-card-emphasis: #ffffff;
     --sytue-on-card-emphasis-warm: #10141a;
-    --sytue-border-subtle: rgba(231, 239, 239, 0.06);
+    --sytue-border-subtle: rgba(229, 235, 236, 0.09);
     --sytue-selected: rgba(60, 196, 204, 0.16);
     --sytue-card-cyan: rgba(21, 122, 146, 0.22);
     --sytue-card-coral: rgba(206, 105, 105, 0.2);
@@ -690,75 +702,73 @@
   --sytue-primary-800: #2843a6;
   --sytue-primary-900: #1f3586;
   --sytue-primary-950: #141d3d;
-  --sytue-neutral-25: #fbfcfe;
-  --sytue-neutral-50: #f7f8fc;
-  --sytue-neutral-100: #f3f5fa;
-  --sytue-neutral-150: #edf0f7;
-  --sytue-neutral-200: #e4e8f1;
-  --sytue-neutral-300: #ced4e2;
-  --sytue-neutral-400: #959db0;
-  --sytue-neutral-500: #5c667c;
+  --sytue-neutral-25: #fbfcfd;
+  --sytue-neutral-50: #f6f7f8;
+  --sytue-neutral-100: #f1f2f3;
+  --sytue-neutral-150: #ebeced;
+  --sytue-neutral-200: #dfe0e1;
+  --sytue-neutral-300: #d1d2d5;
+  --sytue-neutral-400: #999b9f;
+  --sytue-neutral-500: #586278;
   --sytue-neutral-600: #465066;
   --sytue-neutral-700: #3b4459;
   --sytue-neutral-800: #282f44;
-  --sytue-neutral-850: #1e2434;
-  --sytue-neutral-900: #161b28;
-  --sytue-neutral-950: #0e111a;
-  --sytue-neutral-1000: #0a0d15;
+  --sytue-neutral-850: #222428;
+  --sytue-neutral-900: #181a1e;
+  --sytue-neutral-950: #0d0f13;
+  --sytue-neutral-1000: #0a0b0e;
   --sytue-primary: #3b5fe0;
   --sytue-primary-hover: #2f4fc4;
-  --sytue-chrome-2: #f3f5fa;
-  --sytue-chrome-3: #f3f5fa;
+  --sytue-chrome-2: #f6f7f8;
+  --sytue-chrome-3: #f6f7f8;
   --sytue-on-chrome: #141a2b;
   --sytue-on-chrome-muted: #465066;
-  --sytue-chrome-hover: #edf0f7;
+  --sytue-chrome-hover: #edeeef;
   --sytue-chrome-focus: #3b5fe0;
   --sytue-indicator: #3b5fe0;
-  --sytue-bg: #f3f5fa;
-  --sytue-bg-subtle: #edf0f7;
-  --sytue-menu-hover: #eef2fb;
+  --sytue-bg: #f6f7f8;
+  --sytue-frame-bg: #ebeced;
+  --sytue-bg-subtle: #edeeef;
+  --sytue-menu-hover: #f1f2f3;
   --sytue-menu-selected: #e2e9ff;
-  --sytue-surface-sunken: #edf0f7;
+  --sytue-surface-sunken: #dfe0e1;
   --sytue-sidebar-fg: #141a2b;
   --sytue-sidebar-fg-muted: #465066;
   --sytue-sidebar-active-bg: #e2e9ff;
   --sytue-sidebar-active-fg: #2843a6;
-  --sytue-sidebar-hover-bg: #eef2fb;
+  --sytue-sidebar-hover-bg: #f1f2f3;
   --sytue-topbar-fg: #141a2b;
-  --sytue-header-bg: #f3f5fa;
+  --sytue-header-bg: #f6f7f8;
   --sytue-header-fg: #141a2b;
   --sytue-ink-rgb: 20, 26, 43;
-  --sytue-border-subtle: rgba(20, 26, 43, 0.07);
-  --sytue-border: rgba(20, 26, 43, 0.12);
-  --sytue-border-strong: rgba(20, 26, 43, 0.6);
+  --sytue-border-subtle: rgba(20, 26, 43, 0.09);
+  --sytue-border: rgba(20, 26, 43, 0.14);
+  --sytue-border-strong: rgba(20, 26, 43, 0.52);
   --sytue-text: #141a2b;
   --sytue-text-muted: #465066;
-  --sytue-text-subtle: #5c667c;
-  --sytue-selected-strength: 11%;
+  --sytue-text-subtle: #586278;
+  --sytue-selected-strength: 14%;
   --sytue-focus-ring: #3b5fe0;
-  --sytue-overlay: rgba(20, 26, 43, 0.36);
-  --sytue-workspace-blue: #bccdf5;
-  --sytue-workspace-middle: #d2ddf6;
-  --sytue-workspace-mint: #d3eaf0;
-  --sytue-workspace-warm: rgba(244, 164, 122, 0.22);
+  --sytue-overlay: rgba(20, 26, 43, 0.5);
   --sytue-card-solid-mint: #0a8552;
 }
 [data-color='cobalto'][data-theme='dark'] {
-  --sytue-bg: #0e111a;
-  --sytue-bg-subtle: #1b2130;
-  --sytue-surface: #161b28;
-  --sytue-surface-raised: #1e2434;
-  --sytue-menu-surface: #1e2434;
-  --sytue-menu-hover: #282f44;
+  --sytue-bg: #181a1e;
+  --sytue-frame-bg: #121418;
+  --sytue-bg-subtle: #2c2e32;
+  --sytue-surface: #1f2125;
+  --sytue-surface-raised: #26282c;
+  --sytue-menu-surface: #26282c;
+  --sytue-menu-hover: #313337;
   --sytue-menu-selected: #263566;
-  --sytue-surface-sunken: #0a0d15;
-  --sytue-rail: #121622;
-  --sytue-chrome: #121622;
-  --sytue-chrome-2: #1b2130;
-  --sytue-chrome-3: #1b2130;
+  --sytue-surface-sunken: #0d0f13;
+  --sytue-rail: #121418;
+  --sytue-chrome: #121418;
+  --sytue-chrome-2: #181a1e;
+  --sytue-chrome-3: #181a1e;
   --sytue-on-chrome: #e9ecf5;
-  --sytue-on-chrome-muted: #aab3c7;
-  --sytue-chrome-hover: #282f44;
+  --sytue-on-chrome-muted: #bbc4d8;
+  --sytue-chrome-hover: #313337;
   --sytue-sidebar-active-bg: #263566;
   --sytue-sidebar-active-fg: #c5d2ff;
   --sytue-indicator: #6f8ff5;
@@ -767,8 +777,8 @@
   --sytue-ink-rgb: 233, 236, 245;
   --sytue-border-strong: rgba(233, 236, 245, 0.42);
   --sytue-text: #e9ecf5;
-  --sytue-text-muted: #aab3c7;
-  --sytue-text-subtle: #8e98ae;
+  --sytue-text-muted: #bbc4d8;
+  --sytue-text-subtle: #a2acc2;
   --sytue-selected-strength: 20%;
   --sytue-focus-ring: #a3b9ff;
   --sytue-overlay: rgba(0, 0, 0, 0.6);
@@ -776,76 +786,80 @@
   --sytue-primary: #4169e8;
   --sytue-primary-hover: #375cd4;
   --sytue-primary-active: var(--sytue-primary-700);
-  --sytue-sidebar-bg: #121622;
+  --sytue-sidebar-bg: #121418;
   --sytue-sidebar-fg: #e9ecf5;
-  --sytue-sidebar-fg-muted: #aab3c7;
-  --sytue-sidebar-hover-bg: #171c2b;
-  --sytue-topbar-bg: #121622;
+  --sytue-sidebar-fg-muted: #bbc4d8;
+  --sytue-sidebar-hover-bg: #181a1e;
+  --sytue-topbar-bg: #121418;
   --sytue-topbar-fg: #e9ecf5;
-  --sytue-header-bg: #1b2130;
-  --sytue-border: rgba(233, 236, 245, 0.11);
+  --sytue-header-bg: #181a1e;
+  --sytue-border: rgba(233, 236, 245, 0.14);
   --sytue-on-primary: #ffffff;
-  --sytue-panel-surface: #171c2b;
-  --sytue-border-subtle: rgba(233, 236, 245, 0.06);
+  --sytue-panel-surface: #26282c;
+  --sytue-border-subtle: rgba(233, 236, 245, 0.09);
   --sytue-selected: rgba(76, 114, 234, 0.2);
   --sytue-card-solid-mint: #0c7a4c;
 }
 [data-color='cobalto'][data-theme='translucent'] {
-  --sytue-bg: #d2ddf6;
-  --sytue-bg-subtle: rgba(255, 255, 255, 0.26);
-  --sytue-surface-raised: #f8faff;
-  --sytue-menu-surface: #f8faff;
-  --sytue-menu-hover: #e9eefb;
+  --sytue-bg: #f0f1f2;
+  --sytue-frame-bg: #e6e7e8;
+  --sytue-bg-subtle: #e7e8e9;
+  --sytue-surface-raised: #f9fafb;
+  --sytue-menu-surface: #f9fafb;
+  --sytue-menu-hover: #eeeff0;
   --sytue-menu-selected: #dde6ff;
-  --sytue-surface-sunken: rgba(20, 26, 43, 0.06);
+  --sytue-surface-sunken: #e0e1e2;
+  --sytue-sidebar-bg: #f2f3f4;
+  --sytue-topbar-bg: #f2f3f4;
   --sytue-sidebar-fg: #141a2b;
   --sytue-sidebar-fg-muted: #3b4459;
   --sytue-sidebar-active-bg: rgba(59, 95, 224, 0.16);
   --sytue-sidebar-active-fg: #2843a6;
   --sytue-sidebar-hover-bg: rgba(255, 255, 255, 0.45);
   --sytue-topbar-fg: #141a2b;
-  --sytue-header-bg: rgba(255, 255, 255, 0.42);
+  --sytue-header-bg: #f0f1f2;
   --sytue-header-fg: #141a2b;
   --sytue-primary: #3b5fe0;
   --sytue-primary-hover: #2f4fc4;
   --sytue-selected-strength: 15%;
   --sytue-indicator: #2f4fc4;
   --sytue-chrome-focus: #2f4fc4;
-  --sytue-border: rgba(20, 26, 43, 0.12);
+  --sytue-border: rgba(20, 26, 43, 0.14);
   --sytue-border-strong: rgba(20, 26, 43, 0.62);
   --sytue-text: #141a2b;
   --sytue-text-muted: #3b4459;
   --sytue-text-subtle: #455068;
   --sytue-focus-ring: #2f4fc4;
-  --sytue-overlay: rgba(20, 26, 43, 0.36);
-  --sytue-rail: #f0f3fb;
-  --sytue-chrome: #f0f3fb;
-  --sytue-chrome-2: #e3e9f8;
-  --sytue-chrome-3: #e3e9f8;
+  --sytue-overlay: rgba(20, 26, 43, 0.5);
+  --sytue-rail: #f3f4f5;
+  --sytue-chrome: #f3f4f5;
+  --sytue-chrome-2: #ebeced;
+  --sytue-chrome-3: #ebeced;
   --sytue-on-chrome: #141a2b;
   --sytue-on-chrome-muted: #3b4459;
   --sytue-chrome-hover: rgba(20, 26, 43, 0.06);
   --sytue-ink-rgb: 20, 26, 43;
-  --sytue-border-subtle: rgba(20, 26, 43, 0.06);
+  --sytue-border-subtle: rgba(20, 26, 43, 0.09);
   --sytue-card-solid-mint: #0a8552;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme])[data-color='cobalto'] {
-    --sytue-bg: #0e111a;
-    --sytue-bg-subtle: #1b2130;
-    --sytue-surface: #161b28;
-    --sytue-surface-raised: #1e2434;
-    --sytue-menu-surface: #1e2434;
-    --sytue-menu-hover: #282f44;
+    --sytue-bg: #181a1e;
+    --sytue-frame-bg: #121418;
+    --sytue-bg-subtle: #2c2e32;
+    --sytue-surface: #1f2125;
+    --sytue-surface-raised: #26282c;
+    --sytue-menu-surface: #26282c;
+    --sytue-menu-hover: #313337;
     --sytue-menu-selected: #263566;
-    --sytue-surface-sunken: #0a0d15;
-    --sytue-rail: #121622;
-    --sytue-chrome: #121622;
-    --sytue-chrome-2: #1b2130;
-    --sytue-chrome-3: #1b2130;
+    --sytue-surface-sunken: #0d0f13;
+    --sytue-rail: #121418;
+    --sytue-chrome: #121418;
+    --sytue-chrome-2: #181a1e;
+    --sytue-chrome-3: #181a1e;
     --sytue-on-chrome: #e9ecf5;
-    --sytue-on-chrome-muted: #aab3c7;
-    --sytue-chrome-hover: #282f44;
+    --sytue-on-chrome-muted: #bbc4d8;
+    --sytue-chrome-hover: #313337;
     --sytue-sidebar-active-bg: #263566;
     --sytue-sidebar-active-fg: #c5d2ff;
     --sytue-indicator: #6f8ff5;
@@ -854,8 +868,8 @@
     --sytue-ink-rgb: 233, 236, 245;
     --sytue-border-strong: rgba(233, 236, 245, 0.42);
     --sytue-text: #e9ecf5;
-    --sytue-text-muted: #aab3c7;
-    --sytue-text-subtle: #8e98ae;
+    --sytue-text-muted: #bbc4d8;
+    --sytue-text-subtle: #a2acc2;
     --sytue-selected-strength: 20%;
     --sytue-focus-ring: #a3b9ff;
     --sytue-overlay: rgba(0, 0, 0, 0.6);
@@ -863,17 +877,17 @@
     --sytue-primary: #4169e8;
     --sytue-primary-hover: #375cd4;
     --sytue-primary-active: var(--sytue-primary-700);
-    --sytue-sidebar-bg: #121622;
+    --sytue-sidebar-bg: #121418;
     --sytue-sidebar-fg: #e9ecf5;
-    --sytue-sidebar-fg-muted: #aab3c7;
-    --sytue-sidebar-hover-bg: #171c2b;
-    --sytue-topbar-bg: #121622;
+    --sytue-sidebar-fg-muted: #bbc4d8;
+    --sytue-sidebar-hover-bg: #181a1e;
+    --sytue-topbar-bg: #121418;
     --sytue-topbar-fg: #e9ecf5;
-    --sytue-header-bg: #1b2130;
-    --sytue-border: rgba(233, 236, 245, 0.11);
+    --sytue-header-bg: #181a1e;
+    --sytue-border: rgba(233, 236, 245, 0.14);
     --sytue-on-primary: #ffffff;
-    --sytue-panel-surface: #171c2b;
-    --sytue-border-subtle: rgba(233, 236, 245, 0.06);
+    --sytue-panel-surface: #26282c;
+    --sytue-border-subtle: rgba(233, 236, 245, 0.09);
     --sytue-selected: rgba(76, 114, 234, 0.2);
     --sytue-card-solid-mint: #0c7a4c;
   }
@@ -1275,24 +1289,18 @@
   }
 }
 
-/* Fondo ambiental común: campos amplios de color, sin animación ni imágenes. Y el carril
-   del traslúcido, que deja ver un punto del fondo. */
+/* El carril del traslúcido, que es MACIZO desde el ADR 0092: fue un velo al 92 % que
+   dejaba ver un punto del fondo, y una superficie sobre la que se lee no deja ver nada.
+   El lienzo tampoco es ya un degradado: es el `--sytue-bg` plano del tema, como en claro
+   y en oscuro. */
 [data-theme='translucent'] {
-  --sytue-rail: rgba(9, 84, 92, 0.92);
-  --sytue-sidebar-bg: rgba(9, 84, 92, 0.92);
+  --sytue-rail: #09545c;
+  --sytue-sidebar-bg: #09545c;
   --sytue-sidebar-fg: #ffffff;
   --sytue-sidebar-fg-muted: rgba(255, 255, 255, 0.88);
   --sytue-sidebar-active-bg: rgba(255, 255, 255, 0.14);
   --sytue-sidebar-active-fg: #ffffff;
   --sytue-sidebar-hover-bg: rgba(255, 255, 255, 0.08);
-  --workspace-canvas:
-    radial-gradient(ellipse at 88% 32% in srgb, var(--sytue-workspace-warm), transparent 38%),
-    linear-gradient(
-      112deg in srgb,
-      var(--sytue-workspace-blue) 0%,
-      var(--sytue-workspace-middle) 44%,
-      var(--sytue-workspace-mint) 100%
-    );
 }
 
 /* ==== COLOR del carril: azul cobalto ====
@@ -1332,8 +1340,8 @@
   --sytue-sidebar-border: rgba(255, 255, 255, 0.12);
 }
 [data-color='cobalto'][data-theme='translucent'] {
-  --sytue-rail: rgba(44, 76, 204, 0.93);
-  --sytue-sidebar-bg: rgba(44, 76, 204, 0.93);
+  --sytue-rail: #2c4ccc;
+  --sytue-sidebar-bg: #2c4ccc;
   --sytue-sidebar-fg: #ffffff;
   --sytue-sidebar-fg-muted: rgba(255, 255, 255, 0.86);
   --sytue-sidebar-active-bg: rgba(255, 255, 255, 0.12);
@@ -1406,8 +1414,8 @@
   --sytue-sidebar-border: rgba(255, 255, 255, 0.12);
 }
 [data-color='app'][data-theme='translucent'] {
-  --sytue-rail: color-mix(in srgb, var(--sytue-rail-800) 92%, transparent);
-  --sytue-sidebar-bg: color-mix(in srgb, var(--sytue-rail-800) 92%, transparent);
+  --sytue-rail: var(--sytue-rail-800);
+  --sytue-sidebar-bg: var(--sytue-rail-800);
   --sytue-sidebar-fg: #ffffff;
   --sytue-sidebar-fg-muted: rgba(255, 255, 255, 0.88);
   --sytue-sidebar-active-bg: rgba(255, 255, 255, 0.14);
@@ -1440,19 +1448,6 @@
   }
 }
 /* ==== fin del carril de cada app ==== */
-
-[data-theme='translucent'] body {
-  background-image: var(--workspace-canvas);
-  background-attachment: fixed;
-}
-[data-theme='translucent'] .bg-bg {
-  background-color: transparent;
-}
-/* Salvo en un diálogo: vive en la capa superior, fuera del lienzo de body, y transparente
-   dejaba el texto oscuro sobre el velo negro (visor de Fotos). Opaco como los demás. */
-[data-theme='translucent'] dialog.bg-bg {
-  background-color: var(--sytue-surface-raised);
-}
 
 /* ---- El CARRIL: menú lateral de color de marca y zona de marca de la barra superior ----
    El carril es del color elegido en los tres modos y la barra superior, clara. Las dos comparten
@@ -1682,17 +1677,10 @@ html {
   color: var(--sytue-text);
 }
 
-/* Solo las placas principales y ventanas desenfocan; sus filas y teselas heredan
-   el velo, evitando apilar filtros en cada elemento de un catálogo. */
-@supports (backdrop-filter: blur(20px)) {
-  [data-theme='translucent'] .sytue-glass-surface {
-    backdrop-filter: blur(20px) saturate(1.2);
-  }
-  [data-theme='translucent'] .sytue-popover-surface {
-    background: var(--sytue-menu-surface);
-    backdrop-filter: none;
-  }
-}
+/* Nada desenfoca ni deja ver lo que tiene detrás (ADR 0092). `.sytue-glass-surface`
+   fue el cristal del traslúcido —`backdrop-filter: blur(20px)` sobre una superficie al
+   66 %—; hoy es una superficie opaca más y la clase se queda como marca de «placa
+   principal» para lo que aún la consulta. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   [data-theme='translucent'] .sytue-glass-surface,
   [data-theme='translucent'] .sytue-menu-surface,
@@ -1730,9 +1718,11 @@ html {
    `:root:not([data-forma='carril'])`. Las medidas (radios, rellenos, pesos) son tokens
    de theme.css; aquí va lo que PINTA, siempre con tokens de rol y nunca con un color.
 
-   MARCO: la barra superior y el menú lateral son un solo marco de color continuo y el
-   contenido, una hoja redondeada que flota dentro. Tres clases, que en Carril no hacen
-   nada:
+   MARCO: la barra superior y el menú lateral son un solo marco continuo y el contenido,
+   una hoja de esquinas cortas que flota dentro, separada por un filete y no por una
+   sombra. Con el cromo «papel» —el de toda la suite desde la ADR 0080— el marco es el
+   lienzo neutro y el color queda para la acción, el foco y «estás aquí»; sin él, el marco
+   es del color elegido. Tres clases, que en Carril no hacen nada:
      · `.sytue-frame`      pinta el marco detrás del menú y de la hoja (la raíz de
                            AppShell, AdminShell y de las carcasas propias);
      · `.sytue-topbar-carril`  la barra superior de la suite (`TopBar rail`): la misma
@@ -1743,15 +1733,13 @@ html {
                            hoja va a sangre (`--sytue-sheet-gap` vale 0).
      · `.sytue-sheet-corners`  lo de dentro que toca una esquina de la hoja: la hoja no
                            recorta, así que sus esquinas las redondea cada pieza.
-   El marco es el color del menú lateral; en el traslúcido, un degradado HORIZONTAL del
-   primario: horizontal porque la barra y el cuerpo lo pintan cada uno por su cuenta, a
-   todo el ancho, y así casan sin costura.
+   El marco es el color del menú lateral, plano en los tres temas (`--sytue-frame-from`
+   y `-to` valen lo mismo desde el ADR 0092; el traslúcido llevó un degradado).
 
-   El ítem activo del menú es una píldora de VELO claro con el texto blanco, sin barra de
-   señal: los mismos valores que en Carril (`--sytue-sidebar-active-*`), con el radio de
-   píldora y un contorno interior del separador lateral. El botón principal del menú
-   («Redactar», «Nuevo») conserva su relleno
-   macizo —blanco; en oscuro, del primario— y las esquinas de `radius-control`.
+   El ítem activo del menú es un VELO de esquinas cortas con su barra de «estás aquí» a la
+   izquierda y el rótulo en seminegra: los mismos valores que en Carril
+   (`--sytue-sidebar-active-*`). El botón principal del menú («Redactar», «Nuevo»)
+   conserva su relleno macizo y las esquinas de `radius-control`.
 
    Lo vigila contraste-paleta.test.ts («Marco: …»). */
 :root:not([data-forma='carril']) {
@@ -1768,10 +1756,11 @@ html {
   --sytue-frame-to: var(--sytue-sidebar-bg);
   --sytue-sheet-bg: var(--sytue-bg);
 }
+/* En traslúcido el marco es el color del menú, liso, como en los otros dos modos (fue un
+   degradado del primario, del 900 al 700), y la hoja, la superficie elevada, opaca (fue
+   un velo al 82 %): ADR 0092. */
 [data-theme='translucent']:not([data-forma='carril']) {
-  --sytue-frame-from: var(--sytue-rail-900);
-  --sytue-frame-to: var(--sytue-rail-700);
-  --sytue-sheet-bg: color-mix(in srgb, var(--sytue-surface-raised) 82%, transparent);
+  --sytue-sheet-bg: var(--sytue-surface-raised);
 }
 [data-forma='carril'] {
   --sytue-nav-active-bg: var(--sytue-sidebar-active-bg);
@@ -1863,11 +1852,6 @@ html {
     background-color: transparent;
     background-image: none;
   }
-  /* Sólo la superficie seleccionada, sin duplicar el contorno en sus botones
-     internos de arrastre/acciones. El foco sigue usando su anillo independiente. */
-  :root:not([data-forma='carril']) .sytue-nav-current:not(:focus-visible) {
-    box-shadow: inset 0 0 0 1px var(--sytue-sidebar-border);
-  }
   /* Un separador interior mantiene el pie en la misma columna que las entradas;
      la línea completa del carril partía visualmente el marco de lado a lado. */
   :root:not([data-forma='carril']) .sytue-sidebar-footer {
@@ -1909,9 +1893,6 @@ html {
      que desplaza, el radio recorta además su contenido, que es lo que redondea las filas
      al pasar por la esquina. */
   :root:not([data-forma='carril']) .sytue-sheet {
-    --sytue-title-weight: 800;
-    --sytue-subtitle-weight: 700;
-    --sytue-title-scale: 1.1;
     --sytue-sheet-tl: var(--radius-sheet);
     --sytue-sheet-tr: var(--radius-sheet);
     --sytue-sheet-br: var(--radius-sheet);
@@ -1920,7 +1901,11 @@ html {
     border-radius: var(--sytue-sheet-tl) var(--sytue-sheet-tr) var(--sytue-sheet-br)
       var(--sytue-sheet-bl);
     background: var(--sytue-sheet-bg);
-    box-shadow: var(--shadow-md);
+    /* Un filete y la sombra de contacto: la hoja se apoya en el marco, no flota a un
+       palmo de él. */
+    box-shadow:
+      0 0 0 1px var(--sytue-border-subtle),
+      var(--shadow-xs);
   }
   /* Sin menú lateral a su izquierda, la hoja se separa también de ese borde. */
   :root:not([data-forma='carril']) .sytue-sheet:first-child,
@@ -1962,76 +1947,16 @@ html {
   border-radius: var(--radius-row);
 }
 
-/* Tarjeta de recurso (`Card` con `tone`, o cualquier elemento con `cardTone()`): en
-   Marco, de color pleno. Lo de dentro toma la tinta del relleno —también el texto de
-   apoyo: atenuado bajaría de 4,5:1— y lo que era un panel hundido o un velo de
-   selección pasa a un velo de esa misma tinta, como el icono (`CardIcon`).
+/* Tarjeta de recurso (`Card` con `tone`, o cualquier elemento con `cardTone()`): una
+   tarjeta NEUTRA, como las demás, con el color del recurso solo en su icono (`CardIcon`).
+   Fue de color pleno en Marco: una rejilla de bloques saturados pesaba más que el propio
+   contenido y obligaba a reasignar la tinta de todo lo de dentro. `--sytue-card-fill` y
+   `--sytue-card-on-fill` siguen viajando en el elemento por si una pieza quiere el color
+   (una franja, un punto), pero ninguna regla pinta ya el fondo con ellos.
 
-   Se reasignan los `--color-*` (lo que leen las utilidades) y no los `--sytue-*`: lo que
-   se abre DENTRO con superficie propia —el menú de acciones de una carpeta— vuelve con
-   ellos a la tinta del tema, como en el carril. */
-:root:not([data-forma='carril']) .sytue-card-tone {
-  --color-text: var(--sytue-card-on-fill);
-  --color-text-muted: var(--sytue-card-on-fill);
-  --color-text-subtle: var(--sytue-card-on-fill);
-  --color-primary-text: var(--sytue-card-on-fill);
-  --sytue-glyph-fill: color-mix(in srgb, var(--sytue-card-on-fill) 30%, transparent);
-  --color-selected: color-mix(in srgb, var(--sytue-card-on-fill) 22%, transparent);
-  --color-surface-sunken: color-mix(in srgb, var(--sytue-card-on-fill) 14%, transparent);
-  /* Y el fondo de una etiqueta neutra (`Badge`), que lleva encima el texto atenuado. */
-  --color-bg-subtle: color-mix(in srgb, var(--sytue-card-on-fill) 14%, transparent);
-  --color-border: color-mix(in srgb, var(--sytue-card-on-fill) 22%, transparent);
-  border-color: transparent;
-  background: var(--sytue-card-fill);
-  color: var(--sytue-card-on-fill);
-}
-:root:not([data-forma='carril']) .sytue-card-tone .sytue-card-icon {
-  background: color-mix(in srgb, var(--sytue-card-on-fill) 22%, transparent);
-  color: inherit;
-}
-/* El dato de apoyo (`sytue-meta`) lee el token crudo: aquí, la tinta del relleno. */
-:root:not([data-forma='carril']) .sytue-card-tone .sytue-meta {
-  color: inherit;
-}
-:root:not([data-forma='carril'])
-  .sytue-card-tone
-  :where(
-    .sytue-menu-surface,
-    .sytue-popover-surface,
-    [role='dialog'],
-    [role='menu'],
-    [role='listbox'],
-    [role='tooltip']
-  ):not(.sytue-tooltip-surface) {
-  --color-text: var(--sytue-text);
-  --color-text-muted: var(--sytue-text-muted);
-  --color-text-subtle: var(--sytue-text-subtle);
-  --color-primary-text: var(--sytue-primary-text);
-  --sytue-glyph-fill: var(--sytue-root-glyph-fill);
-  --color-surface-sunken: var(--sytue-surface-sunken);
-  --color-border: var(--sytue-border);
-  color: var(--sytue-text);
-}
-/* Un menú con su clase ya pone su propio hover (`.sytue-menu-surface`, más arriba); lo
-   que solo trae el rol lo recupera aquí. */
-:root:not([data-forma='carril'])
-  .sytue-card-tone
-  :where([role='dialog'], [role='menu'], [role='listbox'], [role='tooltip']):not(
-    .sytue-menu-surface,
-    .sytue-popover-surface
-  ) {
-  --color-bg-subtle: var(--sytue-bg-subtle);
-  --color-selected: var(--sytue-selected);
-}
-:root:not([data-forma='carril'])
-  .sytue-card-tone
-  :where(.sytue-menu-surface, [role='menu'])
-  .sytue-meta {
-  color: var(--sytue-text-subtle);
-}
-/* TESELAS: un grupo de recursos (`sytue-tiles`) cuyos elementos llevan `cardTone()`. En
+   TESELAS: un grupo de recursos (`sytue-tiles`) cuyos elementos llevan `cardTone()`. En
    Carril son lo que su marcado diga —una lista de filas con el color en el icono—; en
-   Marco, una rejilla de teselas de color pleno con el icono arriba y el rótulo debajo. */
+   Marco, una rejilla de teselas neutras con el icono arriba y el rótulo debajo. */
 :root:not([data-forma='carril']) .sytue-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
@@ -2043,8 +1968,10 @@ html {
   gap: 0.5rem;
   min-width: 0;
   padding: 0.75rem;
+  border: 1px solid var(--sytue-border-subtle);
   border-radius: var(--radius-card);
-  font-weight: 600;
+  background: var(--sytue-surface);
+  font-weight: 500;
 }
 /* El rótulo de una fila se corta con puntos suspensivos; el de una tesela, salta. */
 :root:not([data-forma='carril']) .sytue-tiles > .sytue-card-tone > * {
@@ -2070,26 +1997,40 @@ html {
   [data-forma='carril']:not(:has(nav:is(.bg-sidebar, .bg-rail))) .sytue-esquina-marca {
     width: fit-content;
   }
+  /* Y con el cromo «papel», ni eso: ahí la esquina es del gris del marco (`sidebar-bg` es
+     `frame-bg`) junto a una barra de `topbar-bg`, y quedaba un bloque pálido suelto delante
+     de una barra blanca (Hub, Docus, Calcus, Diapos y CertiPDF; auditoría
+     del 2026-11-24). Sin fondo la barra es continua y la marca va sobre ella con la misma
+     tinta (`sidebar-fg` es `text`). Es `anchoEsquinaPintada` de Fyne (`barrasuite.go`). */
+  [data-cromo='papel'][data-forma='carril']:not(:has(nav:is(.bg-sidebar, .bg-rail)))
+    .sytue-esquina-marca {
+    background: transparent;
+  }
 }
 
 /* ---- El CROMO «papel» (`data-cromo='papel'`, ADR 0079) ----
    Un eje aparte del color y de la forma, que elige LA APP y no la persona: el marco, el
-   menú lateral y la barra dejan de ser de color y pasan a ser el fondo de la página, con
-   la tinta del texto; el color de marca se queda en la acción, el foco y «estás aquí».
-   La hoja es papel blanco con un filete en vez de sombra. Lo usa Sytue Notepads, que es
-   una libreta y no un panel de control.
+   menú lateral y la barra dejan de ser de color y pasan a ser el gris del marco
+   (`frame-bg`), con la tinta del texto; el color de marca se queda en la acción, el foco
+   y «estás aquí». La hoja es el lienzo (`bg`), la zona de trabajo, con el filete de toda
+   hoja de Marco; el papel blanco (`surface`) queda para el contenido que va encima. Nació
+   para Sytue Notepads y desde la ADR 0080 lo llevan todas las apps.
 
    Todo es `var()` de tokens de rol, así que vale igual en claro, oscuro, del sistema y
-   traslúcido sin un bloque por tema; los velos son la tinta al 5 y al 8 %, que oscurecen
-   en claro y aclaran en oscuro. `:is([data-theme], :not([data-theme]))` no filtra nada:
+   traslúcido sin un bloque por tema. La entrada activa del menú es PAPEL sobre el marco,
+   como una pestaña (fue un velo de tinta al 8 %, que sobre un marco gris se leía a
+   mancha: ADR 0092); la que está bajo el cursor conserva su velo de tinta al 5 %, que
+   oscurece en claro y aclara en oscuro: un paso que aclarase sobre el marco se leía
+   como «casi activa», y es además la pista en reposo del medidor de almacenamiento.
+   `:is([data-theme], :not([data-theme]))` no filtra nada:
    sube el peso a tres atributos para ganar al carril de cada color, que pesa dos o tres y
    va antes en la cascada. Las nativas lo leen con `tokens.ElegirCromo("papel")`. */
 :root[data-cromo='papel']:is([data-theme], :not([data-theme])) {
-  --sytue-rail: var(--sytue-bg);
-  --sytue-sidebar-bg: var(--sytue-bg);
+  --sytue-rail: var(--sytue-frame-bg);
+  --sytue-sidebar-bg: var(--sytue-frame-bg);
   --sytue-sidebar-fg: var(--sytue-text);
   --sytue-sidebar-fg-muted: var(--sytue-text-muted);
-  --sytue-sidebar-active-bg: color-mix(in srgb, var(--sytue-text) 8%, transparent);
+  --sytue-sidebar-active-bg: var(--sytue-surface);
   --sytue-sidebar-active-fg: var(--sytue-text);
   --sytue-sidebar-hover-bg: color-mix(in srgb, var(--sytue-text) 5%, transparent);
   --sytue-sidebar-indicator: var(--sytue-primary);
@@ -2103,9 +2044,9 @@ html {
   --sytue-sidebar-field: color-mix(in srgb, var(--sytue-text) 6%, transparent);
   --sytue-nav-active-bg: var(--sytue-sidebar-active-bg);
   --sytue-nav-active-fg: var(--sytue-sidebar-active-fg);
-  --sytue-frame-from: var(--sytue-bg);
-  --sytue-frame-to: var(--sytue-bg);
-  --sytue-sheet-bg: var(--sytue-surface);
+  --sytue-frame-from: var(--sytue-frame-bg);
+  --sytue-frame-to: var(--sytue-frame-bg);
+  --sytue-sheet-bg: var(--sytue-bg);
 }
 /* Y los glifos, de una sola tinta: el relleno de acento del duotono es del cromo de color
    (sobre papel, una mancha de marca en cada botón de la barra). Fuera del bloque de
@@ -2116,18 +2057,6 @@ html {
 :root[data-cromo='papel'] :is(.sytue-topbar-carril, .sytue-mobilebar, .bg-sidebar, .bg-rail) {
   --sytue-glyph-fill: transparent;
   --sytue-root-glyph-fill: transparent;
-}
-@media screen {
-  /* La hoja se separa del marco con un filete: sobre un marco casi blanco, la sombra de
-     Marco era lo único que se veía de ella. */
-  :root[data-cromo='papel']:not([data-forma='carril']) .sytue-sheet {
-    box-shadow: 0 0 0 1px var(--sytue-border-subtle);
-  }
-  /* El ítem activo es el velo y nada más: el contorno interior de Marco era para
-     separarlo de un marco de color. */
-  :root[data-cromo='papel']:not([data-forma='carril']) .sytue-nav-current:not(:focus-visible) {
-    box-shadow: none;
-  }
 }
 
 :root { --radius-control: 4px; }

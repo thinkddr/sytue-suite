@@ -29,8 +29,14 @@ import (
 // ProductoConMatrix dice si las apps nativas de `product` siguen usando Matrix: solo
 // Mail y Rooms. Su diario de Matrix sigue contando y solo se borra con el descarte
 // explícito; el de los demás ya no se enviará.
+//
+// La lista es la de storage (apps/nucleo/storage/matrix-products.txt), la misma que
+// sigue Rooms para abrir Matrix: con una copia aquí, quitar Mail en la fase D en un
+// sitio y no en el otro dejaría a la app contando un diario que el servidor ya no
+// deja enviar. El intermediario de Android la compara en
+// TestElIntermediarioCuentaLosMismosDiariosQueGo.
 func ProductoConMatrix(product string) bool {
-	return product == "mail" || product == "rooms"
+	return storage.ProductoConMatrix(product)
 }
 
 // DescartarDiarioMatrix borra lo que `owner` tiene de `product` en los diarios de

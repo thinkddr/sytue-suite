@@ -20,7 +20,8 @@ import (
 
 /*
 Lo que solo monta la EDICIÓN LOCAL (apps/fyne/PLAN-EDICION-LOCAL.md §6.3): sin servicio que
-decida, la autoridad de sellado (P-05) y las anclas de confianza (P-06) las elige la persona.
+decida, la autoridad de sellado (P-05) y las anclas de confianza (P-06) las elige la persona,
+y también si confía en los certificados raíz del sistema (ADR 0094, apagado por omisión).
 Los dos campos de la Pantalla valen cero en la edición conectada, que sigue igual.
 
 Los textos son propios de la edición y no tienen web: van en `textosLocales` (es, en) y
@@ -49,6 +50,25 @@ type AjusteAnclas struct {
 	Carpeta func() string
 	Cuantos func() int
 	Elegir  func(listo func())
+	// Sistema dice si se confía también en los certificados raíz del sistema (ADR 0094),
+	// apagado por omisión, y PonerSistema lo cambia. Nil: no se ofrece.
+	Sistema      func() bool
+	PonerSistema func(bool)
+}
+
+// conSistema es que la persona encendió las raíces del sistema.
+func (an *AjusteAnclas) conSistema() bool { return an.Sistema != nil && an.Sistema() }
+
+// cuantasAnclas es la frase de cuántos certificados hay en la carpeta. Con las raíces del
+// sistema encendidas, una carpeta vacía no es «no se sabe quién firmó»: es «0».
+func (p *Pantalla) cuantasAnclas(carpeta string, n int, sistema bool) string {
+	switch {
+	case n == 1:
+		return p.propio("anclasUno", "carpeta", carpeta)
+	case n > 1 || sistema:
+		return p.propio("anclasCuantos", "n", strconv.Itoa(n), "carpeta", carpeta)
+	}
+	return p.propio("anclasNinguno", "carpeta", carpeta)
 }
 
 var textosLocales = map[string][2]string{ // clave: {es, en}
@@ -75,6 +95,14 @@ var textosLocales = map[string][2]string{ // clave: {es, en}
 		"El texto se añade como capa invisible: no cambia ni un píxel del escaneo. Se reconoce con el OCR de Windows en este equipo; el documento no sale de él.",
 		"The text is added as an invisible layer: not a pixel of the scan changes. It is recognised with Windows OCR on this device; the document does not leave it.",
 	},
+	// La revocación en línea (ADR 0093, edicionlocal_revocacion.go).
+	"revocaTitulo":  {"Revocación de certificados", "Certificate revocation"},
+	"revocaLinea":   {"Comprobar en línea si el certificado está revocado", "Check online whether the certificate has been revoked"},
+	"revocaAyuda":   {"Si el documento no trae los datos de revocación, al verificar se pregunta a la autoridad que emitió el certificado (OCSP o CRL). Solo viaja qué certificado se consulta, nunca el documento. Si no contesta, la firma no se invalida: se dice que no se pudo comprobar.", "If the document does not carry revocation data, verifying asks the authority that issued the certificate (OCSP or CRL). Only which certificate is being checked travels, never the document. If it does not answer, the signature is not invalidated: you are told it could not be checked."},
+	"revocaActiva":  {"Si el documento no trae los datos de revocación, se pregunta en línea a la autoridad que emitió el certificado (OCSP, CRL).", "If the document does not carry revocation data, the authority that issued the certificate is asked online (OCSP, CRL)."},
+	"sistemaOpcion": {"Confiar también en los certificados raíz del sistema", "Also trust the system root certificates"},
+	"sistemaAyuda":  {"Son los del sistema operativo, pensados para sitios web y no para firmas: una firma que solo respalden ellos sale marcada como «certificado raíz del sistema», nunca como cualificada.", "They are the operating system's, meant for websites rather than signatures: a signature that only they back is marked as “system root certificate”, never as qualified."},
+	"sistemaActivo": {"También se confía en los certificados raíz del sistema.", "The system root certificates are trusted too."},
 }
 
 // propio es un texto de la edición local, en el idioma de la interfaz: español e inglés
@@ -179,22 +207,16 @@ func (d *dialogoFirmar) selloLocal(ancho float32) fyne.CanvasObject {
 }
 
 // anclasLocales es lo que el panel «Firmas» dice de las anclas de la persona, con el
-// botón para elegir la carpeta y, si revocacion, que no se consulta revocación (el
-// informe ya lo dice con su propio pie).
+// botón para elegir la carpeta y, si revocacion, si se consulta la revocación en línea
+// (el informe ya lo dice con su propio pie).
 func (f *panelFirmas) anclasLocales(revocacion bool) []fyne.CanvasObject {
 	p := f.l.pant
 	if p == nil || p.Anclas == nil {
 		return nil
 	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	carpeta, n := abreviarRuta(p.Anclas.Carpeta()), p.Anclas.Cuantos()
-	texto := p.propio("anclasNinguno", "carpeta", carpeta)
-	switch {
-	case n == 1:
-		texto = p.propio("anclasUno", "carpeta", carpeta)
-	case n > 1:
-		texto = p.propio("anclasCuantos", "n", strconv.Itoa(n), "carpeta", carpeta)
-	}
+	sistema := p.Anclas.conSistema()
+	texto := p.cuantasAnclas(abreviarRuta(p.Anclas.Carpeta()), p.Anclas.Cuantos(), sistema)
 	elegir := botonPanel(p.propio("anclasElegir"), tema.Texto2XS, tema.Espacio(1), func() {
 		p.Anclas.Elegir(func() {
 			// Otras anclas son otro veredicto: el informe de antes ya no vale.
@@ -206,10 +228,13 @@ func (f *panelFirmas) anclasLocales(revocacion bool) []fyne.CanvasObject {
 	partes := []fyne.CanvasObject{
 		ui.NuevoRotulo(p.propio("anclasTitulo"), tema.TextoXS, ui.Medio, "text"),
 		ui.NuevoParrafo(texto, tema.Texto2XS, ui.Normal, "text-muted", v).A(anchoUtil()),
-		container.New(alPrincipio{}, elegir),
 	}
+	if sistema {
+		partes = append(partes, ui.NuevoParrafo(p.propio("sistemaActivo"), tema.Texto2XS, ui.Normal, "text-muted", v).A(anchoUtil()))
+	}
+	partes = append(partes, container.New(alPrincipio{}, elegir))
 	if revocacion {
-		partes = append(partes, ui.NuevoParrafo(p.propio("revocacion"), tema.Texto2XS, ui.Normal, "text-muted", v).A(anchoUtil()))
+		partes = append(partes, ui.NuevoParrafo(p.notaRevocacion(), tema.Texto2XS, ui.Normal, "text-muted", v).A(anchoUtil()))
 	}
 	return partes
 }
@@ -229,10 +254,10 @@ func abreviarRuta(ruta string) string {
 
 // AjustesLocales es la pestaña de CertiPDF en los Ajustes de Sytue Office: la misma
 // autoridad de sellado y la misma carpeta de anclas que se eligen al firmar y al
-// verificar (P-05, P-06), con controles corrientes. nil sin SelloDeTiempo ni Anclas (la
-// edición conectada).
+// verificar (P-05, P-06), y si la revocación se pregunta en línea (ADR 0093), con
+// controles corrientes. nil sin SelloDeTiempo, Anclas ni Revocacion (la edición conectada).
 func (p *Pantalla) AjustesLocales() fyne.CanvasObject {
-	if p.SelloDeTiempo == nil && p.Anclas == nil {
+	if p.SelloDeTiempo == nil && p.Anclas == nil && p.Revocacion == nil {
 		return nil
 	}
 	var apartados []fyne.CanvasObject
@@ -240,10 +265,16 @@ func (p *Pantalla) AjustesLocales() fyne.CanvasObject {
 		apartados = append(apartados, p.ajustesSello(aj)...)
 	}
 	if an := p.Anclas; an != nil {
-		if p.SelloDeTiempo != nil {
+		if len(apartados) > 0 {
 			apartados = append(apartados, widget.NewSeparator())
 		}
 		apartados = append(apartados, p.ajustesAnclas(an)...)
+	}
+	if aj := p.Revocacion; aj != nil {
+		if len(apartados) > 0 {
+			apartados = append(apartados, widget.NewSeparator())
+		}
+		apartados = append(apartados, p.ajustesRevocacion(aj)...)
 	}
 	return container.NewVBox(apartados...)
 }
@@ -320,27 +351,28 @@ func (p *Pantalla) ajustesSello(aj *AjusteSello) []fyne.CanvasObject {
 }
 
 // ajustesAnclas es el apartado de la carpeta de anclas: cuántos certificados hay en
-// ella y elegir otra.
+// ella y elegir otra; y, si se ofrece, confiar también en las raíces del sistema.
 func (p *Pantalla) ajustesAnclas(an *AjusteAnclas) []fyne.CanvasObject {
 	texto := notaAjustes("")
-	pintar := func() {
-		carpeta, n := an.Carpeta(), an.Cuantos()
-		switch {
-		case n == 1:
-			texto.SetText(p.propio("anclasUno", "carpeta", carpeta))
-		case n > 1:
-			texto.SetText(p.propio("anclasCuantos", "n", strconv.Itoa(n), "carpeta", carpeta))
-		default:
-			texto.SetText(p.propio("anclasNinguno", "carpeta", carpeta))
-		}
-	}
+	pintar := func() { texto.SetText(p.cuantasAnclas(an.Carpeta(), an.Cuantos(), an.conSistema())) }
 	pintar()
-	return []fyne.CanvasObject{
+	partes := []fyne.CanvasObject{
 		tituloAjustes(p.propio("anclasTitulo")),
 		texto,
 		container.NewHBox(widget.NewButton(p.propio("anclasElegir"), func() { an.Elegir(pintar) })),
-		notaAjustes(p.propio("revocacion")),
 	}
+	if an.Sistema != nil && an.PonerSistema != nil {
+		// Se marca ANTES de poner OnChanged: abrir los Ajustes no cambia nada.
+		sistema := widget.NewCheck(p.propio("sistemaOpcion"), nil)
+		sistema.SetChecked(an.Sistema())
+		sistema.OnChanged = func(si bool) { an.PonerSistema(si); pintar() }
+		partes = append(partes, sistema, notaAjustes(p.propio("sistemaAyuda")))
+	}
+	if p.Revocacion == nil {
+		// Con el apartado de la revocación, es él quien dice si se consulta.
+		partes = append(partes, notaAjustes(p.propio("revocacion")))
+	}
+	return partes
 }
 
 func cmpOr(a, b string) string {

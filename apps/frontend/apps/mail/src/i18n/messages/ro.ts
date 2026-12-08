@@ -666,6 +666,27 @@ export const ro: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'E prea târziu pentru anulare; mesajul a plecat deja',
   'scheduled.timeUpdated': 'Oră actualizată',
   'scheduled.rescheduleGone': 'E prea târziu pentru reprogramare; mesajul a plecat deja',
+  'scheduled.skippedTitle': 'Nu vor pleca',
+  'scheduled.skippedTraspaso':
+    'Netrimis: a fost anulat când corespondența ta a trecut în seif sau când seiful a fost golit. Dacă mai e nevoie de el, scrie-l din nou.',
+  'scheduled.skippedDudoso': 'Poate că a plecat. Verifică în Trimise înainte să-l scrii din nou.',
+  'scheduled.skippedCancelando':
+    'Se anulează: de aici nu pleacă și va fi anulat imediat ce răspunde serverul de trimitere.',
+  'scheduled.skippedNoVale': 'Nu poate pleca de aici.',
+  'scheduled.skippedDiscard': 'Scoate din listă',
+  'scheduled.skippedDiscardError': 'Nu s-a putut scoate din listă. Încearcă din nou mai târziu.',
+  'scheduled.skippedNotice': 'Ai trimiteri de verificat în Trimiteri programate.',
+  'scheduled.skippedView': 'Vezi',
+  'scheduled.retainedTitle': 'De pe server, netrimise',
+  'scheduled.retainedBody':
+    'Erau în coada serverului când corespondența ta a trecut în seif și nu pleacă singure.',
+  'scheduled.retainedSend': 'Trimite',
+  'scheduled.retainedConfirmNow': 'Va pleca acum.',
+  'scheduled.retainedConfirmAt': 'Va pleca pe {date}.',
+  'scheduled.retainedQueued': 'Gata: va pleca la ora programată.',
+  'scheduled.retainedAlready':
+    'Trimiterea a fost deja cerută, de aici sau de pe alt dispozitiv, și nu mai poate fi cerută din nou.',
+  'scheduled.retainedError': 'Nu s-a putut trimite. Încearcă din nou mai târziu.',
   'labels.title': 'Etichete',
   'labels.whatTitle': 'Ce este o etichetă',
   'labels.whatBody':

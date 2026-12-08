@@ -20,11 +20,13 @@ import {
 import {
   bridgeHandoffKey,
   cancelPqVaultCopy,
+  falloAjenoALoGuardado,
   PqVault,
   PqVaultDisabledError,
   PqVaultError,
   pqVaultProfile,
   readPqVaultCopy,
+  vaciarArreglaDrive,
   vaultFailureCode,
   type PqVaultCopyOptions,
   type PqVaultExpect,
@@ -60,8 +62,11 @@ export type PqVaultGateMessage =
   | 'vault.emptyTitle'
   | 'vault.emptyBody'
   | 'vault.emptyUnderstood'
+  | 'vault.emptyMailBody'
+  | 'vault.emptyMailUnderstood'
   | 'vault.releaseUnderstood'
   | 'vault.failed'
+  | 'vault.failedMail'
   | 'vault.copyInProgress'
   | 'vault.copyCancel'
   | 'vault.copyCancelHint'
@@ -147,6 +152,57 @@ function takeResetIntent(product: string, actor: string, tenant: string | undefi
   } catch {
     return false;
   }
+}
+
+/**
+ * Si «Vaciar» puede arreglar un fallo genérico (`vault.failed`), con la regla de la
+ * app nativa: vaciar solo cuando el fallo puede venir de lo guardado. Antes la puerta
+ * lo ofrecía ante cualquiera, también uno pasajero, y vaciar no es reintentar: en Mail,
+ * con la autoridad del correo en la bóveda, borra el correo recibido desde el traspaso;
+ * en Drive, suelta la fuente (se pierde lo escrito desde que pasó a la bóveda) y estrena
+ * la bóveda del Drive entero. Sin «Vaciar» queda «Reintentar», y volver a entrar.
+ *
+ * - Soltar la fuente falló antes de vaciar (`release`): la persona ya confirmó vaciar,
+ *   no se tocó nada, y «Vaciar» es repetir lo que pidió.
+ * - Mail, al abrir y al preparar el correo: todo menos la red, el servidor, la sesión,
+ *   el acceso y el plazo (`falloAjenoALoGuardado`, el `fallarAbierta` del correo nativo).
+ * - Drive con la bóveda ya abierta (`prepare`): solo lo guardado que no cuadra
+ *   (`vaciarArreglaDrive`, el `fallarAbierta` del Drive nativo).
+ * - Abrir la bóveda de las demás apps, y la del Drive: como la puerta nativa
+ *   (`BovedaFallo`), vaciar es la salida de una bóveda que no abre.
+ */
+function vaciarPuedeArreglar(
+  product: MatrixStorageProduct,
+  stage: 'release' | 'open' | 'prepare',
+  failure: unknown,
+): boolean {
+  if (stage === 'release') return true;
+  if (product === 'mail') return !falloAjenoALoGuardado(failure);
+  if (product === 'drive' && stage === 'prepare') return vaciarArreglaDrive(failure);
+  return true;
+}
+
+/**
+ * Qué dice «Vaciar» en cada app. El texto común habla de «la clave perdida», y en Mail
+ * casi nunca es eso: lo que no abre es lo guardado, y vaciar borra el correo recibido
+ * desde el traspaso, la copia de lo enviado y los cambios, y cancela lo programado. Eso
+ * hay que leerlo antes de marcar la casilla (D11). El aviso de fallo tampoco promete
+ * vaciar «si la clave se perdió»: dice que antes se verá qué se pierde. Las demás apps
+ * siguen con el común. La app nativa elige igual (`clavesVaciar` en apps/fyne/cifrado).
+ */
+function textosVaciar(product: MatrixStorageProduct): {
+  cuerpo: PqVaultGateMessage;
+  casilla: PqVaultGateMessage;
+  fallo: PqVaultGateMessage;
+} {
+  if (product === 'mail') {
+    return {
+      cuerpo: 'vault.emptyMailBody',
+      casilla: 'vault.emptyMailUnderstood',
+      fallo: 'vault.failedMail',
+    };
+  }
+  return { cuerpo: 'vault.emptyBody', casilla: 'vault.emptyUnderstood', fallo: 'vault.failed' };
 }
 
 async function closeThenDrain(closing: Promise<void> | undefined, vault: PqVault): Promise<void> {
@@ -309,6 +365,9 @@ export function PqVaultGate({
   // El código corto del último fallo genérico (`prepare/drive.import.row_heads`): va
   // en «Más información» y en la consola, para saber qué comprobación lo rechazó.
   const [failureCode, setFailureCode] = useState<string | null>(null);
+  // Si «Vaciar» puede arreglar ese fallo genérico (`vaciarPuedeArreglar`); si no, la
+  // puerta solo deja reintentar y volver a entrar.
+  const [vaciable, setVaciable] = useState(true);
   const [show, setShow] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [understood, setUnderstood] = useState(false);
@@ -545,11 +604,13 @@ export function PqVaultGate({
           }
         }
         // Cualquier otro fallo (clave que no cuadra, bóveda corrupta, migración que
-        // no entra) deja ofrecer reintentar, volver a entrar o vaciar. Con su código:
-        // sin él, en producción no había forma de saber qué comprobación fue.
+        // no entra) deja reintentar y volver a entrar; vaciar, solo si puede venir de
+        // lo guardado (`vaciarPuedeArreglar`). Con su código: sin él, en producción
+        // no había forma de saber qué comprobación fue.
         const code = `${stage}/${vaultFailureCode(failure)}`;
         console.warn(`[sytue] la bóveda de ${product} no abrió: ${code}`);
         setFailureCode(code);
+        setVaciable(vaciarPuedeArreglar(product, stage, failure));
         setError('vault.failed');
       } finally {
         soltarNucleo?.();
@@ -600,6 +661,8 @@ export function PqVaultGate({
       if (released.outcome === 'failed') {
         setBusy(false);
         setFailureCode('release/failed');
+        // No se tocó nada: «Vaciar» repite lo que la persona ya confirmó.
+        setVaciable(true);
         setError('vault.failed');
         return;
       }
@@ -683,6 +746,12 @@ export function PqVaultGate({
     );
   };
 
+  // Un fallo genérico que vaciar no arregla (`vaciarPuedeArreglar`): «Reintentar» va
+  // primero y el aviso es el de la app nativa en ese caso (`matrix.failed`), que no
+  // promete un «Vaciar» que no está.
+  const soloReintentar = error === 'vault.failed' && !vaciable && !wrongKey;
+  const retry = (): void => setTick((value) => value + 1);
+
   // La jerga (algoritmos, perfil, huella de la clave) va en «Más información»: la
   // pantalla dice qué pasa y qué hacer. El barrido de pantallas reconoce la puerta
   // por `data-sytue-boveda`, no por este texto (`test/e2e/tests/puerta-cifrado.ts`).
@@ -692,7 +761,13 @@ export function PqVaultGate({
       <p class="text-text-muted text-sm">{t('matrix.subtitle')}</p>
       {error ? (
         <p class="text-danger-text text-sm" role="alert">
-          {t(error)}
+          {t(
+            soloReintentar
+              ? 'matrix.failed'
+              : error === 'vault.failed'
+                ? textosVaciar(product).fallo
+                : error,
+          )}
         </p>
       ) : null}
       {busy ? (
@@ -710,27 +785,38 @@ export function PqVaultGate({
       {!busy && (wrongKey || error === 'vault.failed') ? (
         <div class="flex flex-col gap-3">
           {wrongKey ? <p class="text-text-muted text-sm">{t('vault.wrongKey')}</p> : null}
-          <div class="flex flex-wrap gap-2">
-            <Button onClick={signIn}>{t('vault.signInAgain')}</Button>
-            <Button variant="secondary" onClick={() => setTick((value) => value + 1)}>
-              {t('action.retry')}
-            </Button>
-          </div>
+          {soloReintentar ? (
+            <div class="flex flex-wrap gap-2">
+              <Button onClick={retry}>{t('action.retry')}</Button>
+              <Button variant="secondary" onClick={signIn}>
+                {t('vault.signInAgain')}
+              </Button>
+            </div>
+          ) : (
+            <div class="flex flex-wrap gap-2">
+              <Button onClick={signIn}>{t('vault.signInAgain')}</Button>
+              <Button variant="secondary" onClick={retry}>
+                {t('action.retry')}
+              </Button>
+            </div>
+          )}
           {/* Lo destructivo, aparte y sin relleno: no puede leerse como «Reintentar». */}
-          <div class="border-border-subtle border-t pt-3">
-            <Button
-              variant="ghost"
-              size="sm"
-              leadingIcon={<Icon name="trash" size={16} />}
-              onClick={() => {
-                setUnderstood(false);
-                setReleaseUnderstood(false);
-                setResetting(true);
-              }}
-            >
-              {t('vault.empty')}
-            </Button>
-          </div>
+          {soloReintentar ? null : (
+            <div class="border-border-subtle border-t pt-3">
+              <Button
+                variant="ghost"
+                size="sm"
+                leadingIcon={<Icon name="trash" size={16} />}
+                onClick={() => {
+                  setUnderstood(false);
+                  setReleaseUnderstood(false);
+                  setResetting(true);
+                }}
+              >
+                {t('vault.empty')}
+              </Button>
+            </div>
+          )}
         </div>
       ) : null}
       {!busy && copying ? (
@@ -818,11 +904,11 @@ export function PqVaultGate({
   const vaciar = (
     <Modal open={resetting} onClose={() => setResetting(false)} title={t('vault.emptyTitle')}>
       <div class="flex flex-col gap-4">
-        <p class="text-text-muted text-sm">{t('vault.emptyBody')}</p>
+        <p class="text-text-muted text-sm">{t(textosVaciar(product).cuerpo)}</p>
         <Checkbox
           checked={understood}
           onChange={(event) => setUnderstood(event.currentTarget.checked)}
-          label={t('vault.emptyUnderstood')}
+          label={t(textosVaciar(product).casilla)}
         />
         {sueltaFuente ? (
           <Checkbox

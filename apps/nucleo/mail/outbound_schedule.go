@@ -16,10 +16,11 @@ func (r *Repository) Scheduled(parent context.Context) ([]api.MailScheduled, err
 		return nil, err
 	}
 	var out []api.MailScheduled
-	err := r.run(parent, true, func(ctx context.Context, _ storage.AtomicCatalogSnapshot) error {
+	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
 		// Lo que no vale se salta, como en PendingOutbound: no es un programado que se
-		// pueda cancelar ni cambiar de hora, y no puede dejar sin lista a los demás.
-		_, err := r.recorrerEnvios(ctx, func(work outboundIntent) {
+		// pueda cancelar ni cambiar de hora, y no puede dejar sin lista a los demás. Lo
+		// de otro catálogo tampoco sale de aquí: está en EnviosSaltados.
+		_, _, err := r.recorrerEnvios(ctx, s, func(work outboundIntent) {
 			if work.Canceled || work.Receipt != nil && work.Receipt.Accepted() {
 				return
 			}

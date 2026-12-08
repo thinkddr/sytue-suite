@@ -3373,6 +3373,61 @@ export const es: AppCatalog<typeof en> = {
     'La fusión es irreversible: las personas y todos los datos de la organización de origen pasan a la de destino, y la de origen queda cerrada.',
   'platform.merge.target': 'Organización de destino',
   'platform.merge.confirm': 'Escribe {slug} para confirmar',
+  'platform.merge.checking': 'Comprobando si esta fusión se puede hacer…',
+  'platform.merge.checkFailed':
+    'No se ha podido comprobar si esta fusión se puede hacer. No se ha pedido nada; vuelve a intentarlo en un momento.',
+  'platform.merge.supported':
+    'No se ha encontrado ningún bloqueo de los que esta versión sabe detectar. Se vuelve a comprobar antes de mover nada.',
+  'platform.merge.blocked.title': 'Esta fusión no está soportada en esta versión',
+  'platform.merge.blocked.hint':
+    'No se ha pedido nada ni se ha pedido la firma de nadie. Esto es lo que esta versión no sabe mover:',
+  'platform.merge.unverified.title': 'No se ha podido comprobar si esta fusión se puede hacer',
+  'platform.merge.unverified.hint':
+    'No se ha pedido nada. Lo que no se ha podido mirar no se da por bueno; vuelve a intentarlo cuando respondan estos servicios:',
+  'platform.merge.blocked.org.source': 'Origen',
+  'platform.merge.blocked.org.target': 'Destino',
+  'platform.merge.blocked.people': { one: '{count} persona', other: '{count} personas' },
+  'platform.merge.blocked.rows': { one: '{count} registro', other: '{count} registros' },
+  'platform.merge.blocked.gone': {
+    one: '{count} ya no tiene cuenta y no puede liberar nada, así que bloquea hasta que Sytue sepa retirarlo',
+    other:
+      '{count} ya no tienen cuenta y no pueden liberar nada, así que bloquea hasta que Sytue sepa retirarlo',
+  },
+  'platform.merge.blocked.restorable': {
+    one: '{count} tiene la cuenta dada de baja pero aún restaurable: no puede actuar mientras siga de baja, pero quien administra su organización puede restaurarla dentro del plazo',
+    other:
+      '{count} tienen la cuenta dada de baja pero aún restaurable: no pueden actuar mientras sigan de baja, pero quien administra su organización puede restaurarla dentro del plazo',
+  },
+  'platform.merge.blocked.external': {
+    one: '{count} no es una cuenta de Sytue ID, así que nadie puede liberarlo desde una cuenta',
+    other: '{count} no son cuentas de Sytue ID, así que nadie puede liberarlo desde una cuenta',
+  },
+  'platform.merge.blocked.kind.fuente': 'Fuente privada congelada o copiándose',
+  'platform.merge.blocked.kind.copia': 'Copias retenidas de una fuente privada',
+  'platform.merge.blocked.kind.enLasDos':
+    'La misma persona, con historia de soltar, en las dos organizaciones',
+  'platform.merge.blocked.kind.boveda': 'Bóveda cifrada',
+  'platform.merge.blocked.kind.entrada': 'Entrada privada cifrada',
+  'platform.merge.blocked.kind.matrix': 'Almacén de Rooms (Matrix)',
+  'platform.merge.blocked.kind.documentos': 'Documentos cifrados de extremo a extremo',
+  'platform.merge.blocked.kind.choque': 'Clave repetida en las dos organizaciones',
+  'platform.merge.blocked.kind.otro': 'Datos ligados a la organización',
+  'platform.merge.blocked.help.fuente':
+    'Solo cada persona puede soltarla, y en esta versión soltarla no desbloquea la fusión porque las copias se quedan. No le pidas a nadie que la suelte para esto.',
+  'platform.merge.blocked.help.fuenteSoltable':
+    'Solo cada persona puede soltarla, y es decisión suya: el servidor vuelve a lo que había al congelarla y lo escrito después se queda solo en sus aparatos. Si la suelta, esta línea deja de bloquear la fusión.',
+  'platform.merge.blocked.help.copia':
+    'Se quedan aunque la persona suelte la fuente. Esta versión no sabe retirarlas.',
+  'platform.merge.blocked.help.enLasDos':
+    'Juntar dos historias de soltar de una misma persona no está soportado todavía.',
+  'platform.merge.blocked.help.cifrado':
+    'No soportado: el cifrado incluye la organización y el servidor no puede rehacerlo.',
+  'platform.merge.blocked.help.choque':
+    'No soportado: el motor no elige cuál de las dos se queda, y moverlo fallaría a mitad de la fusión.',
+  'platform.merge.blocked.help.otro': 'No soportado: el motor de fusión no sabe mover estos datos.',
+  'platform.merge.problem.sinConexion': '{service}: no se ha podido conectar para comprobarlo',
+  'platform.merge.problem.sinPolitica': '{service}: tiene tablas sin contrato de fusión',
+  'platform.merge.problem.error': '{service}: la comprobación ha fallado',
   'platform.prompt.statusReason': 'Motivo de este cambio:',
   'platform.toast.statusSaved': 'Estado actualizado.',
   'platform.toast.seatsGranted': 'Plazas concedidas.',
@@ -3465,6 +3520,12 @@ export const es: AppCatalog<typeof en> = {
   'platform.approval.queuedHint':
     'Todavía no ha pasado nada. Tiene que aprobarlo otra cuenta de administración global, y caduca en un día.',
   'platform.approval.samePerson': 'No puedes aprobar lo que has pedido tú',
+  'platform.approval.mergeBlocked':
+    'Esta fusión no se puede hacer ahora: {services} tienen datos que esta versión no sabe mover. La solicitud sigue pendiente: no se ha aprobado ni movido nada.',
+  'platform.approval.mergeUnverified':
+    'No se ha podido comprobar esta fusión en {services}. La solicitud sigue pendiente: no se ha aprobado ni movido nada.',
+  'platform.approval.mergeCheckFailed':
+    'No se ha podido comprobar esta fusión ahora mismo. La solicitud sigue pendiente: no se ha aprobado ni movido nada; vuelve a intentarlo en un momento.',
   'platform.approval.waiting': {
     one: '{count} operación esperando',
     other: '{count} operaciones esperando',

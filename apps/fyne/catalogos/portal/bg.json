@@ -221,7 +221,7 @@
   "firstSteps.mfa.title": "Включете потвърждаването в две стъпки",
   "firstSteps.photo.body": "За да ви разпознават колегите в пощата, чатовете и срещите.",
   "firstSteps.photo.title": "Добавете снимка на профила",
-  "firstSteps.recovery.body": "Друг имейл или мобилен номер, за да влезете отново, ако забравите паролата.",
+  "firstSteps.recovery.body": "Ключ за достъп или имейл извън Sytue, за да влезете отново, ако забравите паролата.",
   "firstSteps.recovery.title": "Добавете начин за възстановяване на профила",
   "firstSteps.title": "Първи стъпки",
   "inbox.actionsOf": "Действия за „{title}“",

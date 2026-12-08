@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 
@@ -270,6 +271,9 @@ func (r *Repository) Changes(parent context.Context, since string) (api.MailCamb
 		out.Changed = values
 		for _, version := range s.Heads {
 			h, err := decodeHeader(version)
+			if errors.Is(err, errTipoDesconocido) {
+				continue // de una versión más nueva: no se lee (ver tiposConocidos)
+			}
 			if err != nil {
 				return err
 			}

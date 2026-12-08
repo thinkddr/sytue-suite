@@ -33,6 +33,9 @@ func importPDF(data []byte) (Kind, string, error) {
 	if err != nil {
 		return "", "", fmt.Errorf("%w: %w", ErrInvalidFormat, err)
 	}
+	// Las páginas que se ven: las de un formulario XFA dinámico salen de su
+	// plantilla, no de la hoja de «espere» que trae el fichero.
+	doc = doc.Vista()
 
 	var b strings.Builder
 	for i := 0; i < doc.NumPaginas(); i++ {

@@ -680,6 +680,27 @@ export const lt: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Atšaukti jau per vėlu; laiškas jau išsiųstas',
   'scheduled.timeUpdated': 'Laikas atnaujintas',
   'scheduled.rescheduleGone': 'Keisti laiką jau per vėlu; laiškas jau išsiųstas',
+  'scheduled.skippedTitle': 'Nebus išsiųsti',
+  'scheduled.skippedTraspaso':
+    'Neišsiųsta: atšaukta perkeliant jūsų paštą į saugyklą arba ją ištuštinant. Jei dar reikia, parašykite iš naujo.',
+  'scheduled.skippedDudoso': 'Galbūt išsiųsta. Prieš rašydami iš naujo, patikrinkite išsiųstus.',
+  'scheduled.skippedCancelando':
+    'Atšaukiama: iš čia neišsiunčiama ir bus atšaukta, kai tik atsakys siuntimo serveris.',
+  'scheduled.skippedNoVale': 'Iš čia išsiųsti negalima.',
+  'scheduled.skippedDiscard': 'Pašalinti iš sąrašo',
+  'scheduled.skippedDiscardError': 'Nepavyko pašalinti iš sąrašo. Bandykite vėliau.',
+  'scheduled.skippedNotice': 'Suplanuotuose siuntimuose yra ką patikrinti.',
+  'scheduled.skippedView': 'Peržiūrėti',
+  'scheduled.retainedTitle': 'Iš serverio, neišsiųsti',
+  'scheduled.retainedBody':
+    'Jie buvo serverio eilėje, kai jūsų paštas buvo perkeltas į saugyklą, ir patys neišsiunčiami.',
+  'scheduled.retainedSend': 'Siųsti',
+  'scheduled.retainedConfirmNow': 'Bus išsiųsta dabar.',
+  'scheduled.retainedConfirmAt': 'Bus išsiųsta {date}.',
+  'scheduled.retainedQueued': 'Atlikta: bus išsiųsta numatytu laiku.',
+  'scheduled.retainedAlready':
+    'Išsiuntimo jau paprašyta, iš čia ar iš kito įrenginio, ir jo negalima paprašyti dar kartą.',
+  'scheduled.retainedError': 'Nepavyko išsiųsti. Bandykite vėliau.',
   'labels.title': 'Žymos',
   'labels.whatTitle': 'Kas yra žyma',
   'labels.whatBody':

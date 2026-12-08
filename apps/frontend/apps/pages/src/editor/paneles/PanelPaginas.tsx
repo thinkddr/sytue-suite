@@ -105,7 +105,7 @@ export function PanelPaginas({
   return (
     <div class="flex h-full flex-col overflow-y-auto p-3">
       <div class="mb-3 flex items-center justify-between">
-        <h3 class="text-text-muted text-[11px] font-semibold tracking-wider uppercase">
+        <h3 class="text-text-muted text-xs font-semibold">
           {t('editor.pages.title', { count: ir.pages.length })}
         </h3>
         <button

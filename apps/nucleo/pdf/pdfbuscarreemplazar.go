@@ -103,12 +103,19 @@ func (d *PDFDoc) BuscarParaReemplazar(b BusquedaReemplazo) ([]Coincidencia, erro
 // `soloEstos` limita a unos IDs concretos —los que se hayan marcado en la
 // lista—; vacío significa todos los que casen.
 func ReemplazarEnDocumentoPDF(doc *PDFDoc, b BusquedaReemplazo, soloEstos []Coincidencia) ([]byte, int, error) {
+	salida, n, _, err := reemplazarEnDocumento(doc, b, soloEstos)
+	return salida, n, err
+}
+
+// reemplazarEnDocumento es ReemplazarEnDocumentoPDF con el informe de la edición:
+// cuántas letras nuevas hubo que escribir con otra fuente.
+func reemplazarEnDocumento(doc *PDFDoc, b BusquedaReemplazo, soloEstos []Coincidencia) ([]byte, int, informeEdicion, error) {
 	coincidencias, err := doc.BuscarParaReemplazar(b)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, informeEdicion{}, err
 	}
 	if len(coincidencias) == 0 {
-		return nil, 0, fmt.Errorf("pdf: no se encontró %q en el documento", b.Buscar)
+		return nil, 0, informeEdicion{}, fmt.Errorf("pdf: no se encontró %q en el documento", b.Buscar)
 	}
 	if len(soloEstos) > 0 {
 		elegidos := make(map[[2]int]bool, len(soloEstos))
@@ -123,7 +130,7 @@ func ReemplazarEnDocumentoPDF(doc *PDFDoc, b BusquedaReemplazo, soloEstos []Coin
 		}
 		coincidencias = filtradas
 		if len(coincidencias) == 0 {
-			return nil, 0, fmt.Errorf("pdf: ninguna de las coincidencias elegidas sigue estando")
+			return nil, 0, informeEdicion{}, fmt.Errorf("pdf: ninguna de las coincidencias elegidas sigue estando")
 		}
 	}
 
@@ -131,11 +138,11 @@ func ReemplazarEnDocumentoPDF(doc *PDFDoc, b BusquedaReemplazo, soloEstos []Coin
 	for _, c := range coincidencias {
 		cambios = append(cambios, CambioDeTexto{Pagina: c.Pagina, ID: c.ID, Nuevo: c.Despues})
 	}
-	salida, err := EditarTextoPDF(doc, cambios)
+	salida, informe, err := editarTexto(doc, cambios)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, informeEdicion{}, err
 	}
-	return salida, len(cambios), nil
+	return salida, len(cambios), informe, nil
 }
 
 // paginasABuscar valida el filtro de páginas.

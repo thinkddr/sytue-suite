@@ -554,16 +554,16 @@ export function MayorCuenta({
               <table class="w-full text-sm">
                 <thead>
                   <tr class="border-border text-text border-b text-left">
-                    <th scope="col" class="sytue-overline px-2 py-2 font-bold">
+                    <th scope="col" class="sytue-overline text-text-muted px-2 py-2">
                       {t('ledger.concept')}
                     </th>
-                    <th scope="col" class="sytue-overline px-2 py-2 text-right font-bold">
+                    <th scope="col" class="sytue-overline text-text-muted px-2 py-2 text-right">
                       {t('ledger.debit')}
                     </th>
-                    <th scope="col" class="sytue-overline px-2 py-2 text-right font-bold">
+                    <th scope="col" class="sytue-overline text-text-muted px-2 py-2 text-right">
                       {t('ledger.credit')}
                     </th>
-                    <th scope="col" class="sytue-overline px-2 py-2 text-right font-bold">
+                    <th scope="col" class="sytue-overline text-text-muted px-2 py-2 text-right">
                       {t('balance.balance')}
                     </th>
                   </tr>
@@ -641,16 +641,16 @@ export function Balance({ locale, t }: { locale: string; t: T }): JSX.Element {
         <table class="w-full text-sm">
           <thead>
             <tr class="border-border text-text border-b text-left">
-              <th scope="col" class="sytue-overline px-3 py-2 font-bold">
+              <th scope="col" class="sytue-overline text-text-muted px-3 py-2">
                 {t('ledger.account')}
               </th>
-              <th scope="col" class="sytue-overline px-3 py-2 text-right font-bold">
+              <th scope="col" class="sytue-overline text-text-muted px-3 py-2 text-right">
                 {t('ledger.debit')}
               </th>
-              <th scope="col" class="sytue-overline px-3 py-2 text-right font-bold">
+              <th scope="col" class="sytue-overline text-text-muted px-3 py-2 text-right">
                 {t('ledger.credit')}
               </th>
-              <th scope="col" class="sytue-overline px-3 py-2 text-right font-bold">
+              <th scope="col" class="sytue-overline text-text-muted px-3 py-2 text-right">
                 {t('balance.balance')}
               </th>
             </tr>

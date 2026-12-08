@@ -516,7 +516,7 @@ export function Bandeja({ siteId, locale }: BandejaProps): JSX.Element {
             {avisados.map((correo) => (
               <span
                 key={correo}
-                class="bg-surface-raised border-border text-text inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm"
+                class="bg-surface-raised border-border text-text inline-flex items-center gap-1.5 rounded-sm border px-3 py-1 text-sm"
               >
                 <span>{correo}</span>
                 <button

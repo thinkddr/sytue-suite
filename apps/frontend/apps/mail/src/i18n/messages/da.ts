@@ -616,6 +616,28 @@ export const da: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Det er for sent at annullere; beskeden er allerede sendt',
   'scheduled.timeUpdated': 'Tidspunktet er opdateret',
   'scheduled.rescheduleGone': 'Det er for sent at flytte tidspunktet; beskeden er allerede sendt',
+  'scheduled.skippedTitle': 'Bliver ikke sendt',
+  'scheduled.skippedTraspaso':
+    'Ikke sendt: den blev annulleret, da din mail blev flyttet til boksen, eller da boksen blev tømt. Hvis den stadig er nødvendig, så skriv den igen.',
+  'scheduled.skippedDudoso':
+    'Den er måske blevet sendt. Tjek dine sendte mails, før du skriver den igen.',
+  'scheduled.skippedCancelando':
+    'Annulleres: den sendes ikke herfra, og den annulleres, så snart afsendelsesserveren svarer.',
+  'scheduled.skippedNoVale': 'Kan ikke sendes herfra.',
+  'scheduled.skippedDiscard': 'Fjern fra listen',
+  'scheduled.skippedDiscardError': 'Den kunne ikke fjernes fra listen. Prøv igen senere.',
+  'scheduled.skippedNotice': 'Der er afsendelser at tjekke i Planlagte afsendelser.',
+  'scheduled.skippedView': 'Vis',
+  'scheduled.retainedTitle': 'Fra serveren, ikke sendt',
+  'scheduled.retainedBody':
+    'De lå i serverens kø, da din mail blev flyttet til boksen, og de sendes ikke af sig selv.',
+  'scheduled.retainedSend': 'Send',
+  'scheduled.retainedConfirmNow': 'Den sendes nu.',
+  'scheduled.retainedConfirmAt': 'Den sendes {date}.',
+  'scheduled.retainedQueued': 'Færdig: den sendes på det planlagte tidspunkt.',
+  'scheduled.retainedAlready':
+    'Afsendelsen er allerede bestilt, herfra eller fra en anden enhed, og den kan ikke bestilles igen.',
+  'scheduled.retainedError': 'Den kunne ikke sendes. Prøv igen senere.',
   'labels.title': 'Etiketter',
   'labels.whatTitle': 'Hvad en etiket er',
   'labels.whatBody':

@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/platform/pkg/pgtest"
 	"git.sytue.eu/sytue/one/services/id/db"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
@@ -42,6 +43,7 @@ const (
 
 type liveServer struct {
 	dbOwnerDSN string // Solo migraciones de pruebas; el store sigue usando el rol sin BYPASSRLS.
+	pool       *pg.Pool
 	srv        *Server
 	st         *store.Store
 	iss        *oidc.Issuer
@@ -92,7 +94,7 @@ func newLiveServer(t *testing.T) *liveServer {
 		SignupEnabled:   true,
 	}
 	srv := NewServer(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), st, km, iss)
-	return &liveServer{srv: srv, st: st, iss: iss, ctx: ctx, mux: srv.Router(), dbOwnerDSN: h.DSN}
+	return &liveServer{srv: srv, st: st, iss: iss, ctx: ctx, mux: srv.Router(), dbOwnerDSN: h.DSN, pool: h.Pool}
 }
 
 // token emite un access token de quien ACABA de identificarse con segundo

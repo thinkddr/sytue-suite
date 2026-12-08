@@ -52,8 +52,6 @@ const (
 	// AltoFilaERP es el contenido de una fila: el botón `xs` de «Duplicar» (24) y el
 	// `py-2.5`. Con el filete de `divide-y` entre filas, 42,5. Medido.
 	AltoFilaERP float32 = 24 + 2*CeldaPY
-	// TrackingCabeceraERP es el `tracking-wider` del botón de orden.
-	TrackingCabeceraERP float32 = 0.05
 	// AnchoFlechaOrden es el `w-2` del hueco de la flecha y SeparaFlecha su `ml-1`.
 	AnchoFlechaOrden float32 = 2 * 0.25 * tema.Rem
 	SeparaFlecha     float32 = 1 * 0.25 * tema.Rem
@@ -199,7 +197,7 @@ func lineasCelda(c celdaERP, cabe float32) []string {
 // sin mayúsculas, medido—, el `ml-1` y el hueco de la flecha. El `px-1` del botón se lo
 // come su `-mx-1`.
 func rotuloCabecera(rotulo string) float32 {
-	return ui.MedirEspaciado(rotulo, tema.TextoXS, ui.Negrita, TrackingCabeceraERP) + SeparaFlecha + AnchoFlechaOrden
+	return ui.MedirVersal(rotulo, tema.TextoXS, ui.Negrita) + SeparaFlecha + AnchoFlechaOrden
 }
 
 // RepartoERP es `table-layout: auto` para la tabla del ERP: el ancho de cada columna
@@ -496,7 +494,7 @@ func (o *BotonOrden) CreateRenderer() fyne.WidgetRenderer {
 	r := &ordenRenderer{
 		o:      o,
 		aro:    ui.NuevoAro(tema.RadioSM, ui.SinHueco, v),
-		rotulo: ui.NuevoEspaciado(o.Rotulo, tema.TextoXS, ui.Negrita, tema.Color("text", v), TrackingCabeceraERP),
+		rotulo: ui.NuevoVersal(o.Rotulo, tema.TextoXS, ui.Negrita, tema.Color("text", v)),
 		flecha: canvas.NewText(o.flechaOrden(), tema.Color("indicator", v)),
 	}
 	r.flecha.TextStyle.Monospace = true

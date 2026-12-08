@@ -721,7 +721,7 @@ export const et: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Kood või turvavõti lisaks paroolile hoiab teised eemal.',
   'firstSteps.recovery.title': 'Lisa viis konto taastamiseks',
   'firstSteps.recovery.body':
-    'Teine e-posti aadress või mobiilinumber, et parooli unustamisel tagasi pääseda.',
+    'Pääsuvõti või e-posti aadress väljaspool Sytuet, et parooli unustamisel tagasi pääseda.',
   'firstSteps.photo.title': 'Lisa profiilifoto',
   'firstSteps.photo.body':
     'Et kolleegid tunneksid sind ära e-kirjades, vestlustes ja koosolekutel.',

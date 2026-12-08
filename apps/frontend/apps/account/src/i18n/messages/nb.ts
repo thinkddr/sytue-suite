@@ -15,7 +15,7 @@ export const nb: AppCatalog<typeof en> = {
   'checkup.all_good': 'Alt i orden: kontoen din er godt beskyttet.',
   'checkup.dos_pasos': 'Totrinnsbekreftelse er av: passordet alene åpner kontoen.',
   'checkup.recuperacion':
-    'Ingen gjenopprettings-e-post eller telefon: mister du tilgangen, finnes ingen vei tilbake.',
+    'Uten en passnøkkel eller en e-post for gjenoppretting utenfor Sytue kan et glemt passord stenge deg ute: en Sytue-postkasse åpnes ikke før du har logget inn. Legg til den ene av dem; med en passnøkkel logger du inn uten passord.',
   'checkup.sesiones': 'Åpne økter på andre enheter: {count}',
   'checkup.contrasenas_app': 'Apppassord ubrukt i 90 dager: {count}',
   'checkup.dispositivos': 'Klarerte enheter ikke sett på 90 dager: {count}',
@@ -82,6 +82,18 @@ export const nb: AppCatalog<typeof en> = {
     'Den lagrede signaturen din blir slettet. Dokumenter du allerede har signert, beholder den; neste gang du signerer for hånd, må du tegne den på nytt.',
   'security.title': 'Sikkerhet',
   'security.failed': 'Noe gikk galt. Prøv igjen.',
+  'security.too_many': 'For mange forsøk. Vent noen minutter og prøv igjen.',
+  'security.password.not_valid':
+    'Det nye passordet oppfyller ikke kravene. Se gjennom listen og prøv igjen.',
+  'security.mfa.not_verified': 'Koden eller passordet er ikke riktig.',
+  'security.mfa.already_on':
+    'Totrinnsbekreftelse er allerede på. Slå den av før du setter den opp på nytt.',
+  'security.mfa.code_wrong':
+    'Den koden er ikke riktig. Sjekk klokken på enheten din og prøv igjen.',
+  'security.mfa.no_setup': 'Ingen oppsett pågår. Start på nytt.',
+  'security.mfa.not_on': 'Totrinnsbekreftelse er ikke på.',
+  'security.passkeys.only_factor':
+    'Denne passnøkkelen er den eneste måten du kan fullføre totrinnsbekreftelse på. Sett opp en autentiseringsapp først, eller slå av totrinnsbekreftelse.',
   'security.password.title': 'Passord',
   'security.password.warning': 'Bytter du det, logges du ut overalt, også her.',
   'security.password.current': 'Nåværende passord',
@@ -110,6 +122,8 @@ export const nb: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'For å slå den av oppgir du en gjeldende kode eller passordet ditt.',
   'security.mfa.code_or_password': 'Kode fra appen',
   'security.mfa.new_codes': 'Nye gjenopprettingskoder',
+  'security.mfa.reautenticar':
+    'Det er bare mulig å slå på totrinnsbekreftelse eller lage nye gjenopprettingskoder kort tid etter pålogging. Logg på igjen og prøv en gang til.',
   'security.codes.title': 'Gjenopprettingskoder',
   'security.codes.once': 'Vises én gang. Lagre dem et trygt sted: hver kode fungerer bare én gang.',
   'security.codes.saved': 'Jeg har lagret dem',
@@ -192,6 +206,10 @@ export const nb: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Den nøkkelen er allerede registrert på denne kontoen.',
   'security.passkeys.no_soportado': 'Denne nettleseren støtter ikke passnøkler.',
   'security.passkeys.error': 'Passnøkkelen kunne ikke legges til. Prøv igjen.',
+  'security.passkeys.reautenticar':
+    'Det er bare mulig å legge til eller fjerne en passnøkkel innen fem minutter etter pålogging. Logg inn igjen og prøv en gang til.',
+  'security.passkeys.sin_prf':
+    'Passnøkkelen er lagt til. Den kan brukes til å logge på, men den kan ikke åpne de krypterte dataene dine: Denne autentiseringsenheten eller denne nettleseren støtter det ikke. Legg til en annen; den på denne enheten fungerer som regel.',
   'plan.title': 'Abonnement og lagring',
   'plan.loading': 'Laster abonnementet ditt…',
   'plan.free': 'Gratisabonnement',

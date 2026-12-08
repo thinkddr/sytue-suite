@@ -226,7 +226,7 @@ func TestLasPestanasSeColocanDondeElDom(t *testing.T) {
 		t.Errorf("la primera pestaña empieza en x=%v y en el DOM en 81,20313", x)
 	}
 	// Anchos leídos de Archivo-1280; px-3, text-sm y el peso de cada pestaña.
-	quiero := map[string]float32{"Inicio": 55.71875, "Revisar": 65.92188, "Vista": 53.60938}
+	quiero := map[string]float32{"Inicio": 57.78125, "Revisar": 65.92188, "Vista": 53.60938}
 	for _, p := range c.tiras {
 		m := p.MinSize()
 		q, hay := quiero[p.Rotulo]

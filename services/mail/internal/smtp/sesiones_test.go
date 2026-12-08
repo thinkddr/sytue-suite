@@ -279,10 +279,27 @@ func TestRemoteIPSinConexion(t *testing.T) {
 // correo a la bóveda, ADR 0087) recibe un 450 4.2.1 en RCPT: temporal, para que
 // el remitente reintente y, si no se resuelve, se rinda con un aviso de no
 // entrega. Un fallo al decidirlo es el 451 de siempre, nunca un 5xx.
+//
+// Y una caída de Rooms (sin_respuesta) es un fallo al decidir, no la bóveda: la
+// cola de salida lee el 450 4.2.1 de nuestro MX como «quien lo va a recibir tiene
+// que abrir Sytue Mail» y se lo cuenta a quien escribió, y en una caída de Rooms
+// eso es falso.
+//
+// VISTO EN ROJO (2026-12-07), antes de distinguir ErrRoomsNoContesta en
+// rcptAplazado: Rooms no contesta: &{Code:450 EnhancedCode:[4 2 1] ...}; quiero el
+// 451 4.3.0 de un fallo al decidir, no el 450 4.2.1 de la bóveda.
 func TestRcptAplazado(t *testing.T) {
 	var e *gosmtp.SMTPError
+	for _, motivo := range []string{delivery.MotivoRetirada, delivery.MotivoTraspaso, delivery.MotivoSinPlan} {
+		if !errors.As(rcptAplazado(delivery.Aplazamiento(motivo)), &e) || e.Code != 450 || e.EnhancedCode != (gosmtp.EnhancedCode{4, 2, 1}) {
+			t.Fatalf("aplazado (%s): %+v", motivo, e)
+		}
+	}
 	if !errors.As(rcptAplazado(fmt.Errorf("%w (retirada)", delivery.ErrAplazada)), &e) || e.Code != 450 || e.EnhancedCode != (gosmtp.EnhancedCode{4, 2, 1}) {
 		t.Fatalf("aplazado: %+v", e)
+	}
+	if !errors.As(rcptAplazado(delivery.Aplazamiento(delivery.MotivoSinRespuesta)), &e) || e.Code != 451 || e.EnhancedCode != (gosmtp.EnhancedCode{4, 3, 0}) {
+		t.Fatalf("Rooms no contesta: %+v; quiero el 451 4.3.0 de un fallo al decidir, no el 450 4.2.1 de la bóveda", e)
 	}
 	if !errors.As(rcptAplazado(errors.New("base caída")), &e) || e.Code != 451 || e.EnhancedCode != (gosmtp.EnhancedCode{4, 3, 0}) {
 		t.Fatalf("fallo al decidir: %+v", e)

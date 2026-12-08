@@ -221,7 +221,7 @@
   "firstSteps.mfa.title": "Zet verificatie in twee stappen aan",
   "firstSteps.photo.body": "Zodat je collega's je herkennen in mail, chats en vergaderingen.",
   "firstSteps.photo.title": "Voeg een profielfoto toe",
-  "firstSteps.recovery.body": "Een tweede e-mailadres of mobiel nummer om weer binnen te komen als je je wachtwoord vergeet.",
+  "firstSteps.recovery.body": "Een passkey of een e-mailadres buiten Sytue, om weer binnen te komen als je je wachtwoord vergeet.",
   "firstSteps.recovery.title": "Voeg een manier toe om je account te herstellen",
   "firstSteps.title": "Eerste stappen",
   "inbox.actionsOf": "Acties voor ‘{title}’",

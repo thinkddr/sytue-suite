@@ -59,7 +59,7 @@ func TestPrivateCastActualOwnerRowLockDrainsIOAndBlocksLateServiceWorkerAndGC(t 
 		var mode string
 		waiting <- tx.QueryRow(f.ctx, `SELECT mode FROM cast_private_storage_states WHERE tenant='t1' AND owner_sub='alice' FOR UPDATE`).Scan(&mode)
 	}()
-	pgtest.WaitForBlockingPID(f.ctx, t, admin, int32(locker.PgConn().PID()), writer)
+	pgtest.WaitBlocked(f.ctx, t, admin, int32(locker.PgConn().PID()), writer)
 	releaseWriter()
 	if err := <-done; err != nil {
 		t.Fatal(err)
@@ -112,7 +112,6 @@ func TestPrivateCastActualOwnerRowLockDrainsIOAndBlocksLateServiceWorkerAndGC(t 
 		}
 	}
 	for _, query := range []string{
-		`INSERT INTO person_blocks(blocker_sub,blocked_sub)VALUES('bob','alice')`,
 		`INSERT INTO comments(tenant,video_id,author_sub,body)VALUES('t1',$1,'alice','late external contribution')`,
 		`UPDATE videos SET owner_sub='bob' WHERE tenant='t1' AND owner_sub='alice'`,
 	} {
@@ -120,6 +119,18 @@ func TestPrivateCastActualOwnerRowLockDrainsIOAndBlocksLateServiceWorkerAndGC(t 
 		if !privateCastBlocked(err) {
 			t.Fatal("frozen identity escaped OLD/NEW or global relation guard", err)
 		}
+	}
+	// Que Bob bloquee a Alicia no toca nada de lo que se llevó su bóveda: el bloqueo
+	// es nuevo, no está en su instantánea, y vallarlo solo dejaba a Bob sin poder
+	// protegerse de alguien congelado (D8). Lo retenido sigue vallado:
+	// TestPrivateCastRetainedBlockStaysFencedAndMatchesItsID.
+	// VISTO EN ROJO (2026-12-07): con la guarda de 0013, que vallaba a las dos
+	// personas del bloqueo, este INSERT daba PST01.
+	if err := f.h.PoolSinRLS(t).InTx(f.ctx, func(tx pgx.Tx) error {
+		_, err := tx.Exec(f.ctx, `INSERT INTO person_blocks(blocker_sub,blocked_sub)VALUES('bob','alice')`)
+		return err
+	}); err != nil {
+		t.Fatal("a new block against a frozen person was fenced", err)
 	}
 }
 
@@ -156,7 +167,7 @@ func TestPrivateCastGlobalContributionWaitsForFreezeAndRejectsOldSnapshot(t *tes
 		_, err := writer.Exec(f.ctx, `INSERT INTO person_blocks(blocker_sub,blocked_sub)VALUES('bob','alice')`)
 		result <- err
 	}()
-	pgtest.WaitForBlockingPID(f.ctx, t, conn, int32(writer.PgConn().PID()), int32(conn.PgConn().PID()))
+	pgtest.WaitBlocked(f.ctx, t, conn, int32(writer.PgConn().PID()), int32(conn.PgConn().PID()))
 	if err := freeze.Rollback(f.ctx); err != nil {
 		t.Fatal(err)
 	}

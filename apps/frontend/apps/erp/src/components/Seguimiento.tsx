@@ -178,9 +178,7 @@ export function DocumentosRegistro({
   return (
     <section class="space-y-2">
       <div class="flex items-center justify-between gap-2">
-        <h3 class="text-text-subtle text-xs font-semibold tracking-wide uppercase">
-          {titulo ?? t('docs.title')}
-        </h3>
+        <h3 class="text-text-subtle text-xs font-semibold">{titulo ?? t('docs.title')}</h3>
         {soloLectura ? null : (
           <>
             <input
@@ -377,9 +375,7 @@ export function TareasRegistro({
   return (
     <section class="space-y-2">
       <div class="flex items-center justify-between gap-2">
-        <h3 class="text-text-subtle text-xs font-semibold tracking-wide uppercase">
-          {t('tasks.title')}
-        </h3>
+        <h3 class="text-text-subtle text-xs font-semibold">{t('tasks.title')}</h3>
         {soloLectura ? null : (
           <Button size="xs" variant="ghost" type="button" onClick={() => setAbierta(!abierta)}>
             <Icon name="plus" size={12} class="mr-1" />
@@ -578,9 +574,7 @@ export function HistorialRegistro({
 
   return (
     <section class="space-y-2">
-      <h3 class="text-text-subtle text-xs font-semibold tracking-wide uppercase">
-        {t('history.title')}
-      </h3>
+      <h3 class="text-text-subtle text-xs font-semibold">{t('history.title')}</h3>
       {soloLectura ? null : (
         <div class="flex items-end gap-2">
           <textarea

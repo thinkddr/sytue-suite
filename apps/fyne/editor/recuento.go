@@ -156,9 +156,7 @@ func CuerpoRecuento(ctx *Contexto, paginas int, documento Recuento, seleccion *R
 	// resto, que «Caracteres sin espacios» no quepa partido entre tres.
 	columnas := []ui.ColumnaTabla{{Clave: "dato"}}
 	cifra := func(clave, rotulo string) ui.ColumnaTabla {
-		versal := ui.Versalitas(rotulo)
-		ancho := ui.Medir(versal, tema.TextoXS, ui.Negrita).Width +
-			float32(utf8.RuneCountInString(versal))*ui.TrackingOverline*tema.TextoXS.Tam + 2*ui.MargenCelda + tema.Borde
+		ancho := ui.MedirVersal(rotulo, tema.TextoXS, ui.PesoCabeceraTabla) + 2*ui.MargenCelda + tema.Borde
 		return ui.ColumnaTabla{Clave: clave, Rotulo: rotulo, Alineacion: ui.Fin, Ancho: max(ancho, AnchoCifraRecuento)}
 	}
 	if seleccion != nil {

@@ -14,12 +14,13 @@
 //   - AFSimple_Calculate("SUM"|"PRD"|"AVG"|"MIN"|"MAX", new Array("a", "b"))
 //   - la notación simplificada, que Acrobat guarda entre /** BVCALC … EVCALC **/
 //     (campos, números, + - * / y paréntesis)
-//   - AFNumber_Format(decimales, separadores, negativos, _, moneda, delante)
-//   - AFPercent_Format(decimales, separadores)
 //
 // Un guion que no es una de esas pasa al evaluador de cálculos escritos a mano
 // (pdfformguion.go), y si tampoco es suyo se deja en paz: el campo conserva lo
 // que tenía, que es lo que pasaba antes con todos.
+//
+// Los formatos (AFNumber_Format, AFDate_FormatEx…), las pulsaciones y las
+// validaciones están en pdfformreglas.go.
 package pdf
 
 import (
@@ -42,12 +43,11 @@ var (
 	reCalculoSimple = regexp.MustCompile(`(?s)^\s*AFSimple_Calculate\(\s*"(SUM|PRD|AVG|MIN|MAX)"\s*,\s*new\s+Array\s*\((.*)\)\s*\)\s*;?\s*$`)
 	reCadenaJS      = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
 	reNotacion      = regexp.MustCompile(`(?s)/\*\*\s*BVCALC\s+(.*?)\s+EVCALC\s*\*\*/`)
-	reFormatoNumero = regexp.MustCompile(`(?s)^\s*AFNumber_Format\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*\d+\s*,\s*("(?:[^"\\]|\\.)*")\s*,\s*(true|false)\s*\)\s*;?\s*$`)
-	reFormatoCiento = regexp.MustCompile(`(?s)^\s*AFPercent_Format\(\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*(?:true|false)\s*)?\)\s*;?\s*$`)
 )
 
 // javascriptDeAccion devuelve el guion de UNA acción adicional del campo (/AA
-// con la clave dada: C calcular, F formato), siguiendo sus /Next.
+// con la clave dada: C calcular, F formato, K pulsaciones, V validar),
+// siguiendo sus /Next.
 func (d *PDFDoc) javascriptDeAccion(dict pdfDict, clave pdfName) string {
 	aa, _ := d.resolver(dict["AA"]).(pdfDict)
 	var sb strings.Builder
@@ -304,14 +304,13 @@ func (d *PDFDoc) conCalculados(campos []CampoFormulario, valores map[string]stri
 		return valores
 	}
 	orden := make([]string, 0, len(campos))
-	actuales := make(map[string]string, len(campos))
 	for _, c := range campos {
 		orden = append(orden, c.Nombre)
-		actuales[c.Nombre] = c.valorParaCalcular()
 	}
+	actuales := valoresParaGuiones(campos, valores)
 	salida := make(map[string]string, len(valores))
 	for k, v := range valores {
-		salida[k], actuales[k] = v, v
+		salida[k] = v
 	}
 
 	turno := make([]int, 0, len(campos))
@@ -351,6 +350,19 @@ func (d *PDFDoc) conCalculados(campos []CampoFormulario, valores map[string]stri
 	return salida
 }
 
+// valoresParaGuiones son los valores que ve un guion al leer otros campos: los
+// que hay, con los que se están escribiendo encima.
+func valoresParaGuiones(campos []CampoFormulario, valores map[string]string) map[string]string {
+	actuales := make(map[string]string, len(campos))
+	for _, c := range campos {
+		actuales[c.Nombre] = c.valorParaCalcular()
+	}
+	for k, v := range valores {
+		actuales[k] = v
+	}
+	return actuales
+}
+
 // valorParaCalcular es lo que un campo aporta a un cálculo: su valor guardado
 // (el exportado en una lista), y nada si es una casilla sin marcar.
 func (c CampoFormulario) valorParaCalcular() string {
@@ -361,30 +373,18 @@ func (c CampoFormulario) valorParaCalcular() string {
 }
 
 // formatoVisible es el texto que se DIBUJA en un campo con guion de formato: el
-// valor guardado no cambia. Lo que no es un número, o un formato que no se
-// reconoce, se dibuja tal cual.
+// valor guardado no cambia. Primero las funciones de Acrobat (pdfformreglas.go),
+// luego un guion escrito a mano que asigna event.value; lo que no se reconoce,
+// o un valor que el formato no sabe leer, se dibuja tal cual.
 func (c CampoFormulario) formatoVisible(valor string) string {
-	if c.Tipo != CampoTexto || c.formato == "" {
+	if c.Tipo != CampoTexto || c.guionFormato == "" {
 		return valor
 	}
-	v, ok := numeroEstricto(valor)
-	if !ok {
-		return valor
+	if visto, reconocido := formatoDeAcrobat(c.guionFormato, valor); reconocido {
+		return visto
 	}
-	if m := reFormatoNumero.FindStringSubmatch(c.formato); m != nil {
-		moneda, err := strconv.Unquote(m[4])
-		if err != nil {
-			return valor
-		}
-		dec, _ := strconv.Atoi(m[1])
-		sep, _ := strconv.Atoi(m[2])
-		neg, _ := strconv.Atoi(m[3])
-		return numeroConFormato(v, dec, sep, neg, moneda, m[5] == "true")
-	}
-	if m := reFormatoCiento.FindStringSubmatch(c.formato); m != nil {
-		dec, _ := strconv.Atoi(m[1])
-		sep, _ := strconv.Atoi(m[2])
-		return numeroConFormato(v*100, dec, sep, 0, "%", false)
+	if visto, ok := formatearConGuion(c.guionFormato, valor); ok {
+		return visto
 	}
 	return valor
 }

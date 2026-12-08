@@ -253,6 +253,7 @@ export const hr: AppCatalog<typeof en> = {
   'files.loadMore': 'Učitaj još',
   'files.loadMoreFailed': 'Nije moguće učitati više datoteka.',
   'files.retry': 'Pokušaj ponovno',
+  'files.refresh': 'Osvježi',
   'files.cancel': 'Odustani',
   'files.create': 'Izradi',
   'files.error.sessionTitle': 'Sesija je istekla',
@@ -762,4 +763,19 @@ export const hr: AppCatalog<typeof en> = {
   'preview.next': 'Sljedeća',
   'preview.position': '{current} od {total}',
   'preview.unsupported': 'Za ovu vrstu datoteke nema pregleda.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Još na poslužitelju',
+  'servidor.subtitle':
+    'Poslužitelj ovo i dalje čuva i poslužuje: ono što dijelite, ono što je stiglo nakon šifriranja vaših podataka i ono što se otada promijenilo.',
+  'servidor.shared': 'Dijeljeno',
+  'servidor.changed': 'Promijenjeno nakon šifriranja',
+  'servidor.inVault':
+    'Vaši šifrirani podaci sadrže kopiju iz trenutka šifriranja; ovu ovdje vide osobe s kojima to dijelite.',
+  'servidor.link': 'Javna poveznica',
+  'servidor.stopSharing': 'Prestani dijeliti',
+  'servidor.stopped': 'Više se ne dijeli.',
+  'servidor.stopFailed': 'Dijeljenje nije moguće zaustaviti. Pokušajte ponovno.',
+  'servidor.loadFailed': 'Nije moguće učitati ono što je još na poslužitelju.',
+  'servidor.back': 'Natrag',
 };

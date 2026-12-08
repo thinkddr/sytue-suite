@@ -17,10 +17,14 @@
 //     AHORA: con su contraseña, o con una identificación de hace menos de cinco
 //     minutos (frescuraStepUp). Quien tiene segundo factor no puede saltárselo
 //     con la contraseña sola: tiene que volver a entrar con los dos, o con una
-//     passkey.
+//     passkey. Quien entra por el SSO de su organización vuelve a entrar por él
+//     y da el segundo factor después (reidentificarEnLaPagina).
 //  3. Al confirmar, en una transacción: baja con ventana de 30 días y borrado de
 //     todo lo que sirve para entrar (store.BorrarCuentaPropia). Después se
-//     cierra la sesión en todas las apps con el mismo barrido del logout.
+//     cierra la sesión en todas las apps con el mismo barrido del logout. No
+//     espera a Rooms: si no contesta, la revocación de Matrix queda en el outbox,
+//     la baja se confirma y la página lo dice (ADR 0091, enmienda del
+//     2026-12-07).
 //
 // Lo que otros servicios guardan de la persona y la anonimización de la ficha
 // los hace BarrerCuentasBorradas, en segundo plano.
@@ -31,10 +35,10 @@ import (
 	"errors"
 	"html"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
+	"git.sytue.eu/sytue/one/platform/pkg/callaccess"
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
 	"git.sytue.eu/sytue/one/services/id/internal/i18n"
@@ -75,9 +79,12 @@ func coincideCuenta(escrito string, u domain.User) bool {
 // o una passkey con verificación de usuario, que el login marca también con `mfa`.
 // Una llave sin PIN (`webauthn` a secas) solo prueba que se tiene la llave, y
 // borrar la cuenta no se deshace.
+//
+// Qué falta cuando no vale lo dice queFaltaParaReidentificarse, que es esta misma
+// regla: una sola, para que la página no mande a arreglar algo distinto de lo que
+// luego comprueba.
 func identificacionReciente(sess domain.Session, u domain.User) bool {
-	fresca := !sess.AuthTime.IsZero() && time.Since(sess.AuthTime) <= frescuraStepUp
-	return fresca && (!u.MFAEnabled || slices.Contains(sess.AMR, "mfa") || slices.Contains(sess.AMR, "otp"))
+	return queFaltaParaReidentificarse(sess, u, time.Now()) == yaReidentificada
 }
 
 // tieneCuentaPersonal dice si alguna de las membresías es la cuenta personal de
@@ -102,13 +109,25 @@ func (s *Server) handleAccountDeleteGet(w http.ResponseWriter, r *http.Request) 
 		// Vuelta del borrado: ya no hay sesión, y lo que se enseña no depende de
 		// quién era. Cualquier otra visita sin sesión va a identificarse.
 		if r.URL.Query().Get("hecho") == "1" {
+			cuerpo := `<p class="sub">` + html.EscapeString(s.conPrivacidad(i18n.T(loc, "delete.done"))) + `</p>`
+			// Solo un texto: la marca viene en la URL y no decide nada.
+			if r.URL.Query().Get("rooms") == "pendiente" {
+				cuerpo += `<p class="fp">` + html.EscapeString(i18n.T(loc, "delete.done_rooms_pending")) + `</p>`
+			}
 			escribirPagina(w, http.StatusOK, loginPage(loc, i18n.T(loc, "delete.done_title"),
-				`<p class="sub">`+html.EscapeString(i18n.T(loc, "delete.done"))+`</p>`+
-					`<p class="alt"><a class="btn-link" href="`+html.EscapeString(s.suiteHomeURL())+`">`+
+				cuerpo+`<p class="alt"><a class="btn-link" href="`+html.EscapeString(s.suiteHomeURL())+`">`+
 					html.EscapeString(i18n.T(loc, "account.back_to_suite"))+`</a></p>`))
 			return
 		}
 		http.Redirect(w, r, withReturnTo("/login/", rutaBorrarCuenta), http.StatusFound)
+		return
+	}
+	// «Volver a entrar» lleva la marca: lleva a entrar otra vez o al segundo factor,
+	// lo que le falte a la sesión, y acaba aquí con ella ya valiendo. Sin esto,
+	// quien entra por el SSO de su organización y tiene segundo factor volvía a
+	// entrar por el SSO, llegaba con otra sesión sin él y la misma página: no podía
+	// borrar su cuenta nunca.
+	if r.URL.Query().Get(paramReidentificar) == "1" && s.reidentificarEnLaPagina(w, r, sess, rutaBorrarCuenta) {
 		return
 	}
 	s.pintarBorrarCuenta(w, r, sess, http.StatusOK, "")
@@ -145,7 +164,7 @@ func (s *Server) pintarBorrarCuenta(w http.ResponseWriter, r *http.Request, sess
 	if s.tieneCuentaPersonal(ctx, mems) {
 		b.WriteString(`<p class="fp">` + esc(i18n.T(loc, "delete.personal")) + `</p>`)
 	}
-	b.WriteString(`<p class="fp">` + esc(i18n.T(loc, "delete.grace")) + `</p>`)
+	b.WriteString(`<p class="fp">` + esc(s.conPrivacidad(i18n.T(loc, "delete.grace"))) + `</p>`)
 
 	volver := `<p class="alt"><a class="btn-link" href="/account">` + esc(i18n.T(loc, "common.cancel")) + `</a></p>`
 	if len(bloquean) > 0 {
@@ -163,7 +182,7 @@ func (s *Server) pintarBorrarCuenta(w http.ResponseWriter, r *http.Request, sess
 	// (o no tenga contraseña): entonces solo vale volver a entrar.
 	reciente := identificacionReciente(sess, user)
 	conContrasena := !reciente && !user.MFAEnabled && user.PasswordHash != ""
-	reauth := `<p class="alt"><a class="btn-link" href="` + esc(withReturnTo("/login/", rutaBorrarCuenta)) + `">` +
+	reauth := `<p class="alt"><a class="btn-link" href="` + esc(conReidentificar(rutaBorrarCuenta)) + `">` +
 		esc(i18n.T(loc, "delete.reauth_link")) + `</a></p>`
 
 	if !reciente && !conContrasena {
@@ -197,6 +216,14 @@ func escribirPagina(w http.ResponseWriter, status int, cuerpo string) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = w.Write([]byte(cuerpo))
+}
+
+// conPrivacidad pone en un texto de la página la dirección a la que escribir a
+// privacidad: privacy@ y el dominio de la suite que sale del issuer
+// (privacy@sytue.eu en producción). Una fija mandaba a la de producción desde el
+// efímero o staging.
+func (s *Server) conPrivacidad(texto string) string {
+	return strings.ReplaceAll(texto, "{privacy}", "privacy@"+suiteDomain(s.cfg.Issuer))
 }
 
 // handleAccountDeletePost — POST /account/delete.
@@ -262,8 +289,10 @@ func (s *Server) handleAccountDeletePost(w http.ResponseWriter, r *http.Request)
 		s.pintarBorrarCuenta(w, r, sess, http.StatusConflict, "")
 		return
 	case err != nil:
+		// Antes decía «No se pudo cargar tu cuenta», que no era lo que pasaba ni
+		// decía qué hacer.
 		s.log.ErrorContext(ctx, "borrar mi cuenta", "user_id", user.ID, "error", err)
-		httpFailHTML(w, r, http.StatusInternalServerError, i18n.T(loc, "account.load_failed"))
+		httpFailHTML(w, r, estadoDeBajaFallida(err), s.conPrivacidad(i18n.T(loc, "delete.failed")))
 		return
 	}
 	if borrada {
@@ -282,13 +311,35 @@ func (s *Server) handleAccountDeletePost(w http.ResponseWriter, r *http.Request)
 
 	// Sin sesión en ninguna app: el mismo barrido que el logout, y de vuelta aquí.
 	s.clearSessionCookie(w)
-	destino := rutaBorrarCuenta + "?hecho=1"
+	destino := s.destinoTrasBorrar(ctx, user.ID)
 	barrido := s.suiteLogoutURIs(ctx)
 	if len(barrido) == 0 {
 		http.Redirect(w, r, destino, http.StatusSeeOther)
 		return
 	}
 	escribirPagina(w, http.StatusOK, logoutSweepPage(barrido, destino))
+}
+
+// estadoDeBajaFallida es el código de una baja que no se pudo hacer. Rooms ya no
+// puede impedirla (la revocación de Matrix espera en el outbox), pero las
+// llamadas de documentos sí, si se encienden (mig 0117): eso, y solo eso, es un
+// 503 que se arregla solo al volver Rooms. Lo demás es el 500 de siempre.
+func estadoDeBajaFallida(err error) int {
+	if errors.Is(err, store.ErrRoomsNoContesta) || errors.Is(err, callaccess.ErrUnavailable) {
+		return http.StatusServiceUnavailable
+	}
+	return http.StatusInternalServerError
+}
+
+// destinoTrasBorrar es la página a la que vuelve la baja. Si Rooms no contestó,
+// lo dice: las sesiones de Rooms que tenga abiertas se cierran cuando vuelva. Un
+// fallo al preguntarlo no cambia nada: la baja ya está hecha.
+func (s *Server) destinoTrasBorrar(ctx context.Context, userID string) string {
+	destino := rutaBorrarCuenta + "?hecho=1"
+	if desde, _ := s.store.RevocacionMatrixPendiente(ctx, userID); !desde.IsZero() {
+		destino += "&rooms=pendiente"
+	}
+	return destino
 }
 
 // Cada cuánto y cuántas bajas propias atiende el barrido en una pasada.
@@ -302,6 +353,11 @@ const (
 // ficha. Termina también las supresiones físicas que una organización ejecuta
 // por una solicitud RGPD (admin_privacidad.go), sin esperar la ventana. Idempotente y seguro con varias réplicas a la vez: cada paso se
 // comprueba en su WHERE.
+//
+// La anonimización —y con ella la purga de la cuenta personal y la supresión
+// dada por terminada— espera a que Rooms confirme la revocación de Matrix que la
+// baja dejó en el outbox (store.PurgarCuentaPropia); el borrado en los otros
+// servicios no la necesita y no espera.
 func (s *Server) BarrerCuentasBorradas(ctx context.Context) error {
 	antes := time.Now().Add(-retencionBaja)
 	// Un minuto más que la vida del access token, por los relojes.
@@ -338,6 +394,7 @@ func (s *Server) BarrerCuentasBorradas(ctx context.Context) error {
 			return err
 		}
 		if personales == nil {
+			s.avisarSiEsperaARooms(ctx, c)
 			continue
 		}
 		accion := "user.self_deleted.purged"
@@ -356,6 +413,35 @@ func (s *Server) BarrerCuentasBorradas(ctx context.Context) error {
 		// borra BarrerPurgasDeTenant, servicio a servicio.
 	}
 	return nil
+}
+
+// esperaLargaARooms es cuánto puede esperar una purga a que Rooms confirme la
+// revocación de Matrix antes de que el aviso pase a error. Una semana no es una
+// caída de Rooms: es una revocación que Rooms rechaza siempre (un 409 si el
+// usuario de Synapse tiene rol de administrador) y que hay que resolver a mano
+// (docs/operations.md).
+const esperaLargaARooms = 7 * 24 * time.Hour
+
+// avisarSiEsperaARooms deja en el registro por qué no se purgó una baja cuya
+// ficha ya tocaba anonimizar, si es porque Rooms no ha confirmado su revocación
+// (store.PurgarCuentaPropia, que es la que decide). Sin esto, una purga que no
+// llega nunca no deja rastro.
+//
+// La espera se mide desde que se encoló la revocación, no desde la baja: una
+// supresión RGPD sobre una cuenta cerrada hace meses encola una nueva sin tocar
+// closed_at, y medida desde ahí la primera pasada con Rooms caído ya era un error
+// que mandaba a resolver a mano un 409 que no existía.
+func (s *Server) avisarSiEsperaARooms(ctx context.Context, c store.CuentaPropiaPendiente) {
+	desde, err := s.store.RevocacionMatrixPendiente(ctx, c.ID)
+	if err != nil || desde.IsZero() {
+		return
+	}
+	const msg = "borrar mi cuenta: la purga espera a que Rooms confirme la revocación de Matrix"
+	if time.Since(desde) > esperaLargaARooms {
+		s.log.ErrorContext(ctx, msg, "user_id", c.ID, "esperando_desde", desde, "closed_at", c.ClosedAt)
+		return
+	}
+	s.log.WarnContext(ctx, msg, "user_id", c.ID, "esperando_desde", desde, "closed_at", c.ClosedAt)
 }
 
 // borrarDatosPersonales borra en cada servicio de merge.DatosDeLaPersona las filas

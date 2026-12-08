@@ -2416,6 +2416,16 @@ export const it: AppCatalog<typeof en> = {
     'Inserisci la password con cui è stato protetto. Non viene conservata da nessuna parte.',
   'pdf.password.placeholder': 'Password',
   'pdf.password.open': 'Apri',
+  // Abrir con certificado (Adobe.PubSec): no hay contraseña, hay destinatarios.
+  'pdf.certificate.title': 'Questo documento è cifrato per un certificato',
+  'pdf.certificate.help':
+    'Si apre solo con il certificato di una delle persone per cui è stato cifrato. Scegli il tuo e inserisci la sua password: serve ad aprire questo documento e non viene salvata.',
+  'pdf.error.certificatePassword': 'La password del certificato non è corretta.',
+  'pdf.error.notRecipient':
+    'Questo documento non è cifrato per quel certificato. Aprilo con quello di una delle persone a cui è stato inviato.',
+  'pdf.error.notCertificateEncrypted': 'Questo documento non è cifrato con un certificato.',
+  'pdf.error.recipientUnusable':
+    'Uno dei certificati non può essere usato per cifrare il documento: serve una chiave RSA o a curva ellittica che consenta la cifratura.',
   'pdf.tool.hand': 'Spostati',
   'pdf.tool.highlight': 'Evidenzia',
   'pdf.tool.underline': 'Sottolinea',
@@ -2542,7 +2552,7 @@ export const it: AppCatalog<typeof en> = {
   'pdf.kind.FreeText': 'Casella di testo',
   'pdf.kind.Stamp': 'Timbro',
   'pdf.fields.xfaDynamic':
-    'Modulo XFA dinamico: le sue pagine sono generate dal lettore e qui non vengono mostrate. Ciò che compili viene salvato e Acrobat o Foxit lo mostreranno nel modulo.',
+    'Modulo XFA dinamico: le sue pagine vengono composte qui a partire dal modello, senza eseguire i suoi script (totali, numeri di pagina), quindi Acrobat o Foxit possono mostrare piccole differenze. Ciò che compili viene salvato nei suoi dati.',
   'pdf.fields.empty': 'Questo documento non ha campi modulo.',
   'pdf.fields.checked': 'Selezionato',
   'pdf.fields.choose': 'Scegli…',
@@ -2582,11 +2592,26 @@ export const it: AppCatalog<typeof en> = {
     'Non verificata: il documento ha più firme di quelle che si controllano.',
   'pdf.verify.reason.serie_negativa': 'Certificato non valido: numero di serie negativo.',
   'pdf.verify.reason.algoritmo_debil':
-    'Usa un vecchio algoritmo (SHA-1) che non è più considerato sicuro: la firma viene verificata, ma non è ritenuta pienamente valida.',
+    'Usa un vecchio algoritmo (SHA-1, o RSA con una chiave inferiore a 1024 bit) che non è più considerato sicuro: la firma viene verificata, ma non è ritenuta pienamente valida.',
   'pdf.verify.reason.revocado':
     'Il certificato del firmatario era revocato nel momento di riferimento.',
   'pdf.verify.reason.formulario_relleno':
     'Dopo la firma sono stati compilati solo campi del modulo.',
+  'pdf.verify.trust': 'Fiducia nel firmatario: {source}',
+  'pdf.verify.trustTimestamp': 'Fiducia nella marca temporale: {source}',
+  'pdf.verify.source.anchors': 'certificati attendibili configurati',
+  'pdf.verify.source.eu': "elenco di fiducia dell'UE ({country}, {provider}, {service})",
+  'pdf.verify.source.system': 'certificato radice del sistema',
+  'pdf.verify.source.stale': "L'elenco nazionale ({country}) avrebbe già dovuto essere rinnovato.",
+  'pdf.verify.qualified': "Firma qualificata secondo l'elenco di fiducia dell'UE.",
+  'pdf.verify.euList.copy': "Elenco di fiducia dell'UE: copia del {date}.",
+  'pdf.verify.euList.stale':
+    "Elenco di fiducia dell'UE: la copia del {date} avrebbe già dovuto essere rinnovata.",
+  'pdf.verify.euList.offline':
+    "Elenco di fiducia dell'UE: non è stato possibile rinnovarlo; si usa la copia salvata del {date}.",
+  'pdf.verify.euList.none':
+    "L'elenco di fiducia dell'UE è attivato, ma non c'è ancora nessuna copia verificata, quindi non è stato preso in considerazione.",
+  'pdf.verify.euList.out': 'Elenchi nazionali che non è stato possibile verificare: {countries}.',
   'pdf.verify.reason.sin_atributos':
     'La firma non contiene attributi firmati (né ora né tipo di contenuto firmati).',
   'pdf.verify.certificate': '{subject}, emesso da {issuer}',
@@ -2595,6 +2620,27 @@ export const it: AppCatalog<typeof en> = {
   'pdf.verify.noTimestamp': 'Nessuna marca temporale',
   'pdf.verify.notRevoked':
     'Non revocato, secondo i dati di convalida incorporati nel documento ({date}).',
+  'pdf.verify.notRevokedOnline': 'Verificato online: non revocato ({source}, {date}).',
+  'pdf.verify.revokedEmbedded':
+    'Revocato il {date}, secondo i dati di convalida incorporati nel documento.',
+  'pdf.verify.revokedOnline': 'Verificato online: revocato il {date} ({source}).',
+  'pdf.verify.revocationUnchecked':
+    'Non è stato possibile verificare online se il certificato è revocato. Questo non invalida la firma.',
+  'pdf.verify.revocationOnline':
+    "Se il documento non contiene i dati di revoca, viene interrogata online l'autorità che ha emesso il certificato (OCSP, CRL).",
+  'pdf.verify.revocationReason.clave_comprometida':
+    'Motivo: la chiave del firmatario è stata compromessa.',
+  'pdf.verify.revocationReason.autoridad_comprometida':
+    "Motivo: l'autorità emittente è stata compromessa.",
+  'pdf.verify.revocationReason.afiliacion_cambiada':
+    "Motivo: sono cambiati i dati o l'affiliazione del titolare.",
+  'pdf.verify.revocationReason.sustituido': 'Motivo: il certificato è stato sostituito.',
+  'pdf.verify.revocationReason.cese_de_actividad': "Motivo: cessazione dell'attività.",
+  'pdf.verify.revocationReason.suspendido': 'Motivo: il certificato è sospeso.',
+  'pdf.verify.revocationReason.privilegio_retirado':
+    'Motivo: è stato ritirato un privilegio del titolare.',
+  'pdf.verify.revocationReason.autoridad_atributos_comprometida':
+    "Motivo: l'autorità degli attributi è stata compromessa.",
   'pdf.verify.changesAllowed': 'Dopo sono state aggiunte solo altre firme o dati di convalida.',
   'pdf.verify.changesPages': 'Modificato dopo la firma: pagine {pages}.',
   'pdf.verify.changesObjects': 'Altre parti del file sono cambiate dopo la firma.',
@@ -2622,6 +2668,13 @@ export const it: AppCatalog<typeof en> = {
   'pdf.signatures.invalidate.confirm':
     'Questo documento è firmato e questa modifica non può essere aggiunta senza toccare il contenuto firmato: se continui, le firme non saranno più valide. Salvare comunque?',
   'pdf.signatures.invalidate.apply': 'Salva e invalida le firme',
+  'pdf.error.letterUnavailable':
+    'Questo testo contiene lettere che qui non si possono scrivere senza modificarle (scritture da destra a sinistra o con lettere legate). Modificalo nel programma con cui è stato creato il documento.',
+  'pdf.redact.unreadable.confirm':
+    "Un'immagine nell'area da oscurare non può essere letta pixel per pixel, quindi può essere rimossa solo per intero, lasciando un riquadro nero al suo posto. Rimuovere l'intera immagine?",
+  'pdf.redact.unreadable.apply': "Rimuovi l'intera immagine",
+  'pdf.saved.lettersSubstituted': 'Lettere con un carattere sostitutivo: {count}',
+  'pdf.saved.imagesRemoved': 'Immagini rimosse per intero: {count}',
   'pdf.redact.clear': 'Togli i segni',
   'pdf.redact.confirm':
     'Oscurare elimina dal file tutto ciò che sta sotto quelle aree — testo, immagini e disegni: non si potrà più recuperare, cercare o copiare. Il risultato viene salvato come nuovo file e l’originale resta com’è. Continuiamo?',
@@ -2707,6 +2760,17 @@ export const it: AppCatalog<typeof en> = {
     'I permessi sono una richiesta scritta nel file, non un lucchetto: chi può aprire il documento può ignorarli. È la password di apertura che protegge davvero.',
   'pdf.dialog.proteger.metadata': 'Ciò che questo file si porta dietro',
   'pdf.dialog.proteger.clean': 'Togli i metadati',
+  // Proteger con certificado: los destinatarios en vez de una contraseña.
+  'pdf.dialog.proteger.modo.contrasena': 'Con password',
+  'pdf.dialog.proteger.modo.certificado': 'Con certificati',
+  'pdf.dialog.proteger.recipients': 'Chi potrà aprirlo',
+  'pdf.dialog.proteger.recipientsHelp':
+    'Scegli il certificato (.cer, .crt o .pem) di ogni persona. Solo loro potranno aprirlo, ciascuna con il proprio .p12: non c’è nessuna password da condividere. Aggiungi anche il tuo se vuoi poterlo aprire tu.',
+  'pdf.dialog.proteger.notCertificate':
+    '«{v}» non è un certificato: scegli un file .cer, .crt o .pem.',
+  'pdf.dialog.proteger.removeRecipient': 'Rimuovi {v}',
+  'pdf.dialog.proteger.certTruth':
+    'I permessi sono una richiesta scritta nel file, non un lucchetto: chi può aprire il documento può ignorarli. Ciò che lo protegge davvero è che solo questi certificati lo aprono.',
   'pdf.dialog.firmar.title': 'Firma con certificato',
   'pdf.dialog.firmar.sistema.buscar': 'Usa un certificato di questo computer o di una carta',
   'pdf.dialog.firmar.sistema.buscando': 'Ricerca dei certificati…',
@@ -2983,7 +3047,14 @@ export const it: AppCatalog<typeof en> = {
   'pdf.edit.fits': 'Ci sta in {pt} pt',
   'pdf.edit.unknownLettersShort': 'lettere sconosciute',
   'pdf.error.xfaDynamic':
-    'È un modulo XFA dinamico (LiveCycle): le sue pagine sono generate dal lettore e qui non può essere compilato.',
+    'Questo modulo XFA dinamico (LiveCycle) non può essere compilato qui: non è stato possibile interpretare nessun campo del suo modello.',
+  'pdf.error.fieldInvalid': 'Il modulo non accetta uno dei valori: il campo è segnalato.',
+  'pdf.fields.invalid': 'Il modulo non accetta questo valore.',
+  'pdf.fields.invalid.format': 'Il valore non ha il formato richiesto dal modulo.',
+  'pdf.fields.invalid.range': 'Deve essere compreso tra {min} e {max}.',
+  'pdf.fields.invalid.min': 'Deve essere almeno {min}.',
+  'pdf.fields.invalid.max': 'Deve essere al massimo {max}.',
+  'pdf.fields.hint': 'Per esempio: {example}',
   'pdf.error.unknownLetters':
     'Il carattere di questo testo non indica quali lettere usa, quindi non può essere riscritto. Si può comunque eliminare.',
   'pdf.edit.subsetShort': 'font parziale',
@@ -3416,6 +3487,21 @@ export const it: AppCatalog<typeof en> = {
     one: '1 pagina senza immagine da riconoscere',
     other: '{count} pagine senza immagine da riconoscere',
   },
+  // Validación a largo plazo (PAdES B-LT/B-LTA) desde el panel de firmas.
+  'pdf.ltv.title': 'Validazione a lungo termine',
+  'pdf.ltv.help':
+    'Salva nel PDF ciò che serve per verificare le firme tra anni, senza connessione: la catena dei certificati e il loro stato di revoca (PAdES B-LT). Ciò che è stato firmato non cambia.',
+  'pdf.ltv.stamp': 'Applica anche una marca temporale al documento con {authority} (B-LTA)',
+  'pdf.ltv.run': 'Aggiungi la validazione a lungo termine',
+  'pdf.saved.ltv': 'Firme con validazione a lungo termine: {count}',
+  'pdf.saved.ltv.asked': 'Stati di revoca consultati online: {count}',
+  'pdf.saved.ltv.missing': 'Certificati senza stato di revoca: {count}',
+  'pdf.saved.ltv.offline': 'La verifica della revoca online è disattivata in questa installazione',
+  'pdf.saved.ltv.stamped': 'Documento con marca temporale (B-LTA)',
+  'pdf.error.noSignatures': 'Questo documento non ha firme a cui aggiungere la validazione.',
+  'pdf.error.timestampUnconfigured':
+    'Questa installazione non ha un’autorità di marcatura temporale.',
+  'pdf.error.timestampUnavailable': 'L’autorità di marcatura non ha risposto. Riprova più tardi.',
   'pdf.saved.pdfa.lost':
     'Il documento non è più PDF/A: questa modifica non rispetta lo standard di archiviazione e il contrassegno è stato rimosso',
   'pdf.saved.pdfa.downgraded':
@@ -3457,6 +3543,13 @@ export const it: AppCatalog<typeof en> = {
   'pdf.attachments.save': 'Salva il file',
   'pdf.attachments.saving': 'Salvataggio…',
   'pdf.attachments.failed': 'Non è stato possibile estrarre {name}.',
+  'pdf.panel.portfolio': 'Portfolio',
+  'pdf.portfolio.note':
+    'Questo è un portfolio PDF: ciò che conta sono i file che contiene. La pagina mostrata è la sua copertina.',
+  'pdf.portfolio.initial': 'Documento iniziale',
+  'pdf.portfolio.emptyFolder': 'Cartella vuota',
+  'pdf.attachments.open': 'Apri',
+  'pdf.attachments.openHint': 'Salva una copia nella cartella PDF del tuo Drive e la apre qui.',
   // Detección automática de campos sobre un impreso.
   'pdf.detect.help':
     'Questo modulo non ha campi da compilare. Sytue può trovarli dalle righe e dai riquadri disegnati sulla pagina.',
@@ -3473,6 +3566,7 @@ export const it: AppCatalog<typeof en> = {
   'pdf.detect.failed': 'Non è stato possibile cercare i campi.',
   // Intercambio de datos de formulario en XFDF.
   'pdf.fields.export': 'Esporta i dati',
+  'pdf.fields.reset': 'Reimposta',
   'pdf.fields.import': 'Importa dati…',
   'pdf.fields.imported': 'Dati importati',
   // Editar las propiedades del documento (no confundir con limpiarlas).

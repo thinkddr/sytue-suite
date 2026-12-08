@@ -11,6 +11,12 @@
  * lista (verificación, recuperación y foto; conectar e instalar solo acompañan). «Ocultar»
  * la quita para siempre en este navegador (por persona y organización).
  *
+ * Menos en una cuenta personal (`recuperacionFija`): ahí «Ocultar» deja el paso de
+ * recuperación, porque nadie más puede restablecerle la contraseña y olvidarla sin
+ * forma de volver a entrar es quedarse fuera. Con solo ese paso, no hay botón: no
+ * quedaría nada que ocultar. En una de organización, quien administra sí puede, y la
+ * tarjeta se oculta entera como siempre.
+ *
  * Los pasos llegan ya calculados del SSR: la tarjeta sale pintada en el HTML y
  * las apps no se mueven al hidratar. Lo que solo sabe el navegador (oculta, ya
  * instalada) lo aplica antes del pintado `GUION_ANTES_DE_PINTAR` (con la clave de
@@ -63,6 +69,7 @@ export function PrimerosPasos({
   pasos: iniciales,
   clave,
   org,
+  recuperacionFija = false,
 }: {
   locale: Locale;
   /** Los del SSR; `undefined` si Sytue ID no contestó a tiempo. */
@@ -70,6 +77,8 @@ export function PrimerosPasos({
   /** Clave de `localStorage` de esta persona en esta organización. */
   clave: string;
   org: string | null;
+  /** Cuenta personal: «Ocultar» no se lleva el paso de recuperación. */
+  recuperacionFija?: boolean | undefined;
 }): JSX.Element | null {
   const t = useT(locale);
   const [pasos, setPasos] = useState<readonly PasoPendiente[] | null>(iniciales ?? null);
@@ -93,9 +102,16 @@ export function PrimerosPasos({
     return () => controller.abort();
   }, [pedirAlBff]);
 
-  if (!pasos || oculto) return null;
-  const visibles = montado ? pasosVisibles(pasos, leerPreferencias(clave), instaladaAqui()) : pasos;
+  if (!pasos) return null;
+  let visibles: readonly PasoPendiente[] = pasos;
+  if (montado) {
+    const prefs = leerPreferencias(clave);
+    // Lo pulsado cuenta aunque el navegador no haya podido guardarlo.
+    if (oculto) prefs.oculto = true;
+    visibles = pasosVisibles(pasos, prefs, instaladaAqui(), recuperacionFija);
+  }
   if (visibles.length === 0) return null;
+  const puedeOcultar = !recuperacionFija || visibles.some((p) => p.clave !== 'recuperacion');
 
   const ocultar = () => {
     guardarPreferencia(clave, 'oculto');
@@ -106,6 +122,7 @@ export function PrimerosPasos({
     <section
       id={ID_TARJETA_PASOS}
       data-clave={clave}
+      data-recuperacion-fija={recuperacionFija ? '1' : undefined}
       aria-labelledby="primeros-pasos-titulo"
       class="mb-4"
     >
@@ -114,15 +131,18 @@ export function PrimerosPasos({
           <h2 id="primeros-pasos-titulo" class="text-text text-sm font-semibold">
             {t('firstSteps.title')}
           </h2>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={ocultar}
-            aria-label={t('firstSteps.hideAria')}
-            class="max-sm:min-h-11"
-          >
-            {t('firstSteps.hide')}
-          </Button>
+          {puedeOcultar ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={ocultar}
+              aria-label={t('firstSteps.hideAria')}
+              class="max-sm:min-h-11"
+              data-ocultar=""
+            >
+              {t('firstSteps.hide')}
+            </Button>
+          ) : null}
         </div>
         <ul class="grid gap-1 p-2 sm:grid-cols-2">
           {visibles.map((p) => (

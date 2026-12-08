@@ -12,6 +12,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	fynetest "fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -39,11 +40,18 @@ type bancoBoveda struct {
 
 func nuevoBancoBoveda(t *testing.T) *bancoBoveda {
 	t.Helper()
+	return nuevoBancoBovedaDe(t, scopeBoveda)
+}
+
+// nuevoBancoBovedaDe es el banco con la puerta de otro producto: lo que dice «Vaciar»
+// depende de él (clavesVaciar). `sembrar` sigue sembrando en scopeBoveda.
+func nuevoBancoBovedaDe(t *testing.T, scope storage.Scope) *bancoBoveda {
+	t.Helper()
 	fynetest.NewTempApp(t)
-	fake, drive, account := pqvaulttest.New(t, scopeBoveda)
+	fake, drive, account := pqvaulttest.New(t, scope)
 	b := &bancoBoveda{t: t, fake: fake, ui: make(chan func(), 8), clave: claveBoveda(1)}
 	puerta, err := NuevaPuertaBoveda(PuertaBovedaConfig{
-		Scope: scopeBoveda, Server: drive, Registry: account,
+		Scope: scope, Server: drive, Registry: account,
 		Clave: func() []byte { return bytes.Clone(b.clave) },
 		Entrar: func(ctx context.Context) error {
 			if b.entrar != nil {
@@ -284,6 +292,48 @@ func TestPuertaBovedaFalloOfreceReintentar(t *testing.T) {
 	}
 }
 
+// textosVaciarPuerta es lo que dice la puerta tras un fallo al abrir y lo que dice su
+// confirmación de vaciar: el aviso, el cuerpo y la casilla.
+func textosVaciarPuerta(t *testing.T, producto string) (aviso, cuerpo, casilla string) {
+	t.Helper()
+	b := nuevoBancoBovedaDe(t, storage.Scope{Tenant: "acme", Subject: "persona-1", Product: producto})
+	b.puerta.cfg.abrir = func(context.Context, pqvault.Config) (*pqvault.Vault, error) {
+		return nil, errors.New("lo guardado no abre")
+	}
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaFallo {
+		t.Fatalf("%s: el fallo al abrir no deja la puerta en fallo: %v", producto, got)
+	}
+	v := b.puerta.vista
+	if !v.vaciar.Visible() || !v.reintenta.Visible() || !v.otraVez.Visible() {
+		t.Fatalf("%s: la puerta no ofrece vaciar, reintentar y volver a entrar", producto)
+	}
+	fynetest.Tap(v.vaciar)
+	if !v.confirmar.Visible() {
+		t.Fatalf("%s: vaciar no pidió confirmación", producto)
+	}
+	etiqueta, ok := v.confirmar.Objects[1].(*widget.Label)
+	if !ok {
+		t.Fatalf("%s: la confirmación no empieza por su título y su cuerpo", producto)
+	}
+	return v.mensaje.Text, etiqueta.Text, v.entiendo.Text
+}
+
+// En la puerta de Mail, el aviso del fallo y la confirmación de vaciar dicen lo que se
+// pierde del correo (D11): el texto común habla de «la clave perdida» y de «los datos
+// de esta app», y en Mail vaciar borra el correo que solo está en la bóveda y cancela lo
+// programado.
+//
+// VISTO EN ROJO (2026-12-07): con el cuerpo común en la puerta, «la puerta de Mail no
+// dice lo que se pierde del correo: aviso "vault.failedMail", cuerpo "vault.emptyBody",
+// casilla "vault.emptyMailUnderstood"»; con el aviso común, «aviso "vault.failed"».
+func TestPuertaBovedaCorreoVaciarDiceLoQueSePierde(t *testing.T) {
+	aviso, cuerpo, casilla := textosVaciarPuerta(t, "mail")
+	if aviso != "vault.failedMail" || cuerpo != "vault.emptyMailBody" || casilla != "vault.emptyMailUnderstood" {
+		t.Fatalf("la puerta de Mail no dice lo que se pierde del correo: aviso %q, cuerpo %q, casilla %q", aviso, cuerpo, casilla)
+	}
+}
+
 func TestPuertaBovedaOtraCuentaLaCierra(t *testing.T) {
 	b := nuevoBancoBoveda(t)
 	b.cambio = true
@@ -306,7 +356,7 @@ func TestPuertaBovedaOtraCuentaLaCierra(t *testing.T) {
 func TestPuertaBovedaVaciarSinClaveTerminaAlVolverAEntrar(t *testing.T) {
 	b := nuevoBancoBoveda(t)
 	antes := 0
-	b.puerta.cfg.AntesDeVaciar = func(context.Context) error {
+	b.puerta.cfg.AntesDeVaciar = func(context.Context, api.PQVaultExpect) error {
 		antes++
 		return nil
 	}
@@ -373,7 +423,7 @@ func TestPuertaBovedaReintentarOlvidaElVaciadoPendiente(t *testing.T) {
 // queda nada pendiente.
 func TestPuertaBovedaAntesDeVaciarFallaNoVacia(t *testing.T) {
 	b := nuevoBancoBoveda(t)
-	b.puerta.cfg.AntesDeVaciar = func(context.Context) error { return pqvault.ErrSignin }
+	b.puerta.cfg.AntesDeVaciar = func(context.Context, api.PQVaultExpect) error { return pqvault.ErrSignin }
 	b.sembrar(claveBoveda(9))
 	b.puerta.Iniciar(t.Context())
 	b.esperar()
@@ -385,11 +435,174 @@ func TestPuertaBovedaAntesDeVaciarFallaNoVacia(t *testing.T) {
 	}
 }
 
+// Vaciar borra lo que había al confirmar, no lo que haya después. Soltar la fuente
+// (AntesDeVaciar) puede pedir identificarse otra vez, que son minutos: si mientras tanto
+// otro dispositivo escribe en la bóveda, eso no lo vio nadie al confirmar y no se vacía
+// (pqvault.ErrChanged). AntesDeVaciar recibe lo visto, para mirar antes de soltar.
+//
+// VISTO EN ROJO (2026-12-06): con Reset sin el Expect de lo visto, «vació lo que otro
+// dispositivo escribió mientras se soltaba la fuente: 0 registros, estado 4».
+func TestPuertaBovedaVaciarSoloLoQueSeVio(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	b.sembrar(claveBoveda(9))
+	var vistos []api.PQVaultExpect
+	b.puerta.cfg.AntesDeVaciar = func(ctx context.Context, visto api.PQVaultExpect) error {
+		vistos = append(vistos, visto)
+		// Otro dispositivo, con la clave de la bóveda, escribe mientras tanto.
+		otro, err := pqvault.Open(ctx, pqvault.Config{Scope: scopeBoveda, Server: b.puerta.cfg.Server, Registry: b.puerta.cfg.Registry, UnlockKey: claveBoveda(9)})
+		if err != nil {
+			return err
+		}
+		defer otro.Close()
+		rec := storage.Record{Version: 1, Scope: scopeBoveda, ObjectID: "note_2", RevisionID: "rev_1", Role: "content", Payload: []byte(`{"t":"nueva"}`)}
+		_, err = otro.Put(ctx, "txn_2", rec)
+		return err
+	}
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaNoAbre {
+		t.Fatalf("estado: %v", got)
+	}
+	b.puerta.PedirVaciado()
+	b.puerta.Vaciar(true)
+	got := b.esperar()
+	if b.fake.RecordCount() != 2 || got != BovedaFallo {
+		t.Fatalf("vació lo que otro dispositivo escribió mientras se soltaba la fuente: %d registros, estado %v", b.fake.RecordCount(), got)
+	}
+	if len(vistos) != 1 || vistos[0].VaultID == "" || vistos[0].Version == 0 {
+		t.Fatalf("AntesDeVaciar no recibió lo que se vio de la bóveda: %+v", vistos)
+	}
+	// Se puede vaciar lo de ahora, pero confirmándolo otra vez (la confirmación de antes
+	// no queda armada), y reintentar.
+	//
+	// VISTO EN ROJO (2026-12-06): con la confirmación sin cerrar al vaciar, «sin vaciar, la
+	// puerta se queda sin salida o con la confirmación de antes armada (visible true)».
+	if v := b.puerta.vista; v.confirmar.Visible() || !v.vaciar.Visible() || !v.reintenta.Visible() {
+		t.Fatalf("sin vaciar, la puerta se queda sin salida o con la confirmación de antes armada (visible %v)", v.confirmar.Visible())
+	}
+}
+
+// Una confirmación de vaciar vale para un intento. Lo que se vacía se lee al pulsar, y
+// lo que hace la puerta después puede tardar minutos (identificarse otra vez, soltar la
+// fuente): si acaba sin vaciar, lo que haya ahora no lo vio nadie al marcar la casilla.
+// La confirmación se cierra con la casilla sin marcar, un clic más en el «Vaciar» rojo
+// no hace nada, y vaciar lo de ahora pide confirmarlo otra vez, que sigue a mano.
+//
+// VISTO EN ROJO (2026-12-06), con la confirmación sin cerrar al empezar cada operación:
+//   - vault.changed: «un clic más vació sin volver a confirmar: 0 registros, estado 4»;
+//   - source.changed: «un clic más vació sin volver a confirmar: 0 registros, estado 4»;
+//   - volver a entrar: «un clic más vació sin volver a confirmar: 0 registros, estado 4».
+func TestPuertaBovedaLaConfirmacionDeVaciarValeUnIntento(t *testing.T) {
+	// escribir es otro dispositivo, con la clave de la bóveda, que guarda algo nuevo.
+	escribir := func(ctx context.Context, b *bancoBoveda) error {
+		otro, err := pqvault.Open(ctx, pqvault.Config{Scope: scopeBoveda, Server: b.puerta.cfg.Server, Registry: b.puerta.cfg.Registry, UnlockKey: claveBoveda(9)})
+		if err != nil {
+			return err
+		}
+		defer otro.Close()
+		rec := storage.Record{Version: 1, Scope: scopeBoveda, ObjectID: "note_2", RevisionID: "rev_1", Role: "content", Payload: []byte(`{"t":"nueva"}`)}
+		_, err = otro.Put(ctx, "txn_2", rec)
+		return err
+	}
+	casos := []struct {
+		nombre string
+		// preparar pone el obstáculo, que solo está la primera vez.
+		preparar func(*bancoBoveda)
+		// pulsar es lo que la persona pulsa con la casilla ya marcada.
+		pulsar    func(*vistaBoveda)
+		estado    EstadoBoveda
+		codigo    string
+		registros int
+	}{
+		{
+			nombre: "otro dispositivo escribe mientras se suelta la fuente",
+			preparar: func(b *bancoBoveda) {
+				veces := 0
+				b.puerta.cfg.AntesDeVaciar = func(ctx context.Context, _ api.PQVaultExpect) error {
+					veces++
+					if veces > 1 {
+						return nil
+					}
+					return escribir(ctx, b)
+				}
+			},
+			pulsar: func(v *vistaBoveda) { fynetest.Tap(v.vaciarYa) },
+			estado: BovedaFallo, codigo: "vault.changed", registros: 2,
+		},
+		{
+			nombre: "la fuente cambia de época al soltarla",
+			preparar: func(b *bancoBoveda) {
+				veces := 0
+				b.puerta.cfg.AntesDeVaciar = func(context.Context, api.PQVaultExpect) error {
+					veces++
+					if veces > 1 {
+						return nil
+					}
+					return api.ErrFuenteCambiada
+				}
+			},
+			pulsar: func(v *vistaBoveda) { fynetest.Tap(v.vaciarYa) },
+			estado: BovedaFallo, codigo: "source.changed", registros: 1,
+		},
+		{
+			// Con la confirmación abierta, «Volver a entrar» son minutos en Sytue ID.
+			nombre: "volver a entrar con la confirmación abierta",
+			preparar: func(b *bancoBoveda) {
+				veces := 0
+				b.entrar = func(ctx context.Context) error {
+					veces++
+					if veces > 1 {
+						return nil
+					}
+					return escribir(ctx, b)
+				}
+			},
+			pulsar: func(v *vistaBoveda) { fynetest.Tap(v.otraVez) },
+			estado: BovedaNoAbre, registros: 2,
+		},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			b := nuevoBancoBoveda(t)
+			b.sembrar(claveBoveda(9))
+			c.preparar(b)
+			b.puerta.Iniciar(t.Context())
+			if got := b.esperar(); got != BovedaNoAbre {
+				t.Fatalf("estado: %v", got)
+			}
+			v := b.puerta.vista
+			fynetest.Tap(v.vaciar)
+			fynetest.Tap(v.entiendo)
+			c.pulsar(v)
+			if got := b.esperar(); got != c.estado || b.fake.RecordCount() != c.registros || c.codigo != "" && v.codigo.Text != c.codigo {
+				t.Fatalf("tras el intento: estado %v, %d registros, código %q", got, b.fake.RecordCount(), v.codigo.Text)
+			}
+			fynetest.Tap(v.vaciarYa)
+			if b.puerta.Estado() != c.estado {
+				got := b.esperar()
+				t.Fatalf("un clic más vació sin volver a confirmar: %d registros, estado %v", b.fake.RecordCount(), got)
+			}
+			if v.confirmar.Visible() || v.entiendo.Checked || !v.vaciarYa.Disabled() || !v.vaciar.Visible() || !v.reintenta.Visible() {
+				t.Fatalf("la confirmación de antes sigue armada (visible %v, casilla %v) o falta una salida", v.confirmar.Visible(), v.entiendo.Checked)
+			}
+			// Confirmándolo otra vez, se vacía lo de ahora.
+			fynetest.Tap(v.vaciar)
+			if !v.confirmar.Visible() || v.entiendo.Checked || !v.vaciarYa.Disabled() {
+				t.Fatal("la confirmación vuelve con la casilla marcada")
+			}
+			fynetest.Tap(v.entiendo)
+			fynetest.Tap(v.vaciarYa)
+			if got := b.esperar(); got != BovedaLista || b.fake.RecordCount() != 0 {
+				t.Fatalf("confirmado otra vez, no vació: estado %v, %d registros", got, b.fake.RecordCount())
+			}
+		})
+	}
+}
+
 // IniciarVaciando: la app ya confirmó (la bóveda abría, pero su contenido no cargaba).
 func TestPuertaBovedaIniciarVaciando(t *testing.T) {
 	b := nuevoBancoBoveda(t)
 	antes := 0
-	b.puerta.cfg.AntesDeVaciar = func(context.Context) error {
+	b.puerta.cfg.AntesDeVaciar = func(context.Context, api.PQVaultExpect) error {
 		antes++
 		return nil
 	}

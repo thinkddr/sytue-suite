@@ -120,6 +120,12 @@ test('el proxy admite las rutas que el panel rehidrata', () => {
   expect(proxy).toContain('/^merges$/');
   expect(proxy).toContain('/^approvals$/');
   expect(proxy).toContain('^orgs/${UUID}/education$');
+  // El informe de D2 que la ventana de fusión pide al elegir el destino. Sin él en
+  // la allowlist, el proxy contesta 404 y la ventana dice «no se ha podido
+  // comprobar» para siempre: nadie podría fusionar nada desde la consola.
+  //
+  // VISTO EN ROJO (2026-12-07): sin la ruta en RUTAS, falta `/^merges\/preflight$/`.
+  expect(proxy).toContain('/^merges\\/preflight$/');
 });
 
 // La pantalla no puede pedir lo que ya sabe que le van a negar.

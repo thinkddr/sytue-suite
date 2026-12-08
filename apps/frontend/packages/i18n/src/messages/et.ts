@@ -79,8 +79,14 @@ export const et: Catalog = {
   'vault.emptyBody':
     'Andmed, mille see rakendus kadunud võtmega krüptis, kustutatakse Sytuest ja luuakse uus võti. Ülejäänud konto jääb puutumata. Seda ei saa tagasi võtta.',
   'vault.emptyUnderstood': 'Saan aru, et kadunud võtmega krüptitud andmed kustutatakse',
+  'vault.emptyMailBody':
+    'Selle rakenduse krüptitud post kustutatakse Sytuest ja luuakse uus võti. Mail alustab uuesti koopiast, mille server säilitas, kui sinu post läks üle krüptimisele; kui see oli algusest peale krüptitud, alustab see tühjalt. Kaob see, mis on ainult seifis: post, mille oled saanud sellest ajast, kui see seal on, saadetu koopia ja sinu tehtud muudatused (kaustad, mustandid, allkirjad ja filtrid). Ajastatud saatmised, mis pole veel välja läinud, välja ei lähe. Selle seadme seaded ja ülejäänud konto jäävad puutumata. Seda ei saa tagasi võtta.',
+  'vault.emptyMailUnderstood':
+    'Saan aru, et kustutatakse saadud post ja Mailis tehtu sellest ajast, kui see on seifis',
   'vault.failed':
     'Krüptitud andmeid ei õnnestunud avada. Proovi uuesti või logi uuesti Sytue ID-sse. Kui võti on kadunud, võid selle rakenduse krüptitud andmed tühjendada.',
+  'vault.failedMail':
+    'Sinu krüptitud posti ei õnnestunud avada. Proovi uuesti või logi uuesti Sytue ID-sse. Kui see ikka ei avane, võid selle tühjendada; enne näed, mis kaob.',
   'vault.accessDenied':
     'Sinu kontol pole praegu selles organisatsioonis juurdepääsu oma krüptitud andmetele. Kui arvad, et see on viga, pöördu oma organisatsiooni haldajate poole.',
   'vault.moreInfo': 'Lisateave',

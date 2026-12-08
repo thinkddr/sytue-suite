@@ -31,9 +31,11 @@ import (
 	"time"
 
 	"filippo.io/age"
+	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth/authtest"
+	"git.sytue.eu/sytue/one/apps/nucleo/eml"
 	"git.sytue.eu/sytue/one/apps/nucleo/ingress"
 	"git.sytue.eu/sytue/one/apps/nucleo/mail/application"
 	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
@@ -142,6 +144,8 @@ type correo struct {
 	begins           []string
 	intentosAlta     []contract.KeyPlan
 	rechazarRotacion bool
+	// envios es el relevo de los envíos, solo en las pruebas que lo usan.
+	envios api.PrivateMailSubmissionTransport
 }
 
 func nuevoCorreo(registro vaultproof.Registered) *correo {
@@ -160,7 +164,7 @@ func nuevoCorreo(registro vaultproof.Registered) *correo {
 		c.filas = append(c.filas, storage.StreamSourceRow{Kind: kind, ID: id, Size: int64(len(raw)), SHA256: hex.EncodeToString(sum[:])})
 		c.cuerpos[storage.LegacySourceCursor{Kind: kind, ID: id}] = raw
 	}
-	add("account", "account", []byte(`{"id":"account","signature":"Firma del servidor"}`))
+	add("account", "account", []byte(`{"id":"account","address":"persona@example.test","signature":"Firma del servidor"}`))
 	add("mailbox", "inbox", []byte(`{"id":"inbox","name":"Inbox","role":"inbox","parent_id":null,"uid_next":2}`))
 	add("message", "retenido", []byte(`{"id":"retenido","mailbox_id":"inbox","thread_id":"hilo","rfc822_msg_id":"<retenido@example.test>","subject":"Del servidor","from_addr":"alguien@example.test","to_addrs":["persona@example.test"],"size_bytes":8,"flags":[],"received_at":"2026-11-20T10:00:00Z","sent_at":null,"deleted_at":null,"uid":1}`))
 	add("mime_message", "retenido", []byte("original"))
@@ -260,7 +264,89 @@ func (c *correo) ProvisionAndBeginPrivateStorageMigration(_ context.Context, sco
 }
 
 func (c *correo) PrivateSubmissions(storage.Scope, string) (api.PrivateMailSubmissionTransport, error) {
-	return nil, errors.New("sin envíos en estas pruebas")
+	if c.envios == nil {
+		return nil, errors.New("sin envíos en estas pruebas")
+	}
+	return c.envios, nil
+}
+
+// relevo es el servidor de envío visto por el dispositivo: guarda cada envío con
+// su generación y su control, y solo lo cambia quien trae el control vigente, como
+// el de verdad. No entrega nada.
+type relevo struct {
+	mu        sync.Mutex
+	recibos   map[string]model.SubmissionReceipt
+	controles int
+}
+
+func errorDelRelevo(status int, code string) *api.Error {
+	return &api.Error{Status: status, URL: "https://mail.invalid/private-storage/submissions", Body: `{"error":{"code":"` + code + `"}}`}
+}
+
+func (r *relevo) Submit(context.Context, model.Submission, io.Reader, int64) (model.SubmissionReceipt, error) {
+	return model.SubmissionReceipt{}, errors.New("nada sale en estas pruebas")
+}
+
+func (r *relevo) Receipt(_ context.Context, op string) (model.SubmissionReceipt, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.recibo(op)
+}
+
+func (r *relevo) recibo(op string) (model.SubmissionReceipt, error) {
+	receipt, ok := r.recibos[op]
+	if !ok {
+		return model.SubmissionReceipt{}, errorDelRelevo(404, "not_found")
+	}
+	receipt.States = slices.Clone(receipt.States)
+	return receipt, nil
+}
+
+func (r *relevo) Register(_ context.Context, registration model.SubmissionRegistration) (model.SubmissionReceipt, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	input := registration.Input
+	if existing, ok := r.recibos[input.Operation]; ok {
+		if existing.Fingerprint != registration.Fingerprint || existing.Generation == 1 && existing.Control != input.Control {
+			return model.SubmissionReceipt{}, errorDelRelevo(409, "private_mail_control_changed")
+		}
+		return r.recibo(input.Operation)
+	}
+	states := make([]string, len(input.Recipients))
+	for i := range states {
+		states[i] = "ready"
+	}
+	r.recibos[input.Operation] = model.SubmissionReceipt{Operation: input.Operation, Fingerprint: registration.Fingerprint, States: states, Generation: 1, Control: input.Control}
+	return r.recibo(input.Operation)
+}
+
+func (r *relevo) Control(_ context.Context, change model.SubmissionControlChange) (model.SubmissionReceipt, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	receipt, ok := r.recibos[change.Operation]
+	switch {
+	case !ok:
+		return model.SubmissionReceipt{}, errorDelRelevo(404, "not_found")
+	case receipt.Fingerprint != change.Fingerprint:
+		return model.SubmissionReceipt{}, errorDelRelevo(409, "private_mail_submission_changed")
+	case receipt.Generation == change.Generation+1 && receipt.Control == change.NextControl && receipt.Canceled == change.Cancel:
+		return r.recibo(change.Operation)
+	case receipt.Generation != change.Generation || receipt.Control != change.Control:
+		return model.SubmissionReceipt{}, errorDelRelevo(409, "private_mail_control_changed")
+	case receipt.Canceled:
+		return model.SubmissionReceipt{}, errorDelRelevo(409, "private_mail_delivery_started")
+	}
+	receipt.Generation++
+	receipt.Control = change.NextControl
+	receipt.Canceled = change.Cancel
+	if change.Cancel {
+		for i := range receipt.States {
+			receipt.States[i] = "canceled"
+		}
+	}
+	r.recibos[change.Operation] = receipt
+	r.controles++
+	return r.recibo(change.Operation)
 }
 
 // --- Control de la entrada privada (ingress.HTTPControl y el estado del alta) ---
@@ -920,9 +1006,10 @@ func TestBovedaRetiraDelDiarioLoAjenoQueQuedoAMedias(t *testing.T) {
 // de otra época que la que retiene el servidor, o de otro ámbito, no saldrá nunca
 // de esta bóveda: CommitOutbound lo rechaza igual que PendingOutbound. Con la
 // autoridad de la bóveda tampoco saldrá de Matrix, que ya no abre ese ámbito. Se
-// retira al preparar, y deja de contar como trabajo pendiente al cerrar sesión.
-// Lo que es de esta época y no vale por otra causa, o no se entiende, no se sabe
-// ajeno: se salta y se queda, en la lista de saltados.
+// retira al preparar, y deja de contar como trabajo pendiente al cerrar sesión;
+// queda su registro, que la persona ve en «No saldrán» («traspaso»: no se llegó a
+// compartir ni a intentar). Lo que es de esta época y no vale por otra causa, o no
+// se entiende, no se sabe ajeno: se salta y se queda, en la lista de saltados.
 //
 // VISTO EN ROJO (2026-12-06), sin retirarEnviosAjenos en Prepare: «sigue en el
 // diario un envío que no saldrá nunca» para el de otra época y el de otro ámbito,
@@ -930,6 +1017,9 @@ func TestBovedaRetiraDelDiarioLoAjenoQueQuedoAMedias(t *testing.T) {
 // mirar si la fila está bien formada, «se borró sin decirlo un envío que no se
 // sabe ajeno» para el que no tiene época y el guardado con otro id; y sin mirar
 // la época, para el de esta época que no vale.
+//
+// VISTO EN ROJO (2026-12-07), retirando sin registrar: «lo retirado no queda en
+// No saldrán: [] <nil>».
 func TestBovedaRetiraLosEnviosDeOtraEpocaYGuardaLosQueNoSeEntienden(t *testing.T) {
 	dueno := ambito.Tenant + "\x00" + ambito.Subject + "\x00" + ambito.Product
 	const otraEpoca = "33333333-3333-4333-8333-333333333333"
@@ -989,12 +1079,186 @@ func TestBovedaRetiraLosEnviosDeOtraEpocaYGuardaLosQueNoSeEntienden(t *testing.T
 	}
 	saltados, err := repository.EnviosSaltados(t.Context())
 	ids := make([]string, 0, len(saltados))
+	var registrados []string
 	for _, saltado := range saltados {
-		ids = append(ids, saltado.ID)
+		switch saltado.Motivo {
+		case api.MotivoSaltadoNoVale:
+			ids = append(ids, saltado.ID)
+		case api.MotivoSaltadoTraspaso:
+			registrados = append(registrados, saltado.ID)
+		default:
+			t.Errorf("motivo inesperado: %+v", saltado)
+		}
 	}
 	slices.Sort(ids)
 	slices.Sort(esperados)
 	if err != nil || !slices.Equal(ids, esperados) {
 		t.Errorf("lo saltado no es lo que se guardó: %v %v, y es %v", ids, err, esperados)
+	}
+	esperadosRetirados := make([]string, 0, len(retirados))
+	for id := range retirados {
+		esperadosRetirados = append(esperadosRetirados, id)
+	}
+	slices.Sort(esperadosRetirados)
+	slices.Sort(registrados)
+	if !slices.Equal(registrados, esperadosRetirados) {
+		t.Errorf("lo retirado no queda en No saldrán: %v %v", registrados, err)
+	}
+}
+
+// Un envío de otra época cuyo registro no se puede dejar (aquí, un campo que esta
+// versión no entiende, aunque su `attempt` sí) no impide abrir el correo: se queda
+// en el diario, se lista como «No sale desde aquí», la persona lo quita, y los demás
+// se retiran igual.
+//
+// VISTO EN ROJO (2026-12-07), con el error del registro abortando la retirada: «no
+// abre por un envío que se iba a tirar: envios_ajenos: mail: invalid private mailbox
+// record».
+func TestBovedaAbreAunqueNoPuedaRegistrarUnEnvioRetirado(t *testing.T) {
+	dueno := ambito.Tenant + "\x00" + ambito.Subject + "\x00" + ambito.Product
+	const otraEpoca = "33333333-3333-4333-8333-333333333333"
+	const (
+		raro   = "11111111-1111-4111-8111-000000000011"
+		normal = "11111111-1111-4111-8111-000000000012"
+	)
+	envio := func(operation string) map[string]any {
+		return map[string]any{"v": 1, "attempt": map[string]any{"scope": ambito, "epoch": otraEpoca, "operation": operation}}
+	}
+	conCampoRaro := envio(raro)
+	conCampoRaro["input"] = "de otra versión"
+	b := nuevoBanco(t)
+	b.correo.retenido(epocaDeMatrix)
+	b.correo.planes[epocaDeMatrix] = []contract.KeyPlan{planAjeno(t, epocaDeMatrix, 1)}
+	for id, valor := range map[string]any{raro: conCampoRaro, normal: envio(normal)} {
+		if err := b.diario.Write(dueno, storage.MailOutboundNamespace, id, valor); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	app := b.app(t)
+	if err := app.Prepare(t.Context()); err != nil {
+		t.Fatal("no abre por un envío que se iba a tirar:", err)
+	}
+	var resto json.RawMessage
+	if found, err := b.diario.Read(dueno, storage.MailOutboundNamespace, normal, &resto); err != nil || found {
+		t.Errorf("el que sí se podía registrar no se retiró: %v %v", found, err)
+	}
+	if found, err := b.diario.Read(dueno, storage.MailOutboundNamespace, raro, &resto); err != nil || !found {
+		t.Fatalf("se borró sin registro: %v %v", found, err)
+	}
+	repository, err := app.ReadyRepository(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	motivos := map[string]string{}
+	saltados, err := repository.EnviosSaltados(t.Context())
+	for _, saltado := range saltados {
+		motivos[saltado.ID] = saltado.Motivo
+	}
+	if motivo, ok := motivos[raro]; err != nil || !ok || motivo != api.MotivoSaltadoNoVale {
+		t.Errorf("el que se quedó no se lista como «No sale desde aquí»: %v %v", motivos, err)
+	}
+	if motivos[normal] != api.MotivoSaltadoTraspaso {
+		t.Errorf("el retirado no queda en «No saldrán»: %v", motivos)
+	}
+	if err := repository.DescartarEnvioSaltado(t.Context(), raro); err != nil {
+		t.Fatal("la persona no lo puede quitar:", err)
+	}
+}
+
+// Lo que dejó programado otro catálogo y sigue en el diario que comparten en la
+// web el Mail de Matrix y el de la bóveda (el caso 5 de la ADR 0087): su trabajo y
+// su mensaje están en el catálogo de Matrix, que la bóveda no lee, así que de aquí
+// no puede salir. Con la autoridad de la bóveda, abrir «Programados» lo cancela en
+// el relevo y lo deja en «No saldrán»; lo mismo con lo de una bóveda que se vació.
+// Sin el relevo no se toca: espera y se lista como «cancelando».
+//
+// La «bóveda de antes» es otra bóveda sobre otro servidor: su catálogo no es el de
+// esta, como el de Matrix. Para el caso de Matrix se le quita a la fila el destino,
+// que el Mail de Matrix no escribe.
+//
+// VISTO EN ROJO (2026-12-07): con destinoPropio de la aplicación siempre nil,
+// ««Programados»: [] mail: concurrent private revisions require resolution» en «de
+// Matrix» y «de una bóveda vaciada», y ««Programados»: [] mail: private source
+// import is not complete» en «sin el relevo»; sin apartar las de otro catálogo en
+// recorrerEnvios, ««Programados»: [{… Programado antes …}] <nil>» en «sin el
+// relevo».
+func TestBovedaCancelaLosEnviosQueMatrixDejoRegistrados(t *testing.T) {
+	dueno := ambito.Tenant + "\x00" + ambito.Subject + "\x00" + ambito.Product
+	casos := []struct {
+		nombre     string
+		sinDestino bool
+		conRelevo  bool
+		motivo     string
+	}{
+		{"de Matrix", true, true, api.MotivoSaltadoTraspaso},
+		{"de una bóveda vaciada", false, true, api.MotivoSaltadoTraspaso},
+		{"sin el relevo", true, false, api.MotivoSaltadoCancelando},
+	}
+	for _, caso := range casos {
+		t.Run(caso.nombre, func(t *testing.T) {
+			envios := &relevo{recibos: map[string]model.SubmissionReceipt{}}
+			antes := nuevoBanco(t)
+			antes.correo.retenido(epocaDeMatrix)
+			antes.correo.planes[epocaDeMatrix] = []contract.KeyPlan{planAjeno(t, epocaDeMatrix, 1)}
+			antes.correo.envios = envios
+			appAntes := antes.app(t)
+			if err := appAntes.Prepare(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			repoAntes, err := appAntes.ReadyRepository(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := eml.Componer(eml.Salida{De: "persona@example.test", Para: []string{"alguien@example.test"}, Asunto: "Programado antes", Texto: "Sale mañana"}, time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC))
+			if err != nil {
+				t.Fatal(err)
+			}
+			attempt, err := repoAntes.PrepareOutbound(t.Context(), api.MailOutgoing{Operation: uuid.NewString(), From: "persona@example.test", Recipients: []string{"alguien@example.test"}, MIME: raw, Consent: model.SMTPConsent, ReleaseAt: time.Now().Add(time.Hour)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if status, err := repoAntes.CommitOutbound(t.Context(), attempt); err != nil || !status.Queued {
+				t.Fatal("no quedó programado antes", status, err)
+			}
+			appAntes.Close()
+			op := attempt.Operation
+			if caso.sinDestino {
+				var fila map[string]json.RawMessage
+				if found, err := antes.diario.Read(dueno, storage.MailOutboundNamespace, op, &fila); err != nil || !found {
+					t.Fatal("no está la fila de antes", found, err)
+				}
+				delete(fila, "destino")
+				if err := antes.diario.Write(dueno, storage.MailOutboundNamespace, op, fila); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			ahora := nuevoBanco(t)
+			ahora.diario = antes.diario // el diario de la web es uno para los dos
+			ahora.correo.retenido(epocaDeMatrix)
+			ahora.correo.planes[epocaDeMatrix] = []contract.KeyPlan{planAjeno(t, epocaDeMatrix, 1)}
+			if caso.conRelevo {
+				ahora.correo.envios = envios
+			}
+			app := ahora.app(t)
+			if err := app.Prepare(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			repository, err := app.ReadyRepository(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if scheduled, err := repository.Scheduled(t.Context()); err != nil || len(scheduled) != 0 {
+				t.Fatalf("«Programados»: %v %v", scheduled, err)
+			}
+			if cancelado := envios.recibos[op].Canceled; cancelado != caso.conRelevo {
+				t.Errorf("cancelado en el relevo: %v, y con relevo es %v", cancelado, caso.conRelevo)
+			}
+			saltados, err := repository.EnviosSaltados(t.Context())
+			if err != nil || len(saltados) != 1 || saltados[0].ID != op || saltados[0].Motivo != caso.motivo || saltados[0].Subject != "Programado antes" {
+				t.Errorf("«No saldrán»: %+v %v", saltados, err)
+			}
+		})
 	}
 }

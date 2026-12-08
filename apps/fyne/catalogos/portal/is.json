@@ -221,7 +221,7 @@
   "firstSteps.mfa.title": "Kveiktu á tveggja þrepa staðfestingu",
   "firstSteps.photo.body": "Svo samstarfsfólk þekki þig í pósti, spjalli og á fundum.",
   "firstSteps.photo.title": "Bættu við prófílmynd",
-  "firstSteps.recovery.body": "Annað netfang eða farsímanúmer til að komast aftur inn ef þú gleymir lykilorðinu.",
+  "firstSteps.recovery.body": "Aðgangslykill eða netfang utan Sytue til að komast aftur inn ef þú gleymir lykilorðinu.",
   "firstSteps.recovery.title": "Bættu við leið til að endurheimta aðganginn",
   "firstSteps.title": "Fyrstu skrefin",
   "inbox.actionsOf": "Aðgerðir fyrir „{title}“",

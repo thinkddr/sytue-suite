@@ -245,6 +245,7 @@ export const fi: AppCatalog<typeof en> = {
   'files.loadMore': 'Lataa lisää',
   'files.loadMoreFailed': 'Enempää tiedostoja ei voitu ladata.',
   'files.retry': 'Yritä uudelleen',
+  'files.refresh': 'Päivitä',
   'files.cancel': 'Peruuta',
   'files.create': 'Luo',
   'files.error.sessionTitle': 'Istuntosi on vanhentunut',
@@ -717,4 +718,19 @@ export const fi: AppCatalog<typeof en> = {
   'preview.next': 'Seuraava',
   'preview.position': '{current} / {total}',
   'preview.unsupported': 'Tälle tiedostotyypille ei ole esikatselua.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Yhä palvelimella',
+  'servidor.subtitle':
+    'Palvelin säilyttää ja tarjoaa yhä nämä: mitä jaat, mitä tuli lisää tietojesi salaamisen jälkeen ja mikä on muuttunut sen jälkeen.',
+  'servidor.shared': 'Jaettu',
+  'servidor.changed': 'Muuttunut salaamisen jälkeen',
+  'servidor.inVault':
+    'Salatuissa tiedoissasi on kopio salaamishetkeltä; tämän täällä näkevät ne, joiden kanssa jaat sen.',
+  'servidor.link': 'Julkinen linkki',
+  'servidor.stopSharing': 'Lopeta jakaminen',
+  'servidor.stopped': 'Sitä ei enää jaeta.',
+  'servidor.stopFailed': 'Jakamista ei voitu lopettaa. Yritä uudelleen.',
+  'servidor.loadFailed': 'Palvelimelle jäänyttä ei voitu ladata.',
+  'servidor.back': 'Takaisin',
 };

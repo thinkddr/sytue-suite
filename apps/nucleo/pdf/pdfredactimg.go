@@ -60,6 +60,12 @@ const (
 	// calidadJPEGCensura es la de las fotos que se vuelven a codificar con
 	// pérdida, que es como llegaron.
 	calidadJPEGCensura = 92
+	// maxBytesMuestrasRedaccion acota las muestras crudas de UNA imagen que se
+	// censura sin pasar a RGBA: es el mismo tope que el de un flujo descomprimido
+	// (maxFlujoInflado), y un escaneo A4 de un bit a 600 ppp son 4 MiB.
+	maxBytesMuestrasRedaccion = 128 << 20
+	// maxBytesMuestrasPresupuesto acota las de todo el documento.
+	maxBytesMuestrasPresupuesto = 384 << 20
 )
 
 // presupuestoCensura reparte lo que un documento puede gastar al censurarse.
@@ -70,35 +76,77 @@ type presupuestoCensura struct {
 	bytes       int // contenido de formularios que se vuelve a recorrer
 	objetos     int // objetos nuevos que se pueden crear
 	nombres     int // contador de nombres nuevos de XObject
+	muestras    int // bytes de muestras crudas de imágenes censuradas en su espacio
 }
 
 func nuevoPresupuestoCensura() *presupuestoCensura {
 	return &presupuestoCensura{
 		pixeles: maxPixelesPresupuesto, formularios: maxFormulariosCensurados,
 		visitas: maxVisitasPresupuesto, bytes: maxBytesFormularios, objetos: maxObjetosCensura,
+		muestras: maxBytesMuestrasPresupuesto,
 	}
 }
 
 // nivelCensura son los recursos de UN flujo de contenido (la página o un
-// formulario con recursos propios) y lo que la censura les cambia.
+// formulario) y lo que la censura les cambia.
 type nivelCensura struct {
 	recursos pdfDict
 	// nuevos son los XObject que se añaden, por nombre.
 	nuevos map[pdfName]*xobjNuevo
 	// usos cuenta los `Do` de cada nombre original; sustituidos, cuántos de ellos
 	// se han cambiado por un objeto nuevo. Un original solo sale de los recursos
-	// si TODOS sus usos se sustituyeron.
-	usos, sustituidos map[pdfName]int
-	// noQuitar se marca cuando hay un formulario sin recursos propios, que usa
-	// los de este nivel sin que se cuente: quitar un original podría romperlo.
-	noQuitar bool
+	// si TODOS sus usos se sustituyeron. usosSh y sustSh son lo mismo para los
+	// degradados que pinta `sh`.
+	usos, sustituidos, usosSh, sustSh map[pdfName]int
+	// heredados son los formularios SIN recursos propios que se dibujan desde
+	// este nivel y viajan tal cual: pintan con los recursos de este nivel sin que
+	// sus `Do` y sus `sh` se hayan contado, así que antes de quitar un original
+	// se mira si alguno de ellos lo usa (usadosPorHeredados).
+	heredados []*pdfStream
+	// padre es el nivel cuyos recursos comparte, en la copia de un formulario sin
+	// recursos propios: lo que el padre quita, la copia tampoco lo lleva.
+	padre *nivelCensura
+	// quitar y quitarSh guardan lo que calcula quitables, que puede pedirse una
+	// vez por cada copia que comparte estos recursos.
+	quitar, quitarSh map[pdfName]bool
+}
+
+// compartir suma a este nivel lo que la copia de un formulario sin recursos
+// propios ha contado en los suyos, que son estos: sus `Do` y sus `sh` son usos
+// de estos originales, y sus formularios heredados pintan con estos recursos.
+func (n *nivelCensura) compartir(hijo *nivelCensura) {
+	hijo.padre = n
+	for _, par := range []struct{ de, a map[pdfName]int }{
+		{hijo.usos, n.usos},
+		{hijo.sustituidos, n.sustituidos},
+		{hijo.usosSh, n.usosSh},
+		{hijo.sustSh, n.sustSh},
+	} {
+		for k, v := range par.de {
+			par.a[k] += v
+		}
+	}
+	for _, st := range hijo.heredados {
+		n.heredar(st)
+	}
 }
 
 func nuevoNivelCensura(recursos pdfDict) *nivelCensura {
 	return &nivelCensura{
 		recursos: recursos, nuevos: map[pdfName]*xobjNuevo{},
 		usos: map[pdfName]int{}, sustituidos: map[pdfName]int{},
+		usosSh: map[pdfName]int{}, sustSh: map[pdfName]int{},
 	}
+}
+
+// heredar anota un formulario sin recursos propios que viaja sin reescribir.
+func (n *nivelCensura) heredar(st *pdfStream) {
+	for _, ya := range n.heredados {
+		if ya == st || (st.Num > 0 && ya.Num == st.Num) {
+			return
+		}
+	}
+	n.heredados = append(n.heredados, st)
 }
 
 // xobjNuevo es un objeto que la censura crea. Su diccionario puede llevar
@@ -108,18 +156,25 @@ type xobjNuevo struct {
 	dict  pdfDict
 	datos []byte // el cuerpo ya codificado según dict["Filter"]
 	smask *xobjNuevo
-	nivel *nivelCensura // formularios con recursos propios
+	// mask es el /Mask de estarcido de una imagen, censurado igual que ella.
+	mask  *xobjNuevo
+	nivel *nivelCensura // formularios: sus recursos y lo que se les cambia
 }
 
-// originalesQueSobran son los nombres cuyos usos se han sustituido todos.
-func (n *nivelCensura) originalesQueSobran() map[pdfName]bool {
+// sobran son los nombres cuyos usos se han sustituido todos.
+func sobran(usos, sustituidos map[pdfName]int) map[pdfName]bool {
 	out := map[pdfName]bool{}
-	for nombre, hechos := range n.sustituidos {
-		if hechos > 0 && hechos == n.usos[nombre] {
+	for nombre, hechos := range sustituidos {
+		if hechos > 0 && hechos == usos[nombre] {
 			out[nombre] = true
 		}
 	}
 	return out
+}
+
+// originalesQueSobran son los XObject cuyos usos se han sustituido todos.
+func (n *nivelCensura) originalesQueSobran() map[pdfName]bool {
+	return sobran(n.usos, n.sustituidos)
 }
 
 func (c *censor) nombreNuevo() pdfName {
@@ -175,11 +230,14 @@ func (c *censor) tratarXObject(nombre pdfName) (string, bool, error) {
 	st, _ := c.doc.resolver(xobjs[nombre]).(*pdfStream)
 	unidad := cajaDeRectangulo(c.ctm, 0, 0, 1, 1)
 	if st == nil {
-		// No se puede resolver: se supone que ocupa el cuadrado unidad, que es
-		// donde lo pondría el CTM, y se falla si eso toca la zona.
+		// El nombre no existe en los recursos, o no es un flujo: aquí no se dibuja
+		// nada y el objeto, si lo hay, no viaja legible. Pero un lector que buscara
+		// el nombre en OTROS recursos (pdfium mira en los de la página cuando al
+		// formulario le falta la categoría) dibujaría algo en la zona sin que se
+		// haya censurado: el `Do` se quita, que aquí no cambia lo que se ve.
 		if unidad.tocaAlguna(c.zonas) {
-			return "", false, fmt.Errorf("%w: en la zona se dibuja /%s y no se puede leer qué es",
-				ErrRedaccionNoGarantizada, nombre)
+			c.cambios++
+			return "", true, nil
 		}
 		return "", false, nil
 	}
@@ -200,9 +258,32 @@ func (c *censor) tratarXObject(nombre pdfName) (string, bool, error) {
 		return "", false, nil
 	}
 	if err != nil {
+		if tapa, ok := c.quitarImagenEntera(nombre, err); ok {
+			c.nivel.sustituidos[nombre]++
+			return tapa, true, nil
+		}
 		return "", false, err
 	}
 	return c.registrar(nombre, nuevo), true, nil
+}
+
+// quitarImagenEntera sustituye por un recuadro negro de su tamaño una imagen que
+// no se puede censurar píxel a píxel, si quien censura lo ha pedido
+// (OpcionesRedaccion.QuitarImagenesIlegibles). El recuadro cubre el cuadrado
+// unidad, que es exactamente donde se pintaba la imagen, y es OPACO a propósito:
+// dejar el hueco descubriría lo que la imagen tapaba fuera de la zona, que nadie
+// ha pedido censurar pero tampoco enseñar.
+func (c *censor) quitarImagenEntera(nombre pdfName, err error) (string, bool) {
+	var ilegible *errImagenNoCensurable
+	if !c.opts.QuitarImagenesIlegibles || !errors.As(err, &ilegible) {
+		return "", false
+	}
+	c.cambios++
+	if c.informe != nil {
+		c.informe.ImagenesQuitadas = append(c.informe.ImagenesQuitadas,
+			ObjetoCensurado{Pagina: c.pagina, Nombre: string(nombre), Motivo: ilegible.motivo})
+	}
+	return "q 0 g 0 0 1 1 re f Q\n", true
 }
 
 // quitarDo elimina un `Do` que no dibuja nada (matriz degenerada).
@@ -214,16 +295,28 @@ func (c *censor) quitarDo(nombre pdfName) (string, bool, error) {
 
 // formularioXObject trata un `Do` de formulario: si toca la zona, su contenido se
 // reescribe en una copia.
+//
+// Un formulario SIN /Resources pinta con los recursos de quien lo dibuja: es lo
+// que dice §7.8.3 para los antiguos y lo que hace el propio motor al pintarlo. Se
+// censura igual que uno con recursos propios, con un nivel aparte, y su copia
+// los lleva EXPLÍCITOS (los de quien lo dibuja, con lo que la censura les cambia
+// dentro). Así la copia no depende de dónde busque cada lector los recursos que
+// le faltan. Si viaja sin reescribir, sus usos se miran antes de quitar un
+// original del nivel que lo dibuja (heredar).
 func (c *censor) formularioXObject(nombre pdfName, st *pdfStream) (string, bool, error) {
-	compuesta, bbox := c.cajaDeFormulario(st)
-	_, propiosRecursos := c.doc.resolver(st.Dict["Resources"]).(pdfDict)
-	if !propiosRecursos {
-		// Usa los recursos de quien lo dibuja: aunque no toque la zona, sus `Do`
-		// no se cuentan y quitar un original de aquí podría romperlo.
-		c.nivel.noQuitar = true
-	}
-	if !cajaDeRectangulo(compuesta, bbox[0], bbox[1], bbox[2], bbox[3]).tocaAlguna(c.zonas) {
-		return "", false, nil
+	compuesta, bbox, conCaja := c.cajaDeFormulario(st)
+	recursos, propios := c.doc.resolver(st.Dict["Resources"]).(pdfDict)
+	// Sin /BBox no se sabe hasta dónde llega lo que dibuja (el motor no lo
+	// recorta): no se da por fuera de la zona, se mira por dentro.
+	var caja cajaPDF
+	if conCaja {
+		caja = cajaDeRectangulo(compuesta, bbox[0], bbox[1], bbox[2], bbox[3])
+		if !caja.tocaAlguna(c.zonas) {
+			if !propios {
+				c.nivel.heredar(st)
+			}
+			return "", false, nil
+		}
 	}
 	if _, ok := compuesta.inversa(); !ok {
 		return c.quitarDo(nombre)
@@ -232,19 +325,26 @@ func (c *censor) formularioXObject(nombre pdfName, st *pdfStream) (string, bool,
 	if err != nil {
 		return "", false, err
 	}
-	nivel := c.nivel
-	if propios, ok := c.doc.resolver(st.Dict["Resources"]).(pdfDict); ok {
-		nivel = nuevoNivelCensura(propios)
+	if !propios {
+		recursos = c.recursos
 	}
-	dentro := nuevoCensor(c.doc, nivel, c.pres, c.zonas, c.diagonal)
-	dentro.ctm = compuesta
-	dentro.prof = c.prof + 1
+	nivel := nuevoNivelCensura(recursos)
+	dentro := c.hijo(nivel, compuesta)
+	if conCaja {
+		dentro.recorte = dentro.recorte.interseccion(caja)
+	}
 	limpio, err := dentro.reescribir(datos)
 	if err != nil {
 		return "", false, err
 	}
 	if dentro.cambios == 0 {
+		if !propios {
+			c.nivel.heredar(st)
+		}
 		return "", false, nil // nada que quitar: se queda la original
+	}
+	if !propios {
+		c.nivel.compartir(nivel)
 	}
 	dict := pdfDict{}
 	for k, v := range st.Dict {
@@ -255,15 +355,13 @@ func (c *censor) formularioXObject(nombre pdfName, st *pdfStream) (string, bool,
 		dict[k] = v
 	}
 	dict["Filter"] = pdfName("FlateDecode")
-	hijo := &xobjNuevo{dict: dict, datos: comprimirFlate(limpio)}
-	if nivel != c.nivel {
-		hijo.nivel = nivel
-	}
+	hijo := &xobjNuevo{dict: dict, datos: comprimirFlate(limpio), nivel: nivel}
 	return c.registrar(nombre, hijo), true, nil
 }
 
-// cajaDeFormulario devuelve la matriz del formulario compuesta con la actual y su /BBox.
-func (c *censor) cajaDeFormulario(st *pdfStream) (matrizPDF, [4]float64) {
+// cajaDeFormulario devuelve la matriz del formulario compuesta con la actual, su
+// /BBox y si la tiene (válida): sin ella no hay recorte que acote lo que dibuja.
+func (c *censor) cajaDeFormulario(st *pdfStream) (matrizPDF, [4]float64, bool) {
 	propia := matrizIdentidad
 	if mm, ok := c.doc.resolver(st.Dict["Matrix"]).(pdfArray); ok && len(mm) >= 6 {
 		for i := 0; i < 6; i++ {
@@ -271,12 +369,15 @@ func (c *censor) cajaDeFormulario(st *pdfStream) (matrizPDF, [4]float64) {
 		}
 	}
 	bbox := [4]float64{0, 0, 1, 1}
-	if bb, ok := c.doc.resolver(st.Dict["BBox"]).(pdfArray); ok && len(bb) >= 4 {
+	bb, conCaja := c.doc.resolver(st.Dict["BBox"]).(pdfArray)
+	conCaja = conCaja && len(bb) >= 4
+	if conCaja {
 		for i := 0; i < 4; i++ {
 			bbox[i] = comoReal(c.doc.resolver(bb[i]))
 		}
+		conCaja = finitos(bbox[:]...)
 	}
-	return propia.por(c.ctm), bbox
+	return propia.por(c.ctm), bbox, conCaja
 }
 
 // reservarFormulario gasta del presupuesto lo que cuesta recorrer un formulario y
@@ -336,6 +437,9 @@ func (c *censor) imagenEnLinea(contenido []byte, pos int) (string, bool, int, er
 		return "", false, fin, nil
 	}
 	if err != nil {
+		if tapa, ok := c.quitarImagenEntera("en línea", err); ok {
+			return tapa, true, fin, nil
+		}
 		return "", false, 0, err
 	}
 	return c.registrar("", nuevo), true, fin, nil
@@ -377,6 +481,9 @@ func imagenEnLineaComoFlujo(doc *PDFDoc, trozo []byte) (*pdfStream, error) {
 	if n := len(datos); n > 0 && esEspacioPDF(datos[n-1]) {
 		datos = datos[:n-1]
 	}
+	// «ID\r\n» con un JPEG detrás deja un blanco delante del SOI: la norma dice UN
+	// blanco, pero un CRLF es un fin de línea y así lo escriben algunos
+	// generadores. Lo quita jpegDesdeSOI, como en cualquier otro JPEG.
 	if _, ok := dict["Filter"]; !ok {
 		if f, ok := dict["F"]; ok {
 			dict["Filter"] = f
@@ -417,6 +524,11 @@ func rangoPixeles(a, b, esc, off float64, n int) (int, int) {
 	return ilo, ihi
 }
 
+// marcadorTramo marca los píxeles [ilo, ihi] de la fila j (j hacia abajo) y dice
+// cuántos de ellos no lo estaban ya. Es lo que cambia entre censurar sobre una
+// máscara de bytes y hacerlo directamente sobre las muestras de la imagen.
+type marcadorTramo func(j, ilo, ihi int) int
+
 // mascaraDeZona marca, en una imagen de w×h colocada con `ctm`, los píxeles que se
 // solapan con alguna zona. Devuelve la máscara (1 = dentro), cuántos son y false
 // si se ha pasado del presupuesto de píxeles recorridos.
@@ -428,13 +540,22 @@ func mascaraDeZona(ctm matrizPDF, w, h int, zonas []AreaRedaccion, visitas *int)
 		return nil, 0, false
 	}
 	mask := make([]byte, w*h)
-	n, ok := recorrerZonas(mask, ctm, w, h, zonas, visitas)
+	n, ok := recorrerZonas(func(j, ilo, ihi int) int {
+		fila, nuevos := mask[j*w:(j+1)*w], 0
+		for i := ilo; i <= ihi; i++ {
+			if fila[i] == 0 {
+				fila[i] = 1
+				nuevos++
+			}
+		}
+		return nuevos
+	}, ctm, w, h, zonas, visitas)
 	return mask, n, ok
 }
 
-// Con mask nil, recorrerZonas solo calcula el presupuesto usando los mismos rangos
+// Con marcar nil, recorrerZonas solo calcula el presupuesto usando los mismos rangos
 // que la censura. Así no divergen la comprobación y los píxeles que se recorren.
-func recorrerZonas(mask []byte, ctm matrizPDF, w, h int, zonas []AreaRedaccion, visitas *int) (int, bool) {
+func recorrerZonas(marcar marcadorTramo, ctm matrizPDF, w, h int, zonas []AreaRedaccion, visitas *int) (int, bool) {
 	// Del pixel (i, j) —con j hacia abajo— a la página.
 	mp := matrizPDF{1 / float64(w), 0, 0, -1 / float64(h), 0, 1}.por(ctm)
 	cuenta := 0
@@ -446,9 +567,9 @@ func recorrerZonas(mask []byte, ctm matrizPDF, w, h int, zonas []AreaRedaccion, 
 		var ok bool
 		switch {
 		case ejes:
-			n, ok = marcarAlineada(mask, mp, w, h, z, visitas)
+			n, ok = marcarAlineada(marcar, mp, w, h, z, visitas)
 		case hayInv:
-			n, ok = marcarGirada(mask, mp, inv, w, h, z, visitas)
+			n, ok = marcarGirada(marcar, mp, inv, w, h, z, visitas)
 		default:
 			continue
 		}
@@ -462,7 +583,7 @@ func recorrerZonas(mask []byte, ctm matrizPDF, w, h int, zonas []AreaRedaccion, 
 
 // marcarAlineada marca los píxeles de una zona cuando la imagen conserva los ejes:
 // el rango sale de despejar, sin probar píxel a píxel.
-func marcarAlineada(mask []byte, mp matrizPDF, w, h int, z AreaRedaccion, visitas *int) (int, bool) {
+func marcarAlineada(marcar marcadorTramo, mp matrizPDF, w, h int, z AreaRedaccion, visitas *int) (int, bool) {
 	ilo, ihi := rangoPixeles(z.X1, z.X2, mp[0], mp[4], w)
 	jlo, jhi := rangoPixeles(z.Y1, z.Y2, mp[3], mp[5], h)
 	if ihi < ilo || jhi < jlo {
@@ -471,18 +592,12 @@ func marcarAlineada(mask []byte, mp matrizPDF, w, h int, z AreaRedaccion, visita
 	if *visitas -= (ihi - ilo + 1) * (jhi - jlo + 1); *visitas < 0 {
 		return 0, false
 	}
-	if mask == nil {
+	if marcar == nil {
 		return 0, true
 	}
 	cuenta := 0
 	for j := jlo; j <= jhi; j++ {
-		fila := mask[j*w : (j+1)*w]
-		for i := ilo; i <= ihi; i++ {
-			if fila[i] == 0 {
-				fila[i] = 1
-				cuenta++
-			}
-		}
+		cuenta += marcar(j, ilo, ihi)
 	}
 	return cuenta, true
 }
@@ -490,7 +605,7 @@ func marcarAlineada(mask []byte, mp matrizPDF, w, h int, z AreaRedaccion, visita
 // marcarGirada marca los píxeles de una zona sobre una imagen girada o sesgada: se
 // recorre la caja de la zona en espacio de pixel y se prueba cada uno. Conservador:
 // usa la caja del pixel girado.
-func marcarGirada(mask []byte, mp, inv matrizPDF, w, h int, z AreaRedaccion, visitas *int) (int, bool) {
+func marcarGirada(marcar marcadorTramo, mp, inv matrizPDF, w, h int, z AreaRedaccion, visitas *int) (int, bool) {
 	const eps = 1e-6
 	cp := cajaDeRectangulo(inv, z.X1, z.Y1, z.X2, z.Y2)
 	acota := func(v float64, n int) int { return int(math.Min(math.Max(v, 0), float64(n-1))) }
@@ -502,19 +617,15 @@ func marcarGirada(mask []byte, mp, inv matrizPDF, w, h int, z AreaRedaccion, vis
 	if *visitas -= (ihi - ilo + 1) * (jhi - jlo + 1); *visitas < 0 {
 		return 0, false
 	}
-	if mask == nil {
+	if marcar == nil {
 		return 0, true
 	}
 	cuenta := 0
 	for j := jlo; j <= jhi; j++ {
 		for i := ilo; i <= ihi; i++ {
-			if mask[j*w+i] != 0 {
-				continue
-			}
 			px := cajaDeRectangulo(mp, float64(i), float64(j), float64(i+1), float64(j+1))
 			if px.x2 > z.X1+eps && px.x1 < z.X2-eps && px.y2 > z.Y1+eps && px.y1 < z.Y2-eps {
-				mask[j*w+i] = 1
-				cuenta++
+				cuenta += marcar(j, i, i)
 			}
 		}
 	}
@@ -527,61 +638,80 @@ func marcarGirada(mask []byte, mp, inv matrizPDF, w, h int, z AreaRedaccion, vis
 // cae en la zona: se queda la original.
 var errNadaQueCensurar = errors.New("pdf: ningún píxel de la imagen cae en la zona")
 
+// ErrRedaccionImagenIlegible es la negativa por una imagen de la zona que no se
+// puede censurar píxel a píxel: un formato que el motor no decodifica, datos
+// dañados o un tamaño fuera de los topes. Va envuelto en
+// ErrRedaccionNoGarantizada, y además tiene salida: quien censura puede pedir
+// que la imagen se sustituya ENTERA por un recuadro negro
+// (OpcionesRedaccion.QuitarImagenesIlegibles), como se confirma la pérdida de
+// las firmas con ErrInvalidaFirmas.
+var ErrRedaccionImagenIlegible = errors.New("pdf: en la zona hay una imagen que no se puede censurar píxel a píxel")
+
+// errImagenNoCensurable es la negativa concreta: qué imagen y por qué.
+type errImagenNoCensurable struct {
+	nombre pdfName
+	motivo string
+}
+
+func (e *errImagenNoCensurable) Error() string {
+	return fmt.Sprintf("%v: la imagen /%s de la zona %s", ErrRedaccionNoGarantizada, e.nombre, e.motivo)
+}
+
+func (e *errImagenNoCensurable) Is(objetivo error) bool {
+	return objetivo == ErrRedaccionNoGarantizada || objetivo == ErrRedaccionImagenIlegible
+}
+
 func (c *censor) imagenDemasiado(nombre pdfName, w, h int) error {
-	return fmt.Errorf("%w: la imagen /%s de la zona es demasiado grande para censurarla (%d×%d)",
-		ErrRedaccionNoGarantizada, nombre, w, h)
+	return &errImagenNoCensurable{
+		nombre: nombre,
+		motivo: fmt.Sprintf("es demasiado grande para censurarla (%d×%d)", w, h),
+	}
 }
 
 func (c *censor) imagenIlegible(nombre pdfName, motivo string) error {
-	return fmt.Errorf("%w: la imagen /%s de la zona %s", ErrRedaccionNoGarantizada, nombre, motivo)
+	return &errImagenNoCensurable{nombre: nombre, motivo: motivo}
 }
 
 // imagenCensurada devuelve la imagen sin los píxeles de la zona, o
 // errNadaQueCensurar si ninguno cae dentro. `ctm` es donde se dibuja: el cuadrado
 // unidad por esa matriz.
+//
+// Tres caminos. El de siempre lleva la imagen a RGBA, la censura y la vuelve a
+// codificar (JPEG si llegó como JPEG). El de las MUESTRAS (imagenPorMuestras) la
+// censura sin salir de su espacio de color ni de sus bits por componente, fila a
+// fila sobre los datos crudos: es el que admite un escaneo de 600 ppp, que como
+// RGBA no cabe, y una máscara por color, que compara valores ANTES de pasar a RGB.
+// Y un JPEG que no cabe como RGBA se censura sobre los planos de luma y croma que
+// da su decodificador (jpegPorPlanos).
 func (c *censor) imagenCensurada(st *pdfStream, ctm matrizPDF, nombre pdfName) (*xobjNuevo, error) {
 	l := &lienzo{d: c.doc, soloRaster: true}
-	w, h := l.tamanoImagen(st.Dict)
-	if w <= 0 || h <= 0 {
-		return nil, c.imagenIlegible(nombre, "no declara su tamaño")
-	}
-	if w > 1<<16 || h > 1<<16 || w*h > maxPixelesRedaccion || w*h > c.pres.pixeles {
-		return nil, c.imagenDemasiado(nombre, w, h)
-	}
-	// El tamaño declarado también permite rechazar el exceso de zonas antes de
-	// decodificar una imagen grande. La máscara vuelve a comprobar el tamaño real,
-	// que puede ser distinto en un JPEG.
-	visitas := c.pres.visitas
-	if _, ok := recorrerZonas(nil, ctm, w, h, c.zonas, &visitas); !ok {
-		return nil, c.imagenDemasiado(nombre, w, h)
-	}
-	c.pres.pixeles -= w * h
-
-	// Una máscara de color (/Mask como array) compara valores ANTES de pasar a
-	// RGB, y aquí se vuelve a codificar: no se puede conservar con garantías.
-	conAlfa := false
-	switch c.doc.resolver(st.Dict["Mask"]).(type) {
-	case pdfArray:
-		return nil, c.imagenIlegible(nombre, "usa una máscara por color")
-	case *pdfStream:
-		conAlfa = true
-	}
-	if _, ok := c.doc.resolver(st.Dict["SMask"]).(*pdfStream); ok {
-		conAlfa = true
-	}
-
-	base := pdfDict{
-		"Type": pdfName("XObject"), "Subtype": pdfName("Image"),
-		"Width": int64(w), "Height": int64(h),
-	}
-	for _, k := range []pdfName{"Interpolate", "OC"} {
-		if v, ok := st.Dict[k]; ok {
-			base[k] = v
-		}
+	base, w, h, err := c.baseDeImagen(l, st, ctm, nombre)
+	if err != nil {
+		return nil, err
 	}
 	if esMascara(l, st.Dict) {
 		return c.mascaraCensurada(l, st, ctm, nombre, base, w, h)
 	}
+	_, porColor := c.doc.resolver(st.Dict["Mask"]).(pdfArray)
+	if grande := w*h > maxPixelesRedaccion || w*h > c.pres.pixeles; grande || porColor {
+		nuevo, err := c.imagenPorMuestras(l, st, ctm, nombre, base, w, h)
+		if errors.Is(err, errSinMuestras) && grande && !porColor {
+			nuevo, err = c.jpegPorPlanos(l, st, ctm, nombre, base)
+		}
+		switch {
+		case !errors.Is(err, errSinMuestras):
+			return nuevo, err
+		case grande:
+			return nil, c.imagenDemasiado(nombre, w, h)
+		default:
+			return nil, c.imagenIlegible(nombre, "usa una máscara por color y no se puede leer en su espacio de color")
+		}
+	}
+	c.pres.pixeles -= w * h
+
+	_, conMascara := c.doc.resolver(st.Dict["Mask"]).(*pdfStream)
+	_, conSuave := c.doc.resolver(st.Dict["SMask"]).(*pdfStream)
+	conAlfa := conMascara || conSuave
 
 	rgba, gris, esJPEG, err := c.decodificarImagen(l, st, nombre)
 	if err != nil {
@@ -612,6 +742,35 @@ func (c *censor) imagenCensurada(st *pdfStream, ctm matrizPDF, nombre pdfName) (
 		}
 	}
 	return nuevo, nil
+}
+
+// baseDeImagen comprueba el tamaño que declara la imagen contra los topes y arma
+// lo que su sustituta hereda de ella.
+func (c *censor) baseDeImagen(l *lienzo, st *pdfStream, ctm matrizPDF, nombre pdfName) (pdfDict, int, int, error) {
+	w, h := l.tamanoImagen(st.Dict)
+	if w <= 0 || h <= 0 {
+		return nil, 0, 0, c.imagenIlegible(nombre, "no declara su tamaño")
+	}
+	if w > 1<<16 || h > 1<<16 {
+		return nil, 0, 0, c.imagenDemasiado(nombre, w, h)
+	}
+	// El tamaño declarado también permite rechazar el exceso de zonas antes de
+	// decodificar una imagen grande. La máscara vuelve a comprobar el tamaño real,
+	// que puede ser distinto en un JPEG.
+	visitas := c.pres.visitas
+	if _, ok := recorrerZonas(nil, ctm, w, h, c.zonas, &visitas); !ok {
+		return nil, 0, 0, c.imagenDemasiado(nombre, w, h)
+	}
+	base := pdfDict{
+		"Type": pdfName("XObject"), "Subtype": pdfName("Image"),
+		"Width": int64(w), "Height": int64(h),
+	}
+	for _, k := range []pdfName{"Interpolate", "OC"} {
+		if v, ok := st.Dict[k]; ok {
+			base[k] = v
+		}
+	}
+	return base, w, h, nil
 }
 
 // espacioCalibrado devuelve el espacio de color del original si es calibrado y de
@@ -687,11 +846,11 @@ func codificarImagenCensurada(rgba *image.NRGBA, base pdfDict, gris, esJPEG bool
 func (c *censor) decodificarImagen(l *lienzo, st *pdfStream, nombre pdfName) (*image.NRGBA, bool, bool, error) {
 	datos, terminal, err := c.doc.datosDeFlujoHasta(st)
 	if err != nil {
-		return nil, false, false, fmt.Errorf("%w: no se puede leer la imagen /%s de la zona: %w",
-			ErrRedaccionNoGarantizada, nombre, err)
+		return nil, false, false, c.imagenIlegible(nombre, "no se puede leer: "+err.Error())
 	}
 	esJPEG := terminal == "DCTDecode" || terminal == "DCT"
 	if esJPEG {
+		st, datos = jpegDesdeSOI(st, datos)
 		// El tamaño REAL de un JPEG va dentro y puede no coincidir con el declarado.
 		cfg, _, err := image.DecodeConfig(bytes.NewReader(datos))
 		if err != nil {
@@ -725,6 +884,30 @@ func (c *censor) decodificarImagen(l *lienzo, st *pdfStream, nombre pdfName) (*i
 		return nil, false, false, c.imagenDemasiado(nombre, w, h)
 	}
 	return rgba, gris, esJPEG, nil
+}
+
+// jpegDesdeSOI quita lo que haya delante del marcador SOI (FF D8) de un JPEG:
+// blancos de más tras «ID» o basura del generador. Los lectores lo saltan
+// buscando el marcador, y el decodificador de Go no. Solo se busca en los
+// primeros bytes: más lejos ya no es un JPEG con prefijo, es otra cosa.
+func jpegDesdeSOI(st *pdfStream, datos []byte) (*pdfStream, []byte) {
+	if len(datos) < 2 || (datos[0] == 0xFF && datos[1] == 0xD8) {
+		return st, datos
+	}
+	k := bytes.Index(datos[:min(len(datos), 64)], []byte{0xFF, 0xD8})
+	if k <= 0 {
+		return st, datos
+	}
+	dict := pdfDict{}
+	for clave, v := range st.Dict {
+		switch clave {
+		case "Filter", "F", "DecodeParms", "DP", "Length":
+			continue
+		}
+		dict[clave] = v
+	}
+	dict["Filter"] = pdfName("DCTDecode")
+	return &pdfStream{Dict: dict, Raw: datos[k:], sinCifrar: true}, datos[k:]
 }
 
 // ennegrecerZona pone a negro opaco los píxeles marcados. Si la imagen lleva
@@ -764,38 +947,34 @@ func opacar(img *image.NRGBA) {
 }
 
 // mascaraCensurada rehace una imagen-máscara (estarcido): la zona queda sin pintar.
+//
+// Se escribe directamente sobre los bits, sin una máscara de un byte por píxel:
+// una máscara es un escaneo de un bit, y a 600 ppp no cabe de otra manera.
 func (c *censor) mascaraCensurada(l *lienzo, st *pdfStream, ctm matrizPDF, nombre pdfName,
 	base pdfDict, w, h int,
 ) (*xobjNuevo, error) {
+	porFila := (w + 7) / 8
+	if err := c.reservarMuestras(nombre, w, h, porFila*h); err != nil {
+		return nil, err
+	}
 	bits, ok := l.muestrasDe(st)
 	if !ok {
-		return nil, fmt.Errorf("%w: la imagen-máscara /%s de la zona no se puede decodificar",
-			ErrRedaccionNoGarantizada, nombre)
+		return nil, c.imagenIlegible(nombre, "(una máscara) no se puede decodificar")
 	}
-	mask, n, ok := mascaraDeZona(ctm, w, h, c.zonas, &c.pres.visitas)
+	datos := make([]byte, porFila*h)
+	copy(datos, bits)
+	// En una máscara la muestra 0 PINTA salvo que /Decode diga lo contrario.
+	sinPintar := uint32(1)
+	decode := l.reales(primeroDe(st.Dict, "Decode", "D"))
+	if len(decode) >= 1 && decode[0] == 1 {
+		sinPintar = 0
+	}
+	n, ok := c.pintarZonaEnMuestras(datos, porFila, ctm, w, h, 1, 1, []uint32{sinPintar})
 	if !ok {
 		return nil, c.imagenDemasiado(nombre, w, h)
 	}
 	if n == 0 {
 		return nil, errNadaQueCensurar
-	}
-	porFila := (w + 7) / 8
-	datos := make([]byte, porFila*h)
-	copy(datos, bits)
-	// En una máscara la muestra 0 PINTA salvo que /Decode diga lo contrario.
-	sinPintar := byte(1)
-	decode := l.reales(primeroDe(st.Dict, "Decode", "D"))
-	if len(decode) >= 1 && decode[0] == 1 {
-		sinPintar = 0
-	}
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			if mask[y*w+x] == 0 {
-				continue
-			}
-			i, bit := y*porFila+x/8, uint(7-x%8)
-			datos[i] = datos[i]&^(1<<bit) | sinPintar<<bit
-		}
 	}
 	dict := pdfDict{}
 	for k, v := range base {
@@ -849,17 +1028,20 @@ func comprimirFlate(datos []byte) []byte {
 // origen, sin los XObject que se han sustituido del todo y con los nuevos. Si la
 // censura no ha cambiado ningún recurso, `cambian` es false y la página copia los suyos.
 func (e *PDFEnsamblador) recursosCensurados(doc *PDFDoc, n *nivelCensura) (recursos pdfDict, cambian bool, err error) {
-	quitar := n.originalesQueSobran()
-	if len(n.nuevos) == 0 && len(quitar) == 0 {
-		return nil, false, nil
+	quitar, quitarSh, err := n.quitables(doc)
+	if err != nil {
+		return nil, false, err
 	}
-	if n.noQuitar && len(quitar) > 0 {
-		return nil, false, fmt.Errorf("%w: un objeto incrustado sin recursos propios comparte los de la "+
-			"página y no se puede quitar el original sin romperlo", ErrRedaccionNoGarantizada)
+	if len(n.nuevos) == 0 && len(quitar) == 0 && len(quitarSh) == 0 {
+		return nil, false, nil
 	}
 	out := pdfDict{}
 	for _, k := range clavesOrdenadas(n.recursos) {
-		if k != "XObject" {
+		switch {
+		case k == "XObject":
+		case k == "Shading" && len(quitarSh) > 0:
+			out[k] = e.copiarSinNombres(doc, n.recursos[k], quitarSh)
+		default:
 			out[k] = e.copiarValor(doc, n.recursos[k])
 		}
 	}
@@ -887,6 +1069,151 @@ func (e *PDFEnsamblador) recursosCensurados(doc *PDFDoc, n *nivelCensura) (recur
 	return out, true, nil
 }
 
+// quitables devuelve los XObject y los degradados que salen de los recursos de
+// este nivel: los que tienen todos sus usos sustituidos, salvo los que dibuja un
+// formulario sin recursos propios que viaja tal cual (pinta con estos, y lo que
+// dibuja se ve fuera de la zona, igual que un original que la página dibuja dos
+// veces y solo una cae dentro). En la copia de un formulario que comparte los
+// recursos de su padre se quita además lo que quita el padre: la copia no lo usa
+// —sus usos ya se sumaron a los del padre— y llevarlo sería llevar el original.
+func (n *nivelCensura) quitables(doc *PDFDoc) (quitar, quitarSh map[pdfName]bool, err error) {
+	if n.quitar != nil {
+		return n.quitar, n.quitarSh, nil
+	}
+	quitar, quitarSh = n.originalesQueSobran(), sobran(n.usosSh, n.sustSh)
+	if len(n.heredados) > 0 && (len(quitar) > 0 || len(quitarSh) > 0) {
+		xo, sh, ok := n.usadosPorHeredados(doc)
+		if !ok {
+			return nil, nil, fmt.Errorf("%w: un objeto incrustado sin recursos propios comparte los de la "+
+				"página y no se puede quitar el original sin romperlo", ErrRedaccionNoGarantizada)
+		}
+		for k := range xo {
+			delete(quitar, k)
+		}
+		for k := range sh {
+			delete(quitarSh, k)
+		}
+	}
+	if n.padre != nil {
+		pq, pqs, err := n.padre.quitables(doc)
+		if err != nil {
+			return nil, nil, err
+		}
+		for k := range pq {
+			quitar[k] = true
+		}
+		for k := range pqs {
+			quitarSh[k] = true
+		}
+	}
+	n.quitar, n.quitarSh = quitar, quitarSh
+	return quitar, quitarSh, nil
+}
+
+// copiarSinNombres copia un diccionario de recursos sin las entradas `quitar`.
+func (e *PDFEnsamblador) copiarSinNombres(doc *PDFDoc, v pdfObj, quitar map[pdfName]bool) pdfDict {
+	out := pdfDict{}
+	if orig, ok := doc.resolver(v).(pdfDict); ok {
+		for _, nombre := range clavesOrdenadas(orig) {
+			if !quitar[nombre] {
+				out[nombre] = e.copiarValor(doc, orig[nombre])
+			}
+		}
+	}
+	return out
+}
+
+// usadosPorHeredados devuelve los XObject y degradados que dibujan los
+// formularios sin recursos propios que viajan sin reescribir desde este nivel, y
+// los de los formularios sin recursos que ellos dibujan a su vez, que también
+// pintan con estos. Solo se recorre cuando hace falta (hay un original que
+// quitar), con su propio tope, y false si alguno no se puede leer entero.
+func (n *nivelCensura) usadosPorHeredados(doc *PDFDoc) (xo, sh map[pdfName]bool, ok bool) {
+	xo, sh = map[pdfName]bool{}, map[pdfName]bool{}
+	xobjs, _ := doc.resolver(n.recursos["XObject"]).(pdfDict)
+	pendientes := append([]*pdfStream(nil), n.heredados...)
+	vistos := map[*pdfStream]bool{}
+	numeros := map[int]bool{}
+	bytesLeidos := 0
+	for len(pendientes) > 0 {
+		st := pendientes[len(pendientes)-1]
+		pendientes = pendientes[:len(pendientes)-1]
+		if vistos[st] || (st.Num > 0 && numeros[st.Num]) {
+			continue
+		}
+		vistos[st], numeros[st.Num] = true, true
+		if len(vistos) > maxFormulariosCensurados {
+			return nil, nil, false
+		}
+		datos, err := doc.datosDeFlujo(st)
+		if bytesLeidos += len(datos); err != nil || bytesLeidos > maxBytesFormularios {
+			return nil, nil, false
+		}
+		dos, shs, ok := nombresQueDibuja(doc, datos)
+		if !ok {
+			return nil, nil, false
+		}
+		for _, nombre := range dos {
+			xo[nombre] = true
+			hijo, _ := doc.resolver(xobjs[nombre]).(*pdfStream)
+			if hijo == nil {
+				continue
+			}
+			if _, propios := doc.resolver(hijo.Dict["Resources"]).(pdfDict); !propios {
+				pendientes = append(pendientes, hijo)
+			}
+		}
+		for _, nombre := range shs {
+			sh[nombre] = true
+		}
+	}
+	return xo, sh, true
+}
+
+// nombresQueDibuja recorre un flujo de contenido y devuelve los nombres que
+// dibuja con `Do` y con `sh`. Salta las imágenes en línea como la censura, y
+// false si una no se cierra: a partir de ahí no se sabe qué es operador.
+func nombresQueDibuja(doc *PDFDoc, contenido []byte) (dos, shs []pdfName, ok bool) {
+	lx := &pdfLexer{buf: contenido}
+	var ultimo pdfObj
+	for {
+		lx.saltarEspacios()
+		if lx.pos >= len(lx.buf) {
+			return dos, shs, true
+		}
+		if empiezaObjeto(lx.buf[lx.pos]) {
+			antes := lx.pos
+			o, err := doc.parsearObjeto(lx)
+			if err != nil || lx.pos == antes {
+				lx.pos, ultimo = antes+1, nil
+				continue
+			}
+			ultimo = o
+			continue
+		}
+		nombre, _ := ultimo.(pdfName)
+		ultimo = nil
+		switch lx.operador() {
+		case "":
+			lx.pos++
+		case "BI":
+			fin, err := finDeImagenIncrustada(contenido, lx.pos)
+			if err != nil {
+				return nil, nil, false
+			}
+			lx.pos = fin
+		case "Do":
+			if nombre != "" {
+				dos = append(dos, nombre)
+			}
+		case "sh":
+			if nombre != "" {
+				shs = append(shs, nombre)
+			}
+		}
+	}
+}
+
 // materializarCensura escribe un objeto nuevo en el documento de salida.
 func (e *PDFEnsamblador) materializarCensura(doc *PDFDoc, x *xobjNuevo) (int, error) {
 	num := e.reservar()
@@ -897,12 +1224,20 @@ func (e *PDFEnsamblador) materializarCensura(doc *PDFDoc, x *xobjNuevo) (int, er
 		}
 		dict[k] = e.copiarValor(doc, x.dict[k])
 	}
-	if x.smask != nil {
-		sn, err := e.materializarCensura(doc, x.smask)
+	// En orden fijo: el orden decide los números de objeto, y un fichero de salida
+	// distinto en cada ejecución con la misma entrada no se puede comparar.
+	for _, a := range []struct {
+		clave pdfName
+		x     *xobjNuevo
+	}{{"SMask", x.smask}, {"Mask", x.mask}} {
+		if a.x == nil {
+			continue
+		}
+		sn, err := e.materializarCensura(doc, a.x)
 		if err != nil {
 			return 0, err
 		}
-		dict["SMask"] = pdfRef{Num: sn}
+		dict[a.clave] = pdfRef{Num: sn}
 	}
 	if x.nivel != nil {
 		r, cambian, err := e.recursosCensurados(doc, x.nivel)
@@ -910,9 +1245,12 @@ func (e *PDFEnsamblador) materializarCensura(doc *PDFDoc, x *xobjNuevo) (int, er
 			return 0, err
 		}
 		if !cambian {
-			// Sin cambios de recursos, pero un formulario con recursos propios los
-			// sigue necesitando.
+			// Sin cambios de recursos, pero la copia de un formulario los sigue
+			// necesitando: los suyos o los que heredaba de quien lo dibuja.
 			r, _ = e.copiarValor(doc, x.nivel.recursos).(pdfDict)
+		}
+		if r == nil {
+			r = pdfDict{}
 		}
 		dict["Resources"] = r
 	}

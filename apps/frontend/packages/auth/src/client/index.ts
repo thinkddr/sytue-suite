@@ -67,9 +67,27 @@ export async function fetchSession(): Promise<SytueUser | null> {
   return data.authenticated && data.user ? data.user : null;
 }
 
+/** Cómo se entra. */
+export interface OpcionesLogin {
+  /**
+   * Identificarse OTRA VEZ aunque la sesión SSO siga viva: el BFF lo pasa a Sytue ID
+   * como `max_age=0` (ver `bff.login`) y el token vuelve con un `auth_time` fresco.
+   * Es la salida de lo que pide haberse identificado hace poco —añadir o quitar una
+   * passkey (`passkey_reauth`)—: sin ella, el login silencioso devolvería el mismo
+   * `auth_time` viejo y la persona daría vueltas sin salir.
+   */
+  reauth?: boolean;
+}
+
 /** Redirige al login (Authorization Code + PKCE via BFF). */
-export function login(returnTo: string = window.location.pathname + window.location.search): void {
-  window.location.assign(`${conBase(LOGIN_ENDPOINT)}?returnTo=${encodeURIComponent(returnTo)}`);
+export function login(
+  returnTo: string = window.location.pathname + window.location.search,
+  opciones: OpcionesLogin = {},
+): void {
+  const reauth = opciones.reauth ? 'reauth=1&' : '';
+  window.location.assign(
+    `${conBase(LOGIN_ENDPOINT)}?${reauth}returnTo=${encodeURIComponent(returnTo)}`,
+  );
 }
 
 /**

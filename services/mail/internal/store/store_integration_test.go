@@ -270,13 +270,13 @@ func TestOutboundQueue(t *testing.T) {
 		t.Fatalf("ClaimDue => %d ítems", len(claimed))
 	}
 
-	// Diferir programa reintento; no rebota antes del máximo.
-	bounced, err := st.MarkDeferred(context.Background(), o.ID, "4xx temporal", time.Second, 5)
-	if err != nil {
+	// Diferir programa el reintento: la fila vuelve a la cola y no se reclama
+	// hasta su hora.
+	if err := st.MarkDeferred(context.Background(), o.ID, nil, "4xx temporal", time.Now().Add(time.Hour), true); err != nil {
 		t.Fatalf("MarkDeferred: %v", err)
 	}
-	if bounced {
-		t.Fatal("no debería rebotar en el primer intento")
+	if again, err := st.ClaimDue(context.Background(), 10); err != nil || len(again) != 0 {
+		t.Fatalf("antes de su hora ClaimDue => %d ítems, %v", len(again), err)
 	}
 }
 

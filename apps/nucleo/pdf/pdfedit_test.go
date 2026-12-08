@@ -228,8 +228,12 @@ func TestEditarLetrasDesconocidas(t *testing.T) {
 	if err != nil || len(an.Fragmentos) != 1 || !an.Fragmentos[0].LetrasDesconocidas {
 		t.Fatalf("análisis = %+v, %v; quería un fragmento con letras desconocidas", an.Fragmentos, err)
 	}
-	if _, err := EditarTextoPDF(d, []CambioDeTexto{{Pagina: 0, ID: an.Fragmentos[0].ID, Nuevo: "hola"}}); !errors.Is(err, ErrLetrasDesconocidas) {
-		t.Errorf("reescribir: err = %v, quería ErrLetrasDesconocidas", err)
+	// También con una sílaba que no se pinta letra a letra (pdfeditsilabas.go):
+	// lo que falta no es la sílaba, es saber qué letras hay.
+	for _, nuevo := range []string{"hola", "कि"} {
+		if _, err := EditarTextoPDF(d, []CambioDeTexto{{Pagina: 0, ID: an.Fragmentos[0].ID, Nuevo: nuevo}}); !errors.Is(err, ErrLetrasDesconocidas) {
+			t.Errorf("reescribir %q: err = %v, quería ErrLetrasDesconocidas", nuevo, err)
+		}
 	}
 	if _, err := EditarTextoPDF(d, []CambioDeTexto{{Pagina: 0, ID: an.Fragmentos[0].ID, Nuevo: ""}}); err != nil {
 		t.Errorf("borrar tiene que seguir funcionando: %v", err)
@@ -419,10 +423,14 @@ func TestEditarEnFuenteCID(t *testing.T) {
 	if frags := fragmentosDeSalida(t, salida); len(frags) != 1 || frags[0].Texto != "mloH" {
 		t.Fatalf("fragmentos = %+v, quería «mloH»", frags)
 	}
-	// Una letra que la fuente no trae no se puede escribir: se dice cuál.
-	if _, err := EditarTextoPDF(d, []CambioDeTexto{{Pagina: 0, ID: 0, Nuevo: "Hola"}}); err == nil ||
-		!strings.Contains(err.Error(), "«a»") {
-		t.Errorf("err = %v, quería que dijera que falta la «a»", err)
+	// Una letra que la fuente no trae va con la de sustitución (pdfeditfuente.go),
+	// y se sigue leyendo: «H», «o» y «l» en la compuesta, la «a» en la otra.
+	salida, err = EditarTextoPDF(d, []CambioDeTexto{{Pagina: 0, ID: 0, Nuevo: "Hola"}})
+	if err != nil {
+		t.Fatalf("EditarTextoPDF con una letra que la fuente no trae: %v", err)
+	}
+	if got := textoSeguido(fragmentosDeSalida(t, salida)); got != "Hola" {
+		t.Errorf("texto = %q, quería «Hola»", got)
 	}
 }
 

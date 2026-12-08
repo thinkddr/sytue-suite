@@ -221,7 +221,7 @@
   "firstSteps.mfa.title": "Ota kaksivaiheinen vahvistus käyttöön",
   "firstSteps.photo.body": "Jotta kollegasi tunnistavat sinut sähköpostissa, keskusteluissa ja kokouksissa.",
   "firstSteps.photo.title": "Lisää profiilikuva",
-  "firstSteps.recovery.body": "Toinen sähköpostiosoite tai matkapuhelinnumero, jos unohdat salasanasi.",
+  "firstSteps.recovery.body": "Pääsyavain tai sähköpostiosoite Sytuen ulkopuolelta, jotta pääset takaisin, jos unohdat salasanasi.",
   "firstSteps.recovery.title": "Lisää tapa palauttaa tilisi",
   "firstSteps.title": "Ensimmäiset askeleet",
   "inbox.actionsOf": "Toiminnot: ”{title}”",

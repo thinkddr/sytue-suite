@@ -120,7 +120,7 @@ func TestElInformeMideLoDeLaWeb(t *testing.T) {
 	cerca(t, "el paso de las barras", pos[1].X, 110.5)
 
 	anchos, _, derecha := x.medirTabla(x.Datos[2], 930)
-	for i, quiero := range []float32{330.1875, 149.546875, 155.8125, 168.546875, 125.90625} {
+	for i, quiero := range []float32{354.69, 127.03, 157.37, 175.72, 115.19} {
 		if d := anchos[i] - quiero; d < -.3 || d > .3 {
 			t.Errorf("la columna %d mide %.2f; la web %.2f", i, anchos[i], quiero)
 		}
@@ -133,13 +133,13 @@ func TestElInformeMideLoDeLaWeb(t *testing.T) {
 	// líneas y la tabla se desplaza de lado dentro de su caja (medido a 360: la tabla
 	// mide457.96875 en una caja de282 y la tarjeta272).
 	anchos, _, _ = x.medirTabla(x.Datos[2], 282)
-	for i, quiero := range []float32{122.890625, 92.484375, 96.359375, 68.390625, 77.84375} {
+	for i, quiero := range []float32{121.02, 72.89, 90.3, 58.2, 66.09} {
 		if d := anchos[i] - quiero; d < -.3 || d > .3 {
 			t.Errorf("en el móvil la columna %d mide %.2f; la web %.2f", i, anchos[i], quiero)
 		}
 	}
 	_, tablaMovil := x.tarjetaParte(tema.Claro, x.Informe.Partes[2], 2, 318)
-	cerca(t, "la tarjeta de la tabla en el móvil", tablaMovil, 272)
+	cerca(t, "la tarjeta de la tabla en el móvil", tablaMovil, 294)
 
 	// En el móvil, una columna: cada parte en su fila.
 	x.DosColumnas = false
@@ -187,8 +187,8 @@ func TestElPanelDeSytueAIMideLoDeLaWeb(t *testing.T) {
 	tr := traductor(t)
 	crear := NuevaPestanaIA(tr.T("ai.tabCreate", nil), true, nil).MinSize()
 	inf := NuevaPestanaIA(tr.T("ai.tabReport", nil), false, nil).MinSize()
-	cerca(t, "«Crear registros»", crear.Width, 112.328125)
-	cerca(t, "«Informe»", inf.Width, 69.640625)
+	cerca(t, "«Crear registros»", crear.Width, 113.14)
+	cerca(t, "«Informe»", inf.Width, 71.3)
 	cerca(t, "una pestaña (alto)", crear.Height, 30)
 
 	x := NuevoPanelIA(tr, nil, []Modelo{facturaArnes()})
@@ -302,15 +302,15 @@ func TestElTableroSePinta(t *testing.T) {
 		t.Errorf("la barra pinta (%d,%d,%d) y el acento es (%d,%d,%d)", r>>8, g>>8, b>>8, a.R, a.G, a.B)
 	}
 
-	// .erp-main de la fuente web actual usa --sytue-bg (#f1f6f6 en claro, el lienzo),
-	// sin el degradado antiguo. Estos cuatro puntos deben conservar el lienzo.
-	for _, c := range []struct {
-		x, y    int
-		r, g, b uint32
-	}{{1270, 5, 241, 246, 246}, {1100, 60, 241, 246, 246}, {800, 10, 241, 246, 246}, {270, 700, 241, 246, 246}} {
+	// .erp-main de la fuente web actual usa --sytue-bg, el lienzo —la zona de trabajo—,
+	// liso y sin el degradado antiguo. Estos cuatro puntos caen fuera de las tarjetas y
+	// deben conservar el lienzo: ni el papel de una tarjeta (`surface`) ni el gris del
+	// marco (`frame-bg`).
+	lienzo := tema.Color("bg", tema.Claro)
+	for _, c := range []struct{ x, y int }{{1270, 5}, {1100, 60}, {800, 10}, {270, 700}} {
 		r, g, b, _ := img.At(c.x, c.y).RGBA()
-		if dif(r>>8, c.r)+dif(g>>8, c.g)+dif(b>>8, c.b) > 4 {
-			t.Errorf("en (%d, %d) el fondo de main es (%d,%d,%d) y la web pinta (%d,%d,%d)", c.x, c.y, r>>8, g>>8, b>>8, c.r, c.g, c.b)
+		if dif(r>>8, uint32(lienzo.R))+dif(g>>8, uint32(lienzo.G))+dif(b>>8, uint32(lienzo.B)) > 4 {
+			t.Errorf("en (%d, %d) el fondo de main es (%d,%d,%d) y la web pinta (%d,%d,%d)", c.x, c.y, r>>8, g>>8, b>>8, lienzo.R, lienzo.G, lienzo.B)
 		}
 	}
 
@@ -478,11 +478,11 @@ func TestElInformeSeVeLlegarConSusRuedas(t *testing.T) {
 	cerca(t, "el informe cargando a 1280", seccion, 228)
 	x.Ventana = 360
 	_, seccion = x.informe(tema.Claro, 278)
-	cerca(t, "el informe cargando a 360", seccion, 354)
+	cerca(t, "el informe cargando a 360", seccion, 368)
 	x.Ventana = 1280
 	tablero := ui.NuevoBoton(p.t("ai.dashboard"), nil).Con(ui.Primario, ui.TallaMD)
 	tablero.Cargando = true
-	cerca(t, "«Crear tablero» cargando", tablero.MinSize().Width, 139.984375)
+	cerca(t, "«Crear tablero» cargando", tablero.MinSize().Width, 141.56)
 
 	suelto()
 	esperar(t, func() bool { return x.Ocupado == "" })
@@ -556,7 +556,7 @@ func TestElInformePintaLasCifrasTabularesDelWorkspace(t *testing.T) {
 	x := informeDePrueba(t)
 	o, h := x.tabla(tema.Claro, x.Datos[2], 932)
 	o.Resize(fyne.NewSize(932, h))
-	quiero := []float32{8.734375, 68.234375, 80.234375, 8.734375, 50.78125, 71.515625}
+	quiero := []float32{8.41, 66.3, 76.83, 8.41, 49.48, 68.42}
 	var anchos []float32
 	recorrer(o, func(obj fyne.CanvasObject) {
 		if c, ok := obj.(*fyne.Container); ok {

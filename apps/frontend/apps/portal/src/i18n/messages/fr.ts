@@ -800,7 +800,7 @@ export const fr: AppCatalog<typeof en> = {
     'Un code ou une clé de sécurité en plus du mot de passe tient les autres à l’écart.',
   'firstSteps.recovery.title': 'Ajoutez un moyen de récupérer votre compte',
   'firstSteps.recovery.body':
-    'Une autre adresse e-mail ou un numéro de mobile pour revenir si vous oubliez votre mot de passe.',
+    'Une clé d’accès ou une adresse e-mail hors de Sytue, pour revenir si vous oubliez votre mot de passe.',
   'firstSteps.photo.title': 'Ajoutez une photo de profil',
   'firstSteps.photo.body':
     'Pour que vos collègues vous reconnaissent dans les courriels, les discussions et les réunions.',

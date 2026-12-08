@@ -676,6 +676,28 @@ export const pl: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Za późno na anulowanie: wiadomość została już wysłana',
   'scheduled.timeUpdated': 'Godzina zaktualizowana',
   'scheduled.rescheduleGone': 'Za późno na zmianę terminu: wiadomość została już wysłana',
+  'scheduled.skippedTitle': 'Nie zostaną wysłane',
+  'scheduled.skippedTraspaso':
+    'Nie wysłano: anulowano przy przenoszeniu poczty do sejfu lub przy jego opróżnianiu. Jeśli wiadomość nadal jest potrzebna, napisz ją ponownie.',
+  'scheduled.skippedDudoso':
+    'Mogła zostać wysłana. Sprawdź w wysłanych, zanim napiszesz ją ponownie.',
+  'scheduled.skippedCancelando':
+    'Trwa anulowanie: stąd nie zostanie wysłana i zostanie anulowana, gdy tylko serwer wysyłki odpowie.',
+  'scheduled.skippedNoVale': 'Nie może zostać wysłana stąd.',
+  'scheduled.skippedDiscard': 'Usuń z listy',
+  'scheduled.skippedDiscardError': 'Nie udało się usunąć z listy. Spróbuj ponownie później.',
+  'scheduled.skippedNotice': 'Sprawdź niektóre wysyłki w sekcji Zaplanowane wysyłki.',
+  'scheduled.skippedView': 'Pokaż',
+  'scheduled.retainedTitle': 'Z serwera, niewysłane',
+  'scheduled.retainedBody':
+    'Były w kolejce serwera, gdy poczta była przenoszona do sejfu, i nie zostaną wysłane same.',
+  'scheduled.retainedSend': 'Wyślij',
+  'scheduled.retainedConfirmNow': 'Wiadomość zostanie wysłana teraz.',
+  'scheduled.retainedConfirmAt': 'Wiadomość zostanie wysłana {date}.',
+  'scheduled.retainedQueued': 'Gotowe: wiadomość wyjdzie o zaplanowanej porze.',
+  'scheduled.retainedAlready':
+    'Wysłanie już zlecono, stąd lub z innego urządzenia, i nie można zlecić go ponownie.',
+  'scheduled.retainedError': 'Nie udało się wysłać. Spróbuj ponownie później.',
   'labels.title': 'Etykiety',
   'labels.whatTitle': 'Czym jest etykieta',
   'labels.whatBody':

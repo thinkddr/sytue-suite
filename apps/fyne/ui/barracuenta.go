@@ -411,7 +411,7 @@ func (c *cuentaBarra) cabecera(nombre, correo, org string, foto image.Image, e e
 // versal es el rótulo de sección en versalitas (`sytue-overline text-text-subtle`),
 // alineado con el texto de los ítems y no con el borde del panel.
 func (c *cuentaBarra) versal(clave string) fyne.CanvasObject {
-	rotulo := NuevoRotulo(Versalitas(c.t.T(clave, nil)), tema.TextoXS, SemiNegrita, "text-subtle")
+	rotulo := NuevoRotulo(c.t.T(clave, nil), tema.TextoXS, SemiNegrita, "text-subtle")
 	return container.New(sangria{X: MargenCuentaX, Y: tema.Espacio(1)}, rotulo)
 }
 

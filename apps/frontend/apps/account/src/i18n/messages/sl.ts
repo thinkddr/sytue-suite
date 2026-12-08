@@ -15,7 +15,7 @@ export const sl: AppCatalog<typeof en> = {
   'checkup.all_good': 'Vse je v redu: vaš račun je dobro zaščiten.',
   'checkup.dos_pasos': 'Preverjanje v dveh korakih je izklopljeno: za vstop zadošča geslo.',
   'checkup.recuperacion':
-    'Ni e-pošte ali telefona za obnovitev: če izgubite dostop, poti nazaj ne bo.',
+    'Brez dostopnega ključa ali e-pošte za obnovitev zunaj Sytue vas lahko pozabljeno geslo pusti zunaj: poštni predal Sytue se brez prijave ne odpre. Dodajte enega od obeh; z dostopnim ključem se prijavite brez gesla.',
   'checkup.sesiones': 'Seje, odprte v drugih napravah: {count}',
   'checkup.contrasenas_app': 'Gesla za aplikacije, neuporabljena 90 dni: {count}',
   'checkup.dispositivos': 'Zaupanja vredne naprave, ki jih ni bilo 90 dni: {count}',
@@ -82,6 +82,17 @@ export const sl: AppCatalog<typeof en> = {
     'Vaš shranjeni podpis bo izbrisan. Že podpisani dokumenti ga ohranijo; ko boste naslednjič podpisovali ročno, ga boste morali narisati znova.',
   'security.title': 'Varnost',
   'security.failed': 'Nekaj je šlo narobe. Poskusite znova.',
+  'security.too_many': 'Preveč poskusov. Počakajte nekaj minut in poskusite znova.',
+  'security.password.not_valid':
+    'Novo geslo ne izpolnjuje zahtev. Preglejte seznam in poskusite znova.',
+  'security.mfa.not_verified': 'Koda ali geslo ni pravilno.',
+  'security.mfa.already_on':
+    'Preverjanje v dveh korakih je že vklopljeno. Izklopite ga, preden ga znova nastavite.',
+  'security.mfa.code_wrong': 'Ta koda ni pravilna. Preverite uro naprave in poskusite znova.',
+  'security.mfa.no_setup': 'Nobena nastavitev ni v teku. Začnite znova.',
+  'security.mfa.not_on': 'Preverjanje v dveh korakih ni vklopljeno.',
+  'security.passkeys.only_factor':
+    'Ta dostopni ključ je vaš edini način za dokončanje preverjanja v dveh korakih. Najprej nastavite aplikacijo za preverjanje pristnosti ali izklopite preverjanje v dveh korakih.',
   'security.password.title': 'Geslo',
   'security.password.warning': 'Sprememba vas odjavi povsod, tudi tukaj.',
   'security.password.current': 'Trenutno geslo',
@@ -115,6 +126,8 @@ export const sl: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Za izklop vnesite trenutno kodo ali svoje geslo.',
   'security.mfa.code_or_password': 'Koda iz aplikacije',
   'security.mfa.new_codes': 'Nove obnovitvene kode',
+  'security.mfa.reautenticar':
+    'Preverjanje v dveh korakih je mogoče vklopiti ali ustvariti nove obnovitvene kode le kmalu po prijavi. Znova se prijavite in poskusite še enkrat.',
   'security.codes.title': 'Obnovitvene kode',
   'security.codes.once': 'Prikazane enkrat. Shranite jih na varno: vsaka deluje samo enkrat.',
   'security.codes.saved': 'Shranil sem jih',
@@ -197,6 +210,10 @@ export const sl: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Ta ključ je že registriran v tem računu.',
   'security.passkeys.no_soportado': 'Ta brskalnik ne podpira dostopnih ključev.',
   'security.passkeys.error': 'Dostopnega ključa ni bilo mogoče dodati. Poskusite znova.',
+  'security.passkeys.reautenticar':
+    'Dostopni ključ je mogoče dodati ali odstraniti le v petih minutah po prijavi. Znova se prijavite in poskusite še enkrat.',
+  'security.passkeys.sin_prf':
+    'Dostopni ključ je dodan. Uporabljate ga lahko za prijavo, ne more pa odpreti vaših šifriranih podatkov: ta overitelj ali ta brskalnik tega ne podpira. Dodajte drugega; ključ te naprave običajno ustreza.',
   'plan.title': 'Paket in prostor',
   'plan.loading': 'Nalaganje vašega paketa…',
   'plan.free': 'Brezplačni paket',

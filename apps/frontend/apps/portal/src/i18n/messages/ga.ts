@@ -788,7 +788,7 @@ export const ga: AppCatalog<typeof en> = {
     'Coinníonn cód nó eochair slándála chomh maith le do phasfhocal daoine eile amach.',
   'firstSteps.recovery.title': 'Cuir bealach leis chun do chuntas a aisghabháil',
   'firstSteps.recovery.body':
-    'Ríomhphost eile nó uimhir fóin póca chun filleadh isteach má dhéanann tú dearmad ar do phasfhocal.',
+    'Pas-eochair nó ríomhphost lasmuigh de Sytue, chun filleadh isteach má dhéanann tú dearmad ar do phasfhocal.',
   'firstSteps.photo.title': 'Cuir grianghraf próifíle leis',
   'firstSteps.photo.body':
     'Ionas go n-aithneoidh do chomhghleacaithe thú i ríomhphost, i gcomhráite agus i gcruinnithe.',

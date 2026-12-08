@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"strconv"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -74,7 +75,12 @@ func tiraDelPanel(c *Contenido) []pestanaDelPanel {
 		{PanelIndice, "pdf.panel.outline", len(c.Indice)},
 	}
 	if len(c.Adjuntos) > 0 {
-		tira = append(tira, pestanaDelPanel{PanelAdjuntos, "pdf.panel.attachments", len(c.Adjuntos)})
+		// En una cartera PDF los adjuntos son el documento: se llaman como ella.
+		clave := "pdf.panel.attachments"
+		if c.Portfolio != nil {
+			clave = "pdf.panel.portfolio"
+		}
+		tira = append(tira, pestanaDelPanel{PanelAdjuntos, clave, len(c.Adjuntos)})
 	}
 	return append(tira,
 		pestanaDelPanel{PanelComentarios, "pdf.panel.comments", len(c.Anotaciones)},
@@ -133,8 +139,9 @@ type PanelLateral struct {
 	editarP      *panelEditar
 	asistenteP   *panelAsistente
 	firmasP      *panelFirmas
-	// bajando es el adjunto que se está guardando; errorAdjunto, el fallo del último.
-	bajando, errorAdjunto string
+	// bajando es el adjunto que se está guardando, abriendo el que se está abriendo y
+	// errorAdjunto, el fallo del último.
+	bajando, abriendo, errorAdjunto string
 
 	raiz *fyne.Container
 }
@@ -197,9 +204,15 @@ func (p *PanelLateral) sinCapaDeTexto() bool {
 }
 
 // NuevoPanelLateral monta el panel sobre lo que devolvió `op: contenido`. Abre en
-// Páginas, como la web (`useState<PanelActivo>('miniaturas')`).
+// Páginas, como la web (`useState<PanelActivo>('miniaturas')`), salvo una cartera PDF,
+// que se abre por sus ficheros: su página es solo la portada. Se monta al abrir el
+// documento, no cada vez que se vuelve a leer tras un cambio (PonerContenido).
 func NuevoPanelLateral(t func(clave string, vars i18n.Vars) string, c *Contenido) *PanelLateral {
-	return &PanelLateral{t: t, c: c, on: PanelPaginas, PaginaActual: 1}
+	on := PanelPaginas
+	if c != nil && c.Portfolio != nil && len(c.Adjuntos) > 0 {
+		on = PanelAdjuntos
+	}
+	return &PanelLateral{t: t, c: c, on: on, PaginaActual: 1}
 }
 
 // RefrescarMiniatura repinta la miniatura de la página `n` cuando llega su dibujo.
@@ -388,65 +401,140 @@ func parrafoVacio(texto string, ancho float32) fyne.CanvasObject {
 
 // ---- Adjuntos ----
 
-// adjuntos es `Adjuntos`: una ficha por fichero, `gap-1.5`, cada una con «Guardar».
+// adjuntos es `Adjuntos`: una ficha por fichero, `gap-1.5`, cada una con «Guardar». En
+// una cartera PDF van por carpetas, con las columnas de su autor (portfolio.go).
 func (p *PanelLateral) adjuntos() fyne.CanvasObject {
 	if len(p.c.Adjuntos) == 0 {
 		return parrafoVacio(p.t("pdf.attachments.empty", nil), anchoUtil())
 	}
-	dentro := anchoUtil() - 2*tema.Borde - 2*tema.Espacio(2)
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	margen := ui.Margen{Izq: tema.Espacio(1), Der: tema.Espacio(1)}
+	nota := func(texto, token string) fyne.CanvasObject {
+		return container.New(margen, ui.NuevoParrafo(texto, tema.Texto2XS, ui.Normal, token, v).A(anchoUtil()-2*tema.Espacio(1)))
+	}
 	var partes []fyne.CanvasObject
+	if p.c.Portfolio != nil {
+		partes = append(partes, nota(p.t("pdf.portfolio.note", nil), "text-subtle"))
+	}
 	if p.errorAdjunto != "" {
-		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-		partes = append(partes, container.New(ui.Margen{Izq: tema.Espacio(1), Der: tema.Espacio(1)},
-			ui.NuevoParrafo(p.errorAdjunto, tema.Texto2XS, ui.Normal, "danger-text", v).A(anchoUtil()-2*tema.Espacio(1))))
+		partes = append(partes, nota(p.errorAdjunto, "danger-text"))
 	}
-	fichas := make([]fyne.CanvasObject, 0, len(p.c.Adjuntos))
-	for _, a := range p.c.Adjuntos {
-		lineas := []fyne.CanvasObject{rotuloRecortado(a.Nombre, tema.TextoXS, ui.Medio, "text", dentro)}
-		if a.Descripcion != "" {
-			lineas = append(lineas, rotuloRecortado(a.Descripcion, tema.Texto2XS, ui.Normal, "text-subtle", dentro))
+	for _, g := range porCarpetas(p.c.Adjuntos, p.c.Portfolio) {
+		var grupo []fyne.CanvasObject
+		if g.carpeta != "" {
+			titulo := strings.ReplaceAll(g.carpeta, "/", " › ")
+			grupo = append(grupo, container.New(ui.Margen{Izq: tema.Espacio(1), Der: tema.Espacio(1), Arr: tema.Espacio(1)},
+				rotuloRecortado(titulo, tema.Texto2XS, ui.Medio, "text-subtle", anchoUtil()-2*tema.Espacio(1))))
 		}
-		lineas = append(lineas, ui.NuevoRotulo(p.metaAdjunto(a), tema.Texto2XS, ui.Normal, "text-subtle"))
-		rotulo := "pdf.attachments.save"
-		if p.bajando == a.Nombre {
-			rotulo = "pdf.attachments.saving"
+		if len(g.adjuntos) == 0 {
+			grupo = append(grupo, nota(p.t("pdf.portfolio.emptyFolder", nil), "text-subtle"))
 		}
-		nombre := a.Nombre
-		guardar := botonPanel(p.t(rotulo, nil), tema.Texto2XS, tema.Espacio(1), func() { p.guardarAdjunto(nombre) })
-		guardar.Inerte = p.bajando != ""
-		lineas = append(lineas, container.New(ui.Margen{Arr: tema.Espacio(1.5)}, container.New(alPrincipio{}, guardar)))
-		fichas = append(fichas, nuevoRecuadro(container.New(ui.Columna{}, lineas...)))
+		for _, a := range g.adjuntos {
+			grupo = append(grupo, p.fichaAdjunto(a))
+		}
+		partes = append(partes, container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, grupo...))
 	}
-	partes = append(partes, container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, fichas...))
 	return container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, partes...)
 }
 
-// guardarAdjunto saca el fichero incrustado (`op: adjunto`) y lo deja en la carpeta de
-// descargas, que es lo que hace el navegador con `descargarBlob`: sin preguntar dónde, y
-// sin pisar uno que ya se llame igual.
-func (p *PanelLateral) guardarAdjunto(nombre string) {
+// fichaAdjunto es el `<li>` de un fichero: nombre, si es el documento inicial de la
+// cartera, descripción, tamaño, columnas y «Guardar»; si es un PDF, también «Abrir».
+func (p *PanelLateral) fichaAdjunto(a Adjunto) fyne.CanvasObject {
+	dentro := anchoUtil() - 2*tema.Borde - 2*tema.Espacio(2)
+	lineas := []fyne.CanvasObject{rotuloRecortado(a.Nombre, tema.TextoXS, ui.Medio, "text", dentro)}
+	if esInicial(a, p.c.Portfolio) {
+		lineas = append(lineas, ui.NuevoRotulo(p.t("pdf.portfolio.initial", nil), tema.Texto2XS, ui.Medio, "primary-text"))
+	}
+	if a.Descripcion != "" {
+		lineas = append(lineas, rotuloRecortado(a.Descripcion, tema.Texto2XS, ui.Normal, "text-subtle", dentro))
+	}
+	lineas = append(lineas, ui.NuevoRotulo(p.metaAdjunto(a), tema.Texto2XS, ui.Normal, "text-subtle"))
+	for _, l := range lineasDeColumnas(a, p.c.Portfolio, p.idioma()) {
+		lineas = append(lineas, rotuloRecortado(l, tema.Texto2XS, ui.Normal, "text-subtle", dentro))
+	}
+	ocupado := p.bajando != "" || p.abriendo != ""
+	rotulo := "pdf.attachments.save"
+	if p.bajando == idDeAdjunto(a) {
+		rotulo = "pdf.attachments.saving"
+	}
+	guardar := botonPanel(p.t(rotulo, nil), tema.Texto2XS, tema.Espacio(1), func() { p.guardarAdjunto(a) })
+	guardar.Inerte = ocupado
+	botones := []fyne.CanvasObject{guardar}
+	if esPDF(a) && p.pant != nil && p.pant.AlAbrirRuta != nil {
+		rotulo = "pdf.attachments.open"
+		if p.abriendo == idDeAdjunto(a) {
+			rotulo = "pdf.working"
+		}
+		abrir := botonPanel(p.t(rotulo, nil), tema.Texto2XS, tema.Espacio(1), func() { p.abrirAdjunto(a) })
+		abrir.Inerte = ocupado
+		botones = append(botones, abrir)
+	}
+	lineas = append(lineas, container.New(ui.Margen{Arr: tema.Espacio(1.5)},
+		container.New(alPrincipio{}, container.New(ui.Fila{Hueco: tema.Espacio(1.5)}, botones...))))
+	return nuevoRecuadro(container.New(ui.Columna{}, lineas...))
+}
+
+// abrirAdjunto abre un PDF de dentro como la web: deja una copia en la carpeta «PDF» de
+// Drive ([SubirYAbrir]), que es como se abre aquí lo que no está en Drive, y la abre en
+// esta misma ventana ([Pantalla.AlAbrirRuta], como la copia que deja una operación).
+func (p *PanelLateral) abrirAdjunto(a Adjunto) {
 	pant := p.pant
-	if pant == nil || pant.doc == nil {
+	if pant == nil || pant.doc == nil || pant.AlAbrirRuta == nil {
 		return
 	}
-	p.bajando, p.errorAdjunto = nombre, ""
+	p.abriendo, p.errorAdjunto = idDeAdjunto(a), ""
 	p.Recomponer()
 	doc := pant.doc
 	go func() {
 		ctx, parar := context.WithTimeout(pant.ctx, plazo)
 		defer parar()
-		datos, err := doc.Binario(ctx, "/pdf/attachment", map[string]string{"nombre": nombre})
+		var ruta string
+		datos, err := doc.Binario(ctx, "/pdf/attachment", camposDeAdjunto(a))
+		if err == nil {
+			var copia *Documento
+			if copia, err = SubirYAbrir(ctx, doc.pdf, a.Nombre, datos); err == nil {
+				ruta = copia.Ruta()
+			}
+		}
+		fyne.Do(func() {
+			defer pant.avisarRed()
+			p.abriendo = ""
+			if err != nil {
+				p.errorAdjunto = p.t("pdf.open.failed", nil)
+				p.Recomponer()
+				return
+			}
+			pant.AlAbrirRuta(ruta)
+		})
+	}()
+}
+
+// guardarAdjunto saca el fichero incrustado (`op: adjunto`) y lo deja en la carpeta de
+// descargas, que es lo que hace el navegador con `descargarBlob`: sin preguntar dónde, y
+// sin pisar uno que ya se llame igual.
+func (p *PanelLateral) guardarAdjunto(a Adjunto) {
+	pant := p.pant
+	if pant == nil || pant.doc == nil {
+		return
+	}
+	p.bajando, p.errorAdjunto = idDeAdjunto(a), ""
+	p.Recomponer()
+	doc := pant.doc
+	go func() {
+		ctx, parar := context.WithTimeout(pant.ctx, plazo)
+		defer parar()
+		datos, err := doc.Binario(ctx, "/pdf/attachment", camposDeAdjunto(a))
 		if err == nil {
 			var carpeta string
 			if carpeta, err = ficheros.Carpeta(); err == nil {
-				_, err = ficheros.Guardar(carpeta, nombre, bytes.NewReader(datos))
+				_, err = ficheros.Guardar(carpeta, a.Nombre, bytes.NewReader(datos))
 			}
 		}
 		fyne.Do(func() {
 			defer pant.avisarRed()
 			p.bajando = ""
 			if err != nil {
-				p.errorAdjunto = p.t("pdf.attachments.failed", i18n.Vars{"name": nombre})
+				p.errorAdjunto = p.t("pdf.attachments.failed", i18n.Vars{"name": a.Nombre})
 			}
 			p.Recomponer()
 		})

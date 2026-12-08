@@ -221,7 +221,7 @@
   "firstSteps.mfa.title": "Aktivera tvåstegsverifiering",
   "firstSteps.photo.body": "Så att dina kollegor känner igen dig i mejl, chattar och möten.",
   "firstSteps.photo.title": "Lägg till en profilbild",
-  "firstSteps.recovery.body": "En extra e-postadress eller ett mobilnummer så att du kommer in igen om du glömmer lösenordet.",
+  "firstSteps.recovery.body": "En nyckel eller en e-postadress utanför Sytue, så att du kommer in igen om du glömmer lösenordet.",
   "firstSteps.recovery.title": "Lägg till ett sätt att återställa kontot",
   "firstSteps.title": "Första stegen",
   "inbox.actionsOf": "Åtgärder för ”{title}”",

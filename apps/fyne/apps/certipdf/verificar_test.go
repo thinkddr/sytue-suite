@@ -35,6 +35,9 @@ type motorDeFirmas struct {
 	hayFichero    atomic.Bool
 	cambios       atomic.Int32
 	invalidaVista atomic.Bool
+	// ltv cuenta las validaciones a largo plazo y sellado dice si alguna pidió sello.
+	ltv    atomic.Int32
+	sellar atomic.Bool
 }
 
 func (m *motorDeFirmas) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -63,6 +66,16 @@ func (m *motorDeFirmas) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		m.invalidaVista.Store(true)
 		_, _ = io.WriteString(w, "%PDF-modificado")
+	case r.URL.Path == "/api/v1/pdf/ltv":
+		m.ltv.Add(1)
+		m.sellar.Store(m.sellar.Load() || r.FormValue("sellar") == "1")
+		for k, v := range map[string]string{
+			"X-Sytue-Ltv-Firmas": "2", "X-Sytue-Ltv-Preguntados": "0", "X-Sytue-Ltv-Sin-Revocacion": "1",
+			"X-Sytue-Ltv-Sellado": "false", "X-Sytue-Ltv-En-Linea": "false",
+		} {
+			w.Header().Set(k, v)
+		}
+		_, _ = io.WriteString(w, "%PDF-con-dss")
 	case strings.HasPrefix(r.URL.Path, "/api/v1/folders/"):
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"id":"f-1","name":"a.pdf"}`)
@@ -103,20 +116,38 @@ func abrirConFirmas(t *testing.T, m *motorDeFirmas) (*Pantalla, chan struct{}, f
 	return p, listo, func() { w.Close(); srv.Close() }
 }
 
-// textosDelPanel son los párrafos y botones que se ven en el panel abierto, en orden.
+// textosDelPanel son los párrafos y botones que se ven en el panel abierto, en orden. El
+// botón de la validación a largo plazo, que va siempre al pie, se mira aparte (botonLTV):
+// estos botones son los de verificar.
 func textosDelPanel(p *Pantalla) (textos []string, botones []*ui.Boton, parrafos []*ui.Parrafo) {
 	fyne.DoAndWait(func() {
+		ltv := p.t("pdf.ltv.run")
 		todos(p.panel.Objeto(), func(o fyne.CanvasObject) {
 			switch x := o.(type) {
 			case *ui.Parrafo:
 				textos = append(textos, x.Texto)
 				parrafos = append(parrafos, x)
 			case *ui.Boton:
-				botones = append(botones, x)
+				if x.Texto != ltv {
+					botones = append(botones, x)
+				}
 			}
 		})
 	})
 	return textos, botones, parrafos
+}
+
+// botonLTV es el botón «Añadir validación a largo plazo» del panel, o nil.
+func botonLTV(p *Pantalla) (b *ui.Boton) {
+	fyne.DoAndWait(func() {
+		ltv := p.t("pdf.ltv.run")
+		todos(p.panel.Objeto(), func(o fyne.CanvasObject) {
+			if x, ok := o.(*ui.Boton); ok && x.Texto == ltv {
+				b = x
+			}
+		})
+	})
+	return b
 }
 
 func pulsarVerificar(t *testing.T, p *Pantalla, listo chan struct{}) {
@@ -189,9 +220,101 @@ func TestVerificarSoloCorreAlPulsar(t *testing.T) {
 			t.Errorf("sale una clave o un código en bruto: %q", t1)
 		}
 	}
-	if textos[len(textos)-1] != tr("pdf.verify.revocation", nil) {
-		t.Errorf("la nota de la revocación va al pie y lo último es %q", textos[len(textos)-1])
+	if pie := pieDelInforme(textos, tr); pie != tr("pdf.verify.revocation", nil) {
+		t.Errorf("la nota de la revocación va al pie y lo último es %q", pie)
 	}
+}
+
+// TestAnadirValidacionALargoPlazo: el botón del pie —antes y después de verificar, como en
+// la web— pide la validación al motor en el MISMO fichero, sin sello en la edición
+// conectada (no hay casilla), y el aviso cuenta lo reunido y, sobre todo, lo que falta y
+// por qué. El informe de antes se tira: ya no dice lo que hay dentro.
+func TestAnadirValidacionALargoPlazo(t *testing.T) {
+	m := &motorDeFirmas{informe: informeDePrueba}
+	p, listo, cerrar := abrirConFirmas(t, m)
+	defer cerrar()
+	tr := traductorES(t)
+	if botonLTV(p) == nil {
+		t.Fatal("antes de verificar falta «Añadir validación a largo plazo»")
+	}
+	textos, _, _ := textosDelPanel(p)
+	if slices.ContainsFunc(textos, func(s string) bool { return strings.Contains(s, "B-LTA") }) {
+		t.Error("la edición conectada ofrece sellar el documento sin autoridad que lo haga")
+	}
+	pulsarVerificar(t, p, listo)
+	b := botonLTV(p)
+	if b == nil {
+		t.Fatal("con el informe falta «Añadir validación a largo plazo»")
+	}
+	fyne.DoAndWait(func() { b.Tapped(nil) })
+	esperarRed(t, listo) // la validación
+	esperarRed(t, listo) // recarga de contenido
+	esperarRed(t, listo) // recarga de lote
+	if m.ltv.Load() != 1 || m.sellar.Load() {
+		t.Fatalf("validaciones=%d con sello=%v; quería una, sin sello", m.ltv.Load(), m.sellar.Load())
+	}
+	var aviso string
+	fyne.DoAndWait(func() { aviso = p.Aviso })
+	for _, quiero := range []string{
+		tr("pdf.saved.ltv", i18n.Vars{"count": 2}), tr("pdf.saved.ltv.missing", i18n.Vars{"count": 1}),
+		tr("pdf.saved.ltv.offline", nil), tr("pdf.saved.annotated", nil),
+	} {
+		if !strings.Contains(aviso, quiero) {
+			t.Errorf("el aviso no dice %q: %q", quiero, aviso)
+		}
+	}
+	if strings.Contains(aviso, tr("pdf.saved.ltv.stamped", nil)) || strings.Contains(aviso, "pdf.") {
+		t.Errorf("el aviso dice de más: %q", aviso)
+	}
+	if _, botones, _ := textosDelPanel(p); len(botones) != 1 {
+		t.Errorf("tras añadir la validación sigue el informe de antes: %d botones de verificar", len(botones))
+	}
+}
+
+// TestLaValidacionLargoPlazoSellaConLaAutoridadLocal: con una autoridad de sellado
+// elegida en la edición local, la casilla la nombra y, marcada, la petición pide el
+// sello de documento (B-LTA). Sin marcarla, no.
+func TestLaValidacionLargoPlazoSellaConLaAutoridadLocal(t *testing.T) {
+	m := &motorDeFirmas{informe: informeDePrueba}
+	p, listo, cerrar := abrirConFirmas(t, m)
+	defer cerrar()
+	tr := traductorES(t)
+	fyne.DoAndWait(func() {
+		p.SelloDeTiempo = &AjusteSello{Leer: func() (string, []AutoridadSello) {
+			return "https://tsa.example/", []AutoridadSello{{Nombre: "TSA de prueba", URL: "https://tsa.example/"}}
+		}}
+		p.panel.firmasP.rehacer()
+	})
+	var casilla *casillaNativa
+	fyne.DoAndWait(func() {
+		todos(p.panel.Objeto(), func(o fyne.CanvasObject) {
+			if c, ok := o.(*casillaNativa); ok && c.rotulo == tr("pdf.ltv.stamp", i18n.Vars{"authority": "TSA de prueba"}) {
+				casilla = c
+			}
+		})
+	})
+	if casilla == nil {
+		t.Fatal("con autoridad local no se ofrece sellar el documento")
+	}
+	fyne.DoAndWait(func() { casilla.AlPulsar() })
+	b := botonLTV(p)
+	fyne.DoAndWait(func() { b.Tapped(nil) })
+	esperarRed(t, listo) // la validación
+	esperarRed(t, listo) // recarga de contenido
+	esperarRed(t, listo) // recarga de lote
+	if m.ltv.Load() != 1 || !m.sellar.Load() {
+		t.Errorf("validaciones=%d con sello=%v; con la casilla marcada se pide sello", m.ltv.Load(), m.sellar.Load())
+	}
+}
+
+// pieDelInforme es lo último del informe, justo antes de la validación a largo plazo, que
+// va detrás de todo como en la web.
+func pieDelInforme(textos []string, tr TraductorVars) string {
+	i := slices.Index(textos, tr("pdf.ltv.title", nil))
+	if i < 1 || textos[len(textos)-1] != tr("pdf.ltv.help", nil) {
+		return "(sin la validación a largo plazo al final)"
+	}
+	return textos[i-1]
 }
 
 // TestElVeredictoVaEnTextoYEnSuTono: «válida» en verde, «modificada» en rojo y «sin
@@ -372,6 +495,101 @@ func TestLasPiezasDeLaVerificacion(t *testing.T) {
 	}
 }
 
+// informeConListaUE es el de un despliegue con la lista de la UE activada: una firma que
+// la lista respalda como cualificada, con la copia de su país caducada y un sello que
+// respaldan las anclas; otra que no es de confianza, y que no dice de dónde vendría.
+const informeConListaUE = `{"anclas":true,
+ "lista_ue":{"disponible":true,"copia":"2026-12-01T09:00:00Z","de_cache":true,"paises":30,"fuera":["CY","EL"]},
+ "firmas":[
+ {"nombre":"Ana Pérez","tipo":"pades","veredicto":"valida","integra":true,"cubre_todo":true,"confianza":"confiable",
+  "fuente_confianza":{"tipo":"lista_ue","pais":"ES","prestador":"Izenpe","servicio":"CA de ciudadanos","copia":"2026-12-01T09:00:00Z","copia_caducada":true},
+  "nivel":"cualificada",
+  "firmante":{"sujeto":"Ana Pérez","emisor":"Izenpe","serie":"01","desde":"2026-01-01T00:00:00Z","hasta":"2028-01-01T00:00:00Z"},
+  "sello":{"fecha":"2026-09-10T10:30:00Z","autoridad":"Izenpe TSA","integro":true,"confianza":"confiable","fuente":{"tipo":"anclas"}},
+  "cambios":{"bytes_firmados":10,"bytes_totales":10,"revisiones":0,"alcance":"ninguno"}},
+ {"nombre":"Luis Gómez","tipo":"pades","veredicto":"indeterminada","motivos":["no_confiable"],"integra":true,"cubre_todo":true,"confianza":"no_confiable",
+  "fuente_confianza":{"tipo":"sistema"},
+  "cambios":{"bytes_firmados":10,"bytes_totales":10,"revisiones":0,"alcance":"ninguno"}}]}`
+
+// TestLaFichaDiceQuienRespaldaAlFirmante (ADR 0094): con la lista de la UE, la ficha
+// dice país, prestador y servicio, que la firma es cualificada y que la copia de ese país
+// está caducada; el sello, quién respalda a su autoridad; y bajo el informe, de cuándo es
+// la copia de la lista (la guardada, porque no se pudo renovar) y qué países se quedaron
+// fuera, en lugar del «sin lista de confianza». Una firma que no es de confianza no
+// enseña ninguna fuente, aunque el motor mandara una.
+func TestLaFichaDiceQuienRespaldaAlFirmante(t *testing.T) {
+	m := &motorDeFirmas{informe: informeConListaUE}
+	p, listo, cerrar := abrirConFirmas(t, m)
+	defer cerrar()
+	tr := traductorES(t)
+	pulsarVerificar(t, p, listo)
+	textos, _, _ := textosDelPanel(p)
+
+	lista := tr("pdf.verify.source.eu", i18n.Vars{"country": "ES", "provider": "Izenpe", "service": "CA de ciudadanos"})
+	for _, quiero := range []string{
+		tr("pdf.verify.trust", i18n.Vars{"source": lista}),
+		tr("pdf.verify.qualified", nil),
+		tr("pdf.verify.source.stale", i18n.Vars{"country": "ES"}),
+		tr("pdf.verify.trustTimestamp", i18n.Vars{"source": tr("pdf.verify.source.anchors", nil)}),
+		tr("pdf.verify.euList.offline", i18n.Vars{"date": fechaCorta("2026-12-01T09:00:00Z", "es")}),
+		tr("pdf.verify.euList.out", i18n.Vars{"countries": "CY, EL"}),
+	} {
+		if !slices.Contains(textos, quiero) {
+			t.Errorf("el informe no dice %q; dice %q", quiero, textos)
+		}
+	}
+	sistema := tr("pdf.verify.trust", i18n.Vars{"source": tr("pdf.verify.source.system", nil)})
+	if slices.Contains(textos, sistema) || slices.Contains(textos, tr("pdf.verify.noAnchors", nil)) {
+		t.Errorf("sale una fuente para una firma que no es de confianza, o el «sin lista»: %q", textos)
+	}
+	for _, t1 := range textos {
+		if strings.Contains(t1, "pdf.") || strings.Contains(t1, "{") {
+			t.Errorf("sale una clave o una variable sin poner: %q", t1)
+		}
+	}
+
+	// Activada pero sin ninguna copia todavía: lo dice, y no además que no hay lista.
+	sinCopia := &motorDeFirmas{informe: `{"anclas":false,"lista_ue":{"disponible":false},"firmas":[
+	 {"nombre":"Ana Pérez","tipo":"pades","veredicto":"indeterminada","motivos":["sin_anclas"],"integra":true,"cubre_todo":true,"confianza":"sin_anclas",
+	  "cambios":{"bytes_firmados":10,"bytes_totales":10,"revisiones":0,"alcance":"ninguno"}}]}`}
+	p2, listo2, cerrar2 := abrirConFirmas(t, sinCopia)
+	defer cerrar2()
+	pulsarVerificar(t, p2, listo2)
+	textos, _, _ = textosDelPanel(p2)
+	if !slices.Contains(textos, tr("pdf.verify.euList.none", nil)) || slices.Contains(textos, tr("pdf.verify.noAnchors", nil)) {
+		t.Errorf("activada sin copia: %q", textos)
+	}
+}
+
+// TestLaFuenteYLaListaUESonLasDeLaWeb: las mismas decisiones que `textoDeFuente` y
+// `avisoDeListaUE` de la web; una fuente desconocida no se enseña y «caducada» manda
+// sobre «la copia guardada».
+func TestLaFuenteYLaListaUESonLasDeLaWeb(t *testing.T) {
+	if _, ok := textoDeFuente(nil); ok {
+		t.Error("sin fuente se enseña una")
+	}
+	if _, ok := textoDeFuente(&FuenteConfianza{Tipo: "inventada"}); ok {
+		t.Error("una fuente desconocida se enseña")
+	}
+	if tx, _ := textoDeFuente(&FuenteConfianza{Tipo: "lista_ue", Pais: "PT", Prestador: "P", Servicio: "S"}); tx.clave != "pdf.verify.source.eu" ||
+		tx.vars["country"] != "PT" || tx.vars["provider"] != "P" || tx.vars["service"] != "S" {
+		t.Errorf("lista de la UE: %+v", tx)
+	}
+	if _, ok := avisoDeListaUE(nil, "es"); ok {
+		t.Error("sin la lista activada el informe habla de ella")
+	}
+	for e, quiero := range map[*EstadoListaUE]string{
+		{}:                                "pdf.verify.euList.none",
+		{Disponible: true}:                "pdf.verify.euList.copy",
+		{Disponible: true, DeCache: true}: "pdf.verify.euList.offline",
+		{Disponible: true, DeCache: true, Caducada: true}: "pdf.verify.euList.stale",
+	} {
+		if tx, _ := avisoDeListaUE(e, "es"); tx.clave != quiero {
+			t.Errorf("%+v: %s; quiero %s", *e, tx.clave, quiero)
+		}
+	}
+}
+
 // TestElInformeDelMotorSeLeeEntero: el JSON del motor llega a los tipos de aquí sin
 // perder campos —las etiquetas son las suyas— y `firmas: null` es una lista vacía.
 func TestElInformeDelMotorSeLeeEntero(t *testing.T) {
@@ -387,9 +605,104 @@ func TestElInformeDelMotorSeLeeEntero(t *testing.T) {
 	if r.Firmas[0].Sello == nil || !r.Firmas[0].Sello.Integro || r.Firmas[0].Sello.Autoridad != "Izenpe TSA" {
 		t.Error("el sello no llegó")
 	}
+	var conLista InformeVerificacion
+	if err := json.Unmarshal([]byte(informeConListaUE), &conLista); err != nil {
+		t.Fatal(err)
+	}
+	if fu, e := conLista.Firmas[0].FuenteConfianza, conLista.ListaUE; fu == nil || fu.Pais != "ES" || fu.Prestador != "Izenpe" || !fu.CopiaCaducada ||
+		conLista.Firmas[0].Nivel != "cualificada" || conLista.Firmas[0].Sello.Fuente == nil || e == nil || !e.DeCache || e.Paises != 30 || len(e.Fuera) != 2 {
+		t.Errorf("la fuente de confianza no llegó entera: %+v", conLista)
+	}
 	var vacio InformeVerificacion
 	if err := json.Unmarshal([]byte(`{"firmas":null,"anclas":true}`), &vacio); err != nil || len(vacio.Firmas) != 0 || !vacio.Anclas {
 		t.Errorf("firmas null: %+v, %v", vacio, err)
+	}
+}
+
+// informeEnLinea son tres firmas que cubren lo que la consulta en línea sabe decir
+// (ADR 0093): no revocado según el OCSP del emisor, revocado según su CRL con motivo, y
+// no comprobado, que NO invalida: esa firma sigue «válida».
+const informeEnLinea = `{"anclas":true,"revocacion_en_linea":true,"firmas":[
+ {"nombre":"Ana Pérez","tipo":"pades","veredicto":"valida","integra":true,"cubre_todo":true,"confianza":"confiable",
+  "revocacion":"vigente","revocacion_fecha":"2026-09-10T10:30:00Z","revocacion_origen":"en_linea","revocacion_fuente":"ocsp",
+  "cambios":{"bytes_firmados":10,"bytes_totales":10,"revisiones":0,"alcance":"ninguno"}},
+ {"nombre":"Luis Gómez","tipo":"pades","veredicto":"invalida","motivos":["revocado"],"integra":true,"cubre_todo":true,"confianza":"confiable",
+  "revocacion":"revocado","revocacion_fecha":"2026-08-01T00:00:00Z","revocacion_origen":"en_linea","revocacion_fuente":"crl",
+  "revocacion_motivo":"clave_comprometida",
+  "cambios":{"bytes_firmados":10,"bytes_totales":10,"revisiones":0,"alcance":"ninguno"}},
+ {"nombre":"Eva Ruiz","tipo":"pades","veredicto":"valida","integra":true,"cubre_todo":true,"confianza":"confiable",
+  "revocacion_no_comprobada":"sin_respuesta",
+  "cambios":{"bytes_firmados":10,"bytes_totales":10,"revisiones":0,"alcance":"ninguno"}}]}`
+
+// TestLaRevocacionEnLineaSeDiceEnLaFicha: la ficha dice de dónde sale lo que se sabe de
+// la revocación —«comprobado en línea» con su fuente y fecha, o revocado con su motivo en
+// rojo—, que no se pudo comprobar sin tocar el veredicto, y el pie cambia de descargo.
+func TestLaRevocacionEnLineaSeDiceEnLaFicha(t *testing.T) {
+	m := &motorDeFirmas{informe: informeEnLinea}
+	p, listo, cerrar := abrirConFirmas(t, m)
+	defer cerrar()
+	pulsarVerificar(t, p, listo)
+	tr := traductorES(t)
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	textos, _, parrafos := textosDelPanel(p)
+
+	vigente := tr("pdf.verify.notRevokedOnline", i18n.Vars{"source": "OCSP", "date": fechaCorta("2026-09-10T10:30:00Z", "es")})
+	revocado := tr("pdf.verify.revokedOnline", i18n.Vars{"source": "CRL", "date": fechaCorta("2026-08-01T00:00:00Z", "es")})
+	for texto, tinta := range map[string]string{
+		vigente:  "text-subtle",
+		revocado: "danger-text",
+		tr("pdf.verify.revocationReason.clave_comprometida", nil): "text-subtle",
+		tr("pdf.verify.revocationUnchecked", nil):                 "text-subtle",
+	} {
+		i := slices.Index(textos, texto)
+		if i < 0 {
+			t.Errorf("la ficha no dice %q; dice %q", texto, textos)
+			continue
+		}
+		if got := parrafos[i].Tinta; got != tema.Color(tinta, v) {
+			t.Errorf("%q se pinta %v; su tono es %s", texto, got, tinta)
+		}
+	}
+	if pie := pieDelInforme(textos, tr); pie != tr("pdf.verify.revocationOnline", nil) || slices.Contains(textos, tr("pdf.verify.revocation", nil)) {
+		t.Errorf("con la consulta encendida el pie lo dice; lo último es %q", pie)
+	}
+	// No comprobado no es un fallo: la ficha de Eva Ruiz sigue encabezada por «válida».
+	if i := slices.Index(textos, "Eva Ruiz"); i < 1 || textos[i-1] != tr("pdf.verify.verdict.valida", nil) {
+		t.Error("«no se pudo comprobar en línea» cambió el veredicto de la firma")
+	}
+}
+
+// TestLasLineasDeRevocacion: lo mismo que `lineasDeRevocacion` de la web, caso a caso.
+func TestLasLineasDeRevocacion(t *testing.T) {
+	zonaDeFechas = time.UTC
+	defer func() { zonaDeFechas = nil }()
+	claves := func(fi FirmaVerificada) (out []string) {
+		for _, l := range lineasDeRevocacion(fi, "es") {
+			fuente, _ := l.vars["source"].(string)
+			out = append(out, l.clave+"|"+l.tinta+"|"+fuente)
+		}
+		return out
+	}
+	for _, c := range []struct {
+		fi   FirmaVerificada
+		want []string
+	}{
+		{FirmaVerificada{}, nil},
+		{FirmaVerificada{Revocacion: "vigente"}, []string{"pdf.verify.notRevoked|text-subtle|"}},
+		{FirmaVerificada{Revocacion: "vigente", RevocacionOrigen: "en_linea", RevocacionFuente: "crl"}, []string{"pdf.verify.notRevokedOnline|text-subtle|CRL"}},
+		{FirmaVerificada{Revocacion: "revocado", RevocacionMotivo: "inventado"}, []string{"pdf.verify.revokedEmbedded|danger-text|"}},
+		{
+			FirmaVerificada{Revocacion: "revocado", RevocacionOrigen: "en_linea", RevocacionMotivo: "sustituido"},
+			[]string{"pdf.verify.revokedOnline|danger-text|OCSP", "pdf.verify.revocationReason.sustituido|text-subtle|"},
+		},
+		{FirmaVerificada{RevocacionNoComprobada: "limite"}, []string{"pdf.verify.revocationUnchecked|text-subtle|"}},
+	} {
+		if got := claves(c.fi); !slices.Equal(got, c.want) {
+			t.Errorf("%+v: %q; la web da %q", c.fi, got, c.want)
+		}
+	}
+	if claveDelPieDeRevocacion(nil) != "pdf.verify.revocation" || claveDelPieDeRevocacion(&InformeVerificacion{RevocacionEnLinea: true}) != "pdf.verify.revocationOnline" {
+		t.Error("el pie no sigue a revocacion_en_linea")
 	}
 }
 
@@ -398,11 +711,26 @@ func TestElInformeDelMotorSeLeeEntero(t *testing.T) {
 // añade un código y aquí no, o un idioma se queda sin una frase, una pantalla de seguridad
 // enseñaría una clave.
 func TestLasClavesDeLaVerificacionExistenEnTodosLosIdiomas(t *testing.T) {
-	claves := make([]string, 0, 16+len(motivosDelCatalogo))
+	claves := make([]string, 0, 24+len(motivosDelCatalogo)+len(motivosDeBaja))
 	claves = append(claves,
 		"pdf.verify.run", "pdf.verify.running", "pdf.verify.error", "pdf.verify.certificate", "pdf.verify.validity",
 		"pdf.verify.timestamp", "pdf.verify.noTimestamp", "pdf.verify.changesAllowed", "pdf.verify.changesPages",
-		"pdf.verify.changesObjects", "pdf.verify.noAnchors", "pdf.verify.revocation")
+		"pdf.verify.changesObjects", "pdf.verify.noAnchors", "pdf.verify.revocation", "pdf.verify.revocationOnline",
+		"pdf.verify.notRevoked", "pdf.verify.notRevokedOnline", "pdf.verify.revokedEmbedded", "pdf.verify.revokedOnline",
+		"pdf.verify.revocationUnchecked",
+		"pdf.verify.trust", "pdf.verify.trustTimestamp", "pdf.verify.qualified", "pdf.verify.source.stale",
+		"pdf.verify.euList.out")
+	for _, c := range motivosDeBaja {
+		claves = append(claves, c)
+	}
+	for _, f := range []*FuenteConfianza{{Tipo: "anclas"}, {Tipo: "lista_ue"}, {Tipo: "sistema"}} {
+		tx, _ := textoDeFuente(f)
+		claves = append(claves, tx.clave)
+	}
+	for _, e := range []*EstadoListaUE{{}, {Disponible: true}, {Disponible: true, DeCache: true}, {Disponible: true, Caducada: true}} {
+		tx, _ := avisoDeListaUE(e, "es")
+		claves = append(claves, tx.clave)
+	}
 	for _, v := range []Veredicto{VeredictoValida, VeredictoIndeterminada, VeredictoModificada, VeredictoInvalida} {
 		claves = append(claves, claveDeVeredicto(v))
 	}
@@ -521,5 +849,51 @@ func TestEl409DeInvalidarFirmasPreguntaAntesDeRepetir(t *testing.T) {
 	}
 	if m.cambios.Load() != 3 || !m.invalidaVista.Load() {
 		t.Errorf("tras confirmar: cambios=%d (quiero 3) invalidaVista=%v", m.cambios.Load(), m.invalidaVista.Load())
+	}
+}
+
+// TestLaImagenIlegibleAlCensurarSePregunta: el 409 `pdf_redaction_unreadable_image` se
+// pregunta como el de las firmas, con su propio botón, y no se vuelve a preguntar
+// cuando el cambio ya lleva la confirmación (`imagenes_ilegibles=quitar`).
+func TestLaImagenIlegibleAlCensurarSePregunta(t *testing.T) {
+	m := &motorDeFirmas{informe: informeDePrueba}
+	p, _, cerrar := abrirConFirmas(t, m)
+	defer cerrar()
+	e := &api.Error{Status: 409, Body: `{"code":"pdf_redaction_unreadable_image","message":"x"}`}
+	cambio := api.PDFCambio{Op: "redactar"}
+	var pregunta bool
+	fyne.DoAndWait(func() { pregunta = p.preguntarSiInvalidaFirmas(e, cambio, "", nil) })
+	if !pregunta {
+		t.Fatal("la imagen que solo se puede quitar entera no se pregunta")
+	}
+	var dlg *ui.Dialogo
+	var cancelar, quitar *ui.Boton
+	fyne.DoAndWait(func() {
+		c := fyne.CurrentApp().Driver().CanvasForObject(p.raiz)
+		if c == nil || c.Overlays().Top() == nil {
+			return
+		}
+		todos(c.Overlays().Top(), func(o fyne.CanvasObject) {
+			switch x := o.(type) {
+			case *ui.Dialogo:
+				dlg = x
+			case *ui.Boton:
+				switch x.Texto {
+				case p.t("ui.cancel"):
+					cancelar = x
+				case p.t("pdf.redact.unreadable.apply"):
+					quitar = x
+				}
+			}
+		})
+	})
+	if dlg == nil || cancelar == nil || quitar == nil {
+		t.Fatalf("no está abierta la confirmación de quitar la imagen (dlg=%v cancelar=%v quitar=%v)", dlg != nil, cancelar != nil, quitar != nil)
+	}
+	fyne.DoAndWait(func() { cancelar.Tapped(nil) })
+	cambio.Campos = map[string]string{"imagenes_ilegibles": "quitar"}
+	fyne.DoAndWait(func() { pregunta = p.preguntarSiInvalidaFirmas(e, cambio, "", nil) })
+	if pregunta {
+		t.Error("con la confirmación ya dada se vuelve a preguntar")
 	}
 }

@@ -612,6 +612,28 @@ export const et: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Tühistamiseks on liiga hilja; sõnum on juba teele läinud',
   'scheduled.timeUpdated': 'Aeg uuendatud',
   'scheduled.rescheduleGone': 'Aja muutmiseks on liiga hilja; sõnum on juba teele läinud',
+  'scheduled.skippedTitle': 'Ei saadeta',
+  'scheduled.skippedTraspaso':
+    'Saatmata: see tühistati, kui su post viidi hoidlasse või hoidla tühjendati. Kui seda on veel vaja, kirjuta see uuesti.',
+  'scheduled.skippedDudoso':
+    'See võib olla saadetud. Kontrolli saadetud kirju, enne kui selle uuesti kirjutad.',
+  'scheduled.skippedCancelando':
+    'Tühistamisel: siit seda ei saadeta ja see tühistatakse kohe, kui saatmisserver vastab.',
+  'scheduled.skippedNoVale': 'Siit ei saa seda saata.',
+  'scheduled.skippedDiscard': 'Eemalda loendist',
+  'scheduled.skippedDiscardError': 'Loendist eemaldamine ei õnnestunud. Proovi hiljem uuesti.',
+  'scheduled.skippedNotice': 'Ajastatud saatmistes on midagi üle vaadata.',
+  'scheduled.skippedView': 'Vaata',
+  'scheduled.retainedTitle': 'Serverist, saatmata',
+  'scheduled.retainedBody':
+    'Need olid serveri järjekorras, kui su post viidi hoidlasse, ega lähe ise teele.',
+  'scheduled.retainedSend': 'Saada',
+  'scheduled.retainedConfirmNow': 'See läheb teele kohe.',
+  'scheduled.retainedConfirmAt': 'See läheb teele {date}.',
+  'scheduled.retainedQueued': 'Valmis: see läheb teele määratud ajal.',
+  'scheduled.retainedAlready':
+    'Saatmist on juba palutud, siit või teisest seadmest, ja seda ei saa uuesti paluda.',
+  'scheduled.retainedError': 'Saatmine ebaõnnestus. Proovi hiljem uuesti.',
   'labels.title': 'Sildid',
   'labels.whatTitle': 'Mis on silt',
   'labels.whatBody':

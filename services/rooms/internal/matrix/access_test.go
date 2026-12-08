@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/services/rooms/internal/domain"
 )
 
@@ -168,5 +169,54 @@ func TestStorageWithdrawalFailsClosedOnIncompleteDevicesAndSafeProviderErrors(t 
 				t.Fatal("incomplete revocation acknowledged", err)
 			}
 		})
+	}
+}
+
+// Rooms dejó de abrir Matrix a los productos retirados (ADR 0091), pero sus
+// identidades de almacenamiento siguen en Synapse, con sesión abierta en apps
+// antiguas. Suspender una cuenta tiene que bloquearlas igual: la revocación recorre
+// el catálogo entero (products.txt), no la lista de los que siguen en Matrix.
+//
+// VISTO EN ROJO (2026-12-06): «la suspensión dejó sin bloquear 13 de 15
+// identidades» (con storageIdentity exigiendo storage.ProductoConMatrix).
+func TestLaRevocacionBloqueaTambienLosProductosRetirados(t *testing.T) {
+	products := storage.Products()
+	users := make([]map[string]string, 0, len(products))
+	pendientes := map[string]bool{}
+	for _, product := range products {
+		mxid := "@sytue_storage_" + product + "_acme_" + subject + ":matrix.sytue.eu"
+		users = append(users, map[string]string{"name": mxid})
+		pendientes[mxid] = true
+	}
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		const base = "/_synapse/admin/v2/users/"
+		switch {
+		case r.URL.Path == "/_synapse/admin/v2/users":
+			encode(t, w, map[string]any{"users": users})
+		case strings.Contains(r.URL.Path, "@sytue_"+subject+":"):
+			w.WriteHeader(http.StatusNotFound)
+		case strings.HasPrefix(r.URL.Path, "/_synapse/admin/v1/suspend/"):
+			encode(t, w, map[string]any{})
+		case strings.HasSuffix(r.URL.Path, "/devices"):
+			encode(t, w, map[string]any{"devices": []map[string]string{}, "total": 0})
+		case r.Method == http.MethodGet:
+			encode(t, w, map[string]any{"name": strings.TrimPrefix(r.URL.Path, base), "admin": false})
+		case r.Method == http.MethodPut:
+			var body map[string]bool
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["locked"] {
+				delete(pendientes, strings.TrimPrefix(r.URL.Path, base))
+			}
+			encode(t, w, map[string]any{})
+		default:
+			t.Errorf("operación inesperada: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	})
+	if err := c.SetAccountAccess(t.Context(), subject, "suspended"); err != nil {
+		t.Fatal(err)
+	}
+	if len(pendientes) != 0 {
+		t.Fatalf("la suspensión dejó sin bloquear %d de %d identidades: %v", len(pendientes), len(users), pendientes)
 	}
 }

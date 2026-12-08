@@ -81,8 +81,14 @@ export const nl: Catalog = {
     'De gegevens die deze app met de verloren sleutel heeft versleuteld, worden uit Sytue verwijderd en er wordt een nieuwe sleutel gemaakt. De rest van je account blijft ongemoeid. Dit kan niet ongedaan worden gemaakt.',
   'vault.emptyUnderstood':
     'Ik begrijp dat de met de verloren sleutel versleutelde gegevens worden verwijderd',
+  'vault.emptyMailBody':
+    'De versleutelde mail van deze app wordt uit Sytue verwijderd en er wordt een nieuwe sleutel gemaakt. Mail begint opnieuw met de kopie die de server bewaarde toen je mail overging op versleuteling; was die vanaf het begin versleuteld, dan begint Mail leeg. Wat alleen in de kluis staat, gaat verloren: de mail die je sindsdien hebt ontvangen, de kopie van wat je hebt verzonden en wat je hebt gewijzigd (mappen, concepten, handtekeningen en filters). Geplande verzendingen die nog niet zijn verstuurd, worden niet verstuurd. De instellingen van dit apparaat en de rest van je account blijven ongemoeid. Dit kan niet ongedaan worden gemaakt.',
+  'vault.emptyMailUnderstood':
+    'Ik begrijp dat de ontvangen mail en wat ik in Mail heb gedaan sinds die in de kluis staat, worden verwijderd',
   'vault.failed':
     'De versleutelde gegevens konden niet worden geopend. Probeer het opnieuw of meld je opnieuw aan bij Sytue ID. Is de sleutel kwijt, dan kun je de versleutelde gegevens van deze app legen.',
+  'vault.failedMail':
+    'Je versleutelde mail kon niet worden geopend. Probeer het opnieuw of meld je opnieuw aan bij Sytue ID. Gaat die nog steeds niet open, dan kun je hem legen; je ziet eerst wat er verloren gaat.',
   'vault.accessDenied':
     'Je account heeft op dit moment geen toegang tot zijn versleutelde gegevens in deze organisatie. Denk je dat dit een vergissing is, neem dan contact op met het beheer van je organisatie.',
   'vault.moreInfo': 'Meer informatie',

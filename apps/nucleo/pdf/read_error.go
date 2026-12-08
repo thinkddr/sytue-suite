@@ -16,6 +16,8 @@ func DescribeReadError(err error, name string) ReadFailure {
 	switch {
 	case errors.Is(err, ErrPDFClaveIncorrecta):
 		return ReadFailure{Code: "pdf_password_required", Message: fmt.Sprintf("“%s” needs a password to be opened.", name)}
+	case errors.Is(err, ErrPDFCertificadoNecesario):
+		return ReadFailure{Code: "pdf_certificate_required", Message: fmt.Sprintf("“%s” is encrypted for a certificate: open it with yours.", name)}
 	case errors.Is(err, ErrPDFCifrado):
 		return ReadFailure{Code: "pdf_encryption_unsupported", Message: fmt.Sprintf("“%s” uses a protection scheme we cannot open (a third-party security handler).", name)}
 	case errors.Is(err, ErrPDFNoEsPDF):

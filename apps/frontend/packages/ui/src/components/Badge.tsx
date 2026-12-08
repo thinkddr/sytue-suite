@@ -10,7 +10,11 @@ export type BadgeTone =
 
 export interface BadgeProps extends JSX.HTMLAttributes<HTMLSpanElement> {
   tone?: BadgeTone;
-  /** Forma pildora (por defecto) o cuadrada. */
+  /**
+   * Píldora. Por defecto NO: la insignia es un rectángulo de esquina corta, como el
+   * resto de controles (ADR 0092). Queda para el caso en que la forma redonda ES el
+   * dato —una presencia, un contador con texto—.
+   */
   pill?: boolean;
   /** Variante de conteo: circulo compacto para numeros (no leidos). */
   count?: boolean;
@@ -38,7 +42,7 @@ const tones: Record<BadgeTone, string> = {
 
 export function Badge({
   tone = 'neutral',
-  pill = true,
+  pill = false,
   count = false,
   class: cls,
   children,
@@ -47,10 +51,10 @@ export function Badge({
   return (
     <span
       class={cx(
-        'inline-flex items-center justify-center align-middle leading-none font-semibold whitespace-nowrap',
+        'inline-flex items-center justify-center align-middle leading-none whitespace-nowrap',
         count
           ? cx(
-              'rounded-pill h-[18px] min-w-[18px] px-1 text-xs tabular-nums',
+              'rounded-pill h-[18px] min-w-[18px] px-1 text-xs font-semibold tabular-nums',
               // El relleno es el ROL primario con SU rótulo (`on-primary`), que conmutan
               // juntos: el primario con blanco en claro y el primario claro con
               // rótulo oscuro en oscuro (8,9:1). Fue `primary-text` —un token de TINTA,
@@ -65,7 +69,7 @@ export function Badge({
               // o en la fila de un teléfono— se salía de ella, porque no parte línea ni
               // tenía por dónde recortar; ahora su texto acaba en «…» (ver abajo). En
               // Fyne, `ui.Insignia` ya recortaba así.
-              'max-w-full px-2 py-1 text-xs',
+              'max-w-full px-1.5 py-1 text-xs font-medium',
               pill ? 'rounded-pill' : 'rounded-sm',
               tones[tone],
             ),

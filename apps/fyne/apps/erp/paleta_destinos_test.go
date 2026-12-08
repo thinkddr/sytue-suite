@@ -137,9 +137,9 @@ func TestLaPaletaLlevaALasPantallas(t *testing.T) {
 	if !slices.Equal(grupos, []string{"Ir a", "Áreas"}) {
 		t.Errorf("grupos = %q", grupos)
 	}
-	// Y se pintan: el rótulo del grupo en versalitas (`sytue-overline`), letra a letra.
+	// Y se pintan: el rótulo del grupo (`sytue-overline`), escrito como se escribe.
 	letras := strings.Join(textosDe(w.Canvas().Overlays().Top()), "")
-	if !strings.Contains(letras, "IR A") || !strings.Contains(letras, "ÁREAS") {
+	if !strings.Contains(letras, "Ir a") || !strings.Contains(letras, "Áreas") {
 		t.Errorf("no se leen los rótulos de grupo: %q", letras)
 	}
 }

@@ -28,6 +28,10 @@ func TestCodigoFalloSoloLlevaLoFijo(t *testing.T) {
 		{fmt.Errorf("envuelto: %w", privateDrive.ErrConflict), "drive.conflict"},
 		{&privateDrive.ImportError{Check: "row_heads", Err: privateDrive.ErrConflict}, "drive.import.row_heads"},
 		{pqvault.ErrWrong, "vault.wrong"},
+		// Vaciar el Drive no soltó la fuente porque ya estaba en otra época. VISTO EN ROJO
+		// (2026-12-06): «CodigoFallo(antes de vaciar: api: la fuente del servidor ha
+		// cambiado) = "other", quiero "source.changed"».
+		{fmt.Errorf("antes de vaciar: %w", api.ErrFuenteCambiada), "source.changed"},
 		// La clave de firma, con lo que contestó Sytue ID: el mismo código que la web.
 		{&pqvault.SigningKeyError{Check: "signing_put_400_vault_key_proof"}, "vault.unavailable.signing_put_400_vault_key_proof"},
 		{fmt.Errorf("envuelto: %w", &pqvault.SigningKeyError{Check: "signing_missing"}), "vault.unavailable.signing_missing"},

@@ -188,6 +188,13 @@ func (s *mergeExecution) executePreparedMerge(ctx context.Context, mergeID, sour
 			s.auditMerge(ctx, mergeID, sourceOrgID, "platform.merge.discarded", svc,
 				map[string]any{"reason": res.Prepared})
 		}
+		// Las filas de estado sin historia que sobraban porque la persona ya tenía
+		// la suya en el destino. No llevan nada, pero la fusión las ha borrado y eso
+		// queda escrito: solo recuentos, sin quién.
+		if len(res.Joined) > 0 {
+			s.auditMerge(ctx, mergeID, sourceOrgID, "platform.merge.states_joined", svc,
+				map[string]any{"rows": res.Joined})
+		}
 		// QUÉ se movió y CUÁNDO, tabla a tabla, en el registro de plataforma y no
 		// solo en el log de la aplicación. El log rota y no es consultable desde la
 		// consola; a quien fusiona le van a preguntar meses después cuántas filas de

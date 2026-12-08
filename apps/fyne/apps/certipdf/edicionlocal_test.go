@@ -19,6 +19,7 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -198,5 +199,48 @@ func TestElPanelDeFirmasDiceLasAnclasYLaRevocacion(t *testing.T) {
 	p.Anclas = nil
 	if f.anclasLocales(false) != nil {
 		t.Fatal("sin ajuste de anclas no hay nada que decir")
+	}
+}
+
+// TestLasRaicesDelSistemaSeEncienden (ADR 0094): apagadas por omisión; en Ajustes se
+// encienden con su casilla —abrirlos no cambia nada—, y entonces el panel lo dice y una
+// carpeta vacía ya no es «no se sabe quién firmó».
+func TestLasRaicesDelSistemaSeEncienden(t *testing.T) {
+	p := NuevaPantalla(traductorES(t))
+	p.Idioma = "es"
+	sistema, cambios := false, 0
+	p.Anclas = &AjusteAnclas{
+		Carpeta:      func() string { return "/home/ana/anclas" },
+		Cuantos:      func() int { return 0 },
+		Elegir:       func(func()) {},
+		Sistema:      func() bool { return sistema },
+		PonerSistema: func(si bool) { sistema = si; cambios++ },
+	}
+	l := &PanelLateral{pant: p, t: p.tv, c: &Contenido{}}
+	f := &panelFirmas{l: l, vista: container.NewVBox()}
+	var texto string
+	fyne.DoAndWait(func() { texto = textoDe(container.NewVBox(f.anclasLocales(false)...)) })
+	if strings.Contains(texto, p.propio("sistemaActivo")) || !strings.Contains(texto, "No hay certificados de confianza") {
+		t.Fatalf("apagadas: %q", texto)
+	}
+
+	var casilla *widget.Check
+	fyne.DoAndWait(func() {
+		ajustes := p.AjustesLocales()
+		if c := buscarEn(ajustes, func(x fyne.CanvasObject) bool { _, ok := x.(*widget.Check); return ok }); c != nil {
+			casilla = c.(*widget.Check)
+		}
+	})
+	if casilla == nil || casilla.Checked || casilla.Text != p.propio("sistemaOpcion") || cambios != 0 {
+		t.Fatalf("la casilla de Ajustes: %+v, %d cambios al abrir", casilla, cambios)
+	}
+	fyne.DoAndWait(func() { casilla.SetChecked(true) })
+	if !sistema {
+		t.Fatal("la casilla no enciende las raíces del sistema")
+	}
+	fyne.DoAndWait(func() { texto = textoDe(container.NewVBox(f.anclasLocales(false)...)) })
+	if !strings.Contains(texto, p.propio("sistemaActivo")) || strings.Contains(texto, "No hay certificados de confianza") ||
+		!strings.Contains(texto, "0 certificados de confianza en /home/ana/anclas") {
+		t.Fatalf("encendidas: %q", texto)
 	}
 }

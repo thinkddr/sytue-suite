@@ -2291,6 +2291,16 @@ export const et: AppCatalog<typeof en> = {
   'pdf.password.help': 'Sisestage parool, millega see on kaitstud. Seda ei salvestata kunagi.',
   'pdf.password.placeholder': 'Parool',
   'pdf.password.open': 'Ava',
+  // Abrir con certificado (Adobe.PubSec): no hay contraseña, hay destinatarios.
+  'pdf.certificate.title': 'See dokument on krüpteeritud sertifikaadi jaoks',
+  'pdf.certificate.help':
+    'Selle saab avada ainult nende inimeste sertifikaadiga, kelle jaoks see krüpteeriti. Valige enda oma ja sisestage selle parool: seda kasutatakse ainult selle dokumendi avamiseks ja seda ei salvestata.',
+  'pdf.error.certificatePassword': 'Sertifikaadi parool ei ole õige.',
+  'pdf.error.notRecipient':
+    'See dokument ei ole selle sertifikaadi jaoks krüpteeritud. Avage see nende inimeste sertifikaadiga, kellele see saadeti.',
+  'pdf.error.notCertificateEncrypted': 'See dokument ei ole sertifikaadiga krüpteeritud.',
+  'pdf.error.recipientUnusable':
+    'Üht sertifikaatidest ei saa dokumendi krüpteerimiseks kasutada: vaja on RSA- või elliptilise kõvera võtit, mis lubab krüpteerida.',
   'pdf.tool.hand': 'Liigu',
   'pdf.tool.highlight': 'Tõsta esile',
   'pdf.tool.underline': 'Kriipsuta alla',
@@ -2416,7 +2426,7 @@ export const et: AppCatalog<typeof en> = {
   'pdf.kind.FreeText': 'Tekstiväli',
   'pdf.kind.Stamp': 'Tempel',
   'pdf.fields.xfaDynamic':
-    'Dünaamiline XFA-vorm: selle lehed loob lugeja ja neid siin ei kuvata. Täidetu salvestatakse ning Acrobat või Foxit kuvab selle vormil.',
+    'Dünaamiline XFA-vorm: selle lehed koostatakse siin mallist, selle skripte käivitamata (summad, leheküljenumbrid), nii et Acrobatis või Foxitis võib see veidi erineda. Täidetu salvestatakse selle andmetesse.',
   'pdf.fields.empty': 'Selles dokumendis pole vormivälju.',
   'pdf.fields.checked': 'Märgitud',
   'pdf.fields.choose': 'Vali…',
@@ -2452,9 +2462,24 @@ export const et: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite': 'Kontrollimata: dokumendil on rohkem allkirju, kui kontrollitakse.',
   'pdf.verify.reason.serie_negativa': 'Kehtetu sertifikaat: negatiivne seerianumber.',
   'pdf.verify.reason.algoritmo_debil':
-    'Kasutab vana algoritmi (SHA-1), mida ei peeta enam turvaliseks: allkirja kontrollitakse, kuid seda ei loeta täielikult kehtivaks.',
+    'Kasutab vana algoritmi (SHA-1 või alla 1024-bitise võtmega RSA), mida ei peeta enam turvaliseks: allkirja kontrollitakse, kuid seda ei loeta täielikult kehtivaks.',
   'pdf.verify.reason.revocado': 'Allkirjastaja sertifikaat oli asjakohasel hetkel tühistatud.',
   'pdf.verify.reason.formulario_relleno': 'Pärast allkirjastamist täideti ainult vormivälju.',
+  'pdf.verify.trust': 'Usaldus allkirjastaja vastu: {source}',
+  'pdf.verify.trustTimestamp': 'Usaldus ajatempli vastu: {source}',
+  'pdf.verify.source.anchors': 'seadistatud usaldusväärsed sertifikaadid',
+  'pdf.verify.source.eu': 'ELi usaldusnimekiri ({country}, {provider}, {service})',
+  'pdf.verify.source.system': 'süsteemi juursertifikaat',
+  'pdf.verify.source.stale': 'Riiklik nimekiri ({country}) oleks pidanud juba uuendatud olema.',
+  'pdf.verify.qualified': 'Kvalifitseeritud allkiri ELi usaldusnimekirja järgi.',
+  'pdf.verify.euList.copy': 'ELi usaldusnimekiri: koopia kuupäevaga {date}.',
+  'pdf.verify.euList.stale':
+    'ELi usaldusnimekiri: koopia kuupäevaga {date} oleks pidanud juba uuendatud olema.',
+  'pdf.verify.euList.offline':
+    'ELi usaldusnimekiri: seda ei õnnestunud uuendada; kasutatakse salvestatud koopiat kuupäevaga {date}.',
+  'pdf.verify.euList.none':
+    'ELi usaldusnimekiri on sisse lülitatud, kuid kontrollitud koopiat veel ei ole, seega seda ei arvestatud.',
+  'pdf.verify.euList.out': 'Riiklikud nimekirjad, mida ei õnnestunud kontrollida: {countries}.',
   'pdf.verify.reason.sin_atributos':
     'Allkirjal pole allkirjastatud atribuute (allkirjastatud aega ega sisu tüüpi pole).',
   'pdf.verify.certificate': '{subject}, välja andnud {issuer}',
@@ -2463,6 +2488,25 @@ export const et: AppCatalog<typeof en> = {
   'pdf.verify.noTimestamp': 'Ajatempel puudub',
   'pdf.verify.notRevoked':
     'Ei ole tühistatud dokumenti manustatud valideerimisandmete järgi ({date}).',
+  'pdf.verify.notRevokedOnline': 'Kontrollitud võrgus: ei ole tühistatud ({source}, {date}).',
+  'pdf.verify.revokedEmbedded': 'Tühistatud {date} dokumenti manustatud valideerimisandmete järgi.',
+  'pdf.verify.revokedOnline': 'Kontrollitud võrgus: tühistatud {date} ({source}).',
+  'pdf.verify.revocationUnchecked':
+    'Võrgus ei õnnestunud kontrollida, kas sertifikaat on tühistatud. See ei muuda allkirja kehtetuks.',
+  'pdf.verify.revocationOnline':
+    'Kui dokumendis pole tühistamisandmeid, küsitakse neid võrgus sertifikaadi väljastanud asutuselt (OCSP, CRL).',
+  'pdf.verify.revocationReason.clave_comprometida':
+    'Põhjus: allkirjastaja võti on kompromiteeritud.',
+  'pdf.verify.revocationReason.autoridad_comprometida':
+    'Põhjus: väljastav asutus on kompromiteeritud.',
+  'pdf.verify.revocationReason.afiliacion_cambiada':
+    'Põhjus: omaniku andmed või kuuluvus on muutunud.',
+  'pdf.verify.revocationReason.sustituido': 'Põhjus: sertifikaat on asendatud.',
+  'pdf.verify.revocationReason.cese_de_actividad': 'Põhjus: tegevuse lõpetamine.',
+  'pdf.verify.revocationReason.suspendido': 'Põhjus: sertifikaat on peatatud.',
+  'pdf.verify.revocationReason.privilegio_retirado': 'Põhjus: omanikult on võetud õigus.',
+  'pdf.verify.revocationReason.autoridad_atributos_comprometida':
+    'Põhjus: atribuudiasutus on kompromiteeritud.',
   'pdf.verify.changesAllowed': 'Pärast lisati ainult teisi allkirju või valideerimisandmeid.',
   'pdf.verify.changesPages': 'Muudetud pärast allkirjastamist: leheküljed {pages}.',
   'pdf.verify.changesObjects': 'Muud faili osad muutusid pärast allkirjastamist.',
@@ -2490,6 +2534,13 @@ export const et: AppCatalog<typeof en> = {
   'pdf.signatures.invalidate.confirm':
     'See dokument on allkirjastatud ja seda muudatust ei saa lisada allkirjastatut puutumata: kui jätkate, ei ole allkirjad enam kehtivad. Kas salvestada siiski?',
   'pdf.signatures.invalidate.apply': 'Salvesta ja tühista allkirjad',
+  'pdf.error.letterUnavailable':
+    'Selles tekstis on tähti, mida siin ei saa neid muutmata kirjutada (paremalt vasakule või ühendatud tähtedega kirjad). Muuda seda programmis, millega dokument loodi.',
+  'pdf.redact.unreadable.confirm':
+    'Varjatava ala pilti ei saa piksli kaupa lugeda, seega saab selle eemaldada ainult tervikuna ja selle asemele jääb must ristkülik. Kas eemaldada kogu pilt?',
+  'pdf.redact.unreadable.apply': 'Eemalda kogu pilt',
+  'pdf.saved.lettersSubstituted': 'Asendusfondiga tähed: {count}',
+  'pdf.saved.imagesRemoved': 'Tervikuna eemaldatud pildid: {count}',
   'pdf.redact.clear': 'Tühjenda märgid',
   'pdf.redact.confirm':
     'Varjamine kustutab failist kõik nende alade all oleva – teksti, pildid ja joonised: seda ei saa taastada, otsida ega kopeerida. Tulemus salvestatakse uue failina ja originaal jääb samaks. Kas jätkata?',
@@ -2573,6 +2624,17 @@ export const et: AppCatalog<typeof en> = {
     'Õigused on failis kirjas olev palve, mitte lukk: kes dokumendi avada saab, võib neid eirata. Päriselt kaitseb avamisparool.',
   'pdf.dialog.proteger.metadata': 'Mida see fail endaga kaasas kannab',
   'pdf.dialog.proteger.clean': 'Eemalda metaandmed',
+  // Proteger con certificado: los destinatarios en vez de una contraseña.
+  'pdf.dialog.proteger.modo.contrasena': 'Parooliga',
+  'pdf.dialog.proteger.modo.certificado': 'Sertifikaatidega',
+  'pdf.dialog.proteger.recipients': 'Kes saavad selle avada',
+  'pdf.dialog.proteger.recipientsHelp':
+    'Valige iga inimese sertifikaat (.cer, .crt või .pem). Ainult nemad saavad selle avada, igaüks oma .p12-failiga: jagamiseks pole ühtki parooli. Lisage ka enda oma, kui soovite seda ise avada.',
+  'pdf.dialog.proteger.notCertificate':
+    '„{v}“ ei ole sertifikaat: valige .cer-, .crt- või .pem-fail.',
+  'pdf.dialog.proteger.removeRecipient': 'Eemalda {v}',
+  'pdf.dialog.proteger.certTruth':
+    'Õigused on failis kirjas olev palve, mitte lukk: kes saab dokumenti avada, võib neid eirata. Päriselt kaitseb seda see, et seda avavad ainult need sertifikaadid.',
   'pdf.dialog.firmar.title': 'Allkirjasta sertifikaadiga',
   'pdf.dialog.firmar.sistema.buscar': 'Kasuta selle arvuti või kaardi sertifikaati',
   'pdf.dialog.firmar.sistema.buscando': 'Sertifikaatide otsimine…',
@@ -2850,7 +2912,14 @@ export const et: AppCatalog<typeof en> = {
   'pdf.edit.fits': 'Mahub {pt} pt sisse',
   'pdf.edit.unknownLettersShort': 'tundmatud tähed',
   'pdf.error.xfaDynamic':
-    'See on dünaamiline XFA-vorm (LiveCycle): selle lehed loob lugeja ja seda ei saa siin täita.',
+    'Seda dünaamilist XFA-vormi (LiveCycle) ei saa siin täita: ühtegi selle malli välja ei õnnestunud tõlgendada.',
+  'pdf.error.fieldInvalid': 'Vorm ei võta üht väärtustest vastu: väli on märgitud.',
+  'pdf.fields.invalid': 'Vorm ei võta seda väärtust vastu.',
+  'pdf.fields.invalid.format': 'Väärtus ei ole vormis nõutud kujul.',
+  'pdf.fields.invalid.range': 'See peab olema vahemikus {min} kuni {max}.',
+  'pdf.fields.invalid.min': 'See peab olema vähemalt {min}.',
+  'pdf.fields.invalid.max': 'See tohib olla kõige rohkem {max}.',
+  'pdf.fields.hint': 'Näiteks: {example}',
   'pdf.error.unknownLetters':
     'Selle teksti font ei ütle, milliseid tähti see kasutab, seega ei saa teksti ümber kirjutada. Selle saab kustutada.',
   'pdf.edit.subsetShort': 'alamhulga font',
@@ -3249,6 +3318,20 @@ export const et: AppCatalog<typeof en> = {
     one: '1 leheküljel polnud tuvastatavat pilti',
     other: '{count} leheküljel polnud tuvastatavat pilti',
   },
+  // Validación a largo plazo (PAdES B-LT/B-LTA) desde el panel de firmas.
+  'pdf.ltv.title': 'Pikaajaline valideerimine',
+  'pdf.ltv.help':
+    'Salvestab PDF-i kõik, mida on vaja, et allkirju saaks ka aastate pärast ilma ühenduseta kontrollida: sertifikaadiahela ja selle, kas need on tühistatud (PAdES B-LT). Allkirjastatud sisu ei muutu.',
+  'pdf.ltv.stamp': 'Lisa dokumendile ka ajatempel teenuselt {authority} (B-LTA)',
+  'pdf.ltv.run': 'Lisa pikaajaline valideerimine',
+  'pdf.saved.ltv': 'Pikaajalise valideerimisega allkirjad: {count}',
+  'pdf.saved.ltv.asked': 'Võrgus päritud tühistusolekud: {count}',
+  'pdf.saved.ltv.missing': 'Tühistusolekuta sertifikaadid: {count}',
+  'pdf.saved.ltv.offline': 'Tühistuse kontroll võrgus on selles paigalduses välja lülitatud',
+  'pdf.saved.ltv.stamped': 'Dokumendile lisati ajatempel (B-LTA)',
+  'pdf.error.noSignatures': 'Sellel dokumendil pole allkirju, millele valideerimist lisada.',
+  'pdf.error.timestampUnconfigured': 'Selles paigalduses pole ajatempliteenust.',
+  'pdf.error.timestampUnavailable': 'Ajatempliteenus ei vastanud. Proovige hiljem uuesti.',
   'pdf.saved.pdfa.lost':
     'Dokument ei ole enam PDF/A: see muudatus ei vasta arhiveerimisstandardile ja märge eemaldati',
   'pdf.saved.pdfa.downgraded':
@@ -3285,6 +3368,13 @@ export const et: AppCatalog<typeof en> = {
   'pdf.attachments.save': 'Salvesta fail',
   'pdf.attachments.saving': 'Salvestamine…',
   'pdf.attachments.failed': 'Faili {name} ei õnnestunud eraldada.',
+  'pdf.panel.portfolio': 'Portfoolio',
+  'pdf.portfolio.note':
+    'See on PDF-portfoolio: oluline on selles sisalduvad failid. Kuvatud leht on selle kaanelehekülg.',
+  'pdf.portfolio.initial': 'Algdokument',
+  'pdf.portfolio.emptyFolder': 'Tühi kaust',
+  'pdf.attachments.open': 'Ava',
+  'pdf.attachments.openHint': 'Salvestab koopia teie Drive’i PDF-kausta ja avab selle siin.',
   'pdf.detect.help':
     'Sellel vormil pole täidetavaid välju. Sytue suudab need leida leheküljele joonistatud joonte ja kastide põhjal.',
   'pdf.detect.run': 'Leia väljad leheküljelt {n}',
@@ -3296,6 +3386,7 @@ export const et: AppCatalog<typeof en> = {
   'pdf.detect.unnamed': '(sildita)',
   'pdf.detect.failed': 'Välju ei õnnestunud otsida.',
   'pdf.fields.export': 'Ekspordi andmed',
+  'pdf.fields.reset': 'Lähtesta',
   'pdf.fields.import': 'Impordi andmed…',
   'pdf.fields.imported': 'Andmed imporditud',
   'pdf.meta.editTitle': 'Paranda dokumendi atribuudid',

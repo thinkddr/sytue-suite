@@ -428,7 +428,8 @@ func (s *Server) handlePlatformBlockUser(w http.ResponseWriter, r *http.Request)
 	})
 	switch {
 	case err != nil:
-		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
+		// Bloquear sigue esperando a Rooms: si no confirma, no cambia nada.
+		httpx.Fail(w, r, errorDeRevocacion(err))
 		return
 	case len(bloquean) > 0:
 		httpx.Fail(w, r, errUnicoPropietario(bloquean))
@@ -518,7 +519,8 @@ func (s *Server) handlePlatformDeleteUser(w http.ResponseWriter, r *http.Request
 	})
 	switch {
 	case err != nil:
-		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
+		// Dar de baja desde la plataforma sigue esperando a Rooms (store.CloseUser).
+		httpx.Fail(w, r, errorDeRevocacion(err))
 		return
 	case len(bloquean) > 0:
 		httpx.Fail(w, r, errUnicoPropietario(bloquean))

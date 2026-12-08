@@ -122,6 +122,7 @@ var textos = map[string][2]string{ // clave: {es, en}
 	"red.para.descubrimiento":  {"Buscar los servidores de la cuenta", "Finding the account's servers"},
 	"red.para.vies":            {"Comprobar un NIF-IVA en VIES", "Checking a VAT number in VIES"},
 	"red.para.web-y-correo":    {"Comprobar la web y el correo de un contacto", "Checking a contact’s website and email"},
+	"red.para.revocacion":      {"Comprobar si un certificado está revocado", "Checking whether a certificate is revoked"},
 	"copia":                    {"Copia de seguridad", "Backup"},
 	"copia.ayuda":              {"Un ZIP con tu carpeta de datos y tus ajustes, en formatos abiertos. Las claves y contraseñas no van dentro: siguen en el llavero.", "A ZIP with your data folder and settings, in open formats. Keys and passwords are not included: they stay in the keychain."},
 	"copia.crear":              {"Crear copia ahora", "Back up now"},

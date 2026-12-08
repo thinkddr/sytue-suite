@@ -221,7 +221,7 @@
   "firstSteps.mfa.title": "Kapcsold be a kétlépéses azonosítást",
   "firstSteps.photo.body": "Hogy a kollégáid felismerjenek a levelekben, csevegésekben és értekezleteken.",
   "firstSteps.photo.title": "Adj hozzá profilképet",
-  "firstSteps.recovery.body": "Egy másik e-mail-cím vagy mobilszám, hogy visszajuss, ha elfelejted a jelszót.",
+  "firstSteps.recovery.body": "Egy hozzáférési kulcs vagy egy Sytue-n kívüli e-mail-cím, hogy visszajuss, ha elfelejted a jelszót.",
   "firstSteps.recovery.title": "Adj meg egy módot a fiók visszaállítására",
   "firstSteps.title": "Első lépések",
   "inbox.actionsOf": "Műveletek: „{title}”",

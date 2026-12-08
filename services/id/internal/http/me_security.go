@@ -180,6 +180,37 @@ func (s *Server) handleAdminSetPassword(w http.ResponseWriter, r *http.Request) 
 	httpx.JSON(w, r, http.StatusOK, map[string]any{"id": id, "sessions_revoked": revoked})
 }
 
+// errSegundoFactorReautenticar: activar el TOTP o sacar códigos de recuperación sin
+// haberse identificado hace poco. Código propio para que la interfaz mande a volver
+// a entrar en vez de enseñar «no se pudo».
+var errSegundoFactorReautenticar = httpx.ErrForbidden.WithCode("mfa_reauth").
+	WithMessage("Setting up two-step verification or getting new recovery codes needs a fresh sign-in.")
+
+// verjaSegundoFactor es LA regla para conseguir un segundo factor nuevo: empezar a
+// activar el TOTP (enroll) o regenerar los códigos de recuperación. La usan la API
+// y los formularios de /account. Confirmar el TOTP tiene el margen del alta
+// (identificadoParaAcabarElAlta).
+//
+// Por qué. El paso del segundo factor (/login/mfa) abre una sesión NUEVA, con
+// `auth_time` de ahora y `mfa`, probando solo el código: es el step-up de la consola
+// y del Acceso Condicional sobre la sesión que ya hay. Con una sesión vieja robada
+// el código se conseguía sin tenerlo: se activaba un TOTP propio, o se sacaban
+// códigos de recuperación nuevos, que ese paso acepta. Con esa sesión fresca se
+// registraba una passkey, se empezaba de cero o se borraba la cuenta: la frescura
+// se fabricaba sin volver a identificarse. Ahora conseguir el código pide lo mismo
+// que lo que protege.
+//
+// Solo FRESCURA, como las passkeys (verjaPasskeys): quien no tiene segundo factor
+// tiene que poder activar el primero justo después de entrar, y volver a entrar
+// siempre lo arregla. Desactivarlo sigue pidiendo el código o la contraseña
+// (verifyTOTPDisable), que no da un factor nuevo a nadie.
+func verjaSegundoFactor(authTime, ahora time.Time) error {
+	if !identificadoHacePoco(authTime, ahora) {
+		return errSegundoFactorReautenticar
+	}
+	return nil
+}
+
 // mfaIssuerLabel es el emisor visible del URI otpauth:// (nombre en la app
 // autenticadora). Reusa el display name del Relying Party (WEBAUTHN_RP_DISPLAY_NAME).
 func (s *Server) mfaIssuerLabel() string {
@@ -195,10 +226,16 @@ func (s *Server) mfaIssuerLabel() string {
 // Si ya hay un TOTP CONFIRMADO se rechaza (evita pisar el segundo factor vigente
 // dejándolo sin confirmar, lo que bloquearía el login); para regenerar hay que
 // desactivarlo antes. Un secreto pendiente anterior sí se sobreescribe (reinicio).
+//
+// Pide identificación reciente (verjaSegundoFactor), como el alta de una passkey.
 func (s *Server) handleMFATOTPEnroll(w http.ResponseWriter, r *http.Request) {
 	c, ok := claimsFrom(r.Context())
 	if !ok {
 		httpx.Fail(w, r, httpx.ErrUnauthorized)
+		return
+	}
+	if err := verjaSegundoFactor(c.AuthTime, time.Now()); err != nil {
+		httpx.Fail(w, r, err)
 		return
 	}
 	user, err := s.store.GetUserByID(r.Context(), c.Subject)
@@ -246,10 +283,20 @@ type totpConfirmRequest struct {
 // handleMFATOTPConfirm — POST /api/v1/me/mfa/totp/confirm — valida un código
 // contra el secreto PENDIENTE (misma validación que el login, totp.Validate) y,
 // si es correcto, ACTIVA el TOTP (confirmed=true + mfa_enabled=true) en una tx.
+//
+// Pide la identificación con el margen del alta (identificadoParaAcabarElAlta):
+// enroll ya pidió la reciente, y escanear el QR, o instalar antes la app, lleva su
+// tiempo. Con la ventana de enroll, quien tardara recibiría el rechazo con la cuenta
+// ya guardada en su app, una entrada que el servidor no conoce. Se mira, con margen,
+// porque /account enseña el secreto pendiente a quien tenga la sesión.
 func (s *Server) handleMFATOTPConfirm(w http.ResponseWriter, r *http.Request) {
 	c, ok := claimsFrom(r.Context())
 	if !ok {
 		httpx.Fail(w, r, httpx.ErrUnauthorized)
+		return
+	}
+	if !identificadoParaAcabarElAlta(c.AuthTime, time.Now()) {
+		httpx.Fail(w, r, errSegundoFactorReautenticar)
 		return
 	}
 	var req totpConfirmRequest
@@ -333,11 +380,15 @@ func (s *Server) regenerateRecoveryCodes(r *http.Request, userID string) ([]stri
 
 // handleMFARecoveryRegenerate — POST /api/v1/me/mfa/totp/recovery-codes — regenera
 // los códigos de recuperación (exige TOTP activo) y los devuelve una vez. Los
-// anteriores dejan de servir.
+// anteriores dejan de servir. Pide identificación reciente (verjaSegundoFactor).
 func (s *Server) handleMFARecoveryRegenerate(w http.ResponseWriter, r *http.Request) {
 	c, ok := claimsFrom(r.Context())
 	if !ok {
 		httpx.Fail(w, r, httpx.ErrUnauthorized)
+		return
+	}
+	if err := verjaSegundoFactor(c.AuthTime, time.Now()); err != nil {
+		httpx.Fail(w, r, err)
 		return
 	}
 	if _, err := s.store.GetTOTPSecret(r.Context(), c.Subject); err != nil {

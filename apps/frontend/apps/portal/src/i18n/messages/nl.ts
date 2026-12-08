@@ -735,7 +735,7 @@ export const nl: AppCatalog<typeof en> = {
     'Een code of beveiligingssleutel naast je wachtwoord houdt anderen buiten.',
   'firstSteps.recovery.title': 'Voeg een manier toe om je account te herstellen',
   'firstSteps.recovery.body':
-    'Een tweede e-mailadres of mobiel nummer om weer binnen te komen als je je wachtwoord vergeet.',
+    'Een passkey of een e-mailadres buiten Sytue, om weer binnen te komen als je je wachtwoord vergeet.',
   'firstSteps.photo.title': 'Voeg een profielfoto toe',
   'firstSteps.photo.body': "Zodat je collega's je herkennen in mail, chats en vergaderingen.",
   'firstSteps.install.title': 'Installeer Sytue One',

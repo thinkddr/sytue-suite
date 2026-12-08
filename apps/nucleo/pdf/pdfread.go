@@ -39,6 +39,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/andybalholm/brotli"
 )
 
 // MaxPDFBytes es el tamaño máximo de un PDF que procesa CertiPDF. Se mantiene
@@ -112,6 +114,8 @@ type PDFDoc struct {
 	invalidarFirmas bool
 	// flujosAbiertos son los últimos ObjStm descomprimidos. Ver flujoDeObjetos.
 	flujosAbiertos []*flujoDeObjetosAbierto
+	// La vista de un XFA dinámico, con sus páginas maquetadas. Ver Vista.
+	vistaPDF
 }
 
 // xrefEntrada localiza un objeto: o está suelto en un offset del fichero, o vive
@@ -168,33 +172,9 @@ func LeerPDF(datos []byte) (*PDFDoc, error) { return LeerPDFConClave(datos, "") 
 // LeerPDFConClave abre un PDF protegido. Sirve tanto la contraseña de usuario
 // como la de dueño; con esta última no aplican los permisos del documento.
 func LeerPDFConClave(datos []byte, contrasena string) (*PDFDoc, error) {
-	sinCabecera := false
-	if len(datos) < 8 || !bytes.HasPrefix(datos, []byte("%PDF-")) {
-		// Algunos ficheros traen basura delante de la cabecera; la especificación
-		// pide que el lector la tolere si aparece dentro del primer kilobyte.
-		i := bytes.Index(datos, []byte("%PDF-"))
-		switch {
-		case i >= 0 && i <= 1024:
-			datos = datos[i:]
-		case len(datos) >= 8 && bytes.Contains(datos, []byte(" obj")) && bytes.Contains(datos, []byte("startxref")):
-			// Y otros no la traen: el resto está y se lee, pero si no sale un
-			// documento, lo que se dice es que no es un PDF.
-			sinCabecera = true
-		default:
-			return nil, ErrPDFNoEsPDF
-		}
-	}
-	d := &PDFDoc{buf: datos, objs: map[int]pdfObj{}, xref: map[int]xrefEntrada{}}
-	if err := d.cargarXref(); err != nil {
-		// El índice está roto. Los objetos siguen en el fichero con su cabecera
-		// delante, así que se barre y se reconstruye en vez de rendirse: es la
-		// diferencia entre «este PDF no se abre» y abrirlo. Ver pdfrepair.go.
-		if !d.reconstruirXref() {
-			if sinCabecera {
-				return nil, ErrPDFNoEsPDF
-			}
-			return nil, err
-		}
+	d, sinCabecera, err := leerEstructura(datos)
+	if err != nil {
+		return nil, err
 	}
 	if err := d.prepararCripto(contrasena); err != nil {
 		return nil, err
@@ -221,6 +201,40 @@ func LeerPDFConClave(datos []byte, contrasena string) (*PDFDoc, error) {
 		}
 	}
 	return d, nil
+}
+
+// leerEstructura localiza el índice del fichero (o lo reconstruye) sin descifrar
+// nada todavía: lo justo para leer el /Encrypt y saber cómo se abre.
+func leerEstructura(datos []byte) (*PDFDoc, bool, error) {
+	sinCabecera := false
+	if len(datos) < 8 || !bytes.HasPrefix(datos, []byte("%PDF-")) {
+		// Algunos ficheros traen basura delante de la cabecera; la especificación
+		// pide que el lector la tolere si aparece dentro del primer kilobyte.
+		i := bytes.Index(datos, []byte("%PDF-"))
+		switch {
+		case i >= 0 && i <= 1024:
+			datos = datos[i:]
+		case len(datos) >= 8 && bytes.Contains(datos, []byte(" obj")) && bytes.Contains(datos, []byte("startxref")):
+			// Y otros no la traen: el resto está y se lee, pero si no sale un
+			// documento, lo que se dice es que no es un PDF.
+			sinCabecera = true
+		default:
+			return nil, false, ErrPDFNoEsPDF
+		}
+	}
+	d := &PDFDoc{buf: datos, objs: map[int]pdfObj{}, xref: map[int]xrefEntrada{}}
+	if err := d.cargarXref(); err != nil {
+		// El índice está roto. Los objetos siguen en el fichero con su cabecera
+		// delante, así que se barre y se reconstruye en vez de rendirse: es la
+		// diferencia entre «este PDF no se abre» y abrirlo. Ver pdfrepair.go.
+		if !d.reconstruirXref() {
+			if sinCabecera {
+				return nil, false, ErrPDFNoEsPDF
+			}
+			return nil, false, err
+		}
+	}
+	return d, sinCabecera, nil
 }
 
 // cargarXref localiza `startxref` al final del fichero y sigue la cadena de
@@ -733,6 +747,15 @@ func (d *PDFDoc) datosDeFlujoHasta(st *pdfStream) (datos []byte, terminal pdfNam
 			datos = decodificarASCII85(datos)
 		case "RunLengthDecode", "RL":
 			datos = decodificarRunLength(datos)
+		case "BrotliDecode":
+			// El filtro que la PDF Association añadió a PDF 2.0 (2025) y que pdf.js ya lee:
+			// los mismos /DecodeParms que FlateDecode, predictor incluido.
+			datos, err = descomprimirBrotli(datos)
+			if err != nil {
+				return nil, "", err
+			}
+			predictor, columnas, colores, bpc := d.parametrosPredictor(st, i)
+			datos = aplicarPredictor(datos, predictor, columnas, colores, bpc)
 		case "Crypt", "":
 			// /Crypt con /Identity es un no-op; el descifrado real ya ocurrió en
 			// `pdfcrypt.go` antes de llegar aquí.
@@ -750,6 +773,7 @@ var filtrosConocidos = func() map[string]pdfName {
 	for _, f := range []pdfName{
 		"ASCIIHexDecode", "ASCII85Decode", "LZWDecode", "FlateDecode", "RunLengthDecode", "CCITTFaxDecode",
 		"JBIG2Decode", "DCTDecode", "JPXDecode", "Crypt", "AHx", "A85", "LZW", "Fl", "RL", "CCF", "DCT",
+		"BrotliDecode",
 	} {
 		m[strings.ToLower(string(f))] = f
 	}
@@ -910,6 +934,29 @@ func inflar(datos []byte) ([]byte, error) {
 		return nil, fmt.Errorf("pdf: FlateDecode: %w", err)
 	}
 	return out, nil
+}
+
+// descomprimirBrotli deshace /BrotliDecode (RFC 7932) con el mismo tope que inflar: una
+// bomba de compresión se rechaza en vez de llenar la memoria. Un flujo truncado deja lo
+// que se leyó, como con FlateDecode.
+//
+// Admite la ventana grande (RFC 9841), que la extensión de la PDF Association permite y
+// que emplean sus propios ficheros de prueba (el issue22487 de pdf.js declara 2^25). La
+// memoria no la fija la ventana declarada: el búfer circular crece con lo que de verdad
+// sale, y eso lo corta el tope.
+func descomprimirBrotli(datos []byte) ([]byte, error) {
+	if len(datos) == 0 {
+		return nil, nil
+	}
+	r := brotli.NewReaderOptions(bytes.NewReader(datos), brotli.ReaderOptions{LargeWindow: true})
+	out, err := leerAcotado(r)
+	if err == nil || errors.Is(err, io.ErrUnexpectedEOF) && len(out) > 0 {
+		return out, nil
+	}
+	if errors.Is(err, errFlujoDemasiadoGrande) {
+		return nil, err
+	}
+	return nil, fmt.Errorf("pdf: BrotliDecode: %w", err)
 }
 
 // inflarCrudo descomprime deflate SIN cabecera zlib. Es el plan B de `inflar`.

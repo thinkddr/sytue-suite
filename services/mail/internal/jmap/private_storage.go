@@ -43,6 +43,16 @@ type PrivateIngress interface {
 
 func (a *API) WithPrivateIngress(ingress PrivateIngress) *API { a.privateIngress = ingress; return a }
 
+// entregasPendientes es la cola de salida vista desde la copia a la bóveda
+// (delivery.QueueWorker): cierra, con aviso a quien escribió, lo que aún no ha
+// entregado por esa cuenta, porque congelada ya no podrá.
+type entregasPendientes interface {
+	CerrarAntesDeLaBoveda(ctx context.Context, owner string) error
+}
+
+// WithEntregasPendientes conecta la cola de salida a la copia a la bóveda.
+func (a *API) WithEntregasPendientes(e entregasPendientes) *API { a.pendientes = e; return a }
+
 func privateMailRequestScope(r *http.Request) (storage.Scope, error) {
 	claims, ok := authn.FromContext(r.Context())
 	tenant, err := tenancy.From(r.Context())
@@ -149,30 +159,46 @@ func (a *API) beginPrivateStorage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	epoch, _ := uuid.Parse(request.Epoch)
-	tenant := tenancy.MustFrom(r.Context())
+	state, err := a.congelarParaLaBoveda(r.Context(), scope.Subject, epoch, provisioner, claims)
+	if err != nil {
+		httpx.Fail(w, r, privateMailError(err))
+		return
+	}
+	a.privateStateResponse(w, r, scope, state)
+}
+
+// congelarParaLaBoveda congela el correo de la cuenta para copiarlo a la bóveda
+// (o, con provisioner, la da de alta ya congelada). Se llama cuando ya se sabe
+// que la copia puede empezar.
+func (a *API) congelarParaLaBoveda(ctx context.Context, owner string, epoch uuid.UUID, provisioner privateAccountProvisioner, claims authn.Claims) (storage.LegacyMigrationState, error) {
+	tenant := tenancy.MustFrom(ctx)
 	open := func(ctx context.Context, key string) (io.ReadCloser, error) {
 		if a.blobs == nil {
 			return nil, httpx.ErrUnavailable
 		}
 		return a.blobs.Get(ctx, tenant, key)
 	}
-	var state storage.LegacyMigrationState
-	if request.Provision {
+	// Lo que la cola aún no ha entregado se cierra justo antes de congelar, con
+	// aviso a quien lo escribió, que lo encuentra en la bóveda: congelada, la cola
+	// ya no puede tocarlo y la bóveda no lo reintenta (CerrarAntesDeLaBoveda).
+	// Va lo último, cuando ya se sabe que la copia puede empezar, para no rebotar
+	// nada por una que no va a empezar. Si falla, no se congela: la cuenta sigue
+	// como estaba y la persona lo vuelve a intentar.
+	if a.pendientes != nil {
+		if err := a.pendientes.CerrarAntesDeLaBoveda(ctx, owner); err != nil {
+			return storage.LegacyMigrationState{}, err
+		}
+	}
+	if provisioner != nil {
 		quota := a.cfg.DefaultMailboxQuotaBytes
 		if claims.MailboxBytes > 0 {
 			quota = claims.MailboxBytes
 		}
-		state, err = provisioner.ProvisionPrivateStorage(r.Context(), scope.Subject, claims.Mailbox, claims.Name, quota, epoch, open)
-	} else {
-		// Import remains strict: only this explicit provisioning flag may create a
-		// new metadata-only account; missing historical sources never become empty.
-		state, err = a.privateSource.BeginPrivateStorageMigration(r.Context(), scope.Subject, epoch, open)
+		return provisioner.ProvisionPrivateStorage(ctx, owner, claims.Mailbox, claims.Name, quota, epoch, open)
 	}
-	if err != nil {
-		httpx.Fail(w, r, privateMailError(err))
-		return
-	}
-	a.privateStateResponse(w, r, scope, state)
+	// Import remains strict: only this explicit provisioning flag may create a
+	// new metadata-only account; missing historical sources never become empty.
+	return a.privateSource.BeginPrivateStorageMigration(ctx, owner, epoch, open)
 }
 
 func privateMailEpoch(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {

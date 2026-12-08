@@ -186,7 +186,7 @@ const accountCSS = `.rows{margin:16px 0 0}` +
 	`.row dt{flex:none;color:var(--muted);font-size:13px}` +
 	`.row dd{flex:1;min-width:0;margin:0;font-size:14px;font-weight:500;text-align:right;overflow-wrap:anywhere}` +
 	`.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}` +
-	`.pill{display:inline-block;vertical-align:middle;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.4;white-space:nowrap}` +
+	`.pill{display:inline-block;vertical-align:middle;padding:2px 6px;border-radius:4px;font-size:12px;font-weight:500;line-height:1.4;white-space:nowrap}` +
 	`.pill.ok{background:var(--ok-bg);color:var(--ok)}` +
 	`.pill.off{background:var(--bg);color:var(--muted);border:1px solid var(--border)}` +
 	`.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}` +

@@ -217,21 +217,19 @@ type VersalRepartido struct {
 	Escalon tema.Escalon
 	Peso    ui.Peso
 	Tinta   color.NRGBA
-	// Tracking es el `letter-spacing` en em (ui.TrackingOverline, ui.TrackingWider).
-	Tracking float32
 }
 
 var _ fyne.Widget = (*VersalRepartido)(nil)
 
 // NuevoVersalRepartido crea el rótulo.
-func NuevoVersalRepartido(texto string, e tema.Escalon, p ui.Peso, c color.NRGBA, tracking float32) *VersalRepartido {
-	v := &VersalRepartido{Texto: texto, Escalon: e, Peso: p, Tinta: c, Tracking: tracking}
+func NuevoVersalRepartido(texto string, e tema.Escalon, p ui.Peso, c color.NRGBA) *VersalRepartido {
+	v := &VersalRepartido{Texto: texto, Escalon: e, Peso: p, Tinta: c}
 	v.ExtendBaseWidget(v)
 	return v
 }
 
 func (v *VersalRepartido) medir(s string) float32 {
-	return ui.MedirVersalCon(s, v.Escalon, v.Peso, v.Tracking)
+	return ui.MedirVersal(s, v.Escalon, v.Peso)
 }
 
 // Lineas es el rótulo partido a ese ancho.
@@ -270,7 +268,7 @@ func (r *versalRepartidoRenderer) Layout(t fyne.Size) {
 	if l := r.v.Lineas(t.Width); !slices.Equal(l, r.hechas) {
 		r.hechas, r.lineas, r.objetos = l, nil, nil
 		for _, s := range l {
-			vs := ui.NuevoVersalCon(s, r.v.Escalon, r.v.Peso, r.v.Tinta, r.v.Tracking)
+			vs := ui.NuevoVersal(s, r.v.Escalon, r.v.Peso, r.v.Tinta)
 			r.lineas = append(r.lineas, vs)
 			r.objetos = append(r.objetos, vs.Objetos()...)
 		}

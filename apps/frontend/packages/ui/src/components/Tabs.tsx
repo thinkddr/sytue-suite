@@ -134,9 +134,11 @@ export function Tabs({
               onClick={() => setActive(item.id)}
               onKeyDown={(e) => onKeyDown(e, i)}
               class={cx(
-                // Versalitas con aire, la pestaña de oficina que se lee como índice de
-                // un archivador.
-                'inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-semibold tracking-[0.06em] whitespace-nowrap uppercase pointer-coarse:min-h-[max(44px,2.75rem)]',
+                // El rótulo como se escribe, al cuerpo del texto: la pestaña de oficina
+                // de hoy. Fue versalita con tracking hasta el ADR 0092. El peso es el
+                // MISMO en la activa y en las demás: si la elegida engordara, cada
+                // cambio de pestaña movería a sus vecinas un par de píxeles.
+                'inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-base font-medium whitespace-nowrap pointer-coarse:min-h-[max(44px,2.75rem)]',
                 // `sytue-focus-ring-inner` es exactamente este box-shadow (styles.css
                 // §focus): se escribía a mano aquí, en el componente canónico de
                 // pestañas, que es justo desde donde se copia al resto.

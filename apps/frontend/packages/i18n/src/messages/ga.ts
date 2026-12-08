@@ -80,8 +80,14 @@ export const ga: Catalog = {
   'vault.emptyBody':
     'Scriosfar ó Sytue na sonraí a chriptigh an aip seo leis an eochair caillte agus cruthófar eochair nua. Ní chuirtear isteach ar an gcuid eile de do chuntas. Ní féidir é seo a chealú.',
   'vault.emptyUnderstood': 'Tuigim go scriosfar na sonraí a criptíodh leis an eochair caillte',
+  'vault.emptyMailBody':
+    'Scriosfar ó Sytue ríomhphost criptithe na haipe seo agus cruthófar eochair nua. Tosóidh Mail arís ón gcóip a choinnigh an freastalaí nuair a aistríodh do ríomhphost chuig criptiú; má bhí sé criptithe ón tús, tosóidh sé folamh. Caillfear a bhfuil sa chruinneachán amháin: an ríomhphost a fuair tú ó cuireadh ann é, an chóip den mhéid a sheol tú agus an méid a d’athraigh tú (fillteáin, dréachtaí, sínithe agus scagairí). Ní sheolfar an ríomhphost sceidealaithe nár imigh fós. Ní chuirtear isteach ar shocruithe an ghléis seo ná ar an gcuid eile de do chuntas. Ní féidir é seo a chealú.',
+  'vault.emptyMailUnderstood':
+    'Tuigim go scriosfar an ríomhphost a fuarthas agus a ndearnadh in Mail ó cuireadh sa chruinneachán é',
   'vault.failed':
     'Níorbh fhéidir na sonraí criptithe a oscailt. Bain triail eile as nó sínigh isteach i Sytue ID arís. Má cailleadh an eochair, is féidir leat sonraí criptithe na haipe seo a fholmhú.',
+  'vault.failedMail':
+    'Níorbh fhéidir do ríomhphost criptithe a oscailt. Bain triail eile as nó sínigh isteach i Sytue ID arís. Mura n-osclaíonn sé fós, is féidir leat é a fholmhú; feicfidh tú ar dtús cad a chaillfear.',
   'vault.accessDenied':
     'Níl rochtain ag do chuntas ar a chuid sonraí criptithe san eagraíocht seo faoi láthair. Má cheapann tú gur botún é seo, déan teagmháil leis na daoine a bhainistíonn d’eagraíocht.',
   'vault.moreInfo': 'Tuilleadh eolais',

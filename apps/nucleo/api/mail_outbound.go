@@ -33,10 +33,29 @@ type MailOutgoingAttempt struct {
 // (mail.Repository.DescartarEnvioSaltado) en vez de «Descartar y cerrar», que tira
 // también lo que sí vale. Si no, es un trabajo compartido del catálogo que no vale
 // aquí: no hay nada suyo en este dispositivo que retirar.
+//
+// Motivo dice qué le pasó (ADR 0087, caso 5: lo que Matrix, o una bóveda vaciada,
+// dejó programado se cancela al traspasar):
+//   - "" (MotivoSaltadoNoVale): no vale aquí, y no sale desde aquí;
+//   - MotivoSaltadoTraspaso: se canceló en el relevo al pasar el correo a la bóveda
+//     o al vaciarla, o no se podrá enviar nunca. No salió;
+//   - MotivoSaltadoDudoso: ya estaba saliendo, o el relevo no dio una respuesta que
+//     lo descarte. Puede que haya salido;
+//   - MotivoSaltadoCancelando: es de otro catálogo y aún no se ha podido cancelar
+//     (el relevo no contesta). No sale desde aquí, y se cancela en cuanto se pueda.
 type MailEnvioSaltado struct {
 	MailScheduled
-	Descartable bool `json:"descartable"`
+	Descartable bool   `json:"descartable"`
+	Motivo      string `json:"motivo,omitempty"`
 }
+
+// Los motivos de MailEnvioSaltado.
+const (
+	MotivoSaltadoNoVale     = ""
+	MotivoSaltadoTraspaso   = "traspaso"
+	MotivoSaltadoDudoso     = "dudoso"
+	MotivoSaltadoCancelando = "cancelando"
+)
 
 type MailOutgoingStatus struct {
 	Attempt   MailOutgoingAttempt

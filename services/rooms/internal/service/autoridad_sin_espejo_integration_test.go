@@ -90,8 +90,10 @@ func TestLaAutoridadDelCorreoMiraSytueIDYNoElEspejo(t *testing.T) {
 	if err != nil || !vaultproof.IsAuthority(got) || got.Generation != 1 {
 		t.Fatal("la bóveda del correo con el espejo denegado", got, err)
 	}
-	if _, err := s.MatrixStorageAuthority(acme, actor, "calendar"); !errors.Is(err, domain.ErrForbidden) {
-		t.Fatal("el calendario se leyó sin el espejo", err)
+	// Un producto que sigue en Matrix y no recibe por la bóveda. Era Calendar, que
+	// dejó Matrix (ADR 0091) y ya ni llega aquí.
+	if _, err := s.MatrixStorageAuthority(acme, actor, "rooms"); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatal("Rooms se leyó sin el espejo", err)
 	}
 	// Lo de Matrix, cortado en el servicio.
 	if _, err := s.MatrixRootChallenge(acme, actor, "mail", "11111111-1111-4111-8111-111111111111", storage.PublicationTarget{RoomID: "!x:matrix.storage.test", DeviceID: "D"}); !errors.Is(err, domain.ErrForbidden) {

@@ -37,9 +37,10 @@
 
   /**
    * Decide y guarda. Devuelve `{ unlocked, blob }` (la clave queda guardada en el
-   * almacén, nunca en el resultado) o `{ lost: true, startOver }` cuando el sobre de
-   * contraseña no abre con la contraseña con la que se acaba de entrar y este
-   * navegador no tiene la clave.
+   * almacén, nunca en el resultado) o `{ lost: true, changed, passkey, startOver }`
+   * cuando lo que se acaba de usar no abre la clave de la cuenta y este navegador no
+   * la tiene: `changed` si es la contraseña y su sobre ya no abre (se restableció),
+   * `passkey` si una passkey de la persona todavía la abre.
    *
    * Los bytes de la clave de desbloqueo existen aquí solo lo que tarda cada paso
    * (abrir el sobre, cerrar uno nuevo, entregarla a una app nativa) y se ponen a
@@ -50,15 +51,13 @@
     var f = opts.fetch || global.fetch.bind(global);
     var now = (opts.now || Date.now)();
     var envelopes = cfg.envelopes || [];
+    /**
+     * Sube un sobre (comun.js, `putEnvelope`). Si el servidor lo rechaza, el error
+     * lleva su `code` (el de la API): empezar de cero puede rechazarse por algo que
+     * la persona sí puede arreglar, y la página tiene que saber qué para decirlo.
+     */
     function put(env, reset) {
-      return f("/e2e/envelopes", {
-        method: "PUT",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ envelope: env, reset: !!reset, sub: cfg.sub }),
-      }).then(function (r) {
-        if (!r.ok) throw new Error("envelope");
-      });
+      return E.putEnvelope(f, cfg.sub, env, reset);
     }
     function sealFor(p, key, prfInput) {
       return E.sealEnvelope({
@@ -240,34 +239,60 @@
               );
           });
         }
-        if (p.kind === "password" && env) {
-          return {
-            lost: true,
-            startOver: function () {
-              var key = E.random(32);
-              var sealed = null;
-              return sealFor(p, key, prfInput)
-                .then(function (e) {
-                  sealed = e;
-                  return put(e, true);
-                })
-                .then(
-                  function () {
-                    return deliver(key, legacy, null, sealed);
-                  },
-                  function (err) {
-                    E.wipe(key);
-                    throw err;
-                  },
-                );
-            },
-          };
+        // Una passkey que aún no tiene sobre y un navegador sin la clave, en una cuenta
+        // con sobre de contraseña: se dice que entre una vez con la contraseña aquí;
+        // desde entonces bastará la passkey.
+        if (p.kind === "passkey" && serverPw) {
+          return deliver(null, legacy, null).then(function (r) {
+            r.enroll = true;
+            return r;
+          });
         }
-        // Una passkey que aún no tiene sobre y un navegador sin la clave: se dice
-        // que entre una vez con la contraseña aquí; desde entonces bastará la passkey.
-        return deliver(null, legacy, null).then(function (r) {
-          if (p.kind === "passkey" && cfg.hint) r.enroll = true;
-          return r;
+        // Lo que se acaba de usar no abre la clave de la cuenta y este navegador no la
+        // tiene. Se ofrece «Empezar de cero», tras confirmar. Antes solo se ofrecía
+        // con un sobre de contraseña que ya no abre; una cuenta cuya clave solo
+        // cerraban passkeys (la primera vez entró con una, o un admin le quitó las
+        // passkeys) volvía sin nada, y sin contraseña que «escribir una vez» (SSO)
+        // tampoco servía el aviso de la passkey: sin bóveda para siempre.
+        // `passkey` dice que una passkey suya todavía la abre: es mejor entrar con
+        // ella que empezar de cero, que borra también su sobre. El servidor solo deja
+        // empezar de cero con identificación reciente y, si la cuenta tiene segundo
+        // factor, verificada; si no, la página dice cuál de las dos falta y con qué
+        // entrar (`startOver` rechaza con el `code` de la API).
+        var lost = {
+          lost: true,
+          changed: p.kind === "password" && !!env,
+          passkey: envelopes.some(function (e) {
+            return (
+              e.kind === "passkey" &&
+              (cfg.creds || []).indexOf(e.credential_id) >= 0 &&
+              !(p.kind === "passkey" && e.credential_id === p.cred)
+            );
+          }),
+          startOver: function () {
+            var key = E.random(32);
+            var sealed = null;
+            return sealFor(p, key, prfInput)
+              .then(function (e) {
+                sealed = e;
+                return put(e, true);
+              })
+              .then(
+                function () {
+                  return deliver(key, legacy, null, sealed);
+                },
+                function (err) {
+                  E.wipe(key);
+                  throw err;
+                },
+              );
+          },
+        };
+        if (lost.changed) return lost;
+        // Sin sobre de este factor esto volvía sin clave guardando lo de la
+        // transición 0082 para el puente; se sigue guardando aunque no empiece de cero.
+        return deliver(null, legacy, null).then(function () {
+          return lost;
         });
       });
     });
@@ -415,6 +440,16 @@
       var restart = doc.getElementById("e2e-restart");
       if (working) working.hidden = true;
       if (lost) lost.hidden = false;
+      // El texto de siempre habla de una contraseña restablecida; si lo usado nunca
+      // tuvo sobre, el otro. Y si una passkey suya aún abre la clave, se dice.
+      var changedText = doc.getElementById("e2e-lost-changed");
+      var newText = doc.getElementById("e2e-lost-new");
+      var passkeyText = doc.getElementById("e2e-lost-passkey");
+      if (!r.changed && changedText && newText) {
+        changedText.hidden = true;
+        newText.hidden = false;
+      }
+      if (r.passkey && passkeyText) passkeyText.hidden = false;
       if (check && restart) {
         check.addEventListener("change", function () {
           restart.disabled = !check.checked;
@@ -426,7 +461,23 @@
             function (d) {
               go(d.blob);
             },
-            function () {
+            function (err) {
+              // Rechazado por la identificación: se dice qué falta y la página se
+              // queda con las salidas (volver a entrar, «Mi cuenta»). Volver a la
+              // app sin decir nada llevaba a repetir lo mismo sin fin; con una
+              // llave sin PIN, para siempre. El botón queda desactivado: pulsarlo
+              // otra vez con esta sesión daría lo mismo.
+              var why = {
+                unlock_reset_reauth: "e2e-reset-reauth",
+                unlock_reset_verify: "e2e-reset-verify",
+              }[(err && err.code) || ""];
+              var text = why && doc.getElementById(why);
+              var ways = doc.getElementById("e2e-reset-ways");
+              if (text && ways) {
+                text.hidden = false;
+                ways.hidden = false;
+                return;
+              }
               go("");
             },
           );

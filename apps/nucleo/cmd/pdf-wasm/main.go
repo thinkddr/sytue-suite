@@ -12,7 +12,7 @@
 // (`ApplyAnnotationOperation`, `ApplyFormOperation`, `ApplyPageOperation`,
 // `ApplyLayerOperation`, `ApplyToolOperation`, `ApplyProtectionOperation`,
 // `ApplyEditOperation`, `ApplyCompareOperation`, `RenderView`, `Summary`, el texto,
-// la verificación y los adjuntos) y devuelve bytes. Cifrar y guardar el
+// la verificación, los adjuntos y abrir con certificado) y devuelve bytes. Cifrar y guardar el
 // resultado es cosa del host (la bóveda), nunca de este módulo.
 package main
 
@@ -43,6 +43,7 @@ func main() {
 			"pdf.texto":       docs.textoJS,
 			"pdf.verificar":   docs.verificarJS,
 			"pdf.adjunto":     docs.adjuntoJS,
+			"pdf.certificado": docs.certificadoJS,
 		},
 	})
 }

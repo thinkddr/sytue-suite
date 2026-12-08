@@ -1226,7 +1226,6 @@ func (f *FilaMensaje) CreateRenderer() fyne.WidgetRenderer {
 			// «BOT» es TEXTO y no solo un color: marca los mensajes de webhooks y hay
 			// que poder leerlo (WCAG 1.4.1).
 			f.insignia = ui.NuevaInsignia(f.T.T("message.bot", nil), ui.InsigniaNeutra)
-			f.insignia.Cuadrada = true
 			f.objetos = append(f.objetos, f.insignia)
 		}
 	}
@@ -1631,7 +1630,7 @@ func (s *Separador) CreateRenderer() fyne.WidgetRenderer {
 	}
 	s.izq = canvas.NewRectangle(tema.Color(filete, v))
 	s.der = canvas.NewRectangle(tema.Color(filete, v))
-	s.caja = ui.NuevaCaja(tema.Color(fondo, v), borde, tema.RadioPill)
+	s.caja = ui.NuevaCaja(tema.Color(fondo, v), borde, tema.RadioSM)
 	s.texto = ui.Texto(s.Rotulo, tema.TextoXS, ui.SemiNegrita, tema.Color(tinta, v))
 	s.objetos = []fyne.CanvasObject{s.izq, s.der}
 	s.objetos = append(s.objetos, s.caja.Objetos()...)

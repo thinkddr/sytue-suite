@@ -256,6 +256,7 @@ export const pl: AppCatalog<typeof en> = {
   'files.loadMore': 'Wczytaj więcej',
   'files.loadMoreFailed': 'Nie udało się wczytać kolejnych plików.',
   'files.retry': 'Spróbuj ponownie',
+  'files.refresh': 'Odśwież',
   'files.cancel': 'Anuluj',
   'files.create': 'Utwórz',
   'files.error.sessionTitle': 'Twoja sesja wygasła',
@@ -780,4 +781,19 @@ export const pl: AppCatalog<typeof en> = {
   'preview.next': 'Następny',
   'preview.position': '{current} z {total}',
   'preview.unsupported': 'Brak podglądu dla tego typu pliku.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Nadal na serwerze',
+  'servidor.subtitle':
+    'Serwer nadal przechowuje i dostarcza: to, co udostępniasz, to, co pojawiło się po zaszyfrowaniu Twoich danych, i to, co od tamtej pory się zmieniło.',
+  'servidor.shared': 'Udostępnione',
+  'servidor.changed': 'Zmienione od zaszyfrowania',
+  'servidor.inVault':
+    'Twoje zaszyfrowane dane zawierają kopię z chwili szyfrowania; tę tutaj widzą osoby, którym to udostępniasz.',
+  'servidor.link': 'Link publiczny',
+  'servidor.stopSharing': 'Przestań udostępniać',
+  'servidor.stopped': 'Już nie jest udostępniane.',
+  'servidor.stopFailed': 'Nie udało się zakończyć udostępniania. Spróbuj ponownie.',
+  'servidor.loadFailed': 'Nie udało się wczytać tego, co nadal jest na serwerze.',
+  'servidor.back': 'Wstecz',
 };

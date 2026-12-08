@@ -632,9 +632,10 @@ func (b *Boton) CreateRenderer() fyne.WidgetRenderer {
 //
 // Contra `surface`, que es sobre lo que va un control, y es lo mismo que hace
 // `aplanarBordes` en los tokens. Cuando lo de detrás NO es la superficie —un control
-// sobre `bg-subtle`— queda un residuo de `0,5 × (surface − fondo real)`, que entre
-// `surface` y `bg` de esta paleta son unos cuatro niveles. Es una fracción del defecto
-// que corrige, y arreglarlo del todo pediría opacidad de GRUPO, que Fyne no tiene.
+// sobre `bg-subtle`, o apoyado en la hoja— queda un residuo de `0,5 × (surface − fondo
+// real)`, que entre `surface` y `bg` de esta paleta son unos cuatro niveles, y unos diez
+// contra el marco. Es una fracción del defecto que corrige, y arreglarlo del todo pediría
+// opacidad de GRUPO, que Fyne no tiene.
 //
 // Un color ya transparente se devuelve tal cual: mezclarlo daría la superficie opaca,
 // y un botón fantasma inerte pasaría a tener fondo.
@@ -664,9 +665,9 @@ func atenuarCon(c color.NRGBA, o float32) color.NRGBA {
 // Grupo es el `opacity-*` de un contenedor que envuelve al control —una tarjeta apagada
 // al 80 % (`opacity-80`)—. Fyne no tiene opacidad de grupo, así que cada color del
 // control se compone ya con ella sobre lo que hay detrás del grupo (`Fondo`, un token).
-// Medido en la portada del ERP: el borde del botón de un área apagada sale (154, 165,
-// 170), que es `border-strong` al 80 % sobre `bg`; sobre `surface` saldría tres niveles
-// más claro. El valor cero es «sin grupo».
+// En la portada del ERP, el borde del botón de un área apagada sale (153, 159, 161), que
+// es `border-strong` al 80 % sobre `bg`; sobre `surface` saldría dos niveles más claro.
+// El valor cero es «sin grupo».
 type Grupo struct {
 	Opacidad float32
 	Fondo    string

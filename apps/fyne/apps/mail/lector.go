@@ -521,7 +521,8 @@ func (r *lectorRenderer) ponerBarra() {
 func (r *lectorRenderer) Refresh() {
 	x := r.x
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	// La hoja y no `bg`: sobre papel, `bg` es el gris del lienzo dentro de la hoja blanca.
+	// La hoja y no `bg` a secas: sobre papel valen lo mismo, pero donde la hoja lleva su
+	// propio color (el Marco de color del traslúcido) `bg` es una mancha dentro de ella.
 	r.fondo.FillColor = tema.Color(ui.FondoHoja(), v)
 	r.banda.FillColor = tema.Color("surface", v)
 	r.filete.FillColor = tema.Color("border", v)

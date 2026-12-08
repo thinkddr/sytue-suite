@@ -666,6 +666,29 @@ export const it: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Troppo tardi per annullare: il messaggio è già partito',
   'scheduled.timeUpdated': 'Orario aggiornato',
   'scheduled.rescheduleGone': 'Troppo tardi per riprogrammare: il messaggio è già partito',
+  'scheduled.skippedTitle': 'Non partiranno',
+  'scheduled.skippedTraspaso':
+    'Non inviato: è stato annullato quando la tua posta è passata alla cassaforte o quando è stata svuotata. Se serve ancora, scrivilo di nuovo.',
+  'scheduled.skippedDudoso':
+    'Potrebbe essere stato inviato. Controlla nella posta inviata prima di scriverlo di nuovo.',
+  'scheduled.skippedCancelando':
+    'Annullamento in corso: da qui non parte, e sarà annullato appena il server di invio risponde.',
+  'scheduled.skippedNoVale': 'Non può partire da qui.',
+  'scheduled.skippedDiscard': 'Togli dall’elenco',
+  'scheduled.skippedDiscardError':
+    'Non è stato possibile toglierlo dall’elenco. Riprova più tardi.',
+  'scheduled.skippedNotice': 'Ci sono invii da controllare in Invii programmati.',
+  'scheduled.skippedView': 'Vedi',
+  'scheduled.retainedTitle': 'Dal server, non inviati',
+  'scheduled.retainedBody':
+    'Erano nella coda del server quando la tua posta è passata alla cassaforte, e non partono da soli.',
+  'scheduled.retainedSend': 'Invia',
+  'scheduled.retainedConfirmNow': 'Partirà adesso.',
+  'scheduled.retainedConfirmAt': 'Partirà il {date}.',
+  'scheduled.retainedQueued': 'Fatto: partirà all’ora prevista.',
+  'scheduled.retainedAlready':
+    'L’invio è già stato richiesto, da qui o da un altro dispositivo, e non si può richiedere di nuovo.',
+  'scheduled.retainedError': 'Non è stato possibile inviarlo. Riprova più tardi.',
 
   // --- Etiquetas -------------------------------------------------------------
   'labels.title': 'Etichette',

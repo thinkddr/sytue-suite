@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -219,14 +220,8 @@ func TestDestinatarioAplazadoSeReintenta(t *testing.T) {
 	if d.entregado != nil {
 		t.Fatal("entregó el correo de una cuenta aplazada")
 	}
-
-	// Con otro destinatario que sí recibe, una respuesta no puede aplazar a uno
-	// y entregar al otro: entra para los dos, como antes, sin duplicar a nadie.
-	d = &doble{errAplazar: map[string]error{"ana@sytue.eu": aplazada}}
-	w = httptest.NewRecorder()
-	montar(t, d, secreto).ServeHTTP(w, peticion(secreto, "a@b.c", "ana@sytue.eu, luis@sytue.eu", "hola"))
-	if w.Code != http.StatusNoContent || d.entregado == nil || len(d.entregado.Recipients) != 2 {
-		t.Fatalf("con otro destinatario: %d %+v", w.Code, d.entregado)
+	if got := w.Header().Values(CabeceraAplazado); !slices.Equal(got, []string{"ana@sytue.eu"}) {
+		t.Fatalf("%s = %v; quiero a ana", CabeceraAplazado, got)
 	}
 
 	// Un fallo al decidirlo es un fallo nuestro: se reintenta todo, sin entregar.
@@ -235,5 +230,38 @@ func TestDestinatarioAplazadoSeReintenta(t *testing.T) {
 	montar(t, d, secreto).ServeHTTP(w, peticion(secreto, "a@b.c", "ana@sytue.eu, luis@sytue.eu", "hola"))
 	if w.Code != http.StatusInternalServerError || d.entregado != nil {
 		t.Fatalf("fallo al decidir: %d %+v", w.Code, d.entregado)
+	}
+}
+
+// Con otros destinatarios que sí reciben, hace lo que el RCPT del MX hasta donde
+// cabe en una respuesta HTTP: no entrega a nadie, contesta 503 con Retry-After y
+// nombra, en CabeceraAplazado, solo a los que hay que esperar. Así el reenviador
+// puede mandárselo ya a los demás y reintentar solo a esos; y si no lo hace,
+// nadie lo pierde ni lo recibe dos veces. Con `sin_plan`, entregárselo con los
+// demás hacía fallar a Deliver a mitad del lote (no hay plan con qué cifrar).
+//
+// VISTO EN ROJO (2026-12-06), sobre el código anterior: retirada: 204 y entregado
+// a [luis@sytue.eu eva@sytue.eu ana@sytue.eu]; quiero 503 sin entregar a nadie. Y
+// lo mismo con sin_plan.
+func TestUnAplazadoNoSeEntregaConLosDemas(t *testing.T) {
+	for _, motivo := range []string{"retirada", "sin_plan"} {
+		t.Run(motivo, func(t *testing.T) {
+			d := &doble{errAplazar: map[string]error{"ana@sytue.eu": fmt.Errorf("%w (%s)", delivery.ErrAplazada, motivo)}}
+			w := httptest.NewRecorder()
+			montar(t, d, secreto).ServeHTTP(w, peticion(secreto, "a@b.c", "ana@sytue.eu, luis@sytue.eu, eva@sytue.eu", "hola"))
+			if w.Code != http.StatusServiceUnavailable || d.entregado != nil {
+				var a []string
+				if d.entregado != nil {
+					a = d.entregado.Recipients
+				}
+				t.Fatalf("%s: %d y entregado a %v; quiero 503 sin entregar a nadie", motivo, w.Code, a)
+			}
+			if w.Header().Get("Retry-After") == "" {
+				t.Fatal("503 sin Retry-After")
+			}
+			if got := w.Header().Values(CabeceraAplazado); !slices.Equal(got, []string{"ana@sytue.eu"}) {
+				t.Fatalf("%s = %v; quiero solo a ana, que es a quien hay que esperar", CabeceraAplazado, got)
+			}
+		})
 	}
 }

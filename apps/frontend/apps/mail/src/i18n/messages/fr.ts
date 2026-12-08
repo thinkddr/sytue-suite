@@ -678,6 +678,28 @@ export const fr: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Trop tard pour annuler : le message est déjà parti',
   'scheduled.timeUpdated': 'Heure mise à jour',
   'scheduled.rescheduleGone': 'Trop tard pour reprogrammer : le message est déjà parti',
+  'scheduled.skippedTitle': 'Ne partiront pas',
+  'scheduled.skippedTraspaso':
+    'Non envoyé : il a été annulé lors du passage de votre messagerie au coffre ou de son vidage. S’il est encore nécessaire, rédigez-le à nouveau.',
+  'scheduled.skippedDudoso':
+    'Il est peut-être parti. Vérifiez dans les messages envoyés avant de le rédiger à nouveau.',
+  'scheduled.skippedCancelando':
+    'Annulation en cours : il ne part pas d’ici, et il sera annulé dès que le serveur d’envoi répondra.',
+  'scheduled.skippedNoVale': 'Ne peut pas partir d’ici.',
+  'scheduled.skippedDiscard': 'Retirer de la liste',
+  'scheduled.skippedDiscardError': 'Impossible de le retirer de la liste. Réessayez plus tard.',
+  'scheduled.skippedNotice': 'Des envois sont à vérifier dans Envois programmés.',
+  'scheduled.skippedView': 'Voir',
+  'scheduled.retainedTitle': 'Du serveur, non envoyés',
+  'scheduled.retainedBody':
+    'Ils étaient dans la file d’attente du serveur lors du passage de votre messagerie au coffre, et ils ne partent pas d’eux-mêmes.',
+  'scheduled.retainedSend': 'Envoyer',
+  'scheduled.retainedConfirmNow': 'Il partira maintenant.',
+  'scheduled.retainedConfirmAt': 'Il partira le {date}.',
+  'scheduled.retainedQueued': 'C’est fait : il partira à l’heure prévue.',
+  'scheduled.retainedAlready':
+    'Son envoi a déjà été demandé, d’ici ou depuis un autre appareil, et ne peut pas être demandé à nouveau.',
+  'scheduled.retainedError': 'Impossible de l’envoyer. Réessayez plus tard.',
 
   // --- Etiquetas -------------------------------------------------------------
   'labels.title': 'Libellés',

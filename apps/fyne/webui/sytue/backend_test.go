@@ -23,9 +23,12 @@ func TestBackendPaintsThePrimaryFamilyItValidated(t *testing.T) {
 		weight float32
 		face   fyne.Resource
 	}{
-		{"Figtree, 'JetBrains Mono'", 400, tema.Regular},
-		{"Figtree, 'JetBrains Mono'", 600, tema.SemiNegra},
-		{"'JetBrains Mono', Figtree", 400, tema.Mono},
+		{"'IBM Plex Sans', 'JetBrains Mono'", 400, tema.Regular},
+		{"'IBM Plex Sans', 'JetBrains Mono'", 600, tema.SemiNegra},
+		{"'JetBrains Mono', 'IBM Plex Sans'", 400, tema.Mono},
+		// Figtree is the face of document content, not of the interface (ADR 0092).
+		{"Figtree, 'IBM Plex Sans'", 400, tema.DocRegular},
+		{"Figtree, 'IBM Plex Sans'", 600, tema.DocSemiNegra},
 	} {
 		style := webui.Style{FontFamily: choice.family, FontWeight: choice.weight, FontSize: 14, LineHeight: 20, Measured: true}
 		if err := (Backend{}).Validate(style, true); err != nil {
@@ -43,13 +46,13 @@ func TestBackendPaintsThePrimaryFamilyItValidated(t *testing.T) {
 }
 
 func TestBackendRejectsUnrepresentableMeasuredTypography(t *testing.T) {
-	base := webui.Style{FontFamily: "Figtree", FontWeight: 400, FontSize: 14, LineHeight: 20, Measured: true}
+	base := webui.Style{FontFamily: "IBM Plex Sans", FontWeight: 400, FontSize: 14, LineHeight: 20, Measured: true}
 	for _, style := range []webui.Style{
-		{FontFamily: "Figtree", FontWeight: 400, LineHeight: 20, Measured: true},
-		{FontFamily: "Figtree", FontWeight: 400, FontSize: 14, Measured: true},
+		{FontFamily: "IBM Plex Sans", FontWeight: 400, LineHeight: 20, Measured: true},
+		{FontFamily: "IBM Plex Sans", FontWeight: 400, FontSize: 14, Measured: true},
 		{FontFamily: "unsupported face", FontWeight: 400, FontSize: 14, LineHeight: 20, Measured: true},
-		{FontFamily: "Figtree", FontWeight: 300, FontSize: 14, LineHeight: 20, Measured: true},
-		{FontFamily: "Figtree", FontWeight: 600, FontStyle: "italic", FontSize: 14, LineHeight: 20, Measured: true},
+		{FontFamily: "IBM Plex Sans", FontWeight: 300, FontSize: 14, LineHeight: 20, Measured: true},
+		{FontFamily: "IBM Plex Sans", FontWeight: 600, FontStyle: "italic", FontSize: 14, LineHeight: 20, Measured: true},
 		{FontFamily: "JetBrains Mono", FontWeight: 700, FontSize: 14, LineHeight: 20, Measured: true},
 	} {
 		if err := (Backend{}).Validate(style, true); err == nil {
@@ -65,7 +68,7 @@ func TestBackendSharedEditorUsesHostTypographyAndAlignment(t *testing.T) {
 	app := test.NewApp()
 	defer app.Quit()
 	for _, alignment := range []string{"center", "right"} {
-		style := webui.Style{FontFamily: "Figtree, 'JetBrains Mono'", FontWeight: 400, FontSize: 14, LineHeight: 20, TextAlign: alignment, Color: "#11232b"}
+		style := webui.Style{FontFamily: "'IBM Plex Sans', 'JetBrains Mono'", FontWeight: 400, FontSize: 14, LineHeight: 20, TextAlign: alignment, Color: "#11232b"}
 		editor := (Backend{}).Editor(false, style, nil)
 		if _, duplicate := editor.Object().(fyne.Focusable); duplicate {
 			t.Fatal("editing canvas exposes a second keyboard focus owner")
@@ -80,7 +83,7 @@ func TestBackendSharedEditorUsesHostTypographyAndAlignment(t *testing.T) {
 			}
 		}
 		if painted == nil || painted.FontSource != tema.Regular {
-			t.Fatal("shared editor did not use the host's primary Figtree font")
+			t.Fatal("shared editor did not use the host's primary interface font")
 		}
 		width := ui.Medir("native", tema.Escalon{Tam: 14, Linea: 20}, ui.Normal).Width
 		x := float32(120) - width

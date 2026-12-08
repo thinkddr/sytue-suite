@@ -200,7 +200,7 @@ func (r *filaEmergenteRenderer) Refresh() {
 // rotuloEmergente es POPOVER_LABEL: `mb-1 px-1.5 sytue-overline text-text-muted`.
 func rotuloEmergente(texto string) fyne.CanvasObject {
 	return container.New(ui.Margen{Izq: CanalonOpcion, Abj: tema.Espacio(1)},
-		ui.NuevoRotulo(ui.Versalitas(texto), tema.TextoXS, ui.SemiNegrita, "text-muted"))
+		ui.NuevoRotulo(texto, tema.TextoXS, ui.SemiNegrita, "text-muted"))
 }
 
 // notaNoDisponible es NOTA_NO_DISPONIBLE de Composer.tsx: `sytue-meta px-1.5 pt-0.5
@@ -465,10 +465,10 @@ func (c *Compositor) fichas() []fyne.CanvasObject {
 	var out []fyne.CanvasObject
 	switch c.Prioridad {
 	case Importante:
-		out = append(out, NuevaFichaOpcion(ui.Versalitas(t.T("priority.important", nil)), "warning-bg", "warning-text",
+		out = append(out, NuevaFichaOpcion(t.T("priority.important", nil), "warning-bg", "warning-text",
 			t.T("composer.clearPriority", nil), func() { c.PonerPrioridad(Normal) }))
 	case Urgente:
-		out = append(out, NuevaFichaOpcion(ui.Versalitas(t.T("priority.urgent", nil)), "danger-bg", "danger-text",
+		out = append(out, NuevaFichaOpcion(t.T("priority.urgent", nil), "danger-bg", "danger-text",
 			t.T("composer.clearPriority", nil), func() { c.PonerPrioridad(Normal) }))
 	case Normal:
 	}

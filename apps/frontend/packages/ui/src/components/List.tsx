@@ -269,7 +269,10 @@ export function ListItem({
       <span class="flex min-w-0 flex-1 flex-col">
         <span
           class={cx(
-            unread ? 'text-primary-text font-bold' : 'text-text',
+            // Lo no leído se distingue por PESO y por tinta plena, no por color: el
+            // primario teñía tres renglones seguidos y una bandeja con veinte correos
+            // nuevos era una mancha del color de la marca (ADR 0092).
+            'text-text',
             typeof title === 'string' ? 'truncate' : 'min-w-0',
             unread ? 'font-bold' : 'font-medium',
           )}
@@ -279,7 +282,7 @@ export function ListItem({
         {subtitle ? (
           <span
             class={cx(
-              unread ? 'text-primary-text text-sm font-bold' : 'text-text-muted text-sm',
+              unread ? 'text-text text-sm font-semibold' : 'text-text-muted text-sm',
               typeof subtitle === 'string' ? 'truncate' : 'min-w-0',
             )}
           >

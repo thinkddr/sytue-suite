@@ -56,10 +56,14 @@ var tonosInsignia = [...][2]string{
 
 // Medidas de la insignia, en px de CSS.
 const (
-	// MargenInsignia es `px-2` y AltoInsignia es `py-1`.
-	MargenInsignia float32 = 2 * 0.25 * tema.Rem
+	// MargenInsignia es `px-1.5` y AltoInsignia es `py-1`.
+	MargenInsignia float32 = 1.5 * 0.25 * tema.Rem
 	AltoInsignia   float32 = 1 * 0.25 * tema.Rem
 )
+
+// pesoInsignia es el `font-medium` de la etiqueta: una insignia informa, no grita. El
+// contador de no leídos (Contador) sí va en semi-negrita.
+const pesoInsignia = Medio
 
 // escalonInsignia es `text-xs` con `leading-none`: la caja de línea NO es 14, es el
 // propio tamaño de letra, porque `leading-none` fija `line-height: 1`.
@@ -71,15 +75,16 @@ type Insignia struct {
 
 	Texto string
 	Tono  Tono
-	// Cuadrada es `pill={false}`: esquinas de `rounded-sm` en vez de píldora.
-	Cuadrada bool
+	// Pildora es `pill`: la esquina redonda entera en vez de la corta (`rounded-sm`), que
+	// es la de fábrica desde el ADR 0092. Queda para cuando la forma redonda ES el dato.
+	Pildora bool
 	// Grupo es la opacidad del contenedor que la envuelve (ver Grupo). Cero, ninguna.
 	Grupo Grupo
 }
 
 var _ fyne.Widget = (*Insignia)(nil)
 
-// NuevaInsignia crea una insignia neutra en forma de píldora.
+// NuevaInsignia crea una insignia con la esquina corta de los controles.
 func NuevaInsignia(texto string, t Tono) *Insignia {
 	i := &Insignia{Texto: texto, Tono: t}
 	i.ExtendBaseWidget(i)
@@ -91,7 +96,7 @@ func NuevaInsignia(texto string, t Tono) *Insignia {
 // La variante de CONTEO no está aquí: es `Contador`, que llegó con el cromo de
 // navegación y ya pinta el círculo de no leídos de `<Badge count>`. Se importa.
 func MedidaInsignia(texto string) fyne.Size {
-	ancho := Medir(texto, escalonInsignia, SemiNegrita).Width
+	ancho := Medir(texto, escalonInsignia, pesoInsignia).Width
 	return fyne.NewSize(ancho+2*MargenInsignia, 2*AltoInsignia+escalonInsignia.Linea)
 }
 
@@ -101,10 +106,10 @@ func (i *Insignia) colores(v tema.Variante) (relleno, tinta color.NRGBA) {
 }
 
 func (i *Insignia) radio() float32 {
-	if i.Cuadrada {
-		return tema.RadioSM
+	if i.Pildora {
+		return tema.RadioPill
 	}
-	return tema.RadioPill
+	return tema.RadioSM
 }
 
 // CreateRenderer compone la insignia.
@@ -114,7 +119,7 @@ func (i *Insignia) CreateRenderer() fyne.WidgetRenderer {
 	r := &insigniaRenderer{
 		i:     i,
 		caja:  NuevaCaja(relleno, color.NRGBA{}, i.radio()),
-		texto: Texto(i.Texto, escalonInsignia, SemiNegrita, tinta),
+		texto: Texto(i.Texto, escalonInsignia, pesoInsignia, tinta),
 	}
 	r.objetos = append(r.caja.Objetos(), r.texto)
 	return r
@@ -142,13 +147,13 @@ func (r *insigniaRenderer) Destroy()                     {}
 func (r *insigniaRenderer) Layout(t fyne.Size) {
 	// El radio de píldora se recorta al medio alto, como hace `border-radius: 999px`.
 	MoverCaja(r.caja, fyne.NewPos(0, 0), t)
-	ancho := Medir(r.i.Texto, escalonInsignia, SemiNegrita).Width
+	ancho := Medir(r.i.Texto, escalonInsignia, pesoInsignia).Width
 	r.texto.Text = r.i.Texto
 	// Con menos ancho que su medida —el chip de una celda de Sytue Bases, que no puede
 	// ensanchar la columna— recorta con puntos suspensivos (`max-w-full truncate`) y
 	// se apoya en su `px-2`. Con su medida o más, centrado como siempre.
 	if cabe := t.Width - 2*MargenInsignia; ancho > cabe && t.Width > 0 {
-		ancho = Truncar(r.texto, r.i.Texto, escalonInsignia, SemiNegrita, max(cabe, 0))
+		ancho = Truncar(r.texto, r.i.Texto, escalonInsignia, pesoInsignia, max(cabe, 0))
 	}
 	ColocarTexto(r.texto, escalonInsignia, (t.Width-ancho)/2, (t.Height-escalonInsignia.Linea)/2)
 }

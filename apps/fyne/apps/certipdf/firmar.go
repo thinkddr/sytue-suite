@@ -43,7 +43,7 @@ sigue explicando, como en la web, cómo firmarlo con la aplicación de tu país.
 const anchoLienzo, altoLienzo = 480.0, 148.0
 
 // modosDeFirma son las pestañas, en su orden.
-var modosDeFirma = []struct{ id, clave string }{
+var modosDeFirma = []modoDeDialogo{
 	{"mano", "pdf.dialog.firmar.modo.mano"},
 	{"imagen", "pdf.dialog.firmar.modo.imagen"},
 	{"certificado", "pdf.dialog.firmar.modo.certificado"},
@@ -219,24 +219,9 @@ func (d *dialogoFirmar) vista(ancho float32) fyne.CanvasObject {
 	return container.New(ui.Columna{Hueco: tema.Espacio(3)}, partes...)
 }
 
-// pestanas es la tira `flex gap-1 border-b pb-2` de los cuatro modos. Si no caben
-// (medido a 360: en 288), encogen como en CSS y su rótulo se parte en dos renglones.
+// pestanas es la tira de los cuatro modos.
 func (d *dialogoFirmar) pestanas(ancho float32) fyne.CanvasObject {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	botones := make([]*Accion, len(modosDeFirma))
-	for i, m := range modosDeFirma {
-		id := m.id
-		b := NuevaAccion(d.a.t(m.clave), func() { d.modo = id; d.a.rehacer() })
-		b.PX, b.PY = tema.Espacio(2.5), tema.Espacio(1)
-		if m.id == d.modo {
-			b.Fondo, b.Tinta, b.FondoEncima = "selected", "primary-text", ""
-		} else {
-			b.Tinta, b.TintaEncima = "text-muted", "text"
-		}
-		botones[i] = b
-	}
-	return container.New(conLineaAbajo{}, canvas.NewRectangle(tema.Color("border", v)),
-		container.New(ui.Margen{Abj: tema.Espacio(2)}, repartirFila(botones, -1, ancho, tema.Espacio(1))))
+	return d.a.pestanasDeModo(modosDeFirma, d.modo, func(id string) { d.modo = id }, ancho)
 }
 
 func (d *dialogoFirmar) aMano(ancho float32) fyne.CanvasObject {

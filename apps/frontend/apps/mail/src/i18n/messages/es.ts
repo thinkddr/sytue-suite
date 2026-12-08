@@ -733,6 +733,28 @@ export const es: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Ya no se puede cancelar; el correo ha salido',
   'scheduled.timeUpdated': 'Hora actualizada',
   'scheduled.rescheduleGone': 'Ya no se puede reprogramar; el correo ha salido',
+  'scheduled.skippedTitle': 'No saldrán',
+  'scheduled.skippedTraspaso':
+    'No salió: se canceló al pasar tu correo a la bóveda o al vaciarla. Si aún hace falta, escríbelo de nuevo.',
+  'scheduled.skippedDudoso':
+    'Puede que haya salido. Compruébalo en lo enviado antes de escribirlo de nuevo.',
+  'scheduled.skippedCancelando':
+    'Se está cancelando: desde aquí no sale, y queda cancelado en cuanto responda el servidor de envío.',
+  'scheduled.skippedNoVale': 'No sale desde aquí.',
+  'scheduled.skippedDiscard': 'Quitar de la lista',
+  'scheduled.skippedDiscardError': 'No se pudo quitar de la lista. Vuelve a intentarlo más tarde.',
+  'scheduled.skippedNotice': 'Hay envíos que revisar en Envíos programados.',
+  'scheduled.skippedView': 'Ver',
+  'scheduled.retainedTitle': 'Del servidor, sin enviar',
+  'scheduled.retainedBody':
+    'Estaban en la cola del servidor cuando tu correo pasó a la bóveda, y no salen solos.',
+  'scheduled.retainedSend': 'Enviar',
+  'scheduled.retainedConfirmNow': 'Saldrá ahora.',
+  'scheduled.retainedConfirmAt': 'Saldrá el {date}.',
+  'scheduled.retainedQueued': 'Listo: saldrá a su hora.',
+  'scheduled.retainedAlready':
+    'Ya se pidió enviarlo, desde aquí o desde otro dispositivo, y no se puede pedir otra vez.',
+  'scheduled.retainedError': 'No se pudo enviar. Vuelve a intentarlo más tarde.',
 
   // --- Etiquetas -------------------------------------------------------------
   'labels.title': 'Etiquetas',

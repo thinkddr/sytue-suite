@@ -735,7 +735,7 @@ export const lv: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Kods vai drošības atslēga papildus parolei neielaiž citus.',
   'firstSteps.recovery.title': 'Pievienojiet konta atkopšanas veidu',
   'firstSteps.recovery.body':
-    'Vēl viena e-pasta adrese vai mobilā tālruņa numurs, lai atgrieztos, ja aizmirstat paroli.',
+    'Piekļuves atslēga vai e-pasta adrese ārpus Sytue, lai atgrieztos, ja aizmirstat paroli.',
   'firstSteps.photo.title': 'Pievienojiet profila fotoattēlu',
   'firstSteps.photo.body': 'Lai kolēģi jūs atpazītu e-pastā, tērzēšanā un sapulcēs.',
   'firstSteps.install.title': 'Instalējiet Sytue One',

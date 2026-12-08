@@ -16,7 +16,7 @@ export {
   type PqVaultReason,
   type PqVaultStateResponse,
 } from './pq-vault.js';
-export { vaultFailureCode } from './failure-code.js';
+export { falloAjenoALoGuardado, vaciarArreglaDrive, vaultFailureCode } from './failure-code.js';
 export {
   pqVaultProfile,
   bridgeHandoffKey,

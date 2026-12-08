@@ -65,7 +65,12 @@ import {
   moverFocoEnRejilla,
 } from '@sytue/ui';
 import { thumbable } from '../lib/miniaturas';
-import type { DriveResource, ShareLink as ShareLinkSdk, TrashItem } from '@sytue/api-clients';
+import type {
+  DriveResource,
+  ServerItem,
+  ShareLink as ShareLinkSdk,
+  TrashItem,
+} from '@sytue/api-clients';
 
 /**
  * Una compartición tal y como la sirve el BFF: la del SDK más el correo (y el
@@ -74,6 +79,8 @@ import type { DriveResource, ShareLink as ShareLinkSdk, TrashItem } from '@sytue
  * quien mira la lista para decidir si eso sigue teniendo sentido.
  */
 type ShareLink = ShareLinkSdk & { email?: string; name?: string };
+/** Una entrada de «Lo que sigue en el servidor» como la sirve el BFF: sus shares con cara. */
+export type ServidorItem = Omit<ServerItem, 'shares'> & { shares: ShareLink[] };
 import { FranjaPeticion, openInApp, inNativeShell } from '@sytue/shell';
 import { appUrl, orgActual } from '@sytue/config';
 import { useConnectivity } from '@sytue/offline/preact';
@@ -237,7 +244,7 @@ async function presignedUpload(
   }
 }
 
-const drive = {
+export const drive = {
   /**
    * Página de una carpeta: carpetas completas + primera tanda de ficheros ya
    * ordenados por el servicio (carpetas primero, luego `orden`; por defecto el
@@ -455,6 +462,8 @@ const drive = {
       `/api/shared-upload?id=${encodeURIComponent(id)}&subpath=${encodeURIComponent(subpath)}&name=${encodeURIComponent(file.name)}&type=${encodeURIComponent(file.type || '')}`,
       { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: file },
     ),
+  // «Lo que sigue en el servidor» de quien ya está en la bóveda (ServidorPropio.tsx).
+  serverItems: () => bffJson<{ items: ServidorItem[] }>('/api/server-items').then((r) => r.items),
 };
 
 export type DriveBrowserAPI = typeof drive;
@@ -2186,7 +2195,7 @@ export function FileBrowser() {
             de la barra de subida). pointer-events-none: el drop llega al contenedor. */}
         {dragging ? (
           <div
-            class="border-primary bg-bg/90 pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-xl border-2 border-dashed"
+            class="border-primary bg-bg pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-xl border-2 border-dashed"
             aria-hidden="true"
           >
             <div class="text-text flex flex-col items-center gap-2">
@@ -4890,8 +4899,8 @@ export function FileList({
   );
   return (
     <>
-      {/* El fondo de la hoja (no bg-surface): se funde con ella en claro, en oscuro y
-          sobre papel, donde la hoja es blanca y el lienzo gris (ADR 0080). Los
+      {/* El fondo de la hoja (no bg-surface ni bg-bg): se funde con ella también donde
+          la hoja no es el lienzo —el traslúcido con el cromo de color (ADR 0092)—. Los
           rótulos de columna ordenan (botones con aria-sort) salvo en búsqueda; la casilla «seleccionar
           todo» es un control real (fuera del aria-hidden). */}
       <div class="sytue-overline text-text-subtle mx-3 flex shrink-0 items-center gap-3 bg-[var(--sytue-sheet-bg)] px-3 py-2.5 font-semibold shadow-[inset_0_-1px_0_var(--sytue-border)]">
@@ -6024,7 +6033,7 @@ function PermBadge({ permission, t }: { permission: SharedPermission; t: T }) {
   return (
     <span
       class={cx(
-        'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium',
+        'inline-flex shrink-0 items-center gap-1 rounded-sm border px-2 py-0.5 text-xs font-medium',
         editor ? 'border-primary/40 text-primary-text' : 'border-border text-text-muted',
       )}
       title={t(editor ? 'shared.perm.editTitle' : 'shared.perm.viewTitle')}

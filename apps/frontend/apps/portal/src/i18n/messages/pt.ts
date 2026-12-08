@@ -751,7 +751,7 @@ export const pt: AppCatalog<typeof en> = {
     'Um código ou uma chave de segurança além da palavra-passe mantém os outros de fora.',
   'firstSteps.recovery.title': 'Adicione uma forma de recuperar a sua conta',
   'firstSteps.recovery.body':
-    'Outro email ou um número de telemóvel para voltar a entrar se esquecer a palavra-passe.',
+    'Uma chave de acesso ou um email fora do Sytue, para voltar a entrar se esquecer a palavra-passe.',
   'firstSteps.photo.title': 'Adicione uma foto de perfil',
   'firstSteps.photo.body': 'Para que os colegas o reconheçam no email, nos chats e nas reuniões.',
   'firstSteps.install.title': 'Instale o Sytue One',

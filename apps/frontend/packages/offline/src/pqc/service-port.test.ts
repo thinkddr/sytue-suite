@@ -745,3 +745,21 @@ test('Contacts source counts actual streamed bytes against its 8 MiB limit', asy
   expect(offset).toBeLessThanOrEqual(8 << 20);
   await host.close();
 });
+test('el receptor de correo puede inspeccionar una entrega, y solo eso de más', () => {
+  // ingress.Worker inspecciona cada entrega nueva ANTES de reclamarla. Mientras esta
+  // operación faltó en la lista, la web la rechazaba y no entraba ningún correo.
+  expect(privateServiceRoute('mail.ingress.inspect')).toEqual([
+    'POST',
+    '/private-storage/ingress/inspect',
+  ]);
+  expect(() => privateServiceRoute('mail.ingress.inspect', ['task'])).toThrow();
+  expect(() => privateServiceRoute('mail.ingress.inspect', [], 'drive')).toThrow();
+  for (const fuera of [
+    'mail.ingress.handoff/body',
+    'mail.ingress.handoff',
+    'mail.ingress.claim',
+    'mail.ingress.inspect.other',
+    'drive.ingress.inspect',
+  ])
+    expect(() => privateServiceRoute(fuera)).toThrow();
+});

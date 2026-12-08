@@ -707,6 +707,29 @@ export const ga: AppCatalog<typeof en> = {
   'scheduled.timeUpdated': 'Nuashonraíodh an t-am',
   'scheduled.rescheduleGone':
     'Tá sé ródhéanach an t-am a athrú; tá an teachtaireacht imithe cheana',
+  'scheduled.skippedTitle': 'Ní sheolfar iad',
+  'scheduled.skippedTraspaso':
+    'Níor seoladh é: cuireadh ar ceal é nuair a aistríodh do phost go dtí an cruinneachán nó nuair a folmhaíodh é. Má tá gá leis fós, scríobh arís é.',
+  'scheduled.skippedDudoso':
+    'B’fhéidir gur seoladh é. Seiceáil an post seolta sula scríobhann tú arís é.',
+  'scheduled.skippedCancelando':
+    'Á chur ar ceal: ní sheoltar as seo é, agus cuirfear ar ceal é a luaithe a fhreagraíonn an freastalaí seolta.',
+  'scheduled.skippedNoVale': 'Ní féidir é a sheoladh as seo.',
+  'scheduled.skippedDiscard': 'Bain den liosta',
+  'scheduled.skippedDiscardError':
+    'Níorbh fhéidir é a bhaint den liosta. Bain triail eile as ar ball.',
+  'scheduled.skippedNotice': 'Tá seoltaí le seiceáil in Seoltaí sceidealta.',
+  'scheduled.skippedView': 'Féach',
+  'scheduled.retainedTitle': 'Ón bhfreastalaí, gan seoladh',
+  'scheduled.retainedBody':
+    'Bhí siad i scuaine an fhreastalaí nuair a aistríodh do phost go dtí an cruinneachán, agus ní sheoltar iad leo féin.',
+  'scheduled.retainedSend': 'Seol',
+  'scheduled.retainedConfirmNow': 'Seolfar anois é.',
+  'scheduled.retainedConfirmAt': 'Seolfar é ar {date}.',
+  'scheduled.retainedQueued': 'Déanta: seolfar é ag an am sceidealta.',
+  'scheduled.retainedAlready':
+    'Iarradh é a sheoladh cheana, as seo nó ó ghléas eile, agus ní féidir é a iarraidh arís.',
+  'scheduled.retainedError': 'Níorbh fhéidir é a sheoladh. Bain triail eile as ar ball.',
   'labels.title': 'Lipéid',
   'labels.whatTitle': 'Cad is lipéad ann',
   'labels.whatBody':

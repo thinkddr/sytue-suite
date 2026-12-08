@@ -256,13 +256,7 @@ func run() error {
 	}
 	smtpSender := delivery.NewSMTPSenderConRelay(logger, relay)
 	outbound.WithPrivateSender(smtpSender)
-	queue := delivery.NewQueueWorker(st, blobs, smtpSender, logger, delivery.QueueConfig{
-		Workers:      cfg.QueueWorkers,
-		MaxAttempts:  cfg.QueueMaxAttempts,
-		BaseBackoff:  cfg.QueueBaseBackoff,
-		PollInterval: cfg.QueuePollInterval,
-		HubNotifier:  hubNotifier,
-	})
+	queue := delivery.NewQueueWorker(st, blobs, smtpSender, logger, configDeLaCola(cfg, hubNotifier))
 
 	// --- TLS para SMTPS/IMAPS (implícito). Vacío en dev (Traefik termina TLS) ---
 	tlsConf, err := loadTLS(cfg)
@@ -294,6 +288,10 @@ func run() error {
 	// Si la entrada privada está montada (`private_ingress_ready`): sin esto el
 	// estado decía que no a todas las cuentas y Mail no abría ni vaciando los datos.
 	api = api.WithPrivateIngress(store.NuevaEntradaPrivada(rooms, blobs))
+	// Lo que la cola aún no ha entregado se rebota, con aviso, antes de congelar
+	// una cuenta para pasarla a la bóveda: congelada no podría ni entregarlo ni
+	// avisar de que no sale.
+	api = api.WithEntregasPendientes(queue)
 	// El mismo servicio que firma publica su ancla: sin esto la ruta contesta 503
 	// y el correo sale firmado por una autoridad que nadie puede instalar.
 	//
@@ -393,7 +391,11 @@ func run() error {
 	errCh := make(chan error, 8)
 
 	go func() { errCh <- httpServer.Run(ctx) }()
-	go func() { queue.Run(ctx) }()
+	colaParada := make(chan struct{})
+	go func() {
+		defer close(colaParada)
+		queue.Run(ctx)
+	}()
 	// Purga de tenant (ADR 0054): los objetos de una organización que desaparece,
 	// también sus .eml deduplicados (`shared/mensajes/<slug>/`, blobs.Clave) y los
 	// compartidos entre organizaciones que se quedaron sin referencias.
@@ -425,10 +427,59 @@ func run() error {
 		}
 	}
 
+	// Todo lo que cuelga de ctx empieza a pararse ya, también si se sale por el
+	// error de un servidor: la cola, sobre todo, que tiene que apuntar lo que
+	// estaba entregando.
+	stop()
+	limite := time.Now().Add(cfg.ShutdownTimeout)
+
 	// Apagado graceful de los servidores SMTP/IMAP (el HTTP lo hace su Run).
 	smtpServers.Shutdown(cfg.ShutdownTimeout)
 	_ = imapServer.Close()
+
+	// La cola, antes de que el defer cierre la base: una entrega en curso apunta
+	// cómo acabó al pararse (delivery.contextoDeCierre), y con el pool cerrado no
+	// llegaría a hacerlo. La fila se quedaría en 'sending' hasta el barrido, la
+	// cuenta no podría pasar a la bóveda mientras tanto y, si el destino ya la
+	// tenía, la recibiría dos veces. Dentro del mismo SHUTDOWN_TIMEOUT que los
+	// servidores, que la cola se ha estado parando a la vez que ellos.
+	if !esperarALaCola(colaParada, time.Until(limite)) {
+		logger.Warn("la cola de salida no terminó a tiempo; lo que estaba entregando lo devolverá el barrido",
+			"plazo", cfg.ShutdownTimeout.String())
+	}
 	return nil
+}
+
+// esperarALaCola espera a que la cola termine (se cierra hecho), como mucho
+// `plazo`, y dice si terminó.
+func esperarALaCola(hecho <-chan struct{}, plazo time.Duration) bool {
+	reloj := time.NewTimer(max(plazo, 0))
+	defer reloj.Stop()
+	select {
+	case <-hecho:
+		return true
+	case <-reloj.C:
+		return false
+	}
+}
+
+// configDeLaCola es lo que el worker de la cola recibe de la configuración del
+// servicio. Va aparte para que una prueba vea llegar cada variable: leerla y
+// validarla no la aplica, y QUEUE_RETRY_WINDOW se quedó un tiempo sin pasar al
+// worker, que seguía con su plazo por defecto sin que nada lo dijera.
+func configDeLaCola(cfg config.Config, hub *hubnotify.Client) delivery.QueueConfig {
+	return delivery.QueueConfig{
+		Workers:      cfg.QueueWorkers,
+		RetryWindow:  cfg.QueueRetryWindow,
+		MaxAttempts:  cfg.QueueMaxAttempts,
+		BaseBackoff:  cfg.QueueBaseBackoff,
+		PollInterval: cfg.QueuePollInterval,
+		HubNotifier:  hub,
+
+		Hostname:         cfg.Hostname,
+		DelayNoticeAfter: cfg.QueueDelayNoticeAfter,
+		MaxRecoveries:    cfg.QueueMaxRecoveries,
+	}
 }
 
 // serveSMTP arranca un listener SMTP y normaliza el error de cierre limpio.

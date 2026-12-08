@@ -121,10 +121,10 @@ for arq in "${arquitecturas[@]}"; do
     # entera por la del destino; lo de encima —node_modules del destino y el
     # dist, que es JS— no se toca. Y después se dice que la imagen es de esa
     # arquitectura: `rebase` cambia las capas, no la configuración.
-    viejo="${base%@*}@$(timeout 300 crane digest --platform "linux/$nativa" "$base")"
-    nuevo="${base%@*}@$(timeout 300 crane digest --platform "linux/$arq" "$base")"
-    timeout 900 crane rebase "$ref" --old_base "$viejo" --new_base "$nuevo" -t "$ref"
-    timeout 300 crane mutate "$ref" -t "$ref" --set-platform "linux/$arq"
+    viejo="${base%@*}@$(crane_reintentando 300 digest --platform "linux/$nativa" "$base")"
+    nuevo="${base%@*}@$(crane_reintentando 300 digest --platform "linux/$arq" "$base")"
+    crane_reintentando 900 rebase "$ref" --old_base "$viejo" --new_base "$nuevo" -t "$ref"
+    crane_reintentando 300 mutate "$ref" -t "$ref" --set-platform "linux/$arq"
   fi
   publicadas+=("$ref")
 done
@@ -133,5 +133,5 @@ done
 # (ARM64) piden lo mismo y cada uno se lleva lo suyo.
 declare -a manifiestos=()
 for ref in "${publicadas[@]}"; do manifiestos+=(-m "$ref"); done
-timeout 300 crane index append "${manifiestos[@]}" -t "$DESTINO/$nombre:$TAG"
+crane_reintentando 300 index append "${manifiestos[@]}" -t "$DESTINO/$nombre:$TAG"
 echo "   ✓ $DESTINO/$nombre:$TAG → ${publicadas[*]}"

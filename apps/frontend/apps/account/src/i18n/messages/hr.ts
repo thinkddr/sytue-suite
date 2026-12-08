@@ -15,7 +15,7 @@ export const hr: AppCatalog<typeof en> = {
   'checkup.all_good': 'Sve je u redu: vaš je račun dobro zaštićen.',
   'checkup.dos_pasos': 'Provjera u dva koraka je isključena: za ulaz je dovoljna lozinka.',
   'checkup.recuperacion':
-    'Nema e-pošte ni telefona za oporavak: ako izgubite pristup, nema povratka.',
+    'Bez pristupnog ključa ili e-pošte za oporavak izvan Sytuea zaboravljena lozinka može vas ostaviti vani: Sytue sandučić ne otvara se bez prijave. Dodajte jedno od toga; s pristupnim ključem prijavljujete se bez lozinke.',
   'checkup.sesiones': 'Sesije otvorene na drugim uređajima: {count}',
   'checkup.contrasenas_app': 'Lozinke aplikacija nekorištene 90 dana: {count}',
   'checkup.dispositivos': 'Pouzdani uređaji neviđeni 90 dana: {count}',
@@ -82,6 +82,17 @@ export const hr: AppCatalog<typeof en> = {
     'Vaš spremljeni potpis bit će izbrisan. Već potpisani dokumenti ga zadržavaju; sljedeći put kad budete ručno potpisivali morat ćete ga ponovno nacrtati.',
   'security.title': 'Sigurnost',
   'security.failed': 'Nešto je pošlo po zlu. Pokušajte ponovno.',
+  'security.too_many': 'Previše pokušaja. Pričekajte nekoliko minuta i pokušajte ponovno.',
+  'security.password.not_valid':
+    'Nova lozinka ne ispunjava zahtjeve. Provjerite popis i pokušajte ponovno.',
+  'security.mfa.not_verified': 'Kôd ili lozinka nisu točni.',
+  'security.mfa.already_on':
+    'Provjera u dva koraka već je uključena. Isključite je prije nego što je ponovno postavite.',
+  'security.mfa.code_wrong': 'Taj kôd nije točan. Provjerite sat na uređaju i pokušajte ponovno.',
+  'security.mfa.no_setup': 'Nijedno postavljanje nije u tijeku. Počnite ispočetka.',
+  'security.mfa.not_on': 'Provjera u dva koraka nije uključena.',
+  'security.passkeys.only_factor':
+    'Ovaj pristupni ključ vaš je jedini način da dovršite provjeru u dva koraka. Najprije postavite aplikaciju za autentifikaciju ili isključite provjeru u dva koraka.',
   'security.password.title': 'Lozinka',
   'security.password.warning': 'Promjena vas odjavljuje posvuda, uključujući ovdje.',
   'security.password.current': 'Trenutačna lozinka',
@@ -114,6 +125,8 @@ export const hr: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Za isključivanje unesite trenutačni kôd ili svoju lozinku.',
   'security.mfa.code_or_password': 'Kôd iz aplikacije',
   'security.mfa.new_codes': 'Novi kodovi za oporavak',
+  'security.mfa.reautenticar':
+    'Provjeru u dva koraka moguće je uključiti ili izraditi nove kodove za oporavak samo nedugo nakon prijave. Prijavite se ponovno i pokušajte još jednom.',
   'security.codes.title': 'Kodovi za oporavak',
   'security.codes.once': 'Prikazuju se jednom. Spremite ih na sigurno: svaki radi samo jednom.',
   'security.codes.saved': 'Spremio sam ih',
@@ -197,6 +210,10 @@ export const hr: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Taj je ključ već registriran na ovom računu.',
   'security.passkeys.no_soportado': 'Ovaj preglednik ne podržava pristupne ključeve.',
   'security.passkeys.error': 'Pristupni ključ nije bilo moguće dodati. Pokušajte ponovno.',
+  'security.passkeys.reautenticar':
+    'Pristupni ključ moguće je dodati ili ukloniti samo unutar pet minuta od prijave. Prijavite se ponovno i pokušajte još jednom.',
+  'security.passkeys.sin_prf':
+    'Pristupni ključ je dodan. Služi za prijavu, ali ne može otvoriti vaše šifrirane podatke: ovaj autentifikator ili ovaj preglednik to ne podržava. Dodajte drugi; ključ ovog uređaja obično odgovara.',
   'plan.title': 'Plan i prostor za pohranu',
   'plan.loading': 'Učitavanje vašeg plana…',
   'plan.free': 'Besplatni plan',

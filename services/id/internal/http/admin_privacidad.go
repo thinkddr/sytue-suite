@@ -376,12 +376,21 @@ func (s *Server) handleAdminErasePrivacyRequest(w http.ResponseWriter, r *http.R
 	}
 	_ = s.store.Audit(r.Context(), nil, auditEntry(c.Subject, org.ID, "privacy.request.erasure_started", id, r))
 	_ = s.store.Audit(r.Context(), nil, auditEntry(c.Subject, org.ID, "org.user.erased", actual.SubjectUserID, r))
-	httpx.JSON(w, r, http.StatusOK, map[string]any{
-		"request": sol,
-		// Lo que se hace y lo que no, en la misma respuesta (ver el encabezado).
-		"note": "The account is closed and its sign-in methods are gone; it is anonymised, with what other services keep about the person, " +
-			"within minutes. Content the person created for the organisation (mailbox, files, events) stays with the organisation.",
-	})
+	// Lo que se hace y lo que no, en la misma respuesta (ver el encabezado).
+	nota := "The account is closed and its sign-in methods are gone; it is anonymised, with what other services keep about the person, " +
+		"within minutes. Content the person created for the organisation (mailbox, files, events) stays with the organisation."
+	respuesta := map[string]any{"request": sol}
+	// La supresión no espera a Rooms (store.revocarCuentaSinEsperar). Si no
+	// contestó, quien administra tiene que saber que las sesiones de Rooms de la
+	// persona siguen abiertas hasta que vuelva, y cómo cortarlas ya la próxima vez.
+	// Un fallo al preguntarlo no deshace nada: la supresión ya está confirmada.
+	if desde, _ := s.store.RevocacionMatrixPendiente(r.Context(), actual.SubjectUserID); !desde.IsZero() {
+		respuesta["matrix_revocation_pending"] = true
+		nota += " Rooms has not confirmed yet: the person's Rooms sessions will be closed when it is back, and the erasure completes after that." +
+			" Suspend first if access must be cut now."
+	}
+	respuesta["note"] = nota
+	httpx.JSON(w, r, http.StatusOK, respuesta)
 }
 
 // handleAdminPrivacyRequestCopy — POST /api/v1/admin/privacy/requests/{id}/copy.

@@ -750,7 +750,7 @@ export const ro: AppCatalog<typeof en> = {
     'Un cod sau o cheie de securitate pe lângă parolă îi ține pe ceilalți afară.',
   'firstSteps.recovery.title': 'Adaugă o modalitate de recuperare a contului',
   'firstSteps.recovery.body':
-    'Încă o adresă de e-mail sau un număr de mobil ca să intri din nou dacă uiți parola.',
+    'O cheie de acces sau o adresă de e-mail din afara Sytue, ca să intri din nou dacă uiți parola.',
   'firstSteps.photo.title': 'Adaugă o fotografie de profil',
   'firstSteps.photo.body': 'Ca să te recunoască colegii în e-mailuri, conversații și întâlniri.',
   'firstSteps.install.title': 'Instalează Sytue One',

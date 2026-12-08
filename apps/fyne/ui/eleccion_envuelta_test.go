@@ -12,13 +12,14 @@ import (
 	"fyne.io/fyne/v2/test"
 )
 
-// Chromium, JSX real de ProcesoObligacion/Form, Figtree y rem16, 2026-10-04:
-// etiqueta natural 320.140625x22; etiqueta móvil 254x44 dentro del label278.
+// Chromium, JSX real de ProcesoObligacion/Form, rem16, 2026-10-04 (la etiqueta, re-medida
+// el 2026-12-06 con IBM Plex Sans): etiqueta natural 321.953125x22; etiqueta móvil 254x44
+// dentro del label 278.
 func TestLaEleccionReparteSuEtiquetaSinCambiarElControl(t *testing.T) {
 	const rotulo = "He revisado las cifras y los documentos necesarios."
 	e := NuevaCasilla(rotulo, nil)
 	for _, c := range []struct{ limite, ancho, alto float32 }{
-		{0, 344.140625, 22}, {646, 344.140625, 22}, {254, 278, 44},
+		{0, 345.953125, 22}, {646, 345.953125, 22}, {254, 278, 44},
 	} {
 		e.AnchoEtiqueta = c.limite
 		m := e.MinSize()

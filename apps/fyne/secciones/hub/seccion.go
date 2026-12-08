@@ -257,6 +257,18 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		API: func(cuenta cifrado.Cuenta) (cifrado.ApplicationView, error) {
 			return mount(cuenta, api.NewHub(s.URL("hub"), cuenta.HTTP(), s.ClienteConAviso(nil))), nil
 		},
+		// La fuente retenida (y el fallo) tapan el Hub entero: lo que no depende de sus
+		// avisos se abre en la web, que no está retenida (decisión del dueño, 2026-12-07).
+		// «Mi cuenta», abierta en sus sesiones: ahí se revoca un aparato perdido, y sus
+		// contraseñas de aplicación están en la tarjeta de al lado. Y «Tus datos», la
+		// copia de todo, con la ruta de la tabla que casa las pantallas del Hub con las
+		// de la web (hub.Destino.Ruta), no escrita aquí otra vez.
+		Atajos: []cifrado.AtajoRetenida{
+			{Etiqueta: t.T("account.myAccount", nil), Abrir: func() { _ = api.AbrirFuera(a, s.URL("id")+"/account#sesiones") }},
+			{Etiqueta: etiquetaMenu(t.T(hub.ADatos.ClaveTitulo(), nil)), Abrir: func() {
+				_ = api.AbrirFuera(a, api.AppURL(s.Apex(), "one", s.Organizacion(), hub.ADatos.Ruta()))
+			}},
+		},
 	})
 	calendario := calendarioDeLaCuenta(s, a, w, t, agenda, v, actividad)
 	lectores := lectoresDeLaCuenta(s, a, w, t, actividad)

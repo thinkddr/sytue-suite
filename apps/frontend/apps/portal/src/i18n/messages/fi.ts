@@ -729,7 +729,7 @@ export const fi: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Koodi tai suojausavain salasanan lisäksi pitää muut ulkona.',
   'firstSteps.recovery.title': 'Lisää tapa palauttaa tilisi',
   'firstSteps.recovery.body':
-    'Toinen sähköpostiosoite tai matkapuhelinnumero, jos unohdat salasanasi.',
+    'Pääsyavain tai sähköpostiosoite Sytuen ulkopuolelta, jotta pääset takaisin, jos unohdat salasanasi.',
   'firstSteps.photo.title': 'Lisää profiilikuva',
   'firstSteps.photo.body':
     'Jotta kollegasi tunnistavat sinut sähköpostissa, keskusteluissa ja kokouksissa.',

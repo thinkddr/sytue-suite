@@ -902,7 +902,7 @@ func pintar(f *Folio, papel fyne.Position, v tema.Variante) []fyne.CanvasObject 
 		tinta := TintaContenido
 		tinta.A = 128
 		num := canvas.NewText(strconv.Itoa(max(n, 1)), tinta)
-		num.TextSize, num.FontSource = 11*z, tema.Regular
+		num.TextSize, num.FontSource = 11*z, tema.DocRegular
 		w := num.MinSize().Width
 		num.Move(fyne.NewPos(papel.X+(anchoPag*z-w)/2, papel.Y+(f.altoPapel()-18-11*cajaFuente)*z))
 		objs = append(objs, num)

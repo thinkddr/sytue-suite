@@ -59,13 +59,13 @@ func TestLaVistaDelModeradorEsLaDeLaWeb(t *testing.T) {
 	// El span real mide 63,765625 con tnum y letter-spacing .02em; también deja
 	// «Pausar» en x = 20 + 63,765625 + 14, sin saltos al cambiar las cifras, y
 	// «Reiniciar» detrás con el mismo hueco (`gap: 14px`).
-	if ancho := r.tiempo.Ancho(); !cerca32(ancho, 63.765625, 0.03) {
+	if ancho := r.tiempo.Ancho(); !cerca32(ancho, 61.865, 0.03) {
 		t.Errorf("el cronómetro ocupa %v; Chromium da 63,765625", ancho)
 	}
-	if x := r.pausa.Position().X; !cerca32(x, 97.765625, 0.03) {
+	if x := r.pausa.Position().X; !cerca32(x, 95.865, 0.03) {
 		t.Errorf("«Pausar» empieza en %v; Chromium da 97,765625", x)
 	}
-	if x := r.reinicia.Position().X; !cerca32(x, 97.765625+r.pausa.MinSize().Width+14, 0.03) {
+	if x := r.reinicia.Position().X; !cerca32(x, 95.865+r.pausa.MinSize().Width+14, 0.03) {
 		t.Errorf("«Reiniciar» empieza en %v, detrás de «Pausar»", x)
 	}
 	if pos, tam := r.reinicia.Position(), r.reinicia.Size(); pos.Y != 13 || tam.Height != 32 {
@@ -90,7 +90,7 @@ func TestLaVistaDelModeradorEsLaDeLaWeb(t *testing.T) {
 		t.Errorf("notas = %v", r.notas)
 	}
 	if pos, tam := r.anterior.Position(), r.anterior.Size(); pos != fyne.NewPos(20, 670) ||
-		tam.Height != 40 || !cerca32(tam.Width, 98.671875, 0.03) {
+		tam.Height != 40 || !cerca32(tam.Width, 98.5625, 0.03) {
 		t.Errorf("«← Anterior» en %v con %v", pos, tam)
 	}
 	for _, boton := range []*botonModerador{r.anterior, r.siguien} {
@@ -123,7 +123,7 @@ func TestLaVistaDelModeradorEsLaDeLaWeb(t *testing.T) {
 	if r.tiempoTexto != "0:00" {
 		t.Errorf("«Reiniciar» deja %q", r.tiempoTexto)
 	}
-	if ancho := r.tiempo.Ancho(); !cerca32(ancho, 63.765625, 0.03) {
+	if ancho := r.tiempo.Ancho(); !cerca32(ancho, 61.865, 0.03) {
 		t.Errorf("el cronómetro reiniciado ocupa %v: las cifras tabulares conservan el ancho", ancho)
 	}
 	salido := false

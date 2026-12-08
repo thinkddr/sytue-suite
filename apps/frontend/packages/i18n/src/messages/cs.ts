@@ -75,8 +75,14 @@ export const cs: Catalog = {
   'vault.emptyBody':
     'Data, která tato aplikace zašifrovala ztraceným klíčem, budou ze Sytue smazána a vytvoří se nový klíč. Zbytek vašeho účtu zůstane beze změny. Tuto akci nelze vrátit.',
   'vault.emptyUnderstood': 'Rozumím, že data zašifrovaná ztraceným klíčem budou smazána',
+  'vault.emptyMailBody':
+    'Šifrovaná pošta této aplikace bude ze Sytue smazána a vytvoří se nový klíč. Mail začne znovu od kopie, kterou server uložil, když vaše pošta přešla na šifrování; pokud byla šifrovaná od začátku, začne prázdná. Ztratí se to, co je jen v trezoru: pošta přijatá od doby, kdy v něm je, kopie odeslaných zpráv a provedené změny (složky, koncepty, podpisy a filtry). Naplánovaná odeslání, která ještě neodešla, neodejdou. Nastavení tohoto zařízení a zbytek vašeho účtu zůstanou beze změny. Tuto akci nelze vrátit.',
+  'vault.emptyMailUnderstood':
+    'Rozumím, že se smaže přijatá pošta a vše provedené v Mailu od doby, kdy je v trezoru',
   'vault.failed':
     'Šifrovaná data se nepodařilo otevřít. Zkuste to znovu nebo se znovu přihlaste do Sytue ID. Pokud se klíč ztratil, můžete šifrovaná data této aplikace vyprázdnit.',
+  'vault.failedMail':
+    'Vaši šifrovanou poštu se nepodařilo otevřít. Zkuste to znovu nebo se znovu přihlaste do Sytue ID. Pokud se stále neotevře, můžete ji vyprázdnit; předtím uvidíte, co se ztratí.',
   'vault.accessDenied':
     'Váš účet teď v této organizaci nemá přístup ke svým šifrovaným datům. Pokud si myslíte, že jde o chybu, obraťte se na správu své organizace.',
   'vault.moreInfo': 'Další informace',

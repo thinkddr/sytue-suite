@@ -316,6 +316,8 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     unsnoozeThread,
     muteThread,
     markMailboxRead,
+    listSkippedSends,
+    listRetainedOutbound,
   } = usePrivateMailApi();
   const offline = useConnectivity() === 'offline';
   const [mailboxes, setMailboxes] = useState<Mailbox[]>([]);
@@ -599,6 +601,39 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       active = false;
     };
   }, [ajustesEnvioLectura]);
+
+  // Con la bóveda, una vez por carga: si hay envíos que no saldrán (lo que Matrix o
+  // una bóveda vaciada dejó programado y se canceló, o lo que se está cancelando), o
+  // envíos que se quedaron en el servidor al traspasar y aún se pueden enviar, se avisa
+  // con «Ver», que abre «Programados». Si una lista no se puede leer, cuenta como
+  // vacía: no es un fallo de algo que la persona haya hecho.
+  //
+  // Solo cuenta lo que la persona puede resolver: lo que no saldrá y se puede quitar, y
+  // lo retenido que se puede enviar, nadie pidió aún y el servidor de envío confirmó.
+  // Antes contaba también lo que no se puede quitar y lo ya pedido desde otro
+  // dispositivo, y avisaba en cada carga, para siempre, sin nada que hacer.
+  useEffect(() => {
+    if (!enBoveda) return;
+    let active = true;
+    Promise.all([listSkippedSends().catch(() => []), listRetainedOutbound().catch(() => [])])
+      .then(([saltados, retenidos]) => {
+        const porQuitar = saltados.filter((s) => s.descartable).length;
+        const porEnviar = retenidos.filter(
+          (r) => r.eligible && !r.prepared && !r.unconfirmed,
+        ).length;
+        if (!active || porQuitar + porEnviar === 0) return;
+        toastRef.current?.notify({
+          tone: 'warning',
+          title: t('scheduled.skippedNotice'),
+          action: { label: t('scheduled.skippedView'), onClick: () => setScheduledOpen(true) },
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una vez por carga: `t` no la repite
+  }, [enBoveda, listSkippedSends, listRetainedOutbound]);
 
   // Optimista, como la ventana de deshacer: si no se guarda (el servidor, o el
   // almacén del dispositivo con la bóveda), vuelve atrás con un aviso.

@@ -724,7 +724,7 @@ export const bg: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Код или ключ за сигурност освен паролата държи другите навън.',
   'firstSteps.recovery.title': 'Добавете начин за възстановяване на профила',
   'firstSteps.recovery.body':
-    'Друг имейл или мобилен номер, за да влезете отново, ако забравите паролата.',
+    'Ключ за достъп или имейл извън Sytue, за да влезете отново, ако забравите паролата.',
   'firstSteps.photo.title': 'Добавете снимка на профила',
   'firstSteps.photo.body': 'За да ви разпознават колегите в пощата, чатовете и срещите.',
   'firstSteps.install.title': 'Инсталирайте Sytue One',

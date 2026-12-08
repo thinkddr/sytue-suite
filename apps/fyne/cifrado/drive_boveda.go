@@ -312,11 +312,14 @@ func AbrirDriveBoveda(ctx context.Context, fabrica FabricaBoveda, driveURL strin
 //     retenida, y su botón
 //     la suelta (soltarDriveRetenido): en el servidor, luego lo de Matrix de este
 //     dispositivo, y la puerta abre otra vez —vaciando si quedan restos de la copia—
-//     para importar desde `legacy`, como la web. Suelta solo la época que enseñó
-//     (soltarLaVista): si otro dispositivo la cambió entretanto, vuelve a mirar.
+//     para importar desde `legacy`, como la web. Suelta solo la época que enseñó, y el
+//     servidor la compara en el mismo paso que suelta (api.SoltarFuentePrivada): si otro
+//     dispositivo la cambió entretanto, no suelta nada y vuelve a mirar.
 //   - Antes de vaciar suelta la fuente, como la web: la bóveda nueva importa el Drive
 //     del servidor y, con la fuente ya `private` (o una congelación que no cuadra), no
-//     tendría de dónde.
+//     tendría de dónde. Suelta la época que había al confirmar, y solo si la bóveda
+//     sigue como se vio entonces (soltarAntesDeVaciar); la puerta la vacía con eso mismo
+//     (PuertaBoveda.vaciarCon).
 func PuertaDriveDeSesion(suite *sesion.Suite, translate func(string) string, lista func(context.Context, *pqvault.Vault)) (*PuertaBoveda, error) {
 	puerta, err := NuevaPuertaBovedaDeSesion(suite, "drive", translate, lista)
 	if err != nil {
@@ -331,14 +334,15 @@ func PuertaDriveDeSesion(suite *sesion.Suite, translate func(string) string, lis
 	scope := puerta.cfg.Scope
 	driveURL := suite.URL("drive")
 	servidor := api.NewDrive(driveURL, session, nil)
-	soltar := func(ctx context.Context) error {
-		return soltarFuenteAntesDeVaciar(ctx, func(ctx context.Context) error {
-			return api.SoltarFuentePrivada(ctx, driveURL, session, scope)
-		}, suite.Reidentificar, func() bool { return suite.Sesion.SnapshotIdentity() == owner })
+	misma := func() bool { return suite.Sesion.SnapshotIdentity() == owner }
+	soltarEpoca := func(ctx context.Context, epoca string) error {
+		return api.SoltarFuentePrivada(ctx, driveURL, session, scope, epoca)
 	}
-	puerta.cfg.AntesDeVaciar = soltar
-	// La época que enseñó la fuente retenida: Soltar suelta esa y no otra
-	// (soltarLaVista). Retenida y Soltar corren en goroutines distintas de la puerta.
+	puerta.cfg.AntesDeVaciar = func(ctx context.Context, visto api.PQVaultExpect) error {
+		return soltarAntesDeVaciar(ctx, servidor, scope, visto, soltarEpoca, suite.Reidentificar, misma)
+	}
+	// La época que enseñó la fuente retenida: Soltar suelta esa y no otra. Retenida y
+	// Soltar corren en goroutines distintas de la puerta.
 	var vista struct {
 		sync.Mutex
 		epoca string
@@ -357,10 +361,8 @@ func PuertaDriveDeSesion(suite *sesion.Suite, translate func(string) string, lis
 		epoca := vista.epoca
 		vista.Unlock()
 		return soltarFuenteAntesDeVaciar(ctx, func(ctx context.Context) error {
-			return soltarLaVista(ctx, servidor, scope, epoca, func(ctx context.Context) error {
-				return api.SoltarFuentePrivada(ctx, driveURL, session, scope)
-			})
-		}, suite.Reidentificar, func() bool { return suite.Sesion.SnapshotIdentity() == owner })
+			return soltarEpoca(ctx, epoca)
+		}, suite.Reidentificar, misma)
 	}
 	puerta.cfg.Soltar = func(ctx context.Context) (bool, error) {
 		return soltarDriveRetenido(ctx, soltarVista, func(ctx context.Context) error {
@@ -397,8 +399,8 @@ func olvidarMatrixDeDrive(ctx context.Context, descartarDiario func(context.Cont
 	return descartarCopia(ctx)
 }
 
-// estadoDrive es lo que fuenteDriveRetenida y restosEnBoveda preguntan al servidor,
-// sin clave (api.Drive).
+// estadoDrive es lo que fuenteDriveRetenida, soltarAntesDeVaciar y restosEnBoveda
+// preguntan al servidor, sin clave (api.Drive).
 type estadoDrive interface {
 	PrivateStorageState(context.Context, storage.Scope) (storage.LegacyMigrationState, error)
 	PQVaultKeys(context.Context, storage.Scope) (api.PQVaultState, error)
@@ -469,18 +471,22 @@ func soltarDriveRetenido(ctx context.Context, soltar, olvidar func(context.Conte
 	return restos(ctx)
 }
 
-// soltarLaVista es el soltar de la fuente retenida atado a lo que la persona vio al
-// marcar la casilla: suelta con `soltar` solo si la fuente sigue en la época `epoca`
-// que enseñaba la vista ("" si se vio en `legacy` con la marca de una copia). Si otro
-// dispositivo la cambió mientras tanto (la soltó y empezó otra importación, en la que
-// ya escribe), devuelve api.ErrFuenteCambiada sin soltar nada: soltar la época nueva
-// perdería lo escrito en ella sin que nadie lo haya visto. La puerta vuelve a mirar.
-// Ya en `legacy` no hay nada que soltar.
+// soltarAntesDeVaciar es el AntesDeVaciar del Drive: suelta la fuente para que la
+// bóveda nueva tenga de dónde importar, atado a lo que había cuando la persona confirmó.
 //
-// Entre esta lectura y la de api.SoltarFuentePrivada, que suelta la época que lee,
-// queda la ventana de una petición; cerrarla del todo es pasar la época vista a
-// SoltarFuentePrivada (apps/nucleo/api, que es de otro grupo).
-func soltarLaVista(ctx context.Context, servidor estadoDrive, scope storage.Scope, epoca string, soltar func(context.Context) error) error {
+//   - La época es la que lee al empezar, y es la que se pide también al volver de
+//     identificarse otra vez: el servidor la compara en el mismo paso que suelta
+//     (`soltar`, api.SoltarFuentePrivada). Antes se leía en cada intento y, tras
+//     identificarse (minutos) o tras api.ErrFuenteCambiada, se soltaba la de ese momento,
+//     que podía haber empezado otro dispositivo y en la que ya escribía.
+//   - Antes de cada intento mira que la bóveda siga como se vio (`visto`, lo que la
+//     puerta vaciará con pqvault.Config.Expect). Si otro dispositivo escribió mientras
+//     tanto, pqvault.ErrChanged sin soltar nada: soltar es irreversible y, con la bóveda
+//     cambiada, el vaciado que viene detrás se negaría; la fuente quedaría suelta y la
+//     bóveda llena, con lo escrito en ella sin fuente que lo sostenga.
+//
+// Con la fuente ya en `legacy` no hay nada que soltar.
+func soltarAntesDeVaciar(ctx context.Context, servidor estadoDrive, scope storage.Scope, visto api.PQVaultExpect, soltar func(context.Context, string) error, reidentificar func(context.Context) error, misma func() bool) error {
 	state, err := servidor.PrivateStorageState(ctx, scope)
 	if err != nil {
 		return err
@@ -491,10 +497,25 @@ func soltarLaVista(ctx context.Context, servidor estadoDrive, scope storage.Scop
 	if state.Mode == FuenteLegacy {
 		return nil
 	}
-	if state.Epoch != epoca {
-		return api.ErrFuenteCambiada
+	return soltarFuenteAntesDeVaciar(ctx, func(ctx context.Context) error {
+		if err := bovedaComoSeVio(ctx, servidor, scope, visto); err != nil {
+			return err
+		}
+		return soltar(ctx, state.Epoch)
+	}, reidentificar, misma)
+}
+
+// bovedaComoSeVio: ¿la bóveda sigue siendo la que se vio, sin registros nuevos? Si no,
+// pqvault.ErrChanged, el mismo que daría Reset con ese Expect.
+func bovedaComoSeVio(ctx context.Context, servidor estadoDrive, scope storage.Scope, visto api.PQVaultExpect) error {
+	llaves, err := servidor.PQVaultKeys(ctx, scope)
+	if err != nil {
+		return err
 	}
-	return soltar(ctx)
+	if (api.PQVaultExpect{VaultID: llaves.VaultID, Version: llaves.Version}) != visto {
+		return pqvault.ErrChanged
+	}
+	return nil
 }
 
 // restosEnBoveda: ¿la bóveda lleva una marca de copia o guarda algún registro? Tras
@@ -510,10 +531,11 @@ func restosEnBoveda(ctx context.Context, servidor pqvault.Server, scope storage.
 	return pqvault.HasRecords(ctx, servidor, scope)
 }
 
-// soltarFuenteAntesDeVaciar suelta la fuente (sin fuente congelada no hace nada).
-// Si el servicio pide identificarse otra vez, abre Sytue ID (prompt=login,
-// max_age=0) y repite una vez para la MISMA cuenta; si la fuente cambió mientras
-// tanto, lee otra vez y repite una vez.
+// soltarFuenteAntesDeVaciar suelta la fuente con `soltar`, que lleva ya la época que
+// se vio. Si el servicio pide identificarse otra vez, abre Sytue ID (prompt=login,
+// max_age=0) y repite una vez para la MISMA cuenta, con esa misma época. Si la fuente
+// ya está en otra (api.ErrFuenteCambiada), no repite: soltar la de ahora perdería lo
+// escrito en ella sin que nadie lo haya visto, y quien llama vuelve a mirar.
 func soltarFuenteAntesDeVaciar(ctx context.Context, soltar, reidentificar func(context.Context) error, misma func() bool) error {
 	err := soltar(ctx)
 	if errors.Is(err, api.ErrReautenticacion) && reidentificar != nil {
@@ -523,9 +545,6 @@ func soltarFuenteAntesDeVaciar(ctx context.Context, soltar, reidentificar func(c
 		if !misma() {
 			return auth.ErrAuthorizationChanged
 		}
-		err = soltar(ctx)
-	}
-	if errors.Is(err, api.ErrFuenteCambiada) {
 		err = soltar(ctx)
 	}
 	return err

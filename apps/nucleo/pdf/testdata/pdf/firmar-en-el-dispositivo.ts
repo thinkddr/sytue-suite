@@ -14,7 +14,7 @@
  *     SELLO DE TIEMPO (B-T) de una autoridad RFC 3161 de OpenSSL (`openssl ts -reply`):
  *     a la autoridad le llega solo la huella del valor de la firma, como en la app.
  *
- * Con el `.p12` de prueba `platform/pkg/pkcs12/testdata/clasico.p12` (3DES).
+ * Con el `.p12` de prueba `apps/nucleo/pkcs12/testdata/clasico.p12` (3DES).
  *
  * USO (lo llama `generar-dispositivo.sh`):
  *   bun firmar-en-el-dispositivo.ts <tsa.cnf> <directorio de trabajo>
@@ -67,7 +67,7 @@ async function sellar(huella: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
 }
 
 const identidad = await leerPkcs12(
-  await leer(new URL('../../../../../platform/pkg/pkcs12/testdata/clasico.p12', AQUI)),
+  await leer(new URL('../../../../../apps/nucleo/pkcs12/testdata/clasico.p12', AQUI)),
   'secreta',
 );
 const fecha = new Date('2026-11-23T10:00:00Z');

@@ -150,8 +150,8 @@ func TestLaPortadaMideLoQueMideLaWeb(t *testing.T) {
 }
 
 // TestLaPortadaPintaLosTokens comprueba los PÍXELES, no las cuentas: el borde de una
-// tesela tiene que ser el `--sytue-border` que se midió en el inspector, y su
-// interior la superficie.
+// tesela tiene que ser el `--sytue-border-subtle` tal como lo compone el navegador
+// sobre la tarjeta, y su interior la superficie.
 func TestLaPortadaPintaLosTokens(t *testing.T) {
 	l := lanzadorDePrueba(t)
 	img, r := pinta(t, l, ventana)
@@ -166,20 +166,23 @@ func TestLaPortadaPintaLosTokens(t *testing.T) {
 		return !d(a.R, b.R) && !d(a.G, b.G) && !d(a.B, b.B)
 	}
 
-	// El papel de fondo.
+	// El lienzo de la página, que es lo que rodea a las teselas.
 	if got, quiero := px(2, 2), tema.Color("bg", tema.Claro); !igual(got, quiero) {
 		t.Errorf("el fondo pinta %v y el token `bg` es %v", got, quiero)
 	}
 
-	// El borde izquierdo de Mail: `border-subtle` (tinta al 7 %) sobre la superficie
-	// blanca de la tarjeta de recurso, que ya no lleva el tinte de la marca.
+	// El borde izquierdo de Mail: `border-subtle`, rgba(15, 29, 32, .09), sobre la
+	// superficie blanca de la tarjeta de recurso, que ya no lleva el tinte de la marca.
+	// El vector va escrito a mano y no sale de `tema`: 255 − .09·(255 − tinta) son
+	// 233,4, 234,7 y 234,9, y es lo que pinta Chromium en una caja blanca con ese
+	// borde (2026-12-06, DSF 1).
 	tesela := r.teselas[0]
 	bx := int(tesela.Position().X)
 	by := int(tesela.Position().Y + tesela.Size().Height/2)
-	produccion := color.NRGBA{R: 238, G: 239, B: 238, A: 255}
-	if got := px(bx, by); !igual(got, produccion) {
-		t.Errorf("el borde de la tesela en (%d,%d) pinta %v y en producción es %v",
-			bx, by, got, produccion)
+	web := color.NRGBA{R: 233, G: 235, B: 235, A: 255}
+	if got := px(bx, by); !igual(got, web) {
+		t.Errorf("el borde de la tesela en (%d,%d) pinta %v y en la web es %v",
+			bx, by, got, web)
 	}
 	if got, quiero := px(bx+1, by), (color.NRGBA{R: 255, G: 255, B: 255, A: 255}); !igual(got, quiero) {
 		t.Errorf("dentro del borde pinta %v y la superficie es %v", got, quiero)
@@ -620,8 +623,10 @@ func TestTodoElDiaCabeEnUnaLinea(t *testing.T) {
 	if got := entero.Size().Height; !cerca(got, 34) || !cerca(conHora.Size().Height, 34) {
 		t.Errorf("la fila de día entero mide %v y la de una hora %v; en la web son 34 las dos", got, conHora.Size().Height)
 	}
-	if got := r.hoy.Size().Height; got < 297 || got > 298.2 {
-		t.Errorf("«Hoy» mide %v con un evento de día entero, cinco con hora y el correo; en la web son 297,6", got)
+	// 297,6 en la web hasta el ADR 0092; el título de la tarjeta ya no va un 10 % más
+	// grande en Marco (`--sytue-title-scale` es 1) y su línea mide 1,6 menos.
+	if got := r.hoy.Size().Height; got < 295.7 || got > 296.3 {
+		t.Errorf("«Hoy» mide %v con un evento de día entero, cinco con hora y el correo; son 296", got)
 	}
 	// Las filas van a sangre: empiezan tras el borde de la tarjeta y llegan al otro.
 	if x, w := entero.Position().X-r.hoy.Position().X, entero.Size().Width; !cerca(x, tema.Borde) || !cerca(w, r.hoy.Size().Width-2*tema.Borde) {
@@ -914,8 +919,10 @@ func TestLaCabeceraDeLaTarjetaSigueSuCurva(t *testing.T) {
 	l := lanzadorDePrueba(t)
 	img, r := pinta(t, l, ventana)
 	for _, card := range []*tarjeta{r.hoy, r.recientes} {
-		x := int(card.Position().X + tema.Borde + 1)
-		y := int(card.Position().Y + tema.Borde + 1)
+		// El píxel (1, 1) de la caja: fuera de la curva también con el radio de 8 del
+		// ADR 0092 (con el de 16 valía el (2, 2), que ahora cae en el filete).
+		x := int(card.Position().X + 1)
+		y := int(card.Position().Y + 1)
 		cr, cg, cb, ca := img.At(x, y).RGBA()
 		got := color.NRGBA{R: uint8(cr >> 8), G: uint8(cg >> 8), B: uint8(cb >> 8), A: uint8(ca >> 8)}
 		if quiero := tema.Color("bg", tema.Claro); !parecido(got, quiero) {

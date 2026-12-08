@@ -77,8 +77,14 @@ export const is: Catalog = {
   'vault.emptyBody':
     'Gögnum sem þetta forrit dulkóðaði með glataða lyklinum verður eytt úr Sytue og nýr lykill búinn til. Annað á reikningnum þínum breytist ekki. Ekki er hægt að afturkalla þetta.',
   'vault.emptyUnderstood': 'Ég skil að gögnum sem dulkóðuð voru með glataða lyklinum verður eytt',
+  'vault.emptyMailBody':
+    'Dulkóðuðum pósti þessa forrits verður eytt úr Sytue og nýr lykill búinn til. Mail byrjar aftur á afritinu sem þjónninn geymdi þegar pósturinn þinn fór yfir í dulkóðun; ef hann var dulkóðaður frá upphafi byrjar hann tómur. Það sem er aðeins í hvelfingunni glatast: póstur sem þú hefur fengið síðan hann fór þangað, afrit af því sem þú hefur sent og það sem þú hefur breytt (möppur, drög, undirskriftir og síur). Tímasettar sendingar sem hafa ekki farið verða ekki sendar. Stillingar þessa tækis og annað á reikningnum þínum breytist ekki. Ekki er hægt að afturkalla þetta.',
+  'vault.emptyMailUnderstood':
+    'Ég skil að mótteknum pósti og því sem gert var í Mail síðan hann fór í hvelfinguna verður eytt',
   'vault.failed':
     'Ekki tókst að opna dulkóðuðu gögnin. Reyndu aftur eða skráðu þig aftur inn í Sytue ID. Ef lykillinn glataðist geturðu tæmt dulkóðuð gögn þessa forrits.',
+  'vault.failedMail':
+    'Ekki tókst að opna dulkóðaða póstinn þinn. Reyndu aftur eða skráðu þig aftur inn í Sytue ID. Ef hann opnast enn ekki geturðu tæmt hann; fyrst sérðu hvað glatast.',
   'vault.accessDenied':
     'Reikningurinn þinn hefur ekki aðgang að dulkóðuðu gögnunum sínum í þessari stofnun eins og er. Ef þú telur að þetta séu mistök skaltu hafa samband við þau sem sjá um stofnunina.',
   'vault.moreInfo': 'Nánari upplýsingar',

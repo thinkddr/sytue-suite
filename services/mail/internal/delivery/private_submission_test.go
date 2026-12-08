@@ -22,11 +22,20 @@ type privateSMTPFixture struct {
 func (f *privateSMTPFixture) acceptedCount() int32 { return f.server.Accepted() }
 func newPrivateSMTPFixture(t *testing.T, lostDataACK, lostQuitACK bool) *privateSMTPFixture {
 	t.Helper()
-	server := smtptest.New(t, smtptest.Config{LoseDataACK: lostDataACK, LoseQuitACK: lostQuitACK})
+	sender, server := emisorContraSMTPDePrueba(t, smtptest.Config{LoseDataACK: lostDataACK, LoseQuitACK: lostQuitACK})
+	return &privateSMTPFixture{sender: sender, server: server, received: server.Received}
+}
+
+// emisorContraSMTPDePrueba es el emisor de verdad hablando con un servidor SMTP de
+// prueba en local: entra como relé (no hay MX que resolver) y con TLS obligatorio,
+// que es lo único que ese servidor acepta.
+func emisorContraSMTPDePrueba(t *testing.T, config smtptest.Config) (*SMTPSender, *smtptest.Server) {
+	t.Helper()
+	server := smtptest.New(t, config)
 	sender := NewSMTPSenderConRelay(slog.New(slog.DiscardHandler), &Relay{Host: server.Host, Port: server.Port})
 	sender.timeout = 5 * time.Second
 	sender.privateTLSConfig = &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: server.Roots}
-	return &privateSMTPFixture{sender: sender, server: server, received: server.Received}
+	return sender, server
 }
 
 func TestPrivateSMTPAcceptedDataSurvivesLostQuitACK(t *testing.T) {

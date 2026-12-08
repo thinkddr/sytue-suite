@@ -81,9 +81,10 @@ func TestLaCabeceraDeVistaLlevaSuFileteAbajo(t *testing.T) {
 	// La última fila de la cabecera es el filete; la anterior, la superficie.
 	//
 	// El vector se deriva del CSS actual, de forma independiente del lector de
-	// tokens: `rgba(16, 20, 26, .12)` sobre blanco da (226, 228, 228).
+	// tokens: `rgba(15, 29, 32, .14)` sobre el blanco de `surface` da (221, 223, 224),
+	// que es 255 − .14·(255 − tinta).
 	// cerca conserva el margen de un canal por la cuantización del alfa.
-	borde := color.NRGBA{R: 226, G: 228, B: 228, A: 255}
+	borde := color.NRGBA{R: 221, G: 223, B: 224, A: 255}
 	y := int(m.Height*escala) - 1
 	if got := px(img, 20, y); !cerca(got, borde) {
 		t.Errorf("la última fila pinta %v y el filete sobre la superficie se mide %v", got, borde)

@@ -2305,6 +2305,16 @@ export const nb: AppCatalog<typeof en> = {
   'pdf.password.help': 'Skriv inn passordet som ble brukt til å beskytte det. Det lagres aldri.',
   'pdf.password.placeholder': 'Passord',
   'pdf.password.open': 'Åpne',
+  // Abrir con certificado (Adobe.PubSec): no hay contraseña, hay destinatarios.
+  'pdf.certificate.title': 'Dette dokumentet er kryptert for et sertifikat',
+  'pdf.certificate.help':
+    'Det kan bare åpnes med sertifikatet til en av personene det ble kryptert for. Velg ditt og skriv inn passordet: det brukes bare til å åpne dette dokumentet og lagres aldri.',
+  'pdf.error.certificatePassword': 'Sertifikatets passord er ikke riktig.',
+  'pdf.error.notRecipient':
+    'Dette dokumentet er ikke kryptert for det sertifikatet. Åpne det med sertifikatet til en av personene det ble sendt til.',
+  'pdf.error.notCertificateEncrypted': 'Dette dokumentet er ikke kryptert med et sertifikat.',
+  'pdf.error.recipientUnusable':
+    'Ett av sertifikatene kan ikke brukes til å kryptere dokumentet: det trengs en RSA-nøkkel eller en nøkkel på en elliptisk kurve som tillater kryptering.',
   'pdf.tool.hand': 'Flytt rundt',
   'pdf.tool.highlight': 'Uthev',
   'pdf.tool.underline': 'Understrek',
@@ -2430,7 +2440,7 @@ export const nb: AppCatalog<typeof en> = {
   'pdf.kind.FreeText': 'Tekstboks',
   'pdf.kind.Stamp': 'Stempel',
   'pdf.fields.xfaDynamic':
-    'Dynamisk XFA-skjema: sidene genereres av leseren og vises ikke her. Det du fyller ut, lagres, og Acrobat eller Foxit viser det i skjemaet.',
+    'Dynamisk XFA-skjema: sidene settes sammen her fra malen uten å kjøre skriptene (summer, sidetall), så Acrobat eller Foxit kan vise små forskjeller. Det du fyller ut, lagres i dataene.',
   'pdf.fields.empty': 'Dette dokumentet har ingen skjemafelt.',
   'pdf.fields.checked': 'Avmerket',
   'pdf.fields.choose': 'Velg …',
@@ -2469,10 +2479,24 @@ export const nb: AppCatalog<typeof en> = {
     'Ikke bekreftet: dokumentet har flere signaturer enn det som kontrolleres.',
   'pdf.verify.reason.serie_negativa': 'Ugyldig sertifikat: negativt serienummer.',
   'pdf.verify.reason.algoritmo_debil':
-    'Bruker en gammel algoritme (SHA-1) som ikke lenger regnes som sikker: signaturen kontrolleres, men regnes ikke som fullt gyldig.',
+    'Bruker en gammel algoritme (SHA-1 eller RSA med en nøkkel under 1024 bit) som ikke lenger regnes som sikker: signaturen kontrolleres, men regnes ikke som fullt gyldig.',
   'pdf.verify.reason.revocado':
     'Underskriverens sertifikat var tilbakekalt på det aktuelle tidspunktet.',
   'pdf.verify.reason.formulario_relleno': 'Etter signeringen ble bare skjemafelt fylt ut.',
+  'pdf.verify.trust': 'Tillit til underskriveren: {source}',
+  'pdf.verify.trustTimestamp': 'Tillit til tidsstempelet: {source}',
+  'pdf.verify.source.anchors': 'konfigurerte klarerte sertifikater',
+  'pdf.verify.source.eu': 'EUs tillitsliste ({country}, {provider}, {service})',
+  'pdf.verify.source.system': 'systemets rotsertifikat',
+  'pdf.verify.source.stale': 'Den nasjonale listen ({country}) burde allerede vært fornyet.',
+  'pdf.verify.qualified': 'Kvalifisert signatur ifølge EUs tillitsliste.',
+  'pdf.verify.euList.copy': 'EUs tillitsliste: kopi fra {date}.',
+  'pdf.verify.euList.stale': 'EUs tillitsliste: kopien fra {date} burde allerede vært fornyet.',
+  'pdf.verify.euList.offline':
+    'EUs tillitsliste: den kunne ikke fornyes; den lagrede kopien fra {date} brukes.',
+  'pdf.verify.euList.none':
+    'EUs tillitsliste er slått på, men det finnes ennå ingen verifisert kopi, så den er ikke tatt hensyn til.',
+  'pdf.verify.euList.out': 'Nasjonale lister som ikke kunne verifiseres: {countries}.',
   'pdf.verify.reason.sin_atributos':
     'Signaturen har ingen signerte attributter (ingen signert tid eller innholdstype).',
   'pdf.verify.certificate': '{subject}, utstedt av {issuer}',
@@ -2481,6 +2505,26 @@ export const nb: AppCatalog<typeof en> = {
   'pdf.verify.noTimestamp': 'Ingen tidsstempel',
   'pdf.verify.notRevoked':
     'Ikke tilbakekalt ifølge valideringsdataene som er innebygd i dokumentet ({date}).',
+  'pdf.verify.notRevokedOnline': 'Kontrollert på nettet: ikke tilbakekalt ({source}, {date}).',
+  'pdf.verify.revokedEmbedded':
+    'Tilbakekalt {date} ifølge valideringsdataene som er innebygd i dokumentet.',
+  'pdf.verify.revokedOnline': 'Kontrollert på nettet: tilbakekalt {date} ({source}).',
+  'pdf.verify.revocationUnchecked':
+    'Det kunne ikke kontrolleres på nettet om sertifikatet er tilbakekalt. Det gjør ikke signaturen ugyldig.',
+  'pdf.verify.revocationOnline':
+    'Hvis dokumentet ikke inneholder tilbakekallingsdata, spørres utstederen av sertifikatet på nettet (OCSP, CRL).',
+  'pdf.verify.revocationReason.clave_comprometida':
+    'Årsak: underskriverens nøkkel er kompromittert.',
+  'pdf.verify.revocationReason.autoridad_comprometida':
+    'Årsak: den utstedende myndigheten er kompromittert.',
+  'pdf.verify.revocationReason.afiliacion_cambiada':
+    'Årsak: innehaverens opplysninger eller tilknytning er endret.',
+  'pdf.verify.revocationReason.sustituido': 'Årsak: sertifikatet er erstattet.',
+  'pdf.verify.revocationReason.cese_de_actividad': 'Årsak: virksomheten er opphørt.',
+  'pdf.verify.revocationReason.suspendido': 'Årsak: sertifikatet er suspendert.',
+  'pdf.verify.revocationReason.privilegio_retirado': 'Årsak: en rettighet er fratatt innehaveren.',
+  'pdf.verify.revocationReason.autoridad_atributos_comprometida':
+    'Årsak: attributtmyndigheten er kompromittert.',
   'pdf.verify.changesAllowed':
     'Etterpå ble det bare lagt til andre signaturer eller valideringsdata.',
   'pdf.verify.changesPages': 'Endret etter signering: sidene {pages}.',
@@ -2509,6 +2553,13 @@ export const nb: AppCatalog<typeof en> = {
   'pdf.signatures.invalidate.confirm':
     'Dette dokumentet er signert, og endringen kan ikke legges til uten å røre det som er signert: hvis du fortsetter, er signaturene ikke lenger gyldige. Lagre likevel?',
   'pdf.signatures.invalidate.apply': 'Lagre og gjør signaturene ugyldige',
+  'pdf.error.letterUnavailable':
+    'Denne teksten har bokstaver som ikke kan skrives her uten å endre dem (skrift fra høyre mot venstre eller med sammenhengende bokstaver). Rediger den i programmet dokumentet ble laget i.',
+  'pdf.redact.unreadable.confirm':
+    'Et bilde i området som skal sladdes, kan ikke leses piksel for piksel, så det kan bare fjernes helt, med et svart rektangel i stedet. Vil du fjerne hele bildet?',
+  'pdf.redact.unreadable.apply': 'Fjern hele bildet',
+  'pdf.saved.lettersSubstituted': 'Bokstaver med erstatningsskrift: {count}',
+  'pdf.saved.imagesRemoved': 'Bilder fjernet helt: {count}',
   'pdf.redact.clear': 'Fjern merkene',
   'pdf.redact.confirm':
     'Sladding sletter alt under disse områdene fra filen – tekst, bilder og tegninger: det kan ikke gjenopprettes, søkes i eller kopieres. Resultatet lagres som en ny fil, og originalen forblir som den er. Vil du fortsette?',
@@ -2593,6 +2644,17 @@ export const nb: AppCatalog<typeof en> = {
     'Tillatelser er en forespørsel skrevet i filen, ikke en lås: den som kan åpne dokumentet, kan ignorere dem. Passordet for å åpne det er det som virkelig beskytter.',
   'pdf.dialog.proteger.metadata': 'Hva denne filen bærer med seg',
   'pdf.dialog.proteger.clean': 'Fjern metadata',
+  // Proteger con certificado: los destinatarios en vez de una contraseña.
+  'pdf.dialog.proteger.modo.contrasena': 'Med passord',
+  'pdf.dialog.proteger.modo.certificado': 'Med sertifikater',
+  'pdf.dialog.proteger.recipients': 'Hvem som kan åpne det',
+  'pdf.dialog.proteger.recipientsHelp':
+    'Velg sertifikatet (.cer, .crt eller .pem) til hver person. Bare de kan åpne det, hver med sin egen .p12: det finnes ikke noe passord å dele. Legg til ditt også hvis du vil kunne åpne det selv.',
+  'pdf.dialog.proteger.notCertificate':
+    '«{v}» er ikke et sertifikat: velg en .cer-, .crt- eller .pem-fil.',
+  'pdf.dialog.proteger.removeRecipient': 'Fjern {v}',
+  'pdf.dialog.proteger.certTruth':
+    'Tillatelser er en forespørsel skrevet i filen, ikke en lås: den som kan åpne dokumentet, kan overse dem. Det som virkelig beskytter det, er at bare disse sertifikatene åpner det.',
   'pdf.dialog.firmar.title': 'Signer med et sertifikat',
   'pdf.dialog.firmar.sistema.buscar': 'Bruk et sertifikat fra denne datamaskinen eller et kort',
   'pdf.dialog.firmar.sistema.buscando': 'Ser etter sertifikater …',
@@ -2870,7 +2932,14 @@ export const nb: AppCatalog<typeof en> = {
   'pdf.edit.fits': 'Får plass i {pt} pkt.',
   'pdf.edit.unknownLettersShort': 'ukjente bokstaver',
   'pdf.error.xfaDynamic':
-    'Dette er et dynamisk XFA-skjema (LiveCycle): sidene genereres av leseren, og det kan ikke fylles ut her.',
+    'Dette dynamiske XFA-skjemaet (LiveCycle) kan ikke fylles ut her: ingen av feltene i malen kunne tolkes.',
+  'pdf.error.fieldInvalid': 'Skjemaet godtar ikke en av verdiene: feltet er markert.',
+  'pdf.fields.invalid': 'Skjemaet godtar ikke denne verdien.',
+  'pdf.fields.invalid.format': 'Verdien har ikke formatet skjemaet krever.',
+  'pdf.fields.invalid.range': 'Den må være mellom {min} og {max}.',
+  'pdf.fields.invalid.min': 'Den må være {min} eller mer.',
+  'pdf.fields.invalid.max': 'Den må være {max} eller mindre.',
+  'pdf.fields.hint': 'For eksempel: {example}',
   'pdf.error.unknownLetters':
     'Skrifttypen i denne teksten oppgir ikke hvilke bokstaver den bruker, så teksten kan ikke skrives om. Den kan slettes.',
   'pdf.edit.subsetShort': 'delsettskrift',
@@ -3272,6 +3341,21 @@ export const nb: AppCatalog<typeof en> = {
     one: '1 side hadde ikke noe bilde å gjenkjenne',
     other: '{count} sider hadde ikke noe bilde å gjenkjenne',
   },
+  // Validación a largo plazo (PAdES B-LT/B-LTA) desde el panel de firmas.
+  'pdf.ltv.title': 'Langtidsvalidering',
+  'pdf.ltv.help':
+    'Lagrer i PDF-en det som trengs for å kontrollere signaturene om flere år uten tilkobling: sertifikatkjeden og om et sertifikat var tilbakekalt (PAdES B-LT). Det signerte endres ikke.',
+  'pdf.ltv.stamp': 'Tidsstemple også dokumentet med {authority} (B-LTA)',
+  'pdf.ltv.run': 'Legg til langtidsvalidering',
+  'pdf.saved.ltv': 'Signaturer med langtidsvalidering: {count}',
+  'pdf.saved.ltv.asked': 'Tilbakekallingsstatuser hentet på nettet: {count}',
+  'pdf.saved.ltv.missing': 'Sertifikater uten tilbakekallingsstatus: {count}',
+  'pdf.saved.ltv.offline':
+    'Kontroll av tilbakekalling på nettet er slått av i denne installasjonen',
+  'pdf.saved.ltv.stamped': 'Dokumentet er tidsstemplet (B-LTA)',
+  'pdf.error.noSignatures': 'Dokumentet har ingen signaturer å legge til validering for.',
+  'pdf.error.timestampUnconfigured': 'Denne installasjonen har ingen tidsstempelmyndighet.',
+  'pdf.error.timestampUnavailable': 'Tidsstempelmyndigheten svarte ikke. Prøv igjen senere.',
   'pdf.saved.pdfa.lost':
     'Dokumentet er ikke lenger PDF/A: endringen oppfyller ikke arkivstandarden, så merket er fjernet',
   'pdf.saved.pdfa.downgraded':
@@ -3308,6 +3392,13 @@ export const nb: AppCatalog<typeof en> = {
   'pdf.attachments.save': 'Lagre fil',
   'pdf.attachments.saving': 'Lagrer …',
   'pdf.attachments.failed': '{name} kunne ikke trekkes ut.',
+  'pdf.panel.portfolio': 'Portefølje',
+  'pdf.portfolio.note':
+    'Dette er en PDF-portefølje: det viktige er filene i den. Siden som vises, er forsiden.',
+  'pdf.portfolio.initial': 'Startdokument',
+  'pdf.portfolio.emptyFolder': 'Tom mappe',
+  'pdf.attachments.open': 'Åpne',
+  'pdf.attachments.openHint': 'Lagrer en kopi i PDF-mappen på Drive og åpner den her.',
   'pdf.detect.help':
     'Dette skjemaet har ingen utfyllbare felt. Sytue kan finne dem ut fra linjene og boksene som er tegnet på siden.',
   'pdf.detect.run': 'Finn felt på side {n}',
@@ -3318,6 +3409,7 @@ export const nb: AppCatalog<typeof en> = {
   'pdf.detect.unnamed': '(ingen etikett)',
   'pdf.detect.failed': 'Det kunne ikke søkes etter feltene.',
   'pdf.fields.export': 'Eksporter dataene',
+  'pdf.fields.reset': 'Tilbakestill',
   'pdf.fields.import': 'Importer data …',
   'pdf.fields.imported': 'Dataene er importert',
   'pdf.meta.editTitle': 'Rett dokumentegenskapene',

@@ -45,15 +45,13 @@ const (
 	VacioTareasIlustracion float32 = 96
 )
 
-// anchoProsa es `max-w-prose` (65ch) a `text-sm`: 541,640625, medido. No sale de medir el
-// «0» aquí: el de la Figtree de Fyne es un 2,4 % más ancho que el del navegador (7,30
-// contra 7,12) y daría 474,3.
+// anchoProsa es `max-w-prose` (65ch) a `text-sm`: 507, medido en Chromium con IBM Plex
+// Sans (65 × 0,6 × 13; ver ProsaObligaciones, que es la misma medida).
 //
-// ponytail: un píxel de holgura al repartir. La frase de Tareas en castellano mide 463,67
-// aquí y cabe en una línea en la web: es el error del conformador acumulado en 88 letras
-// (≈0,007 por letra). Sin la holgura saltaba a dos líneas y la cabecera crecía 15,75.
-// Chromium: el max-w-prose de13px alcanza541.640625; la frase natural ocupa529.953125.
-func anchoProsa() float32 { return 541.640625 }
+// ponytail: un píxel de holgura al repartir (HolguraReparto), por el error del conformador
+// acumulado en una frase larga (≈0,007 px por letra): sin ella, una frase que en la web
+// cabe justa en su línea aquí saltaba a dos y la cabecera crecía un renglón.
+func anchoProsa() float32 { return ProsaObligaciones }
 
 // HolguraReparto es ese píxel.
 const HolguraReparto float32 = 1
@@ -413,7 +411,7 @@ func (c *GrupoFiltro) Tapped(e *fyne.PointEvent) {
 // CreateRenderer construye el perfil y los rótulos.
 func (c *GrupoFiltro) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	// El grupo no tiene fondo en la web: lo de detrás es la hoja, no `bg`.
+	// El grupo no tiene fondo en la web: lo de detrás es la hoja, que no siempre es `bg`.
 	r := &grupoFiltroRenderer{
 		c:    c,
 		aro:  ui.NuevoAro(tema.RadioMD, ui.SinHueco, v),

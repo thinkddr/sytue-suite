@@ -2356,6 +2356,16 @@ export const sl: AppCatalog<typeof en> = {
   'pdf.password.help': 'Vnesite geslo, s katerim je zaščiten. Nikoli se ne shrani.',
   'pdf.password.placeholder': 'Geslo',
   'pdf.password.open': 'Odpri',
+  // Abrir con certificado (Adobe.PubSec): no hay contraseña, hay destinatarios.
+  'pdf.certificate.title': 'Ta dokument je šifriran za potrdilo',
+  'pdf.certificate.help':
+    'Odpre se samo s potrdilom ene od oseb, za katere je bil šifriran. Izberite svoje in vnesite njegovo geslo: služi samo za odpiranje tega dokumenta in se ne shrani.',
+  'pdf.error.certificatePassword': 'Geslo potrdila ni pravilno.',
+  'pdf.error.notRecipient':
+    'Ta dokument ni šifriran za to potrdilo. Odprite ga s potrdilom ene od oseb, ki so jim ga poslali.',
+  'pdf.error.notCertificateEncrypted': 'Ta dokument ni šifriran s potrdilom.',
+  'pdf.error.recipientUnusable':
+    'Enega od potrdil ni mogoče uporabiti za šifriranje dokumenta: potreben je ključ RSA ali ključ eliptične krivulje, ki dovoljuje šifriranje.',
   'pdf.tool.hand': 'Premikanje',
   'pdf.tool.highlight': 'Označi',
   'pdf.tool.underline': 'Podčrtaj',
@@ -2481,7 +2491,7 @@ export const sl: AppCatalog<typeof en> = {
   'pdf.kind.FreeText': 'Polje z besedilom',
   'pdf.kind.Stamp': 'Žig',
   'pdf.fields.xfaDynamic':
-    'Dinamični obrazec XFA: njegove strani ustvari bralnik in tukaj niso prikazane. Kar izpolnite, se shrani, Acrobat ali Foxit pa bosta to prikazala v obrazcu.',
+    'Dinamični obrazec XFA: njegove strani se tukaj sestavijo iz predloge, ne da bi se zagnali njegovi skripti (vsote, številke strani), zato lahko Acrobat ali Foxit pokažeta manjše razlike. Kar izpolnite, se shrani v njegove podatke.',
   'pdf.fields.empty': 'Ta dokument nima polj obrazca.',
   'pdf.fields.checked': 'Označeno',
   'pdf.fields.choose': 'Izberi …',
@@ -2518,9 +2528,24 @@ export const sl: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite': 'Ni preverjeno: dokument ima več podpisov, kot jih preverjamo.',
   'pdf.verify.reason.serie_negativa': 'Neveljavno potrdilo: negativna serijska številka.',
   'pdf.verify.reason.algoritmo_debil':
-    'Uporablja star algoritem (SHA-1), ki ne velja več za varnega: podpis se preveri, vendar se ne šteje za povsem veljavnega.',
+    'Uporablja star algoritem (SHA-1 ali RSA s ključem, krajšim od 1024 bitov), ki ne velja več za varnega: podpis se preveri, vendar se ne šteje za povsem veljavnega.',
   'pdf.verify.reason.revocado': 'Potrdilo podpisnika je bilo v ustreznem trenutku preklicano.',
   'pdf.verify.reason.formulario_relleno': 'Po podpisu so bila izpolnjena samo polja obrazca.',
+  'pdf.verify.trust': 'Zaupanje v podpisnika: {source}',
+  'pdf.verify.trustTimestamp': 'Zaupanje v časovni žig: {source}',
+  'pdf.verify.source.anchors': 'nastavljena zaupanja vredna potrdila',
+  'pdf.verify.source.eu': 'seznam zaupanja EU ({country}, {provider}, {service})',
+  'pdf.verify.source.system': 'korensko potrdilo sistema',
+  'pdf.verify.source.stale': 'Nacionalni seznam ({country}) bi moral biti že obnovljen.',
+  'pdf.verify.qualified': 'Kvalificiran podpis po seznamu zaupanja EU.',
+  'pdf.verify.euList.copy': 'Seznam zaupanja EU: kopija z dne {date}.',
+  'pdf.verify.euList.stale':
+    'Seznam zaupanja EU: kopija z dne {date} bi morala biti že obnovljena.',
+  'pdf.verify.euList.offline':
+    'Seznam zaupanja EU: ni ga bilo mogoče obnoviti; uporablja se shranjena kopija z dne {date}.',
+  'pdf.verify.euList.none':
+    'Seznam zaupanja EU je vklopljen, vendar še ni nobene preverjene kopije, zato ni bil upoštevan.',
+  'pdf.verify.euList.out': 'Nacionalni seznami, ki jih ni bilo mogoče preveriti: {countries}.',
   'pdf.verify.reason.sin_atributos':
     'Podpis nima podpisanih atributov (ni podpisanega časa ne vrste vsebine).',
   'pdf.verify.certificate': '{subject}, izdal {issuer}',
@@ -2529,6 +2554,24 @@ export const sl: AppCatalog<typeof en> = {
   'pdf.verify.noTimestamp': 'Brez časovnega žiga',
   'pdf.verify.notRevoked':
     'Ni preklicano glede na podatke za preverjanje, vdelane v dokument ({date}).',
+  'pdf.verify.notRevokedOnline': 'Preverjeno na spletu: ni preklicano ({source}, {date}).',
+  'pdf.verify.revokedEmbedded':
+    'Preklicano {date} glede na podatke za preverjanje, vdelane v dokument.',
+  'pdf.verify.revokedOnline': 'Preverjeno na spletu: preklicano {date} ({source}).',
+  'pdf.verify.revocationUnchecked':
+    'Na spletu ni bilo mogoče preveriti, ali je potrdilo preklicano. To podpisa ne razveljavi.',
+  'pdf.verify.revocationOnline':
+    'Če dokument ne vsebuje podatkov o preklicu, se na spletu vpraša overitelja, ki je izdal potrdilo (OCSP, CRL).',
+  'pdf.verify.revocationReason.clave_comprometida': 'Razlog: ključ podpisnika je bil ogrožen.',
+  'pdf.verify.revocationReason.autoridad_comprometida': 'Razlog: izdajatelj je bil ogrožen.',
+  'pdf.verify.revocationReason.afiliacion_cambiada':
+    'Razlog: spremenili so se podatki ali pripadnost imetnika.',
+  'pdf.verify.revocationReason.sustituido': 'Razlog: potrdilo je bilo nadomeščeno.',
+  'pdf.verify.revocationReason.cese_de_actividad': 'Razlog: prenehanje delovanja.',
+  'pdf.verify.revocationReason.suspendido': 'Razlog: potrdilo je začasno ustavljeno.',
+  'pdf.verify.revocationReason.privilegio_retirado': 'Razlog: imetniku je bil odvzet privilegij.',
+  'pdf.verify.revocationReason.autoridad_atributos_comprometida':
+    'Razlog: izdajatelj atributov je bil ogrožen.',
   'pdf.verify.changesAllowed':
     'Pozneje so bili dodani samo drugi podpisi ali podatki za preverjanje.',
   'pdf.verify.changesPages': 'Spremenjeno po podpisu: strani {pages}.',
@@ -2564,6 +2607,13 @@ export const sl: AppCatalog<typeof en> = {
   'pdf.signatures.invalidate.confirm':
     'Ta dokument je podpisan in te spremembe ni mogoče dodati, ne da bi posegli v podpisano vsebino: če nadaljujete, podpisi ne bodo več veljavni. Vseeno shranim?',
   'pdf.signatures.invalidate.apply': 'Shrani in razveljavi podpise',
+  'pdf.error.letterUnavailable':
+    'To besedilo vsebuje črke, ki jih tukaj ni mogoče zapisati, ne da bi jih spremenili (pisave od desne proti levi ali s povezanimi črkami). Uredite ga v programu, v katerem je bil dokument ustvarjen.',
+  'pdf.redact.unreadable.confirm':
+    'Slike v območju za prekrivanje ni mogoče prebrati slikovno piko za piko, zato jo je mogoče odstraniti samo v celoti, na njenem mestu pa ostane črn pravokotnik. Želite odstraniti celotno sliko?',
+  'pdf.redact.unreadable.apply': 'Odstrani celotno sliko',
+  'pdf.saved.lettersSubstituted': 'Črke v nadomestni pisavi: {count}',
+  'pdf.saved.imagesRemoved': 'V celoti odstranjene slike: {count}',
   'pdf.redact.clear': 'Počisti oznake',
   'pdf.redact.confirm':
     'Zakritje iz datoteke izbriše vse pod temi območji – besedilo, slike in risbe: tega ni mogoče obnoviti, poiskati ali kopirati. Rezultat se shrani kot nova datoteka, izvirnik pa ostane nespremenjen. Želite nadaljevati?',
@@ -2643,6 +2693,16 @@ export const sl: AppCatalog<typeof en> = {
     'Dovoljenja so prošnja, zapisana v datoteki, ne ključavnica: kdor lahko odpre dokument, jih lahko prezre. Zares ščiti geslo za odpiranje.',
   'pdf.dialog.proteger.metadata': 'Kaj ta datoteka nosi s seboj',
   'pdf.dialog.proteger.clean': 'Odstrani metapodatke',
+  // Proteger con certificado: los destinatarios en vez de una contraseña.
+  'pdf.dialog.proteger.modo.contrasena': 'Z geslom',
+  'pdf.dialog.proteger.modo.certificado': 'S potrdili',
+  'pdf.dialog.proteger.recipients': 'Kdo ga bo lahko odprl',
+  'pdf.dialog.proteger.recipientsHelp':
+    'Izberite potrdilo (.cer, .crt ali .pem) vsake osebe. Odprle ga bodo samo one, vsaka s svojo datoteko .p12: gesla za deljenje ni. Dodajte tudi svoje, če ga želite lahko odpreti sami.',
+  'pdf.dialog.proteger.notCertificate': '»{v}« ni potrdilo: izberite datoteko .cer, .crt ali .pem.',
+  'pdf.dialog.proteger.removeRecipient': 'Odstrani {v}',
+  'pdf.dialog.proteger.certTruth':
+    'Dovoljenja so prošnja, zapisana v datoteki, ne ključavnica: kdor lahko odpre dokument, jih lahko prezre. Zares ga ščiti to, da ga odprejo samo ta potrdila.',
   'pdf.dialog.firmar.title': 'Podpiši s potrdilom',
   'pdf.dialog.firmar.sistema.buscar': 'Uporabi potrdilo iz tega računalnika ali s kartice',
   'pdf.dialog.firmar.sistema.buscando': 'Iskanje potrdil …',
@@ -2912,7 +2972,14 @@ export const sl: AppCatalog<typeof en> = {
   'pdf.edit.fits': 'Prilega se v {pt} pt',
   'pdf.edit.unknownLettersShort': 'neznane črke',
   'pdf.error.xfaDynamic':
-    'To je dinamični obrazec XFA (LiveCycle): njegove strani ustvari bralnik in ga tukaj ni mogoče izpolniti.',
+    'Tega dinamičnega obrazca XFA (LiveCycle) tukaj ni mogoče izpolniti: nobenega polja njegove predloge ni bilo mogoče razbrati.',
+  'pdf.error.fieldInvalid': 'Obrazec ne sprejme ene od vrednosti: polje je označeno.',
+  'pdf.fields.invalid': 'Obrazec ne sprejme te vrednosti.',
+  'pdf.fields.invalid.format': 'Vrednost ni v obliki, ki jo zahteva obrazec.',
+  'pdf.fields.invalid.range': 'Biti mora med {min} in {max}.',
+  'pdf.fields.invalid.min': 'Biti mora {min} ali več.',
+  'pdf.fields.invalid.max': 'Biti mora {max} ali manj.',
+  'pdf.fields.hint': 'Na primer: {example}',
   'pdf.error.unknownLetters':
     'Pisava tega besedila ne pove, katere črke uporablja, zato ga ni mogoče prepisati. Lahko ga izbrišete.',
   'pdf.edit.subsetShort': 'podnabor pisave',
@@ -3332,6 +3399,22 @@ export const sl: AppCatalog<typeof en> = {
     few: '{count} strani niso imele slike za prepoznavanje',
     other: '{count} strani ni imelo slike za prepoznavanje',
   },
+  // Validación a largo plazo (PAdES B-LT/B-LTA) desde el panel de firmas.
+  'pdf.ltv.title': 'Dolgoročno preverjanje veljavnosti',
+  'pdf.ltv.help':
+    'V PDF shrani vse, kar je potrebno, da se podpisi preverijo tudi čez leta brez povezave: verigo potrdil in ali so bila preklicana (PAdES B-LT). Podpisana vsebina se ne spremeni.',
+  'pdf.ltv.stamp': 'Dokumentu dodaj tudi časovni žig overitelja {authority} (B-LTA)',
+  'pdf.ltv.run': 'Dodaj dolgoročno preverjanje veljavnosti',
+  'pdf.saved.ltv': 'Podpisi z dolgoročnim preverjanjem veljavnosti: {count}',
+  'pdf.saved.ltv.asked': 'Stanja preklica, preverjena na spletu: {count}',
+  'pdf.saved.ltv.missing': 'Potrdila brez stanja preklica: {count}',
+  'pdf.saved.ltv.offline': 'Spletno preverjanje preklica je v tej namestitvi izklopljeno',
+  'pdf.saved.ltv.stamped': 'Dokumentu je dodan časovni žig (B-LTA)',
+  'pdf.error.noSignatures':
+    'Ta dokument nima podpisov, ki bi jim lahko dodali preverjanje veljavnosti.',
+  'pdf.error.timestampUnconfigured': 'Ta namestitev nima overitelja časovnih žigov.',
+  'pdf.error.timestampUnavailable':
+    'Overitelj časovnih žigov se ni odzval. Poskusite znova pozneje.',
   'pdf.saved.pdfa.lost':
     'Dokument ni več PDF/A: ta sprememba ne ustreza arhivskemu standardu, zato je bila oznaka odstranjena',
   'pdf.saved.pdfa.downgraded':
@@ -3368,6 +3451,13 @@ export const sl: AppCatalog<typeof en> = {
   'pdf.attachments.save': 'Shrani datoteko',
   'pdf.attachments.saving': 'Shranjevanje …',
   'pdf.attachments.failed': 'Ni bilo mogoče izvleči: {name}.',
+  'pdf.panel.portfolio': 'Portfelj',
+  'pdf.portfolio.note':
+    'To je portfelj PDF: pomembne so datoteke v njem. Prikazana stran je njegova naslovnica.',
+  'pdf.portfolio.initial': 'Začetni dokument',
+  'pdf.portfolio.emptyFolder': 'Prazna mapa',
+  'pdf.attachments.open': 'Odpri',
+  'pdf.attachments.openHint': 'Shrani kopijo v mapo PDF v vašem Drive in jo odpre tukaj.',
   'pdf.detect.help':
     'Ta obrazec nima polj za izpolnjevanje. Sytue jih lahko najde po črtah in okvirjih, narisanih na strani.',
   'pdf.detect.run': 'Najdi polja na strani {n}',
@@ -3383,6 +3473,7 @@ export const sl: AppCatalog<typeof en> = {
   'pdf.detect.unnamed': '(brez oznake)',
   'pdf.detect.failed': 'Polj ni bilo mogoče poiskati.',
   'pdf.fields.export': 'Izvozi podatke',
+  'pdf.fields.reset': 'Ponastavi',
   'pdf.fields.import': 'Uvozi podatke …',
   'pdf.fields.imported': 'Podatki uvoženi',
   'pdf.meta.editTitle': 'Popravi lastnosti dokumenta',

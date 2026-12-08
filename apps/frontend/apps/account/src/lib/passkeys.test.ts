@@ -75,16 +75,46 @@ test('con PRF, tras el alta va a Sytue ID a hacerle el sobre y vuelve aquí', as
   }
 });
 
-test('sin PRF no va a ninguna parte: desbloqueará en su primer uso si puede', async () => {
+// D4: una passkey sin PRF sirve para entrar, pero no abrirá los datos cifrados ni en
+// su primer uso. El alta sale bien y lo dice (`sin_prf`), para que la tarjeta avise
+// en vez de darla por buena sin más.
+// VISTO EN ROJO (2026-12-07): el alta de antes devolvía `null` («Expected: "sin_prf",
+// Received: null»).
+test('sin PRF no va a ninguna parte y lo dice: no abrirá los datos cifrados', async () => {
   for (const prf of [{ enabled: false }, undefined]) {
     servidor();
     autenticador(prf);
     const ir = spyOn(window.location, 'assign').mockImplementation(() => undefined);
     try {
-      expect(await altaPasskey('Llave')).toBeNull();
+      expect(await altaPasskey('Llave')).toBe('sin_prf');
       expect(ir).not.toHaveBeenCalled();
     } finally {
       ir.mockRestore();
     }
+  }
+});
+
+// Sytue ID pide haberse identificado hace menos de cinco minutos para añadir una
+// passkey (`passkey_reauth`), en begin y otra vez en finish. Eso no es «no se ha
+// podido, inténtalo otra vez»: repetirlo da lo mismo para siempre; lo que lo arregla
+// es volver a entrar, y la tarjeta tiene que poder decirlo.
+// VISTO EN ROJO (2026-12-06): los dos casos devolvían 'error'.
+test('si Sytue ID pide volver a entrar, el alta lo dice en vez de «no se pudo»', async () => {
+  const reauth = Response.json(
+    {
+      error: {
+        code: 'passkey_reauth',
+        message: 'Adding or removing a passkey needs a fresh sign-in.',
+      },
+    },
+    { status: 403 },
+  );
+  for (const paso of ['/api/passkeys/begin', '/api/passkeys/finish']) {
+    servidor();
+    const simulado = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === paso ? reauth.clone() : simulado(input, init)) as unknown as typeof fetch;
+    autenticador(undefined);
+    expect(await altaPasskey('Llave'), paso).toBe('reautenticar');
   }
 });

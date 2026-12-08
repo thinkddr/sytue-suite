@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/listaconfianza"
 	localpdf "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
 
@@ -40,6 +41,16 @@ type PDFLocal struct {
 	// conectada con el Drive en la bóveda, que no elige otra. Sello, si la hay, manda.
 	// Nil: la edición local, que no tiene servicio.
 	Servicio *PDFSelloDelServicio
+	// Revocacion es la consulta en línea de la revocación (OCSP, CRL) al verificar un PDF
+	// que no la trae, si la persona la encendió (ADR 0093). Nil, o que devuelva nil: no
+	// se sale a la red para verificar.
+	Revocacion func() *localpdf.RevocacionEnLinea
+	// ListaUE es la lista de confianza de la UE si la persona la encendió (ADR 0094):
+	// nil, o un almacén nil, es apagada; un almacén sin copia todavía, encendida pero
+	// sin usarse, y el informe lo dice. RaicesSistema: confiar también en el almacén
+	// del sistema, marcado como tal. Las dos, apagadas por omisión.
+	ListaUE       func() *listaconfianza.Almacen
+	RaicesSistema func() bool
 }
 
 // pdfLocal guarda la configuración de una fachada de WithPrivateDrive.
@@ -76,6 +87,25 @@ func (p *PDF) selloLocal() localpdf.OpcionesSello {
 		return o
 	}
 	return localpdf.OpcionesSello{}
+}
+
+// revocacionLocal es la consulta en línea que encendió la persona, o nil.
+func (p *PDF) revocacionLocal() *localpdf.RevocacionEnLinea {
+	if f := p.confLocal().Revocacion; f != nil {
+		return f()
+	}
+	return nil
+}
+
+// confianzaLocal es la lista de la UE (nil, apagada) y si se confía en las raíces del
+// sistema, según los ajustes de la persona.
+func (p *PDF) confianzaLocal() (*listaconfianza.Almacen, bool) {
+	c := p.confLocal()
+	var a *listaconfianza.Almacen
+	if c.ListaUE != nil {
+		a = c.ListaUE()
+	}
+	return a, c.RaicesSistema != nil && c.RaicesSistema()
 }
 
 // anclasLocales son las de la persona, o nil si no hay ninguna.

@@ -631,6 +631,28 @@ export const el: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Είναι αργά για ακύρωση· το μήνυμα έχει ήδη σταλεί',
   'scheduled.timeUpdated': 'Η ώρα ενημερώθηκε',
   'scheduled.rescheduleGone': 'Είναι αργά για αλλαγή ώρας· το μήνυμα έχει ήδη σταλεί',
+  'scheduled.skippedTitle': 'Δεν θα σταλούν',
+  'scheduled.skippedTraspaso':
+    'Δεν στάλθηκε: ακυρώθηκε κατά τη μεταφορά του ταχυδρομείου σας στο θησαυροφυλάκιο ή κατά το άδειασμά του. Αν χρειάζεται ακόμη, γράψτε το ξανά.',
+  'scheduled.skippedDudoso': 'Ίσως έχει σταλεί. Ελέγξτε τα απεσταλμένα πριν το γράψετε ξανά.',
+  'scheduled.skippedCancelando':
+    'Ακυρώνεται: δεν στέλνεται από εδώ και θα ακυρωθεί μόλις απαντήσει ο διακομιστής αποστολής.',
+  'scheduled.skippedNoVale': 'Δεν μπορεί να σταλεί από εδώ.',
+  'scheduled.skippedDiscard': 'Αφαίρεση από τη λίστα',
+  'scheduled.skippedDiscardError':
+    'Η αφαίρεση από τη λίστα δεν ήταν δυνατή. Δοκιμάστε ξανά αργότερα.',
+  'scheduled.skippedNotice': 'Υπάρχουν αποστολές προς έλεγχο στις Προγραμματισμένες αποστολές.',
+  'scheduled.skippedView': 'Προβολή',
+  'scheduled.retainedTitle': 'Από τον διακομιστή, χωρίς αποστολή',
+  'scheduled.retainedBody':
+    'Ήταν στην ουρά του διακομιστή όταν το ταχυδρομείο σας μεταφέρθηκε στο θησαυροφυλάκιο, και δεν στέλνονται μόνα τους.',
+  'scheduled.retainedSend': 'Αποστολή',
+  'scheduled.retainedConfirmNow': 'Θα σταλεί τώρα.',
+  'scheduled.retainedConfirmAt': 'Θα σταλεί στις {date}.',
+  'scheduled.retainedQueued': 'Έγινε: θα σταλεί την προγραμματισμένη ώρα.',
+  'scheduled.retainedAlready':
+    'Η αποστολή του έχει ήδη ζητηθεί, από εδώ ή από άλλη συσκευή, και δεν μπορεί να ζητηθεί ξανά.',
+  'scheduled.retainedError': 'Δεν ήταν δυνατή η αποστολή. Δοκιμάστε ξανά αργότερα.',
   'labels.title': 'Ετικέτες',
   'labels.whatTitle': 'Τι είναι μια ετικέτα',
   'labels.whatBody':

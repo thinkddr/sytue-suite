@@ -205,10 +205,10 @@ func (c *Cabecera) montar(v tema.Variante) {
 	c.rotuloTema = ui.Texto(c.lineaDeDebajo(), tema.TextoXS, ui.Normal, atenuado("header-fg", v, 0.8))
 	c.insignia, c.pildora = nil, nil
 	if c.Canal.Clase == Privado {
-		// `rounded-pill border border-chrome-border px-2 py-0.5 text-xs font-medium`.
+		// `rounded-sm border border-chrome-border px-2 py-0.5 text-xs font-medium`.
 		c.insignia = ui.Texto(t.T("channel.privateBadge", nil), tema.TextoXS, ui.Medio,
 			tema.Color("header-fg", v))
-		c.pildora = ui.NuevaCaja(tema.Color("header-bg", v), tema.Color("chrome-border", v), tema.RadioPill)
+		c.pildora = ui.NuevaCaja(tema.Color("header-bg", v), tema.Color("chrome-border", v), tema.RadioSM)
 	}
 
 	c.acciones = c.construirAcciones(v)

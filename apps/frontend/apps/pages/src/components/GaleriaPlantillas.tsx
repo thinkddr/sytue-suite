@@ -76,7 +76,7 @@ export function GaleriaPlantillas({
         </button>
         <div class="p-4 pb-0">
           <div class="flex items-center justify-between gap-2">
-            <h4 class="text-text font-bold">{nombreDe(p, locale)}</h4>
+            <h4 class="text-text font-semibold">{nombreDe(p, locale)}</h4>
             {p.store && <Badge tone="success">{t('new.badge_store')}</Badge>}
           </div>
           <p class="text-text-muted mt-2 text-xs">{descripcionDe(p, locale)}</p>
@@ -127,7 +127,7 @@ export function GaleriaPlantillas({
         />
       </button>
       <div class="p-4 pb-0">
-        <h4 class="text-text font-bold">{t('new.template_blank')}</h4>
+        <h4 class="text-text font-semibold">{t('new.template_blank')}</h4>
         <p class="text-text-muted mt-2 text-xs">{t('new.template_blank_desc')}</p>
       </div>
       <div class="flex items-center gap-2 p-4">
@@ -150,7 +150,7 @@ export function GaleriaPlantillas({
         class="border-border bg-surface mb-6 rounded-xl border p-5"
         aria-labelledby="galeria-titulo"
       >
-        <h2 id="galeria-titulo" class="text-text text-lg font-bold">
+        <h2 id="galeria-titulo" class="text-text text-lg font-semibold">
           {t('new.search_title')}
         </h2>
         <p class="text-text-muted mt-1 text-sm">{t('new.search_help')}</p>
@@ -211,7 +211,7 @@ export function GaleriaPlantillas({
           <div class="max-w-xs">{enBlanco}</div>
           {grupos.map((g) => (
             <section key={g.categoria} aria-labelledby={`grupo-${g.categoria}`}>
-              <h3 id={`grupo-${g.categoria}`} class="text-text mb-3 text-base font-bold">
+              <h3 id={`grupo-${g.categoria}`} class="text-text mb-3 text-base font-semibold">
                 {etiquetaCategoria(g.categoria)}{' '}
                 <span class="text-text-muted text-xs font-normal">({g.plantillas.length})</span>
               </h3>

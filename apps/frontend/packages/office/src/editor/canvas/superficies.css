@@ -7,14 +7,14 @@
  * azul de selección y el tinte de las marcas de revisión. Todo sale de tokens de marca; el
  * único literal es el papel blanco, que es de contenido y no cambia con el tema.
  *
- * Va APARTE de `editor.css` (que es del cromo) y se carga después de él desde cada lienzo, así
- * que en la misma especificidad gana lo de aquí. Si el cromo llega a fijar las mismas
- * variables, se borra de uno de los dos sitios.
+ * Va APARTE de `editor.css` (que es del cromo) y es la ÚNICA fuente de estas variables: el
+ * cromo no las fija. Llegaron a estar en los dos sitios con la misma especificidad, confiando
+ * en el orden de carga, y el empaquetador no lo garantiza: ganaba una u otra según la app.
  */
 .sytue-editor {
-  /* El lienzo es PAPEL HUNDIDO, de la misma familia cálida que el resto de la suite (antes
-     un greige verdoso suelto, #e9e6dd, que no era de ninguna escala). En oscuro, el fondo
-     de la aplicación: el papel blanco es lo único claro y se lee como una hoja sobre la mesa. */
+  /* El lienzo es PAPEL HUNDIDO, de la misma familia que el resto de la suite (antes un
+     greige suelto, #e9e6dd, que no era de ninguna escala). En oscuro, el fondo de la
+     aplicación: el papel blanco es lo único claro y se lee como una hoja sobre la mesa. */
   --editor-canvas-bg: var(--sytue-neutral-150);
 
   /* El azul de selección de la suite (primary-500, ≥ 3:1 sobre blanco). Es fijo en los dos

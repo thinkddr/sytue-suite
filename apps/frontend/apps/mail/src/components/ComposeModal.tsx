@@ -1587,7 +1587,7 @@ function Redactor({
                 {files.map((a, i) => (
                   <li
                     key={`f${i}`}
-                    class="bg-bg-subtle text-text inline-flex max-w-full items-center gap-2 rounded-full py-1 pr-1 pl-3 text-sm"
+                    class="bg-bg-subtle text-text inline-flex max-w-full items-center gap-2 rounded-md py-1 pr-1 pl-3 text-sm"
                   >
                     <span class="truncate" title={a.name}>
                       {a.name}
@@ -1608,7 +1608,7 @@ function Redactor({
                 {attachments.map((a, i) => (
                   <li
                     key={i}
-                    class="bg-bg-subtle text-text inline-flex max-w-full items-center gap-2 rounded-full py-1 pr-1 pl-3 text-sm"
+                    class="bg-bg-subtle text-text inline-flex max-w-full items-center gap-2 rounded-md py-1 pr-1 pl-3 text-sm"
                   >
                     <span class="truncate" title={a.url}>
                       {a.name}

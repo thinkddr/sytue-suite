@@ -15,7 +15,7 @@ export const fi: AppCatalog<typeof en> = {
   'checkup.all_good': 'Kaikki kunnossa: tilisi on hyvin suojattu.',
   'checkup.dos_pasos': 'Kaksivaiheinen vahvistus on pois päältä: pelkkä salasana avaa tilin.',
   'checkup.recuperacion':
-    'Ei palautussähköpostia eikä puhelinta: jos menetät pääsyn, takaisin ei pääse.',
+    'Ilman pääsyavainta tai Sytuen ulkopuolista palautussähköpostia unohtunut salasana voi jättää sinut ulos: Sytue-postilaatikko ei aukea ennen kuin olet kirjautunut. Lisää jompikumpi; pääsyavaimella kirjaudut ilman salasanaa.',
   'checkup.sesiones': 'Avoimet istunnot muilla laitteilla: {count}',
   'checkup.contrasenas_app': 'Sovellussalasanat käyttämättä 90 päivää: {count}',
   'checkup.dispositivos': 'Luotetut laitteet näkemättä 90 päivää: {count}',
@@ -82,6 +82,17 @@ export const fi: AppCatalog<typeof en> = {
     'Tallennettu allekirjoituksesi poistetaan. Jo allekirjoitetut asiakirjat säilyttävät sen; kun seuraavan kerran allekirjoitat käsin, sinun on piirrettävä se uudelleen.',
   'security.title': 'Tietoturva',
   'security.failed': 'Jokin meni pieleen. Yritä uudelleen.',
+  'security.too_many': 'Liian monta yritystä. Odota muutama minuutti ja yritä uudelleen.',
+  'security.password.not_valid':
+    'Uusi salasana ei täytä vaatimuksia. Tarkista luettelo ja yritä uudelleen.',
+  'security.mfa.not_verified': 'Koodi tai salasana ei ole oikein.',
+  'security.mfa.already_on':
+    'Kaksivaiheinen vahvistus on jo käytössä. Poista se käytöstä ennen kuin otat sen uudelleen käyttöön.',
+  'security.mfa.code_wrong': 'Koodi ei ole oikein. Tarkista laitteesi kello ja yritä uudelleen.',
+  'security.mfa.no_setup': 'Käyttöönottoa ei ole kesken. Aloita alusta.',
+  'security.mfa.not_on': 'Kaksivaiheinen vahvistus ei ole käytössä.',
+  'security.passkeys.only_factor':
+    'Tämä pääsyavain on ainoa tapasi suorittaa kaksivaiheinen vahvistus. Ota ensin käyttöön todennussovellus tai poista kaksivaiheinen vahvistus käytöstä.',
   'security.password.title': 'Salasana',
   'security.password.warning': 'Vaihto kirjaa sinut ulos kaikkialta, myös täältä.',
   'security.password.current': 'Nykyinen salasana',
@@ -113,6 +124,8 @@ export const fi: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Poistaaksesi sen käytöstä anna nykyinen koodi tai salasanasi.',
   'security.mfa.code_or_password': 'Sovelluksen koodi',
   'security.mfa.new_codes': 'Uudet palautuskoodit',
+  'security.mfa.reautenticar':
+    'Kaksivaiheisen vahvistuksen voi ottaa käyttöön tai uudet palautuskoodit luoda vain pian kirjautumisen jälkeen. Kirjaudu uudelleen ja yritä uudestaan.',
   'security.codes.title': 'Palautuskoodit',
   'security.codes.once':
     'Näytetään kerran. Tallenna ne turvalliseen paikkaan: kukin toimii vain yhden kerran.',
@@ -198,6 +211,10 @@ export const fi: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Tämä avain on jo rekisteröity tälle tilille.',
   'security.passkeys.no_soportado': 'Tämä selain ei tue pääsyavaimia.',
   'security.passkeys.error': 'Pääsyavainta ei voitu lisätä. Yritä uudelleen.',
+  'security.passkeys.reautenticar':
+    'Pääsyavaimen voi lisätä tai poistaa vain viiden minuutin kuluessa kirjautumisesta. Kirjaudu uudelleen ja yritä uudestaan.',
+  'security.passkeys.sin_prf':
+    'Pääsyavain lisätty. Sillä voi kirjautua, mutta se ei voi avata salattuja tietojasi: tämä todentaja tai tämä selain ei tue sitä. Lisää toinen; tämän laitteen avain yleensä käy.',
   'plan.title': 'Paketti ja tallennustila',
   'plan.loading': 'Ladataan pakettiasi…',
   'plan.free': 'Ilmainen paketti',

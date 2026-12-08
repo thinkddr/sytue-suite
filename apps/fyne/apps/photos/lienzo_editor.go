@@ -228,23 +228,6 @@ func (r *lienzoEditorRenderer) generar(w, h int) image.Image {
 	return l.pintada
 }
 
-// debajo pinta lo que el lienzo enseña bajo un trozo de él —el `bg-subtle` del hueco y,
-// en la caja de la foto, su fondo y la foto coloreada—: lo que desenfoca la barra
-// flotante de fondos.
-func (l *LienzoEditor) debajo(bg color.NRGBA) func(*image.NRGBA, fyne.Position, float32) {
-	return func(dst *image.NRGBA, origen fyne.Position, escala float32) {
-		rellenar(dst, bg)
-		l.mu.Lock()
-		pos, tam, m, fondo := l.caja, l.tamPx, l.pintada, l.fondo
-		l.mu.Unlock()
-		var img image.Image
-		if m != nil {
-			img = m
-		}
-		pintarFoto(dst, origen, escala, pos, tam, img, fondo.colorFondo())
-	}
-}
-
 // Layout encaja la foto: `object-contain` y nunca más grande que su tamaño natural, en
 // píxeles de CSS, que es lo que mide un `<canvas>` de N píxeles sin estilo de tamaño.
 func (r *lienzoEditorRenderer) Layout(t fyne.Size) {

@@ -246,6 +246,7 @@ export const is: AppCatalog<typeof en> = {
   'files.loadMore': 'Hlaða fleiri',
   'files.loadMoreFailed': 'Ekki tókst að hlaða fleiri skrám.',
   'files.retry': 'Reyna aftur',
+  'files.refresh': 'Uppfæra',
   'files.cancel': 'Hætta við',
   'files.create': 'Búa til',
   'files.error.sessionTitle': 'Setan þín er útrunnin',
@@ -720,4 +721,19 @@ export const is: AppCatalog<typeof en> = {
   'preview.next': 'Næsta',
   'preview.position': '{current} af {total}',
   'preview.unsupported': 'Engin forskoðun er í boði fyrir þessa skráartegund.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Enn á þjóninum',
+  'servidor.subtitle':
+    'Þjónninn geymir og afhendir þetta enn: það sem þú deilir, það sem bættist við eftir að gögnin þín voru dulkóðuð og það sem hefur breyst síðan.',
+  'servidor.shared': 'Deilt',
+  'servidor.changed': 'Breytt eftir dulkóðun',
+  'servidor.inVault':
+    'Dulkóðuðu gögnin þín innihalda afrit frá því þau voru dulkóðuð; þetta hér sjá þau sem þú deilir með.',
+  'servidor.link': 'Opinber tengill',
+  'servidor.stopSharing': 'Hætta að deila',
+  'servidor.stopped': 'Því er ekki lengur deilt.',
+  'servidor.stopFailed': 'Ekki tókst að hætta að deila. Reyndu aftur.',
+  'servidor.loadFailed': 'Ekki tókst að hlaða því sem er enn á þjóninum.',
+  'servidor.back': 'Til baka',
 };

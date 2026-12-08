@@ -164,6 +164,11 @@ func (s *Store) FinishOrgMerge(ctx context.Context, id, failure string) error {
 // y absorber una organización no debe multiplicarlos.
 func (s *Store) MergeIdentity(ctx context.Context, sourceID, targetID string) (moved int, err error) {
 	err = s.InTx(ctx, func(q pg.Querier) error {
+		// El destino también: al final se encolan activaciones de Matrix para sus
+		// miembros (queueExternalOrgActivation).
+		if err := s.lockExternalOrgs(ctx, q, sourceID, targetID); err != nil {
+			return err
+		}
 		if err := s.suspendExternalOrg(ctx, q, sourceID, domain.StatusSuspended); err != nil {
 			return err
 		}

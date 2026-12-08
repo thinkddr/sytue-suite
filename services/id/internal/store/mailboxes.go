@@ -6,6 +6,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -701,6 +702,60 @@ func (s *Store) MarkMailboxProvisioned(ctx context.Context, id string) error {
 	_, err := s.DB().Exec(ctx,
 		`UPDATE org_mailboxes SET provisioned_at = now() WHERE id = $1`, id)
 	return errf("MarkMailboxProvisioned", err)
+}
+
+// EnSytueMail dice, para cada dirección y en el mismo orden, si el correo que va ahí
+// lo recibe Sytue Mail: porque es un buzón o un alias en pie, sea de quien sea, o
+// porque su dominio es uno propio de una organización con la titularidad verificada,
+// que Sytue Mail sirve entero (tenga o no esa dirección: si no la tiene, rebota). Es
+// lo que decide si el enlace de «olvidé mi contraseña» que va a esa dirección se lee
+// sin haber entrado antes (ADR 0041): si lo recibe Sytue, no.
+//
+// El buzón se mira con el predicado de GetUserByAddress (misma dirección sin
+// distinguir mayúsculas y sin retirar: uno retirado ya no recibe en Sytue). El
+// dominio, con el de OrgOwnsMailDomain sin la organización. El de la suite y sus
+// subdominios no están en org_mail_domains: los resuelve quien llama sin preguntar.
+//
+// Una sola consulta para todas: `GET /me` pregunta por el correo de acceso y el de
+// recuperación en cada carga de Mi cuenta y del portal.
+func (s *Store) EnSytueMail(ctx context.Context, addresses ...string) ([]bool, error) {
+	if len(addresses) == 0 {
+		return nil, nil
+	}
+	dirs := make([]string, len(addresses))
+	dominios := make([]string, len(addresses))
+	for i, a := range addresses {
+		dirs[i] = strings.ToLower(strings.TrimSpace(a))
+		if at := strings.LastIndexByte(dirs[i], '@'); at >= 0 {
+			dominios[i] = dirs[i][at+1:]
+		}
+	}
+	rows, err := s.DB().Query(ctx, `
+		SELECT EXISTS (SELECT 1 FROM org_mailboxes m
+		               WHERE lower(m.address) = t.dir AND m.removed_at IS NULL)
+		    OR EXISTS (SELECT 1 FROM org_mail_domains d
+		               WHERE d.domain = t.dominio AND d.verified_at IS NOT NULL)
+		FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS t(dir, dominio, n)
+		ORDER BY t.n`, dirs, dominios)
+	if err != nil {
+		return nil, errf("EnSytueMail", err)
+	}
+	defer rows.Close()
+	out := make([]bool, 0, len(addresses))
+	for rows.Next() {
+		var en bool
+		if err := rows.Scan(&en); err != nil {
+			return nil, errf("EnSytueMail.scan", err)
+		}
+		out = append(out, en)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errf("EnSytueMail.rows", err)
+	}
+	if len(out) != len(addresses) {
+		return nil, errf("EnSytueMail", fmt.Errorf("%d respuestas para %d direcciones", len(out), len(addresses)))
+	}
+	return out, nil
 }
 
 // MailboxesByUser devuelve, para una lista de personas de una organización, su

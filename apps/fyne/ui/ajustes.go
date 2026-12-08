@@ -436,8 +436,8 @@ func (s *SeccionAjustes) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &seccionAjustesRenderer{
 		s: s,
-		// `shadow-sm`, la misma que miden las tarjetas del lanzador.
-		sombra: NuevaSombra(tema.SombraSM, radioTarjeta()),
+		// `shadow-xs`, la misma que llevan las tarjetas (`Card raised`).
+		sombra: NuevaSombra(tema.SombraXS, radioTarjeta()),
 		caja:   NuevaCaja(tema.Color("surface", v), tema.Color("border", v), radioTarjeta()),
 	}
 	r.Refresh()

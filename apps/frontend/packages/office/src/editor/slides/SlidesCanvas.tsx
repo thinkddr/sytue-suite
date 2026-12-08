@@ -570,12 +570,15 @@ export function slideVisuals(model: SlidesModel, slide: Slide): SlideVisuals {
   return theme?.font ? { bg, ink, font: theme.font } : { bg, ink };
 }
 
-/** Style con el fondo/tinta del tema y, si lo hay, la fuente (override local de
- *  --font-sans que .sytue-slidebox lee, sin tocar el token global). */
+/** Style con el fondo/tinta del tema y la fuente (override local de --font-sans que
+ *  .sytue-slidebox lee, sin tocar el token global): la del tema o, si no la fija, la de
+ *  los documentos (`--font-document`), que no es la de la interfaz. */
 function visualsStyle(v: SlideVisuals): CSSProperties {
-  return v.font
-    ? { background: v.bg, color: v.ink, ['--font-sans' as string]: v.font }
-    : { background: v.bg, color: v.ink };
+  return {
+    background: v.bg,
+    color: v.ink,
+    ['--font-sans' as string]: v.font ?? 'var(--font-document)',
+  };
 }
 
 /** Valor de la opción «Personalizar tema…» del select de tema: no es un tema, abre el panel. */
@@ -2180,8 +2183,6 @@ export function PresenterView(props: {
      Antes eran ocho medidas escritas a mano, dos de ellas fuera de la escala. */
   const caption: CSSProperties = {
     fontSize: 'var(--text-2xs)',
-    letterSpacing: '0.08em',
-    textTransform: 'uppercase',
     color: muted,
   };
   const btn: CSSProperties = {

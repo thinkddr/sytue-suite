@@ -26,3 +26,26 @@ func TestRenameOrgUsaElMismoContratoDeDSNQueLaFusion(t *testing.T) {
 		t.Error("un DSN key=value debería rechazarse, no adivinarse")
 	}
 }
+
+// D2: si el renombrado no se puede hacer, la CLI lo dice entero y deja claro que el
+// nombre nuevo sigue libre, que es lo que el operador necesita saber para decidir.
+//
+// VISTO EN ROJO (2026-12-07): con el motivo fijo, un servicio sin comprobar salía
+// como «hay datos que esta versión no sabe mover»; y sin el Texto del informe, la
+// línea de Matrix no aparecía.
+func TestRenameNoSoportadoDiceQueNoSeHaReservadoNada(t *testing.T) {
+	bloqueado := (&renameNoSoportado{to: "nueva", informe: merge.Informe{
+		Blockers: []merge.Bloqueo{{Org: "source", Service: "rooms", Product: "mail", Kind: merge.TipoMatrix, People: 1, Rows: 1, Tables: []string{"matrix_storage_rooms"}}},
+	}}).Error()
+	for _, want := range []string{"no soportado: hay datos que esta versión no sabe mover", `no se ha reservado "nueva"`, "Matrix de Rooms", "matrix_storage_rooms"} {
+		if !strings.Contains(bloqueado, want) {
+			t.Errorf("falta %q en %q", want, bloqueado)
+		}
+	}
+	sinMirar := (&renameNoSoportado{to: "nueva", informe: merge.Informe{
+		Problems: []merge.Problema{{Service: "hub", Kind: "sin_conexion", Detail: "connection refused"}},
+	}}).Error()
+	if !strings.Contains(sinMirar, "no se ha podido comprobar cada servicio") || !strings.Contains(sinMirar, "hub: sin conexión") {
+		t.Errorf("servicio sin comprobar: %q", sinMirar)
+	}
+}

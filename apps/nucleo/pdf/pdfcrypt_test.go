@@ -332,7 +332,7 @@ func TestAbrirConSoloLosAdjuntosCifrados(t *testing.T) {
 	if txt, err := d.TextoPlano(0); err != nil || !strings.Contains(txt, "hola") {
 		t.Errorf("texto = %q, %v; quería «hola»", txt, err)
 	}
-	if _, err := d.ExtraerAdjunto("a.txt"); !errors.Is(err, ErrPDFClaveIncorrecta) {
+	if _, err := d.ExtraerAdjunto("a.txt", 0); !errors.Is(err, ErrPDFClaveIncorrecta) {
 		t.Errorf("adjunto sin contraseña: err = %v, quería ErrPDFClaveIncorrecta", err)
 	}
 	if _, err := RotarPaginasPDF(d, map[int]int{0: 90}); !errors.Is(err, ErrPDFClaveIncorrecta) {
@@ -343,7 +343,7 @@ func TestAbrirConSoloLosAdjuntosCifrados(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LeerPDFConClave: %v", err)
 	}
-	if adj, err := d.ExtraerAdjunto("a.txt"); err != nil || string(adj) != "secreto" {
+	if adj, err := d.ExtraerAdjunto("a.txt", 0); err != nil || string(adj) != "secreto" {
 		t.Errorf("adjunto con contraseña = %q, %v; quería «secreto»", adj, err)
 	}
 }
@@ -372,10 +372,10 @@ func TestAnotarYFirmarConSoloLosAdjuntosCifrados(t *testing.T) {
 		if !bytes.Contains(salida[len(datos):], []byte("/Encrypt")) {
 			t.Errorf("%s: el anexo no arrastra el /Encrypt", que)
 		}
-		if adj, err := abrir(salida, "clave").ExtraerAdjunto("a.txt"); err != nil || string(adj) != "secreto" {
+		if adj, err := abrir(salida, "clave").ExtraerAdjunto("a.txt", 0); err != nil || string(adj) != "secreto" {
 			t.Errorf("%s: el adjunto con su contraseña = %q, %v; quería «secreto»", que, adj, err)
 		}
-		if _, err := abrir(salida, "").ExtraerAdjunto("a.txt"); !errors.Is(err, ErrPDFClaveIncorrecta) {
+		if _, err := abrir(salida, "").ExtraerAdjunto("a.txt", 0); !errors.Is(err, ErrPDFClaveIncorrecta) {
 			t.Errorf("%s: el adjunto dejó de pedir contraseña: %v", que, err)
 		}
 	}

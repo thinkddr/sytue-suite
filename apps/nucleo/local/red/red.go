@@ -67,6 +67,10 @@ const (
 	// web y consultar los MX del dominio de su correo. Solo con [Portero.Puntual] y
 	// [Portero.Resolvedor], mientras dura la comprobación que pide la persona.
 	WebYCorreo Proposito = "web-y-correo"
+	// Revocacion es preguntar si el certificado de una firma está revocado (OCSP, CRL)
+	// al verificar un PDF que no lo trae: solo con [Portero.PuntualFirmado], y solo si
+	// la persona lo encendió en Ajustes de CertiPDF (ADR 0093).
+	Revocacion Proposito = "revocacion"
 )
 
 // Destino es un sitio al que se puede ir, y por qué.
@@ -398,6 +402,20 @@ func (p *Portero) Marcador(pr Proposito) func(ctx context.Context, red, direccio
 // direcciones públicas de Internet (nada de la red de casa ni de este equipo), sin
 // proxy, con plazo, cinco saltos como mucho, y nada con «Sin conexión».
 func (p *Portero) Puntual(pr Proposito, motivo string) *http.Client {
+	return p.puntual(pr, motivo, false)
+}
+
+// PuntualFirmado es [Portero.Puntual] para lo que viaja FIRMADO por quien lo emite y
+// se comprueba al llegar: las respuestas OCSP y las CRL de una firma (RFC 6960, RFC
+// 5280), que se sirven casi siempre por http plano —igual que los sellos de tiempo— y
+// cuya firma verifica el motor antes de creer nada. Por eso, y solo por eso, admite
+// http además de https; lo demás es lo de Puntual: solo direcciones públicas, sin
+// proxy, con plazo y saltos, nada con «Sin conexión», y temporal con su motivo.
+func (p *Portero) PuntualFirmado(pr Proposito, motivo string) *http.Client {
+	return p.puntual(pr, motivo, true)
+}
+
+func (p *Portero) puntual(pr Proposito, motivo string, claro bool) *http.Client {
 	t := p.base.Clone()
 	p.mu.Lock()
 	if p.raicesPuntual != nil {
@@ -414,7 +432,7 @@ func (p *Portero) Puntual(pr Proposito, motivo string) *http.Client {
 	t.ResponseHeaderTimeout = 20 * time.Second
 	return &http.Client{
 		Timeout:   30 * time.Second,
-		Transport: puntual{p: p, pr: pr, motivo: motivo, base: t},
+		Transport: puntual{p: p, pr: pr, motivo: motivo, claro: claro, base: t},
 		CheckRedirect: func(r *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
 				return fmt.Errorf("red: más de %d redirecciones", len(via))
@@ -428,7 +446,9 @@ type puntual struct {
 	p      *Portero
 	pr     Proposito
 	motivo string
-	base   http.RoundTripper
+	// claro admite http plano ([Portero.PuntualFirmado]).
+	claro bool
+	base  http.RoundTripper
 }
 
 func (t puntual) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -440,17 +460,21 @@ func (t puntual) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		return nil, err
 	}
-	if r.URL.Scheme != "https" || host == "" {
+	enClaro := t.claro && r.URL.Scheme == "http"
+	if (r.URL.Scheme != "https" && !enClaro) || host == "" {
 		return falla(fmt.Errorf("%w: %s solo con https", ErrDenegado, cmp.Or(host, r.URL.Scheme)))
 	}
 	if t.p.SinConexion() {
 		return falla(fmt.Errorf("%w: «Sin conexión» está encendido (%s)", ErrDenegado, host))
 	}
 	puerto := 443
+	if enClaro {
+		puerto = 80
+	}
 	if s := r.URL.Port(); s != "" {
 		puerto, _ = strconv.Atoi(s)
 	}
-	defer t.p.Permitir(Destino{Proposito: t.pr, Host: host, Puerto: puerto, Motivo: t.motivo})()
+	defer t.p.Permitir(Destino{Proposito: t.pr, Host: host, Puerto: puerto, Claro: enClaro, Motivo: t.motivo})()
 	return t.base.RoundTrip(r)
 }
 

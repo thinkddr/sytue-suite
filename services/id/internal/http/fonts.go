@@ -11,11 +11,14 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/fuentes"
 )
 
+// licenciaLetra es la SIL OFL 1.1 de IBM Plex Sans, la letra de la interfaz (ADR 0092).
+const licenciaLetra = "OFL-IBMPlexSans.txt"
+
 // Reutiliza las fuentes canónicas SIL OFL del núcleo; no distribuye una segunda copia.
 func handleFont(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/fonts/")
 	switch name {
-	case "Figtree-Regular.ttf", "Figtree-Medium.ttf", "Figtree-SemiBold.ttf", "Figtree-Bold.ttf", "OFL.txt":
+	case "IBMPlexSans-Regular.ttf", "IBMPlexSans-Medium.ttf", "IBMPlexSans-SemiBold.ttf", "IBMPlexSans-Bold.ttf", licenciaLetra:
 	default:
 		http.NotFound(w, r)
 		return
@@ -26,7 +29,7 @@ func handleFont(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mime := "font/ttf"
-	if name == "OFL.txt" {
+	if name == licenciaLetra {
 		mime = "text/plain; charset=utf-8"
 	}
 	w.Header().Set("Content-Type", mime)

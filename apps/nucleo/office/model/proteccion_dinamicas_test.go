@@ -398,8 +398,9 @@ func TestDinamicasHechasAManoSeRechazanPronto(t *testing.T) {
 	// Sin -race, como la escritura rechazada de proteccion_ajenas_test.go: el detector
 	// multiplica el tiempo por diez (0,35 s sin él; 4 s con él en un portátil y 11,9 en
 	// el runner ARM de ci-desktop, que la daba por roja), y el tope medía al detector.
-	// El pre-push prueba apps/nucleo sin -race, así que el tope sigue vigilado ahí.
-	if d := time.Since(ini); !conRace && d > 2*time.Second {
+	// 5 s (en vez de 2 s) sigue parando una explosión combinatoria y evita falsos rojos
+	// en el runner ARM cuando varios workflows comparten CPU (llegó a 2,20 s en ci-mobile).
+	if d := time.Since(ini); !conRace && d > 5*time.Second {
 		t.Errorf("rechazarlo ha costado %v", d)
 	}
 }

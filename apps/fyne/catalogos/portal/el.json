@@ -221,7 +221,7 @@
   "firstSteps.mfa.title": "Ενεργοποιήστε την επαλήθευση σε δύο βήματα",
   "firstSteps.photo.body": "Για να σας αναγνωρίζουν οι συνάδελφοι στο email, στις συνομιλίες και στις συσκέψεις.",
   "firstSteps.photo.title": "Προσθέστε φωτογραφία προφίλ",
-  "firstSteps.recovery.body": "Ένα δεύτερο email ή αριθμό κινητού για να μπείτε ξανά αν ξεχάσετε τον κωδικό.",
+  "firstSteps.recovery.body": "Ένα κλειδί πρόσβασης ή ένα email εκτός Sytue, για να μπείτε ξανά αν ξεχάσετε τον κωδικό.",
   "firstSteps.recovery.title": "Προσθέστε τρόπο ανάκτησης του λογαριασμού",
   "firstSteps.title": "Πρώτα βήματα",
   "inbox.actionsOf": "Ενέργειες για «{title}»",

@@ -132,6 +132,19 @@ func leerPDFsDelFormulario(r *http.Request) ([]*domain.PDFDoc, error) {
 }
 
 func abrirPDFDeParte(ch *multipart.FileHeader, clave string) (*domain.PDFDoc, error) {
+	datos, err := bytesDeParte(ch)
+	if err != nil {
+		return nil, err
+	}
+	d, err := domain.LeerPDFConClave(datos, clave)
+	if err != nil {
+		return nil, traducirErrorPDF(err, ch.Filename)
+	}
+	return d, nil
+}
+
+// bytesDeParte lee un PDF del formulario, con el tope de siempre.
+func bytesDeParte(ch *multipart.FileHeader) ([]byte, error) {
 	f, err := ch.Open()
 	if err != nil {
 		return nil, httpx.ErrBadRequest.WithMessage("One of the files sent could not be read.")
@@ -145,12 +158,7 @@ func abrirPDFDeParte(ch *multipart.FileHeader, clave string) (*domain.PDFDoc, er
 	if int64(len(datos)) > domain.MaxPDFBytes {
 		return nil, errPayloadTooLarge
 	}
-
-	d, err := domain.LeerPDFConClave(datos, clave)
-	if err != nil {
-		return nil, traducirErrorPDF(err, ch.Filename)
-	}
-	return d, nil
+	return datos, nil
 }
 
 // traducirErrorPDF convierte los errores del motor en respuestas que la interfaz

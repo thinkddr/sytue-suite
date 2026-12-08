@@ -15,7 +15,8 @@ export const en = {
   'checkup.title': 'Security checkup',
   'checkup.all_good': 'All good: your account is well protected.',
   'checkup.dos_pasos': 'Two-step verification is off: your password alone opens the account.',
-  'checkup.recuperacion': 'No recovery email or phone: if you lose access there is no way back in.',
+  'checkup.recuperacion':
+    'Without a passkey or a recovery email outside Sytue, forgetting your password can lock you out: a Sytue mailbox doesn’t open until you sign in. Add either one; a passkey signs you in without a password.',
   'checkup.sesiones': 'Sessions open on other devices: {count}',
   'checkup.contrasenas_app': 'App passwords unused for 90 days: {count}',
   'checkup.dispositivos': 'Trusted devices not seen for 90 days: {count}',
@@ -89,6 +90,17 @@ export const en = {
   // --- Seguridad ---
   'security.title': 'Security',
   'security.failed': 'Something went wrong. Try again.',
+  'security.too_many': 'Too many attempts. Wait a few minutes and try again.',
+  'security.password.not_valid':
+    'The new password doesn’t meet the requirements. Check the list and try again.',
+  'security.mfa.not_verified': 'The code or the password isn’t correct.',
+  'security.mfa.already_on':
+    'Two-step verification is already on. Turn it off before setting it up again.',
+  'security.mfa.code_wrong': 'That code isn’t correct. Check your device’s clock and try again.',
+  'security.mfa.no_setup': 'There’s no setup in progress. Start again.',
+  'security.mfa.not_on': 'Two-step verification isn’t on.',
+  'security.passkeys.only_factor':
+    'This passkey is your only way to complete two-step verification. Set up an authenticator app first, or turn two-step verification off.',
   'security.password.title': 'Password',
   'security.password.warning': 'Changing it signs you out everywhere, including here.',
   'security.password.current': 'Current password',
@@ -120,6 +132,8 @@ export const en = {
   'security.mfa.disable_hint': 'To turn it off, give a current code or your password.',
   'security.mfa.code_or_password': 'Code from the app',
   'security.mfa.new_codes': 'New recovery codes',
+  'security.mfa.reautenticar':
+    'Turning on two-step verification or getting new recovery codes is only possible shortly after signing in. Sign in again and try once more.',
   'security.codes.title': 'Recovery codes',
   'security.codes.once': 'Shown once. Save them somewhere safe: each one works a single time.',
   'security.codes.saved': 'I have saved them',
@@ -213,6 +227,12 @@ export const en = {
   'security.passkeys.duplicada': 'That key is already registered on this account.',
   'security.passkeys.no_soportado': 'This browser does not support passkeys.',
   'security.passkeys.error': 'The passkey could not be added. Try again.',
+  'security.passkeys.reautenticar':
+    'Adding or removing a passkey is only possible within five minutes of signing in. Sign in again and try once more.',
+  // D4: la passkey se añadió, pero su autenticador no da PRF: sirve para entrar y
+  // no abrirá los datos cifrados. Se dice en vez de dar el alta por buena sin más.
+  'security.passkeys.sin_prf':
+    'Passkey added. It works for signing in, but it cannot open your encrypted data: this authenticator or this browser does not support it. Add another one; the one on this device usually works.',
 
   // --- Plan y almacenamiento (cuentas personales) ---
   'plan.title': 'Plan and storage',

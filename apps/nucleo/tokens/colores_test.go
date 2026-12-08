@@ -19,23 +19,27 @@ func rgb(n uint32) color.NRGBA {
 func TestColorEnLosDosTemas(t *testing.T) {
 	// `tintaClara` se fue con los bordes: eran sus únicos usuarios y ahora se
 	// guardan ya mezclados con la superficie, sin alfa.
-	tintaOscura := func(a uint8) color.NRGBA { return color.NRGBA{231, 239, 239, a} }
+	tintaOscura := func(a uint8) color.NRGBA { return color.NRGBA{229, 235, 236, a} }
 	casos := []struct {
 		nombre        string
 		claro, oscuro color.NRGBA
 	}{
-		{"bg", rgb(0xf1f6f6), rgb(0x0a1011)},
-		{"bg-subtle", rgb(0xe8efef), rgb(0x182325)},
-		{"surface", rgb(0xffffff), rgb(0x131c1e)},
-		{"surface-raised", rgb(0xffffff), rgb(0x1a2628)},
+		// Tres niveles de gris frío sin tinte (ADR 0092): el marco, el lienzo —la zona
+		// de trabajo— y el papel. En oscuro, la misma escalera en grafito.
+		{"frame-bg", rgb(0xeaeced), rgb(0x101517)},
+		{"bg", rgb(0xf5f7f8), rgb(0x161b1d)},
+		{"bg-subtle", rgb(0xeceeef), rgb(0x2a2f31)},
+		{"surface", rgb(0xffffff), rgb(0x1d2224)},
+		{"surface-raised", rgb(0xffffff), rgb(0x24292b)},
+		{"surface-sunken", rgb(0xdee0e1), rgb(0x0b1012)},
 		{"card-blue", rgb(0xe8efff), color.NRGBA{36, 87, 232, 56}},
 		{"card-violet", rgb(0xeeebf8), color.NRGBA{101, 70, 197, 64}},
 		{"card-mint", rgb(0xe5f0ea), color.NRGBA{37, 118, 91, 56}},
 		{"card-rose", rgb(0xf6e5ed), color.NRGBA{182, 64, 104, 56}},
 		{"card-amber", rgb(0xf5efca), color.NRGBA{234, 214, 65, 31}},
-		{"text", rgb(0x0f1d20), rgb(0xe7efef)},
-		{"text-muted", rgb(0x43555a), rgb(0xa6b8ba)},
-		{"text-subtle", rgb(0x586a6f), rgb(0x8a9ea1)},
+		{"text", rgb(0x0f1d20), rgb(0xe5ebec)},
+		{"text-muted", rgb(0x43555a), rgb(0xbcc6c8)},
+		{"text-subtle", rgb(0x546569), rgb(0xa3aeb1)},
 		// La acción principal es el primario 600 en claro y el 400, más claro, en oscuro;
 		// su rótulo cambia con ella: blanco en claro y casi negro en oscuro.
 		{"primary", rgb(0x0f7680), rgb(0x3cc4cc)},
@@ -55,17 +59,19 @@ func TestColorEnLosDosTemas(t *testing.T) {
 		// Gio compone en espacio lineal y el navegador en sRGB, así que dejarlos
 		// con alfa los sacaba a media fuerza en TODA la suite (ver aplanarBordes
 		// en colors.go). El vector claro se deriva de rgba(15, 29, 32, α) sobre #ffffff
-		// y el oscuro de rgba(231, 239, 239, α) sobre #131c1e, con α de 7/12 % y 6/11 %.
-		{"border-subtle", rgb(0xeeefef), rgb(0x1f282a)},
-		{"border", rgb(0xe2e4e4), rgb(0x2a3335)},
+		// y el oscuro de rgba(229, 235, 236, α) sobre #1d2224, con α de 9/14 % en los dos.
+		{"border-subtle", rgb(0xe9ebeb), rgb(0x2f3436)},
+		{"border", rgb(0xdddfe0), rgb(0x393e40)},
 		// `border-strong` es el CONTORNO DE CONTROL y no sigue a la tinta decorativa:
-		// 60 % en claro y 42 % en oscuro, las dos opacidades que WCAG 1.4.11 pide para
-		// llegar a 3:1. El aro de la tesela se quedó en el 16 % de antes.
-		{"border-strong", rgb(0x6f7779), rgb(0x6c7576)},
+		// 52 % en claro (fue 60 % hasta el ADR 0092, que lo aligeró al mínimo que deja
+		// margen sobre el 3:1 de WCAG 1.4.11 también sobre el lienzo gris) y 42 % en
+		// oscuro. El aro de la tesela se quedó en el 16 % de antes.
+		{"border-strong", rgb(0x82898b), rgb(0x717678)},
 		{"product-tile-ring", color.NRGBA{}, tintaOscura(41)},
-		// color-mix con transparent en claro (el primario 600 al 12 %) y un rgba
-		// literal en oscuro (el 400 al 16 %).
-		{"selected", color.NRGBA{0x0f, 0x76, 0x80, 31}, color.NRGBA{0x3c, 0xc4, 0xcc, 41}},
+		// color-mix con transparent en claro (el primario 600 al 16 %; fue al 12 %, y la
+		// fila bajo el cursor pesaba más que la elegida) y un rgba literal en oscuro (el
+		// 400 al 16 %).
+		{"selected", color.NRGBA{0x0f, 0x76, 0x80, 41}, color.NRGBA{0x3c, 0xc4, 0xcc, 41}},
 		// El CARRIL: estos no están en colors.css sino en appearance.css, que se lee
 		// encima. Sacados a mano de sus bloques `:root` y `[data-theme='dark']`; el
 		// indicador y el foco solo se declaran en `:root` y el oscuro los arrastra.
@@ -79,11 +85,12 @@ func TestColorEnLosDosTemas(t *testing.T) {
 		// No empieza por `border`, así que no se aplana: va sobre el carril, no sobre
 		// `surface`, y lo compone quien lo pinta.
 		{"sidebar-border", color.NRGBA{255, 255, 255, 41}, color.NRGBA{255, 255, 255, 31}},
-		{"topbar-bg", rgb(0xffffff), rgb(0x0d1415)},
-		{"header-bg", rgb(0xf1f6f6), rgb(0x182325)},
-		{"on-chrome", rgb(0x0f1d20), rgb(0xe7efef)},
-		{"chrome-hover", rgb(0xe8efef), rgb(0x243336)},
-		{"overlay", color.NRGBA{15, 29, 32, 92}, color.NRGBA{0, 0, 0, 153}},
+		{"topbar-bg", rgb(0xffffff), rgb(0x101517)},
+		// La banda de cabecera es el tono del lienzo, en los dos temas.
+		{"header-bg", rgb(0xf5f7f8), rgb(0x161b1d)},
+		{"on-chrome", rgb(0x0f1d20), rgb(0xe5ebec)},
+		{"chrome-hover", rgb(0xeceeef), rgb(0x2f3436)},
+		{"overlay", color.NRGBA{15, 29, 32, 128}, color.NRGBA{0, 0, 0, 153}},
 		{"danger", rgb(0xc34134), rgb(0xc34134)},
 		{"danger-text", rgb(0xa3342a), rgb(0xf08f84)},
 		{"danger-bg", rgb(0xfbeae7), rgb(0x3a1a16)},
@@ -305,7 +312,7 @@ func TestElColorEsUnEjeAparteDelModo(t *testing.T) {
 		// El carril, de appearance.css. En oscuro colors.css también lo declara, con DOS
 		// atributos (#121622): gana el de appearance.css, que lleva los mismos dos y va
 		// después.
-		{"sidebar-bg", rgb(0x3355d6), rgb(0x141d3d), color.NRGBA{44, 76, 204, 237}},
+		{"sidebar-bg", rgb(0x3355d6), rgb(0x141d3d), rgb(0x2c4ccc)},
 		// En claro colors.css dice #141a2b con UN atributo: lo pisa el `:root` de
 		// appearance.css, que pesa lo mismo y llega después.
 		{"sidebar-fg", rgb(0xffffff), rgb(0xe9ecf5), rgb(0xffffff)},

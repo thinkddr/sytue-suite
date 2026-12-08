@@ -148,8 +148,10 @@ func (s *Store) BorrarCuentaPropia(ctx context.Context, q pg.Querier, userID str
 	if len(bloquean) > 0 {
 		return false, ErrUnicoAdministrador
 	}
-	// closed_by = la propia cuenta es lo que marca la baja como propia (ver la mig 0098).
-	cerrada, err := s.CloseUser(ctx, q, userID, userID, "self-service")
+	// closed_by = la propia cuenta es lo que marca la baja como propia (ver la mig
+	// 0098). Y no espera a Rooms: si no contesta, la revocación de Matrix queda en
+	// el outbox y la baja sigue (revocarCuentaSinEsperar).
+	cerrada, err := s.cerrarCuenta(ctx, q, userID, userID, "self-service", true)
 	if err != nil || !cerrada {
 		return false, err
 	}
@@ -221,6 +223,45 @@ func (s *Store) MarcarDatosPersonalesBorrados(ctx context.Context, userID string
 	return errf("MarcarDatosPersonalesBorrados", err)
 }
 
+// anonimizarCuentaSQL es el UPDATE de PurgarCuentaPropia sin la espera a Rooms,
+// que se le añade solo si hay outbox de Matrix (hayOutboxMatrix y
+// revocacionPendienteSQL).
+const anonimizarCuentaSQL = `
+	UPDATE users SET
+	    email = id::text || '@cuenta-borrada.invalid', email_verified = false,
+	    username = NULL, name = '', given_name = '', family_name = '',
+	    phone = NULL, recovery_email = NULL, external_id = NULL,
+	    department = NULL, title = NULL, location = NULL,
+	    password_hash = NULL, mfa_enabled = false, purged_at = now()
+	WHERE id = $1 AND status = 'deleted' AND purged_at IS NULL AND personal_data_erased_at IS NOT NULL
+	  AND ((closed_by = id AND closed_at < $2) OR erasure_request_id IS NOT NULL)`
+
+// anonimizarCuenta es el primer paso de PurgarCuentaPropia: el UPDATE que
+// anonimiza la ficha, con la espera a Rooms si hay outbox de Matrix, y el
+// «deleted» que se encola detrás. Dice si anonimizó.
+func (s *Store) anonimizarCuenta(ctx context.Context, q pg.Querier, userID string, antes time.Time) (bool, error) {
+	conOutbox, err := s.hayOutboxMatrix(ctx, q)
+	if err != nil {
+		return false, errf("PurgarCuentaPropia.outbox", err)
+	}
+	anonimizar := anonimizarCuentaSQL
+	if conOutbox {
+		anonimizar += ` AND NOT ` + revocacionPendienteSQL
+	}
+	tag, err := q.Exec(ctx, anonimizar, userID, antes)
+	if err != nil {
+		return false, errf("PurgarCuentaPropia", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return false, nil
+	}
+	if !conOutbox {
+		return true, nil
+	}
+	// Con el cerrojo que acaba de tomar el UPDATE, como toda versión de Matrix.
+	return true, errf("PurgarCuentaPropia.matrix", s.encolarBorradoMatrix(ctx, q, userID))
+}
+
 // PurgarCuentaPropia anonimiza una baja propia cuya ventana venció (`antes`) —o
 // una supresión RGPD, que no espera ventana (mig 0130)— y le quita las
 // membresías. Devuelve nil si no había nada que purgar —otra réplica
@@ -239,23 +280,20 @@ func (s *Store) MarcarDatosPersonalesBorrados(ctx context.Context, userID string
 // la clave de tenant en las bases de los servicios, y con él las vacía la purga
 // de organizaciones (http.BarrerPurgasDeTenant). La fila de la organización se
 // queda, como la de la cuenta: la referencian tablas sin cascada.
+//
+// Si esta instalación entrega a Rooms por el outbox (hayOutboxMatrix: con el
+// guardián, o sin él si se quitó un rato), ESPERA a que Rooms confirme la
+// revocación que la baja dejó en el outbox (revocarCuentaSinEsperar): anonimizar
+// es lo que ya no se deshace, y es lo único que no se hace sin ella. Lo demás de
+// la baja —sesiones, credenciales y lo que guardan los otros servicios— no la
+// necesita y no espera. Pasada la espera, pide a Rooms que borre lo que custodia
+// de la persona (encolarBorradoMatrix).
 func (s *Store) PurgarCuentaPropia(ctx context.Context, userID string, antes time.Time) ([]string, error) {
 	var personales []string
 	err := s.InTx(ctx, func(q pg.Querier) error {
-		tag, err := q.Exec(ctx, `
-			UPDATE users SET
-			    email = id::text || '@cuenta-borrada.invalid', email_verified = false,
-			    username = NULL, name = '', given_name = '', family_name = '',
-			    phone = NULL, recovery_email = NULL, external_id = NULL,
-			    department = NULL, title = NULL, location = NULL,
-			    password_hash = NULL, mfa_enabled = false, purged_at = now()
-			WHERE id = $1 AND status = 'deleted' AND purged_at IS NULL AND personal_data_erased_at IS NOT NULL
-			  AND ((closed_by = id AND closed_at < $2) OR erasure_request_id IS NOT NULL)`, userID, antes)
-		if err != nil {
-			return errf("PurgarCuentaPropia", err)
-		}
-		if tag.RowsAffected() == 0 {
-			return nil
+		anonimizada, err := s.anonimizarCuenta(ctx, q, userID, antes)
+		if err != nil || !anonimizada {
+			return err
 		}
 		personales = []string{}
 		rows, err := q.Query(ctx, `UPDATE organizations SET name = id::text

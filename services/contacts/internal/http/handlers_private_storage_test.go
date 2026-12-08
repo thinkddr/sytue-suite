@@ -183,3 +183,29 @@ func TestPrivateContactsSourceRetiresMatrixBegin(t *testing.T) {
 		t.Fatal("la lectura del modo dejó de servirse", w.Code, w.Body.String())
 	}
 }
+
+// Una fuente congelada sigue sirviendo su copia (las filas y el binario de cada una).
+// Una app nativa ya instalada sin la fase A del ADR 0091 (la v4.0.26, la última
+// publicada el 2026-12-06) con la importación a Matrix a medias solo sale de su fallo,
+// dentro de la app, terminándola: esa vista ofrece «Reintentar» y nada más. Este test
+// se retira cuando haya publicada una release con la fase A, no antes.
+//
+// VISTO EN ROJO (2026-12-06), montando httpx.PrivateStorageMatrixRetired en lugar de
+// h.PrivateStorageSourcePage y h.OpenPrivateStorageSource (la época y el id son los
+// aleatorios del fixture): «Contacts dejó de servir la copia congelada
+// /private-storage/migration/<época>/rows 410
+// {"error":{"code":"private_storage_matrix_retired","message":"This app version copies
+// your data to an encryption the apps no longer use. Update the app: your data stays
+// on the server, unchanged."}} 0», y lo mismo con …/blobs/card/<id>.
+func TestPrivateContactsSourceKeepsFrozenSnapshotForInstalledApps(t *testing.T) {
+	f, router, header := sourceHTTPFixture(t)
+	for i, read := range []struct{ path, want string }{
+		{contactsSourcePath + "/" + f.state.Epoch + "/rows", `"epoch":"` + f.state.Epoch + `"`},
+		{contactsSourcePath + "/" + f.state.Epoch + "/blobs/card/" + f.descriptor.ID, f.raw},
+	} {
+		w := sourceRequest(router, "GET", read.path, "", header)
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), read.want) || f.calls != i+1 {
+			t.Error("Contacts dejó de servir la copia congelada", read.path, w.Code, w.Body.String(), f.calls)
+		}
+	}
+}

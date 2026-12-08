@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "nota": "Revisión de seguridad de una cuenta y sus «Primeros pasos». Cada caso son los datos que llegan de Sytue ID (null o ausente: no ha llegado) y lo que debe salir. La web los recorre en revisionCuenta.test.ts y el espejo Go en apps/nucleo/api/revision_cuenta_test.go: un cambio de criterio en un lado sin el otro sale en rojo.",
+  "version": 2,
+  "nota": "Revisión de seguridad de una cuenta y sus «Primeros pasos». Cada caso son los datos que llegan de Sytue ID (null o ausente: no ha llegado) y lo que debe salir. La web los recorre en revisionCuenta.test.ts y el espejo Go en apps/nucleo/api/revision_cuenta_test.go: un cambio de criterio en un lado sin el otro sale en rojo. Versión 2 (ADR 0041, D3): el móvil deja de contar como forma de recuperar y entra `recoverable_without_signin` de /me.",
   "revision": [
     {
       "nombre": "todo en orden: cinco puntos y ninguno en aviso",
@@ -187,7 +187,7 @@
       ]
     },
     {
-      "nombre": "sin correo ni móvil de recuperación (un espacio no cuenta): aviso",
+      "nombre": "sin correo de recuperación ni passkey (un espacio no cuenta): aviso",
       "datos": {
         "me": {
           "mfa_enabled": true,
@@ -247,7 +247,7 @@
       ]
     },
     {
-      "nombre": "con solo el móvil de recuperación: bien",
+      "nombre": "con solo el móvil: aviso (el móvil sirve para entrar, no para recuperar)",
       "datos": {
         "me": {
           "mfa_enabled": true,
@@ -282,9 +282,9 @@
         },
         {
           "clave": "recuperacion",
-          "estado": "ok",
+          "estado": "aviso",
           "ancla": "#recuperacion",
-          "cuantos": 0
+          "cuantos": 1
         },
         {
           "clave": "sesiones",
@@ -302,6 +302,130 @@
           "clave": "dispositivos",
           "estado": "ok",
           "ancla": "#dispositivos",
+          "cuantos": 0
+        }
+      ]
+    },
+    {
+      "nombre": "Sytue ID dice que se recupera sin entrar: bien, sin correo de recuperación ni passkey",
+      "datos": {
+        "me": {
+          "mfa_enabled": true,
+          "recoverable_without_signin": true
+        },
+        "passkeys": [],
+        "ahora": "2026-11-10T12:00:00.000Z"
+      },
+      "esperado": [
+        {
+          "clave": "dos_pasos",
+          "estado": "ok",
+          "ancla": "#seguridad",
+          "cuantos": 0
+        },
+        {
+          "clave": "recuperacion",
+          "estado": "ok",
+          "ancla": "#recuperacion",
+          "cuantos": 0
+        }
+      ]
+    },
+    {
+      "nombre": "no se recupera sin entrar, ni con el móvil: aviso",
+      "datos": {
+        "me": {
+          "mfa_enabled": true,
+          "recoverable_without_signin": false,
+          "phone": "+34600000000"
+        },
+        "passkeys": [],
+        "ahora": "2026-11-10T12:00:00.000Z"
+      },
+      "esperado": [
+        {
+          "clave": "dos_pasos",
+          "estado": "ok",
+          "ancla": "#seguridad",
+          "cuantos": 0
+        },
+        {
+          "clave": "recuperacion",
+          "estado": "aviso",
+          "ancla": "#recuperacion",
+          "cuantos": 1
+        }
+      ]
+    },
+    {
+      "nombre": "no se recupera sin entrar pero hay una passkey: bien, porque devuelve el ACCESO (abra o no los datos, que el punto no promete)",
+      "datos": {
+        "me": {
+          "mfa_enabled": true,
+          "recoverable_without_signin": false
+        },
+        "passkeys": [
+          {
+            "id": "k"
+          }
+        ],
+        "ahora": "2026-11-10T12:00:00.000Z"
+      },
+      "esperado": [
+        {
+          "clave": "dos_pasos",
+          "estado": "ok",
+          "ancla": "#seguridad",
+          "cuantos": 0
+        },
+        {
+          "clave": "recuperacion",
+          "estado": "ok",
+          "ancla": "#recuperacion",
+          "cuantos": 0
+        }
+      ]
+    },
+    {
+      "nombre": "no se recupera sin entrar y no se sabe de las passkeys: el punto no sale (podría tener una)",
+      "datos": {
+        "me": {
+          "mfa_enabled": true,
+          "recoverable_without_signin": false
+        },
+        "passkeys": null,
+        "ahora": "2026-11-10T12:00:00.000Z"
+      },
+      "esperado": [
+        {
+          "clave": "dos_pasos",
+          "estado": "ok",
+          "ancla": "#seguridad",
+          "cuantos": 0
+        }
+      ]
+    },
+    {
+      "nombre": "un /me sin el campo cae al correo de recuperación: con él, bien aunque no se sepa de las passkeys",
+      "datos": {
+        "me": {
+          "mfa_enabled": true,
+          "recovery_email": "otra@example.eu"
+        },
+        "passkeys": null,
+        "ahora": "2026-11-10T12:00:00.000Z"
+      },
+      "esperado": [
+        {
+          "clave": "dos_pasos",
+          "estado": "ok",
+          "ancla": "#seguridad",
+          "cuantos": 0
+        },
+        {
+          "clave": "recuperacion",
+          "estado": "ok",
+          "ancla": "#recuperacion",
           "cuantos": 0
         }
       ]
@@ -736,11 +860,57 @@
       "esperado": []
     },
     {
-      "nombre": "con solo el móvil de recuperación también está cumplida",
+      "nombre": "con solo el móvil queda la recuperación (el móvil no recupera)",
       "datos": {
         "me": {
           "mfa_enabled": true,
           "phone": "+34600000000",
+          "has_avatar": true
+        },
+        "passkeys": [],
+        "contrasenasApp": [
+          {
+            "id": "thunderbird"
+          }
+        ],
+        "instalada": true
+      },
+      "esperado": [
+        {
+          "clave": "recuperacion",
+          "destino": "cuenta",
+          "ruta": "#recuperacion"
+        }
+      ]
+    },
+    {
+      "nombre": "cuenta por @usuario recién creada, con una passkey: no queda la recuperación",
+      "datos": {
+        "me": {
+          "mfa_enabled": false,
+          "recoverable_without_signin": false,
+          "has_avatar": true
+        },
+        "passkeys": [
+          {
+            "id": "k"
+          }
+        ],
+        "contrasenasApp": [
+          {
+            "id": "thunderbird"
+          }
+        ],
+        "instalada": true
+      },
+      "esperado": []
+    },
+    {
+      "nombre": "Sytue ID dice que se recupera sin entrar: no queda la recuperación",
+      "datos": {
+        "me": {
+          "mfa_enabled": true,
+          "recoverable_without_signin": true,
           "has_avatar": true
         },
         "passkeys": [],
@@ -906,5 +1076,36 @@
       },
       "esperado": []
     }
-  ]
+  ],
+  "recuperacionSinDatos": {
+    "nota": "El punto `recuperacion` es volver a ENTRAR: una passkey cuenta aunque no tenga PRF, y un correo de recuperación devuelve el acceso pero no la clave de desbloqueo (ADR 0084). Así que ningún texto que lo acompañe puede prometer los datos. Por idioma, raíces que no pueden salir en él (en minúsculas; se compara con el texto en minúsculas). Lo comprueban Mi cuenta (`checkup.recuperacion`) y el portal (`firstSteps.recovery.*`).",
+    "raices": {
+      "en": ["data", "file", "unlock", "encrypt", "decrypt"],
+      "es": ["datos", "archivo", "fichero", "desbloque", "cifrad", "descifr"],
+      "fr": ["donnée", "fichier", "déverrouill", "chiffr"],
+      "de": ["daten", "datei", "entsperr", "verschlüssel"],
+      "it": ["dati", "file", "sblocc", "cifrat", "crittograf"],
+      "bg": ["данн", "файл", "отключ", "шифр"],
+      "cs": ["data", "údaj", "soubor", "odemk", "šifr"],
+      "da": ["data", "filer", "lås op", "låse op", "krypter"],
+      "el": ["δεδομέν", "αρχεί", "ξεκλειδ", "ξεκλείδ", "κρυπτογρ"],
+      "et": ["andme", "faili", "lukust lahti", "krüpt"],
+      "fi": ["tieto", "tiedo", "tiedost", "lukitu", "salaus", "salattu"],
+      "ga": ["sonraí", "comhad", "díghlas", "criptigh", "criptiú"],
+      "hr": ["podat", "datotek", "otključ", "šifr"],
+      "hu": ["adat", "fájl", "felold", "titkosít"],
+      "is": ["gögn", "skrár", "aflæs", "dulkóð"],
+      "lt": ["duomen", "failai", "failų", "atrakin", "šifr"],
+      "lv": ["dati", "datn", "atbloķ", "šifr"],
+      "mt": ["data", "fajl", "kriptat"],
+      "nb": ["data", "filer", "lås opp", "låse opp", "kryptert"],
+      "nl": ["gegevens", "bestand", "ontgrendel", "versleutel"],
+      "pl": ["dane", "danych", "plik", "odblok", "szyfr"],
+      "pt": ["dados", "ficheiro", "desbloque", "cifrad", "encriptad"],
+      "ro": ["datele", "fișier", "debloc", "criptat"],
+      "sk": ["údaj", "dáta", "súbor", "odomk", "šifr"],
+      "sl": ["podatk", "datotek", "odkle", "šifr"],
+      "sv": ["data", "filer", "lås upp", "låsa upp", "krypter"]
+    }
+  }
 }

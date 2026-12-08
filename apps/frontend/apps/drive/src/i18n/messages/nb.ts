@@ -246,6 +246,7 @@ export const nb: AppCatalog<typeof en> = {
   'files.loadMore': 'Last inn flere',
   'files.loadMoreFailed': 'Flere filer kunne ikke lastes inn.',
   'files.retry': 'Prøv igjen',
+  'files.refresh': 'Oppdater',
   'files.cancel': 'Avbryt',
   'files.create': 'Opprett',
   'files.error.sessionTitle': 'Økten din er utløpt',
@@ -719,4 +720,19 @@ export const nb: AppCatalog<typeof en> = {
   'preview.next': 'Neste',
   'preview.position': '{current} av {total}',
   'preview.unsupported': 'Det finnes ingen forhåndsvisning for denne filtypen.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Fortsatt på serveren',
+  'servidor.subtitle':
+    'Serveren beholder og leverer fortsatt dette: det du deler, det som har kommet til etter at dataene dine ble kryptert, og det som er endret siden.',
+  'servidor.shared': 'Delt',
+  'servidor.changed': 'Endret siden krypteringen',
+  'servidor.inVault':
+    'De krypterte dataene dine har en kopi fra krypteringen; det er denne de du deler med, ser.',
+  'servidor.link': 'Offentlig lenke',
+  'servidor.stopSharing': 'Slutt å dele',
+  'servidor.stopped': 'Det deles ikke lenger.',
+  'servidor.stopFailed': 'Delingen kunne ikke stoppes. Prøv igjen.',
+  'servidor.loadFailed': 'Det som fortsatt er på serveren, kunne ikke lastes inn.',
+  'servidor.back': 'Tilbake',
 };

@@ -735,6 +735,27 @@ export const en = {
   'scheduled.cancelGone': 'It is too late to cancel; the message has already gone out',
   'scheduled.timeUpdated': 'Time updated',
   'scheduled.rescheduleGone': 'It is too late to reschedule; the message has already gone out',
+  'scheduled.skippedTitle': 'Won’t be sent',
+  'scheduled.skippedTraspaso':
+    'Not sent: it was cancelled when your mail moved to the vault or when the vault was emptied. If it’s still needed, write it again.',
+  'scheduled.skippedDudoso': 'It may have been sent. Check your sent mail before writing it again.',
+  'scheduled.skippedCancelando':
+    'Being cancelled: it isn’t sent from here, and it will be cancelled as soon as the sending server responds.',
+  'scheduled.skippedNoVale': 'Can’t be sent from here.',
+  'scheduled.skippedDiscard': 'Remove from list',
+  'scheduled.skippedDiscardError': 'It couldn’t be removed from the list. Try again later.',
+  'scheduled.skippedNotice': 'Some sends need checking in Scheduled sends.',
+  'scheduled.skippedView': 'View',
+  'scheduled.retainedTitle': 'From the server, not sent',
+  'scheduled.retainedBody':
+    'These were in the server’s queue when your mail moved to the vault, and they aren’t sent on their own.',
+  'scheduled.retainedSend': 'Send',
+  'scheduled.retainedConfirmNow': 'It will be sent now.',
+  'scheduled.retainedConfirmAt': 'It will be sent on {date}.',
+  'scheduled.retainedQueued': 'Done: it will be sent at its scheduled time.',
+  'scheduled.retainedAlready':
+    'Sending it was already requested, from here or another device, and it can’t be requested again.',
+  'scheduled.retainedError': 'It couldn’t be sent. Try again later.',
 
   // --- Etiquetas -------------------------------------------------------------
   'labels.title': 'Labels',

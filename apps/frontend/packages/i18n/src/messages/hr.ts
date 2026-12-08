@@ -78,8 +78,14 @@ export const hr: Catalog = {
   'vault.emptyBody':
     'Podaci koje je ova aplikacija šifrirala izgubljenim ključem bit će izbrisani iz Sytuea i bit će stvoren novi ključ. Ostatak vašeg računa ostaje netaknut. To se ne može poništiti.',
   'vault.emptyUnderstood': 'Razumijem da će podaci šifrirani izgubljenim ključem biti izbrisani',
+  'vault.emptyMailBody':
+    'Šifrirana pošta ove aplikacije bit će izbrisana iz Sytuea i bit će stvoren novi ključ. Mail ponovno počinje od kopije koju je poslužitelj sačuvao kada je vaša pošta prešla na šifriranje; ako je bila šifrirana od početka, počinje prazan. Gubi se ono što je samo u trezoru: pošta primljena otkad je u njemu, kopija poslanog i promjene (mape, skice, potpisi i filtri). Zakazana slanja koja još nisu otišla neće otići. Postavke ovog uređaja i ostatak vašeg računa ostaju netaknuti. To se ne može poništiti.',
+  'vault.emptyMailUnderstood':
+    'Razumijem da će primljena pošta i promjene u Mailu otkad je u trezoru biti izbrisane',
   'vault.failed':
     'Šifrirane podatke nije bilo moguće otvoriti. Pokušajte ponovno ili se ponovno prijavite u Sytue ID. Ako je ključ izgubljen, možete isprazniti šifrirane podatke ove aplikacije.',
+  'vault.failedMail':
+    'Vašu šifriranu poštu nije bilo moguće otvoriti. Pokušajte ponovno ili se ponovno prijavite u Sytue ID. Ako se i dalje ne otvara, možete je isprazniti; prije toga vidjet ćete što se gubi.',
   'vault.accessDenied':
     'Vaš račun trenutačno nema pristup svojim šifriranim podacima u ovoj organizaciji. Ako mislite da je riječ o pogrešci, obratite se upravi svoje organizacije.',
   'vault.moreInfo': 'Više informacija',

@@ -725,10 +725,7 @@ export function MessageList({
                             aquí (elemento propio, gana al heredado) el salto pasa a ser
                             400 → 600, que es el de cualquier cliente de correo. */}
                         <span
-                          class={cx(
-                            'truncate',
-                            unread ? 'text-primary-text font-bold' : 'font-normal',
-                          )}
+                          class={cx('truncate', unread ? 'text-text font-bold' : 'font-normal')}
                           title={sender}
                         >
                           <Resaltado texto={sender} consulta={resalte} />
@@ -795,9 +792,7 @@ export function MessageList({
                             class={cx(
                               'sytue-meta ml-auto shrink-0 pl-2 whitespace-nowrap tabular-nums',
                               volvio && 'inline-flex items-center gap-1',
-                              unread
-                                ? 'text-primary-text font-bold'
-                                : 'text-text-subtle font-normal',
+                              unread ? 'text-text font-semibold' : 'text-text-subtle font-normal',
                             )}
                             dateTime={fecha}
                             title={
@@ -827,9 +822,7 @@ export function MessageList({
                           <span
                             class={cx(
                               'min-w-0 flex-1 truncate',
-                              unread
-                                ? 'text-primary-text font-bold'
-                                : 'text-text-muted font-normal',
+                              unread ? 'text-text font-semibold' : 'text-text-muted font-normal',
                             )}
                             title={subject}
                           >
@@ -927,7 +920,7 @@ export function MessageList({
                             {convLabels.map((l) => (
                               <span
                                 key={l.id}
-                                class="border-border bg-bg-subtle text-text-muted rounded-pill text-2xs inline-flex max-w-[10rem] items-center gap-1 border px-1.5 py-px leading-tight"
+                                class="border-border bg-bg-subtle text-text-muted text-2xs inline-flex max-w-[10rem] items-center gap-1 rounded-sm border px-1.5 py-px leading-tight"
                                 title={l.name}
                               >
                                 <span

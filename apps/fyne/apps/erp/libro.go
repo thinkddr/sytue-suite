@@ -333,7 +333,7 @@ func (b *Libro) tablaBalance(v tema.Variante, ancho float32) (fyne.CanvasObject,
 	// El reparto automático del navegador con el `px-3` de cada celda.
 	maxs := make([]float32, 4)
 	for i, c := range cab {
-		maxs[i] = ui.MedirVersalCon(c, tema.TextoXS, ui.Negrita, ui.TrackingOverline) + 2*CeldaBalancePX
+		maxs[i] = ui.MedirVersal(c, tema.TextoXS, ui.Negrita) + 2*CeldaBalancePX
 	}
 	for _, f := range filas {
 		for i, c := range f {

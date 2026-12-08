@@ -15,7 +15,7 @@ export const it: AppCatalog<typeof en> = {
   'checkup.all_good': 'Tutto a posto: il tuo account è ben protetto.',
   'checkup.dos_pasos': 'La verifica in due passaggi è disattivata: basta la password per entrare.',
   'checkup.recuperacion':
-    'Nessuna email né telefono di recupero: se perdi l’accesso non potrai rientrare.',
+    'Senza una passkey né un’e-mail di recupero fuori da Sytue, dimenticare la password può lasciarti fuori: una casella Sytue non si apre senza aver effettuato l’accesso. Aggiungi una delle due; con la passkey accedi senza password.',
   'checkup.sesiones': 'Sessioni aperte su altri dispositivi: {count}',
   'checkup.contrasenas_app': 'Password per app inutilizzate da 90 giorni: {count}',
   'checkup.dispositivos': 'Dispositivi attendibili non visti da 90 giorni: {count}',
@@ -88,6 +88,18 @@ export const it: AppCatalog<typeof en> = {
   // --- Seguridad ---
   'security.title': 'Sicurezza',
   'security.failed': 'Qualcosa è andato storto. Riprova.',
+  'security.too_many': 'Troppi tentativi. Attendi qualche minuto e riprova.',
+  'security.password.not_valid':
+    'La nuova password non soddisfa i requisiti. Controlla l’elenco e riprova.',
+  'security.mfa.not_verified': 'Il codice o la password non sono corretti.',
+  'security.mfa.already_on':
+    'La verifica in due passaggi è già attiva. Disattivala prima di configurarla di nuovo.',
+  'security.mfa.code_wrong':
+    'Questo codice non è corretto. Controlla l’ora del dispositivo e riprova.',
+  'security.mfa.no_setup': 'Nessuna configurazione in corso. Ricomincia.',
+  'security.mfa.not_on': 'La verifica in due passaggi non è attiva.',
+  'security.passkeys.only_factor':
+    'Questa passkey è il tuo unico modo per completare la verifica in due passaggi. Configura prima un’app di autenticazione oppure disattiva la verifica in due passaggi.',
   'security.password.title': 'Password',
   'security.password.warning': 'Cambiarla chiude la sessione ovunque, anche qui.',
   'security.password.current': 'Password attuale',
@@ -120,6 +132,8 @@ export const it: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Per disattivarla, inserisci un codice valido o la tua password.',
   'security.mfa.code_or_password': 'Codice dell’app',
   'security.mfa.new_codes': 'Nuovi codici di recupero',
+  'security.mfa.reautenticar':
+    'Attivare la verifica in due passaggi o generare nuovi codici di recupero è possibile solo poco dopo l’accesso. Accedi di nuovo e riprova.',
   'security.codes.title': 'Codici di recupero',
   'security.codes.once': 'Mostrati una sola volta. Conservali al sicuro: ognuno vale una volta.',
   'security.codes.saved': 'Li ho salvati',
@@ -212,6 +226,10 @@ export const it: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Quella chiave è già registrata su questo account.',
   'security.passkeys.no_soportado': 'Questo browser non supporta le passkey.',
   'security.passkeys.error': 'Non è stato possibile aggiungere la passkey. Riprova.',
+  'security.passkeys.reautenticar':
+    "Aggiungere o rimuovere una passkey è possibile solo nei cinque minuti successivi all'accesso. Accedi di nuovo e riprova.",
+  'security.passkeys.sin_prf':
+    "Passkey aggiunta. Serve per accedere, ma non può aprire i tuoi dati crittografati: questo autenticatore o questo browser non lo supportano. Aggiungine un'altra; quella di questo dispositivo di solito va bene.",
 
   // --- Plan y almacenamiento (cuentas personales) ---
   'plan.title': 'Piano e spazio',

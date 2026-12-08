@@ -16,7 +16,7 @@ export const is: AppCatalog<typeof en> = {
   'checkup.all_good': 'Allt í lagi: reikningurinn þinn er vel varinn.',
   'checkup.dos_pasos': 'Tveggja þrepa staðfesting er óvirk: lykilorðið eitt opnar reikninginn.',
   'checkup.recuperacion':
-    'Ekkert endurheimtarnetfang eða sími: ef þú missir aðgang er engin leið til baka.',
+    'Án aðgangslykils eða endurheimtarnetfangs utan Sytue getur gleymt lykilorð læst þig úti: Sytue-pósthólf opnast ekki fyrr en þú hefur skráð þig inn. Bættu öðru hvoru við; með aðgangslykli skráir þú þig inn án lykilorðs.',
   'checkup.sesiones': 'Opnar lotur á öðrum tækjum: {count}',
   'checkup.contrasenas_app': 'Forritalykilorð ónotuð í 90 daga: {count}',
   'checkup.dispositivos': 'Traust tæki ekki séð í 90 daga: {count}',
@@ -83,6 +83,18 @@ export const is: AppCatalog<typeof en> = {
     'Vistuðu undirskriftinni þinni verður eytt. Skjöl sem þú hefur þegar undirritað halda henni; næst þegar þú undirritar í höndunum þarftu að teikna hana aftur.',
   'security.title': 'Öryggi',
   'security.failed': 'Eitthvað fór úrskeiðis. Reyndu aftur.',
+  'security.too_many': 'Of margar tilraunir. Bíddu í nokkrar mínútur og reyndu aftur.',
+  'security.password.not_valid':
+    'Nýja lykilorðið uppfyllir ekki kröfurnar. Skoðaðu listann og reyndu aftur.',
+  'security.mfa.not_verified': 'Kóðinn eða lykilorðið er ekki rétt.',
+  'security.mfa.already_on':
+    'Kveikt er þegar á tveggja þrepa staðfestingu. Slökktu á henni áður en þú setur hana upp aftur.',
+  'security.mfa.code_wrong':
+    'Þessi kóði er ekki réttur. Athugaðu klukkuna í tækinu og reyndu aftur.',
+  'security.mfa.no_setup': 'Engin uppsetning er í gangi. Byrjaðu aftur.',
+  'security.mfa.not_on': 'Ekki er kveikt á tveggja þrepa staðfestingu.',
+  'security.passkeys.only_factor':
+    'Þessi aðgangslykill er eina leiðin þín til að ljúka tveggja þrepa staðfestingu. Settu fyrst upp auðkenningarforrit eða slökktu á tveggja þrepa staðfestingu.',
   'security.password.title': 'Lykilorð',
   'security.password.warning': 'Að breyta því skráir þig út alls staðar, líka hér.',
   'security.password.current': 'Núverandi lykilorð',
@@ -114,6 +126,8 @@ export const is: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Til að slökkva skaltu gefa upp gildan kóða eða lykilorðið þitt.',
   'security.mfa.code_or_password': 'Kóði úr forritinu',
   'security.mfa.new_codes': 'Nýir endurheimtarkóðar',
+  'security.mfa.reautenticar':
+    'Aðeins er hægt að kveikja á tveggja þrepa staðfestingu eða búa til nýja endurheimtarkóða skömmu eftir innskráningu. Skráðu þig inn aftur og reyndu aftur.',
   'security.codes.title': 'Endurheimtarkóðar',
   'security.codes.once':
     'Sýndir einu sinni. Geymdu þá á öruggum stað: hver virkar aðeins einu sinni.',
@@ -199,6 +213,10 @@ export const is: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Þessi lykill er þegar skráður á þennan reikning.',
   'security.passkeys.no_soportado': 'Þessi vafri styður ekki aðgangslykla.',
   'security.passkeys.error': 'Ekki tókst að bæta aðgangslyklinum við. Reyndu aftur.',
+  'security.passkeys.reautenticar':
+    'Aðeins er hægt að bæta við eða fjarlægja aðgangslykil innan fimm mínútna frá innskráningu. Skráðu þig inn aftur og reyndu aftur.',
+  'security.passkeys.sin_prf':
+    'Aðgangslykli bætt við. Hann dugar til innskráningar en getur ekki opnað dulkóðuðu gögnin þín: þessi auðkenningarbúnaður eða þessi vafri styður það ekki. Bættu öðrum við; sá sem er í þessu tæki dugar yfirleitt.',
   'plan.title': 'Áskrift og geymslurými',
   'plan.loading': 'Sækir áskriftina þína…',
   'plan.free': 'Ókeypis áskrift',

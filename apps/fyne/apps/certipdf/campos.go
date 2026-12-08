@@ -6,7 +6,10 @@ package certipdf
 import (
 	"bytes"
 	"context"
+	"errors"
+	"math"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -111,7 +114,9 @@ func (c *panelCampos) formulario(campos []Campo) fyne.CanvasObject {
 	for _, b := range botones {
 		b.Inerte = l.trabajando()
 	}
-	filas = append(filas, container.New(ui.Margen{Arr: tema.Espacio(1)}, repartirFila(botones, 0, ancho, tema.Espacio(2))))
+	filas = append(filas,
+		container.New(ui.Margen{Arr: tema.Espacio(1)}, repartirFila(botones, 0, ancho, tema.Espacio(2))),
+		c.filaRestablecer(campos, ancho))
 	forma := container.New(ui.Columna{Hueco: tema.Espacio(2)}, filas...)
 	// El `<form onSubmit>`: Intro en un campo guarda, como «Guardar».
 	conIntro(forma, func() {
@@ -180,21 +185,155 @@ func (c *panelCampos) campoEditable(x Campo, ancho float32) fyne.CanvasObject {
 		a.ConPropia(campoPanel(tema.Espacio(1)))
 		a.Radio, a.Ancho = tema.RadioMD, ancho
 		a.PonerTexto(valor)
-		a.AlCambiar(poner)
+		ayuda, alEscribir := c.ayuda(x, ancho, func(mal bool) { a.Invalida = mal; a.Refresh() })
+		a.AlCambiar(func(v string) { poner(v); alEscribir(v) })
 		a.Inerte(x.SoloLectura)
 		// Un `<textarea>` es `inline-block` y va en una línea: el navegador le deja
 		// debajo el trozo de caja de línea que queda bajo la base. Medido a rem16: 6.
-		control = container.New(ui.Margen{Abj: 6}, a)
+		control = container.New(ui.Columna{}, container.New(ui.Margen{Abj: 6}, a), ayuda)
 	default:
 		e := nuevoCampoPanel("", tema.Espacio(1), tema.RadioMD, ancho)
 		e.Contrasena(x.Contrasena)
 		e.PonerTexto(valor)
-		e.AlCambiar(poner)
+		ayuda, alEscribir := c.ayuda(x, ancho, func(mal bool) { e.Invalida = mal; e.Refresh() })
+		e.AlCambiar(func(v string) { poner(v); alEscribir(v) })
 		// Un campo calculado lo pone el motor al rellenar: escribir en él no sirve.
 		e.Inerte(x.SoloLectura || x.Tipo == "firma" || x.Calculado)
-		control = e
+		control = container.New(ui.Columna{}, e, ayuda)
 	}
 	return container.New(ui.Columna{}, c.etiqueta(x, ancho), control)
+}
+
+// ayuda es el `<p class="text-2xs mt-0.5">` de debajo del campo: lo que el motor no
+// admitió al guardar, lo que no encaja con lo que pide el campo según se escribe o, si
+// no hay nada que decir, un ejemplo. Sin nada de eso no ocupa sitio. Devuelve también
+// con qué ponerlo al día al teclear: rehacer el panel quitaría el foco del campo.
+func (c *panelCampos) ayuda(x Campo, ancho float32, marcar func(bool)) (fyne.CanvasObject, func(string)) {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	p := ui.NuevoParrafo("", tema.Texto2XS, ui.Normal, "text-muted", v).A(ancho)
+	caja := container.New(ui.Margen{Arr: tema.Espacio(0.5)}, p)
+	pista := ""
+	if x.Formato != nil && x.Formato.Ejemplo != "" {
+		pista = c.l.t("pdf.fields.hint", i18n.Vars{"example": x.Formato.Ejemplo})
+	}
+	rechazo := ""
+	if r := c.l.rechazo(); r != nil && r.Campo == x.Nombre {
+		rechazo = r.Aviso
+		if rechazo == "" {
+			rechazo = c.t("pdf.fields.invalid")
+		}
+	}
+	poner := func(valor string, primera bool) {
+		problema := rechazo
+		// Solo de lo que se ha cambiado: un valor que ya traía el documento no se
+		// comprueba al guardar, y avisar de él sería pedir arreglar lo que nadie tocó.
+		if problema == "" && valor != x.Valor {
+			problema = c.textoDeReparo(reparoDeValor(x.Formato, valor), x.Formato)
+		}
+		texto, tinta := pista, "text-muted"
+		if problema != "" {
+			texto, tinta = problema, "danger-text"
+		}
+		if !primera && texto == p.Texto {
+			return
+		}
+		p.Texto, p.Tinta = texto, tema.Color(tinta, v)
+		caja.Hidden = texto == ""
+		marcar(problema != "")
+		if !primera {
+			p.Refresh()
+			c.vista.Refresh()
+		}
+	}
+	poner(c.valores[x.Nombre], true)
+	return caja, func(valor string) {
+		if rechazo != "" {
+			// Lo que dijo el motor es del valor que se mandó: al cambiarlo, deja de valer.
+			rechazo = ""
+			c.l.pant.rechazo = nil
+		}
+		poner(valor, false)
+	}
+}
+
+// textoDeReparo es el aviso al vuelo, con el rango en los números del idioma.
+func (c *panelCampos) textoDeReparo(reparo string, f *FormatoCampo) string {
+	numero := func(n *float64) string {
+		if n == nil {
+			return ""
+		}
+		return i18n.FormatNumber(c.l.idioma(), *n)
+	}
+	clave := map[string]string{
+		"formato": "pdf.fields.invalid.format",
+		"rango":   "pdf.fields.invalid.range",
+		"minimo":  "pdf.fields.invalid.min",
+		"maximo":  "pdf.fields.invalid.max",
+	}[reparo]
+	if clave == "" {
+		return ""
+	}
+	return c.l.t(clave, i18n.Vars{"min": numero(f.Minimo), "max": numero(f.Maximo)})
+}
+
+// CampoRechazado es el campo que el motor no admitió al guardar (`pdf_field_invalid`),
+// con el aviso del propio impreso si lo trae.
+type CampoRechazado struct{ Campo, Aviso string }
+
+// campoRechazado es `campoRechazado` de campos.ts: el campo sale de los params del
+// error, no de la frase. Nil si el fallo es de otra cosa.
+func campoRechazado(err error) *CampoRechazado {
+	var e *api.Error
+	if !errors.As(err, &e) || e.Code() != "pdf_field_invalid" || e.Param("field") == "" {
+		return nil
+	}
+	return &CampoRechazado{Campo: e.Param("field"), Aviso: e.Param("alert")}
+}
+
+// rechazo es el de la pantalla, si el panel cuelga de una.
+func (l *PanelLateral) rechazo() *CampoRechazado {
+	if l.pant == nil {
+		return nil
+	}
+	return l.pant.rechazo
+}
+
+// reparoDeValor es `reparoDeValor` de campos.ts: «formato», «rango», «minimo»,
+// «maximo» o nada. Es un aviso, no un veto: Admite es necesaria y no suficiente, y al
+// guardar decide el motor. Una expresión que no compila no avisa de todo.
+func reparoDeValor(f *FormatoCampo, valor string) string {
+	if f == nil || valor == "" {
+		return ""
+	}
+	if f.Admite != "" {
+		if re, err := regexp.Compile(f.Admite); err == nil && !re.MatchString(valor) {
+			return "formato"
+		}
+	}
+	n, ok := numeroDeCampo(valor)
+	if !ok || ((f.Minimo == nil || n >= *f.Minimo) && (f.Maximo == nil || n <= *f.Maximo)) {
+		return ""
+	}
+	switch {
+	case f.Minimo != nil && f.Maximo != nil:
+		return "rango"
+	case f.Minimo != nil:
+		return "minimo"
+	}
+	return "maximo"
+}
+
+// reNumeroDeCampo es lo que el motor lee como número: una coma decimal vale, y con
+// punto y coma a la vez no es número.
+var reNumeroDeCampo = regexp.MustCompile(`^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$`)
+
+func numeroDeCampo(valor string) (float64, bool) {
+	s := strings.Replace(strings.TrimSpace(valor), ",", ".", 1)
+	if !reNumeroDeCampo.MatchString(s) {
+		return 0, false
+	}
+	n, err := strconv.ParseFloat(s, 64)
+	return n, err == nil && !math.IsInf(n, 0)
 }
 
 // etiqueta es el `<label class="text-text-muted text-2xs flex items-baseline
@@ -253,6 +392,63 @@ func conOpcionDeLista(opciones []string, valor, opcion string, marcada bool) str
 		}
 	}
 	return strings.Join(elegidas, "\n")
+}
+
+// filaRestablecer va debajo de las acciones, como en la web: «Restablecer» y, detrás,
+// los botones «Borrar» del propio impreso, cuyo ResetForm hace lo que en Acrobat.
+func (c *panelCampos) filaRestablecer(campos []Campo, ancho float32) fyne.CanvasObject {
+	bs := []*Accion{botonPanel(c.t("pdf.fields.reset"), tema.TextoXS, tema.Espacio(1.5), func() {
+		c.restablecer(campos, Restablecimiento{})
+	})}
+	for _, x := range c.l.c.Campos {
+		if x.Tipo != "boton" || x.Restablece == nil {
+			continue
+		}
+		rotulo := x.Etiqueta
+		if rotulo == "" {
+			rotulo = x.Nombre[strings.LastIndex(x.Nombre, ".")+1:]
+		}
+		accion := *x.Restablece
+		bs = append(bs, botonPanel(rotulo, tema.TextoXS, tema.Espacio(1.5), func() {
+			c.restablecer(campos, accion)
+		}))
+	}
+	for _, b := range bs {
+		b.Inerte = c.l.trabajando()
+	}
+	return repartirFila(bs, -1, ancho, tema.Espacio(2))
+}
+
+// restablecer es «Restablecer formulario» sobre lo que hay en pantalla, como la web
+// (`restablecerCampos`): se guarda después con el relleno de siempre.
+func (c *panelCampos) restablecer(campos []Campo, r Restablecimiento) {
+	c.valores = restablecerCampos(campos, c.valores, r)
+	c.rehacer()
+}
+
+// restablecerCampos vuelve a su valor por defecto cada campo que alcanza la acción. Los
+// botones no tienen valor y las firmas no se tocan.
+func restablecerCampos(campos []Campo, valores map[string]string, r Restablecimiento) map[string]string {
+	alcanza := func(nombre string) bool {
+		if len(r.Campos) == 0 {
+			return true
+		}
+		nombrado := slices.ContainsFunc(r.Campos, func(n string) bool {
+			return nombre == n || strings.HasPrefix(nombre, n+".")
+		})
+		return nombrado != r.Excepto
+	}
+	out := make(map[string]string, len(valores))
+	for k, v := range valores {
+		out[k] = v
+	}
+	for _, x := range campos {
+		if x.Tipo == "boton" || x.Tipo == "firma" || !alcanza(x.Nombre) {
+			continue
+		}
+		out[x.Nombre] = x.PorDefecto
+	}
+	return out
 }
 
 // cambiosDe son los valores que difieren de los del documento.

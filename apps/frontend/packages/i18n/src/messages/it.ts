@@ -76,8 +76,14 @@ export const it: Catalog = {
   'vault.emptyBody':
     'I dati che questa app ha cifrato con la chiave persa verranno eliminati da Sytue e verrà creata una nuova chiave. Il resto del tuo account non viene toccato. L’operazione non può essere annullata.',
   'vault.emptyUnderstood': 'Ho capito che i dati cifrati con la chiave persa verranno eliminati',
+  'vault.emptyMailBody':
+    'La posta cifrata di questa app verrà eliminata da Sytue e verrà creata una nuova chiave. Mail riparte dalla copia che il server ha conservato quando la tua posta è passata alla cifratura; se è nata cifrata, riparte vuota. Si perde ciò che si trova solo nella cassaforte: la posta che hai ricevuto da quando è lì, la copia di ciò che hai inviato e ciò che hai modificato (cartelle, bozze, firme e filtri). Gli invii programmati non ancora partiti non partiranno. Le impostazioni di questo dispositivo e il resto del tuo account non vengono toccati. L’operazione non può essere annullata.',
+  'vault.emptyMailUnderstood':
+    'Ho capito che verranno eliminati la posta ricevuta e ciò che ho fatto in Mail da quando è nella cassaforte',
   'vault.failed':
     'Impossibile aprire i dati cifrati. Riprova o accedi di nuovo a Sytue ID. Se la chiave è andata persa, puoi svuotare i dati cifrati di questa app.',
+  'vault.failedMail':
+    'Impossibile aprire la tua posta cifrata. Riprova o accedi di nuovo a Sytue ID. Se continua a non aprirsi, puoi svuotarla; prima vedrai cosa si perde.',
   'vault.accessDenied':
     'Al momento il tuo account non ha accesso ai suoi dati cifrati in questa organizzazione. Se pensi che sia un errore, contatta chi gestisce la tua organizzazione.',
   'vault.moreInfo': 'Maggiori informazioni',

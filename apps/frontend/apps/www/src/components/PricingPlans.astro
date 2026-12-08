@@ -53,7 +53,7 @@ const paid = [
        primero porque es la puerta que no pide hablar con nadie: el botón
        lleva al alta, no a ventas. Los de pago valen para una organización
        (por usuario) y para una persona sola. */}
-  <div class="border-border bg-surface flex flex-col rounded-lg border p-6">
+  <div class="border-border bg-surface flex min-w-0 flex-col rounded-lg border p-6">
     <p class="text-text-muted text-sm">{t('home.pricing.personal.title')}</p>
     <p class="text-text mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
       <span class="sytue-h1 tabular-nums">{formatPrice(locale, 0)}</span>
@@ -62,13 +62,13 @@ const paid = [
     <p class="text-text-muted mt-3 text-base text-pretty">{t('home.pricing.personal.freeBody')}</p>
     <p class="text-text-muted mt-3 text-sm text-pretty">{t('home.pricing.personal.note')}</p>
     <div class="mt-auto flex justify-center pt-6">
-      <Button href={`${appDomains.id}/signup`} size="lg">
+      <Button href={`${appDomains.id}/signup`} size="lg" multilinea>
         {t('home.pricing.personal.cta')}
       </Button>
     </div>
   </div>
   {paid.map((plan) => (
-    <div class="border-border bg-surface flex flex-col rounded-lg border p-6">
+    <div class="border-border bg-surface flex min-w-0 flex-col rounded-lg border p-6">
       <p class="text-text-muted text-sm">
         {plan.title}
         {/* Los planes de pago aún no se pueden contratar (commerce.PersonalUpgradeAvailable
@@ -86,7 +86,7 @@ const paid = [
       <p class="text-text-muted mt-1 text-sm">{t('home.pricing.tax')}</p>
       <p class="text-text-muted mt-3 text-base text-pretty">{t('home.pricing.paidBody')}</p>
       <div class="mt-auto flex justify-center pt-6">
-        <Button href="mailto:ventas@sytue.eu" size="lg">
+        <Button href="mailto:ventas@sytue.eu" size="lg" multilinea>
           {t('home.pricing.cta')}
         </Button>
       </div>

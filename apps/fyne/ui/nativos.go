@@ -51,8 +51,10 @@ func CasillaNativa(v tema.Variante) ColoresCasilla {
 // `has-[:disabled]:opacity-50` encima. Medidos a ×2 en producción (2026-09-25, pulido de
 // Fyne) ya con ese 50 % sobre `surface` —en claro, borde #e7e7e7, fondo #fbfbfb, la marcada
 // #e7e7e7 y su tic #f5f5f5; en oscuro, #3b4246, #272f32, #444c4f y #272f32— y deshecha la
-// mezcla: son los que, pasados por `atenuar`, dan esos. El apagado NO lleva el acento: la
-// casilla marcada e inerte es gris, en claro y en oscuro.
+// mezcla: son los que, pasados por `atenuar`, dan esos. Las cifras del oscuro son las de
+// la `surface` de aquel día: lo crudo no ha cambiado, y sobre la de hoy (#1d2224, ADR 0092)
+// la marcada da #494b4c. El apagado NO lleva el acento: la casilla marcada e inerte es
+// gris, en claro y en oscuro.
 func (c *ColoresCasilla) conInertes(v tema.Variante) {
 	gris := func(n uint8) color.NRGBA { return color.NRGBA{R: n, G: n, B: n, A: 255} }
 	if v == tema.Oscuro {

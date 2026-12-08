@@ -50,22 +50,24 @@ func TestLaPantallaSePintaYSeMide(t *testing.T) {
 		return !d(a.R, b.R) && !d(a.G, b.G) && !d(a.B, b.B)
 	}
 
-	// 1. El papel de fondo es el token, no el gris de serie de Fyne.
+	// 1. El fondo es el token `bg`, el lienzo, y no el gris de serie de Fyne.
 	if got, quiero := px(Ancho-2, Alto-2), tema.Color("bg", tema.Claro); !cerca(got, quiero) {
 		t.Errorf("el fondo pinta %v y el token `bg` es %v", got, quiero)
 	}
 
 	// Card.tsx: p-6=24 con raíz de16; la tarjeta es la superficie blanca.
-	// border-subtle rgba(15,29,32,.07) sobre el blanco da (238,239,239) en CSS.
+	// border-subtle rgba(15,29,32,.09) sobre el blanco da (233,235,235) en CSS:
+	// 255 − .09·(255 − tinta) son 233,4, 234,7 y 234,9, y es lo que pinta Chromium en
+	// una caja blanca con ese borde (2026-12-06, DSF 1). Va a mano, no sale de `tema`.
 	const margen = 24
 	if tema.Espacio(6) != margen {
 		t.Fatalf("Espacio(6) = %v, quiero %v", tema.Espacio(6), margen)
 	}
-	produccion := color.NRGBA{R: 238, G: 239, B: 239, A: 255}
+	web := color.NRGBA{R: 233, G: 235, B: 235, A: 255}
 	// A media altura de la tarjeta, fuera de las esquinas redondeadas.
 	medio := margen + int(ui.MedidaTarjeta("Cambios sin guardar", ui.NuevoBoton("Guardar cambios", nil)).Height)/2
-	if got := px(margen, medio); !cerca(got, produccion) {
-		t.Errorf("el borde izquierdo de la tarjeta (%d,%d) pinta %v y en producción es %v", margen, medio, got, produccion)
+	if got := px(margen, medio); !cerca(got, web) {
+		t.Errorf("el borde izquierdo de la tarjeta (%d,%d) pinta %v y en la web es %v", margen, medio, got, web)
 	}
 	if got, quiero := px(margen+1, medio), tema.Color("surface", tema.Claro); !cerca(got, quiero) {
 		t.Errorf("dentro del borde pinta %v y la superficie es %v: el borde no ocupa un píxel", got, quiero)

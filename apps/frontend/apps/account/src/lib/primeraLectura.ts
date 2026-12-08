@@ -26,6 +26,22 @@ export function primeraLectura(url: string): Promise<Response> {
   return p.then((r) => r.clone());
 }
 
+/**
+ * El cuerpo JSON de la primera lectura, o `null` si no llegó: la revisión y los
+ * avisos lo omiten en vez de inventarse uno. Con `campo`, ese campo del cuerpo (una
+ * lista que falta es una lista vacía: el servicio ha contestado que no hay).
+ */
+export async function leerPrimera<V>(url: string, campo?: string): Promise<V | null> {
+  try {
+    const res = await primeraLectura(url);
+    if (!res.ok) return null;
+    const cuerpo = (await res.json()) as Record<string, unknown>;
+    return (campo ? (cuerpo[campo] ?? []) : cuerpo) as V;
+  } catch {
+    return null;
+  }
+}
+
 /** Olvida lo leído. Para las pruebas: cada una monta su página desde cero. */
 export function olvidarLecturas(): void {
   lecturas.clear();

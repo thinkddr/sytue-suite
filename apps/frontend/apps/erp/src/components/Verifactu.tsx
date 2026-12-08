@@ -254,7 +254,7 @@ export function EstadoVerifactuFactura({
     !soloLectura && (ultimo.estado === 'incorrecto' || ultimo.estado === 'aceptado_con_errores');
   return (
     <section class="space-y-2">
-      <h3 class="text-text-subtle text-xs font-semibold tracking-wide uppercase">VERI*FACTU</h3>
+      <h3 class="text-text-subtle text-xs font-semibold">VERI*FACTU</h3>
       <div class="flex flex-wrap items-center gap-2">
         <Badge tone={estado.tono}>
           {ultimo.tipo === 'anulacion' ? `${t('vf.cancellation')} · ` : ''}

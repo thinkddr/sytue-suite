@@ -117,7 +117,7 @@ func TestLaCintaMideLoQueLaWeb(t *testing.T) {
 	if d := p1.X - (p0.X + pestanas[0].Size().Width); !cerca32(d, 2) {
 		t.Errorf("entre pestañas hay %g; la web pone el `gap-0.5` (2)", d)
 	}
-	if math.Abs(float64(pestanas[0].Size().Width-53.29)) > 0.2 {
+	if math.Abs(float64(pestanas[0].Size().Width-55.203)) > 0.2 {
 		t.Errorf("«Inicio» mide %g de ancho; la web, 53,29", pestanas[0].Size().Width)
 	}
 	if len(grupos) != 2 {
@@ -410,7 +410,7 @@ func TestLaCintaConservaLosGruposEnElMovil(t *testing.T) {
 	if len(grupos) != 2 {
 		t.Fatalf("hay %d grupos", len(grupos))
 	}
-	for i, quiero := range []float32{180, 304.75} {
+	for i, quiero := range []float32{180, 304.391} {
 		if got := grupos[i].Size().Width; math.Abs(float64(got-quiero)) > 0.05 {
 			t.Errorf("el grupo %d mide %g de ancho; la web, %g", i, got, quiero)
 		}
@@ -676,7 +676,7 @@ func TestElGrosorLlevaElPrimarioDeLaSuite(t *testing.T) {
 		t.Fatal("el grosor tiene que ser el deslizador de la suite, no el rango de Chromium")
 	}
 	a := absoluta(d)
-	cerca(t, "el grosor x", a.X, 422.75)
+	cerca(t, "el grosor x", a.X, 422.391)
 	cerca(t, "el centro del grosor", a.Y+d.Size().Height/2, 62+8)
 	cerca(t, "el grosor ancho", d.Size().Width, 64)
 }

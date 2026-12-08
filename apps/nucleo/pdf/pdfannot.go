@@ -814,10 +814,18 @@ func utf16Par(r rune) (uint16, uint16) {
 // numPDF formatea un número para un flujo de contenido: sin exponente, que no es
 // válido en PDF, y con tres decimales, que a 72 ppp sobra.
 func numPDF(v float64) string {
+	return numPDFDecimales(v, 3)
+}
+
+// numPDFDecimales es numPDF con otra precisión. La pide lo que luego se multiplica
+// mucho: el `Tc` de una edición se aplica a cada letra y lo escala la matriz de
+// texto, y con tres decimales y un `Tm` de 48 la línea acababa un tercio de punto
+// más allá de su sitio.
+func numPDFDecimales(v float64, decimales int) string {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return "0"
 	}
-	s := strings.TrimRight(fmt.Sprintf("%.3f", v), "0")
+	s := strings.TrimRight(fmt.Sprintf("%.*f", decimales, v), "0")
 	s = strings.TrimSuffix(s, ".")
 	if s == "" || s == "-" || s == "-0" {
 		return "0"

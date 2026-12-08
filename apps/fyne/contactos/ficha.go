@@ -763,9 +763,10 @@ func (f *filaCampo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // filaTipada es `TypedRow`: el valor y su etiqueta en la MISMA línea base
 // (`flex flex-wrap items-baseline gap-x-2`) y, a su lado, el botón de copiar
 // (`flex items-start gap-x-2`, con `-my-px` para que sus 24 no engorden el renglón de
-// 22). Con Figtree (ascendente 0,95 em y caja de 1,2 em) la línea base cae en
-// `L/2 + 0,35 × tamaño` de cada caja de línea; la etiqueta, más pequeña, baja lo que
-// difieren.
+// 22). La línea base cae en `L/2 + 0,35 × tamaño` de cada caja de línea —la cuenta es la
+// de Figtree (ascendente 0,95 em, caja de 1,2); en IBM Plex Sans el factor es 0,375 y entre
+// estos dos cuerpos la diferencia no llega a una décima de píxel—; la etiqueta, más
+// pequeña, baja lo que difieren.
 //
 // Si el valor y la etiqueta no caben en un renglón, la etiqueta baja al siguiente y el
 // botón se queda en el primero, pegado al borde de la columna: es lo que hace el

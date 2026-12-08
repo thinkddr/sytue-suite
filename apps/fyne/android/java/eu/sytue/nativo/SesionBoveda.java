@@ -267,6 +267,16 @@ final class SesionBoveda {
         return nueva;
     }
 
+    /** Levanta la pausa si es huérfana (SesionTrabajo.levantarHuerfana); si no, no escribe nada. */
+    synchronized SesionTrabajo.Marca trabajoLevantar(String cuenta, SesionTrabajo.Marca esperado,
+            SesionTrabajo.Arriendos arriendos, long ahora) throws IOException, GeneralSecurityException, JSONException {
+        CambioTrabajo cambio = new CambioTrabajo(cuenta);
+        SesionTrabajo.Marca actual = marcaTrabajo(cambio.registro);
+        SesionTrabajo.Marca nueva = SesionTrabajo.levantarHuerfana(arriendos, cuenta, actual, esperado, ahora);
+        if (nueva != actual) { cambio.marca(nueva); cambio.confirmar(); }
+        return nueva;
+    }
+
     synchronized SesionTrabajo.Marca trabajoProteger(String cuenta, SesionTrabajo.Marca esperado, boolean exclusiva)
             throws IOException, GeneralSecurityException, JSONException {
         CambioTrabajo cambio = new CambioTrabajo(cuenta);

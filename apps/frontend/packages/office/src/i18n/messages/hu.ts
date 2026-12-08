@@ -2310,6 +2310,16 @@ export const hu: AppCatalog<typeof en> = {
   'pdf.password.help': 'Adja meg a védelméhez használt jelszót. Soha nem tároljuk.',
   'pdf.password.placeholder': 'Jelszó',
   'pdf.password.open': 'Megnyitás',
+  // Abrir con certificado (Adobe.PubSec): no hay contraseña, hay destinatarios.
+  'pdf.certificate.title': 'Ez a dokumentum egy tanúsítványhoz van titkosítva',
+  'pdf.certificate.help':
+    'Csak azoknak a személyeknek a tanúsítványával nyitható meg, akik számára titkosították. Válassza ki a sajátját, és adja meg a jelszavát: csak a dokumentum megnyitására szolgál, és nem tároljuk.',
+  'pdf.error.certificatePassword': 'A tanúsítvány jelszava nem megfelelő.',
+  'pdf.error.notRecipient':
+    'Ez a dokumentum nem ehhez a tanúsítványhoz van titkosítva. Nyissa meg annak a tanúsítványával, akinek elküldték.',
+  'pdf.error.notCertificateEncrypted': 'Ez a dokumentum nincs tanúsítvánnyal titkosítva.',
+  'pdf.error.recipientUnusable':
+    'Az egyik tanúsítvány nem használható a dokumentum titkosítására: olyan RSA- vagy elliptikus görbés kulcs kell, amely engedélyezi a titkosítást.',
   'pdf.tool.hand': 'Mozgatás',
   'pdf.tool.highlight': 'Kiemelés',
   'pdf.tool.underline': 'Aláhúzás',
@@ -2436,7 +2446,7 @@ export const hu: AppCatalog<typeof en> = {
   'pdf.kind.FreeText': 'Szövegdoboz',
   'pdf.kind.Stamp': 'Bélyegző',
   'pdf.fields.xfaDynamic':
-    'Dinamikus XFA-űrlap: az oldalait az olvasóprogram állítja elő, itt nem jelennek meg. A kitöltött adatok mentésre kerülnek, és az Acrobat vagy a Foxit megjeleníti őket az űrlapon.',
+    'Dinamikus XFA-űrlap: az oldalait itt a sablonból állítjuk össze, a szkriptjei futtatása nélkül (összegek, oldalszámok), ezért az Acrobat vagy a Foxit kissé eltérhet. A kitöltött adatok az űrlap adataiba kerülnek.',
   'pdf.fields.empty': 'Ebben a dokumentumban nincsenek űrlapmezők.',
   'pdf.fields.checked': 'Bejelölve',
   'pdf.fields.choose': 'Válasszon…',
@@ -2476,9 +2486,24 @@ export const hu: AppCatalog<typeof en> = {
     'Nem ellenőrzött: a dokumentumnak több aláírása van, mint amennyit ellenőrzünk.',
   'pdf.verify.reason.serie_negativa': 'Érvénytelen tanúsítvány: negatív sorozatszám.',
   'pdf.verify.reason.algoritmo_debil':
-    'Régi algoritmust (SHA-1) használ, amely már nem számít biztonságosnak: az aláírást ellenőrizzük, de nem tekintjük teljesen érvényesnek.',
+    'Régi algoritmust (SHA-1 vagy 1024 bitnél rövidebb kulcsú RSA) használ, amely már nem számít biztonságosnak: az aláírást ellenőrizzük, de nem tekintjük teljesen érvényesnek.',
   'pdf.verify.reason.revocado': 'Az aláíró tanúsítványa a mérvadó időpontban vissza volt vonva.',
   'pdf.verify.reason.formulario_relleno': 'Az aláírás után csak űrlapmezőket töltöttek ki.',
+  'pdf.verify.trust': 'Bizalom az aláíróban: {source}',
+  'pdf.verify.trustTimestamp': 'Bizalom az időbélyegben: {source}',
+  'pdf.verify.source.anchors': 'beállított megbízható tanúsítványok',
+  'pdf.verify.source.eu': 'uniós megbízhatósági lista ({country}, {provider}, {service})',
+  'pdf.verify.source.system': 'a rendszer gyökértanúsítványa',
+  'pdf.verify.source.stale': 'A nemzeti listát ({country}) már meg kellett volna újítani.',
+  'pdf.verify.qualified': 'Minősített aláírás az uniós megbízhatósági lista szerint.',
+  'pdf.verify.euList.copy': 'Uniós megbízhatósági lista: a másolat dátuma {date}.',
+  'pdf.verify.euList.stale':
+    'Uniós megbízhatósági lista: a másolatot ({date}) már meg kellett volna újítani.',
+  'pdf.verify.euList.offline':
+    'Uniós megbízhatósági lista: nem sikerült megújítani; a mentett másolat ({date}) van használatban.',
+  'pdf.verify.euList.none':
+    'Az uniós megbízhatósági lista be van kapcsolva, de még nincs ellenőrzött másolata, ezért nem vették figyelembe.',
+  'pdf.verify.euList.out': 'Nemzeti listák, amelyeket nem sikerült ellenőrizni: {countries}.',
   'pdf.verify.reason.sin_atributos':
     'Az aláírás nem tartalmaz aláírt attribútumokat (nincs aláírt időpont és tartalomtípus).',
   'pdf.verify.certificate': '{subject}, kiállította: {issuer}',
@@ -2487,6 +2512,26 @@ export const hu: AppCatalog<typeof en> = {
   'pdf.verify.noTimestamp': 'Nincs időbélyeg',
   'pdf.verify.notRevoked':
     'Nincs visszavonva a dokumentumba ágyazott érvényesítési adatok szerint ({date}).',
+  'pdf.verify.notRevokedOnline': 'Online ellenőrizve: nincs visszavonva ({source}, {date}).',
+  'pdf.verify.revokedEmbedded':
+    'Visszavonva: {date}, a dokumentumba ágyazott érvényesítési adatok szerint.',
+  'pdf.verify.revokedOnline': 'Online ellenőrizve: visszavonva {date} ({source}).',
+  'pdf.verify.revocationUnchecked':
+    'Nem sikerült online ellenőrizni, hogy a tanúsítvány vissza van-e vonva. Ettől az aláírás nem válik érvénytelenné.',
+  'pdf.verify.revocationOnline':
+    'Ha a dokumentum nem tartalmazza a visszavonási adatokat, a rendszer online megkérdezi a tanúsítványt kiadó szolgáltatót (OCSP, CRL).',
+  'pdf.verify.revocationReason.clave_comprometida': 'Ok: az aláíró kulcsa kompromittálódott.',
+  'pdf.verify.revocationReason.autoridad_comprometida':
+    'Ok: a kibocsátó szolgáltató kompromittálódott.',
+  'pdf.verify.revocationReason.afiliacion_cambiada':
+    'Ok: megváltoztak a tulajdonos adatai vagy hovatartozása.',
+  'pdf.verify.revocationReason.sustituido': 'Ok: a tanúsítványt lecserélték.',
+  'pdf.verify.revocationReason.cese_de_actividad': 'Ok: a tevékenység megszűnt.',
+  'pdf.verify.revocationReason.suspendido': 'Ok: a tanúsítvány fel van függesztve.',
+  'pdf.verify.revocationReason.privilegio_retirado':
+    'Ok: a tulajdonostól megvontak egy jogosultságot.',
+  'pdf.verify.revocationReason.autoridad_atributos_comprometida':
+    'Ok: az attribútumszolgáltató kompromittálódott.',
   'pdf.verify.changesAllowed':
     'Utána csak további aláírásokat vagy érvényesítési adatokat adtak hozzá.',
   'pdf.verify.changesPages': 'Aláírás után módosítva: {pages}. oldal.',
@@ -2515,6 +2560,13 @@ export const hu: AppCatalog<typeof en> = {
   'pdf.signatures.invalidate.confirm':
     'Ez a dokumentum alá van írva, és ez a módosítás nem adható hozzá az aláírt tartalom érintése nélkül: ha folytatja, az aláírások érvényüket vesztik. Mégis menti?',
   'pdf.signatures.invalidate.apply': 'Mentés és az aláírások érvénytelenítése',
+  'pdf.error.letterUnavailable':
+    'Ez a szöveg olyan betűket tartalmaz, amelyeket itt nem lehet változtatás nélkül leírni (jobbról balra író vagy összekapcsolt betűs írásrendszerek). Szerkessze abban a programban, amellyel a dokumentum készült.',
+  'pdf.redact.unreadable.confirm':
+    'A kitakarandó területen lévő kép nem olvasható pixelenként, ezért csak egészben távolítható el, a helyén fekete téglalappal. Eltávolítja a teljes képet?',
+  'pdf.redact.unreadable.apply': 'A teljes kép eltávolítása',
+  'pdf.saved.lettersSubstituted': 'Helyettesítő betűtípussal írt betűk: {count}',
+  'pdf.saved.imagesRemoved': 'Egészben eltávolított képek: {count}',
   'pdf.redact.clear': 'Jelölések törlése',
   'pdf.redact.confirm':
     'A kitakarás mindent töröl a fájlból a területek alatt – szöveget, képeket és rajzokat: nem állítható vissza, nem kereshető és nem másolható. Az eredmény új fájlként mentődik, az eredeti változatlan marad. Folytatja?',
@@ -2599,6 +2651,17 @@ export const hu: AppCatalog<typeof en> = {
     'A jogosultságok a fájlba írt kérések, nem zárak: aki meg tudja nyitni a dokumentumot, figyelmen kívül hagyhatja őket. Ténylegesen a megnyitási jelszó véd.',
   'pdf.dialog.proteger.metadata': 'Mit visz magával ez a fájl',
   'pdf.dialog.proteger.clean': 'Metaadatok eltávolítása',
+  // Proteger con certificado: los destinatarios en vez de una contraseña.
+  'pdf.dialog.proteger.modo.contrasena': 'Jelszóval',
+  'pdf.dialog.proteger.modo.certificado': 'Tanúsítványokkal',
+  'pdf.dialog.proteger.recipients': 'Ki nyithatja meg',
+  'pdf.dialog.proteger.recipientsHelp':
+    'Válassza ki minden személy tanúsítványát (.cer, .crt vagy .pem). Csak ők nyithatják meg, mindenki a saját .p12 fájljával: nincs megosztandó jelszó. Adja hozzá a sajátját is, ha Ön is meg akarja nyitni.',
+  'pdf.dialog.proteger.notCertificate':
+    '„{v}” nem tanúsítvány: válasszon .cer, .crt vagy .pem fájlt.',
+  'pdf.dialog.proteger.removeRecipient': '{v} eltávolítása',
+  'pdf.dialog.proteger.certTruth':
+    'Az engedélyek a fájlba írt kérések, nem lakatok: aki meg tudja nyitni a dokumentumot, figyelmen kívül hagyhatja őket. Ami valóban védi, az az, hogy csak ezek a tanúsítványok nyitják meg.',
   'pdf.dialog.firmar.title': 'Aláírás tanúsítvánnyal',
   'pdf.dialog.firmar.sistema.buscar': 'Tanúsítvány használata erről a számítógépről vagy kártyáról',
   'pdf.dialog.firmar.sistema.buscando': 'Tanúsítványok keresése…',
@@ -2874,7 +2937,14 @@ export const hu: AppCatalog<typeof en> = {
   'pdf.edit.fits': 'Elfér {pt} pt-ben',
   'pdf.edit.unknownLettersShort': 'ismeretlen betűk',
   'pdf.error.xfaDynamic':
-    'Ez egy dinamikus XFA-űrlap (LiveCycle): az oldalait az olvasóprogram állítja elő, és itt nem tölthető ki.',
+    'Ez a dinamikus XFA-űrlap (LiveCycle) itt nem tölthető ki: a sablonjának egyetlen mezőjét sem sikerült értelmezni.',
+  'pdf.error.fieldInvalid': 'Az űrlap nem fogadja el az egyik értéket: a mező meg van jelölve.',
+  'pdf.fields.invalid': 'Az űrlap nem fogadja el ezt az értéket.',
+  'pdf.fields.invalid.format': 'Az érték nem az űrlap által kért formátumú.',
+  'pdf.fields.invalid.range': 'Az értéknek {min} és {max} között kell lennie.',
+  'pdf.fields.invalid.min': 'Az értéknek legalább {min} kell lennie.',
+  'pdf.fields.invalid.max': 'Az érték legfeljebb {max} lehet.',
+  'pdf.fields.hint': 'Például: {example}',
   'pdf.error.unknownLetters':
     'A szöveg betűtípusa nem adja meg, milyen betűket használ, ezért nem írható át. Törölni lehet.',
   'pdf.edit.subsetShort': 'részhalmaz betűtípus',
@@ -3282,6 +3352,21 @@ export const hu: AppCatalog<typeof en> = {
     one: '1 oldalon nem volt felismerhető kép',
     other: '{count} oldalon nem volt felismerhető kép',
   },
+  // Validación a largo plazo (PAdES B-LT/B-LTA) desde el panel de firmas.
+  'pdf.ltv.title': 'Hosszú távú érvényesítés',
+  'pdf.ltv.help':
+    'Elmenti a PDF-be mindazt, ami ahhoz kell, hogy az aláírások évek múlva, kapcsolat nélkül is ellenőrizhetők legyenek: a tanúsítványláncot és a visszavonási állapotot (PAdES B-LT). Az aláírt tartalom nem változik.',
+  'pdf.ltv.stamp': 'A dokumentum ellátása időbélyeggel is ({authority}, B-LTA)',
+  'pdf.ltv.run': 'Hosszú távú érvényesítés hozzáadása',
+  'pdf.saved.ltv': 'Aláírások hosszú távú érvényesítéssel: {count}',
+  'pdf.saved.ltv.asked': 'Online lekérdezett visszavonási állapotok: {count}',
+  'pdf.saved.ltv.missing': 'Tanúsítványok visszavonási állapot nélkül: {count}',
+  'pdf.saved.ltv.offline': 'Az online visszavonás-ellenőrzés ki van kapcsolva ebben a telepítésben',
+  'pdf.saved.ltv.stamped': 'A dokumentum időbélyeget kapott (B-LTA)',
+  'pdf.error.noSignatures':
+    'Ennek a dokumentumnak nincs olyan aláírása, amelyhez érvényesítést lehetne adni.',
+  'pdf.error.timestampUnconfigured': 'Ebben a telepítésben nincs időbélyeg-szolgáltató.',
+  'pdf.error.timestampUnavailable': 'Az időbélyeg-szolgáltató nem válaszolt. Próbálja újra később.',
   'pdf.saved.pdfa.lost':
     'A dokumentum már nem PDF/A: ez a módosítás nem felel meg az archiválási szabványnak, ezért a jelölés eltávolításra került',
   'pdf.saved.pdfa.downgraded':
@@ -3318,6 +3403,13 @@ export const hu: AppCatalog<typeof en> = {
   'pdf.attachments.save': 'Fájl mentése',
   'pdf.attachments.saving': 'Mentés…',
   'pdf.attachments.failed': 'Nem sikerült kibontani: {name}.',
+  'pdf.panel.portfolio': 'Portfólió',
+  'pdf.portfolio.note':
+    'Ez egy PDF-portfólió: a benne lévő fájlok a lényegesek. A megjelenített oldal a borítólapja.',
+  'pdf.portfolio.initial': 'Kezdő dokumentum',
+  'pdf.portfolio.emptyFolder': 'Üres mappa',
+  'pdf.attachments.open': 'Megnyitás',
+  'pdf.attachments.openHint': 'Másolatot ment a Drive PDF mappájába, és itt megnyitja.',
   'pdf.detect.help':
     'Ennek az űrlapnak nincsenek kitölthető mezői. A Sytue meg tudja találni őket az oldalra rajzolt vonalak és keretek alapján.',
   'pdf.detect.run': 'Mezők keresése a(z) {n}. oldalon',
@@ -3329,6 +3421,7 @@ export const hu: AppCatalog<typeof en> = {
   'pdf.detect.unnamed': '(címke nélkül)',
   'pdf.detect.failed': 'Nem sikerült megkeresni a mezőket.',
   'pdf.fields.export': 'Adatok exportálása',
+  'pdf.fields.reset': 'Visszaállítás',
   'pdf.fields.import': 'Adatok importálása…',
   'pdf.fields.imported': 'Adatok importálva',
   'pdf.meta.editTitle': 'A dokumentum tulajdonságainak javítása',

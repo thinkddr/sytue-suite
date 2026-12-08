@@ -73,3 +73,49 @@ func TestVIESSoloMientrasDuraLaConsulta(t *testing.T) {
 		t.Fatalf("acabada la consulta sigue abierto: %+v", ds)
 	}
 }
+
+// La revocación en línea de una firma (OCSP, CRL) va por el permiso puntual FIRMADO: como
+// lo que trae lo firma la autoridad, admite http plano, que es como se sirve casi siempre;
+// pero nada más que http y https, nunca a este equipo ni a la red de casa, nada con «Sin
+// conexión», y temporal mientras dura cada petición. El puntual de siempre sigue sin http.
+func TestPermisoPuntualFirmado(t *testing.T) {
+	p := Abrir("")
+	c := p.PuntualFirmado(Revocacion, "Revocación de una firma")
+	for _, d := range []string{"http://127.0.0.1/ocsp", "http://192.168.1.2/ocsp", "http://169.254.169.254/latest/meta-data/"} {
+		if _, err := c.Get(d); !errors.Is(err, ErrDenegado) {
+			t.Fatalf("%s: %v; quiero ErrDenegado", d, err)
+		}
+	}
+	var vistos []Destino
+	p.marcarPublica = func(context.Context, string, string) (net.Conn, error) {
+		vistos = p.Destinos()
+		return nil, errors.New("sin red en la prueba")
+	}
+	_, _ = c.Get("http://ocsp.ejemplo.eu/MEow")
+	if len(vistos) != 1 || vistos[0] != (Destino{Proposito: Revocacion, Host: "ocsp.ejemplo.eu", Puerto: 80, Claro: true, Motivo: "Revocación de una firma", Temporal: true}) {
+		t.Fatalf("http, durante la petición: %+v", vistos)
+	}
+	vistos = nil
+	_, _ = c.Get("https://crl.ejemplo.eu/ca.crl")
+	if len(vistos) != 1 || vistos[0].Claro || vistos[0].Puerto != 443 {
+		t.Fatalf("https, durante la petición: %+v", vistos)
+	}
+	if ds := p.Destinos(); len(ds) != 0 {
+		t.Fatalf("después de la petición sigue abierto: %+v", ds)
+	}
+	for _, d := range []string{"ldap://ldap.ejemplo.eu/cn=CA", "ftp://crl.ejemplo.eu/ca.crl", "http:///sin-host"} {
+		if _, err := c.Get(d); err == nil {
+			t.Fatalf("%s: salió", d)
+		}
+	}
+	if _, err := p.Puntual(Revocacion, "").Get("http://ocsp.ejemplo.eu/MEow"); !errors.Is(err, ErrDenegado) {
+		t.Fatalf("el puntual de siempre admite http: %v", err)
+	}
+	if err := p.PonerSinConexion(true); err != nil {
+		t.Fatal(err)
+	}
+	vistos = nil
+	if _, err := c.Get("http://ocsp.ejemplo.eu/MEow"); !errors.Is(err, ErrDenegado) || vistos != nil {
+		t.Fatalf("sin conexión: %v", err)
+	}
+}

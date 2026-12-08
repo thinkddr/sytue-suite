@@ -800,7 +800,7 @@ export const de: AppCatalog<typeof en> = {
     'Ein Code oder Sicherheitsschlüssel zusätzlich zum Passwort hält andere fern.',
   'firstSteps.recovery.title': 'Eine Möglichkeit zur Kontowiederherstellung hinzufügen',
   'firstSteps.recovery.body':
-    'Eine zweite E-Mail-Adresse oder Handynummer, falls du dein Passwort vergisst.',
+    'Ein Passkey oder eine E-Mail-Adresse außerhalb von Sytue, damit du wieder reinkommst, falls du dein Passwort vergisst.',
   'firstSteps.photo.title': 'Profilfoto hinzufügen',
   'firstSteps.photo.body':
     'Damit dich deine Kolleginnen und Kollegen in Mails, Chats und Meetings erkennen.',

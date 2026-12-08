@@ -18,8 +18,10 @@ import (
 
 // # El ERP sobre el cromo «papel» (ADR 0080)
 //
-// En papel la hoja es blanca y `bg` es el gris del marco: lo que la web deja sin fondo
-// tiene que pintarse con la hoja, no con `bg`.
+// En papel hay tres niveles de un mismo gris: el marco (`frame-bg`), la hoja —la zona de
+// trabajo, que es el lienzo `bg`— y el papel blanco (`surface`) de las tarjetas que van
+// encima. Lo que la web deja sin fondo enseña la hoja: no se pinta de papel, como una
+// tarjeta, ni se queda en el gris del marco.
 
 // enPapel pone Marco y papel para el test y los devuelve al acabar.
 func enPapel(t *testing.T) tema.Variante {
@@ -52,15 +54,33 @@ func distancia(a, b color.NRGBA) int {
 	return max(d(a.R, b.R), d(a.G, b.G), d(a.B, b.B))
 }
 
+// hojaDePapel es el color de la hoja, y corta si no se distingue de sus dos vecinos: el
+// papel (`surface`) de encima y el marco (`frame-bg`) de alrededor. Del lienzo (`bg`) no
+// se distingue, y es a propósito: en papel la hoja ES la zona de trabajo. Sin esos dos
+// pasos, un «pinta la hoja» de este fichero pasaría pintase lo que pintase.
+func hojaDePapel(t *testing.T, v tema.Variante) color.NRGBA {
+	t.Helper()
+	hoja := tema.Color("sheet-bg", v)
+	for _, vecino := range []string{"surface", "frame-bg"} {
+		if distancia(hoja, tema.Color(vecino, v)) < 8 {
+			t.Fatalf("en papel la hoja y `%s` deberían distinguirse", vecino)
+		}
+	}
+	return hoja
+}
+
+// El grupo «Mías · De todos» no lleva fondo en la web: el segmento sin elegir enseña la
+// hoja. Con relleno propio sale como una pastilla de otro tono en la zona de trabajo.
+//
 // VISTO EN ROJO (2026-11-06): el velo de «Mías» era un rectángulo cuadrado y pintaba
 // `selected` en la esquina de fuera del perfil redondeado; y el grupo iba relleno de
-// `bg`, gris dentro de la hoja blanca.
+// `bg`, que entonces era el gris del marco, dentro de una hoja blanca.
+//
+// VISTO EN ROJO (2026-12-06): con el grupo relleno de `surface` o de `frame-bg`, el
+// segmento sin elegir queda a 10 y a 11 niveles de la hoja.
 func TestElConmutadorMiasNoTapaSuBordeYSeAsientaEnLaHoja(t *testing.T) {
 	v := enPapel(t)
-	hoja := tema.Color("sheet-bg", v)
-	if distancia(hoja, tema.Color("bg", v)) < 8 {
-		t.Fatal("en papel la hoja y `bg` deberían distinguirse")
-	}
+	hoja := hojaDePapel(t, v)
 	for _, mias := range []bool{true, false} {
 		c := NuevoConmutadorMias("Tareas", "Mías", "De todos", mias, nil)
 		m := c.MinSize()
@@ -86,10 +106,13 @@ func TestElConmutadorMiasNoTapaSuBordeYSeAsientaEnLaHoja(t *testing.T) {
 
 // VISTO EN ROJO (2026-11-06): las cajas con borde y sin fondo en la web —la lista de
 // tareas, el plegado del banco, el paso de año y la lista de obligaciones— iban de
-// `bg` y salían grises dentro de la hoja blanca.
+// `bg`, que entonces era el gris del marco, y salían grises dentro de una hoja blanca.
+//
+// VISTO EN ROJO (2026-12-06): con las cuatro rellenas de `surface` salen blancas, como
+// tarjetas, a 10 niveles de la hoja; y de `frame-bg`, a 11.
 func TestLasCajasSinFondoDeLaWebSeAsientanEnLaHoja(t *testing.T) {
 	v := enPapel(t)
-	hoja := tema.Color("sheet-bg", v)
+	hoja := hojaDePapel(t, v)
 	tr := traductor(t)
 	const ancho = 400
 

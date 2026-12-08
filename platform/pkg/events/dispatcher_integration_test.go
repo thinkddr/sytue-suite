@@ -159,7 +159,8 @@ func TestDispatcherLiberaElLeaseAlFallar(t *testing.T) {
 	defer cancel()
 	go func() { _ = d.Run(runCtx) }()
 
-	// El lease se libera al fallar, así que reintenta sin esperar a que expire,
+	// Al fallar, el lease se cambia por la espera de esperaTrasFallo (un segundo
+	// tras el primer intento), así que reintenta sin esperar al minuto del lease,
 	// y `attempts` (incrementado al reclamar) lo detiene en MaxAttempts.
 	deadline := time.After(20 * time.Second)
 	for i := 0; i < 2; i++ {
@@ -200,6 +201,54 @@ func TestDispatcherConEntregaObligatoriaSuperaElLimiteAnterior(t *testing.T) {
 	defer cancel()
 	go func() { _ = d.Run(ctx) }()
 	esperar(t, pool, `SELECT count(*) FROM events_outbox WHERE processed_at IS NOT NULL AND attempts=16`, 1)
+}
+
+// Con entrega obligatoria (MaxAttempts negativo, la de las activaciones de Matrix
+// en Sytue ID), más de BatchSize eventos que fallan siempre no dejan sin entregar
+// a los que llegan después. El reclamo va por created_at con LIMIT BatchSize:
+// antes, esos eventos volvían a la cabeza de la cola en cada ciclo y el nuevo no
+// se reclamaba nunca. TestUnEventoQueFallaQuedaApartadoUnTiempoAcotado lo cubre
+// sin base de datos.
+func TestDispatcherEventosQueFallanSiempreNoTapanLaCola(t *testing.T) {
+	h := pgtest.New(t, os.DirFS("."), "migrations")
+	ctx := context.Background()
+	pool := newPool(t, h.AppDSN, 4)
+	const lote = 10
+	for range lote + 5 {
+		ev, err := events.NewEvent(events.Channel("test"), "acceso.activo", "acme", map[string]bool{"falla": true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := events.PublishTx(ctx, pool, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	nuevo, err := events.NewEvent(events.Channel("test"), "acceso.activo", "acme", map[string]bool{"falla": false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := events.PublishTx(ctx, pool, nuevo); err != nil {
+		t.Fatal(err)
+	}
+	entregado := make(chan struct{}, 1)
+	d := events.NewDispatcher(pool, func(_ context.Context, ev events.Event) error {
+		if ev.ID != nuevo.ID {
+			return errors.New("el destino lo rechaza siempre")
+		}
+		entregado <- struct{}{}
+		return nil
+	}, events.DispatcherConfig{
+		Channels: []events.Channel{"test"}, Types: []string{"acceso.activo"},
+		BatchSize: lote, MaxAttempts: -1, PollInterval: 100 * time.Millisecond,
+	})
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() { _ = d.Run(runCtx) }()
+	select {
+	case <-entregado:
+	case <-time.After(15 * time.Second):
+		t.Fatal("el evento nuevo no se entregó: los que fallan siempre ocupan la cabeza de la cola")
+	}
 }
 
 func esperar(t *testing.T, pool *pg.Pool, query string, quiero int) {

@@ -412,6 +412,20 @@ func TestElDespertarDeIOSSeInventaria(t *testing.T) {
 	}
 }
 
+// La lista de confianza de la UE sale a la Comisión en caliente cuando el despliegue la
+// enciende (ADR 0094): su dirección tiene que constar. Su ayudante de pruebas sirve las
+// listas en local y no es un proveedor.
+func TestLaListaDeConfianzaSeInventaria(t *testing.T) {
+	if !runtimeProviderSource("apps/nucleo/listaconfianza/listaconfianza.go") {
+		t.Fatal("apps/nucleo/listaconfianza no se escanea")
+	}
+	for _, path := range []string{"apps/nucleo/listaconfianza/listaconfianza_test.go", "apps/nucleo/listaconfianza/listaprueba/listaprueba.go"} {
+		if runtimeProviderSource(path) {
+			t.Fatalf("%s no sale a ningún proveedor", path)
+		}
+	}
+}
+
 func TestMailRuntimeProvidersAreInventoried(t *testing.T) {
 	for _, path := range []string{"apps/nucleo/cuentas/enlazadas/client.go", "apps/nucleo/cuentas/enlazadas/dav.go"} {
 		if !runtimeProviderSource(path) {

@@ -90,9 +90,7 @@ export function PanelPropiedades({
       {/* Cabecera del nodo seleccionado */}
       <div class="border-border mb-3 border-b pb-2">
         <div class="flex items-center justify-between">
-          <span class="text-text-muted text-[10px] font-bold tracking-wider uppercase">
-            {nodo.type}
-          </span>
+          <span class="text-text-muted text-xs font-semibold">{nodo.type}</span>
           {tieneOverride && (
             <div class="flex items-center gap-1.5">
               <span class="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600">
@@ -438,7 +436,7 @@ export function PanelPropiedades({
                       }}
                       class={`rounded py-1 text-center text-[10px] font-medium transition-colors ${
                         esActivo
-                          ? 'bg-primary font-bold text-[var(--sytue-on-primary)]'
+                          ? 'bg-primary font-semibold text-[var(--sytue-on-primary)]'
                           : 'border-border bg-bg-subtle text-text border'
                       }`}
                     >
@@ -472,7 +470,7 @@ export function PanelPropiedades({
                       onClick={() => onActualizarLayout({ direction: 'row' })}
                       class={`flex items-center justify-center gap-1.5 rounded border py-1.5 text-xs font-medium ${
                         layout.direction === 'row'
-                          ? 'border-primary bg-selected text-primary-text font-bold'
+                          ? 'border-primary bg-selected text-primary-text font-semibold'
                           : 'border-border bg-bg-subtle text-text'
                       }`}
                     >
@@ -484,7 +482,7 @@ export function PanelPropiedades({
                       onClick={() => onActualizarLayout({ direction: 'column' })}
                       class={`flex items-center justify-center gap-1.5 rounded border py-1.5 text-xs font-medium ${
                         layout.direction === 'column'
-                          ? 'border-primary bg-selected text-primary-text font-bold'
+                          ? 'border-primary bg-selected text-primary-text font-semibold'
                           : 'border-border bg-bg-subtle text-text'
                       }`}
                     >

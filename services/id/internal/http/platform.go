@@ -25,6 +25,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -37,6 +38,7 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
+	"git.sytue.eu/sytue/one/services/id/internal/merge"
 	"git.sytue.eu/sytue/one/services/id/internal/store"
 )
 
@@ -875,6 +877,13 @@ func (s *Server) handlePlatformCreateMerge(w http.ResponseWriter, r *http.Reques
 		httpx.Fail(w, r, httpx.ErrConflict.WithMessage("An organisation that has already been merged cannot be merged again."))
 		return
 	}
+	// Lo que el motor no sabe mover (D2) también es algo que ya se sabe que no se
+	// puede hacer: va antes de la segunda persona, que si no firmaba una fusión
+	// imposible y se enteraba un día después, al fallar el runner.
+	if err := s.fusionSoportada(r.Context(), source.Slug, target.Slug); err != nil {
+		httpx.Fail(w, r, mapDomainErr(err))
+		return
+	}
 	// Segunda persona (mig 0046). Repetir el slug protege del despiste; esto, de
 	// que una sola cuenta pueda fusionar al cliente equivocado sin que nadie más
 	// lo vea. Va después de las validaciones para no registrar una solicitud
@@ -896,6 +905,12 @@ func (s *Server) handlePlatformCreateMerge(w http.ResponseWriter, r *http.Reques
 // fusión y la lanza. Lo comparten la vía directa y la aprobación de una segunda
 // persona: entre pedir y firmar pasa hasta un día, así que las comprobaciones
 // tienen que rehacerse en el momento de ejecutar y no valer las de entonces.
+//
+// El informe de D2 NO se pide aquí: lo piden antes las dos vías, cada una en su
+// momento. La directa, antes de registrar la solicitud; la aprobación, antes de
+// gastar la firma (fusionAprobable), porque en ese día alguien ha podido congelar
+// una fuente o recibir un aviso cifrado y un fallo aquí ya no dejaría la solicitud
+// pendiente.
 func (s *Server) arrancarFusion(r *http.Request, sourceID, targetID string) (store.OrgMerge, error) {
 	source, err := s.store.GetPlatformOrg(r.Context(), sourceID)
 	if err != nil {
@@ -922,6 +937,108 @@ func (s *Server) arrancarFusion(r *http.Request, sourceID, targetID string) (sto
 	s.auditPlatform(r, "platform.merge.requested", source.ID, source.Slug+" → "+target.Slug)
 	s.wakeMergeRunner()
 	return m, nil
+}
+
+// comprobadorDeFusion es la firma de merge.ComprobarFusion sin el DSN: el servidor
+// la cierra sobre el suyo y los tests ponen la que quieran.
+type comprobadorDeFusion func(ctx context.Context, source, target string) (merge.Informe, error)
+
+// informeDeFusion es lo que impide fusionar ORIGEN en DESTINO (slugs), según cada
+// base de servicio. Abre una conexión por base: solo lo piden la consola de
+// plataforma y la creación de una fusión, que son raras.
+func (s *Server) informeDeFusion(ctx context.Context, source, target string) (merge.Informe, error) {
+	if s.informeFusion != nil {
+		return s.informeFusion(ctx, source, target)
+	}
+	return merge.ComprobarFusion(ctx, s.cfg.DatabaseDSN, source, target, BajasRestaurablesDesde(time.Now()))
+}
+
+// BajasRestaurablesDesde es el comienzo de la ventana en la que una baja aún se
+// puede deshacer, para el informe de fusión: una persona dada de baja después
+// cuenta como restaurable, no como ida. Exportada para `id rename-org`, que no
+// debe tener su propio plazo: dos números para lo mismo acaban siendo distintos.
+func BajasRestaurablesDesde(now time.Time) time.Time {
+	return now.Add(-retencionBaja)
+}
+
+// fusionSoportada devuelve nil si la fusión se puede intentar, o el 409 que lo
+// explica con el informe en `details`. Un servicio que no se ha podido comprobar
+// también para: no se pide la firma de nadie sobre algo que nadie ha mirado.
+func (s *Server) fusionSoportada(ctx context.Context, source, target string) error {
+	informe, err := s.informeDeFusion(ctx, source, target)
+	if err != nil {
+		return httpx.ErrInternal.Wrap(err)
+	}
+	if informe.OK {
+		return nil
+	}
+	return errFusionNoSoportada(informe)
+}
+
+// errFusionNoSoportada es el 409 de D2. El mensaje en inglés es el respaldo para
+// quien no tenga catálogo; la consola lo dice en su idioma a partir del código y
+// del informe, que es la misma respuesta que da GET /platform/merges/preflight.
+func errFusionNoSoportada(informe merge.Informe) *httpx.Error {
+	return errFusion(informe, "Nothing has been requested.")
+}
+
+// errFusionNoAprobable es el mismo 409 al firmar: ahí la solicitud existe y sigue
+// pendiente, así que «no se ha pedido nada» sería falso. Mismos códigos; la consola
+// los dice con otra frase en el panel de solicitudes.
+func errFusionNoAprobable(informe merge.Informe) *httpx.Error {
+	return errFusion(informe, "The request is still pending: nothing has been approved or moved.")
+}
+
+func errFusion(informe merge.Informe, coletilla string) *httpx.Error {
+	var services []string
+	for _, b := range informe.Blockers {
+		if !slices.Contains(services, b.Service) {
+			services = append(services, b.Service)
+		}
+	}
+	if len(services) > 0 {
+		return httpx.ErrConflict.WithCode("merge_blocked").
+			WithMessage("This merge is not supported: {services} hold data this version cannot move. " + coletilla).
+			WithParams(map[string]any{"services": strings.Join(services, ", ")}).
+			WithDetails(informe)
+	}
+	for _, p := range informe.Problems {
+		if !slices.Contains(services, p.Service) {
+			services = append(services, p.Service)
+		}
+	}
+	return httpx.ErrConflict.WithCode("merge_unverified").
+		WithMessage("This merge could not be checked in {services}. " + coletilla).
+		WithParams(map[string]any{"services": strings.Join(services, ", ")}).
+		WithDetails(informe)
+}
+
+// handlePlatformMergePreflight — GET /api/v1/platform/merges/preflight?source_org_id=&target_org_id=.
+//
+// El informe de D2 sin pedir nada: la consola lo enseña al elegir el destino, antes
+// de que nadie escriba el slug ni pida una firma. Por organización, servicio,
+// producto y tipo, con cuántas personas y cuántas ya no tienen cuenta; sin nombres.
+func (s *Server) handlePlatformMergePreflight(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	sourceID, targetID := q.Get("source_org_id"), q.Get("target_org_id")
+	if sourceID == targetID {
+		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("Source and target are the same organisation."))
+		return
+	}
+	source, err := s.platformOrgByID(w, r, sourceID)
+	if err != nil {
+		return
+	}
+	target, err := s.platformOrgByID(w, r, targetID)
+	if err != nil {
+		return
+	}
+	informe, err := s.informeDeFusion(r.Context(), source.Slug, target.Slug)
+	if err != nil {
+		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
+		return
+	}
+	httpx.JSON(w, r, http.StatusOK, informe)
 }
 
 // handlePlatformResumeMerge — POST /api/v1/platform/merges/{id}/resume.

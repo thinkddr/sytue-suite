@@ -137,6 +137,45 @@ func TestPrivateMigrationHTTPBlocksLegacyWritesBeforeHandlerAndFailsClosed(t *te
 			t.Fatal("migration transport blocked", path, w.Code)
 		}
 	}
+	// Colaborar en lo que te comparten y dejar de compartir lo tuyo no se cortan en la
+	// puerta (ADR 0091, D7): decide la valla de la BD, que deja pasar lo compartido y
+	// siempre la revocación. Solo esas cinco formas exactas, sin ruta codificada.
+	// VISTO EN ROJO (2026-12-07): sin las exenciones, las cinco daban 409.
+	for _, colaborar := range []struct{ method, path string }{
+		{http.MethodPost, "/api/v1/shared/abc/files"},
+		{http.MethodPost, "/api/v1/shared/abc/edit-requests"},
+		{http.MethodPost, "/api/v1/shared/abc/edit-requests/bob/grant"},
+		{http.MethodDelete, "/api/v1/shared/abc/edit-requests/bob"},
+		{http.MethodDelete, "/api/v1/shares/abc"},
+	} {
+		before := reached
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(colaborar.method, colaborar.path, http.NoBody))
+		if w.Code != 204 || reached != before+1 {
+			t.Error("collaboration blocked before the fence", colaborar.method, colaborar.path, w.Code)
+		}
+	}
+	// VISTO EN ROJO (2026-12-07): con la exención por prefijo (/api/v1/shared/ y
+	// DELETE /api/v1/shares/) pasaban DELETE /api/v1/shares/x/y, POST
+	// /api/v1/shared/x/y/z, DELETE /api/v1/shared/abc/files y DELETE
+	// /api/v1/shares/%61bc; con las formas exactas pero sin exigir RawPath vacía,
+	// pasaba DELETE /api/v1/shares/%61bc.
+	for _, cerrado := range []struct{ method, path string }{
+		{http.MethodPost, "/api/v1/shares"},
+		{http.MethodPatch, "/api/v1/files/x"},
+		{http.MethodDelete, "/api/v1/files/x/purge"},
+		{http.MethodDelete, "/api/v1/shares/x/y"},
+		{http.MethodPost, "/api/v1/shared/x/y/z"},
+		{http.MethodDelete, "/api/v1/shared/abc/files"},
+		{http.MethodDelete, "/api/v1/shares/%61bc"},
+	} {
+		before := reached
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(cerrado.method, cerrado.path, strings.NewReader("private body")))
+		if w.Code != 409 || reached != before {
+			t.Error("legacy write accepted", cerrado.method, cerrado.path, w.Code)
+		}
+	}
 	f.state.Mode = "legacy"
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/files", http.NoBody))

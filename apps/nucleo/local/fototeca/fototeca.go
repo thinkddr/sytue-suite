@@ -263,6 +263,7 @@ func (f *Fototeca) Close() {
 	f.vaciado.Parar()
 	ctx, fin := context.WithTimeout(context.Background(), 30*time.Second)
 	f.borrarPendientes(ctx)
+	almacen.VaciarDiario(ctx, f.db, "fototeca")
 	fin()
 	_ = f.db.Close()
 }

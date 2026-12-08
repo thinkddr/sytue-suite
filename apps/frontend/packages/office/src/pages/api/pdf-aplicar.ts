@@ -25,6 +25,7 @@
 import type { APIRoute } from 'astro';
 import { DriveClient, HttpError, bearer, cuerpoDeError } from '@sytue/api-clients';
 import { bff, toBffContext, docsBaseUrl, driveBaseUrl } from '../../lib/auth';
+import { base64ABytes } from '../../lib/base64';
 
 export const prerender = false;
 
@@ -67,6 +68,9 @@ const OPERACIONES: Record<string, { ruta: string; motor?: string; siempreCopia?:
   // Reconocer SIEMPRE deja copia: el original escaneado es la prueba, y una capa
   // de texto mal reconocida encima del único ejemplar no se deshace.
   'reconocer-texto': { ruta: '/pdf/ocr', motor: 'reconocer', siempreCopia: true },
+  // Añadir validación a largo plazo: anexa al final sin tocar lo firmado, como
+  // Acrobat y Foxit, así que se queda en el mismo fichero.
+  validacion: { ruta: '/pdf/ltv' },
 };
 
 interface Cuerpo {
@@ -297,8 +301,18 @@ export const POST: APIRoute = async (ctx) => {
   }
   if (!res.ok) {
     const detalle = cuerpoDeError(await res.text().catch(() => ''));
+    // Los params de texto (el campo que el formulario no admite) pasan como
+    // `details`: es lo que la pantalla lee para señalar ese campo.
+    const details = Object.fromEntries(
+      Object.entries(detalle.params ?? {}).filter(([, v]) => typeof v === 'string'),
+    );
     return json(
-      { error: 'pdf_failed', code: detalle.code, message: detalle.message },
+      {
+        error: 'pdf_failed',
+        code: detalle.code,
+        message: detalle.message,
+        ...(Object.keys(details).length ? { details } : {}),
+      },
       res.status >= 500 ? 502 : res.status,
     );
   }
@@ -322,9 +336,17 @@ export const POST: APIRoute = async (ctx) => {
   // moderno prefiere ese bloque, que no se toca.
   const metadatosXmp = res.headers.get('x-sytue-metadatos-xmp');
   const reemplazos = res.headers.get('x-sytue-reemplazos');
+  // Editar con letras que la fuente no tenía, y censurar quitando imágenes enteras:
+  // las dos cosas cambian el documento más de lo pedido, y la pantalla lo dice.
+  const letrasSustituidas = res.headers.get('x-sytue-letras-sustituidas');
+  const imagenesQuitadas = res.headers.get('x-sytue-imagenes-quitadas');
   // Qué pasó con la marca PDF/A: «perdido» si el cambio no cumplía la norma de
   // archivo y se quitó, «rebajado» si bajó de nivel «a» a «b» al censurar.
   const pdfa = res.headers.get('x-sytue-pdfa');
+  // Validación a largo plazo: cuántas firmas quedaron con su /VRI, cuánto se
+  // preguntó en línea y cuántos certificados siguen sin revocación. Sin esto,
+  // un documento al que no se le pudo reunir nada se anuncia como listo.
+  const ltvFirmas = res.headers.get('x-sytue-ltv-firmas');
 
   const enCopia = conf.siempreCopia || texto(cuerpo.destino) === 'copia';
   try {
@@ -339,7 +361,20 @@ export const POST: APIRoute = async (ctx) => {
         ...(camposImportados !== null ? { camposImportados: Number(camposImportados) } : {}),
         ...(metadatosXmp !== null ? { metadatosXmp: true } : {}),
         ...(reemplazos !== null ? { reemplazos: Number(reemplazos) } : {}),
+        ...(letrasSustituidas !== null ? { letrasSustituidas: Number(letrasSustituidas) } : {}),
+        ...(imagenesQuitadas !== null ? { imagenesQuitadas: Number(imagenesQuitadas) } : {}),
         ...(pdfa === 'perdido' || pdfa === 'rebajado' ? { pdfa } : {}),
+        ...(ltvFirmas !== null
+          ? {
+              ltv: {
+                firmas: Number(ltvFirmas),
+                preguntados: Number(res.headers.get('x-sytue-ltv-preguntados') ?? 0),
+                sinRevocacion: Number(res.headers.get('x-sytue-ltv-sin-revocacion') ?? 0),
+                sellado: res.headers.get('x-sytue-ltv-sellado') === 'true',
+                enLinea: res.headers.get('x-sytue-ltv-en-linea') === 'true',
+              },
+            }
+          : {}),
         ...(ocrPaginas !== null
           ? { ocrPaginas: Number(ocrPaginas), ocrSinImagen: Number(ocrSinImagen ?? 0) }
           : {}),
@@ -413,19 +448,6 @@ function limpiarSufijo(v: unknown): string {
     .trim()
     .slice(0, 24)
     .trim();
-}
-
-/**
- * base64 → bytes. Un `.p12` y un PNG son binarios y este cuerpo es JSON, así que
- * el navegador los manda codificados; aquí vuelven a ser lo que eran antes de
- * entrar en el formulario que va al servicio.
- */
-function base64ABytes(b64: string): ArrayBuffer {
-  const limpio = b64.includes(',') ? b64.slice(b64.indexOf(',') + 1) : b64;
-  const bin = atob(limpio);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out.buffer;
 }
 
 function texto(v: unknown): string {

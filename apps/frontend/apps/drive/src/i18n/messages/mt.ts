@@ -257,6 +257,7 @@ export const mt: AppCatalog<typeof en> = {
   'files.loadMore': 'Illowdja aktar',
   'files.loadMoreFailed': 'Ma setgħux jiġu llowdjati aktar fajls.',
   'files.retry': "Erġa' pprova",
+  'files.refresh': 'Aġġorna',
   'files.cancel': 'Ikkanċella',
   'files.create': 'Oħloq',
   'files.error.sessionTitle': 'Is-sessjoni tiegħek skadiet',
@@ -784,4 +785,19 @@ export const mt: AppCatalog<typeof en> = {
   'preview.next': 'Li jmiss',
   'preview.position': '{current} minn {total}',
   'preview.unsupported': 'M’hemmx preview għal dan it-tip ta’ fajl.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Għadu fuq is-server',
+  'servidor.subtitle':
+    'Is-server għadu jżomm u jservi dan: dak li taqsam, dak li wasal wara li d-data tiegħek ġiet kriptata, u dak li nbidel minn dakinhar.',
+  'servidor.shared': 'Maqsum',
+  'servidor.changed': 'Inbidel wara l-kriptaġġ',
+  'servidor.inVault':
+    'Id-data kriptata tiegħek fiha kopja minn meta ġiet kriptata; din hija dik li jaraw in-nies li taqsmu magħhom.',
+  'servidor.link': 'Link pubbliku',
+  'servidor.stopSharing': 'Ieqaf aqsam',
+  'servidor.stopped': 'M’għadux maqsum.',
+  'servidor.stopFailed': 'Ma setax jitwaqqaf il-qsim. Erġa’ pprova.',
+  'servidor.loadFailed': 'Ma setax jitgħabba dak li għadu fuq is-server.',
+  'servidor.back': 'Lura',
 };

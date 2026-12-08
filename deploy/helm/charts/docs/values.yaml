@@ -155,6 +155,33 @@ config:
   # autenticación básica. La credencial NUNCA en values: con ella se emiten sellos
   # a nombre de la organización.
   selloSecret: ""
+  # Confianza de la verificación de firmas (docs/decisions.md#0094). Las dos,
+  # APAGADAS: sin ellas la verificación es la de siempre.
+  #
+  # La lista de confianza de la UE (la LOTL de eIDAS y la lista de cada país): una
+  # firma cuya cadena acaba en un servicio cualificado vigente es de confianza, con
+  # país y prestador. Sale a ec.europa.eu y a la dirección de la lista de cada país.
+  # Encenderla EXIGE firmaListaUeAnclas: los certificados con que la Comisión firma
+  # la LOTL, tal y como los publica el Diario Oficial de la UE. Son públicos, no un
+  # secreto, y sin ellos el chart no se renderiza: una lista sin anclas fijadas
+  # sería confiar en silencio.
+  firmaListaUe: false
+  firmaListaUeAnclas: ""
+  # Dónde se guarda la última copia buena, para arrancar sin red (en el emptyDir).
+  firmaListaUeCache: /tmp/lista-ue
+  # Las raíces del sistema de la imagen (las de los navegadores). No están pensadas
+  # para firmas: una firma que solo respalden ellas sale marcada como tal.
+  firmaRaicesSistema: false
+
+  # Revocación EN LÍNEA al verificar las firmas de un PDF (docs/decisions.md#0093).
+  # Apagada, la revocación se decide con lo que el PDF trae dentro (LTV) y, si no
+  # trae nada, la pantalla lo dice. Encendida, si el PDF no la trae se pregunta al
+  # respondedor OCSP y a las CRL que dice el certificado, como Acrobat o Foxit.
+  # Cada consulta le dice a esa autoridad —que no siempre es de la UE— qué
+  # certificado se está mirando y desde dónde: por eso viene apagada. Sale solo
+  # por http(s) a los puertos 80 y 443 de IP públicas (barrera SSRF), con 5 s por
+  # petición, 15 s y 8 consultas por documento; lo que no contesta no invalida.
+  firmaRevocacionEnLinea: false
 
   # Raíz pública de Sytue Docs para el catálogo WOPI. Vacía => se deriva del host
   # del propio chart, que es lo correcto en cualquier despliegue normal.

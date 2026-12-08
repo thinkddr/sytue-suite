@@ -12,28 +12,34 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 )
 
-// TestLaPestanaMide40 ata la pestaña a los números de Tabs.tsx convertidos con el rem
+// TestLaPestanaMide44 ata la pestaña a los números de Tabs.tsx convertidos con el rem
 // de 16, que es el único sitio del que pueden salir: `py-2.5` son 10 por lado, la caja
-// de línea de `text-sm` es 18 y el `border-b-2` son 2.
+// de línea de `text-base` es 22 y el `border-b-2` son 2. Fue `text-sm` en versalitas
+// (18 de línea, 40 de alto) hasta el ADR 0092.
 //
 // El subrayado lo llevan TODAS, transparente en las inactivas: así cambiar de pestaña
-// no mueve el rótulo dos píxeles, que es el defecto clásico de este componente.
-func TestLaPestanaMide40(t *testing.T) {
+// no mueve el rótulo dos píxeles, que es el defecto clásico de este componente. Y por lo
+// mismo la elegida no cambia de peso: `font-medium` las dos.
+func TestLaPestanaMide44(t *testing.T) {
 	p := NuevaPestana("Álbumes", nil)
 	m := MedidaPestana(p)
-	if m.Height != 40 {
-		t.Errorf("la pestaña mide %v de alto y `py-2.5` sobre `text-sm` con `border-b-2` son 40", m.Height)
+	if m.Height != 44 {
+		t.Errorf("la pestaña mide %v de alto y `py-2.5` sobre `text-base` con `border-b-2` son 44", m.Height)
 	}
-	if AltoTiraPestanas != 41 {
-		t.Errorf("la tira mide %v y con su `border-b` de 1 son 41", AltoTiraPestanas)
+	if AltoTiraPestanas != 45 {
+		t.Errorf("la tira mide %v y con su `border-b` de 1 son 45", AltoTiraPestanas)
 	}
 	if got := p.MinSize(); got != m {
 		t.Errorf("MinSize() = %v y MedidaPestana dice %v", got, m)
 	}
-	// El ancho es el rótulo en versalitas CON su tracking más `px-3`.
-	quiero := MedirVersal("Álbumes", tema.TextoSM, SemiNegrita) + 2*tema.Espacio(3)
+	// El ancho es el rótulo como se escribe, en `text-base font-medium`, más `px-3`.
+	quiero := Medir("Álbumes", tema.TextoBase, Medio).Width + 2*tema.Espacio(3)
 	if m.Width != quiero {
 		t.Errorf("la pestaña mide %v de ancho y su rótulo con `px-3` son %v", m.Width, quiero)
+	}
+	p.Activa = true
+	if got := MedidaPestana(p); got != m {
+		t.Errorf("la pestaña elegida mide %v y la que no, %v: elegirla no puede mover a las demás", got, m)
 	}
 }
 

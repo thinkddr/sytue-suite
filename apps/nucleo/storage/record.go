@@ -37,6 +37,81 @@ func Product(product string) bool { return slices.Contains(productIDs, product) 
 // Callers receive a copy and cannot change accepted application namespaces.
 func Products() []string { return slices.Clone(productIDs) }
 
+// Los productos que siguen abriendo su almacenamiento en Matrix (ADR 0091): Mail,
+// hasta pasar su prueba en producción, y Rooms. El resto lo dejó en las apps de este
+// repositorio y su salida es soltar la fuente; el servidor todavía se los abre a las
+// apps nativas ya publicadas (matrix-apps-publicadas.txt).
+//
+// Es una lista aparte, y products.txt no se recorta, porque products.txt es el
+// catálogo completo y lo siguen necesitando los que limpian lo que quedó en Matrix:
+// la revocación de Rooms (bloquea a los @sytue_storage_<producto>_* de los quince),
+// los CHECK de sus tablas (sin ellos no se leen ni se purgan las filas), soltar la
+// fuente y los generadores del despliegue. Con el catálogo recortado, una cuenta
+// suspendida dejaría sin bloquear las identidades de los productos retirados, y una
+// fuente congelada se quedaría sin salida.
+//
+//go:embed matrix-products.txt
+var matrixProductCatalog string
+
+var matrixProductIDs = strings.Fields(matrixProductCatalog)
+
+// ProductoConMatrix dice si el producto sigue en Matrix. Exige además que sea del
+// catálogo: una entrada que no lo fuera no abre nada.
+func ProductoConMatrix(product string) bool {
+	return Product(product) && slices.Contains(matrixProductIDs, product)
+}
+
+// ProductosConMatrix devuelve una copia de la lista: nadie la cambia por debajo.
+func ProductosConMatrix() []string { return slices.Clone(matrixProductIDs) }
+
+// Los productos que las apps de este repositorio ya no abren en Matrix, pero que la
+// última versión nativa publicada (v4.0.26) todavía abre en un estado del que no
+// sale sin él, y que nada del servidor deshace:
+//
+//   - drive: Drive, Photos y CertiPDF eligen Matrix si el diario del dispositivo
+//     tiene trabajo de Matrix de Drive o una copia a la bóveda a medias
+//     (ElegirAlmacenDrive, reglas 1 y 2). Soltar desde la web cambia el modo del
+//     servidor, pero no vacía ese diario.
+//   - docs, sheets y slides: Docus, Calcus y Diapos abren Matrix con la fuente
+//     congelada, y su única salida es «Soltar» en el panel de Matrix, que solo
+//     aparece si Matrix arranca. La web de la ofimática no la ofrece.
+//   - calendar, contacts, notes, erp, bases, cast, hub y photos: con la fuente
+//     fuera de legacy abren Matrix, y si Rooms no lo abre caen en «matrix.failed»,
+//     que solo ofrece «Reintentar». La salida existe (soltar desde la web y volver
+//     a abrir la app), pero la app no la dice, y eso es dejar a la persona sin
+//     salida a la vista. Abrírselos ya no mueve avisos a Matrix: la entrada privada
+//     del Hub contesta 410 a todo aparato.
+//
+// pdf no está: ninguna app publicada lo abre en Matrix.
+//
+// Rooms se los sigue abriendo (ServidorAbreMatrix) mientras esas apps no se puedan
+// actualizar a una versión con la fase A. La lista se vacía en una versión POSTERIOR
+// a la primera que publique la fase A en todas las tiendas, nunca en la misma: el
+// servidor se despliega en cuanto se publica, y las tiendas tardan días. Las apps
+// de este repositorio no la miran: para ellas solo siguen Mail y Rooms.
+//
+//go:embed matrix-apps-publicadas.txt
+var matrixAppsPublicadasCatalog string
+
+var matrixAppsPublicadasIDs = strings.Fields(matrixAppsPublicadasCatalog)
+
+// ProductoConMatrixEnAppsPublicadas dice si el producto es de los que el servidor
+// solo abre en Matrix por las apps nativas ya publicadas. Exige que sea del catálogo.
+func ProductoConMatrixEnAppsPublicadas(product string) bool {
+	return Product(product) && slices.Contains(matrixAppsPublicadasIDs, product)
+}
+
+// ProductosConMatrixEnAppsPublicadas devuelve una copia de esa lista.
+func ProductosConMatrixEnAppsPublicadas() []string { return slices.Clone(matrixAppsPublicadasIDs) }
+
+// ServidorAbreMatrix dice si el servidor sigue abriendo el almacenamiento de Matrix
+// del producto: los que siguen en Matrix y, mientras haga falta, los de las apps ya
+// publicadas. Es lo que tienen que seguir Rooms y las identidades de Synapse del
+// despliegue: quitarle a Synapse uno de estos dejaría a esas apps igual de atrapadas.
+func ServidorAbreMatrix(product string) bool {
+	return ProductoConMatrix(product) || ProductoConMatrixEnAppsPublicadas(product)
+}
+
 // NativeApp uses the existing native URL catalog: the Hub app is named One.
 // Unknown products cannot become custom URL schemes supplied by a caller.
 func NativeApp(product string) string {

@@ -291,9 +291,9 @@ func (h *anfitrionDrive) inicializada(life context.Context, owner auth.IdentityS
 // reintentar, deja vaciar, como la web. Sin esta salida, una bóveda recién vaciada
 // cuya fuente ya era `private` se quedaba en «reintentar» para siempre.
 //
-// Solo si el fallo es de lo guardado (vaciarArreglaDrive): ante uno pasajero —sin red,
-// un 503— se reintenta, porque vaciar suelta la fuente descartando lo escrito desde la
-// migración y estrena la bóveda del Drive entero.
+// Solo si el fallo es de lo guardado (conVaciarSiArregla, la misma regla que la app
+// Drive): ante uno pasajero —sin red, un 503— se reintenta, porque vaciar suelta la
+// fuente descartando lo escrito desde la migración y estrena la bóveda del Drive entero.
 //
 // Sin la salida si es el Drive de paso (sinVaciar): vaciar desde «Guardar en Drive» de
 // la ofimática o desde Mail soltaba la fuente y borraba el Drive entero —originales de
@@ -303,10 +303,10 @@ func (h *anfitrionDrive) fallarAbierta(err error) {
 	h.fallo = err
 	h.fallar(err)
 	vacio, ok := h.slot.Objects[0].(*ui.Vacio)
-	if !ok || h.sinVaciar || !vaciarArreglaDrive(err) {
+	if !ok || h.sinVaciar {
 		return
 	}
-	conSalidaVaciar(vacio, h.translate, h.pedirVaciado)
+	conVaciarSiArregla(vacio, err, h.translate, h.pedirVaciado)
 }
 
 // pedirVaciado enseña la confirmación de vaciar, con su casilla obligatoria
@@ -315,7 +315,7 @@ func (h *anfitrionDrive) pedirVaciado() {
 	if h.cerrado || h.ocupado || h.life == nil {
 		return
 	}
-	h.enseñar(confirmacionVaciar(h.translate, h.vaciar, func() { h.fallarAbierta(h.fallo) }))
+	h.enseñar(confirmacionVaciar(h.translate, "drive", h.vaciar, func() { h.fallarAbierta(h.fallo) }))
 }
 
 // vaciar abre la puerta vaciando: suelta la fuente del servidor (AntesDeVaciar) y

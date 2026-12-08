@@ -15,7 +15,7 @@ export const ro: AppCatalog<typeof en> = {
   'checkup.all_good': 'Totul este în regulă: contul dvs. este bine protejat.',
   'checkup.dos_pasos': 'Verificarea în doi pași este dezactivată: doar parola deschide contul.',
   'checkup.recuperacion':
-    'Fără e-mail sau telefon de recuperare: dacă pierdeți accesul, nu mai există cale de întoarcere.',
+    'Fără o cheie de acces sau un e-mail de recuperare din afara Sytue, o parolă uitată vă poate lăsa pe dinafară: o căsuță poștală Sytue nu se deschide fără să fiți autentificat. Adăugați una dintre ele; cu cheia de acces intrați fără parolă.',
   'checkup.sesiones': 'Sesiuni deschise pe alte dispozitive: {count}',
   'checkup.contrasenas_app': 'Parole de aplicație nefolosite de 90 de zile: {count}',
   'checkup.dispositivos': 'Dispozitive de încredere nevăzute de 90 de zile: {count}',
@@ -82,6 +82,18 @@ export const ro: AppCatalog<typeof en> = {
     'Semnătura ta salvată va fi ștearsă. Documentele deja semnate o păstrează; data viitoare când semnezi de mână va trebui s-o desenezi din nou.',
   'security.title': 'Securitate',
   'security.failed': 'Ceva nu a mers bine. Încercați din nou.',
+  'security.too_many': 'Prea multe încercări. Așteptați câteva minute și încercați din nou.',
+  'security.password.not_valid':
+    'Parola nouă nu îndeplinește cerințele. Verificați lista și încercați din nou.',
+  'security.mfa.not_verified': 'Codul sau parola nu sunt corecte.',
+  'security.mfa.already_on':
+    'Verificarea în doi pași este deja activată. Dezactivați-o înainte de a o configura din nou.',
+  'security.mfa.code_wrong':
+    'Codul nu este corect. Verificați ora dispozitivului și încercați din nou.',
+  'security.mfa.no_setup': 'Nu este nicio configurare în curs. Începeți din nou.',
+  'security.mfa.not_on': 'Verificarea în doi pași nu este activată.',
+  'security.passkeys.only_factor':
+    'Această cheie de acces este singura dvs. modalitate de a finaliza verificarea în doi pași. Configurați mai întâi o aplicație de autentificare sau dezactivați verificarea în doi pași.',
   'security.password.title': 'Parolă',
   'security.password.warning': 'Schimbarea ei vă deconectează de peste tot, inclusiv de aici.',
   'security.password.current': 'Parola curentă',
@@ -115,6 +127,8 @@ export const ro: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Pentru a o dezactiva, introduceți un cod curent sau parola.',
   'security.mfa.code_or_password': 'Cod din aplicație',
   'security.mfa.new_codes': 'Coduri de recuperare noi',
+  'security.mfa.reautenticar':
+    'Poți activa verificarea în doi pași sau genera coduri de recuperare noi doar la scurt timp după autentificare. Autentifică-te din nou și încearcă încă o dată.',
   'security.codes.title': 'Coduri de recuperare',
   'security.codes.once':
     'Afișate o singură dată. Păstrați-le într-un loc sigur: fiecare funcționează o singură dată.',
@@ -200,6 +214,10 @@ export const ro: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Această cheie este deja înregistrată pe acest cont.',
   'security.passkeys.no_soportado': 'Acest browser nu acceptă chei de acces.',
   'security.passkeys.error': 'Cheia de acces nu a putut fi adăugată. Încercați din nou.',
+  'security.passkeys.reautenticar':
+    'Puteți adăuga sau elimina o cheie de acces doar în cele cinci minute de după autentificare. Autentificați-vă din nou și încercați încă o dată.',
+  'security.passkeys.sin_prf':
+    'Cheia de acces a fost adăugată. Merge pentru autentificare, dar nu vă poate deschide datele criptate: acest autentificator sau acest browser nu permite asta. Adăugați alta; cea a acestui dispozitiv merge de obicei.',
   'plan.title': 'Plan și stocare',
   'plan.loading': 'Se încarcă planul dvs.…',
   'plan.free': 'Plan gratuit',

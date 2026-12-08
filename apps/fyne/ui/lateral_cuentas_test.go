@@ -100,7 +100,9 @@ func TestLaRamaSePliegaConLasFlechas(t *testing.T) {
 }
 
 // El rótulo de una sección que no cabe acaba en «…» dentro de su línea, como el
-// `truncate` de la web, en vez de salirse por el borde del cajón.
+// `truncate` de la web, en vez de salirse por el borde del cajón. Desde el ADR 0092 va
+// como se escribe y sin espaciado, así que es un único texto y los puntos van al final
+// de la propia cadena.
 func TestElRotuloDeLaSeccionSeRecorta(t *testing.T) {
 	s := NuevaSeccionLateral("Cuentas de correo externas", NuevaFilaLateral("x", nil, nil))
 	w := test.NewTempWindow(t, container.NewWithoutLayout(s))
@@ -114,7 +116,7 @@ func TestElRotuloDeLaSeccionSeRecorta(t *testing.T) {
 			continue
 		}
 		derecha = max(derecha, l.Position().X+Medir(l.Text, tema.TextoXS, SemiNegrita).Width)
-		puntos = puntos || l.Text == "…"
+		puntos = puntos || strings.HasSuffix(l.Text, "…")
 	}
 	if !puntos || derecha > 150-tema.Espacio(1) {
 		t.Errorf("el rótulo acaba en %v (con «…» %v) y la sección mide 150", derecha, puntos)
@@ -123,9 +125,12 @@ func TestElRotuloDeLaSeccionSeRecorta(t *testing.T) {
 	s.Resize(fyne.NewSize(400, s.MinSize().Height))
 	r.Layout(s.Size())
 	for _, l := range r.rotulo.letras {
-		if !l.Visible() || l.Text == "…" {
+		if !l.Visible() || strings.HasSuffix(l.Text, "…") {
 			t.Fatal("con sitio el rótulo sigue recortado")
 		}
+	}
+	if got := r.rotulo.letras[0].Text; len(r.rotulo.letras) != 1 || got != "Cuentas de correo externas" {
+		t.Errorf("con sitio el rótulo dice %q y es el título tal cual, sin pasar a mayúsculas", got)
 	}
 }
 

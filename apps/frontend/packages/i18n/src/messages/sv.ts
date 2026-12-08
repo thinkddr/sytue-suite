@@ -78,8 +78,14 @@ export const sv: Catalog = {
   'vault.emptyBody':
     'De data som appen krypterade med den förlorade nyckeln raderas från Sytue och en ny nyckel skapas. Resten av ditt konto påverkas inte. Det går inte att ångra.',
   'vault.emptyUnderstood': 'Jag förstår att data som krypterats med den förlorade nyckeln raderas',
+  'vault.emptyMailBody':
+    'Appens krypterade e-post raderas från Sytue och en ny nyckel skapas. Mail börjar om från den kopia som servern sparade när din e-post gick över till kryptering; var den krypterad från början börjar den tom. Det som bara finns i valvet går förlorat: e-post du har fått sedan den kom dit, kopian av det du har skickat och det du har ändrat (mappar, utkast, signaturer och filter). Schemalagda utskick som inte har gått iväg skickas inte. Enhetens inställningar och resten av ditt konto påverkas inte. Det går inte att ångra.',
+  'vault.emptyMailUnderstood':
+    'Jag förstår att mottagen e-post och det jag har gjort i Mail sedan den kom till valvet raderas',
   'vault.failed':
     'De krypterade data kunde inte öppnas. Försök igen eller logga in på Sytue ID igen. Om nyckeln har gått förlorad kan du tömma appens krypterade data.',
+  'vault.failedMail':
+    'Din krypterade e-post kunde inte öppnas. Försök igen eller logga in på Sytue ID igen. Om den fortfarande inte öppnas kan du tömma den; först ser du vad som går förlorat.',
   'vault.accessDenied':
     'Ditt konto har inte åtkomst till sina krypterade data i den här organisationen just nu. Om du tror att det är fel, kontakta dem som administrerar din organisation.',
   'vault.moreInfo': 'Mer information',

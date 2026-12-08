@@ -380,9 +380,10 @@ func TestLaPaletaSeColocaComoEnChromium(t *testing.T) {
 	if pos != fyne.NewPos(360, 96) || tam.Width != AnchoPaleta {
 		t.Errorf("el panel va en %v con %v; Chromium lo pone en (360, 96) con 560", pos, tam)
 	}
-	// Sin espacios: el rótulo de grupo va en versalitas, letra a letra.
+	// Sin espacios, para no depender de cómo se reparte cada texto. El rótulo de grupo va
+	// como se escribe —«Acciones», no «ACCIONES»—: las versalitas se retiraron (ADR 0092).
 	textos := strings.ReplaceAll(textosDeArbol(p.panel), " ", "")
-	for _, s := range []string{"↑↓", "↵", "esc", "ACCIONES", "ÁREAS", "Nuevoproyecto"} {
+	for _, s := range []string{"↑↓", "↵", "esc", "Acciones", "Áreas", "Nuevoproyecto"} {
 		if !strings.Contains(textos, s) {
 			t.Errorf("no se lee %q en la paleta: %q", s, textos)
 		}

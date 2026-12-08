@@ -105,6 +105,7 @@ function motorQueApunta() {
       return Promise.resolve({ doc, contenido: {} as never });
     },
     render: () => Promise.resolve({}),
+    certificado: () => Promise.reject(new Error('aquí no se abre con certificado')),
     anotar: (doc, campos) => (
       llamadas.push({ que: 'anotar', docs: [doc], campos }),
       Promise.resolve(edicion)
@@ -309,13 +310,25 @@ test('el motor manda la imagen y el XFDF como bytes, y lee las lecturas como JSO
       case 'pdf.adjunto':
         return { body: bytes('<factura/>'), content_type: 'application/octet-stream' };
       default:
-        return { body: bytes('%PDF-x'), content_type: 'application/pdf', xmp: true, reemplazos: 3 };
+        return {
+          body: bytes('%PDF-x'),
+          content_type: 'application/pdf',
+          xmp: true,
+          reemplazos: 3,
+          letras_sustituidas: 2,
+          imagenes_quitadas: 1,
+        };
     }
   });
   const motor = motorSobre(e);
   const imagen = bytes('PNG');
   const editado = await motor.editar('d1', { op: 'imagen' }, imagen);
-  expect(editado).toMatchObject({ xmp: true, reemplazos: 3 });
+  expect(editado).toMatchObject({
+    xmp: true,
+    reemplazos: 3,
+    letrasSustituidas: 2,
+    imagenesQuitadas: 1,
+  });
   expect(pedido[0]!.imagen).toEqual(imagen);
   expect(pedido[0]!.imagen).not.toBe(imagen);
   await motor.formulario('d1', { op: 'importar-datos' }, 'a.pdf', bytes('<xfdf/>'));

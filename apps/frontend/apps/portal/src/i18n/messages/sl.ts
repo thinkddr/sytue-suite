@@ -748,7 +748,7 @@ export const sl: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Koda ali varnostni ključ poleg gesla drži druge zunaj.',
   'firstSteps.recovery.title': 'Dodajte način za obnovitev računa',
   'firstSteps.recovery.body':
-    'Drug e-poštni naslov ali številka mobilnika, da se vrnete, če pozabite geslo.',
+    'Dostopni ključ ali e-poštni naslov zunaj Sytue, da se vrnete, če pozabite geslo.',
   'firstSteps.photo.title': 'Dodajte profilno fotografijo',
   'firstSteps.photo.body': 'Da vas v ekipi prepoznajo v e-pošti, klepetih in na sestankih.',
   'firstSteps.install.title': 'Namestite Sytue One',

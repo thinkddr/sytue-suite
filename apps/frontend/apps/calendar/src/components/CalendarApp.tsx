@@ -1269,7 +1269,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 </label>
                 <span
                   class={cx(
-                    'text-2xs shrink-0 rounded-full px-1.5 py-0.5 font-semibold',
+                    'text-2xs shrink-0 rounded-sm px-1.5 py-0.5 font-semibold',
                     c.permission === 'writer'
                       ? 'bg-sidebar-hover text-sidebar-fg'
                       : 'border-sidebar-fg-muted/40 text-sidebar-fg-muted border',

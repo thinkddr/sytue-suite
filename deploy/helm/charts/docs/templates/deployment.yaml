@@ -185,6 +185,26 @@ spec:
                   key: sello-clave
                   optional: true
             {{- end }}
+            # ----- Revocación en línea al verificar firmas (ADR 0093) -----
+            # Apagada salvo que se pida: preguntar al emisor le dice qué certificado
+            # se mira. Sin la variable, el servicio también la deja apagada.
+            - name: SYTUE_DOCS_FIRMA_REVOCACION_EN_LINEA
+              value: {{ (.Values.config).firmaRevocacionEnLinea | default false | quote }}
+            # ----- En quién confía la verificación de firmas (ADR 0094) -----
+            # Apagadas por omisión. La lista de la UE no se pasa sin sus anclas: el
+            # servicio no arrancaría, y mejor que falle aquí que en un CrashLoop.
+            {{- if (.Values.config).firmaListaUe }}
+            - name: SYTUE_DOCS_FIRMA_LISTA_UE
+              value: "true"
+            - name: SYTUE_DOCS_FIRMA_LISTA_UE_ANCLAS
+              value: {{ required "config.firmaListaUeAnclas es obligatorio con config.firmaListaUe (docs/decisions.md#0094)" .Values.config.firmaListaUeAnclas | quote }}
+            - name: SYTUE_DOCS_FIRMA_LISTA_UE_CACHE
+              value: {{ .Values.config.firmaListaUeCache | default "" | quote }}
+            {{- end }}
+            {{- if (.Values.config).firmaRaicesSistema }}
+            - name: SYTUE_DOCS_FIRMA_RAICES_SISTEMA
+              value: "true"
+            {{- end }}
             - name: SYTUE_DOCS_ENV
               value: {{ include "sytue-docs.env" . | quote }}
             - name: SYTUE_DOCS_HTTP_ADDR

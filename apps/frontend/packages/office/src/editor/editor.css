@@ -6,11 +6,12 @@
  * de la página. Únicos hex nuevos permitidos: el cromo usa tokens --sytue-*.
  */
 .sytue-editor {
-  /* Lienzo greige cálido (Graphite & Brass) sobre el que flota la página blanca. */
-  --editor-canvas-bg: #e9e6dd;
+  /* El lienzo y la sombra del papel (`--editor-canvas-bg`, `--editor-page-shadow`) NO se
+     fijan aquí: son de `canvas/superficies.css`, que sale de los neutros de marca. Estuvieron
+     en los dos sitios, con la misma especificidad, y ganaba el que el empaquetador cargara
+     último: en Docus y Diapos salía el greige cálido antiguo (#e9e6dd) sobre un cromo frío. */
   --editor-canvas-bg-sepia: #ece4d2; /* modo lectura sepia (Vista) */
   --editor-page-bg: #ffffff; /* papel: blanco también en modo oscuro */
-  --editor-page-shadow: 0 1px 2px rgba(15, 23, 42, 0.1), 0 6px 20px rgba(15, 23, 42, 0.12);
   --editor-ruler-margin: rgba(15, 23, 42, 0.08);
   /* Tinta de la regla. Va aquí, fija, y no en tokens de TEMA: la regla se pinta sobre el
      papel, que es blanco en los dos temas, así que en oscuro los rótulos salían a 3,05:1
@@ -72,8 +73,6 @@
 /* En oscuro solo cambia el juego de la barra fx: el papel sigue siendo blanco, así que las
    referencias que se pintan SOBRE él conservan sus tonos oscuros. */
 [data-theme='dark'] .sytue-editor {
-  --editor-canvas-bg: #181a1c;
-  --editor-page-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 24px rgba(0, 0, 0, 0.45);
   --editor-ref-fx-1: #6693c5;
   --editor-ref-fx-2: #ab7bcd;
   --editor-ref-fx-3: #ca749f;
@@ -89,8 +88,6 @@
     --editor-ref-fx-4: #bd8350;
     --editor-ref-fx-5: #46b946;
     --editor-ref-fx-6: #46b9b5;
-    --editor-canvas-bg: #181a1c;
-    --editor-page-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 24px rgba(0, 0, 0, 0.45);
   }
 }
 
@@ -99,7 +96,10 @@
   background: var(--editor-page-bg);
   box-shadow: var(--editor-page-shadow);
   color: #0a0a0a; /* texto de contenido: negro de marca, fijo (el papel es blanco siempre) */
-  font-family: var(--font-sans);
+  /* La letra de los documentos, no la de la interfaz (theme.css). Se reasigna también
+     `--font-sans`: es lo que leen los bloques de dentro (SmartArt, tablas, pies). */
+  --font-sans: var(--font-document);
+  font-family: var(--font-document);
   font-size: 16px;
   line-height: 1.5;
   /* Tinta de las líneas de CONTENIDO (tablas, hr, blockquote): slate a baja

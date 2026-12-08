@@ -2310,6 +2310,16 @@ export const bg: AppCatalog<typeof en> = {
   'pdf.password.help': 'Въведете паролата, с която е защитен. Тя никога не се съхранява.',
   'pdf.password.placeholder': 'Парола',
   'pdf.password.open': 'Отваряне',
+  // Abrir con certificado (Adobe.PubSec): no hay contraseña, hay destinatarios.
+  'pdf.certificate.title': 'Този документ е шифрован за сертификат',
+  'pdf.certificate.help':
+    'Отваря се само със сертификата на някой от хората, за които е шифрован. Изберете своя и въведете паролата му: тя служи само за отваряне на този документ и не се съхранява.',
+  'pdf.error.certificatePassword': 'Паролата на сертификата не е правилна.',
+  'pdf.error.notRecipient':
+    'Този документ не е шифрован за този сертификат. Отворете го със сертификата на някой от хората, на които е изпратен.',
+  'pdf.error.notCertificateEncrypted': 'Този документ не е шифрован със сертификат.',
+  'pdf.error.recipientUnusable':
+    'Един от сертификатите не може да се използва за шифроване на документа: нужен е ключ RSA или с елиптична крива, който позволява шифроване.',
   'pdf.tool.hand': 'Придвижване',
   'pdf.tool.highlight': 'Осветяване',
   'pdf.tool.underline': 'Подчертаване',
@@ -2436,7 +2446,7 @@ export const bg: AppCatalog<typeof en> = {
   'pdf.kind.FreeText': 'Текстово поле',
   'pdf.kind.Stamp': 'Печат',
   'pdf.fields.xfaDynamic':
-    'Динамичен XFA формуляр: страниците му се генерират от четеца и не се показват тук. Попълненото се запазва и Acrobat или Foxit ще го покажат във формуляра.',
+    'Динамичен XFA формуляр: страниците му се изграждат тук от шаблона, без да се изпълняват скриптовете му (суми, номера на страници), затова в Acrobat или Foxit може да изглежда малко различно. Попълненото се запазва в данните му.',
   'pdf.fields.empty': 'Този документ няма полета на формуляр.',
   'pdf.fields.checked': 'Отметнато',
   'pdf.fields.choose': 'Избор…',
@@ -2475,10 +2485,25 @@ export const bg: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite': 'Непроверен: документът има повече подписи от проверяваните.',
   'pdf.verify.reason.serie_negativa': 'Невалиден сертификат: отрицателен сериен номер.',
   'pdf.verify.reason.algoritmo_debil':
-    'Използва стар алгоритъм (SHA-1), който вече не се смята за сигурен: подписът се проверява, но не се приема за напълно валиден.',
+    'Използва стар алгоритъм (SHA-1 или RSA с ключ под 1024 бита), който вече не се смята за сигурен: подписът се проверява, но не се приема за напълно валиден.',
   'pdf.verify.reason.revocado': 'Сертификатът на подписващия е бил отменен в съответния момент.',
   'pdf.verify.reason.formulario_relleno':
     'След подписването са попълнени само полета на формуляра.',
+  'pdf.verify.trust': 'Доверие в подписващия: {source}',
+  'pdf.verify.trustTimestamp': 'Доверие във времевия печат: {source}',
+  'pdf.verify.source.anchors': 'зададени доверени сертификати',
+  'pdf.verify.source.eu': 'списък на доверие на ЕС ({country}, {provider}, {service})',
+  'pdf.verify.source.system': 'основен сертификат на системата',
+  'pdf.verify.source.stale': 'Националният списък ({country}) вече е трябвало да бъде подновен.',
+  'pdf.verify.qualified': 'Квалифициран подпис според списъка на доверие на ЕС.',
+  'pdf.verify.euList.copy': 'Списък на доверие на ЕС: копие от {date}.',
+  'pdf.verify.euList.stale':
+    'Списък на доверие на ЕС: копието от {date} вече е трябвало да бъде подновено.',
+  'pdf.verify.euList.offline':
+    'Списък на доверие на ЕС: не можа да бъде подновен; използва се запазеното копие от {date}.',
+  'pdf.verify.euList.none':
+    'Списъкът на доверие на ЕС е включен, но все още няма проверено копие, затова не е взет предвид.',
+  'pdf.verify.euList.out': 'Национални списъци, които не можаха да бъдат проверени: {countries}.',
   'pdf.verify.reason.sin_atributos':
     'Подписът няма подписани атрибути (без подписан час и тип на съдържанието).',
   'pdf.verify.certificate': '{subject}, издаден от {issuer}',
@@ -2487,6 +2512,26 @@ export const bg: AppCatalog<typeof en> = {
   'pdf.verify.noTimestamp': 'Без времеви печат',
   'pdf.verify.notRevoked':
     'Не е отменен според данните за валидиране, вградени в документа ({date}).',
+  'pdf.verify.notRevokedOnline': 'Проверено онлайн: не е отменен ({source}, {date}).',
+  'pdf.verify.revokedEmbedded':
+    'Отменен на {date} според данните за валидиране, вградени в документа.',
+  'pdf.verify.revokedOnline': 'Проверено онлайн: отменен на {date} ({source}).',
+  'pdf.verify.revocationUnchecked':
+    'Не можа да се провери онлайн дали сертификатът е отменен. Това не прави подписа невалиден.',
+  'pdf.verify.revocationOnline':
+    'Ако документът не съдържа данните за отмяна, се прави онлайн запитване към органа, издал сертификата (OCSP, CRL).',
+  'pdf.verify.revocationReason.clave_comprometida':
+    'Причина: ключът на подписващия е компрометиран.',
+  'pdf.verify.revocationReason.autoridad_comprometida':
+    'Причина: издаващият орган е компрометиран.',
+  'pdf.verify.revocationReason.afiliacion_cambiada':
+    'Причина: данните или принадлежността на притежателя са променени.',
+  'pdf.verify.revocationReason.sustituido': 'Причина: сертификатът е заменен.',
+  'pdf.verify.revocationReason.cese_de_actividad': 'Причина: прекратяване на дейността.',
+  'pdf.verify.revocationReason.suspendido': 'Причина: сертификатът е спрян.',
+  'pdf.verify.revocationReason.privilegio_retirado': 'Причина: отнета е привилегия на притежателя.',
+  'pdf.verify.revocationReason.autoridad_atributos_comprometida':
+    'Причина: органът за атрибути е компрометиран.',
   'pdf.verify.changesAllowed': 'След това са добавени само други подписи или данни за валидиране.',
   'pdf.verify.changesPages': 'Променено след подписването: страници {pages}.',
   'pdf.verify.changesObjects': 'Други части на файла са променени след подписването.',
@@ -2514,6 +2559,13 @@ export const bg: AppCatalog<typeof en> = {
   'pdf.signatures.invalidate.confirm':
     'Този документ е подписан и тази промяна не може да се добави, без да се засегне подписаното: ако продължите, подписите му вече няма да са валидни. Да се запази ли въпреки това?',
   'pdf.signatures.invalidate.apply': 'Запазване и обезсилване на подписите',
+  'pdf.error.letterUnavailable':
+    'Този текст съдържа букви, които тук не могат да се изпишат, без да се променят (писмености отдясно наляво или със свързани букви). Редактирайте го в програмата, с която е създаден документът.',
+  'pdf.redact.unreadable.confirm':
+    'Изображение в зоната за заличаване не може да се прочете пиксел по пиксел, затова може да се премахне само цялото, с черен правоъгълник на мястото му. Да се премахне ли цялото изображение?',
+  'pdf.redact.unreadable.apply': 'Премахване на цялото изображение',
+  'pdf.saved.lettersSubstituted': 'Букви със заместващ шрифт: {count}',
+  'pdf.saved.imagesRemoved': 'Изцяло премахнати изображения: {count}',
   'pdf.redact.clear': 'Изчистване на маркировките',
   'pdf.redact.confirm':
     'Заличаването изтрива от файла всичко под тези области – текст, изображения и чертежи: то не може да бъде възстановено, търсено или копирано. Резултатът се запазва като нов файл, а оригиналът остава както е. Продължаване?',
@@ -2598,6 +2650,16 @@ export const bg: AppCatalog<typeof en> = {
     'Разрешенията са искане, записано във файла, а не ключалка: който може да отвори документа, може да ги пренебрегне. Истинската защита е паролата за отваряне.',
   'pdf.dialog.proteger.metadata': 'Какво носи със себе си този файл',
   'pdf.dialog.proteger.clean': 'Премахване на метаданните',
+  // Proteger con certificado: los destinatarios en vez de una contraseña.
+  'pdf.dialog.proteger.modo.contrasena': 'С парола',
+  'pdf.dialog.proteger.modo.certificado': 'Със сертификати',
+  'pdf.dialog.proteger.recipients': 'Кой ще може да го отвори',
+  'pdf.dialog.proteger.recipientsHelp':
+    'Изберете сертификата (.cer, .crt или .pem) на всеки човек. Само те ще могат да го отварят, всеки със своя .p12: няма парола за споделяне. Добавете и своя, ако искате да можете да го отваряте.',
+  'pdf.dialog.proteger.notCertificate': '„{v}“ не е сертификат: изберете файл .cer, .crt или .pem.',
+  'pdf.dialog.proteger.removeRecipient': 'Премахване на {v}',
+  'pdf.dialog.proteger.certTruth':
+    'Разрешенията са молба, записана във файла, а не ключалка: който може да отвори документа, може да ги пренебрегне. Това, което наистина го защитава, е, че само тези сертификати го отварят.',
   'pdf.dialog.firmar.title': 'Подписване със сертификат',
   'pdf.dialog.firmar.sistema.buscar': 'Използване на сертификат от този компютър или карта',
   'pdf.dialog.firmar.sistema.buscando': 'Търсене на сертификати…',
@@ -2871,7 +2933,14 @@ export const bg: AppCatalog<typeof en> = {
   'pdf.edit.fits': 'Побира се в {pt} pt',
   'pdf.edit.unknownLettersShort': 'неизвестни букви',
   'pdf.error.xfaDynamic':
-    'Това е динамичен XFA формуляр (LiveCycle): страниците му се генерират от четеца и не може да бъде попълнен тук.',
+    'Този динамичен XFA формуляр (LiveCycle) не може да се попълни тук: нито едно поле от шаблона му не можа да бъде разчетено.',
+  'pdf.error.fieldInvalid': 'Формулярът не приема една от стойностите: полето е отбелязано.',
+  'pdf.fields.invalid': 'Формулярът не приема тази стойност.',
+  'pdf.fields.invalid.format': 'Стойността не е във формата, който изисква формулярът.',
+  'pdf.fields.invalid.range': 'Трябва да е между {min} и {max}.',
+  'pdf.fields.invalid.min': 'Трябва да е {min} или повече.',
+  'pdf.fields.invalid.max': 'Трябва да е {max} или по-малко.',
+  'pdf.fields.hint': 'Например: {example}',
   'pdf.error.unknownLetters':
     'Шрифтът на този текст не посочва какви букви използва, затова текстът не може да бъде пренаписан. Може да бъде изтрит.',
   'pdf.edit.subsetShort': 'подмножество на шрифт',
@@ -3277,6 +3346,21 @@ export const bg: AppCatalog<typeof en> = {
     one: '1 страница нямаше изображение за разпознаване',
     other: '{count} страници нямаха изображение за разпознаване',
   },
+  // Validación a largo plazo (PAdES B-LT/B-LTA) desde el panel de firmas.
+  'pdf.ltv.title': 'Дългосрочно валидиране',
+  'pdf.ltv.help':
+    'Записва в PDF файла нужното, за да се проверят подписите след години и без връзка: веригата от сертификати и дали са отменени (PAdES B-LT). Подписаното не се променя.',
+  'pdf.ltv.stamp': 'Добавяне и на времеви печат на документа от {authority} (B-LTA)',
+  'pdf.ltv.run': 'Добавяне на дългосрочно валидиране',
+  'pdf.saved.ltv': 'Подписи с дългосрочно валидиране: {count}',
+  'pdf.saved.ltv.asked': 'Статуси на отмяна, проверени онлайн: {count}',
+  'pdf.saved.ltv.missing': 'Сертификати без статус на отмяна: {count}',
+  'pdf.saved.ltv.offline': 'Онлайн проверката за отмяна е изключена в тази инсталация',
+  'pdf.saved.ltv.stamped': 'Документът е с времеви печат (B-LTA)',
+  'pdf.error.noSignatures': 'Този документ няма подписи, към които да се добави валидиране.',
+  'pdf.error.timestampUnconfigured': 'Тази инсталация няма доставчик на времеви печати.',
+  'pdf.error.timestampUnavailable':
+    'Доставчикът на времеви печати не отговори. Опитайте отново по-късно.',
   'pdf.saved.pdfa.lost':
     'Документът вече не е PDF/A: тази промяна не отговаря на стандарта за архивиране и маркировката е премахната',
   'pdf.saved.pdfa.downgraded':
@@ -3313,6 +3397,13 @@ export const bg: AppCatalog<typeof en> = {
   'pdf.attachments.save': 'Запазване на файла',
   'pdf.attachments.saving': 'Запазване…',
   'pdf.attachments.failed': '{name} не можа да се извлече.',
+  'pdf.panel.portfolio': 'Портфолио',
+  'pdf.portfolio.note':
+    'Това е PDF портфолио: важното са файловете в него. Показаната страница е корицата му.',
+  'pdf.portfolio.initial': 'Начален документ',
+  'pdf.portfolio.emptyFolder': 'Празна папка',
+  'pdf.attachments.open': 'Отвори',
+  'pdf.attachments.openHint': 'Запазва копие в папка PDF на вашия Drive и го отваря тук.',
   'pdf.detect.help':
     'Този формуляр няма полета за попълване. Sytue може да ги намери по линиите и полетата, начертани на страницата.',
   'pdf.detect.run': 'Търсене на полета на страница {n}',
@@ -3324,6 +3415,7 @@ export const bg: AppCatalog<typeof en> = {
   'pdf.detect.unnamed': '(без етикет)',
   'pdf.detect.failed': 'Полетата не можаха да се потърсят.',
   'pdf.fields.export': 'Експортиране на данните',
+  'pdf.fields.reset': 'Нулиране',
   'pdf.fields.import': 'Импортиране на данни…',
   'pdf.fields.imported': 'Данните са импортирани',
   'pdf.meta.editTitle': 'Коригиране на свойствата на документа',

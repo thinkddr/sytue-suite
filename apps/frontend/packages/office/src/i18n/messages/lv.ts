@@ -2316,6 +2316,16 @@ export const lv: AppCatalog<typeof en> = {
   'pdf.password.help': 'Ievadiet paroli, ar kuru tas ir aizsargāts. Tā nekad netiek saglabāta.',
   'pdf.password.placeholder': 'Parole',
   'pdf.password.open': 'Atvērt',
+  // Abrir con certificado (Adobe.PubSec): no hay contraseña, hay destinatarios.
+  'pdf.certificate.title': 'Šis dokuments ir šifrēts sertifikātam',
+  'pdf.certificate.help':
+    'To var atvērt tikai ar sertifikātu kādai no personām, kurām tas ir šifrēts. Izvēlieties savu un ievadiet tā paroli: tā tiek izmantota tikai šī dokumenta atvēršanai un netiek saglabāta.',
+  'pdf.error.certificatePassword': 'Sertifikāta parole nav pareiza.',
+  'pdf.error.notRecipient':
+    'Šis dokuments nav šifrēts šim sertifikātam. Atveriet to ar sertifikātu kādai no personām, kurām tas tika nosūtīts.',
+  'pdf.error.notCertificateEncrypted': 'Šis dokuments nav šifrēts ar sertifikātu.',
+  'pdf.error.recipientUnusable':
+    'Vienu no sertifikātiem nevar izmantot dokumenta šifrēšanai: vajadzīga RSA vai eliptiskās līknes atslēga, kas atļauj šifrēšanu.',
   'pdf.tool.hand': 'Pārvietoties',
   'pdf.tool.highlight': 'Iezīmēt',
   'pdf.tool.underline': 'Pasvītrot',
@@ -2440,7 +2450,7 @@ export const lv: AppCatalog<typeof en> = {
   'pdf.kind.FreeText': 'Teksta lodziņš',
   'pdf.kind.Stamp': 'Zīmogs',
   'pdf.fields.xfaDynamic':
-    'Dinamiska XFA veidlapa: tās lapas ģenerē lasītājs, un šeit tās netiek rādītas. Aizpildītais tiek saglabāts, un Acrobat vai Foxit to parādīs veidlapā.',
+    'Dinamiska XFA veidlapa: tās lapas šeit tiek saliktas no veidnes, neizpildot tās skriptus (summas, lappušu numurus), tāpēc Acrobat vai Foxit var būt nelielas atšķirības. Aizpildītais tiek saglabāts tās datos.',
   'pdf.fields.empty': 'Šajā dokumentā nav veidlapas lauku.',
   'pdf.fields.checked': 'Atzīmēts',
   'pdf.fields.choose': 'Izvēlēties…',
@@ -2475,10 +2485,25 @@ export const lv: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite': 'Nepārbaudīts: dokumentam ir vairāk parakstu, nekā tiek pārbaudīts.',
   'pdf.verify.reason.serie_negativa': 'Nederīgs sertifikāts: negatīvs sērijas numurs.',
   'pdf.verify.reason.algoritmo_debil':
-    'Izmanto vecu algoritmu (SHA-1), kas vairs netiek uzskatīts par drošu: paraksts tiek pārbaudīts, taču netiek uzskatīts par pilnībā derīgu.',
+    'Izmanto vecu algoritmu (SHA-1 vai RSA ar atslēgu, kas īsāka par 1024 bitiem), kas vairs netiek uzskatīts par drošu: paraksts tiek pārbaudīts, taču netiek uzskatīts par pilnībā derīgu.',
   'pdf.verify.reason.revocado': 'Parakstītāja sertifikāts attiecīgajā brīdī bija atsaukts.',
   'pdf.verify.reason.formulario_relleno':
     'Pēc parakstīšanas tika aizpildīti tikai veidlapas lauki.',
+  'pdf.verify.trust': 'Uzticēšanās parakstītājam: {source}',
+  'pdf.verify.trustTimestamp': 'Uzticēšanās laika zīmogam: {source}',
+  'pdf.verify.source.anchors': 'iestatītie uzticamie sertifikāti',
+  'pdf.verify.source.eu': 'ES uzticamības saraksts ({country}, {provider}, {service})',
+  'pdf.verify.source.system': 'sistēmas saknes sertifikāts',
+  'pdf.verify.source.stale': 'Valsts sarakstam ({country}) jau vajadzēja būt atjaunotam.',
+  'pdf.verify.qualified': 'Kvalificēts paraksts saskaņā ar ES uzticamības sarakstu.',
+  'pdf.verify.euList.copy': 'ES uzticamības saraksts: kopija no {date}.',
+  'pdf.verify.euList.stale':
+    'ES uzticamības saraksts: kopijai no {date} jau vajadzēja būt atjaunotai.',
+  'pdf.verify.euList.offline':
+    'ES uzticamības saraksts: to neizdevās atjaunot; tiek izmantota saglabātā kopija no {date}.',
+  'pdf.verify.euList.none':
+    'ES uzticamības saraksts ir ieslēgts, taču vēl nav nevienas pārbaudītas kopijas, tāpēc tas netika ņemts vērā.',
+  'pdf.verify.euList.out': 'Valstu saraksti, kurus neizdevās pārbaudīt: {countries}.',
   'pdf.verify.reason.sin_atributos':
     'Parakstam nav parakstītu atribūtu (nav parakstīta laika vai satura veida).',
   'pdf.verify.certificate': '{subject}, izdevis {issuer}',
@@ -2487,6 +2512,26 @@ export const lv: AppCatalog<typeof en> = {
   'pdf.verify.noTimestamp': 'Nav laika zīmoga',
   'pdf.verify.notRevoked':
     'Nav atsaukts saskaņā ar dokumentā iegultajiem validācijas datiem ({date}).',
+  'pdf.verify.notRevokedOnline': 'Pārbaudīts tiešsaistē: nav atsaukts ({source}, {date}).',
+  'pdf.verify.revokedEmbedded':
+    'Atsaukts {date} saskaņā ar dokumentā iegultajiem validācijas datiem.',
+  'pdf.verify.revokedOnline': 'Pārbaudīts tiešsaistē: atsaukts {date} ({source}).',
+  'pdf.verify.revocationUnchecked':
+    'Tiešsaistē neizdevās pārbaudīt, vai sertifikāts ir atsaukts. Tas nepadara parakstu par nederīgu.',
+  'pdf.verify.revocationOnline':
+    'Ja dokumentā nav atsaukšanas datu, tiešsaistē tiek vaicāta iestāde, kas izdeva sertifikātu (OCSP, CRL).',
+  'pdf.verify.revocationReason.clave_comprometida':
+    'Iemesls: parakstītāja atslēga ir kompromitēta.',
+  'pdf.verify.revocationReason.autoridad_comprometida':
+    'Iemesls: izdevēja iestāde ir kompromitēta.',
+  'pdf.verify.revocationReason.afiliacion_cambiada':
+    'Iemesls: mainījušies turētāja dati vai piederība.',
+  'pdf.verify.revocationReason.sustituido': 'Iemesls: sertifikāts ir aizstāts.',
+  'pdf.verify.revocationReason.cese_de_actividad': 'Iemesls: darbības izbeigšana.',
+  'pdf.verify.revocationReason.suspendido': 'Iemesls: sertifikāts ir apturēts.',
+  'pdf.verify.revocationReason.privilegio_retirado': 'Iemesls: turētājam atņemta privilēģija.',
+  'pdf.verify.revocationReason.autoridad_atributos_comprometida':
+    'Iemesls: atribūtu iestāde ir kompromitēta.',
   'pdf.verify.changesAllowed': 'Pēc tam tika pievienoti tikai citi paraksti vai validācijas dati.',
   'pdf.verify.changesPages': 'Mainīts pēc parakstīšanas: lappuses {pages}.',
   'pdf.verify.changesObjects': 'Citas faila daļas mainījās pēc parakstīšanas.',
@@ -2518,6 +2563,13 @@ export const lv: AppCatalog<typeof en> = {
   'pdf.signatures.invalidate.confirm':
     'Šis dokuments ir parakstīts, un šo izmaiņu nevar pievienot, neskarot parakstīto saturu: ja turpināsiet, paraksti vairs nebūs derīgi. Tomēr saglabāt?',
   'pdf.signatures.invalidate.apply': 'Saglabāt un anulēt parakstus',
+  'pdf.error.letterUnavailable':
+    'Šajā tekstā ir burti, kurus šeit nevar uzrakstīt, tos nemainot (rakstības no labās uz kreiso vai ar savienotiem burtiem). Rediģējiet to programmā, kurā dokuments tika izveidots.',
+  'pdf.redact.unreadable.confirm':
+    'Aizklājamās zonas attēlu nevar nolasīt pa pikseļiem, tāpēc to var noņemt tikai pilnībā, tā vietā atstājot melnu taisnstūri. Vai noņemt visu attēlu?',
+  'pdf.redact.unreadable.apply': 'Noņemt visu attēlu',
+  'pdf.saved.lettersSubstituted': 'Burti ar aizstājējfontu: {count}',
+  'pdf.saved.imagesRemoved': 'Pilnībā noņemti attēli: {count}',
   'pdf.redact.clear': 'Notīrīt atzīmes',
   'pdf.redact.confirm':
     'Aizklāšana izdzēš no faila visu zem šiem apgabaliem – tekstu, attēlus un zīmējumus: to nevar atgūt, meklēt vai kopēt. Rezultāts tiek saglabāts kā jauns fails, un oriģināls paliek nemainīts. Vai turpināt?',
@@ -2600,6 +2652,17 @@ export const lv: AppCatalog<typeof en> = {
     'Atļaujas ir failā ierakstīts lūgums, nevis slēdzene: kas var atvērt dokumentu, var tās ignorēt. Patiešām aizsargā atvēršanas parole.',
   'pdf.dialog.proteger.metadata': 'Ko šis fails nes sev līdzi',
   'pdf.dialog.proteger.clean': 'Noņemt metadatus',
+  // Proteger con certificado: los destinatarios en vez de una contraseña.
+  'pdf.dialog.proteger.modo.contrasena': 'Ar paroli',
+  'pdf.dialog.proteger.modo.certificado': 'Ar sertifikātiem',
+  'pdf.dialog.proteger.recipients': 'Kas to varēs atvērt',
+  'pdf.dialog.proteger.recipientsHelp':
+    'Izvēlieties katras personas sertifikātu (.cer, .crt vai .pem). Atvērt to varēs tikai viņi, katrs ar savu .p12: nav paroles, ko kopīgot. Pievienojiet arī savu, ja vēlaties to atvērt pats.',
+  'pdf.dialog.proteger.notCertificate':
+    '“{v}” nav sertifikāts: izvēlieties .cer, .crt vai .pem failu.',
+  'pdf.dialog.proteger.removeRecipient': 'Noņemt {v}',
+  'pdf.dialog.proteger.certTruth':
+    'Atļaujas ir failā ierakstīts lūgums, nevis slēdzene: kas var atvērt dokumentu, var tās ignorēt. Patiesi to aizsargā tas, ka to atver tikai šie sertifikāti.',
   'pdf.dialog.firmar.title': 'Parakstīt ar sertifikātu',
   'pdf.dialog.firmar.sistema.buscar': 'Izmantot šī datora vai kartes sertifikātu',
   'pdf.dialog.firmar.sistema.buscando': 'Notiek sertifikātu meklēšana…',
@@ -2872,7 +2935,14 @@ export const lv: AppCatalog<typeof en> = {
   'pdf.edit.fits': 'Ietilpst {pt} pt',
   'pdf.edit.unknownLettersShort': 'nezināmi burti',
   'pdf.error.xfaDynamic':
-    'Šī ir dinamiska XFA veidlapa (LiveCycle): tās lapas ģenerē lasītājs, un šeit to nevar aizpildīt.',
+    'Šo dinamisko XFA veidlapu (LiveCycle) šeit nevar aizpildīt: nevienu tās veidnes lauku neizdevās interpretēt.',
+  'pdf.error.fieldInvalid': 'Veidlapa nepieņem vienu no vērtībām: lauks ir atzīmēts.',
+  'pdf.fields.invalid': 'Veidlapa nepieņem šo vērtību.',
+  'pdf.fields.invalid.format': 'Vērtība nav veidlapas prasītajā formātā.',
+  'pdf.fields.invalid.range': 'Jābūt no {min} līdz {max}.',
+  'pdf.fields.invalid.min': 'Jābūt vismaz {min}.',
+  'pdf.fields.invalid.max': 'Jābūt ne vairāk kā {max}.',
+  'pdf.fields.hint': 'Piemēram: {example}',
   'pdf.error.unknownLetters':
     'Šī teksta fonts nenorāda, kādus burtus tas izmanto, tāpēc tekstu nevar pārrakstīt. To var izdzēst.',
   'pdf.edit.subsetShort': 'fonta apakškopa',
@@ -3271,6 +3341,21 @@ export const lv: AppCatalog<typeof en> = {
     one: '{count} lappusē nebija atpazīstama attēla',
     other: '{count} lappusēs nebija atpazīstama attēla',
   },
+  // Validación a largo plazo (PAdES B-LT/B-LTA) desde el panel de firmas.
+  'pdf.ltv.title': 'Ilgtermiņa validācija',
+  'pdf.ltv.help':
+    'Saglabā PDF failā visu nepieciešamo, lai parakstus varētu pārbaudīt arī pēc gadiem bez savienojuma: sertifikātu ķēdi un to atsaukšanas statusu (PAdES B-LT). Parakstītais saturs nemainās.',
+  'pdf.ltv.stamp': 'Pievienot dokumentam arī laika zīmogu no {authority} (B-LTA)',
+  'pdf.ltv.run': 'Pievienot ilgtermiņa validāciju',
+  'pdf.saved.ltv': 'Paraksti ar ilgtermiņa validāciju: {count}',
+  'pdf.saved.ltv.asked': 'Tiešsaistē noskaidrotie atsaukšanas statusi: {count}',
+  'pdf.saved.ltv.missing': 'Sertifikāti bez atsaukšanas statusa: {count}',
+  'pdf.saved.ltv.offline': 'Atsaukšanas pārbaude tiešsaistē šajā instalācijā ir izslēgta',
+  'pdf.saved.ltv.stamped': 'Dokumentam pievienots laika zīmogs (B-LTA)',
+  'pdf.error.noSignatures': 'Šim dokumentam nav parakstu, kuriem pievienot validāciju.',
+  'pdf.error.timestampUnconfigured': 'Šajā instalācijā nav laika zīmogošanas iestādes.',
+  'pdf.error.timestampUnavailable':
+    'Laika zīmogošanas iestāde neatbildēja. Mēģiniet vēlreiz vēlāk.',
   'pdf.saved.pdfa.lost':
     'Dokuments vairs nav PDF/A: šīs izmaiņas neatbilst arhivēšanas standartam, tāpēc atzīme ir noņemta',
   'pdf.saved.pdfa.downgraded':
@@ -3307,6 +3392,13 @@ export const lv: AppCatalog<typeof en> = {
   'pdf.attachments.save': 'Saglabāt failu',
   'pdf.attachments.saving': 'Notiek saglabāšana…',
   'pdf.attachments.failed': 'Neizdevās izgūt: {name}.',
+  'pdf.panel.portfolio': 'Portfelis',
+  'pdf.portfolio.note':
+    'Šis ir PDF portfelis: svarīgi ir tajā esošie faili. Redzamā lapa ir tā titullapa.',
+  'pdf.portfolio.initial': 'Sākuma dokuments',
+  'pdf.portfolio.emptyFolder': 'Tukša mape',
+  'pdf.attachments.open': 'Atvērt',
+  'pdf.attachments.openHint': 'Saglabā kopiju jūsu Drive mapē PDF un atver to šeit.',
   'pdf.detect.help':
     'Šai veidlapai nav aizpildāmu lauku. Sytue var tos atrast pēc lappusē uzzīmētajām līnijām un lodziņiem.',
   'pdf.detect.run': 'Atrast laukus {n}. lappusē',
@@ -3317,6 +3409,7 @@ export const lv: AppCatalog<typeof en> = {
   'pdf.detect.unnamed': '(bez etiķetes)',
   'pdf.detect.failed': 'Laukus neizdevās meklēt.',
   'pdf.fields.export': 'Eksportēt datus',
+  'pdf.fields.reset': 'Atiestatīt',
   'pdf.fields.import': 'Importēt datus…',
   'pdf.fields.imported': 'Dati importēti',
   'pdf.meta.editTitle': 'Labot dokumenta rekvizītus',

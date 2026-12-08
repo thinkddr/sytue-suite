@@ -213,7 +213,7 @@ export function TagsModal({ t, tags, onClose, onSave, onDelete }: Props): JSX.El
                     {tag.states.map((s) => (
                       <span
                         key={s.id}
-                        class="rounded-full px-2 py-0.5 text-sm text-[var(--sytue-on-primary)]"
+                        class="rounded-sm px-2 py-0.5 text-sm text-[var(--sytue-on-primary)]"
                         style={{ background: colorDeUsuario(s.color) ?? s.color }}
                       >
                         {s.emoji ? `${s.emoji} ` : ''}

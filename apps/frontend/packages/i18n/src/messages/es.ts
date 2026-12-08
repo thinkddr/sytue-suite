@@ -77,8 +77,14 @@ export const es: Catalog = {
   'vault.emptyBody':
     'Los datos que esta app cifró con la clave perdida se borrarán de Sytue y se creará una clave nueva. El resto de tu cuenta no se toca. No se puede deshacer.',
   'vault.emptyUnderstood': 'Entiendo que se borrarán los datos cifrados con la clave perdida',
+  'vault.emptyMailBody':
+    'Se borra el correo cifrado de esta app en Sytue y se crea una clave nueva. Mail vuelve a empezar con la copia que guardó el servidor cuando tu correo pasó al cifrado; si nació cifrado, empieza vacío. Se pierde lo que solo está en la bóveda: el correo que te ha llegado desde que está en ella, la copia de lo que has enviado y lo que hayas cambiado (carpetas, borradores, firmas y filtros). Los envíos programados que no han salido no saldrán. Los ajustes de este dispositivo y el resto de tu cuenta no se tocan. No se puede deshacer.',
+  'vault.emptyMailUnderstood':
+    'Entiendo que se borra el correo recibido y lo hecho en Mail desde que está en la bóveda',
   'vault.failed':
     'No se pudieron abrir los datos cifrados. Vuelve a intentarlo o vuelve a entrar en Sytue ID. Si la clave se perdió, puedes vaciar los datos cifrados de esta app.',
+  'vault.failedMail':
+    'No se pudo abrir tu correo cifrado. Vuelve a intentarlo o vuelve a entrar en Sytue ID. Si sigue sin abrir, puedes vaciarlo; antes verás qué se pierde.',
   'vault.accessDenied':
     'Tu cuenta no tiene acceso ahora mismo a sus datos cifrados en esta organización. Si crees que es un error, habla con quien gestiona tu organización.',
   'vault.moreInfo': 'Más información',

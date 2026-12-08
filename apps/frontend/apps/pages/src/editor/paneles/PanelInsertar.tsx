@@ -259,9 +259,7 @@ export function PanelInsertar({
     <div class="flex h-full flex-col overflow-y-auto p-3">
       {/* Bloques individuales */}
       <div class="mb-4">
-        <h3 class="text-text-muted mb-2 text-[11px] font-semibold tracking-wider uppercase">
-          Bloques y componentes
-        </h3>
+        <h3 class="text-text-muted mb-2 text-xs font-semibold">Bloques y componentes</h3>
         <div class="grid grid-cols-2 gap-2">
           {BLOQUES.map((b) => (
             <button
@@ -299,9 +297,7 @@ export function PanelInsertar({
 
       {componentes.length > 0 && (
         <div class="mb-4">
-          <h3 class="text-text-muted mb-2 text-[11px] font-semibold tracking-wider uppercase">
-            Componentes guardados
-          </h3>
+          <h3 class="text-text-muted mb-2 text-xs font-semibold">Componentes guardados</h3>
           <div class="flex flex-col gap-2">
             {componentes.map((componente) => (
               <button
@@ -320,9 +316,7 @@ export function PanelInsertar({
 
       {/* Secciones de plantilla */}
       <div class="mb-4">
-        <h3 class="text-text-muted mb-2 text-[11px] font-semibold tracking-wider uppercase">
-          Secciones de página
-        </h3>
+        <h3 class="text-text-muted mb-2 text-xs font-semibold">Secciones de página</h3>
         <div class="flex flex-col gap-2">
           <button
             type="button"

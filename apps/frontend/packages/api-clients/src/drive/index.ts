@@ -302,6 +302,28 @@ export interface ShareLink {
   subject: string;
 }
 
+/**
+ * Una entrada de «Lo que sigue en el servidor» (ADR 0091): lo personal de quien ya
+ * está en la bóveda que el servidor sigue sirviendo —porque está compartido o porque
+ * no se capturó— o que ha cambiado desde que se capturó. Solo las raíces: lo que no
+ * tiene su carpeta en la lista, más lo que tiene un share propio.
+ */
+export interface ServerItem {
+  id: string;
+  kind: 'file' | 'folder';
+  name: string;
+  /** Ruta en el Drive del servidor; vacía si su carpeta no se pudo resolver. */
+  path: string;
+  /** Él o una carpeta por encima tiene un share vivo: la valla lo deja escribir. */
+  shared: boolean;
+  /** Los shares vivos de ESTE elemento, para revocarlos (no los heredados). */
+  shares: ShareLink[];
+  /** Se capturó al empezar la bóveda: hay una copia allí, de ese momento. */
+  enBoveda: boolean;
+  /** Capturado, pero hoy distinto de la captura: la versión nueva solo está aquí. */
+  cambiado: boolean;
+}
+
 export interface CreateShareInput {
   path: string;
   password?: string;
@@ -436,6 +458,18 @@ interface RawShare {
   /** true si el enlace está protegido por contraseña (el hash nunca viaja). */
   has_password?: boolean;
   expires_at?: string;
+}
+
+/** Entrada de /private-storage/server-items tal y como la emite el servicio Go. */
+interface RawServerItem {
+  id: string;
+  kind: 'file' | 'folder';
+  name: string;
+  path: string;
+  shared: boolean;
+  shares?: RawShare[];
+  en_boveda: boolean;
+  cambiado: boolean;
 }
 
 /** Hijos de una carpeta (respuesta de /folders/{id}/children). */
@@ -1277,6 +1311,29 @@ export class DriveClient {
   /** Revoca un enlace compartido. */
   async revokeShare(shareId: string): Promise<void> {
     await this.http.request({ method: 'DELETE', path: `/shares/${encodeURIComponent(shareId)}` });
+  }
+
+  /**
+   * «Lo que sigue en el servidor» de quien ya está en la bóveda (ADR 0091). Es lo que
+   * le deja ver y dejar de compartir lo que comparte aunque no pueda abrir la bóveda,
+   * así que no lleva la cabecera de ámbito del transporte de la migración: es una
+   * lectura más de su Drive. Fuera de la bóveda el servicio contesta con la lista vacía.
+   */
+  async serverItems(): Promise<ServerItem[]> {
+    const r = await this.http.json<{ items?: RawServerItem[] }>({
+      path: '/private-storage/server-items',
+    });
+    return (r.items ?? []).map((it) => ({
+      id: it.id,
+      kind: it.kind,
+      name: it.name,
+      path: it.path,
+      shared: it.shared,
+      // Cada share con la ruta de SU elemento: es la que pinta la lista de compartir.
+      shares: (it.shares ?? []).map((s) => this.toShareLink(s, it.path)),
+      enBoveda: it.en_boveda,
+      cambiado: it.cambiado,
+    }));
   }
 
   private toShareLink(s: RawShare, path: string, url?: string): ShareLink {

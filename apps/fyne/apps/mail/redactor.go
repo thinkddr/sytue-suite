@@ -337,7 +337,7 @@ func (f *fichaAdjunto) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &fichaAdjuntoRenderer{
 		f:      f,
-		caja:   ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("bg-subtle", v), tema.RadioPill),
+		caja:   ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("bg-subtle", v), tema.RadioMD),
 		nombre: ui.Texto(f.nombre, tema.TextoSM, ui.Normal, tema.Color("text", v)),
 		tamano: ui.Texto(f.tamano, tema.TextoSM, ui.Normal, tema.Color("text-subtle", v)),
 	}

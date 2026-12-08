@@ -23,7 +23,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -244,17 +243,7 @@ func run(ctx context.Context, cfg idhttp.Config, logger *slog.Logger, capturados
 	}
 	st.SetExternalAccessGuard(roomsAccess)
 	if roomsAccess.Apply != nil {
-		dispatcher := events.NewDispatcher(pool, func(ctx context.Context, ev events.Event) error {
-			var change store.MatrixAccessChange
-			if err := json.Unmarshal(ev.Payload, &change); err != nil {
-				return err
-			}
-			return roomsAccess.Apply(ctx, change)
-		}, events.DispatcherConfig{
-			Channels: []events.Channel{store.MatrixAccessChannel},
-			Types:    []string{store.MatrixAccessActive}, PollInterval: time.Second,
-			MaxAttempts: -1,
-		})
+		dispatcher := idhttp.RepartidorMatrix(pool, roomsAccess)
 		go func() { _ = dispatcher.Run(ctx) }()
 	}
 	// A partir de aquí los avisos y errores se guardan y la consola de

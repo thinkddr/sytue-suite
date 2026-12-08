@@ -17,7 +17,7 @@ export const fr: AppCatalog<typeof en> = {
   'checkup.dos_pasos':
     'La validation en deux étapes est désactivée : votre mot de passe suffit pour entrer.',
   'checkup.recuperacion':
-    'Aucun e-mail ni téléphone de récupération : si vous perdez l’accès, impossible de revenir.',
+    'Sans clé d’accès ni e-mail de récupération hors de Sytue, oublier votre mot de passe peut vous laisser dehors : une boîte Sytue ne s’ouvre pas sans être connecté. Ajoutez l’un des deux ; avec une clé d’accès, vous vous connectez sans mot de passe.',
   'checkup.sesiones': 'Sessions ouvertes sur d’autres appareils : {count}',
   'checkup.contrasenas_app': 'Mots de passe d’application inutilisés depuis 90 jours : {count}',
   'checkup.dispositivos': 'Appareils de confiance non vus depuis 90 jours : {count}',
@@ -90,6 +90,18 @@ export const fr: AppCatalog<typeof en> = {
   // --- Seguridad ---
   'security.title': 'Sécurité',
   'security.failed': 'Une erreur est survenue. Réessayez.',
+  'security.too_many': 'Trop de tentatives. Patientez quelques minutes et réessayez.',
+  'security.password.not_valid':
+    'Le nouveau mot de passe ne remplit pas les conditions. Vérifiez la liste et réessayez.',
+  'security.mfa.not_verified': 'Le code ou le mot de passe est incorrect.',
+  'security.mfa.already_on':
+    'La validation en deux étapes est déjà activée. Désactivez-la avant de la configurer à nouveau.',
+  'security.mfa.code_wrong':
+    "Ce code est incorrect. Vérifiez l'heure de votre appareil et réessayez.",
+  'security.mfa.no_setup': "Aucune configuration n'est en cours. Recommencez.",
+  'security.mfa.not_on': "La validation en deux étapes n'est pas activée.",
+  'security.passkeys.only_factor':
+    "Cette clé d'accès est votre seul moyen de terminer la validation en deux étapes. Configurez d'abord une application d'authentification, ou désactivez la validation en deux étapes.",
   'security.password.title': 'Mot de passe',
   'security.password.warning': 'Le changer ferme la session partout, ici compris.',
   'security.password.current': 'Mot de passe actuel',
@@ -123,6 +135,8 @@ export const fr: AppCatalog<typeof en> = {
     'Pour la désactiver, saisissez un code valide ou votre mot de passe.',
   'security.mfa.code_or_password': "Code de l'application",
   'security.mfa.new_codes': 'Nouveaux codes de secours',
+  'security.mfa.reautenticar':
+    'Activer la validation en deux étapes ou générer de nouveaux codes de récupération n’est possible que peu après la connexion. Reconnectez-vous et recommencez.',
   'security.codes.title': 'Codes de secours',
   'security.codes.once':
     'Affichés une seule fois. Gardez-les en lieu sûr : chacun ne sert qu’une fois.',
@@ -218,6 +232,10 @@ export const fr: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Cette clé est déjà enregistrée sur ce compte.',
   'security.passkeys.no_soportado': "Ce navigateur ne prend pas en charge les clés d'accès.",
   'security.passkeys.error': "La clé n'a pas pu être ajoutée. Réessayez.",
+  'security.passkeys.reautenticar':
+    "Ajouter ou retirer une clé d'accès n'est possible que dans les cinq minutes qui suivent la connexion. Reconnectez-vous et réessayez.",
+  'security.passkeys.sin_prf':
+    "Clé d'accès ajoutée. Elle permet de se connecter, mais elle ne peut pas ouvrir vos données chiffrées : cet authentificateur ou ce navigateur ne le permet pas. Ajoutez-en une autre ; celle de cet appareil convient généralement.",
 
   // --- Plan y almacenamiento (cuentas personales) ---
   'plan.title': 'Forfait et stockage',

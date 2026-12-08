@@ -15,7 +15,7 @@ export const cs: AppCatalog<typeof en> = {
   'checkup.all_good': 'Vše v pořádku: váš účet je dobře chráněn.',
   'checkup.dos_pasos': 'Dvoufázové ověření je vypnuté: k účtu stačí samotné heslo.',
   'checkup.recuperacion':
-    'Chybí e-mail i telefon pro obnovení: při ztrátě přístupu nebude cesta zpět.',
+    'Bez přístupového klíče nebo e-mailu pro obnovení mimo Sytue vás zapomenuté heslo může nechat venku: schránka v Sytue se bez přihlášení neotevře. Přidejte jedno nebo druhé; s přístupovým klíčem se přihlásíte bez hesla.',
   'checkup.sesiones': 'Relace otevřené na jiných zařízeních: {count}',
   'checkup.contrasenas_app': 'Hesla aplikací nepoužitá 90 dní: {count}',
   'checkup.dispositivos': 'Důvěryhodná zařízení neviděná 90 dní: {count}',
@@ -82,6 +82,18 @@ export const cs: AppCatalog<typeof en> = {
     'Váš uložený podpis bude smazán. Již podepsané dokumenty ho zachovají; při příštím ručním podpisu ho budete muset nakreslit znovu.',
   'security.title': 'Zabezpečení',
   'security.failed': 'Něco se pokazilo. Zkuste to znovu.',
+  'security.too_many': 'Příliš mnoho pokusů. Počkejte několik minut a zkuste to znovu.',
+  'security.password.not_valid':
+    'Nové heslo nesplňuje požadavky. Zkontrolujte seznam a zkuste to znovu.',
+  'security.mfa.not_verified': 'Kód nebo heslo nejsou správné.',
+  'security.mfa.already_on':
+    'Dvoufázové ověření je už zapnuté. Než ho nastavíte znovu, vypněte ho.',
+  'security.mfa.code_wrong':
+    'Tento kód není správný. Zkontrolujte čas na zařízení a zkuste to znovu.',
+  'security.mfa.no_setup': 'Neprobíhá žádné nastavení. Začněte znovu.',
+  'security.mfa.not_on': 'Dvoufázové ověření není zapnuté.',
+  'security.passkeys.only_factor':
+    'Tento přístupový klíč je váš jediný způsob, jak dokončit dvoufázové ověření. Nejdřív nastavte ověřovací aplikaci, nebo dvoufázové ověření vypněte.',
   'security.password.title': 'Heslo',
   'security.password.warning': 'Změna vás odhlásí všude, včetně tohoto místa.',
   'security.password.current': 'Aktuální heslo',
@@ -115,6 +127,8 @@ export const cs: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Pro vypnutí zadejte aktuální kód nebo své heslo.',
   'security.mfa.code_or_password': 'Kód z aplikace',
   'security.mfa.new_codes': 'Nové kódy pro obnovení',
+  'security.mfa.reautenticar':
+    'Zapnout dvoufázové ověření nebo vytvořit nové záchranné kódy lze jen krátce po přihlášení. Přihlaste se znovu a zkuste to ještě jednou.',
   'security.codes.title': 'Kódy pro obnovení',
   'security.codes.once':
     'Zobrazí se jen jednou. Uložte je na bezpečné místo: každý funguje jen jedenkrát.',
@@ -198,6 +212,10 @@ export const cs: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Tento klíč je na tomto účtu už zaregistrován.',
   'security.passkeys.no_soportado': 'Tento prohlížeč přístupové klíče nepodporuje.',
   'security.passkeys.error': 'Přístupový klíč se nepodařilo přidat. Zkuste to znovu.',
+  'security.passkeys.reautenticar':
+    'Přidat nebo odebrat přístupový klíč lze jen do pěti minut od přihlášení. Přihlaste se znovu a zkuste to ještě jednou.',
+  'security.passkeys.sin_prf':
+    'Přístupový klíč byl přidán. Slouží k přihlášení, ale nemůže otevřít vaše šifrovaná data: tento ověřovač nebo tento prohlížeč to nepodporuje. Přidejte další; klíč tohoto zařízení obvykle stačí.',
   'plan.title': 'Tarif a úložiště',
   'plan.loading': 'Načítání vašeho tarifu…',
   'plan.free': 'Bezplatný tarif',

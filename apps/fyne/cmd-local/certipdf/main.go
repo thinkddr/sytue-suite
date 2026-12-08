@@ -104,11 +104,19 @@ func main() {
 	p.Almacenes = certificados.DelSistema
 	firma := nuevosAjustesFirma(l)
 	firma.pantalla(p, propio(idioma, "anclasTitulo"))
-	// La autoridad de sellado y las anclas, también en Ajustes (la pestaña de CertiPDF).
+	// La revocación en línea al verificar, apagada hasta que la persona la encienda (ADR 0093).
+	revocacion := nuevaRevocacionLocal(firma)
+	revocacion.pantalla(p)
+	// La autoridad de sellado, las anclas y la revocación, también en Ajustes (la pestaña de CertiPDF).
 	l.AjustesDeLaApp("CertiPDF", func(fyne.Window) fyne.CanvasObject { return p.AjustesLocales() })
 	ocr := nuevoReconocedor(ia.leer)
 	p.NotaOCR = func() string { return notaOCR(ocr, idioma) }
-	pdf.ConLocal(api.PDFLocal{Sello: firma.opcionesSello, Anclas: firma.pool, Reconocedor: ocr})
+	// La lista de confianza de la UE no se ofrece aquí (ADR 0094): pediría a la persona
+	// los certificados de la Comisión y abriría en el portero un destino por país.
+	pdf.ConLocal(api.PDFLocal{
+		Sello: firma.opcionesSello, Anclas: firma.pool, Reconocedor: ocr,
+		Revocacion: revocacion.motor, RaicesSistema: firma.raicesSistema,
+	})
 
 	c := &control{a: a, l: l, w: w, t: tr, pdf: pdf, disco: disco, p: p}
 	p.AlVolver = c.portada

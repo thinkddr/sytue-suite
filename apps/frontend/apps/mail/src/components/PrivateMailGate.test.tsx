@@ -151,6 +151,55 @@ test('ante la duda, sin Matrix retirada, se abre Matrix sin la oferta de vaciar'
   expect(pedidos).toBe(1);
 });
 
+async function hasta(check: () => boolean): Promise<void> {
+  const fin = Date.now() + 4000;
+  while (!check()) {
+    if (Date.now() > fin) throw new Error('la puerta no llegó al estado esperado');
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+  }
+}
+
+// La duda pudo ser solo la red, y con el correo ya en la bóveda Matrix no abre nunca:
+// si Matrix no abre, «Reintentar» vuelve a preguntar a Rooms sin recargar la página,
+// como la app nativa (`correoMatrixDudoso`), en vez del de Matrix, que solo insiste
+// con Matrix. Ni ahí ni después se ofrece vaciar.
+//
+// VISTO EN ROJO (2026-12-06), sin avisar a mano del fallo de Matrix: «error: la puerta
+// no llegó al estado esperado» (se quedaba en el «Reintentar» de Matrix).
+test('ante la duda, si Matrix no abre, «Reintentar» vuelve a preguntar a Rooms', async () => {
+  // Sin red: ni Rooms contesta ni el arranque de Matrix llega.
+  const host = await pintar();
+  await hasta(() => host.textContent?.includes(en['privateMail.vaultMoveCheckFailed']) ?? false);
+  expect(host.textContent).not.toContain(en['privateMail.handoverOffer']);
+  expect(botones(host)).toEqual([en['common.retry']]);
+  const antes = pedidos;
+  expect(rutas.filter((r) => r.endsWith('/api/matrix/storage/authority/'))).toHaveLength(1);
+
+  // Rooms contesta ahora: se sigue por ahí, sin haber recargado nada.
+  respuestas.push(retirada);
+  await act(async () => {
+    [...host.querySelectorAll('button')][0]!.click();
+  });
+  await hasta(
+    () => host.querySelector('h1')?.textContent === en['privateMail.vaultMoveRetiredTitle'],
+  );
+  expect(pedidos).toBe(antes + 1);
+  expect(rutas.filter((r) => r.endsWith('/api/matrix/storage/authority/'))).toHaveLength(2);
+});
+
+// Apagar el conmutador (la vuelta atrás) no quita esa salida a la duda.
+//
+// VISTO EN ROJO (2026-12-06), llevando a mano la duda a `destinoSinConmutador`: «error:
+// la puerta no llegó al estado esperado».
+test('con el conmutador apagado, la duda también vuelve a preguntar si Matrix no abre', async () => {
+  const host = await pintar(false);
+  await hasta(() => host.textContent?.includes(en['privateMail.vaultMoveCheckFailed']) ?? false);
+  expect(botones(host)).toEqual([en['common.retry']]);
+  expect(host.textContent).not.toContain(en['privateMail.handoverOffer']);
+});
+
 test('sin acceso (el 403 `storage_access_denied`) se explica, no se reintenta a ciegas', async () => {
   // VISTO EN ROJO (2026-12-06), antes de leer el 403: «Expected to contain: "Your
   // account doesn’t have access to its encrypted data in this organization right

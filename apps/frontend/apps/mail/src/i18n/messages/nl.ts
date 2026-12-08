@@ -636,6 +636,29 @@ export const nl: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Het is te laat om te annuleren; het bericht is al verzonden',
   'scheduled.timeUpdated': 'Tijd bijgewerkt',
   'scheduled.rescheduleGone': 'Het is te laat om de tijd te wijzigen; het bericht is al verzonden',
+  'scheduled.skippedTitle': 'Worden niet verzonden',
+  'scheduled.skippedTraspaso':
+    'Niet verzonden: geannuleerd toen je e-mail naar de kluis werd overgezet of toen de kluis werd geleegd. Is het nog nodig, schrijf het dan opnieuw.',
+  'scheduled.skippedDudoso':
+    'Misschien is het verzonden. Kijk bij Verzonden voordat je het opnieuw schrijft.',
+  'scheduled.skippedCancelando':
+    'Wordt geannuleerd: vanaf hier wordt het niet verzonden, en het wordt geannuleerd zodra de verzendserver reageert.',
+  'scheduled.skippedNoVale': 'Kan niet van hieruit worden verzonden.',
+  'scheduled.skippedDiscard': 'Uit de lijst verwijderen',
+  'scheduled.skippedDiscardError':
+    'Kon niet uit de lijst worden verwijderd. Probeer het later opnieuw.',
+  'scheduled.skippedNotice': 'Er zijn verzendingen om na te kijken in Geplande verzendingen.',
+  'scheduled.skippedView': 'Bekijken',
+  'scheduled.retainedTitle': 'Van de server, niet verzonden',
+  'scheduled.retainedBody':
+    'Deze stonden in de wachtrij van de server toen je e-mail naar de kluis werd overgezet, en ze worden niet vanzelf verzonden.',
+  'scheduled.retainedSend': 'Verzenden',
+  'scheduled.retainedConfirmNow': 'Het wordt nu verzonden.',
+  'scheduled.retainedConfirmAt': 'Het wordt verzonden op {date}.',
+  'scheduled.retainedQueued': 'Klaar: het wordt op het geplande tijdstip verzonden.',
+  'scheduled.retainedAlready':
+    'Verzenden is al aangevraagd, hier of op een ander apparaat, en kan niet opnieuw worden aangevraagd.',
+  'scheduled.retainedError': 'Verzenden is niet gelukt. Probeer het later opnieuw.',
   'labels.title': 'Labels',
   'labels.whatTitle': 'Wat een label is',
   'labels.whatBody':

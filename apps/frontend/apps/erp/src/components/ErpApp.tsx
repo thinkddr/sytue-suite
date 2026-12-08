@@ -2426,7 +2426,7 @@ export function Lista({
                         scope="col"
                         aria-sort={activa ? (orden.asc ? 'ascending' : 'descending') : 'none'}
                         class={cx(
-                          'sytue-overline text-text px-3 py-2.5 font-bold',
+                          'sytue-overline text-text-muted px-3 py-2.5',
                           campo && alineadoDerecha(campo.tipo) ? 'text-right' : 'text-left',
                         )}
                       >
@@ -2441,7 +2441,7 @@ export function Lista({
                                   : { campo: col, asc: true },
                             )
                           }
-                          class="sytue-focus-ring hover:text-text -mx-1 inline-flex items-center rounded px-1 tracking-wider"
+                          class="sytue-focus-ring hover:text-text -mx-1 inline-flex items-center rounded px-1"
                         >
                           {rotulo || t('list.sortBy')}
                           <span
@@ -3253,9 +3253,7 @@ export function Ficha({
 
             {/* Stepper de etapas (Pipeline) */}
             <div class="flex flex-wrap items-center gap-1 text-xs">
-              <span class="text-text-subtle mr-1 text-xs tracking-wider uppercase">
-                {t('form.pipeline')}:
-              </span>
+              <span class="text-text-subtle mr-1 text-xs">{t('form.pipeline')}:</span>
               {modelo.estados.map((st) => {
                 const activo = estadoActual === st.valor;
                 return (
@@ -3333,9 +3331,7 @@ export function Ficha({
 
         {asientos.length > 0 ? (
           <section class="mt-6">
-            <h3 class="text-text-subtle mb-2 text-xs font-semibold tracking-wide uppercase">
-              {t('nav.ledger')}
-            </h3>
+            <h3 class="text-text-subtle mb-2 text-xs font-semibold">{t('nav.ledger')}</h3>
             <div class="space-y-2">
               {asientos.map((a) => (
                 <div key={a.id}>
@@ -3419,9 +3415,7 @@ export function Ficha({
         {registro ? (
           <section class="border-border mt-6 border-t pt-4 text-xs">
             <div class="mb-2 flex items-center justify-between">
-              <h3 class="text-text-muted text-xs font-medium tracking-wider uppercase">
-                {t('form.auditTitle')}
-              </h3>
+              <h3 class="text-text-muted text-xs font-medium">{t('form.auditTitle')}</h3>
               <button
                 type="button"
                 class="text-primary cursor-pointer text-xs hover:underline"
@@ -4174,7 +4168,7 @@ export function Bienvenida({
             <h1 class="text-text sytue-h4 tracking-tight">
               {userName ? t('dashboard.greeting', { name: userName }) : t('nav.home')}
             </h1>
-            <span class="border-border bg-bg-subtle text-text-muted inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold">
+            <span class="border-border bg-bg-subtle text-text-muted inline-flex items-center rounded-sm border px-2.5 py-0.5 text-xs font-semibold">
               {t('dashboard.modulesCount', {
                 active: String(activos.length),
                 total: String(modulos.length),

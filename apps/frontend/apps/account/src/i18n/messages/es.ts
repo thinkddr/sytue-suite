@@ -16,7 +16,7 @@ export const es: AppCatalog<typeof en> = {
   'checkup.dos_pasos':
     'La verificación en dos pasos está desactivada: basta tu contraseña para entrar.',
   'checkup.recuperacion':
-    'Sin correo ni móvil de recuperación: si pierdes el acceso, no habrá forma de volver.',
+    'Sin una clave de acceso ni un correo de recuperación fuera de Sytue, olvidar la contraseña puede dejarte fuera: un buzón de Sytue no se abre sin haber entrado. Añade cualquiera de los dos; con la clave de acceso entras sin contraseña.',
   'checkup.sesiones': 'Sesiones abiertas en otros equipos: {count}',
   'checkup.contrasenas_app': 'Contraseñas de aplicación sin uso en 90 días: {count}',
   'checkup.dispositivos': 'Dispositivos de confianza sin verse en 90 días: {count}',
@@ -89,6 +89,18 @@ export const es: AppCatalog<typeof en> = {
   // --- Seguridad ---
   'security.title': 'Seguridad',
   'security.failed': 'Algo ha fallado. Inténtalo de nuevo.',
+  'security.too_many': 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.',
+  'security.password.not_valid':
+    'La contraseña nueva no cumple los requisitos. Revisa la lista e inténtalo de nuevo.',
+  'security.mfa.not_verified': 'El código o la contraseña no son correctos.',
+  'security.mfa.already_on':
+    'La verificación en dos pasos ya está activada. Desactívala antes de configurarla otra vez.',
+  'security.mfa.code_wrong':
+    'Ese código no es correcto. Comprueba la hora del dispositivo e inténtalo de nuevo.',
+  'security.mfa.no_setup': 'No hay ninguna configuración en curso. Empieza de nuevo.',
+  'security.mfa.not_on': 'La verificación en dos pasos no está activada.',
+  'security.passkeys.only_factor':
+    'Esta clave de acceso es tu única forma de completar la verificación en dos pasos. Configura antes una aplicación de autenticación o desactiva la verificación en dos pasos.',
   'security.password.title': 'Contraseña',
   'security.password.warning': 'Cambiarla cierra la sesión en todas partes, también aquí.',
   'security.password.current': 'Contraseña actual',
@@ -121,6 +133,8 @@ export const es: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Para desactivarla, escribe un código vigente o tu contraseña.',
   'security.mfa.code_or_password': 'Código de la aplicación',
   'security.mfa.new_codes': 'Códigos de recuperación nuevos',
+  'security.mfa.reautenticar':
+    'Activar la verificación en dos pasos o sacar códigos de recuperación nuevos solo se puede poco después de entrar. Vuelve a entrar e inténtalo otra vez.',
   'security.codes.title': 'Códigos de recuperación',
   'security.codes.once':
     'Se enseñan una vez. Guárdalos en sitio seguro: cada uno sirve una sola vez.',
@@ -215,6 +229,10 @@ export const es: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Esa llave ya está registrada en esta cuenta.',
   'security.passkeys.no_soportado': 'Este navegador no admite claves de acceso.',
   'security.passkeys.error': 'No se ha podido añadir la clave. Inténtalo de nuevo.',
+  'security.passkeys.reautenticar':
+    'Añadir o quitar una clave de acceso solo se puede en los cinco minutos siguientes a entrar. Vuelve a entrar e inténtalo otra vez.',
+  'security.passkeys.sin_prf':
+    'Clave de acceso añadida. Sirve para entrar, pero no puede abrir tus datos cifrados: este autenticador o este navegador no lo admiten. Añade otra; la de este dispositivo suele servir.',
 
   // --- Plan y almacenamiento (cuentas personales) ---
   'plan.title': 'Plan y almacenamiento',

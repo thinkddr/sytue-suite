@@ -95,6 +95,9 @@ type PDFEnsamblador struct {
 	// origenAnexo es el documento sobre el que se anexa (pdfanexo.go): lo que no
 	// está entre los objetos nuevos se lee de él.
 	origenAnexo *PDFDoc
+	// filtrosDeArchivo pasa a FlateDecode los flujos con un filtro que PDF/A no
+	// admite (filtrosParaArchivo, pdfarchivo.go).
+	filtrosDeArchivo bool
 }
 
 // parcheObjeto modifica un objeto ya copiado, justo antes de escribirlo. Recibe
@@ -320,39 +323,7 @@ func (e *PDFEnsamblador) copiarObjeto(doc *PDFDoc, num int) int {
 	}
 
 	if st, ok := orig.(*pdfStream); ok {
-		dict := pdfDict{}
-		for _, k := range clavesOrdenadas(st.Dict) {
-			if claveQueNoViajaEn(k, st.Dict) || k == "Length" {
-				continue // /Length lo recalcula la serialización, que es quien cifra
-			}
-			dict[k] = e.copiarValor(doc, st.Dict[k])
-		}
-		// El cuerpo viaja SIN descomprimir: recomprimir aquí no aporta nada y
-		// degradaría las imágenes con pérdida en cada guardado. Lo que sí hay que
-		// deshacer es el CIFRADO del origen: sus bytes están cifrados con la clave
-		// de aquel documento, y copiarlos tal cual a un fichero sin proteger
-		// produce un PDF que abre y no se ve, sin ningún error.
-		datos := st.Raw
-		if doc.cripto != nil && !st.sinCifrar {
-			var err error
-			if datos, err = doc.cripto.descifrarFlujo(doc, st); err != nil && e.fallo == nil {
-				// Un adjunto que no se puede descifrar saldría como basura en un
-				// fichero sin cifrar: se dice, y la interfaz pide la contraseña.
-				e.fallo = err
-			}
-		}
-		// El parche se aplica TAMBIÉN a los flujos. Saltárselo aquí dejaba el
-		// diccionario viejo con el cuerpo nuevo: un objeto que se contradice a sí
-		// mismo, que abre sin error y se dibuja como un hueco gris.
-		if parche, hay := e.parches[llave]; hay {
-			parche(e, dict)
-		}
-		if nuevos, hay := e.reemplazos[num]; hay {
-			datos = nuevos
-		} else if e.comprimir != nil {
-			datos = e.comprimir.tratarFlujo(doc, st, dict, datos)
-		}
-		e.cuerpos[destino-1] = objetoSalida{valor: dict, flujo: datos, esFlujo: true}
+		e.copiarFlujo(doc, st, llave, destino)
 		return destino
 	}
 
@@ -364,6 +335,46 @@ func (e *PDFEnsamblador) copiarObjeto(doc *PDFDoc, num int) int {
 	}
 	e.cuerpos[destino-1] = objetoSalida{valor: copiado}
 	return destino
+}
+
+// copiarFlujo escribe en `destino` el flujo `st` del origen: su diccionario copiado y su
+// cuerpo, descifrado y pasado por lo que pida el ensamblador.
+func (e *PDFEnsamblador) copiarFlujo(doc *PDFDoc, st *pdfStream, llave origenObj, destino int) {
+	dict := pdfDict{}
+	for _, k := range clavesOrdenadas(st.Dict) {
+		if claveQueNoViajaEn(k, st.Dict) || k == "Length" {
+			continue // /Length lo recalcula la serialización, que es quien cifra
+		}
+		dict[k] = e.copiarValor(doc, st.Dict[k])
+	}
+	// El cuerpo viaja SIN descomprimir: recomprimir aquí no aporta nada y
+	// degradaría las imágenes con pérdida en cada guardado. Lo que sí hay que
+	// deshacer es el CIFRADO del origen: sus bytes están cifrados con la clave
+	// de aquel documento, y copiarlos tal cual a un fichero sin proteger
+	// produce un PDF que abre y no se ve, sin ningún error.
+	datos := st.Raw
+	if doc.cripto != nil && !st.sinCifrar {
+		var err error
+		if datos, err = doc.cripto.descifrarFlujo(doc, st); err != nil && e.fallo == nil {
+			// Un adjunto que no se puede descifrar saldría como basura en un
+			// fichero sin cifrar: se dice, y la interfaz pide la contraseña.
+			e.fallo = err
+		}
+	}
+	// El parche se aplica TAMBIÉN a los flujos. Saltárselo aquí dejaba el
+	// diccionario viejo con el cuerpo nuevo: un objeto que se contradice a sí
+	// mismo, que abre sin error y se dibuja como un hueco gris.
+	if parche, hay := e.parches[llave]; hay {
+		parche(e, dict)
+	}
+	if nuevos, hay := e.reemplazos[llave.num]; hay {
+		datos = nuevos
+	} else if e.comprimir != nil {
+		datos = e.comprimir.tratarFlujo(doc, st, dict, datos)
+	} else if e.filtrosDeArchivo {
+		datos = e.filtrosParaArchivo(doc, st, dict, datos)
+	}
+	e.cuerpos[destino-1] = objetoSalida{valor: dict, flujo: datos, esFlujo: true}
 }
 
 // Parchear registra una modificación sobre el objeto `num` de `doc`, que se
@@ -451,10 +462,7 @@ func (e *PDFEnsamblador) Bytes() ([]byte, error) {
 		return nil, e.fallo
 	}
 
-	trailer := pdfDict{
-		"Size": int64(len(e.cuerpos) + 1),
-		"Root": pdfRef{Num: numCatalogo},
-	}
+	trailer := pdfDict{"Root": pdfRef{Num: numCatalogo}}
 	if e.cifrado != nil {
 		numEnc := e.reservar()
 		e.cuerpos[numEnc-1] = objetoSalida{valor: e.cifrado.diccionario()}
@@ -467,6 +475,10 @@ func (e *PDFEnsamblador) Bytes() ([]byte, error) {
 		// /Encrypt y sin cifrar: es la semilla, no un secreto.
 		trailer["ID"] = pdfArray{pdfString(e.cifrado.id), pdfString(e.cifrado.id)}
 	}
+	// /Size cuando ya están TODOS los objetos, el /Encrypt incluido: contado antes,
+	// un documento protegido declaraba uno menos de los que tiene, y un lector
+	// estricto (pyHanko) no lo abre.
+	trailer["Size"] = int64(len(e.cuerpos) + 1)
 
 	var buf bytes.Buffer
 	if version20 {

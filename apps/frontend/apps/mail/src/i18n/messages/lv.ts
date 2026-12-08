@@ -660,6 +660,28 @@ export const lv: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Atcelt vairs nevar; ziņojums jau ir nosūtīts',
   'scheduled.timeUpdated': 'Laiks atjaunināts',
   'scheduled.rescheduleGone': 'Mainīt laiku vairs nevar; ziņojums jau ir nosūtīts',
+  'scheduled.skippedTitle': 'Netiks nosūtīti',
+  'scheduled.skippedTraspaso':
+    'Nav nosūtīts: atcelts, pārceļot jūsu pastu uz glabātuvi vai to iztukšojot. Ja tas vēl vajadzīgs, uzrakstiet to vēlreiz.',
+  'scheduled.skippedDudoso':
+    'Iespējams, tas ir nosūtīts. Pirms rakstāt to vēlreiz, pārbaudiet nosūtītos.',
+  'scheduled.skippedCancelando':
+    'Tiek atcelts: no šejienes tas netiek nosūtīts, un tas tiks atcelts, tiklīdz atbildēs sūtīšanas serveris.',
+  'scheduled.skippedNoVale': 'No šejienes to nevar nosūtīt.',
+  'scheduled.skippedDiscard': 'Noņemt no saraksta',
+  'scheduled.skippedDiscardError': 'Neizdevās noņemt no saraksta. Mēģiniet vēlāk vēlreiz.',
+  'scheduled.skippedNotice': 'Ieplānotajās sūtīšanās ir ko pārbaudīt.',
+  'scheduled.skippedView': 'Skatīt',
+  'scheduled.retainedTitle': 'No servera, nenosūtīti',
+  'scheduled.retainedBody':
+    'Tie bija servera rindā, kad jūsu pasts tika pārcelts uz glabātuvi, un paši netiek nosūtīti.',
+  'scheduled.retainedSend': 'Sūtīt',
+  'scheduled.retainedConfirmNow': 'Tas tiks nosūtīts tagad.',
+  'scheduled.retainedConfirmAt': 'Tas tiks nosūtīts {date}.',
+  'scheduled.retainedQueued': 'Gatavs: tas tiks nosūtīts plānotajā laikā.',
+  'scheduled.retainedAlready':
+    'Nosūtīšana jau ir pieprasīta, no šejienes vai no citas ierīces, un to nevar pieprasīt vēlreiz.',
+  'scheduled.retainedError': 'Neizdevās nosūtīt. Mēģiniet vēlreiz vēlāk.',
   'labels.title': 'Birkas',
   'labels.whatTitle': 'Kas ir birka',
   'labels.whatBody':

@@ -4,8 +4,13 @@
 package config
 
 import (
+	"crypto/x509"
+	"encoding/pem"
+	"os"
 	"strings"
 	"testing"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/brainpool"
 )
 
 // clearDocsEnv limpia todas las variables que Load puede leer, para que los
@@ -176,5 +181,56 @@ func TestResourceSourceCredentialsArePairedAndCanonical(t *testing.T) {
 				t.Fatal("canonical prefixed source credentials were not loaded")
 			}
 		})
+	}
+}
+
+// TestRevocacionEnLineaApagadaPorDefecto: preguntar al emisor sale a la red y le
+// dice qué certificado se mira; solo se hace si quien despliega lo pide (ADR 0093).
+func TestRevocacionEnLineaApagadaPorDefecto(t *testing.T) {
+	clearDocsEnv(t)
+	t.Setenv("SYTUE_DOCS_DATABASE_URL", "postgres://localhost/docs")
+	t.Setenv("SYTUE_DOCS_FIRMA_REVOCACION_EN_LINEA", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error inesperado: %v", err)
+	}
+	if cfg.FirmaRevocacionEnLinea {
+		t.Fatal("la revocación en línea viene encendida sin pedirla")
+	}
+	t.Setenv("SYTUE_DOCS_FIRMA_REVOCACION_EN_LINEA", "true")
+	if cfg, err = Load(); err != nil || !cfg.FirmaRevocacionEnLinea {
+		t.Fatalf("pedida, no se enciende: %v", err)
+	}
+}
+
+// TestAnclasEnCurvaBrainpool: AppendCertsFromPEM de x509 se salta un certificado
+// cuya curva no conoce, y con una autoridad alemana en brainpool el servicio no
+// arrancaba («no trae ningún certificado PEM»).
+func TestAnclasEnCurvaBrainpool(t *testing.T) {
+	clearDocsEnv(t)
+	t.Setenv("SYTUE_DOCS_DATABASE_URL", "postgres://localhost/docs")
+	ancla, err := os.ReadFile("../../../../apps/nucleo/brainpool/testdata/autoridad-p384.crt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SYTUE_DOCS_FIRMA_ANCLAS", string(ancla))
+	t.Setenv("SYTUE_DOCS_SELLO_ANCLAS", string(ancla))
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error inesperado: %v", err)
+	}
+	b, err := os.ReadFile("../../../../apps/nucleo/brainpool/testdata/firmante-p256.crt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bloque, _ := pem.Decode(b)
+	firmante, err := brainpool.ParseCertificate(bloque.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pool := range []*x509.CertPool{cfg.FirmaAnclas, cfg.SelloAnclas} {
+		if _, err := firmante.Verify(x509.VerifyOptions{Roots: pool}); err != nil {
+			t.Fatalf("la autoridad brainpool no hace de ancla: %v", err)
+		}
 	}
 }

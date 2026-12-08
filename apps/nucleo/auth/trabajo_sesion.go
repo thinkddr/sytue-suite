@@ -95,9 +95,10 @@ func (w TestigoTrabajo) Exclusivo(ctx context.Context) (func(), error) {
 }
 
 // CerrojoCierre es el de ajustes.CerrojoCierreSesion: lo sostiene el cierre de esta
-// sesión desde antes de pausar hasta que confirma o deshace la pausa.
+// sesión desde antes de pausar hasta que confirma o deshace la pausa. En Android es el
+// arriendo de la pausa en el intermediario, que se renueva con este testigo.
 func (w TestigoTrabajo) CerrojoCierre(ctx context.Context) (func(), error) {
-	return ajustes.CerrojoCierreSesion(ctx, w.Almacen)
+	return ajustes.CerrojoCierreSesion(ctx, w.Almacen, w.Acceso)
 }
 
 func (w TestigoTrabajo) Pausar(ctx context.Context, paused bool) error {

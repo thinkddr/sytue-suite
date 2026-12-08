@@ -298,3 +298,162 @@ test('con el Drive de la persona aún en el servidor, o sin bóveda, el selector
     document.body.innerHTML = '';
   }
 });
+
+// Con la bóveda, al cargar: si hay envíos que no saldrán (lo que Matrix o una bóveda
+// vaciada dejó programado), un aviso con «Ver» que abre «Programados». Sin la bóveda
+// no se pregunta.
+//
+// VISTO EN ROJO (2026-12-07): sin el aviso, «la condición no se cumplió a tiempo»
+// esperando su texto; avisando también sin la bóveda, «Expected: 0, Received: 1» en
+// las preguntas; y con «Ver» sin abrir el diálogo, «la condición no se cumplió a
+// tiempo» esperando «No saldrán».
+test('con la bóveda, lo que no saldrá se avisa al cargar y «Ver» abre «Programados»', async () => {
+  const mailApi = await import('../client/mailApi.js');
+  for (const enBoveda of [true, false]) {
+    let preguntas = 0;
+    const api = {
+      ...mailApi,
+      listScheduled: async () => ({ scheduled: [], nextCursor: '' }),
+      listSkippedSends: async () => {
+        preguntas++;
+        return [
+          {
+            id: 'op-1',
+            from: 'yo@ejemplo.eu',
+            recipients: ['ana@ejemplo.eu'],
+            subject: 'Programado en Matrix',
+            releaseAt: '2026-12-08T09:00:00Z',
+            createdAt: '2026-12-07T09:00:00Z',
+            motivo: 'traspaso' as const,
+            descartable: true,
+          },
+        ];
+      },
+    } as unknown as PrivateMailApi;
+    pedidas = [];
+    const h = host();
+    render(
+      <I18nProvider locale="es">
+        <ToastProvider>
+          <CorreoEnBovedaContext.Provider value={enBoveda}>
+            <PrivateMailApiContext.Provider value={api}>
+              <MailApp
+                user={usuario}
+                hubBaseUrl="https://hub.example.eu"
+                idBaseUrl="https://id.example.eu"
+                locale="es"
+              />
+            </PrivateMailApiContext.Provider>
+          </CorreoEnBovedaContext.Provider>
+        </ToastProvider>
+      </I18nProvider>,
+      h,
+    );
+    await hasta(() => pedidas.includes('/api/emails'));
+    await asentar();
+    if (!enBoveda) {
+      expect(preguntas).toBe(0);
+      expect(document.body.textContent).not.toContain('Hay envíos que revisar');
+      render(null, h);
+      continue;
+    }
+    await hasta(() => document.body.textContent?.includes('Hay envíos que revisar') ?? false);
+    const ver = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Ver');
+    await act(async () => ver?.click());
+    await hasta(
+      () => document.querySelector('[role="dialog"]')?.textContent?.includes('No saldrán') ?? false,
+    );
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      'Programado en Matrix',
+    );
+    render(null, h);
+    document.body.innerHTML = '';
+  }
+});
+
+// Lo que se quedó en el servidor al traspasar y aún se puede enviar también se avisa al
+// cargar: si no, solo se veía abriendo «Programados». Lo que no se puede enviar desde
+// aquí, o ya se pidió, no avisa: no hay nada que hacer con ello. Tampoco lo que el
+// servidor de envío no confirmó (puede que otro dispositivo ya lo pidiera), ni lo que no
+// saldrá y no se puede quitar: avisaban en cada carga, para siempre.
+//
+// VISTO EN ROJO (2026-12-07), contando solo «No saldrán»: «la condición no se cumplió a
+// tiempo» esperando el aviso con un retenido que se puede enviar; y contándolos todos,
+// «ya pedido o sin poder enviarse — Expected to not contain: "Hay envíos que revisar"».
+// Contando lo no confirmado, lo mismo con «sin confirmar»; y contando todo lo que no
+// saldrá, con «no saldrá y no se puede quitar».
+test('con la bóveda, lo retenido que se puede enviar también se avisa al cargar', async () => {
+  const mailApi = await import('../client/mailApi.js');
+  const retenido = {
+    id: 'fila-1',
+    from: 'yo@ejemplo.eu',
+    recipients: ['ana@ejemplo.eu'],
+    subject: 'Del servidor',
+    state: 'queued',
+    releaseAt: '2026-12-08T09:00:00Z',
+    eligible: true,
+    prepared: false,
+    unconfirmed: false,
+  };
+  const sinQuitar = {
+    id: 'op-2',
+    from: 'yo@ejemplo.eu',
+    recipients: [],
+    subject: '',
+    releaseAt: '2026-12-08T09:00:00Z',
+    createdAt: '2026-12-07T09:00:00Z',
+    motivo: '' as const,
+    descartable: false,
+  };
+  for (const [nombre, lista, saltados, avisa] of [
+    ['se puede enviar', [retenido], [], true],
+    [
+      'ya pedido o sin poder enviarse',
+      [
+        { ...retenido, prepared: true },
+        { ...retenido, id: 'fila-2', eligible: false, state: 'sending' },
+      ],
+      [],
+      false,
+    ],
+    ['sin confirmar', [{ ...retenido, unconfirmed: true }], [], false],
+    ['no saldrá y no se puede quitar', [], [sinQuitar], false],
+  ] as const) {
+    let preguntas = 0;
+    const api = {
+      ...mailApi,
+      listScheduled: async () => ({ scheduled: [], nextCursor: '' }),
+      listSkippedSends: async () => saltados,
+      listRetainedOutbound: async () => {
+        preguntas++;
+        return lista;
+      },
+    } as unknown as PrivateMailApi;
+    pedidas = [];
+    const h = host();
+    render(
+      <I18nProvider locale="es">
+        <ToastProvider>
+          <CorreoEnBovedaContext.Provider value={true}>
+            <PrivateMailApiContext.Provider value={api}>
+              <MailApp
+                user={usuario}
+                hubBaseUrl="https://hub.example.eu"
+                idBaseUrl="https://id.example.eu"
+                locale="es"
+              />
+            </PrivateMailApiContext.Provider>
+          </CorreoEnBovedaContext.Provider>
+        </ToastProvider>
+      </I18nProvider>,
+      h,
+    );
+    await hasta(() => pedidas.includes('/api/emails') && preguntas > 0);
+    await asentar();
+    if (avisa)
+      await hasta(() => document.body.textContent?.includes('Hay envíos que revisar') ?? false);
+    else expect(document.body.textContent, nombre).not.toContain('Hay envíos que revisar');
+    render(null, h);
+    document.body.innerHTML = '';
+  }
+});

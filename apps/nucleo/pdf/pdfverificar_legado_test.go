@@ -16,6 +16,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
@@ -59,6 +60,63 @@ func (a autoridadDePrueba) emitirRSA(t *testing.T, cn string) (*x509.Certificate
 	if err != nil {
 		t.Fatal(err)
 	}
+	return a.emitirParaClave(t, cn, clave), clave
+}
+
+// claveRSACortaDePrueba fabrica a mano una clave RSA de `bits` bits: rsa.GenerateKey
+// ya no las da por debajo de 1024, que es justo lo que se prueba.
+func claveRSACortaDePrueba(t *testing.T, bits int) *rsa.PrivateKey {
+	t.Helper()
+	e := big.NewInt(65537)
+	uno := big.NewInt(1)
+	for {
+		p, err := rand.Prime(rand.Reader, bits/2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q, err := rand.Prime(rand.Reader, bits/2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := new(big.Int).Mul(p, q)
+		phi := new(big.Int).Mul(new(big.Int).Sub(p, uno), new(big.Int).Sub(q, uno))
+		d := new(big.Int).ModInverse(e, phi)
+		if p.Cmp(q) == 0 || n.BitLen() != bits || d == nil {
+			continue
+		}
+		return &rsa.PrivateKey{PublicKey: rsa.PublicKey{N: n, E: 65537}, D: d, Primes: []*big.Int{p, q}}
+	}
+}
+
+// firmarPKCS1AMano es RSASSA-PKCS1-v1_5 de libro (RFC 8017 §8.2.1), porque
+// crypto/rsa no firma con una clave de menos de 1024 bits. El DigestInfo se escribe
+// con asn1 y no con la tabla del verificador: así se contrastan.
+func firmarPKCS1AMano(t *testing.T, clave *rsa.PrivateKey, h crypto.Hash, resumen []byte) []byte {
+	t.Helper()
+	oid := oidSHA256
+	if h == crypto.SHA1 {
+		oid = oidSHA1Prueba
+	}
+	info, err := asn1.Marshal(struct {
+		Algoritmo pkix.AlgorithmIdentifier
+		Resumen   []byte
+	}{pkix.AlgorithmIdentifier{Algorithm: oid, Parameters: asn1.NullRawValue}, resumen})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := (clave.N.BitLen() + 7) / 8
+	em := make([]byte, k)
+	em[1] = 1
+	for i := 2; i < k-len(info)-1; i++ {
+		em[i] = 0xFF
+	}
+	copy(em[k-len(info):], info)
+	return new(big.Int).Exp(new(big.Int).SetBytes(em), clave.D, clave.N).FillBytes(make([]byte, k))
+}
+
+// emitirParaClave emite un certificado de firma de esta CA para la clave dada.
+func (a autoridadDePrueba) emitirParaClave(t *testing.T, cn string, clave *rsa.PrivateKey) *x509.Certificate {
+	t.Helper()
 	serie, _ := rand.Int(rand.Reader, big.NewInt(1<<62))
 	p := &x509.Certificate{
 		SerialNumber: serie, Subject: pkix.Name{CommonName: cn},
@@ -69,8 +127,11 @@ func (a autoridadDePrueba) emitirRSA(t *testing.T, cn string) (*x509.Certificate
 	if err != nil {
 		t.Fatal(err)
 	}
-	cert, _ := x509.ParseCertificate(der)
-	return cert, clave
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cert
 }
 
 var oidSHA1Prueba = asn1.ObjectIdentifier{1, 3, 14, 3, 2, 26}
@@ -107,8 +168,10 @@ func cmsAMano(t *testing.T, cert, ca *x509.Certificate, clave *rsa.PrivateKey, h
 		t.Fatal(err)
 	}
 	porFirmar, _ := derDeAtributos(atributos)
-	firma, err := rsa.SignPKCS1v15(rand.Reader, clave, h, resumir(porFirmar))
-	if err != nil {
+	var firma []byte
+	if clave.N.BitLen() < 1024 {
+		firma = firmarPKCS1AMano(t, clave, h, resumir(porFirmar))
+	} else if firma, err = rsa.SignPKCS1v15(rand.Reader, clave, h, resumir(porFirmar)); err != nil {
 		t.Fatal(err)
 	}
 	cuerpo := struct {
@@ -231,6 +294,41 @@ func TestVerificarFirmaSHA1EsIntegraPeroDebil(t *testing.T) {
 	pdf[bytes.Index(pdf, []byte("/MediaBox [0 0 300"))+len("/MediaBox [0 0 3")] = '9'
 	if f := unaFirma(t, verificar(t, pdf, e.opciones())); f.Veredicto != VeredictoInvalida || !slices.Contains(f.Motivos, MotivoIntegridad) {
 		t.Errorf("manipulado: veredicto=%s motivos=%v; quería inválida por integridad", f.Veredicto, f.Motivos)
+	}
+}
+
+// Una clave RSA de menos de 1024 bits, de las de antes de 2010: crypto/rsa ni la
+// mira, y la firma salía «no es lo que se firmó» con el documento intacto. Ahora
+// se comprueba y sale como SHA-1: íntegra, indeterminada y algoritmo_debil.
+func TestVerificarClaveRSACortaEsIntegraPeroDebil(t *testing.T) {
+	ca := autoridadConCRL(t, "CA antigua de prueba")
+	clave := claveRSACortaDePrueba(t, 512)
+	e := escenarioLegado{ca: ca, cert: ca.emitirParaClave(t, "Firmante de 2004", clave), clave: clave}
+	for _, h := range []crypto.Hash{crypto.SHA256, crypto.SHA1} {
+		pdf := pdfFirmadoAMano(t, "adbe.pkcs7.detached", "", "", nil, e.desprendida(t, h))
+		f := unaFirma(t, verificar(t, pdf, e.opciones()))
+		if !f.Integra || f.Veredicto != VeredictoIndeterminada || !slices.Contains(f.Motivos, MotivoAlgoritmoDebil) {
+			t.Fatalf("%v: integra=%v veredicto=%s motivos=%v; quería íntegra, indeterminada y algoritmo_debil", h, f.Integra, f.Veredicto, f.Motivos)
+		}
+		if f.Confianza != ConfianzaConfiable || f.Firmante == nil || f.Firmante.Sujeto != "Firmante de 2004" {
+			t.Errorf("%v: firmante = %+v, confianza = %s", h, f.Firmante, f.Confianza)
+		}
+		pdf[bytes.Index(pdf, []byte("/MediaBox [0 0 300"))+len("/MediaBox [0 0 3")] = '9'
+		if f := unaFirma(t, verificar(t, pdf, e.opciones())); f.Veredicto != VeredictoInvalida || !slices.Contains(f.Motivos, MotivoIntegridad) {
+			t.Errorf("%v manipulado: veredicto=%s motivos=%v; quería inválida por integridad", h, f.Veredicto, f.Motivos)
+		}
+	}
+
+	// Y en /adbe.x509.rsa_sha1, que no pasa por el CMS.
+	cert := "/Cert [<" + hex.EncodeToString(e.cert.Raw) + "> <" + hex.EncodeToString(ca.ca.Raw) + ">]"
+	pdf := pdfFirmadoAMano(t, "adbe.x509.rsa_sha1", cert, "", nil, func(contenido []byte) []byte {
+		r := sha256.Sum256(contenido)
+		der, _ := asn1.Marshal(firmarPKCS1AMano(t, clave, crypto.SHA256, r[:]))
+		return der
+	})
+	f := unaFirma(t, verificar(t, pdf, e.opciones()))
+	if !f.Integra || f.Veredicto != VeredictoIndeterminada || !slices.Contains(f.Motivos, MotivoAlgoritmoDebil) {
+		t.Fatalf("x509.rsa_sha1: integra=%v veredicto=%s motivos=%v", f.Integra, f.Veredicto, f.Motivos)
 	}
 }
 

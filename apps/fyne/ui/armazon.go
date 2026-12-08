@@ -43,7 +43,8 @@ const (
 	AnchoPanelAncho = 26 * tema.Rem
 	// AnchoPanelMinimo es el ancho mínimo del panel de lista (180 px, como en la web).
 	AnchoPanelMinimo float32 = 180
-	// AnchoSeparadorPanel es el área de agarre del separador (6 px, como en la web).
+	// AnchoSeparadorPanel es el área de agarre del separador (6 px, como en la web); lo
+	// que se ve es un pelo de 1 px en su centro.
 	AnchoSeparadorPanel float32 = 6
 	// AnchoContenidoMinimo es el espacio mínimo reservado para el detalle (280 px, como en la web).
 	AnchoContenidoMinimo float32 = 280

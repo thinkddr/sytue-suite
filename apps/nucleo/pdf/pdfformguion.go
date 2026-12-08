@@ -1,34 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Daniel Delgado Ramos
 
-// Los cálculos ESCRITOS A MANO de un formulario.
+// Los guiones ESCRITOS A MANO de un formulario: cálculos, formatos, pulsaciones
+// y validaciones.
 //
-// Además de lo que Acrobat genera desde sus diálogos (pdfformcalculo.go), muchos
-// impresos calculan con cuatro líneas propias:
+// Además de lo que Acrobat genera desde sus diálogos (pdfformcalculo.go y
+// pdfformreglas.go), muchos impresos calculan o validan con cuatro líneas propias:
 //
 //	var uds = this.getField("uds").value;
 //	var precio = Number(this.getField("precio").value);
 //	if (uds > 0) event.value = uds * precio; else event.value = "";
 //
-// Esto NO es un motor de JavaScript ni quiere serlo. Es un evaluador de ese
-// subconjunto —variables, if, bucles, aritmética, comparaciones, leer campos y
-// asignar event.value— con dos propiedades que un motor entero no da gratis:
+//	if (event.value != "" && (event.value < 1 || event.value > 10)) {
+//	    app.alert("Entre 1 y 10, por favor");
+//	    event.rc = false;
+//	}
 //
-//   - NO PUEDE HACER NADA más que calcular: no hay objetos, ni funciones propias,
-//     ni acceso a nada que no sea el valor de un campo. No hay «sandbox» que
-//     vigilar porque no hay de qué escaparse.
+// Esto NO es un motor de JavaScript ni quiere serlo. Es un evaluador de ese
+// subconjunto —variables, if, bucles, aritmética, comparaciones, unos pocos
+// métodos de cadena y de fecha, leer campos, asignar event.value y, al validar,
+// event.rc— con dos propiedades que un motor entero no da gratis:
+//
+//   - NO PUEDE HACER NADA más que calcular y decidir: no hay objetos, ni
+//     funciones propias, ni acceso a nada que no sea el valor de un campo. Lo
+//     único que «sale» es el texto de un app.alert al validar, y sale como dato.
+//     No hay «sandbox» que vigilar porque no hay de qué escaparse.
 //   - ESTÁ ACOTADO por construcción: un tope de pasos y otro de tamaño de cadena.
 //     Un guion hostil se queda sin pasos; no hay bucle que cuelgue el servicio.
 //
 // Lo que se sale del subconjunto no se interpreta a medias: el guion entero se da
-// por no reconocido y el campo conserva su valor, igual que antes.
+// por no reconocido y el campo conserva su valor, igual que antes; una
+// validación que no se entiende no rechaza nada.
 package pdf
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
+	"time"
+	"unicode/utf16"
 )
 
 const (
@@ -36,9 +48,31 @@ const (
 	maxCadenaGuion = 4096
 	maxFondoGuion  = 64
 	maxFichasGuion = 20_000
+	// maxTecleoGuion: un valor más largo no se teclea letra a letra, solo se
+	// confirma. Los guiones que filtran lo que se teclea son de campos cortos.
+	maxTecleoGuion = 256
 )
 
-var errGuion = errors.New("pdf: guion de cálculo no reconocido")
+var (
+	errGuion = errors.New("pdf: guion de formulario no reconocido")
+	// errSinPasos es errGuion cuando lo que se acaba es el tope de pasos.
+	errSinPasos = fmt.Errorf("%w: sin pasos", errGuion)
+)
+
+// usoDeGuion es para qué se ejecuta un guion. Cada uso deja tocar cosas
+// distintas: un cálculo no puede rechazar nada ni avisar, y una validación no
+// puede cambiar el valor.
+type usoDeGuion int
+
+const (
+	// usoCalculo es /AA /C: lee campos y asigna event.value.
+	usoCalculo usoDeGuion = iota
+	// usoFormato es /AA /F: lo mismo, y lo asignado es lo que se dibuja.
+	usoFormato
+	// usoValidacion es /AA /K y /AA /V: lee event.value, event.change y
+	// event.willCommit, decide event.rc y puede avisar con app.alert.
+	usoValidacion
+)
 
 // --- Fichas ------------------------------------------------------------------
 
@@ -151,7 +185,12 @@ func cadenaDeGuion(s string, i int) (string, int, bool) {
 			case 'r':
 				sb.WriteByte('\r')
 			case 'u', 'x':
-				return "", 0, false // no hace falta para un nombre de campo; no se adivina
+				r, largo, ok := escapeDeGuion(s[j:])
+				if !ok {
+					return "", 0, false
+				}
+				sb.WriteRune(r)
+				j += largo - 1
 			default:
 				sb.WriteByte(s[j])
 			}
@@ -160,6 +199,51 @@ func cadenaDeGuion(s string, i int) (string, int, bool) {
 		}
 	}
 	return "", 0, false
+}
+
+// escapeDeGuion lee «\uXXXX» (con su pareja si es la mitad de un par sustituto)
+// o «\xXX» desde la letra que sigue a la barra: el carácter y cuánto ocupa. Es
+// como Acrobat escribe la moneda de un formato: "\u20AC".
+func escapeDeGuion(s string) (rune, int, bool) {
+	cifras := 4
+	if s[0] == 'x' {
+		cifras = 2
+	}
+	r, ok := hexadecimal(s[1:], cifras)
+	if !ok {
+		return 0, 0, false
+	}
+	largo := 1 + cifras
+	if utf16.IsSurrogate(r) && strings.HasPrefix(s[largo:], `\u`) {
+		if bajo, ok := hexadecimal(s[largo+2:], 4); ok && utf16.DecodeRune(r, bajo) != utf8RuneError {
+			return utf16.DecodeRune(r, bajo), largo + 6, true
+		}
+	}
+	return r, largo, true // un sustituto suelto lo escribe WriteRune como U+FFFD
+}
+
+// utf8RuneError es lo que da utf16.DecodeRune con una pareja que no lo es.
+const utf8RuneError = '\uFFFD'
+
+// hexadecimal lee exactamente n cifras hexadecimales.
+func hexadecimal(s string, n int) (rune, bool) {
+	if len(s) < n {
+		return 0, false
+	}
+	var r rune
+	for _, c := range s[:n] {
+		switch {
+		case c >= '0' && c <= '9':
+			r = r*16 + c - '0'
+		case c >= 'a' && c <= 'f':
+			r = r*16 + c - 'a' + 10
+		case c >= 'A' && c <= 'F':
+			r = r*16 + c - 'A' + 10
+		default:
+			return 0, false
+		}
+	}
+	return r, true
 }
 
 // --- Árbol -------------------------------------------------------------------
@@ -209,8 +293,8 @@ func (a *analizadorGuion) exige(p string) error {
 	return nil
 }
 
-// analizarGuion entiende el guion entero o no entiende nada.
-func analizarGuion(codigo string) (*nodoGuion, error) {
+// analizarGuion entiende el guion entero, para ese uso, o no entiende nada.
+func analizarGuion(codigo string, uso usoDeGuion) (*nodoGuion, error) {
 	if len(codigo) > maxCodigoJSCampo {
 		return nil, errGuion
 	}
@@ -227,23 +311,36 @@ func analizarGuion(codigo string) (*nodoGuion, error) {
 		}
 		raiz.hijos = append(raiz.hijos, s)
 	}
-	if !soloCalcula(raiz, 0) {
+	if !dentroDelSubconjunto(raiz, uso, 0) {
 		return nil, errGuion
 	}
 	return raiz, nil
 }
 
-// funcionesDeGuion es TODO lo que un guion puede llamar.
+// funcionesDeGuion es TODO lo que un guion puede llamar, además de los métodos
+// de metodosDeGuion y, al validar, app.alert y AFMergeChange.
 var funcionesDeGuion = map[string]bool{
 	"this.getField": true, "getField": true, "Number": true, "AFMakeNumber": true, "parseFloat": true,
 	"parseInt": true, "String": true, "isNaN": true, "Math.round": true, "Math.floor": true, "Math.ceil": true,
 	"Math.abs": true, "Math.sqrt": true, "Math.pow": true, "Math.min": true, "Math.max": true,
+	"util.printd": true, "util.scand": true,
 }
 
-// soloCalcula comprueba, SIN ejecutar, que el guion no llama a nada de fuera de
-// la lista ni nombra this, app o event más que para lo previsto. Es lo que hace
-// que «app.alert(...); event.value = 1» no se dé por un cálculo que sepamos hacer.
-func soloCalcula(n *nodoGuion, prof int) bool {
+// metodosDeGuion son los métodos de un valor que se pueden llamar: los de número
+// que se usan al calcular, unos pocos de cadena y los de leer una fecha.
+var metodosDeGuion = map[string]bool{
+	"toFixed": true, "toString": true,
+	"substr": true, "substring": true, "indexOf": true, "charAt": true, "toUpperCase": true,
+	"toLowerCase": true, "replace": true, "trim": true,
+	"getTime": true, "getFullYear": true, "getMonth": true, "getDate": true, "getDay": true,
+	"getHours": true, "getMinutes": true,
+}
+
+// dentroDelSubconjunto comprueba, SIN ejecutar, que el guion no llama a nada de
+// fuera de las listas ni nombra this, app, util o event más que para lo previsto
+// en ese uso. Es lo que hace que «app.alert(...); event.value = 1» no se dé por
+// un cálculo que sepamos hacer, y que una validación no pueda cambiar el valor.
+func dentroDelSubconjunto(n *nodoGuion, uso usoDeGuion, prof int) bool {
 	if prof > 4*maxFondoGuion {
 		return false
 	}
@@ -255,26 +352,77 @@ func soloCalcula(n *nodoGuion, prof int) bool {
 			return false
 		}
 	case "miembro":
-		if esValorDelEvento(n) {
-			return true
+		if p := propiedadDelEvento(n); p != "" {
+			return propiedadPermitida(p, uso)
+		}
+	case "asig":
+		if uso == usoValidacion && esValorDelEvento(n.hijos[0]) {
+			return false
 		}
 	case "llamada":
-		quien := n.hijos[0]
-		switch {
-		case funcionesDeGuion[rutaDeGuion(quien)]:
-			resto = n.hijos[1:]
-		case quien.clase == "miembro" && (quien.s == "toFixed" || quien.s == "toString"):
-			resto = append([]*nodoGuion{quien.hijos[0]}, n.hijos[1:]...)
-		default:
+		var ok bool
+		if resto, ok = llamadaPermitida(n, uso); !ok {
 			return false
 		}
 	}
 	for _, h := range resto {
-		if !soloCalcula(h, prof+1) {
+		if !dentroDelSubconjunto(h, uso, prof+1) {
 			return false
 		}
 	}
 	return true
+}
+
+// llamadaPermitida dice si una llamada está en las listas para ese uso, y qué
+// hijos suyos quedan por comprobar.
+func llamadaPermitida(n *nodoGuion, uso usoDeGuion) ([]*nodoGuion, bool) {
+	quien := n.hijos[0]
+	switch ruta := rutaDeGuion(quien); {
+	case funcionesDeGuion[ruta]:
+		return n.hijos[1:], true
+	case ruta == "app.alert":
+		return nil, uso == usoValidacion && avisoSencillo(n, uso)
+	case ruta == "AFMergeChange":
+		esEvento := len(n.hijos) == 2 && n.hijos[1].clase == "id" && n.hijos[1].s == "event"
+		return nil, uso == usoValidacion && esEvento
+	case quien.clase == "miembro" && metodosDeGuion[quien.s]:
+		return append([]*nodoGuion{quien.hijos[0]}, n.hijos[1:]...), true
+	}
+	return nil, false
+}
+
+// propiedadPermitida: event.value siempre; lo demás del evento, solo al validar.
+func propiedadPermitida(p string, uso usoDeGuion) bool {
+	switch p {
+	case "value":
+		return true
+	case "rc", "change", "willCommit", "selStart", "selEnd":
+		return uso == usoValidacion
+	}
+	return false
+}
+
+// avisoSencillo: app.alert solo con un texto hecho de literales, variables y
+// valores de campos unidos con «+», y como mucho el número de su icono. Lo
+// demás de app (preguntar, abrir, imprimir) sigue fuera.
+func avisoSencillo(n *nodoGuion, uso usoDeGuion) bool {
+	args := n.hijos[1:]
+	if len(args) == 0 || len(args) > 2 || (len(args) == 2 && args[1].clase != "num") {
+		return false
+	}
+	return textoSencillo(args[0], uso, 0)
+}
+
+func textoSencillo(n *nodoGuion, uso usoDeGuion, prof int) bool {
+	switch {
+	case prof > maxFondoGuion:
+		return false
+	case n.clase == "bin" && n.op == "+":
+		return textoSencillo(n.hijos[0], uso, prof+1) && textoSencillo(n.hijos[1], uso, prof+1)
+	case n.clase == "cad" || n.clase == "num" || n.clase == "id" || n.clase == "miembro":
+		return dentroDelSubconjunto(n, uso, prof)
+	}
+	return false
 }
 
 func (a *analizadorGuion) sentencia(prof int) (*nodoGuion, error) {
@@ -436,14 +584,21 @@ func (a *analizadorGuion) asignacion(prof int) (*nodoGuion, error) {
 	return izq, nil
 }
 
-// esDestino: solo se asigna a una variable o a event.value.
+// esDestino: solo se asigna a una variable, a event.value o a event.rc.
 func esDestino(n *nodoGuion) bool {
-	return n.clase == "id" || esValorDelEvento(n)
+	p := propiedadDelEvento(n)
+	return n.clase == "id" || p == "value" || p == "rc"
 }
 
-func esValorDelEvento(n *nodoGuion) bool {
-	return n.clase == "miembro" && n.s == "value" && n.hijos[0].clase == "id" && n.hijos[0].s == "event"
+// propiedadDelEvento es «value» en «event.value», o "" si n no es del evento.
+func propiedadDelEvento(n *nodoGuion) string {
+	if n.clase == "miembro" && n.hijos[0].clase == "id" && n.hijos[0].s == "event" {
+		return n.s
+	}
+	return ""
 }
+
+func esValorDelEvento(n *nodoGuion) bool { return propiedadDelEvento(n) == "value" }
 
 func (a *analizadorGuion) ternario(prof int) (*nodoGuion, error) {
 	cond, err := a.binario(prof+1, 0)
@@ -584,6 +739,20 @@ func (a *analizadorGuion) primario(prof int) (*nodoGuion, error) {
 // campoDeGuion es lo que devuelve getField: solo sirve para pedirle su valor.
 type campoDeGuion struct{ nombre string }
 
+// fechaDeGuion es lo que devuelve util.scand: una fecha que se escribe con
+// util.printd, se compara como número (sus milisegundos) y se lee con getDate y
+// los demás métodos de metodoDeFecha.
+type fechaDeGuion struct{ t time.Time }
+
+// eventoGuion es el `event` de una pulsación o de una validación.
+type eventoGuion struct {
+	cambio         string // event.change: lo que se teclea
+	confirma       bool   // event.willCommit: el valor entero, al salir del campo
+	selIni, selFin int    // event.selStart y event.selEnd
+	rc             any    // event.rc: entra en true, y false rechaza
+	aviso          string // lo último que se dijo con app.alert
+}
+
 type maquinaGuion struct {
 	pasos     int
 	variables map[string]any
@@ -592,6 +761,8 @@ type maquinaGuion struct {
 	// propio es event.value: entra con el valor del campo y sale con el calculado.
 	propio   any
 	asignado bool
+	// evento es el de una pulsación o una validación; nil al calcular o formatear.
+	evento *eventoGuion
 }
 
 // valorDeCampoJS es field.value: un número si lo parece, y si no la cadena.
@@ -620,6 +791,8 @@ func aNumero(v any) float64 {
 			return n
 		}
 		return math.NaN()
+	case fechaDeGuion:
+		return float64(x.t.UnixMilli())
 	case nil:
 		return 0
 	}
@@ -642,6 +815,8 @@ func aCadena(v any) string {
 		return strconv.FormatFloat(x, 'f', -1, 64)
 	case bool:
 		return strconv.FormatBool(x)
+	case fechaDeGuion:
+		return x.t.Format("Mon Jan 02 2006 15:04:05")
 	}
 	return ""
 }
@@ -654,6 +829,8 @@ func aBooleano(v any) bool {
 		return x != 0 && !math.IsNaN(x)
 	case string:
 		return x != ""
+	case fechaDeGuion:
+		return true
 	}
 	return false
 }
@@ -661,7 +838,7 @@ func aBooleano(v any) bool {
 func (m *maquinaGuion) paso() error {
 	m.pasos++
 	if m.pasos > maxPasosGuion {
-		return errGuion
+		return errSinPasos
 	}
 	return nil
 }
@@ -915,8 +1092,15 @@ func (m *maquinaGuion) asignar(n *nodoGuion) (any, error) {
 			return nil, err
 		}
 	}
-	if esValorDelEvento(destino) {
+	switch propiedadDelEvento(destino) {
+	case "value":
 		m.propio, m.asignado = v, true
+		return v, nil
+	case "rc":
+		if m.evento == nil {
+			return nil, errGuion
+		}
+		m.evento.rc = v
 		return v, nil
 	}
 	if _, declarada := m.variables[destino.s]; !declarada && len(m.variables) >= 256 {
@@ -945,8 +1129,8 @@ func (m *maquinaGuion) incrementar(n *nodoGuion) (any, error) {
 }
 
 func (m *maquinaGuion) miembro(n *nodoGuion) (any, error) {
-	if esValorDelEvento(n) {
-		return m.propio, nil
+	if p := propiedadDelEvento(n); p != "" {
+		return m.delEvento(p)
 	}
 	x, err := m.valor(n.hijos[0])
 	if err != nil {
@@ -972,6 +1156,30 @@ func (m *maquinaGuion) miembro(n *nodoGuion) (any, error) {
 	return nil, errGuion
 }
 
+// delEvento es lo que vale una propiedad del evento.
+func (m *maquinaGuion) delEvento(p string) (any, error) {
+	if p == "value" {
+		return m.propio, nil
+	}
+	ev := m.evento
+	if ev == nil {
+		return nil, errGuion
+	}
+	switch p {
+	case "rc":
+		return ev.rc, nil
+	case "change":
+		return ev.cambio, nil
+	case "willCommit":
+		return ev.confirma, nil
+	case "selStart":
+		return float64(ev.selIni), nil
+	case "selEnd":
+		return float64(ev.selFin), nil
+	}
+	return nil, errGuion
+}
+
 // rutaDeGuion es el nombre con puntos de lo que se llama: «this.getField»,
 // «Math.round». "" si no es una cadena de identificadores.
 func rutaDeGuion(n *nodoGuion) string {
@@ -988,12 +1196,17 @@ func rutaDeGuion(n *nodoGuion) string {
 
 // matematicasDeGuion son las funciones de un argumento numérico.
 var matematicasDeGuion = map[string]func(float64) float64{
-	"Number": func(x float64) float64 { return x }, "AFMakeNumber": func(x float64) float64 { return x },
+	"Number":     func(x float64) float64 { return x },
 	"Math.round": func(x float64) float64 { return math.Floor(x + 0.5) },
 	"Math.floor": math.Floor, "Math.ceil": math.Ceil, "Math.abs": math.Abs, "Math.sqrt": math.Sqrt,
 }
 
 func (m *maquinaGuion) llamar(n *nodoGuion) (any, error) {
+	ruta := rutaDeGuion(n.hijos[0])
+	if ruta == "AFMergeChange" {
+		// Su argumento es `event`, que no es un valor: se responde sin evaluarlo.
+		return m.cambioUnido()
+	}
 	args := make([]any, 0, len(n.hijos)-1)
 	for _, h := range n.hijos[1:] {
 		v, err := m.valor(h)
@@ -1005,47 +1218,120 @@ func (m *maquinaGuion) llamar(n *nodoGuion) (any, error) {
 		}
 		args = append(args, v)
 	}
-	num := func(i int) float64 {
-		if i < len(args) {
-			return aNumero(args[i])
-		}
-		return math.NaN()
-	}
-	ruta := rutaDeGuion(n.hijos[0])
 	if f, hay := matematicasDeGuion[ruta]; hay {
-		return f(num(0)), nil
+		return f(numeroDeArgumento(args, 0)), nil
 	}
+	if v, hecha, err := m.funcion(ruta, args); hecha {
+		return v, err
+	}
+	return m.metodo(n.hijos[0], args)
+}
+
+func numeroDeArgumento(args []any, i int) float64 {
+	if i < len(args) {
+		return aNumero(args[i])
+	}
+	return math.NaN()
+}
+
+// funcion ejecuta las funciones de funcionesDeGuion que no son de un número, y
+// app.alert. Falso si `ruta` no es ninguna de ellas.
+func (m *maquinaGuion) funcion(ruta string, args []any) (any, bool, error) {
 	switch ruta {
 	case "this.getField", "getField":
 		if nombre, ok := args0(args).(string); ok && len(args) == 1 {
-			return campoDeGuion{nombre: nombre}, nil
+			return campoDeGuion{nombre: nombre}, true, nil
 		}
-		return nil, errGuion
+		return nil, true, errGuion
+	case "AFMakeNumber":
+		return numeroDeAcrobat(args0(args)), true, nil
 	case "parseFloat":
-		return aNumero(aCadena(args0(args))), nil
+		return aNumero(aCadena(args0(args))), true, nil
 	case "parseInt":
-		return math.Trunc(aNumero(aCadena(args0(args)))), nil
+		return math.Trunc(aNumero(aCadena(args0(args)))), true, nil
 	case "String":
-		return aCadena(args0(args)), nil
+		return aCadena(args0(args)), true, nil
 	case "isNaN":
-		return math.IsNaN(num(0)), nil
+		return math.IsNaN(numeroDeArgumento(args, 0)), true, nil
 	case "Math.pow":
-		return math.Pow(num(0), num(1)), nil
+		return math.Pow(numeroDeArgumento(args, 0), numeroDeArgumento(args, 1)), true, nil
 	case "Math.min", "Math.max":
 		if len(args) == 0 {
-			return nil, errGuion
+			return nil, true, errGuion
 		}
-		r := num(0)
+		r := numeroDeArgumento(args, 0)
 		for i := range args {
 			if ruta == "Math.min" {
-				r = math.Min(r, num(i))
+				r = math.Min(r, numeroDeArgumento(args, i))
 			} else {
-				r = math.Max(r, num(i))
+				r = math.Max(r, numeroDeArgumento(args, i))
 			}
 		}
-		return r, nil
+		return r, true, nil
+	case "util.printd", "util.scand", "app.alert":
+		v, err := m.utilidad(ruta, args)
+		return v, true, err
 	}
-	return m.metodo(n.hijos[0], args)
+	return nil, false, nil
+}
+
+// numeroDeAcrobat es AFMakeNumber: un número, o null si no lo es. La coma
+// decimal vale como punto.
+func numeroDeAcrobat(x any) any {
+	switch v := x.(type) {
+	case float64:
+		return v
+	case string:
+		if n, ok := numeroEstricto(v); ok {
+			return n
+		}
+	}
+	return nil
+}
+
+// utilidad son util.printd, util.scand y app.alert.
+func (m *maquinaGuion) utilidad(ruta string, args []any) (any, error) {
+	if len(args) == 0 {
+		return nil, errGuion
+	}
+	patron, esTexto := args[0].(string)
+	switch ruta {
+	case "util.printd":
+		if len(args) == 2 {
+			if f, esFecha := args[1].(fechaDeGuion); esTexto && esFecha {
+				return escribirFecha(patron, f.t), nil
+			}
+		}
+	case "util.scand":
+		if esTexto && len(args) == 2 {
+			if t, ok := leerFecha(patron, aCadena(args[1])); ok {
+				return fechaDeGuion{t: t}, nil
+			}
+			return nil, nil //nolint:nilnil // util.scand da null si no lee una fecha: nil ES el valor
+		}
+	case "app.alert":
+		if m.evento != nil {
+			m.evento.aviso = aCadena(args[0])
+			return 1.0, nil // el botón «Aceptar»
+		}
+	}
+	return nil, errGuion
+}
+
+// cambioUnido es AFMergeChange(event): el valor tal y como quedaría con lo que
+// se teclea, o el entero al confirmar.
+func (m *maquinaGuion) cambioUnido() (any, error) {
+	ev := m.evento
+	if ev == nil {
+		return nil, errGuion
+	}
+	valor := aCadena(m.propio)
+	if ev.confirma {
+		return valor, nil
+	}
+	letras := []rune(valor)
+	ini, fin := min(max(ev.selIni, 0), len(letras)), min(max(ev.selFin, 0), len(letras))
+	return string(letras[:ini]) + ev.cambio + string(letras[max(ini, fin):]), nil
 }
 
 func args0(args []any) any {
@@ -1055,7 +1341,8 @@ func args0(args []any) any {
 	return args[0]
 }
 
-// metodo son los dos métodos de valor que se usan al calcular: toFixed y toString.
+// metodo son los métodos de valor: toFixed y toString al calcular, y los de
+// cadena y de fecha de metodosDeGuion.
 func (m *maquinaGuion) metodo(quien *nodoGuion, args []any) (any, error) {
 	if quien.clase != "miembro" {
 		return nil, errGuion
@@ -1063,6 +1350,14 @@ func (m *maquinaGuion) metodo(quien *nodoGuion, args []any) (any, error) {
 	x, err := m.valor(quien.hijos[0])
 	if err != nil {
 		return nil, err
+	}
+	switch v := x.(type) {
+	case string:
+		if r, hecho, err := metodoDeCadena(v, quien.s, args); hecho {
+			return r, err
+		}
+	case fechaDeGuion:
+		return metodoDeFecha(v.t, quien.s)
 	}
 	switch quien.s {
 	case "toFixed":
@@ -1084,14 +1379,122 @@ func (m *maquinaGuion) metodo(quien *nodoGuion, args []any) (any, error) {
 	return nil, errGuion
 }
 
+// metodoDeCadena son los de String.prototype que se admiten. Las posiciones van
+// por caracteres, no por bytes. Falso si `nombre` no es uno de ellos.
+func metodoDeCadena(s, nombre string, args []any) (any, bool, error) {
+	letras := []rune(s)
+	n := len(letras)
+	switch nombre {
+	case "toUpperCase":
+		return strings.ToUpper(s), true, nil
+	case "toLowerCase":
+		return strings.ToLower(s), true, nil
+	case "trim":
+		return strings.TrimSpace(s), true, nil
+	case "charAt":
+		if i := posicion(args, 0, 0); i >= 0 && i < n {
+			return string(letras[i]), true, nil
+		}
+		return "", true, nil
+	case "indexOf":
+		desde := min(max(posicion(args, 1, 0), 0), n)
+		return float64(buscarLetras(letras, []rune(aCadena(args0(args))), desde)), true, nil
+	case "substr":
+		ini := posicion(args, 0, 0)
+		if ini < 0 {
+			ini = max(n+ini, 0)
+		}
+		ini = min(ini, n)
+		largo := min(max(posicion(args, 1, n-ini), 0), n-ini)
+		return string(letras[ini : ini+largo]), true, nil
+	case "substring":
+		a, b := min(max(posicion(args, 0, 0), 0), n), min(max(posicion(args, 1, n), 0), n)
+		return string(letras[min(a, b):max(a, b)]), true, nil
+	case "replace":
+		return reemplazarEnGuion(s, args)
+	}
+	return nil, false, nil
+}
+
+// reemplazarEnGuion es replace con dos cadenas: la primera vez que aparece, como
+// en JavaScript. Ni expresiones regulares ni «$&» en lo que se pone: no se adivina.
+func reemplazarEnGuion(s string, args []any) (any, bool, error) {
+	if len(args) != 2 {
+		return nil, true, errGuion
+	}
+	patron, ok1 := args[0].(string)
+	con, ok2 := args[1].(string)
+	if !ok1 || !ok2 || strings.Contains(con, "$") {
+		return nil, true, errGuion
+	}
+	if r := strings.Replace(s, patron, con, 1); len(r) <= maxCadenaGuion {
+		return r, true, nil
+	}
+	return nil, true, errGuion
+}
+
+// posicion es el argumento i como posición entera; `def` si no viene (o es
+// undefined).
+func posicion(args []any, i, def int) int {
+	if i >= len(args) || args[i] == nil {
+		return def
+	}
+	v := aNumero(args[i])
+	if math.IsNaN(v) {
+		return 0
+	}
+	return int(math.Max(-1e9, math.Min(1e9, math.Trunc(v))))
+}
+
+// buscarLetras es indexOf: dónde empieza `aguja` desde `desde`, o -1.
+func buscarLetras(pajar, aguja []rune, desde int) int {
+	for i := desde; i+len(aguja) <= len(pajar); i++ {
+		if string(pajar[i:i+len(aguja)]) == string(aguja) {
+			return i
+		}
+	}
+	return -1
+}
+
+// metodoDeFecha son los de leer una fecha; el mes, como en JavaScript, de 0 a 11.
+func metodoDeFecha(t time.Time, nombre string) (any, error) {
+	switch nombre {
+	case "getTime":
+		return float64(t.UnixMilli()), nil
+	case "getFullYear":
+		return float64(t.Year()), nil
+	case "getMonth":
+		return float64(t.Month() - 1), nil
+	case "getDate":
+		return float64(t.Day()), nil
+	case "getDay":
+		return float64(t.Weekday()), nil
+	case "getHours":
+		return float64(t.Hour()), nil
+	case "getMinutes":
+		return float64(t.Minute()), nil
+	}
+	return nil, errGuion
+}
+
 // calcularConGuion ejecuta un cálculo escrito a mano. Falso si el guion se sale
 // del subconjunto, no asigna event.value, se queda sin pasos o da algo que no es
 // un valor (NaN, infinito).
 func calcularConGuion(codigo, propio string, valorDe func(string) (string, bool)) (string, bool) {
+	return asignarConGuion(codigo, propio, usoCalculo, valorDe)
+}
+
+// formatearConGuion ejecuta un guion de formato escrito a mano: lo que deja en
+// event.value es lo que se dibuja. No ve otros campos: el formato es del suyo.
+func formatearConGuion(codigo, valor string) (string, bool) {
+	return asignarConGuion(codigo, valor, usoFormato, func(string) (string, bool) { return "", false })
+}
+
+func asignarConGuion(codigo, propio string, uso usoDeGuion, valorDe func(string) (string, bool)) (string, bool) {
 	if !strings.Contains(codigo, "event") {
 		return "", false
 	}
-	arbol, err := analizarGuion(codigo)
+	arbol, err := analizarGuion(codigo, uso)
 	if err != nil {
 		return "", false
 	}
@@ -1104,10 +1507,65 @@ func calcularConGuion(codigo, propio string, valorDe func(string) (string, bool)
 		if math.IsNaN(v) || math.IsInf(v, 0) {
 			return "", false
 		}
-	case campoDeGuion:
+	case campoDeGuion, fechaDeGuion:
 		return "", false
 	}
 	return aCadena(m.propio), true
+}
+
+// veredictoGuion es lo que dice de un valor un guion de pulsaciones o de
+// validación: si lo admite y, si avisó con app.alert, con qué palabras.
+type veredictoGuion struct {
+	acepta bool
+	aviso  string
+}
+
+// validarConGuion ejecuta un guion de pulsaciones (`tecleo`) o de validación
+// escrito a mano sobre un valor entero. Las pulsaciones se simulan como en
+// Acrobat: letra a letra, con event.change y el valor de antes, y luego al
+// confirmar con event.willCommit. Lo primero que pone event.rc a false rechaza.
+// Falso si no se entiende: entonces no decide nada.
+func validarConGuion(codigo, valor string, tecleo bool, valorDe func(string) (string, bool)) (veredictoGuion, bool) {
+	if !strings.Contains(codigo, "event") {
+		return veredictoGuion{}, false
+	}
+	arbol, err := analizarGuion(codigo, usoValidacion)
+	if err != nil {
+		return veredictoGuion{}, false
+	}
+	letras := []rune(valor)
+	if tecleo && len(letras) <= maxTecleoGuion {
+		pasos := 0
+		for i, r := range letras {
+			ev := eventoGuion{cambio: string(r), selIni: i, selFin: i}
+			v, err := ejecutarEvento(arbol, &pasos, valorDe, string(letras[:i]), ev)
+			if errors.Is(err, errSinPasos) {
+				break // sin pasos para teclearlo entero: decide la confirmación
+			}
+			if err != nil {
+				return veredictoGuion{}, false
+			}
+			if !v.acepta {
+				return v, true
+			}
+		}
+	}
+	pasos := 0
+	ev := eventoGuion{confirma: true, selIni: len(letras), selFin: len(letras)}
+	v, err := ejecutarEvento(arbol, &pasos, valorDe, valor, ev)
+	return v, err == nil
+}
+
+// ejecutarEvento ejecuta el guion para UN evento, con los pasos que quedan.
+func ejecutarEvento(arbol *nodoGuion, pasos *int, valorDe func(string) (string, bool), valor string, ev eventoGuion) (veredictoGuion, error) {
+	ev.rc = true
+	m := &maquinaGuion{pasos: *pasos, variables: map[string]any{}, valorDe: valorDe, propio: valor, evento: &ev}
+	err := m.ejecutar(arbol)
+	*pasos = m.pasos
+	if err != nil {
+		return veredictoGuion{}, err
+	}
+	return veredictoGuion{acepta: aBooleano(ev.rc), aviso: ev.aviso}, nil
 }
 
 // esGuionDeCalculo dice si el guion es de los que este evaluador sabe ejecutar:
@@ -1116,7 +1574,7 @@ func esGuionDeCalculo(codigo string) bool {
 	if codigo == "" || !strings.Contains(codigo, "event") {
 		return false
 	}
-	arbol, err := analizarGuion(codigo)
+	arbol, err := analizarGuion(codigo, usoCalculo)
 	return err == nil && asignaAlEvento(arbol, 0)
 }
 

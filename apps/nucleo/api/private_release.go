@@ -14,20 +14,41 @@ var (
 	// ErrReautenticacion: el servicio pide identificarse otra vez (RFC 9470,
 	// `insufficient_user_authentication`). Se vuelve a entrar en Sytue ID y se repite.
 	ErrReautenticacion = errors.New("api: hace falta volver a identificarse")
-	// ErrFuenteCambiada: la fuente ya no está congelada en la época leída.
+	// ErrFuenteCambiada: la fuente ya no está en la época que se vio. No se soltó nada.
 	ErrFuenteCambiada = errors.New("api: la fuente del servidor ha cambiado")
 )
 
+// FuentePrivada lee la fuente de `scope` en el servicio `servicio` (su raíz,
+// ServiceURL): su modo y, fuera de `legacy`, su época. Es la lectura con la que quien
+// va a soltar fija la época que suelta (SoltarFuentePrivada).
+func FuentePrivada(ctx context.Context, servicio string, s Session, scope storage.Scope) (storage.LegacyMigrationState, error) {
+	if !scope.Valid() {
+		return storage.LegacyMigrationState{}, storage.ErrRecord
+	}
+	return privateMigrationState(ctx, New(servicio+"/api/v1", s, nil), scope, scope.Product)
+}
+
 // SoltarFuentePrivada es «soltar la fuente» (ADR 0086): devuelve a `legacy` la
 // fuente congelada o privada de `scope` en el servicio `servicio` (su raíz,
-// ServiceURL). Lee la época que hay ahora y pide soltar esa, con la
-// confirmación explícita en el cuerpo: lo que se escribió en Matrix después de
-// congelarse se pierde, y quien llama ya lo ha confirmado con la persona.
+// ServiceURL), pero solo si sigue en la época `vista`, la que la persona vio al
+// confirmar. Lo que se escribió en los dispositivos después de congelarse se pierde,
+// y quien llama ya lo ha confirmado con la persona para ESA época.
 //
-// Si la fuente ya está en `legacy`, no hace nada. Sin una identificación
-// reciente devuelve ErrReautenticacion.
-func SoltarFuentePrivada(ctx context.Context, servicio string, s Session, scope storage.Scope) error {
-	if !scope.Valid() {
+// La época va en el cuerpo, con la confirmación explícita, y el servidor la compara
+// en la misma transacción que suelta (`sytue_private_storage_release`, 409
+// `private_storage_release_stale`): si otro dispositivo soltó esa época y empezó otra
+// entre medias, no se suelta la nueva, que nadie ha visto, y devuelve
+// ErrFuenteCambiada. Hasta el 2026-12-06 se mandaba la época que hubiera al leer, y
+// quien repetía tras identificarse otra vez, o tras ErrFuenteCambiada, soltaba la de
+// ese momento.
+//
+// Antes de pedirlo lee la fuente: ya en `legacy`, no hace nada (lo que se pedía ya
+// está); en otra época, ErrFuenteCambiada sin pedir nada, para no mandar a
+// identificarse otra vez por una época que ya no está. `vista` vacía es haberla visto
+// en `legacy`. Sin una identificación reciente devuelve ErrReautenticacion: quien
+// llama reidentifica y repite con la MISMA `vista`.
+func SoltarFuentePrivada(ctx context.Context, servicio string, s Session, scope storage.Scope, vista string) error {
+	if !scope.Valid() || vista != "" && !storage.MigrationEpoch(vista) {
 		return storage.ErrRecord
 	}
 	c := New(servicio+"/api/v1", s, nil)
@@ -40,6 +61,8 @@ func SoltarFuentePrivada(ctx context.Context, servicio string, s Session, scope 
 		return nil
 	case (state.Mode != "frozen" && state.Mode != "private") || !storage.MigrationEpoch(state.Epoch):
 		return storage.ErrRecord
+	case state.Epoch != vista:
+		return ErrFuenteCambiada
 	}
 	request, err := privateAppRequest(scope, scope.Product, "/private-storage/migration/release")
 	if err != nil {
@@ -50,7 +73,7 @@ func SoltarFuentePrivada(ctx context.Context, servicio string, s Session, scope 
 	request.Body, _ = json.Marshal(struct {
 		Epoch   string `json:"epoch"`
 		Discard bool   `json:"discard_private_writes"`
-	}{state.Epoch, true})
+	}{vista, true})
 	answer, err := JSON[struct {
 		Mode string `json:"mode"`
 	}](ctx, c, request)

@@ -345,14 +345,15 @@ func TestElERPLlevaLaFormaMarco(t *testing.T) {
 	if p.cajon || p.arm.Menu.Visible() {
 		t.Error("el menú de módulos es un cajón: cerrado no se ve")
 	}
-	// La entrada activa del cajón: en Marco no hay barra de «estás aquí» (lo dicen el
-	// velo y la negrita) y en Carril sí, de 2. VISTO EN ROJO en ventana real: con ancho
-	// 0 y su color, el pintor de GL dejaba una raya ámbar de dos píxeles.
+	// La entrada activa del cajón lleva su barra de «estás aquí», de 2, en las DOS
+	// formas desde el ADR 0092 (`--sytue-nav-indicator` vale 3 y el menú del ERP la capa
+	// en 2); en Marco no la llevaba, y lo decían el velo y la negrita. El peso sigue
+	// siendo el de la forma.
 	activa := NuevaEntrada("Tickets", true, nil)
 	activa.Resize(fyne.NewSize(227, AltoEntrada))
 	barra := test.WidgetRenderer(activa).(*entradaRenderer).barra.Objetos()[0].(*canvas.Rectangle)
-	if _, _, _, a := barra.FillColor.RGBA(); a != 0 || barra.Size().Width != 0 || activa.peso() != ui.PesoNavActivo() {
-		t.Errorf("en Marco la entrada activa pinta una barra de %v con alfa %d; no lleva barra, y su peso es el de la forma", barra.Size().Width, a)
+	if _, _, _, a := barra.FillColor.RGBA(); a == 0 || barra.Size().Width != 2 || activa.peso() != ui.PesoNavActivo() {
+		t.Errorf("en Marco la entrada activa pinta una barra de %v con alfa %d; lleva su barra de 2, y su peso es el de la forma", barra.Size().Width, a)
 	}
 	tema.ElegirForma("carril")
 	conBarra := NuevaEntrada("Tickets", true, nil)

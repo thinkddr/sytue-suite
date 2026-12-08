@@ -13,39 +13,78 @@ import (
 
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/platform/pkg/pgtest"
+	analyticsdb "git.sytue.eu/sytue/one/services/analytics/db"
+	basesdb "git.sytue.eu/sytue/one/services/bases/db"
 	calendardb "git.sytue.eu/sytue/one/services/calendar/db"
+	castdb "git.sytue.eu/sytue/one/services/cast/db"
+	clouddb "git.sytue.eu/sytue/one/services/cloud/db"
 	contactsdb "git.sytue.eu/sytue/one/services/contacts/db"
+	docsdb "git.sytue.eu/sytue/one/services/docs/db"
 	drivedb "git.sytue.eu/sytue/one/services/drive/db"
+	hubdb "git.sytue.eu/sytue/one/services/hub/db"
+	integrationsdb "git.sytue.eu/sytue/one/services/integrations/db"
 	maildb "git.sytue.eu/sytue/one/services/mail/db"
 	notesdb "git.sytue.eu/sytue/one/services/notes/db"
+	pagesdb "git.sytue.eu/sytue/one/services/pages/db"
 	roomsdb "git.sytue.eu/sytue/one/services/rooms/db"
+	erpdb "git.sytue.eu/sytue/one/services/syerp/db"
 	photosdb "git.sytue.eu/sytue/one/services/syphotos/db"
 )
 
-func TestScopeAdmissionCoversEveryRetainedScopeInSevenServiceSchemas(t *testing.T) {
+// LOS DIECISÉIS, NO SIETE. Esta prueba miraba siete esquemas elegidos a mano y el
+// Hub no estaba entre ellos: sus cuatro tablas de entrada (private_ingress_{key_plans,
+// devices,tasks,actions}) no tenían contrato de fusión desde la 0014 y TODA fusión o
+// renombrado fallaba en su preflight, sin que ninguna prueba lo dijera. Ahora se
+// recorre merge.Services entero: un servicio nuevo en la fusión sin esquema aquí
+// falla, y uno con una tabla sin contrato también.
+//
+// Sin la 0017 del Hub sale en rojo con «Missing [private_ingress_actions
+// private_ingress_devices private_ingress_key_plans private_ingress_tasks]».
+func TestScopeAdmissionCoversEveryRetainedScopeInEveryMergeService(t *testing.T) {
 	schemas := map[string]struct {
 		fs  fs.FS
 		dir string
 	}{
-		"calendar": {calendardb.Migrations, calendardb.MigrationsDir}, "contacts": {contactsdb.Migrations, contactsdb.MigrationsDir},
-		"drive": {drivedb.Migrations, drivedb.MigrationsDir}, "mail": {maildb.Migrations, maildb.MigrationsDir},
-		"notes": {notesdb.Migrations, notesdb.MigrationsDir}, "rooms": {roomsdb.Migrations, roomsdb.MigrationsDir}, "syphotos": {photosdb.Migrations, photosdb.MigrationsDir},
+		"mail": {maildb.Migrations, maildb.MigrationsDir}, "drive": {drivedb.Migrations, drivedb.MigrationsDir},
+		"docs": {docsdb.Migrations, docsdb.MigrationsDir}, "calendar": {calendardb.Migrations, calendardb.MigrationsDir},
+		"contacts": {contactsdb.Migrations, contactsdb.MigrationsDir}, "rooms": {roomsdb.Migrations, roomsdb.MigrationsDir},
+		"hub": {hubdb.Migrations, hubdb.MigrationsDir}, "integrations": {integrationsdb.Migrations, integrationsdb.MigrationsDir},
+		"cloud": {clouddb.Migrations, clouddb.MigrationsDir}, "analytics": {analyticsdb.Migrations, analyticsdb.MigrationsDir},
+		"notes": {notesdb.Migrations, notesdb.MigrationsDir}, "syphotos": {photosdb.Migrations, photosdb.MigrationsDir},
+		"syerp": {erpdb.Migrations, erpdb.MigrationsDir}, "cast": {castdb.Migrations, castdb.MigrationsDir},
+		"pages": {pagesdb.Migrations, pagesdb.MigrationsDir}, "bases": {basesdb.Migrations, basesdb.MigrationsDir},
 	}
-	for service, schema := range schemas {
+	// Los que guardan una fuente privada o datos ligados al ámbito. Que uno deje de
+	// tenerlos es una pérdida de marcadores, no una limpieza.
+	retained := map[string]bool{
+		"mail": true, "drive": true, "docs": true, "calendar": true, "contacts": true, "rooms": true,
+		"hub": true, "notes": true, "syphotos": true, "syerp": true, "cast": true, "bases": true,
+	}
+	for _, service := range Services {
+		schema, ok := schemas[service]
+		if !ok {
+			t.Errorf("%s está en merge.Services y esta prueba no conoce su esquema", service)
+			continue
+		}
 		t.Run(service, func(t *testing.T) {
 			h := pgtest.New(t, schema.fs, schema.dir)
 			inventory, err := pg.ConsultaInventarioDeFusion(t.Context(), h.Pool)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(inventory.ScopeBound)+len(inventory.PrivateStates) == 0 {
+			if len(inventory.Missing) != 0 {
+				t.Fatal("tabla con tenant sin contrato de fusión: el preflight fallaría siempre", inventory.Missing)
+			}
+			bound := len(inventory.ScopeBound)+len(inventory.PrivateStates) > 0
+			if retained[service] && !bound {
 				t.Fatal("service lost all Scope-bound contract markers")
 			}
-			if len(inventory.Missing) != 0 {
-				t.Fatal("Scope admission changed RLS merge contract", inventory.Missing)
-			}
-			if err := pg.RequireScopeAdmissionCoverage(t.Context(), h.Pool, inventory); err != nil {
-				t.Fatal(err)
+			// Cualquiera que tenga algo ligado, esté o no en la lista, lo tiene que
+			// tener cubierto por la admisión.
+			if bound {
+				if err := pg.RequireScopeAdmissionCoverage(t.Context(), h.Pool, inventory); err != nil {
+					t.Fatal(err)
+				}
 			}
 		})
 	}

@@ -18,6 +18,7 @@ import type { APIRoute } from 'astro';
 import { HttpError, upstreamStatus, type CreateShareInput } from '@sytue/api-clients';
 import { driveClientFor } from '../../lib/auth';
 import { resolverPersona, resolverPersonas } from '../../lib/directorio';
+import { conCara, subsDePersonas } from '../../lib/caras';
 
 export const prerender = false;
 
@@ -112,24 +113,9 @@ export const GET: APIRoute = async (ctx) => {
   try {
     const shares = await client.listShares(path);
     // Las comparticiones con personas guardan un identificador; aquí se le pone
-    // cara. Sin esto la lista diría «compartido con 8f3a-…», que no le sirve a
-    // nadie para decidir si eso sigue teniendo sentido.
-    const personas = await resolverPersonas(
-      ctx,
-      shares.filter((s) => s.kind === 'user').map((s) => s.subject),
-    );
-    return json({
-      shares: shares.map((s) => {
-        // Un grupo no necesita resolverse: `subject` YA ES su nombre legible
-        // (ver pages/api/groups.ts) — a diferencia de una persona, cuyo `subject`
-        // es un `sub` opaco.
-        if (s.kind === 'group') return { ...s, name: s.subject };
-        const p = personas.get(s.subject);
-        return p
-          ? { ...s, ...(p.email ? { email: p.email } : {}), ...(p.name ? { name: p.name } : {}) }
-          : s;
-      }),
-    });
+    // cara (lib/caras.ts).
+    const personas = await resolverPersonas(ctx, subsDePersonas(shares));
+    return json({ shares: shares.map((s) => conCara(s, personas)) });
   } catch (e) {
     return json({ error: 'list_failed' }, upstreamStatus(e));
   }

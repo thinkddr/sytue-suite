@@ -25,21 +25,27 @@
 //     hay y es de confianza, y si no a la de ahora.
 //
 // CONTRA QUÉ ANCLAS. Solo las que el despliegue configura (SYTUE_DOCS_FIRMA_ANCLAS,
-// y las del sello para las autoridades de sellado). NUNCA el almacén del sistema:
-// no es la lista de confianza de la UE y decidiría la confianza en silencio, con lo
-// que trajera la imagen del contenedor (`cms.ErrSinAnclas`). Sin anclas, la
-// confianza sale «sin_anclas» y la firma, como mucho, indeterminada: es verdad que
-// el documento no ha cambiado y es verdad que no sabemos quién es el firmante.
+// y las del sello para las autoridades de sellado) y, si las activa, la lista de
+// confianza de la UE y las raíces del sistema (pdfconfianza.go, ADR 0094). NUNCA en
+// silencio: sin activarlas, el almacén del sistema no cuenta, porque no es la lista
+// de la UE y decidiría la confianza con lo que trajera la imagen del contenedor
+// (`cms.ErrSinAnclas`). Sin ninguna fuente, la confianza sale «sin_anclas» y la
+// firma, como mucho, indeterminada: es verdad que el documento no ha cambiado y es
+// verdad que no sabemos quién es el firmante.
 //
-// LA REVOCACIÓN se comprueba con lo que el fichero TRAE DENTRO (CRL y respuestas
-// OCSP del /DSS y de la propia firma: es lo que hace «LTV» a un PDF), nunca saliendo
-// a la red: exigiría llamar a cada autoridad —que no siempre es de la UE— en cada
-// apertura. Sin datos dentro no se sabe, y lo dice la pantalla (pdfrevocacion.go).
+// LA REVOCACIÓN se comprueba primero con lo que el fichero TRAE DENTRO (CRL y
+// respuestas OCSP del /DSS y de la propia firma: es lo que hace «LTV» a un PDF,
+// pdfrevocacion.go). Solo si eso no decide, y solo si quien despliega lo activa
+// (OpcionesVerificacion.EnLinea), se pregunta al emisor: llama a cada autoridad —que
+// no siempre es de la UE— y le dice qué certificado se mira (ADR 0093,
+// pdfrevocacionenlinea.go). Sin datos y sin esa consulta no se sabe, y lo dice la
+// pantalla.
 //
-// LAS FIRMAS ANTIGUAS (SHA-1, adbe.pkcs7.sha1, adbe.x509.rsa_sha1) se verifican,
-// porque un contrato de 2012 sigue siendo de quien lo firmó, pero nunca salen
-// «válidas»: salen indeterminadas con MotivoAlgoritmoDebil, porque SHA-1 ya no
-// resiste a quien quiera fabricar dos documentos con el mismo resumen.
+// LAS FIRMAS ANTIGUAS (SHA-1, adbe.pkcs7.sha1, adbe.x509.rsa_sha1, claves RSA de
+// menos de 1024 bits) se verifican, porque un contrato de 2012 sigue siendo de quien
+// lo firmó, pero nunca salen «válidas»: salen indeterminadas con
+// MotivoAlgoritmoDebil, porque SHA-1 ya no resiste a quien quiera fabricar dos
+// documentos con el mismo resumen, ni una clave así a quien quiera factorizarla.
 //
 // ENTRADA NO CONFIABLE. El fichero viene de fuera, así que todo va acotado: cuántas
 // firmas se verifican, cuántos campos se recorren y a qué profundidad, cuántos
@@ -61,6 +67,7 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/cms"
+	"git.sytue.eu/sytue/one/apps/nucleo/listaconfianza"
 )
 
 const (
@@ -107,8 +114,8 @@ const (
 	// MotivoSerieNegativa: el certificado lleva un número de serie negativo, que
 	// RFC 5280 prohíbe. Decisión del 2026-10-16: se rechaza (firma inválida).
 	MotivoSerieNegativa = "serie_negativa"
-	// MotivoAlgoritmoDebil: la firma (o su sello) resume con SHA-1. Se comprueba y
-	// cuadra, pero no pasa de indeterminada.
+	// MotivoAlgoritmoDebil: la firma (o su sello) resume con SHA-1 o tiene una clave
+	// RSA de menos de 1024 bits. Se comprueba y cuadra, pero no pasa de indeterminada.
 	MotivoAlgoritmoDebil = "algoritmo_debil"
 	// MotivoRevocado: los datos de revocación que el fichero trae dentro dicen que
 	// el certificado estaba revocado a la hora de referencia.
@@ -153,6 +160,15 @@ type OpcionesVerificacion struct {
 	AnclasSello *x509.CertPool
 	// Ahora es la hora de la verificación; cero = la del reloj.
 	Ahora time.Time
+	// EnLinea pregunta la revocación al emisor cuando el PDF no la trae
+	// ([RevocacionEnLinea.Consulta]); nil = no se sale a la red (ADR 0093).
+	EnLinea *ConsultaRevocacion
+
+	// ListaUE es la copia verificada de la lista de confianza de la UE; nil, no se
+	// consulta (lista apagada, o encendida pero sin copia todavía). RaicesSistema
+	// confía también en el almacén del sistema, marcado como tal (pdfconfianza.go).
+	ListaUE       *listaconfianza.Instantanea
+	RaicesSistema bool
 }
 
 // CertificadoLeido es lo que la pantalla enseña de un certificado.
@@ -176,6 +192,8 @@ type SelloLeido struct {
 	// Integro: el token está bien firmado y sella el resumen de ESTA firma.
 	Integro   bool   `json:"integro"`
 	Confianza string `json:"confianza"`
+	// Fuente es quién respalda a la autoridad, si es de confianza.
+	Fuente *FuenteConfianza `json:"fuente,omitempty"`
 }
 
 // CambiosPosteriores es lo que pasó con el fichero después de esta firma.
@@ -219,6 +237,26 @@ type FirmaVerificada struct {
 	// RevocacionFecha es cuándo se revocó, o de cuándo es el dato que lo da por bueno.
 	Revocacion      string `json:"revocacion,omitempty"`
 	RevocacionFecha string `json:"revocacion_fecha,omitempty"`
+
+	// --- Revocación: de dónde sale, y la consulta en línea (ADR 0093) ---
+
+	// RevocacionOrigen es de dónde sale Revocacion: «incrustada» (el PDF) o
+	// «en_linea» (preguntado al emisor, pdfrevocacionenlinea.go). RevocacionFuente,
+	// «ocsp» o «crl». RevocacionMotivo, el de una baja (motivosDeBaja); vacío si no
+	// lo dice.
+	RevocacionOrigen string `json:"revocacion_origen,omitempty"`
+	RevocacionFuente string `json:"revocacion_fuente,omitempty"`
+	RevocacionMotivo string `json:"revocacion_motivo,omitempty"`
+	// RevocacionNoComprobada es por qué la consulta en línea, activada, no decidió
+	// (sin red, sin respuesta que valga…). No cambia el veredicto. Vacío si no se
+	// intentó.
+	RevocacionNoComprobada string `json:"revocacion_no_comprobada,omitempty"`
+	// pendiente es para la consulta en línea; no sale en el informe.
+	pendiente *pendienteRevocacion
+	// FuenteConfianza es quién respalda la cadena, si es de confianza; Nivel es
+	// [NivelCualificada] si la lista de la UE la respalda como cualificada.
+	FuenteConfianza *FuenteConfianza `json:"fuente_confianza,omitempty"`
+	Nivel           string           `json:"nivel,omitempty"`
 }
 
 func (f *FirmaVerificada) motivo(m string) { f.Motivos = append(f.Motivos, m) }
@@ -259,7 +297,7 @@ func (d *PDFDoc) VerificarFirmas(opts OpcionesVerificacion) []FirmaVerificada {
 			out = append(out, f.cerrar())
 			continue
 		}
-		out = append(out, d.verificarFirma(c, opts))
+		out = append(out, opts.EnLinea.completar(d.verificarFirma(c, opts)))
 	}
 	return out
 }
@@ -432,7 +470,7 @@ func (d *PDFDoc) cerrarCMS(f *FirmaVerificada, sig *cms.Signature, opts Opciones
 	if sig.SinAtributosFirmados {
 		f.motivo(MotivoSinAtributos)
 	}
-	debil := sig.ResumenDebil
+	debil := sig.Debil()
 
 	hora := opts.Ahora
 	if sig.TimestampToken != nil {
@@ -454,7 +492,7 @@ func (d *PDFDoc) cerrarCMS(f *FirmaVerificada, sig *cms.Signature, opts Opciones
 	if debil {
 		f.motivo(MotivoAlgoritmoDebil)
 	}
-	d.juzgarFirmante(f, sig, hora, anclasDe(opts.Anclas), []x509.ExtKeyUsage{x509.ExtKeyUsageAny})
+	d.juzgarFirmante(f, sig, hora, fuentesDeFirma(opts), []x509.ExtKeyUsage{x509.ExtKeyUsageAny})
 }
 
 // Los dos /SubFilter antiguos de la norma (ISO 32000-1 §12.8.3), que Acrobat dejó
@@ -463,6 +501,10 @@ const (
 	subFiltroPKCS7SHA1 = "adbe.pkcs7.sha1"
 	subFiltroX509RSA   = "adbe.x509.rsa_sha1"
 )
+
+// oidDatosCMS es id-data (RFC 5652 §4): el tipo del contenido que un CMS lleva
+// dentro, como el resumen de adbe.pkcs7.sha1.
+var oidDatosCMS = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 7, 1}
 
 // verificarPKCS7SHA1 es /SubFilter /adbe.pkcs7.sha1: el CMS lleva DENTRO el SHA-1
 // de los dos tramos y firma ese resumen. Siempre es débil: el vínculo con el
@@ -485,7 +527,7 @@ func (d *PDFDoc) verificarPKCS7SHA1(f *FirmaVerificada, der, contenido []byte, o
 // verificarX509RSA es /SubFilter /adbe.x509.rsa_sha1: el /Contents es la firma
 // PKCS#1 a secas (dentro de un OCTET STRING) y los certificados van en /Cert. A
 // pesar del nombre, Acrobat firmó así también con SHA-256 y superiores, así que se
-// prueba cada resumen; solo SHA-1 se marca como débil.
+// prueba cada resumen; SHA-1 y una clave de menos de 1024 bits se marcan como débiles.
 func (d *PDFDoc) verificarX509RSA(f *FirmaVerificada, c campoDeFirma, der, contenido []byte, opts OpcionesVerificacion) {
 	var firma []byte
 	if _, err := asn1.Unmarshal(der, &firma); err != nil || len(firma) == 0 {
@@ -506,8 +548,8 @@ func (d *PDFDoc) verificarX509RSA(f *FirmaVerificada, c campoDeFirma, der, conte
 	for _, h := range []crypto.Hash{crypto.SHA256, crypto.SHA384, crypto.SHA512, crypto.SHA1} {
 		r := h.New()
 		r.Write(contenido)
-		if rsa.VerifyPKCS1v15(pub, h, r.Sum(nil), firma) == nil {
-			sig.ResumenDebil = h == crypto.SHA1
+		if corta, err := cms.VerifyPKCS1v15Recibida(pub, h, r.Sum(nil), firma); err == nil {
+			sig.ResumenDebil, sig.ClaveCorta = h == crypto.SHA1, corta
 			d.cerrarCMS(f, sig, opts)
 			return
 		}
@@ -570,27 +612,31 @@ func (d *PDFDoc) verificarSelloDeDocumento(f *FirmaVerificada, der, contenido []
 		f.motivo(MotivoIntegridad)
 		return
 	}
-	if debil || sig.ResumenDebil {
+	if debil || sig.Debil() {
 		f.motivo(MotivoAlgoritmoDebil)
 	}
 	f.Integra = true
 	f.Sello = &SelloLeido{Fecha: info.Generado.UTC().Format(time.RFC3339), Autoridad: sig.Signer.Subject.CommonName, Integro: true}
-	d.juzgarFirmante(f, sig, info.Generado, anclasDe(opts.AnclasSello, opts.Anclas),
+	d.juzgarFirmante(f, sig, info.Generado, fuentesDeSello(opts),
 		[]x509.ExtKeyUsage{x509.ExtKeyUsageTimeStamping})
-	f.Sello.Confianza = f.Confianza
+	f.Sello.Confianza, f.Sello.Fuente = f.Confianza, f.FuenteConfianza
 }
 
 // juzgarFirmante rellena el firmante, su cadena, la confianza y la vigencia a la
 // hora de referencia.
 func (d *PDFDoc) juzgarFirmante(f *FirmaVerificada, sig *cms.Signature, hora time.Time,
-	anclas []*x509.CertPool, usos []x509.ExtKeyUsage,
+	fs fuentes, usos []x509.ExtKeyUsage,
 ) {
 	firmante := certificadoLeido(sig.Signer)
 	f.Firmante = &firmante
 	f.HoraReferencia = hora.UTC().Format(time.RFC3339)
 
 	var cadena []*x509.Certificate
-	f.Confianza, cadena = confianzaDe(sig.Signer, sig.Certificates, anclas, hora, usos)
+	var respaldo *listaconfianza.Respaldo
+	f.Confianza, cadena, f.FuenteConfianza, respaldo = fs.juzgar(sig.Signer, sig.Certificates, hora, usos)
+	if fs.uso == listaconfianza.Firma {
+		f.Nivel = nivelDe(respaldo, sig.Signer)
+	}
 	for _, c := range cadena {
 		f.Cadena = append(f.Cadena, certificadoLeido(c))
 	}
@@ -726,17 +772,17 @@ func selloDeFirma(token, valor []byte, opts OpcionesVerificacion) (*SelloLeido, 
 	if !sella {
 		return s, time.Time{}, false
 	}
-	debil = debil || sig.ResumenDebil
+	debil = debil || sig.Debil()
 	s.Integro = true
 	s.Fecha = info.Generado.UTC().Format(time.RFC3339)
 	s.Autoridad = sig.Signer.Subject.CommonName
 	// La autoridad tiene que estar vigente CUANDO selló: aquí no se recorta la
 	// hora, a diferencia del firmante, porque esa hora es la que el sello prueba.
 	s.Confianza = ConfianzaSinAnclas
-	if anclas := anclasDe(opts.AnclasSello, opts.Anclas); len(anclas) > 0 {
+	if fs := fuentesDeSello(opts); fs.hay() {
 		s.Confianza = ConfianzaNoConfiable
 		if !info.Generado.Before(sig.Signer.NotBefore) && !info.Generado.After(sig.Signer.NotAfter) {
-			s.Confianza, _ = confianzaDe(sig.Signer, sig.Certificates, anclas, info.Generado,
+			s.Confianza, _, s.Fuente, _ = fs.juzgar(sig.Signer, sig.Certificates, info.Generado,
 				[]x509.ExtKeyUsage{x509.ExtKeyUsageTimeStamping})
 		}
 	}

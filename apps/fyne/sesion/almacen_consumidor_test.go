@@ -4,6 +4,10 @@
 package sesion
 
 import (
+	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"path/filepath"
 	"testing"
 
@@ -114,4 +118,93 @@ func TestConsumerJournalPersistsIndependentlyAcrossAppRestart(t *testing.T) {
 			t.Fatal("ambiguous journal recipient accepted", invalid)
 		}
 	}
+}
+
+// enAndroid hace que la prueba vea las reglas de Android (sistemaOperativo) y las
+// devuelve como estaban al acabar.
+func enAndroid(t *testing.T) {
+	t.Helper()
+	antes := sistemaOperativo
+	sistemaOperativo = "android"
+	t.Cleanup(func() { sistemaOperativo = antes })
+}
+
+// El Drive de la bóveda se abre en Android desde Photos, PDF, las ofimáticas y Mail
+// (decisión del dueño, 2026-12-07; punto 8 de la ADR 0086). Su diario es de cada app
+// (DiarioBoveda), así que basta con que el consumidor sea el de siempre. Lo que sigue
+// cerrado allí es el diario de Matrix del consumidor (AlmacenConsumidor): no lo
+// delega el intermediario, y abrirlo no se reabre con esto.
+//
+// Solo protege de verdad la mitad de AlmacenConsumidor, que lee sistemaOperativo. La de
+// consumidorDe no: la exclusión de antes leía runtime.GOOS, que en la máquina de
+// pruebas nunca es "android", y reponerla tal cual deja esta prueba en verde. Esa mitad
+// la vigila TestConsumidorDeNoMiraElSistemaOperativo.
+//
+// VISTO EN ROJO (2026-12-07) con `|| sistemaOperativo == "android"` en consumidorDe
+// (no con runtime.GOOS, por lo de arriba): «en Android, sytue-photos consume el Drive
+// como "", ajustes: shared private session work requires the native session broker or
+// app group». Y quitando a mano la condición de AlmacenConsumidor: «en Android se abrió
+// el diario de Matrix del consumidor photos: <nil>».
+func TestEnAndroidLosConsumidoresAbrenElDriveDeLaBoveda(t *testing.T) {
+	aparte(t)
+	enAndroid(t)
+	for _, app := range []string{"photos", "pdf", "docs", "sheets", "slides", "mail"} {
+		esquema := api.Esquema(app)
+		if got, err := consumidorDe(esquema, "drive"); err != nil || got != app {
+			t.Fatalf("en Android, %s consume el Drive como %q, %v", esquema, got, err)
+		}
+		suite := Suite{compartida: &compartida{app: consentApp{metadata: fyne.AppMetadata{Custom: map[string]string{"esquema": esquema}}}}}
+		if got, err := suite.ConsumidorAlmacenamiento("drive"); err != nil || got != app {
+			t.Fatalf("en Android, la app de %s consume el Drive como %q, %v", esquema, got, err)
+		}
+	}
+	// Lo que no es el Drive sigue sin consumidor: Photos no abre Mail.
+	if got, err := consumidorDe(api.Esquema("photos"), "mail"); !errors.Is(err, ajustes.ErrTrabajoCompartidoNoDisponible) || got != "" {
+		t.Fatalf("en Android, Photos abre Mail: %q, %v", got, err)
+	}
+	for _, consumer := range []string{"photos", "pdf"} {
+		if store, err := AlmacenConsumidor(t.Context(), consumer); store != nil || !errors.Is(err, ajustes.ErrTrabajoCompartidoNoDisponible) {
+			t.Fatalf("en Android se abrió el diario de Matrix del consumidor %s: %v", consumer, err)
+		}
+	}
+}
+
+// consumidorDe no mira el sistema: la regla del Drive de la bóveda es la misma en
+// Android que en el escritorio. La prueba de arriba no puede verlo, porque en la máquina
+// de pruebas runtime.GOOS nunca es "android"; esta lee el cuerpo de consumidorDe y falla
+// si consulta el paquete runtime o la costura sistemaOperativo. Lo que consumidorDe
+// llama (aplicacionDeEsquema, storage.NativeReturnApp) no lo mira: hoy no dependen del
+// sistema, y una exclusión que volviera lo haría donde estaba.
+//
+// VISTO EN ROJO (2026-12-07) reponiendo a mano la exclusión tal como estaba,
+// `|| runtime.GOOS == "android"`: «consumidorDe consulta runtime.GOOS
+// (almacen_consumidor.go:60:52)».
+func TestConsumidorDeNoMiraElSistemaOperativo(t *testing.T) {
+	fset := token.NewFileSet()
+	fichero, err := parser.ParseFile(fset, "almacen_consumidor.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var consumidor *ast.FuncDecl
+	for _, d := range fichero.Decls {
+		if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "consumidorDe" {
+			consumidor = fn
+		}
+	}
+	if consumidor == nil || consumidor.Body == nil {
+		t.Fatal("almacen_consumidor.go ya no tiene consumidorDe: esta prueba vigila otra cosa")
+	}
+	ast.Inspect(consumidor.Body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			if id, ok := x.X.(*ast.Ident); ok && id.Name == "runtime" {
+				t.Errorf("consumidorDe consulta runtime.%s (%s)", x.Sel.Name, fset.Position(x.Pos()))
+			}
+		case *ast.Ident:
+			if x.Name == "sistemaOperativo" {
+				t.Errorf("consumidorDe consulta sistemaOperativo (%s)", fset.Position(x.Pos()))
+			}
+		}
+		return true
+	})
 }

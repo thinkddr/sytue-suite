@@ -98,7 +98,7 @@ func TestLasTarjetasDeLaPortadaCambianDeBordeAlPasar(t *testing.T) {
 func TestLasCifrasVanASuAvanceFijo(t *testing.T) {
 	negro := color.NRGBA{A: 255}
 	o, w := textoTabular("2026", tema.TextoSM, ui.Medio, negro)
-	cerca(t, "el año con cifras tabulares", w, 32.5625)
+	cerca(t, "el año con cifras tabulares", w, 31.2)
 	_, unos := textoTabular("1111", tema.TextoSM, ui.Medio, negro)
 	_, ochos := textoTabular("8888", tema.TextoSM, ui.Medio, negro)
 	if unos != ochos {
@@ -123,10 +123,14 @@ func TestLasCifrasVanASuAvanceFijo(t *testing.T) {
 // de la página, CSS1Compat, raíz16 y Figtree; cada uno sale de su rectángulo DOM.
 // Los COLORES son esa misma composición rehecha a mano con la paleta petróleo, sin
 // pasar por el renderer nativo: cada capa (card-blue #e8efff; `bg/50` encima para el
-// modelo; el secundario de contorno, surface #ffffff y su borde rgba(15,29,32,.6);
-// bg-subtle #e8efef) al 80 % sobre el lienzo #f1f6f6. El borde va sobre la superficie del
-// botón antes de aplicar la opacidad del grupo. El botón fue del relleno primario hasta el
-// 2026-11-24, cuando el secundario pasó a contorno en Button.tsx y aquí a la vez.
+// modelo; el secundario de contorno, surface #ffffff y su borde `border-strong`,
+// rgba(15,29,32,.52); el `bg-subtle` #eceeef de la insignia neutra) al 80 % sobre el
+// lienzo #f5f7f8. Es source-over en sRGB, canal a canal y redondeando solo al final: el
+// modelo, por ejemplo, es (½·lienzo + ½·card-blue)·0,8 + lienzo·0,2 = (239,8 243,8 250,8),
+// y el nativo, que redondea capa a capa, se queda a un nivel. El borde va sobre la
+// superficie del botón antes de aplicar la opacidad del grupo. El botón fue del relleno
+// primario hasta el 2026-11-24, cuando el secundario pasó a contorno en Button.tsx y
+// aquí a la vez.
 func TestUnAreaApagadaVaEnteraAlOchentaPorCiento(t *testing.T) {
 	b := portadaArnes(t, 1280)
 	c := b.tarjeta(tema.Claro, b.Modulos[0], 278)
@@ -140,12 +144,12 @@ func TestUnAreaApagadaVaEnteraAlOchentaPorCiento(t *testing.T) {
 		x, y    int
 		r, g, b uint32
 	}{
-		{"el fondo de la tarjeta", 2, 88, 234, 240, 253},
-		{"el fondo del modelo", 20, 85, 237, 243, 248},
-		{"el borde del botón", 219, 159, 137, 145, 146},
-		{"el fondo del botón", 182, 144, 252, 253, 253},
+		{"el fondo de la tarjeta", 2, 88, 235, 241, 254},
+		{"el fondo del modelo", 20, 85, 240, 244, 251},
+		{"el borde del botón", 219, 159, 153, 159, 161},
+		{"el fondo del botón", 182, 144, 253, 253, 254},
 		// Cuatro píxeles antes del borde derecho, en el centro vertical y fuera del texto.
-		{"el fondo de la insignia", 257, 27, 235, 240, 237},
+		{"el fondo de la insignia", 257, 27, 238, 240, 241},
 	} {
 		r, g, bl, _ := img.At(p.x, p.y).RGBA()
 		if dif(r>>8, p.r)+dif(g>>8, p.g)+dif(bl>>8, p.b) > 4 {

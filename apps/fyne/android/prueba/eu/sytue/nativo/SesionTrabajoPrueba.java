@@ -170,6 +170,94 @@ public final class SesionTrabajoPrueba {
                 "the products whose journal counts are not Mail and Rooms");
     }
 
+    // Una pausa de cierre cuyo dueño ya no vive se levanta; la de un cierre vivo y la de
+    // otra sesión, nunca (ADR 0091). El cierre pausa el trabajo del dispositivo para
+    // vaciarlo, y solo él la deshacía: si su proceso moría a medias, ninguna app de la
+    // bóveda ni Mail volvía a abrir. En escritorio lo resuelve un cerrojo de fichero; aquí
+    // la pausa vive en el intermediario, y la sostiene un arriendo.
+    // VISTO EN ROJO (2026-12-06): AssertionError: a pause whose closing process died was never lifted
+    // VISTO EN ROJO (2026-12-06), con huerfana devolviendo siempre true: AssertionError: lifted the pause of a live close
+    // VISTO EN ROJO (2026-12-06), sin vigente en levantarHuerfana: AssertionError: an earlier login's witness lifted another session's pause
+    private static void arriendosDePausa() {
+        final long inicio = 1_000;
+        final long plazo = SesionTrabajo.Arriendos.PLAZO_MS;
+        final SesionTrabajo.Marca a = activa();
+        final SesionTrabajo.Marca p = pausada(a);
+        final Object cierre = new Object();
+        final String otraCuenta = "sesion-" + "2".repeat(32);
+
+        // Muere el proceso que pausó: Binder lo avisa y la pausa se levanta sin esperar.
+        SesionTrabajo.Arriendos muerto = new SesionTrabajo.Arriendos(inicio);
+        muerto.pausada(CUENTA, p, cierre);
+        exigir(!muerto.huerfana(CUENTA, p, inicio + 1), "lifted the pause of a live close");
+        muerto.murio(cierre);
+        exigir(muerto.huerfana(CUENTA, p, inicio + 1), "a pause whose closing process died was never lifted");
+        SesionTrabajo.Marca levantada = SesionTrabajo.levantarHuerfana(muerto, CUENTA, p, a, inicio + 1);
+        exigir(!levantada.pausada && levantada.activa && levantada.identidad.equals(p.identidad)
+                && levantada.revision.equals(p.revision) && levantada.cicloCierre.isEmpty() && levantada.protegida == p.protegida,
+                "lifting an orphan pause rotated the witness or kept the pause");
+        exigir(SesionTrabajo.levantarHuerfana(muerto, CUENTA, a, a, inicio + 1) == a, "lifting touched a login without a pause");
+
+        // Un cierre que renueva la sostiene mientras renueva. Si deja de hacerlo (congelado
+        // en segundo plano, colgado), caduca: un cierre parado no deja el equipo sin apps.
+        SesionTrabajo.Arriendos vivo = new SesionTrabajo.Arriendos(inicio);
+        vivo.pausada(CUENTA, p, cierre);
+        exigir(vivo.renovar(CUENTA, p, cierre, inicio), "the close could not renew its own pause");
+        exigir(!vivo.huerfana(CUENTA, p, inicio + plazo - 1), "lifted the pause of a live close");
+        exigir(SesionTrabajo.levantarHuerfana(vivo, CUENTA, p, a, inicio + plazo - 1) == p, "lifted the pause of a live close");
+        exigir(vivo.renovar(CUENTA, p, cierre, inicio + plazo - 1), "a renewal inside the lease was refused");
+        exigir(!vivo.huerfana(CUENTA, p, inicio + 2 * plazo - 2), "a renewal did not extend the lease");
+        exigir(vivo.huerfana(CUENTA, p, inicio + 2 * plazo - 1), "a close that stopped renewing kept the device paused");
+
+        // Una app anterior a esto no renueva: su cierre la sostiene mientras viva su
+        // proceso, como hasta ahora, y deja de hacerlo al morir.
+        SesionTrabajo.Arriendos antigua = new SesionTrabajo.Arriendos(inicio);
+        antigua.pausada(CUENTA, p, cierre);
+        exigir(!antigua.huerfana(CUENTA, p, inicio + 1000 * plazo), "an older app's live close lost its pause for not renewing");
+        antigua.murio(cierre);
+        exigir(antigua.huerfana(CUENTA, p, inicio + 1000 * plazo), "an older app's dead close kept the device paused");
+
+        // Dos cierres en la misma pausa (dos apps que salen a la vez): muere uno y el otro
+        // la sigue sosteniendo. Y la muerte del cierre de otra cuenta no toca esta.
+        Object otro = new Object();
+        SesionTrabajo.Arriendos dos = new SesionTrabajo.Arriendos(inicio);
+        dos.pausada(CUENTA, p, cierre);
+        dos.pausada(CUENTA, p, otro);
+        dos.pausada(otraCuenta, p, new Object());
+        dos.murio(cierre);
+        exigir(!dos.huerfana(CUENTA, p, inicio + 1), "the death of one close lifted the pause another live close holds");
+        dos.soltar(otraCuenta);
+        exigir(!dos.huerfana(CUENTA, p, inicio + 1), "releasing another account's pause lifted this one");
+
+        // El intermediario se reinició con la pausa puesta y no sabe quién la puso: espera
+        // un plazo a que su cierre, si vive, la renueve. Si nadie lo hace, es huérfana.
+        SesionTrabajo.Arriendos reinicio = new SesionTrabajo.Arriendos(inicio);
+        exigir(!reinicio.huerfana(CUENTA, p, inicio + plazo - 1), "a restarted broker lifted a pause before its close could renew it");
+        exigir(reinicio.huerfana(CUENTA, p, inicio + plazo), "a pause nobody renews after a broker restart was never lifted");
+        SesionTrabajo.Arriendos adoptada = new SesionTrabajo.Arriendos(inicio);
+        exigir(adoptada.renovar(CUENTA, p, cierre, inicio + plazo - 1), "a live close could not renew its pause after a broker restart");
+        exigir(!adoptada.huerfana(CUENTA, p, inicio + 2 * plazo - 2), "a renewed pause was lifted after a broker restart");
+
+        // Un cierre antiguo, cuya pausa ya caducó y se levantó, no hace suya la pausa de un
+        // cierre posterior: ni la renueva ni impide que se levante cuando ese muera.
+        SesionTrabajo.Arriendos relevo = new SesionTrabajo.Arriendos(inicio);
+        relevo.pausada(CUENTA, p, cierre);
+        relevo.soltar(CUENTA);
+        SesionTrabajo.Marca segunda = SesionTrabajo.pausar(SesionTrabajo.pausar(p, a, false, ""), a, true, n(31));
+        relevo.pausada(CUENTA, segunda, otro);
+        exigir(!relevo.renovar(CUENTA, segunda, cierre, inicio + 1), "a stale close took over a later close's pause");
+        relevo.murio(otro);
+        exigir(relevo.huerfana(CUENTA, segunda, inicio + 2), "a stale close kept a dead close's pause alive");
+        exigir(!relevo.huerfana(CUENTA, a, inicio + plazo), "a login without a pause was reported orphaned");
+        exigir(!relevo.renovar(CUENTA, a, cierre, inicio + 3), "a renewal invented a pause");
+
+        // Misma sesión: el testigo de otro inicio de sesión (A→B) no levanta la pausa de B.
+        SesionTrabajo.Marca b = SesionTrabajo.publicar(a, B, true, true, n(32));
+        SesionTrabajo.Marca pb = SesionTrabajo.pausar(b, b, true, n(33));
+        rechaza(() -> SesionTrabajo.levantarHuerfana(new SesionTrabajo.Arriendos(inicio), CUENTA, pb, a, inicio + plazo),
+                "an earlier login's witness lifted another session's pause");
+    }
+
     private static void formatoDurable() {
         SesionTrabajo.Marca protegida = pausada(SesionTrabajo.proteger(activa(), activa(), false));
         Map<String, Object> mapa = SesionTrabajo.marcaEnMapa(protegida);
@@ -211,6 +299,7 @@ public final class SesionTrabajoPrueba {
         diarioDurable();
         desechoEntreApps();
         registrosDeProductosSinDiario();
+        arriendosDePausa();
         System.out.println("SESSION_WORK_RULES_PASS");
     }
     private SesionTrabajoPrueba() {}

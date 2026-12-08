@@ -19,6 +19,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -27,7 +28,8 @@ La VERIFICACIÓN de las firmas del panel «Firmas» (`Firmas` y `FirmaVerificada
 `pdf/Paneles.tsx`, y `pdf/verificacion.ts`).
 
 TODO el juicio —integridad, cambios posteriores, sello de tiempo, cadena contra las
-anclas del despliegue— es del motor (`apps/nucleo/pdf/pdfverificar.go`).
+anclas del despliegue, la lista de confianza de la UE o las raíces del sistema— es del
+motor (`apps/nucleo/pdf/pdfverificar.go`, `pdfconfianza.go`).
 Aquí solo se traduce a claves del catálogo y a un tono, como en la web, para que una
 firma que falla no se pinte nunca igual que una que no se sabe comprobar.
 
@@ -62,13 +64,42 @@ type CertificadoLeido struct {
 	DispositivoSeguro bool `json:"dispositivo_seguro,omitempty"`
 }
 
+// FuenteConfianza es quién respalda una cadena de confianza (ADR 0094): las anclas
+// configuradas («anclas»), la lista de confianza de la UE («lista_ue», con país, prestador
+// y servicio) o el almacén del sistema («sistema»).
+type FuenteConfianza struct {
+	Tipo      string `json:"tipo"`
+	Pais      string `json:"pais,omitempty"`
+	Prestador string `json:"prestador,omitempty"`
+	Servicio  string `json:"servicio,omitempty"`
+	// Copia es de cuándo es la copia de la lista nacional que lo dice.
+	Copia         string `json:"copia,omitempty"`
+	CopiaCaducada bool   `json:"copia_caducada,omitempty"`
+}
+
+// EstadoListaUE es lo que el informe dice de la lista de la UE si está activada; sin
+// ella, no viene.
+type EstadoListaUE struct {
+	// Disponible falso: activada, pero sin ninguna copia verificada todavía; no se usó.
+	Disponible bool   `json:"disponible"`
+	Copia      string `json:"copia,omitempty"`
+	// DeCache: la copia es la última guardada, porque esta vez no se pudo renovar.
+	DeCache  bool `json:"de_cache,omitempty"`
+	Caducada bool `json:"caducada,omitempty"`
+	Paises   int  `json:"paises,omitempty"`
+	// Fuera son los países cuya lista no se pudo verificar.
+	Fuera []string `json:"fuera,omitempty"`
+}
+
 // SelloLeido es el sello de tiempo (RFC 3161) de una firma.
 type SelloLeido struct {
 	Fecha     string `json:"fecha,omitempty"`
 	Autoridad string `json:"autoridad,omitempty"`
 	Integro   bool   `json:"integro"`
-	// Confianza es «confiable», «no_confiable» o «sin_anclas».
-	Confianza string `json:"confianza"`
+	// Confianza es «confiable», «no_confiable» o «sin_anclas»; Fuente, quién respalda a
+	// la autoridad si es de confianza.
+	Confianza string           `json:"confianza"`
+	Fuente    *FuenteConfianza `json:"fuente,omitempty"`
 }
 
 // CambiosPosteriores es lo que se añadió al fichero DESPUÉS de firmar.
@@ -93,16 +124,28 @@ type FirmaVerificada struct {
 	Integra   bool               `json:"integra"`
 	Firmante  *CertificadoLeido  `json:"firmante,omitempty"`
 	Cadena    []CertificadoLeido `json:"cadena,omitempty"`
-	// Confianza es la de la cadena contra las anclas del despliegue.
-	Confianza      string             `json:"confianza"`
-	HoraReferencia string             `json:"hora_referencia,omitempty"`
-	Sello          *SelloLeido        `json:"sello,omitempty"`
-	Cambios        CambiosPosteriores `json:"cambios"`
-	Certificacion  int                `json:"certificacion,omitempty"`
-	// Revocacion es lo que dicen los datos de revocación incrustados («vigente» o
-	// «revocado»); vacío si el documento no trae ninguno sobre el firmante.
+	// Confianza es la de la cadena; FuenteConfianza, quién la respalda si es de
+	// confianza; Nivel, «cualificada» si la lista de la UE la respalda como tal.
+	Confianza       string             `json:"confianza"`
+	FuenteConfianza *FuenteConfianza   `json:"fuente_confianza,omitempty"`
+	Nivel           string             `json:"nivel,omitempty"`
+	HoraReferencia  string             `json:"hora_referencia,omitempty"`
+	Sello           *SelloLeido        `json:"sello,omitempty"`
+	Cambios         CambiosPosteriores `json:"cambios"`
+	Certificacion   int                `json:"certificacion,omitempty"`
+	// Revocacion es lo que dicen los datos de revocación, incrustados o preguntados en
+	// línea («vigente» o «revocado»); vacío si no hay ninguno que decida.
 	Revocacion      string `json:"revocacion,omitempty"`
 	RevocacionFecha string `json:"revocacion_fecha,omitempty"`
+	// RevocacionOrigen es de dónde sale Revocacion: «incrustada» (el PDF) o «en_linea»
+	// (la consulta al emisor, ADR 0093). RevocacionFuente es «ocsp» o «crl».
+	RevocacionOrigen string `json:"revocacion_origen,omitempty"`
+	RevocacionFuente string `json:"revocacion_fuente,omitempty"`
+	// RevocacionMotivo es el motivo de una baja (RFC 5280 §5.3.1); vacío si no lo dice.
+	RevocacionMotivo string `json:"revocacion_motivo,omitempty"`
+	// RevocacionNoComprobada es, con la consulta en línea encendida, por qué no decidió.
+	// No cambia el veredicto.
+	RevocacionNoComprobada string `json:"revocacion_no_comprobada,omitempty"`
 }
 
 // InformeVerificacion es la respuesta de `/pdf/verify`.
@@ -111,6 +154,10 @@ type InformeVerificacion struct {
 	// Anclas es falso cuando el despliegue no tiene en quién confiar: la identidad no
 	// se juzga, y la pantalla lo dice.
 	Anclas bool `json:"anclas"`
+	// RevocacionEnLinea es si la revocación que el PDF no trae se pregunta en línea
+	// (ADR 0093). Falso en un motor que aún no lo sabe hacer: entonces no se pregunta.
+	RevocacionEnLinea bool           `json:"revocacion_en_linea,omitempty"`
+	ListaUE           *EstadoListaUE `json:"lista_ue,omitempty"`
 }
 
 // Verificar es `op: verificar`: el informe de cada firma del documento abierto.
@@ -172,6 +219,112 @@ func tintaDeVeredicto(v Veredicto) string {
 	case VeredictoIndeterminada:
 	}
 	return "text"
+}
+
+// motivosDeBaja son las claves de los motivos de baja de un certificado, por el código
+// estable del motor.
+var motivosDeBaja = map[string]string{
+	"clave_comprometida":               "pdf.verify.revocationReason.clave_comprometida",
+	"autoridad_comprometida":           "pdf.verify.revocationReason.autoridad_comprometida",
+	"afiliacion_cambiada":              "pdf.verify.revocationReason.afiliacion_cambiada",
+	"sustituido":                       "pdf.verify.revocationReason.sustituido",
+	"cese_de_actividad":                "pdf.verify.revocationReason.cese_de_actividad",
+	"suspendido":                       "pdf.verify.revocationReason.suspendido",
+	"privilegio_retirado":              "pdf.verify.revocationReason.privilegio_retirado",
+	"autoridad_atributos_comprometida": "pdf.verify.revocationReason.autoridad_atributos_comprometida",
+}
+
+// lineaDeRevocacion es una línea de la ficha sobre la revocación: su clave, sus
+// variables y su tinta (`lineasDeRevocacion` de la web).
+type lineaDeRevocacion struct {
+	clave string
+	vars  i18n.Vars
+	tinta string
+}
+
+// lineasDeRevocacion es lo que la ficha dice de la revocación: no revocado o revocado
+// (con fecha, fuente si se preguntó en línea, y motivo), o que no se pudo comprobar en
+// línea, que NO invalida. Sin nada que decir, ninguna línea.
+func lineasDeRevocacion(fi FirmaVerificada, l i18n.Locale) []lineaDeRevocacion {
+	date := fechaCorta(fi.RevocacionFecha, l)
+	source := "OCSP"
+	if fi.RevocacionFuente == "crl" {
+		source = "CRL"
+	}
+	enLinea := fi.RevocacionOrigen == "en_linea"
+	switch fi.Revocacion {
+	case "vigente":
+		if enLinea {
+			return []lineaDeRevocacion{{"pdf.verify.notRevokedOnline", i18n.Vars{"source": source, "date": date}, "text-subtle"}}
+		}
+		return []lineaDeRevocacion{{"pdf.verify.notRevoked", i18n.Vars{"date": date}, "text-subtle"}}
+	case "revocado":
+		out := []lineaDeRevocacion{{"pdf.verify.revokedEmbedded", i18n.Vars{"date": date}, "danger-text"}}
+		if enLinea {
+			out[0] = lineaDeRevocacion{"pdf.verify.revokedOnline", i18n.Vars{"date": date, "source": source}, "danger-text"}
+		}
+		if c, ok := motivosDeBaja[fi.RevocacionMotivo]; ok {
+			out = append(out, lineaDeRevocacion{clave: c, tinta: "text-subtle"})
+		}
+		return out
+	}
+	if fi.RevocacionNoComprobada != "" {
+		return []lineaDeRevocacion{{clave: "pdf.verify.revocationUnchecked", tinta: "text-subtle"}}
+	}
+	return nil
+}
+
+// claveDelPieDeRevocacion es el descargo del pie: si la revocación que falta se
+// pregunta en línea, o no.
+func claveDelPieDeRevocacion(informe *InformeVerificacion) string {
+	if informe != nil && informe.RevocacionEnLinea {
+		return "pdf.verify.revocationOnline"
+	}
+	return "pdf.verify.revocation"
+}
+
+// texto es una clave del catálogo con sus variables.
+type texto struct {
+	clave string
+	vars  i18n.Vars
+}
+
+// textoDeFuente es `textoDeFuente` de la web: quién respalda la cadena. Una fuente que el
+// motor añada y aquí no se conozca no se enseña: decir «de confianza» con un porqué
+// inventado es justo lo que esta línea está para evitar.
+func textoDeFuente(f *FuenteConfianza) (texto, bool) {
+	if f == nil {
+		return texto{}, false
+	}
+	switch f.Tipo {
+	case "anclas":
+		return texto{clave: "pdf.verify.source.anchors"}, true
+	case "lista_ue":
+		return texto{clave: "pdf.verify.source.eu", vars: i18n.Vars{"country": f.Pais, "provider": f.Prestador, "service": f.Servicio}}, true
+	case "sistema":
+		return texto{clave: "pdf.verify.source.system"}, true
+	}
+	return texto{}, false
+}
+
+// avisoDeListaUE es `avisoDeListaUE` de la web: la línea de la lista de la UE bajo el
+// informe —sin copia (no se usó), caducada, la guardada porque no se pudo renovar, o al
+// día—. Sin la lista activada, nada.
+func avisoDeListaUE(e *EstadoListaUE, l i18n.Locale) (texto, bool) {
+	switch {
+	case e == nil:
+		return texto{}, false
+	case !e.Disponible:
+		return texto{clave: "pdf.verify.euList.none"}, true
+	}
+	vars := i18n.Vars{"date": fechaCorta(e.Copia, l)}
+	switch {
+	case e.Caducada:
+		return texto{clave: "pdf.verify.euList.stale", vars: vars}, true
+	case e.DeCache:
+		return texto{clave: "pdf.verify.euList.offline", vars: vars}, true
+	}
+	return texto{clave: "pdf.verify.euList.copy", vars: vars}, true
 }
 
 // rangoDePaginas es «3, 5-7, 9»: las páginas cambiadas sin una lista interminable.
@@ -245,6 +398,8 @@ type panelFirmas struct {
 	// version cambia cuando el documento deja de ser el que se verificó: un informe que
 	// llegue de antes no vale, y uno ya recibido se tira.
 	version int
+	// sellarLTV es la casilla de sellar el documento al añadir la validación a largo plazo.
+	sellarLTV bool
 
 	vista *fyne.Container
 }
@@ -365,7 +520,63 @@ func (f *panelFirmas) vistaDeLoDeclarado() []fyne.CanvasObject {
 	if local := f.anclasLocales(true); local != nil {
 		partes = append(partes, container.New(ui.Columna{Hueco: tema.Espacio(1)}, local...))
 	}
-	return partes
+	return append(partes, f.seccionLTV())
+}
+
+// seccionLTV es «Añadir validación a largo plazo», el botón de Acrobat y de Foxit
+// (`ValidacionLargoPlazo` de la web): el motor anexa la cadena y la revocación de cada
+// firma en un /DSS (PAdES B-LT) y, con la autoridad de sellado de la edición local y la
+// casilla marcada, un sello de documento que lo cubre (B-LTA). Lo firmado no cambia
+// —todo va detrás—, así que se queda en el mismo fichero; al volver a leerlo, el panel
+// tira el informe (olvidar), que ya no dice lo que hay dentro.
+func (f *panelFirmas) seccionLTV() fyne.CanvasObject {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	ancho := anchoUtil()
+	partes := []fyne.CanvasObject{
+		ui.NuevoParrafo(f.t("pdf.ltv.title"), tema.TextoXS, ui.Medio, "text", v).A(ancho),
+		ui.NuevoParrafo(f.t("pdf.ltv.help"), tema.Texto2XS, ui.Normal, "text-muted", v).A(ancho),
+	}
+	if autoridad := f.autoridadDeSello(); autoridad != "" {
+		casilla := casillaDeFirma(f.l.t("pdf.ltv.stamp", i18n.Vars{"authority": autoridad}),
+			f.sellarLTV, func(b bool) { f.sellarLTV = b })
+		casilla.ancho = ancho // el rótulo es largo: se parte en renglones dentro del panel
+		partes = append(partes, casilla)
+	}
+	boton := ui.NuevoBoton(f.t("pdf.ltv.run"), f.validacionLargoPlazo).Con(ui.Secundario, ui.TallaSM)
+	boton.Inerte = f.l.pant != nil && f.l.pant.Trabajando
+	partes = append(partes, boton)
+	return container.New(ui.Margen{Arr: tema.Espacio(1)},
+		container.New(conLineaArriba{sep: tema.Espacio(3)}, ui.NuevoLiso("border"),
+			container.New(ui.Columna{Hueco: tema.Espacio(2)}, partes...)))
+}
+
+// autoridadDeSello es el nombre de la autoridad de sellado que la persona eligió en la
+// edición local, o "" sin ella (y siempre en la conectada, que no la ofrece aquí).
+func (f *panelFirmas) autoridadDeSello() string {
+	p := f.l.pant
+	if p == nil || p.SelloDeTiempo == nil || p.SelloDeTiempo.Leer == nil {
+		return ""
+	}
+	actual, lista := p.SelloDeTiempo.Leer()
+	for _, a := range lista {
+		if a.URL == actual && a.Nombre != "" {
+			return a.Nombre
+		}
+	}
+	return actual
+}
+
+// validacionLargoPlazo pide al motor la validación a largo plazo del documento abierto.
+func (f *panelFirmas) validacionLargoPlazo() {
+	p := f.l.pant
+	if p == nil || p.Trabajando {
+		return
+	}
+	c := api.PDFCambio{Op: "validacion"}
+	if f.sellarLTV && f.autoridadDeSello() != "" {
+		c.Campos = map[string]string{"sellar": "1"}
+	}
+	p.Aplicar(c, p.t("pdf.saved.annotated"), nil)
 }
 
 // vistaDelInforme es una ficha por firma verificada, la nota de que no hay en quién
@@ -376,14 +587,25 @@ func (f *panelFirmas) vistaDelInforme() []fyne.CanvasObject {
 	for _, fi := range f.informe.Firmas {
 		partes = append(partes, nuevoRecuadro(f.ficha(fi)))
 	}
+	pie := f.pie(f.t(claveDelPieDeRevocacion(f.informe)))
 	if local := f.anclasLocales(false); local != nil {
 		// En la edición local las anclas son de la persona: se dice dónde y cómo cambiarlas.
-		return append(partes, f.pie(f.t("pdf.verify.revocation")), container.New(ui.Columna{Hueco: tema.Espacio(1)}, local...))
+		return append(partes, pie, container.New(ui.Columna{Hueco: tema.Espacio(1)}, local...), f.seccionLTV())
 	}
-	if !f.informe.Anclas {
-		partes = append(partes, ui.NuevoParrafo(f.t("pdf.verify.noAnchors"), tema.Texto2XS, ui.Normal, "text-muted", v).A(anchoUtil()))
+	nota := func(s string) fyne.CanvasObject {
+		return ui.NuevoParrafo(s, tema.Texto2XS, ui.Normal, "text-muted", v).A(anchoUtil())
 	}
-	return append(partes, f.pie(f.t("pdf.verify.revocation")))
+	// Con la lista de la UE activada, su línea dice de cuándo es la copia (o que aún no
+	// hay ninguna y no se usó) en lugar del «sin lista de confianza».
+	if aviso, ok := avisoDeListaUE(f.informe.ListaUE, f.l.idioma()); ok {
+		partes = append(partes, nota(f.l.t(aviso.clave, aviso.vars)))
+	} else if !f.informe.Anclas {
+		partes = append(partes, nota(f.t("pdf.verify.noAnchors")))
+	}
+	if e := f.informe.ListaUE; e != nil && len(e.Fuera) > 0 {
+		partes = append(partes, nota(f.l.t("pdf.verify.euList.out", i18n.Vars{"countries": strings.Join(e.Fuera, ", ")})))
+	}
+	return append(partes, pie, f.seccionLTV())
 }
 
 // ficha es `FirmaVerificadaFicha`: el veredicto, en TEXTO y no solo en color, encabeza la
@@ -420,15 +642,28 @@ func (f *panelFirmas) ficha(fi FirmaVerificada) fyne.CanvasObject {
 			linea(l.t("pdf.verify.certificate", i18n.Vars{"subject": c.Sujeto, "issuer": c.Emisor}), "text-muted", tema.Espacio(1)),
 			linea(l.t("pdf.verify.validity", i18n.Vars{"from": fechaCorta(c.Desde, loc), "to": fechaCorta(c.Hasta, loc)}), "text-subtle", 0))
 	}
+	// Quién respalda al firmante: la confianza sin su porqué no deja distinguir unas
+	// anclas propias de la lista de la UE.
+	if fuente, ok := textoDeFuente(fi.FuenteConfianza); ok && fi.Confianza == "confiable" {
+		lineas = append(lineas, linea(l.t("pdf.verify.trust", i18n.Vars{"source": l.t(fuente.clave, fuente.vars)}), "text-subtle", 0))
+		if fi.Nivel == "cualificada" {
+			lineas = append(lineas, linea(l.t("pdf.verify.qualified", nil), "text-muted", 0))
+		}
+		if fi.FuenteConfianza.CopiaCaducada {
+			lineas = append(lineas, linea(l.t("pdf.verify.source.stale", i18n.Vars{"country": fi.FuenteConfianza.Pais}), "text-muted", 0))
+		}
+	}
 	if s := fi.Sello; s != nil && s.Integro {
 		lineas = append(lineas, linea(l.t("pdf.verify.timestamp",
 			i18n.Vars{"authority": s.Autoridad, "date": fechaCorta(s.Fecha, loc)}), "text-subtle", 0))
+		if fuente, ok := textoDeFuente(s.Fuente); ok && s.Confianza == "confiable" {
+			lineas = append(lineas, linea(l.t("pdf.verify.trustTimestamp", i18n.Vars{"source": l.t(fuente.clave, fuente.vars)}), "text-subtle", 0))
+		}
 	} else {
 		lineas = append(lineas, linea(l.t("pdf.verify.noTimestamp", nil), "text-subtle", 0))
 	}
-	if fi.Revocacion == "vigente" {
-		lineas = append(lineas, linea(l.t("pdf.verify.notRevoked",
-			i18n.Vars{"date": fechaCorta(fi.RevocacionFecha, loc)}), "text-subtle", 0))
+	for _, r := range lineasDeRevocacion(fi, loc) {
+		lineas = append(lineas, linea(l.t(r.clave, r.vars), r.tinta, 0))
 	}
 	if fi.Cambios.Alcance == "permitidos" {
 		lineas = append(lineas, linea(l.t("pdf.verify.changesAllowed", nil), "text-subtle", 0))

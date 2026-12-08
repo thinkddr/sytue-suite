@@ -36,7 +36,9 @@ type TextSpan struct {
 }
 
 // TextSpans uses the existing page interpreter; unreadable pages retain a nil slot.
+// The pages are the ones shown (see Vista): a dynamic XFA form yields its laid-out pages.
 func TextSpans(ctx context.Context, doc *PDFDoc) ([][]TextSpan, error) {
+	doc = doc.Vista()
 	pages := make([][]TextSpan, 0, doc.NumPaginas())
 	for i := 0; i < doc.NumPaginas(); i++ {
 		if err := ctx.Err(); err != nil {
@@ -80,10 +82,12 @@ func renderOptions(fields map[string]string) (OpcionesRender, string, error) {
 
 // RenderView preserves the studio's SVG, PNG and JSON-batch formats without I/O.
 // Cancellation is checked between pages and before publishing any derived data.
+// It draws the pages as shown (see Vista): a dynamic XFA form, its laid-out pages.
 func RenderView(ctx context.Context, doc *PDFDoc, fields map[string]string) (ViewResult, error) {
 	if err := ctx.Err(); err != nil {
 		return ViewResult{}, err
 	}
+	doc = doc.Vista()
 	opts, format, err := renderOptions(fields)
 	if err != nil {
 		return ViewResult{}, err

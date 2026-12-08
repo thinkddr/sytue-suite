@@ -82,8 +82,8 @@ func TestLaHojaFlotaEnElMarco(t *testing.T) {
 
 	marco := tema.Color("frame-from", tema.Claro)
 	separa, radio := tema.Forma("sheet-gap"), tema.Forma("radius-sheet")
-	if separa != 10 || radio != 16 {
-		t.Fatalf("la hoja se separa %v y redondea %v; la tabla de theme.css dice 10 y 16", separa, radio)
+	if separa != 10 || radio != 8 {
+		t.Fatalf("la hoja se separa %v y redondea %v; la tabla de theme.css dice 10 y 8", separa, radio)
 	}
 	x0, x1, y1 := tema.AnchoLateral, ancho-separa, alto-separa
 	mira(t, img, "el menú deja ver el marco", 5, 300, marco)
@@ -636,53 +636,53 @@ func TestLaTeselaVaSobrePlacaBlancaConElColorDeCadaApp(t *testing.T) {
 	}
 }
 
-// TestElMenuDeMarcoVaEnPildoras: en Marco el ítem del menú es `rounded-nav` —una
-// píldora—, con 14 de relleno y SIN barra de señal; el activo, el velo del menú con su
-// texto (`--sytue-nav-active-*`). El botón de la cabecera usa la esquina compartida de 4 px.
+// TestElMenuLlevaVeloYBarraEnLasDosFormas: el ítem del menú es `rounded-nav` —esquina de
+// 6, no una píldora—, con 10 de relleno, y el activo lleva el velo del menú con su texto
+// (`--sytue-nav-active-*`) Y la barra de «estás aquí» de 3 px, en Marco igual que en
+// Carril. Lo único que cambia entre las formas es el peso del activo: 600 en Marco, 500 en
+// Carril (`--sytue-nav-active-weight`). El botón usa la esquina compartida de 4 px.
 //
-// VISTO EN ROJO con el radio fijo de Carril en `FilaLateral.radio`.
-func TestElMenuDeMarcoVaEnPildoras(t *testing.T) {
-	enMarco(t)
-	f := NuevaFilaLateral("Recibidos", iconoFalso(), nil)
-	f.Activa = true
-	m := MedidaFilaLateral(f)
-	f.Resize(fyne.NewSize(AnchoUtilMenu, m.Height))
-	r := test.WidgetRenderer(f).(*filaRenderer)
-	f.Refresh()
-	if got := f.radio(); got != 999 || r.caja.radio != 999 {
-		t.Errorf("la fila redondea %v (caja %v) y `rounded-nav` en Marco es 999", got, r.caja.radio)
-	}
-	if RellenoNav() != 14 {
-		t.Errorf("el relleno del ítem es %v y `--sytue-nav-pad` en Marco son 14", RellenoNav())
-	}
-	if f.Icono.Position().X != RellenoNav() {
-		t.Errorf("el icono empieza en x=%v y quiero el relleno del ítem, %v", f.Icono.Position().X, RellenoNav())
-	}
-	if r.barra == nil || !r.barra.Hidden {
-		t.Error("en Marco el ítem activo no lleva barra de señal: ya es una píldora")
-	}
-	fondo, texto := f.colores(tema.Claro)
-	if fondo != tema.Color("nav-active-bg", tema.Claro) || texto != tema.Color("nav-active-fg", tema.Claro) {
-		t.Errorf("el activo pinta %v con texto %v y son `nav-active-bg` y `nav-active-fg`", fondo, texto)
-	}
-	// Y al volver a Carril, sin reconstruir nada: la fila sigue a la forma.
-	tema.ElegirForma("carril")
-	f.Refresh()
-	if r.caja.radio != tema.RadioMD || r.barra.Hidden || RellenoNav() != 10 {
-		t.Errorf("de vuelta en Carril la fila redondea %v, barra oculta=%v y relleno %v", r.caja.radio, r.barra.Hidden, RellenoNav())
-	}
-
-	// Los botones: `rounded-control`.
-	tema.ElegirForma("marco")
-	b := NuevoBoton("Redactar", nil)
-	rb := test.WidgetRenderer(b).(*botonRenderer)
-	if radioTalla(b.Talla) != 4 || rb.caja.radio != 4 {
-		t.Errorf("el botón redondea %v y en Marco son 4 px", rb.caja.radio)
-	}
-	tema.ElegirForma("carril")
-	b.Refresh()
-	if rb.caja.radio != 4 {
-		t.Errorf("de vuelta en Carril el botón redondea %v y son 4 px", rb.caja.radio)
+// Hasta el ADR 0092 Marco lo pintaba en píldora (radio 999, relleno 14) y sin barra. VISTO
+// EN ROJO con el radio fijo de Carril en `FilaLateral.radio`, cuando las dos formas
+// diferían; hoy lo que vigila es que ninguna de las dos se salga de los tokens.
+func TestElMenuLlevaVeloYBarraEnLasDosFormas(t *testing.T) {
+	for _, forma := range []struct {
+		nombre string
+		activo Peso
+	}{{"marco", SemiNegrita}, {"carril", Medio}} {
+		tema.ElegirForma(forma.nombre)
+		t.Cleanup(tema.FormaDeLosGuardianes)
+		f := NuevaFilaLateral("Recibidos", iconoFalso(), nil)
+		f.Activa = true
+		m := MedidaFilaLateral(f)
+		f.Resize(fyne.NewSize(AnchoUtilMenu, m.Height))
+		r := test.WidgetRenderer(f).(*filaRenderer)
+		f.Refresh()
+		if got := f.radio(); got != tema.RadioMD || r.caja.radio != tema.RadioMD {
+			t.Errorf("%s: la fila redondea %v (caja %v) y `rounded-nav` son 6", forma.nombre, got, r.caja.radio)
+		}
+		if RellenoNav() != 10 {
+			t.Errorf("%s: el relleno del ítem es %v y `--sytue-nav-pad` son 10", forma.nombre, RellenoNav())
+		}
+		if f.Icono.Position().X != RellenoNav() {
+			t.Errorf("%s: el icono empieza en x=%v y quiero el relleno del ítem, %v", forma.nombre, f.Icono.Position().X, RellenoNav())
+		}
+		if r.barra == nil || r.barra.Hidden || r.barra.Size().Width != 3 || AnchoSenal() != 3 {
+			t.Errorf("%s: el ítem activo lleva su barra de «estás aquí» de 3 px", forma.nombre)
+		}
+		fondo, texto := f.colores(tema.Claro)
+		if fondo != tema.Color("nav-active-bg", tema.Claro) || texto != tema.Color("nav-active-fg", tema.Claro) {
+			t.Errorf("%s: el activo pinta %v con texto %v y son `nav-active-bg` y `nav-active-fg`", forma.nombre, fondo, texto)
+		}
+		if PesoNavActivo() != forma.activo {
+			t.Errorf("%s: el activo pesa %v y `--sytue-nav-active-weight` pide %v", forma.nombre, PesoNavActivo(), forma.activo)
+		}
+		// Los botones: `rounded-control`.
+		b := NuevoBoton("Redactar", nil)
+		rb := test.WidgetRenderer(b).(*botonRenderer)
+		if radioTalla(b.Talla) != 4 || rb.caja.radio != 4 {
+			t.Errorf("%s: el botón redondea %v y son 4 px", forma.nombre, rb.caja.radio)
+		}
 	}
 }
 
@@ -728,37 +728,36 @@ func TestElIconoDeLaFilaSigueAlRotulo(t *testing.T) {
 	}
 }
 
-// TestLosTitulosDeLaHoja: dentro de la hoja de Marco los títulos van un 10 % más grandes
-// y un escalón más gruesos (`--sytue-title-scale`, `-weight`); en Carril, como siempre.
-// Los cuerpos, de `--text-3xl` a `--text-lg`.
+// TestLosTitulosDeLaHoja: los títulos pesan lo mismo dentro y fuera de la hoja y en las dos
+// formas —seminegra, 600— y van al cuerpo de la escala, de `--text-3xl` a `--text-lg`
+// (`--sytue-title-scale: 1`). La jerarquía la da el tamaño, no el grosor. Hasta el ADR 0092
+// Marco los subía un 10 % y un escalón de peso (800 y 700), con una cara ExtraBold que la
+// familia de la interfaz ya no tiene.
 func TestLosTitulosDeLaHoja(t *testing.T) {
 	bases := []tema.Escalon{tema.Texto3XL, tema.Texto2XL, tema.TextoXL, tema.TextoLG}
-	for i, base := range bases {
-		if got := EscalonTitulo(i + 1); got != base {
-			t.Errorf("Carril, h%d: %v y quiero %v", i+1, got, base)
+	comprobar := func(forma string) {
+		for i, base := range bases {
+			if got := EscalonTitulo(i + 1); got != base {
+				t.Errorf("%s, h%d: %v y quiero %v", forma, i+1, got, base)
+			}
+			if got := PesoTitulo(i + 1); got != SemiNegrita {
+				t.Errorf("%s, h%d: pesa %v y los títulos son 600", forma, i+1, got)
+			}
 		}
 	}
-	if PesoTitulo(1) != Negrita || PesoTitulo(2) != Negrita || PesoTitulo(3) != SemiNegrita || PesoTitulo(4) != SemiNegrita {
-		t.Error("en Carril los títulos son 700 y los subtítulos 600")
-	}
+	comprobar("Carril")
 	enMarco(t)
-	for i, base := range bases {
-		got := EscalonTitulo(i + 1)
-		if d := got.Tam - base.Tam*1.1; d > 0.01 || d < -0.01 || got.Linea <= base.Linea {
-			t.Errorf("Marco, h%d: %v y quiero el de Carril (%v) por 1,1", i+1, got, base)
-		}
-	}
-	if PesoTitulo(1) != ExtraNegrita || PesoTitulo(2) != ExtraNegrita || PesoTitulo(3) != Negrita || PesoTitulo(4) != Negrita {
-		t.Error("en Marco los títulos son 800 y los subtítulos 700")
-	}
-	if ExtraNegrita.Cara() == Negrita.Cara() || ExtraNegrita.Cara() != tema.ExtraNegra {
-		t.Error("el 800 tiene que pintarse con Figtree ExtraBold, no con la Bold")
+	comprobar("Marco")
+	// IBM Plex Sans acaba en 700: quien pida el 800 recibe la negra, no una cara inventada.
+	if ExtraNegrita.Cara() != Negrita.Cara() || ExtraNegrita.Cara() != tema.ExtraNegra {
+		t.Error("el 800 se pinta con la negra: la familia de la interfaz no tiene ExtraBold")
 	}
 }
 
 // TestLaFilaDeListaEnMarco: la fila de `ListItem` es en Marco un píxel más alta por
 // arriba y por abajo, sin barra a la izquierda, y su velo —el de la elegida o el del
-// cursor— un bloque redondeado que se separa 6 de los bordes. En Carril, lo de siempre.
+// cursor— un bloque de esquina 6 (`--radius-row`) que se separa 6 de los bordes. En
+// Carril, lo de siempre.
 func TestLaFilaDeListaEnMarco(t *testing.T) {
 	velo, barra := canvas.NewRectangle(magenta), canvas.NewRectangle(magenta)
 	ColocarVeloFila(velo, barra, 300, 50)
@@ -771,7 +770,7 @@ func TestLaFilaDeListaEnMarco(t *testing.T) {
 	enMarco(t)
 	ColocarVeloFila(velo, barra, 300, 50)
 	if BarraFila() != 0 || RellenoYFila() != AltoFila+1 || InicioFila() != MargenFila ||
-		velo.Position().X != 6 || velo.Size().Width != 288 || velo.CornerRadius != 10 || !barra.Hidden {
+		velo.Position().X != 6 || velo.Size().Width != 288 || velo.CornerRadius != tema.RadioMD || !barra.Hidden {
 		t.Errorf("Marco: barra %v, relleno %v, inicio %v, velo en %v de %v con radio %v",
 			BarraFila(), RellenoYFila(), InicioFila(), velo.Position().X, velo.Size().Width, velo.CornerRadius)
 	}
@@ -783,57 +782,64 @@ func TestLaFilaDeListaEnMarco(t *testing.T) {
 	}
 }
 
-// TestLaTarjetaDeRecursoEsDeColorPlenoEnMarco: una tarjeta que dice su tono es, en Marco,
-// de color pleno —el relleno sólido del tono, su tinta y sin borde—; en Carril, y sin
-// tono en las dos, el panel blanco. Y su esquina es `rounded-card`.
-func TestLaTarjetaDeRecursoEsDeColorPlenoEnMarco(t *testing.T) {
+// TestLaTarjetaDeRecursoEsNeutraEnLasDosFormas: una tarjeta que dice su tono (`Card` con
+// `tone`) es un panel como las demás —superficie blanca, tinta del texto y su filete—, en
+// Marco igual que en Carril, y su esquina es `rounded-card`: 8. El color del recurso va en
+// su icono (`TonoSolido`), no en la tarjeta. Solo `Solida` la rellena, y eso lo pide quien
+// la construye, no la forma.
+//
+// Hasta el ADR 0092 Marco la pintaba de color pleno, sin borde y con esquina de 16. VISTO
+// EN ROJO con `rolFondo` devolviendo el sólido del tono cuando la forma es Marco.
+func TestLaTarjetaDeRecursoEsNeutraEnLasDosFormas(t *testing.T) {
 	v := tema.Claro
-	panel, recurso := NuevaTarjeta("Resumen", nil), NuevaTarjeta("Resumen", nil)
-	recurso.Tono = TarjetaVioleta
-	if recurso.rolFondo() != "surface" || radioTarjeta() != tema.RadioLG {
-		t.Errorf("en Carril la tarjeta con tono pinta `%s` con radio %v", recurso.rolFondo(), radioTarjeta())
-	}
-	enMarco(t)
-	if panel.rolFondo() != "surface" || panel.ColorTexto(v) != tema.Color("text", v) {
-		t.Error("sin tono la tarjeta es un panel blanco también en Marco")
-	}
-	if recurso.rolFondo() != "card-solid-violet" || recurso.ColorTexto(v) != tema.Color("on-card-solid-violet", v) || recurso.borde(v).A != 0 {
-		t.Errorf("en Marco la tarjeta con tono pinta `%s`, tinta %v y borde %v", recurso.rolFondo(), recurso.ColorTexto(v), recurso.borde(v))
-	}
-	if radioTarjeta() != 16 {
-		t.Errorf("`rounded-card` en Marco son 16 y sale %v", radioTarjeta())
+	for _, forma := range []string{"carril", "marco"} {
+		tema.ElegirForma(forma)
+		t.Cleanup(tema.FormaDeLosGuardianes)
+		panel, recurso := NuevaTarjeta("Resumen", nil), NuevaTarjeta("Resumen", nil)
+		recurso.Tono = TarjetaVioleta
+		for nombre, x := range map[string]*Tarjeta{"sin tono": panel, "con tono": recurso} {
+			if x.rolFondo() != "surface" || x.ColorTexto(v) != tema.Color("text", v) || x.borde(v).A == 0 {
+				t.Errorf("%s, %s: pinta `%s`, tinta %v y borde %v; quiero el panel blanco con su filete",
+					forma, nombre, x.rolFondo(), x.ColorTexto(v), x.borde(v))
+			}
+		}
+		if radioTarjeta() != tema.RadioLG || tema.RadioLG != 8 {
+			t.Errorf("%s: `rounded-card` son 8 y sale %v", forma, radioTarjeta())
+		}
+		solida := NuevaTarjeta("Resumen", nil)
+		solida.Tono, solida.Solida = TarjetaVioleta, true
+		if solida.rolFondo() != "card-solid-violet" || solida.ColorTexto(v) != tema.Color("on-card-solid-violet", v) {
+			t.Errorf("%s: la tarjeta sólida pinta `%s`; quiero el relleno de su tono", forma, solida.rolFondo())
+		}
 	}
 }
 
-// TestElMarcoDelTraslucidoEsUnDegradado: en el traslúcido el marco es un degradado
-// horizontal del primario, de lado a lado de la ventana, y las máscaras de la hoja pintan
-// en cada esquina el color que el degradado tiene AHÍ. En claro y en oscuro es de un
-// solo color y el degradado ni se genera. Y el lienzo ambiental no se pinta: lo que hay
-// detrás del contenido es el papel de la hoja.
-func TestElMarcoDelTraslucidoEsUnDegradado(t *testing.T) {
+// TestElMarcoEsDeUnSoloColor: el marco del traslúcido fue un degradado horizontal del
+// primario, de lado a lado de la ventana, y las máscaras de la hoja pintaban en cada
+// esquina el color que el degradado tenía AHÍ. Desde el ADR 0092 es de un color en los tres
+// temas —`--sytue-frame-from` y `--sytue-frame-to` valen lo mismo—, así que el degradado ni
+// se genera y cualquier punto del marco es ese color. La maquinaria sigue leyendo los dos
+// tokens: si una paleta vuelve a separarlos, este test lo dice antes que una captura.
+func TestElMarcoEsDeUnSoloColor(t *testing.T) {
 	enMarco(t)
 	t.Cleanup(func() { tema.Elegir("") })
-	f := nuevoFondoMarco()
-	f.pintar(tema.Claro)
-	if f.degradado.Visible() || !f.liso.Visible() {
-		t.Error("en claro el marco es de un color: sobra el degradado")
-	}
-	tema.Elegir("traslucido")
-	v := tema.Translucido
-	f.pintar(v)
-	desde, hasta := tema.Color("frame-from", v), tema.Color("frame-to", v)
-	if desde == hasta || !f.degradado.Visible() || f.liso.Visible() {
-		t.Fatalf("en traslúcido el marco va de %v a %v en degradado", desde, hasta)
-	}
-	if f.colorEn(0, 1000) != desde || f.colorEn(1000, 1000) != hasta {
-		t.Errorf("el degradado va de %v a %v y quiero de %v a %v", f.colorEn(0, 1000), f.colorEn(1000, 1000), desde, hasta)
-	}
-	if medio := f.colorEn(500, 1000); medio == desde || medio == hasta {
-		t.Error("a mitad de camino el marco es uno de sus extremos")
-	}
-	fondo := NuevoFondoSuite(v)
-	if r := test.WidgetRenderer(fondo).(*fondoSuiteRenderer); !r.raster.Hidden {
-		t.Error("en Marco traslúcido el lienzo ambiental no se ve: detrás del contenido va el papel de la hoja")
+	for _, nombre := range []string{"claro", "oscuro", "traslucido"} {
+		tema.Elegir(nombre)
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		f := nuevoFondoMarco()
+		f.pintar(v)
+		desde, hasta := tema.Color("frame-from", v), tema.Color("frame-to", v)
+		if desde != hasta || desde.A != 0xff {
+			t.Errorf("en %s el marco va de %v a %v: es de un solo color, opaco (ADR 0092)", nombre, desde, hasta)
+		}
+		if f.degradado.Visible() || !f.liso.Visible() {
+			t.Errorf("en %s el marco es de un color: sobra el degradado", nombre)
+		}
+		for _, x := range []float32{0, 500, 1000} {
+			if c := f.colorEn(x, 1000); c != desde {
+				t.Errorf("en %s el marco pinta %v a %v de su borde y es %v de lado a lado", nombre, c, x, desde)
+			}
+		}
 	}
 	if tokens.EsCarril() {
 		t.Fatal("el test no está en Marco")

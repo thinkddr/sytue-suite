@@ -513,7 +513,8 @@ func cabeceraMes(v Vista, g GrupoMes, d Galeria) fyne.CanvasObject {
 
 // fondoCabeceraMes es el `bg-[var(--sytue-sheet-bg)]` del `<h2>`: el color de la
 // página, opaco para tapar las fotos cuando va pegada. Era `bg-surface`, una banda
-// blanca sobre el fondo, y luego `bg-bg`, una banda gris sobre la hoja de papel.
+// blanca sobre el fondo, y luego `bg-bg`, una banda de otro gris donde la hoja no es el
+// lienzo.
 func fondoCabeceraMes() string { return ui.FondoHoja() }
 
 // conFondo pone el primer hijo (un rectángulo) de fondo a todo el ancho y el segundo

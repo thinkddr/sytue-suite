@@ -222,17 +222,20 @@ func TestConElDedoElBotonNoBajaDe44(t *testing.T) {
 
 // TestElFantasmaAtenuadoTieneLaTintaDeLaWeb es `ACTION_BTN` de RevisionPanel.tsx (y
 // `TEXT_BTN` de CommentsPanel.tsx): rótulo y glifo en `text-muted` en reposo y en `text`
-// con el puntero (el glifo se mira en la variante de la app). Los números son de Chromium (`getComputedStyle`, color del botón y
-// `stroke` del SVG) sobre `Button size="xs" variant="ghost"` con esa clase, medidos el
-// 2026-09-25 en el frontal. Se vio en ROJO sin `Atenuado`: el reposo salía en `text`.
+// con el puntero (el glifo se mira en la variante de la app). Los dos roles son los que
+// dio Chromium (`getComputedStyle`, color del botón y `stroke` del SVG) sobre `Button
+// size="xs" variant="ghost"` con esa clase, medidos el 2026-09-25 en el frontal; los
+// números, los que la hoja da hoy a esos dos tokens. Se vio en ROJO sin `Atenuado`: el
+// reposo salía en `text`.
 func TestElFantasmaAtenuadoTieneLaTintaDeLaWeb(t *testing.T) {
 	for _, c := range []struct {
 		v              tema.Variante
 		reposo, encima color.NRGBA
 	}{
-		// `text-muted` y `text` de la paleta petróleo: #43555a / #0f1d20 y #a6b8ba / #e7efef.
+		// `text-muted` y `text` de la hoja: #43555a / #0f1d20 en claro y #bcc6c8 / #e5ebec
+		// en oscuro, a mano y no leídos del tema, que es de donde los saca el botón.
 		{tema.Claro, color.NRGBA{67, 85, 90, 255}, color.NRGBA{15, 29, 32, 255}},
-		{tema.Oscuro, color.NRGBA{166, 184, 186, 255}, color.NRGBA{231, 239, 239, 255}},
+		{tema.Oscuro, color.NRGBA{188, 198, 200, 255}, color.NRGBA{229, 235, 236, 255}},
 	} {
 		b := NuevoBoton("Aceptar", nil).Con(Fantasma, TallaXS)
 		b.Glifo, b.TamIcono, b.Atenuado = iconos.TrazoConTinta(iconos.Tic, 14, tema.Color("text-muted", c.v)), 14, true

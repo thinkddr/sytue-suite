@@ -262,10 +262,10 @@ func (r *parrafoRenderer) Layout(t fyne.Size) {
 		y := float32(i) * e.Linea
 		ColocarTexto(l, e, xLinea(i), y)
 		if i < len(r.rayas) {
-			// 0,3 em por encima de la base y 0,05 em de grueso (redondeado a un
-			// píxel), que es la raya de la Figtree (OS/2).
+			// La raya de la fuente (OS/2): TachadoLetra por encima de la base y unos
+			// 0,06 em de grueso, que a estos cuerpos se redondea a un píxel.
 			grueso := max(float32(1), 0.05*e.Tam)
-			r.rayas[i].Move(fyne.NewPos(xLinea(i), y+LineaBase(e, r.t.Peso)-0.3*e.Tam))
+			r.rayas[i].Move(fyne.NewPos(xLinea(i), y+LineaBase(e, r.t.Peso)-TachadoLetra*e.Tam))
 			r.rayas[i].Resize(fyne.NewSize(Medir(l.Text, e, r.t.Peso).Width, grueso))
 		}
 	}

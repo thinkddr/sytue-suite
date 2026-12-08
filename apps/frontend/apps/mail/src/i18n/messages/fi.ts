@@ -618,6 +618,29 @@ export const fi: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Perumiseen on liian myöhäistä; viesti on jo lähtenyt',
   'scheduled.timeUpdated': 'Aika päivitetty',
   'scheduled.rescheduleGone': 'Uudelleenajastukseen on liian myöhäistä; viesti on jo lähtenyt',
+  'scheduled.skippedTitle': 'Ei lähetetä',
+  'scheduled.skippedTraspaso':
+    'Ei lähetetty: se peruttiin, kun postisi siirrettiin holviin tai holvi tyhjennettiin. Jos sitä yhä tarvitaan, kirjoita se uudelleen.',
+  'scheduled.skippedDudoso':
+    'Se on ehkä lähetetty. Tarkista lähetetyt ennen kuin kirjoitat sen uudelleen.',
+  'scheduled.skippedCancelando':
+    'Peruutetaan: sitä ei lähetetä täältä, ja se perutaan heti, kun lähetyspalvelin vastaa.',
+  'scheduled.skippedNoVale': 'Ei voi lähteä täältä.',
+  'scheduled.skippedDiscard': 'Poista luettelosta',
+  'scheduled.skippedDiscardError':
+    'Luettelosta poistaminen ei onnistunut. Yritä myöhemmin uudelleen.',
+  'scheduled.skippedNotice': 'Ajastetuissa lähetyksissä on tarkistettavaa.',
+  'scheduled.skippedView': 'Näytä',
+  'scheduled.retainedTitle': 'Palvelimelta, lähettämättä',
+  'scheduled.retainedBody':
+    'Nämä olivat palvelimen jonossa, kun postisi siirrettiin holviin, eivätkä ne lähde itsestään.',
+  'scheduled.retainedSend': 'Lähetä',
+  'scheduled.retainedConfirmNow': 'Se lähtee nyt.',
+  'scheduled.retainedConfirmAt': 'Se lähtee {date}.',
+  'scheduled.retainedQueued': 'Valmis: se lähtee suunniteltuun aikaan.',
+  'scheduled.retainedAlready':
+    'Lähettämistä on jo pyydetty, täältä tai toiselta laitteelta, eikä sitä voi pyytää uudelleen.',
+  'scheduled.retainedError': 'Lähettäminen ei onnistunut. Yritä myöhemmin uudelleen.',
   'labels.title': 'Tunnisteet',
   'labels.whatTitle': 'Mikä tunniste on',
   'labels.whatBody':

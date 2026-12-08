@@ -678,6 +678,28 @@ export const mt: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Tard wisq biex tikkanċella; il-messaġġ diġà ntbagħat',
   'scheduled.timeUpdated': 'Il-ħin ġie aġġornat',
   'scheduled.rescheduleGone': 'Tard wisq biex tbiddel il-ħin; il-messaġġ diġà ntbagħat',
+  'scheduled.skippedTitle': 'Mhux se jintbagħtu',
+  'scheduled.skippedTraspaso':
+    'Ma ntbagħatx: ġie kkanċellat meta l-posta tiegħek għaddiet għall-kaxxaforti jew meta din tbattlet. Jekk għadu meħtieġ, erġa’ iktbu.',
+  'scheduled.skippedDudoso':
+    'Jista’ jkun intbagħat. Iċċekkja l-posta mibgħuta qabel ma terġa’ tiktbu.',
+  'scheduled.skippedCancelando':
+    'Qed jiġi kkanċellat: minn hawn mhux se jintbagħat, u jiġi kkanċellat hekk kif iwieġeb is-server tal-bgħit.',
+  'scheduled.skippedNoVale': 'Ma jistax jintbagħat minn hawn.',
+  'scheduled.skippedDiscard': 'Neħħi mil-lista',
+  'scheduled.skippedDiscardError': 'Ma setax jitneħħa mil-lista. Erġa’ pprova aktar tard.',
+  'scheduled.skippedNotice': 'Hemm bgħit x’tiċċekkja f’Bgħit skedat.',
+  'scheduled.skippedView': 'Ara',
+  'scheduled.retainedTitle': 'Mis-server, mhux mibgħuta',
+  'scheduled.retainedBody':
+    'Kienu fil-kju tas-server meta l-posta tiegħek għaddiet għall-kaxxaforti, u ma jintbagħtux waħedhom.',
+  'scheduled.retainedSend': 'Ibgħat',
+  'scheduled.retainedConfirmNow': 'Se jintbagħat issa.',
+  'scheduled.retainedConfirmAt': 'Se jintbagħat fil-{date}.',
+  'scheduled.retainedQueued': 'Lest: se jintbagħat fil-ħin skedat.',
+  'scheduled.retainedAlready':
+    'Diġà ntalab li jintbagħat, minn hawn jew minn apparat ieħor, u ma jistax jerġa’ jintalab.',
+  'scheduled.retainedError': 'Ma setax jintbagħat. Erġa’ pprova aktar tard.',
   'labels.title': 'Tikketti',
   'labels.whatTitle': "X'inhi tikketta",
   'labels.whatBody':

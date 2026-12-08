@@ -754,7 +754,7 @@ function PrivateFilesContent({
           subida la anuncia su barra. `pointer-events-none`: el drop llega al contenedor. */}
       {arrastrando ? (
         <div
-          class="border-primary bg-bg/90 pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-xl border-2 border-dashed"
+          class="border-primary bg-bg pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-xl border-2 border-dashed"
           aria-hidden="true"
           data-drive-velo
         >
@@ -790,7 +790,7 @@ function PrivateFilesContent({
                 disabled={busy || !initialized}
                 onClick={refresh}
               >
-                {t('files.retry')}
+                {t('files.refresh')}
               </Button>
               {selectorVista}
             </div>
@@ -821,8 +821,10 @@ function PrivateFilesContent({
                 <SelectorOrden orden={orden} onOrdenar={ordenarPor} t={t} />
               </div>
             ) : null}
+            {/* «Actualizar», no «Reintentar»: el botón está siempre en la barra, y con el rótulo
+                del reintento una carpeta sana parecía haber fallado. */}
             <Button variant="secondary" disabled={busy || !initialized} onClick={refresh}>
-              {t('files.retry')}
+              {t('files.refresh')}
             </Button>
             {selectorVista}
           </div>

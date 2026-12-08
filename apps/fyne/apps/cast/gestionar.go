@@ -189,7 +189,7 @@ func fichaPersona(v Vista, p api.CastPerson, alQuitar func(api.CastPerson)) fyne
 		}
 	})
 	quitar.Lado = ui.LadoIconoSM
-	caja := ui.NuevaCaja(tema.Color("bg", v.Variante), tema.Color("border", v.Variante), tema.RadioPill)
+	caja := ui.NuevaCaja(tema.Color("bg", v.Variante), tema.Color("border", v.Variante), tema.RadioMD)
 	fila := container.New(ui.Fila{Hueco: tema.Espacio(1.5)},
 		ui.NuevoAvatar(p.Name).Con(ui.AvatarXS),
 		container.New(&centradoV{alto: ui.LadoIconoSM}, ui.Texto(nombre, tema.TextoXS, ui.Medio, tema.Color("text", v.Variante))),

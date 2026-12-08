@@ -4608,7 +4608,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
                   />
                 </h1>
                 {active.kind === 'private' ? (
-                  <span class="rounded-pill border-chrome-border text-header-fg shrink-0 border px-2 py-0.5 text-xs font-medium">
+                  <span class="border-chrome-border text-header-fg shrink-0 rounded-sm border px-2 py-0.5 text-xs font-medium">
                     {t('channel.privateBadge')}
                   </span>
                 ) : null}

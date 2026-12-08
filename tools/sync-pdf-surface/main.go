@@ -32,6 +32,7 @@ func main() {
 		{"apps/nucleo/pdfdoc/uacheck", "uacheck", "pdfdoc/uacheck", "platform/pkg/pdfdoc/uacheck/shared.go"},
 		{"apps/nucleo/guiones", "guiones", "guiones", "platform/pkg/guiones/guiones.go"},
 		{"apps/nucleo/clave", "clave", "clave", "platform/pkg/clave/clave.go"},
+		{"apps/nucleo/pkcs12", "pkcs12", "pkcs12", "platform/pkg/pkcs12/pkcs12.go"},
 	}
 	for _, s := range surfaces {
 		if err := generate(s); err != nil {

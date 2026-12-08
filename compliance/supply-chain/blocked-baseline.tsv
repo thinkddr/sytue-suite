@@ -212,3 +212,10 @@ api.cloudflare.com	deploy/helm/bin/ddns.sh
 dl.gitea.com	deploy/sytue-git/bin/preflight.sh
 gitea.com	deploy/sytue-git/bin/mirror-actions.sh
 gitea.com	deploy/sytue-git/bin/preflight.sh
+# 2026-12-06: la lista de confianza de la UE (ADR 0094, docs/decisions.md#0094) se
+# empieza a escanear. El servicio docs baja la LOTL de ec.europa.eu SOLO si el
+# despliegue enciende FIRMA_LISTA_UE (apagada por omision): ENTRADA de un documento
+# publico firmado, verificado contra certificados fijados; no sale nada nuestro.
+# ec.europa.eu sigue blocked hasta acreditar su distribucion solo UE, como en VIES.
+# Ruta exacta.
+ec.europa.eu	apps/nucleo/listaconfianza/listaconfianza.go

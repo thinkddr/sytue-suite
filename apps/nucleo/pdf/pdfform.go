@@ -68,6 +68,16 @@ type CampoFormulario struct {
 	// Calculado: su valor sale de otros campos (un total). Se recalcula solo al
 	// rellenar; lo que se escriba en él se pisa.
 	Calculado bool `json:"calculado,omitempty"`
+	// PorDefecto es su /DV, leído como Valor: lo que deja «Restablecer
+	// formulario» (pdfformrestablecer.go). Vacío si no trae.
+	PorDefecto string `json:"por_defecto,omitempty"`
+	// Restablece, en un botón, es su acción ResetForm: qué campos vuelve a su
+	// valor por defecto al pulsarlo.
+	Restablece *Restablecimiento `json:"restablece,omitempty"`
+	// Formato es lo que el formulario espera en un campo de texto (una fecha, un
+	// número, una máscara, un rango), si sus guiones son de los que se entienden
+	// (pdfformreglas.go). Nil si no hay nada que decir.
+	Formato *FormatoCampo `json:"formato,omitempty"`
 
 	// Lo de abajo no viaja a la interfaz: es lo que hace falta para escribir bien
 	// lo que la interfaz enseña con otras palabras.
@@ -85,10 +95,11 @@ type CampoFormulario struct {
 	// Comb: cada letra en su casilla, MaxLongitud casillas.
 	alineacion int
 	peine      bool
-	// objeto es el número del objeto del campo (lo que nombra el /CO), y calculo y
-	// formato, los guiones de /AA /C y /AA /F (pdfformcalculo.go).
-	objeto           int
-	calculo, formato string
+	// objeto es el número del objeto del campo (lo que nombra el /CO); calculo,
+	// guionFormato, pulsacion y validacion son los guiones de /AA /C, /F, /K y /V
+	// (pdfformcalculo.go y pdfformreglas.go).
+	objeto                                       int
+	calculo, guionFormato, pulsacion, validacion string
 }
 
 // maxProfundidadCampos corta un árbol de campos con un ciclo.
@@ -236,8 +247,7 @@ func (d *PDFDoc) recorrerCampos(ref pdfObj, prefijo string, heredado pdfDict,
 	case CampoTexto:
 		// Comb solo vale con /MaxLen y sin varias líneas ni contraseña (§12.7.4.3).
 		c.peine = banderas&ffPeine != 0 && c.MaxLongitud > 0 && !c.VariasLineas && !c.Contrasena
-		c.calculo, c.formato = d.javascriptDeAccion(dict, "C"), d.javascriptDeAccion(dict, "F")
-		c.Calculado = reNotacion.MatchString(c.calculo) || reCalculoSimple.MatchString(c.calculo) || esGuionDeCalculo(c.calculo)
+		d.leerGuiones(&c, dict)
 	case CampoLista, CampoDesplegable:
 		c.Multiple = c.Tipo == CampoLista && banderas&ffSeleccionN != 0
 		c.exporta = d.exportadosDeLista(efectivo["Opt"])
@@ -268,6 +278,10 @@ func (d *PDFDoc) recorrerCampos(ref pdfObj, prefijo string, heredado pdfDict,
 	}
 	if tipo == "Btn" {
 		c.EstadoActivado = d.estadoActivado(widget)
+	}
+	c.PorDefecto = d.valorPorDefecto(c, efectivo["DV"])
+	if c.Tipo == CampoBoton {
+		c.Restablece = d.accionRestablecer(widget, dict)
 	}
 	*out = append(*out, c)
 }
@@ -531,6 +545,11 @@ func RellenarFormularioPDF(doc *PDFDoc, valores map[string]string) ([]byte, erro
 			return nil, fmt.Errorf("pdf: el formulario no tiene ningún campo llamado %q", nombre)
 		}
 	}
+	// Lo que el propio formulario no admite —una fecha que no existe, letras en un
+	// importe, un porcentaje fuera de rango— no se escribe (pdfformreglas.go).
+	if err := comprobarValores(campos, valores); err != nil {
+		return nil, err
+	}
 
 	if doc.FormularioXFA() == XFADinamico {
 		// Sus campos son los de la plantilla y sus valores van en el paquete de
@@ -584,13 +603,15 @@ const (
 	// XFAHibrido: el documento trae sus páginas y sus campos AcroForm, y además el
 	// XML del XFA. Se lee y se rellena como cualquier formulario.
 	XFAHibrido = "hibrido"
-	// XFADinamico: las páginas las genera el lector a partir del XML; el PDF solo
-	// trae una hoja de «espere, por favor». Aquí no se puede pintar ni rellenar.
+	// XFADinamico: las páginas salen del XML (plantilla y datos); el PDF solo trae
+	// una hoja de «espere, por favor». Aquí se componen desde la plantilla
+	// (PDFDoc.Vista, pdfxfamaqueta.go) y se rellenan sus datos (pdfxfa.go).
 	XFADinamico = "dinamico"
 )
 
-// ErrXFADinamico es el formulario XFA dinámico: no hay páginas que rellenar.
-var ErrXFADinamico = errors.New("pdf: es un formulario XFA dinámico (LiveCycle): sus páginas las genera el lector y aquí no se puede rellenar")
+// ErrXFADinamico es el formulario XFA dinámico del que no se ha entendido ningún campo
+// de su plantilla: sus páginas se pintan (PDFDoc.Vista), pero no hay nada que rellenar.
+var ErrXFADinamico = errors.New("pdf: es un formulario XFA dinámico (LiveCycle) y no se ha entendido ningún campo de su plantilla: aquí no se puede rellenar")
 
 // FormularioXFA dice si el formulario es XFA y de qué clase, o "" si no lo es.
 // Es dinámico cuando el catálogo lo declara con /NeedsRendering (§12.7.8).

@@ -14,6 +14,18 @@
  * Un dato que no ha llegado (`null`/ausente) NO es un aviso: si `/api/devices`
  * ha fallado no se sabe nada de los dispositivos, y avisar de algo que no se ha
  * mirado asusta sin motivo. Ese punto simplemente no sale.
+ *
+ * «Recuperable» es poder volver a ENTRAR tras olvidar la contraseña (ADR 0041),
+ * y lo da una de dos cosas:
+ * - que «olvidé mi contraseña» devuelva el acceso sin haber entrado, que lo
+ *   calcula Sytue ID en `/me` (`recoverable_without_signin`: sin contraseña, con
+ *   correo de recuperación confirmado o con el de acceso fuera de Sytue);
+ * - una passkey, que entra sin contraseña.
+ * El MÓVIL no cuenta: identifica, pero no recupera (por SMS no se recupera nada,
+ * ADR 0041). Contarlo daba por recuperable a toda cuenta nueva, porque el alta lo
+ * exige, y el aviso no le salía a nadie. Y el punto habla del ACCESO, no de los
+ * datos: una passkey sin PRF deja entrar pero no abre los datos cifrados (ADR
+ * 0084), así que el texto que lo acompaña no puede prometerlos.
  */
 
 /** Pasado este tiempo sin uso, una credencial se da por olvidada. */
@@ -33,7 +45,12 @@ export interface PuntoRevision {
 
 export interface DatosRevision {
   /** Lo que importa de `/me`. */
-  me?: { mfa_enabled?: boolean; recovery_email?: string; phone?: string } | null;
+  me?: {
+    mfa_enabled?: boolean;
+    recovery_email?: string;
+    /** Lo calcula Sytue ID; un `/me` de antes no lo trae. */
+    recoverable_without_signin?: boolean;
+  } | null;
   passkeys?: readonly unknown[] | null;
   sesiones?: readonly { current?: boolean }[] | null;
   dispositivos?: readonly { trusted?: boolean; current?: boolean; last_seen?: string }[] | null;
@@ -75,8 +92,14 @@ export function revisionDeCuenta(d: DatosRevision): PuntoRevision[] {
       const protegida = Boolean(d.me.mfa_enabled) || conLlave === true;
       out.push(punto('dos_pasos', protegida ? 0 : 1));
     }
-    const recuperable = Boolean(d.me.recovery_email?.trim() || d.me.phone?.trim());
-    out.push(punto('recuperacion', recuperable ? 0 : 1));
+    // Sin el campo (un Sytue ID de antes, o su consulta falló) se cae al criterio
+    // de siempre sin el móvil: como mucho sale un aviso de más, nunca uno de menos.
+    // Por eso el texto que lo acompaña dice lo que falta (ni passkey ni correo de
+    // recuperación fuera de Sytue) y no a dónde llega el enlace, que aquí no se sabe.
+    // Si no se recupera sin entrar y no se sabe de las passkeys, el punto no sale.
+    const sinEntrar = d.me.recoverable_without_signin ?? Boolean(d.me.recovery_email?.trim());
+    if (sinEntrar) out.push(punto('recuperacion', 0));
+    else if (conLlave !== null) out.push(punto('recuperacion', conLlave ? 0 : 1));
   }
   if (d.sesiones) {
     out.push(punto('sesiones', d.sesiones.filter((s) => !s.current).length));
@@ -132,7 +155,7 @@ export interface DatosPrimerosPasos {
   me?: {
     mfa_enabled?: boolean;
     recovery_email?: string;
-    phone?: string;
+    recoverable_without_signin?: boolean;
     has_avatar?: boolean;
   } | null;
   passkeys?: readonly unknown[] | null;

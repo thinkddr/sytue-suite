@@ -45,6 +45,7 @@ import { aplicarEnDispositivo } from './aplicarLocal';
 import { guardarPdfEnBoveda, descifrarPdfDeBoveda } from './editarEnBoveda';
 import { MAX_PDF_LOCAL, abrirPdfDeBoveda, type PdfDeBoveda } from './firmarEnBoveda';
 import type { MotorPdf } from './motorPdf';
+import { base64ABytes } from '../../lib/base64';
 
 /** Lo que la fuente usa del repositorio de Drive de la bóveda. */
 export type RepositorioEstudio = Pick<
@@ -160,6 +161,19 @@ export function fuenteLocal(options: {
       if (doc && contenido && conClave === clave) return contenido;
       return abrir(datos, conClave);
     },
+    async certificado(pkcs12, clavePkcs12) {
+      let p12: Uint8Array<ArrayBuffer>;
+      try {
+        p12 = base64ABytes(pkcs12);
+      } catch {
+        throw new ErrorPDF('missing_certificate', 'missing_certificate', 400);
+      }
+      try {
+        return await motor.certificado(datos, p12, clavePkcs12);
+      } finally {
+        p12.fill(0);
+      }
+    },
     async render(paginas, escala) {
       const lote = await motor.render(abierto(), paginas, escala);
       const out: Record<string, string> = {};
@@ -199,6 +213,8 @@ export function fuenteLocal(options: {
         ...(cambio.pdfa ? { pdfa: cambio.pdfa } : {}),
         ...(cambio.importados !== undefined ? { camposImportados: cambio.importados } : {}),
         ...(cambio.reemplazos !== undefined ? { reemplazos: cambio.reemplazos } : {}),
+        ...(cambio.letrasSustituidas ? { letrasSustituidas: cambio.letrasSustituidas } : {}),
+        ...(cambio.imagenesQuitadas ? { imagenesQuitadas: cambio.imagenesQuitadas } : {}),
         ...(cambio.xmp ? { metadatosXmp: true } : {}),
         ...(cambio.ahorro !== undefined
           ? { ahorro: cambio.ahorro, bytes: cambio.despues ?? 0 }
@@ -224,9 +240,9 @@ export function fuenteLocal(options: {
       leerJSON<{ propuestas: PropuestaCampo[] | null }>(
         motor.formulario(abierto(), { op: 'detectar', pagina: String(pagina) }, pdf.nombre),
       ),
-    async adjunto(nombre) {
+    async adjunto(nombre, _clave, cual) {
       // Bytes opacos: el tipo que declara el documento no decide cómo se sirve.
-      return new Blob([await motor.adjunto(abierto(), nombre)], {
+      return new Blob([await motor.adjunto(abierto(), nombre, cual)], {
         type: 'application/octet-stream',
       });
     },

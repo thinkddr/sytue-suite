@@ -1017,7 +1017,7 @@ func insigniaEstado(e api.NoteState, v tema.Variante) fyne.CanvasObject {
 		rotulo = e.Emoji + " " + e.Name
 	}
 	fondo := tema.Color("bg-subtle", v)
-	caja := ui.NuevaCaja(fondo, color.NRGBA{}, tema.RadioPill)
+	caja := ui.NuevaCaja(fondo, color.NRGBA{}, tema.RadioSM)
 	dentro := container.New(ui.Margen{Izq: ui.MargenInsignia, Der: ui.MargenInsignia, Arr: ui.AltoInsignia, Abj: ui.AltoInsignia},
 		container.New(filaCentro{hueco: 1 * 0.25 * tema.Rem},
 			punto(PuntoEstado, tonoO(e.Color, tema.Color("text-muted", v))),

@@ -6,6 +6,9 @@
  *   o la página del portal;
  * - que sin pasos no hay tarjeta (la cuenta ya lista no ve nada);
  * - que «Ocultar» la quita y se recuerda por persona y organización;
+ * - que en una cuenta personal «Ocultar» deja el paso de recuperación: nadie más
+ *   puede restablecerle la contraseña, y olvidarla sin forma de volver a entrar es
+ *   quedarse fuera. En una de organización, quien administra sí puede;
  * - que «instalar» se da por hecho al ir a las descargas, o abierta como app;
  * - que el guion de antes de pintar llega a lo mismo que el componente, para que
  *   el HTML del SSR no enseñe una tarjeta que al hidratar se va;
@@ -42,6 +45,9 @@ const todos: PasoPendiente[] = primerosPasos({
   instalada: false,
 });
 
+const soloRecuperacion = todos.filter((p) => p.clave === 'recuperacion');
+const sinRecuperacion = todos.filter((p) => p.clave !== 'recuperacion');
+
 beforeEach(() => localStorage.clear());
 
 afterEach(() => {
@@ -54,11 +60,23 @@ afterAll(async () => {
   if (registrado) await GlobalRegistrator.unregister();
 });
 
-function montar(pasos: PasoPendiente[] | undefined, clave = CLAVE): void {
+function montar(pasos: PasoPendiente[] | undefined, clave = CLAVE, recuperacionFija = false): void {
   act(() => {
-    render(<PrimerosPasos locale="en" pasos={pasos} clave={clave} org={null} />, document.body);
+    render(
+      <PrimerosPasos
+        locale="en"
+        pasos={pasos}
+        clave={clave}
+        org={null}
+        recuperacionFija={recuperacionFija}
+      />,
+      document.body,
+    );
   });
 }
+
+const botonOcultar = () =>
+  [...document.querySelectorAll('button')].find((b) => b.textContent === en['firstSteps.hide']);
 
 const tarjeta = () => document.getElementById('primeros-pasos');
 const enlaces = () =>
@@ -91,10 +109,9 @@ test('una cuenta ya lista no ve la tarjeta', () => {
 });
 
 test('«Ocultar» la quita y se recuerda por persona y organización', () => {
+  // Una cuenta de organización: quien administra puede restablecer la contraseña.
   montar(todos);
-  const boton = [...document.querySelectorAll('button')].find(
-    (b) => b.textContent === en['firstSteps.hide'],
-  )!;
+  const boton = botonOcultar()!;
   expect(boton.getAttribute('aria-label')).toBe(en['firstSteps.hideAria']);
   act(() => boton.click());
   expect(tarjeta()).toBeNull();
@@ -106,6 +123,32 @@ test('«Ocultar» la quita y se recuerda por persona y organización', () => {
   act(() => render(null, document.body));
   montar(todos, clavePrimerosPasos('u-1', 'otra'));
   expect(tarjeta()).not.toBeNull();
+});
+
+// VISTO EN ROJO (2026-12-07): sin `recuperacionFija`, «Ocultar» se llevaba la tarjeta
+// entera y la recuperación con ella.
+test('en una cuenta personal «Ocultar» deja la recuperación y se va el botón', () => {
+  montar(todos, CLAVE, true);
+  expect(tarjeta()?.hasAttribute('data-recuperacion-fija')).toBe(true);
+  act(() => botonOcultar()!.click());
+  expect(Object.keys(enlaces())).toEqual(['recuperacion']);
+  expect(botonOcultar() === undefined).toBe(true);
+
+  // Se recuerda, y al cumplirse la recuperación la tarjeta ya no vuelve.
+  act(() => render(null, document.body));
+  montar(todos, CLAVE, true);
+  expect(Object.keys(enlaces())).toEqual(['recuperacion']);
+  act(() => render(null, document.body));
+  montar(sinRecuperacion, CLAVE, true);
+  expect(tarjeta()).toBeNull();
+});
+
+// VISTO EN ROJO (2026-12-07): con el botón siempre pintado, quedaba un «Ocultar» que
+// no ocultaba nada.
+test('si solo queda la recuperación fija, no se ofrece «Ocultar»', () => {
+  montar(soloRecuperacion, CLAVE, true);
+  expect(Object.keys(enlaces())).toEqual(['recuperacion']);
+  expect(botonOcultar() === undefined).toBe(true);
 });
 
 test('ir a las descargas da la instalación por hecha; si es lo único, no queda tarjeta', () => {
@@ -122,18 +165,25 @@ test('ir a las descargas da la instalación por hecha; si es lo único, no queda
   expect(Object.keys(enlaces())).toEqual(['dos_pasos', 'recuperacion', 'foto', 'dispositivos']);
 });
 
-test('el guion de antes de pintar esconde lo mismo que el componente', () => {
-  // El HTML del SSR, a mano para que el componente no aplique nada por su cuenta: la
-  // tarjeta lleva su clave en `data-clave`, como la pinta el componente (lo vigila
-  // «el guion es el mismo para todos»).
-  const ssr = (pasos: PasoPendiente[]) => {
-    document.body.innerHTML = `<section id="primeros-pasos" data-clave="${CLAVE}"><ul>${pasos
+// El HTML del SSR, a mano para que el componente no aplique nada por su cuenta: la
+// tarjeta lleva su clave en `data-clave`, como la pinta el componente (lo vigila «el
+// guion es el mismo para todos»), y en una cuenta personal `data-recuperacion-fija`.
+function ssr(pasos: PasoPendiente[], fija = false): HTMLElement {
+  const marca = fija ? ' data-recuperacion-fija="1"' : '';
+  document.body.innerHTML =
+    `<section id="primeros-pasos" data-clave="${CLAVE}"${marca}>` +
+    `<button data-ocultar></button><ul>${pasos
       .map((p) => `<li data-paso="${p.clave}"></li>`)
       .join('')}</ul></section>`;
-    // eslint-disable-next-line no-new-func -- es el guion en línea tal cual sale en la página
-    new Function(GUION_ANTES_DE_PINTAR)();
-    return document.getElementById('primeros-pasos')!;
-  };
+  // eslint-disable-next-line no-new-func -- es el guion en línea tal cual sale en la página
+  new Function(GUION_ANTES_DE_PINTAR)();
+  return document.getElementById('primeros-pasos')!;
+}
+
+const pasosALaVista = (c: HTMLElement) =>
+  [...c.querySelectorAll<HTMLElement>('[data-paso]:not([hidden])')].map((li) => li.dataset.paso);
+
+test('el guion de antes de pintar esconde lo mismo que el componente', () => {
   expect(ssr(todos).hidden).toBe(false);
 
   localStorage.setItem(CLAVE, JSON.stringify({ instalada: true }));
@@ -148,6 +198,54 @@ test('el guion de antes de pintar esconde lo mismo que el componente', () => {
   localStorage.clear();
   localStorage.setItem(clavePrimerosPasos('u-2', 'acme'), JSON.stringify({ oculto: true }));
   expect(ssr(todos).hidden).toBe(false);
+});
+
+// VISTO EN ROJO (2026-12-07): con el guion de antes, la tarjeta oculta se escondía
+// entera aunque llevara la recuperación fija.
+test('con la recuperación fija, el guion deja solo ese paso y esconde «Ocultar»', () => {
+  localStorage.setItem(CLAVE, JSON.stringify({ oculto: true }));
+  const fija = ssr(todos, true);
+  expect(fija.hidden).toBe(false);
+  expect(pasosALaVista(fija)).toEqual(['recuperacion']);
+  expect(fija.querySelector<HTMLElement>('[data-ocultar]')!.hidden).toBe(true);
+  // Sin el paso de recuperación no queda nada que enseñar.
+  expect(ssr(sinRecuperacion, true).hidden).toBe(true);
+  // Sin el atributo, como siempre: la tarjeta entera.
+  expect(ssr(todos).hidden).toBe(true);
+  // Sin «Ocultar» guardado, el guion no toca el botón.
+  localStorage.clear();
+  const intacta = ssr(todos, true);
+  expect(intacta.querySelector<HTMLElement>('[data-ocultar]')!.hidden).toBe(false);
+  expect(pasosALaVista(intacta)).toEqual(todos.map((p) => p.clave));
+});
+
+// Una cuenta personal que ya cumplió lo demás y tiene la app instalada (o la abre
+// como PWA): quedan la recuperación y «instalar», y el guion esconde «instalar». Si
+// dejara el «Ocultar» del SSR, el componente lo quitaría al hidratar y la cabecera
+// cambiaría de alto, moviendo las apps de debajo.
+//
+// VISTO EN ROJO (2026-12-07): con el guion de antes, que solo escondía el botón con la
+// tarjeta oculta, el «Ocultar» seguía a la vista y el componente ya no lo pintaba.
+test('con la recuperación fija, el guion quita «Ocultar» cuando solo queda ese paso, como el componente', () => {
+  const conInstalar = todos.filter((p) => p.clave === 'recuperacion' || p.clave === 'instalar');
+  localStorage.setItem(CLAVE, JSON.stringify({ instalada: true }));
+  const fija = ssr(conInstalar, true);
+  expect(fija.hidden).toBe(false);
+  expect(pasosALaVista(fija)).toEqual(['recuperacion']);
+  expect(fija.querySelector<HTMLElement>('[data-ocultar]')!.hidden).toBe(true);
+  document.body.innerHTML = '';
+  montar(conInstalar, CLAVE, true);
+  expect(Object.keys(enlaces())).toEqual(['recuperacion']);
+  expect(botonOcultar() === undefined).toBe(true);
+
+  // En una de organización el botón se queda en los dos: la tarjeta se puede ocultar.
+  act(() => render(null, document.body));
+  const deOrganizacion = ssr(conInstalar);
+  expect(pasosALaVista(deOrganizacion)).toEqual(['recuperacion']);
+  expect(deOrganizacion.querySelector<HTMLElement>('[data-ocultar]')!.hidden).toBe(false);
+  document.body.innerHTML = '';
+  montar(conInstalar);
+  expect(botonOcultar() === undefined).toBe(false);
 });
 
 // La CSP del portal solo deja correr este guion en línea por su hash, que se fija al

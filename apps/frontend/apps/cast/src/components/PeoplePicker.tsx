@@ -100,7 +100,7 @@ export function PeoplePicker({ t, videoId }: { t: T; videoId: string }): JSX.Ele
           {lista.map((p) => (
             <li
               key={p.user_id}
-              class="border-border bg-surface flex items-center gap-2 rounded-full border py-1 pr-1 pl-1.5"
+              class="border-border bg-surface flex items-center gap-2 rounded-md border py-1 pr-1 pl-1.5"
             >
               <Avatar name={p.name} size="xs" />
               <span class="text-text text-sm">{p.name}</span>

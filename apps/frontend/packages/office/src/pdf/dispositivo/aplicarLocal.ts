@@ -23,6 +23,7 @@
  * `pdf_local_unavailable` en vez de intentarlo.
  */
 import { ErrorPDF } from '../api';
+import { base64ABytes } from '../../lib/base64';
 import type { EdicionLocal, MotorPdf } from './motorPdf';
 
 type Motor = 'anotar' | 'formulario' | 'paginas' | 'herramienta' | 'proteger' | 'editar';
@@ -108,7 +109,7 @@ function imagenDe(valor: unknown): Uint8Array<ArrayBuffer> | undefined {
 /** base64 o dataURL → bytes; lo que no lo es se rechaza como dato que falta. */
 function datosEnBase64(valor: string): Uint8Array<ArrayBuffer> {
   try {
-    return Uint8Array.from(atob(valor.slice(valor.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+    return base64ABytes(valor);
   } catch {
     throw new ErrorPDF('missing_data', 'missing_data', 400);
   }

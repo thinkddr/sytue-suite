@@ -5,6 +5,7 @@ import type { Locale } from '@sytue/i18n';
 import { prefijoDeApp } from '@sytue/config/tokens';
 import { MatrixBrowserAuth } from '@sytue/offline/matrix/auth';
 import { MatrixSecurityError, type SuiteMatrix } from '@sytue/offline/matrix';
+import { useUltimo } from '@sytue/ui';
 import {
   PqVaultGate,
   MatrixSourceGate,
@@ -64,9 +65,13 @@ interface GateProps {
  *
  * La duda nunca ofrece vaciar: sin respuesta de Rooms no se sabe si el correo ya
  * está en la bóveda, y vaciar la tiraría con lo que tenga. Sin nada retirado se
- * abre Matrix tal cual, sin la salida del traspaso. Y el 403
- * `storage_access_denied` no es una duda: la cuenta no tiene acceso, y se explica.
- * La regla es la misma que la de la app nativa (`apps/fyne/cifrado/correo_boveda.go`).
+ * abre Matrix tal cual, sin la salida del traspaso; y si Matrix no abre, su sitio lo
+ * ocupa «Reintentar», que vuelve a preguntar a Rooms sin recargar la página: la duda
+ * pudo ser solo la red, y con el correo ya en la bóveda Matrix no abre nunca (su
+ * propio «Reintentar» solo insistía con Matrix). Y el 403 `storage_access_denied` no
+ * es una duda: la cuenta no tiene acceso, y se explica. La regla es la misma que la de
+ * la app nativa (`apps/fyne/cifrado/correo_boveda.go` y `aplicacion_correo.go`:
+ * `correoMatrixDudoso`).
  */
 export function PrivateMailGate(props: GateProps & { vault?: boolean | undefined }) {
   const [almacen, setAlmacen] = useState<DestinoCorreo | null>(null);
@@ -83,7 +88,9 @@ export function PrivateMailGate(props: GateProps & { vault?: boolean | undefined
       .then((elegido) => {
         if (controller.signal.aborted) return;
         if (!props.vault) {
-          setAlmacen(destinoSinConmutador(elegido));
+          // La duda va a Matrix igual que sin ella, pero con la vuelta a preguntar si
+          // Matrix no abre: apagar el conmutador no puede quitar esa salida.
+          setAlmacen(elegido === 'dudoso' ? 'dudoso' : destinoSinConmutador(elegido));
           return;
         }
         const pestana = almacenDePestana();
@@ -115,8 +122,16 @@ export function PrivateMailGate(props: GateProps & { vault?: boolean | undefined
     return <CorreoSinComprobar locale={props.locale} onRetry={() => setIntento((n) => n + 1)} />;
   if (almacen === 'sinAcceso')
     return <CorreoSinAcceso locale={props.locale} onRetry={() => setIntento((n) => n + 1)} />;
-  // La duda sin nada retirado: Matrix como hasta ahora, sin la salida de vaciar.
-  if (almacen === 'dudoso') return <MatrixMailGate {...props} />;
+  // La duda sin nada retirado: Matrix como hasta ahora, sin la salida de vaciar. Si
+  // Matrix no abre, «Reintentar» vuelve a preguntar a Rooms (y suelta Matrix al
+  // desmontarse), en vez de insistir con Matrix.
+  if (almacen === 'dudoso')
+    return (
+      <MatrixMailGate
+        {...props}
+        onFailed={() => setAlmacen((actual) => (actual === 'dudoso' ? 'reintentar' : actual))}
+      />
+    );
   if (almacen === 'elegir')
     return (
       <PasarABoveda
@@ -246,6 +261,7 @@ function MatrixMailGate({
   locale,
   children,
   onTraspaso,
+  onFailed,
 }: {
   actor: string;
   tenant?: string | undefined;
@@ -253,10 +269,14 @@ function MatrixMailGate({
   children: (client: PrivateMailClient) => ComponentChildren;
   /** Solo con el conmutador de la bóveda: la salida para quien no puede abrir. */
   onTraspaso?: (() => void) | undefined;
+  /** Matrix se quedó en su fallo (`MatrixGateHost.failed`): solo en la duda. */
+  onFailed?: (() => void) | undefined;
 }) {
   // La salida se ofrece mientras el correo de Matrix no está abierto: a quien lo
   // abre no se le pone delante un «vaciar».
   const [abierto, setAbierto] = useState(false);
+  // El último aviso, sin rehacer la puerta (y su Matrix) en cada pintado.
+  const onFailedRef = useUltimo(onFailed);
   const gate = useMemo(() => {
     const basePath = prefijoDeApp('mail');
     if (!basePath) throw new MatrixSecurityError('unsupported');
@@ -278,6 +298,7 @@ function MatrixMailGate({
       bootstrap: canonical.refreshBootstrap,
       begin: (value) => canonical.begin(value),
       session: canonical,
+      failed: () => onFailedRef.current?.(),
       prepare: async (suite, signal, resolveLegacy) => {
         if (
           suite.bootstrap.actor !== actor ||
@@ -345,7 +366,7 @@ function MatrixMailGate({
       return entry.value;
     };
     return { host, legacyHost, current };
-  }, [actor, tenant]);
+  }, [actor, tenant, onFailedRef]);
   return (
     <>
       <MatrixSourceGate

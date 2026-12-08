@@ -77,8 +77,8 @@ const (
 // `py-1.5`, con el mínimo del cajón, que es el que manda: 44.
 var AltoEntrada = max(tema.TextoBase.Linea+2*EntradaPY, AltoMinimoCajon)
 
-// anchoIndicador es la barra de «estás aquí» de la forma en vigor: en Marco no hay
-// (`--sytue-nav-indicator` es 0 y lo dicen el velo y la negrita); en Carril, 2.
+// anchoIndicador es la barra de «estás aquí» de la forma en vigor: 2 en las dos desde el
+// ADR 0092 (`--sytue-nav-indicator` vale 3 y este menú la capa en 2). En Marco fue 0.
 func anchoIndicador() float32 { return min(AnchoIndicador, tema.Forma("nav-indicator")) }
 
 // AltoCabeceraArea es lo que ocupa el nombre de un área: la caja de `.sytue-overline`

@@ -593,6 +593,39 @@ func TestAnfitrionCorreoFalloAlArrancarDejaVaciarConConfirmacion(t *testing.T) {
 	}
 }
 
+// La confirmación de vaciar del correo dice lo que se pierde (D11): el correo que solo
+// está en la bóveda —el recibido desde el traspaso, la copia de lo enviado, lo cambiado
+// en Mail— y los programados que no han salido. El texto común hablaba de «la clave
+// perdida» y de «los datos cifrados de esta app», y en el correo eso se queda corto.
+//
+// VISTO EN ROJO (2026-12-07): con el anfitrión pasando "drive" a confirmacionVaciar,
+// «vaciar el correo no dice lo que se pierde: cuerpo "vault.emptyBody", casilla
+// "vault.emptyUnderstood"».
+func TestAnfitrionCorreoVaciarDiceLoQueSePierde(t *testing.T) {
+	b := nuevoBancoCorreo(t)
+	b.elige = CorreoEnBoveda
+	abrir := b.host.abrir
+	b.host.abrir = func(ctx context.Context, vault *pqvault.Vault) (recursosCorreo, repositorioCorreo, error) {
+		recursos, repo, err := abrir(ctx, vault)
+		if repo != nil {
+			repo.(*repoCorreoFalso).inicializar = errors.New("la importación no cuadra")
+		}
+		return recursos, repo, err
+	}
+	b.host.adoptar()
+	b.esperar()
+	b.entregar(b.ultimaPuerta())
+	b.esperar()
+	vacio, ok := b.enseña().(*ui.Vacio)
+	if !ok || vacio.AccionSecundaria == nil {
+		t.Fatal("el fallo del correo no ofrece vaciar")
+	}
+	vacio.AccionSecundaria.(*ui.Boton).AlPulsar()
+	if cuerpo, casilla := textosDeConfirmacion(t, b.enseña()); cuerpo != "vault.emptyMailBody" || casilla != "vault.emptyMailUnderstood" {
+		t.Fatalf("vaciar el correo no dice lo que se pierde: cuerpo %q, casilla %q", cuerpo, casilla)
+	}
+}
+
 // La bóveda abre y el correo no arranca por algo que no está en lo guardado: sin
 // red, el servidor caído o saturado, un plazo vencido, la sesión que caducó, el
 // trabajo en pausa, otro dispositivo copiando o una cuenta sin acceso. Ahí solo

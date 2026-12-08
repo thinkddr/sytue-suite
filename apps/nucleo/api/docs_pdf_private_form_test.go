@@ -107,3 +107,14 @@ func TestPrivatePDFFormsRejectMalformedRequestsAndRevokedResults(t *testing.T) {
 		t.Fatal("revoked form returned private contents", err)
 	}
 }
+
+// El campo que un formulario no admite llega a la pantalla como params, igual
+// que del servicio: sin él, Fyne no sabría qué casilla señalar.
+func TestLocalFormFailureCarriesRejectedField(t *testing.T) {
+	err := localFailure(localpdf.DescribeOperationError(&localpdf.CampoRechazado{Campo: "fecha", Aviso: "Fecha mala"}))
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusUnprocessableEntity || apiErr.Code() != "pdf_field_invalid" ||
+		apiErr.Param("field") != "fecha" || apiErr.Param("alert") != "Fecha mala" {
+		t.Fatalf("local form failure lost the rejected field: %v", err)
+	}
+}

@@ -223,7 +223,7 @@
   "firstSteps.mfa.title": "Zapněte dvoufázové ověření",
   "firstSteps.photo.body": "Aby vás kolegové poznali v poště, chatech a na schůzkách.",
   "firstSteps.photo.title": "Přidejte profilovou fotku",
-  "firstSteps.recovery.body": "Další e-mail nebo číslo mobilu, abyste se dostali zpět, když zapomenete heslo.",
+  "firstSteps.recovery.body": "Přístupový klíč nebo e-mail mimo Sytue, abyste se dostali zpět, když zapomenete heslo.",
   "firstSteps.recovery.title": "Přidejte způsob obnovení účtu",
   "firstSteps.title": "První kroky",
   "inbox.actionsOf": "Akce pro „{title}“",

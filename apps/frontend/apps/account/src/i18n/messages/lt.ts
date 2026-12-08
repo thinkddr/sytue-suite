@@ -15,7 +15,7 @@ export const lt: AppCatalog<typeof en> = {
   'checkup.all_good': 'Viskas gerai: jūsų paskyra gerai apsaugota.',
   'checkup.dos_pasos': 'Dviejų veiksmų patvirtinimas išjungtas: paskyrą atveria vien slaptažodis.',
   'checkup.recuperacion':
-    'Nėra atkūrimo el. pašto ar telefono: praradus prieigą, kelio atgal nebus.',
+    'Be prieigos rakto ar atkūrimo el. pašto ne Sytue pamirštas slaptažodis gali palikti jus už durų: Sytue pašto dėžutė neatsidaro neprisijungus. Pridėkite vieną iš jų; su prieigos raktu prisijungiate be slaptažodžio.',
   'checkup.sesiones': 'Kituose įrenginiuose atidarytos sesijos: {count}',
   'checkup.contrasenas_app': '90 dienų nenaudoti programų slaptažodžiai: {count}',
   'checkup.dispositivos': '90 dienų nematyti patikimi įrenginiai: {count}',
@@ -82,6 +82,18 @@ export const lt: AppCatalog<typeof en> = {
     'Jūsų išsaugotas parašas bus ištrintas. Jau pasirašyti dokumentai jį išsaugo; kitą kartą pasirašydami ranka turėsite jį nupiešti iš naujo.',
   'security.title': 'Saugumas',
   'security.failed': 'Kažkas nutiko. Bandykite dar kartą.',
+  'security.too_many': 'Per daug bandymų. Palaukite kelias minutes ir bandykite dar kartą.',
+  'security.password.not_valid':
+    'Naujas slaptažodis neatitinka reikalavimų. Peržiūrėkite sąrašą ir bandykite dar kartą.',
+  'security.mfa.not_verified': 'Kodas arba slaptažodis neteisingas.',
+  'security.mfa.already_on':
+    'Dviejų žingsnių patvirtinimas jau įjungtas. Išjunkite jį prieš nustatydami iš naujo.',
+  'security.mfa.code_wrong':
+    'Šis kodas neteisingas. Patikrinkite įrenginio laikrodį ir bandykite dar kartą.',
+  'security.mfa.no_setup': 'Jokio nustatymo nevykdoma. Pradėkite iš naujo.',
+  'security.mfa.not_on': 'Dviejų žingsnių patvirtinimas neįjungtas.',
+  'security.passkeys.only_factor':
+    'Šis prieigos raktas yra vienintelis jūsų būdas užbaigti dviejų žingsnių patvirtinimą. Pirmiausia nustatykite autentifikavimo programėlę arba išjunkite dviejų žingsnių patvirtinimą.',
   'security.password.title': 'Slaptažodis',
   'security.password.warning': 'Pakeitus jį būsite atjungti visur, taip pat ir čia.',
   'security.password.current': 'Dabartinis slaptažodis',
@@ -115,6 +127,8 @@ export const lt: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Norint išjungti, pateikite dabartinį kodą arba slaptažodį.',
   'security.mfa.code_or_password': 'Kodas iš programėlės',
   'security.mfa.new_codes': 'Nauji atkūrimo kodai',
+  'security.mfa.reautenticar':
+    'Įjungti dviejų veiksmų patvirtinimą ar sukurti naujus atkūrimo kodus galima tik netrukus po prisijungimo. Prisijunkite dar kartą ir bandykite vėl.',
   'security.codes.title': 'Atkūrimo kodai',
   'security.codes.once':
     'Rodomi vieną kartą. Išsaugokite juos saugioje vietoje: kiekvienas veikia tik kartą.',
@@ -200,6 +214,10 @@ export const lt: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Šis raktas jau užregistruotas šioje paskyroje.',
   'security.passkeys.no_soportado': 'Ši naršyklė nepalaiko prieigos raktų.',
   'security.passkeys.error': 'Nepavyko pridėti prieigos rakto. Bandykite dar kartą.',
+  'security.passkeys.reautenticar':
+    'Pridėti ar pašalinti prieigos raktą galima tik per penkias minutes nuo prisijungimo. Prisijunkite dar kartą ir bandykite vėl.',
+  'security.passkeys.sin_prf':
+    'Prieigos raktas pridėtas. Juo galima prisijungti, bet jis negali atverti jūsų šifruotų duomenų: šis autentifikatorius arba ši naršyklė to nepalaiko. Pridėkite kitą; paprastai tinka šio įrenginio raktas.',
   'plan.title': 'Planas ir saugykla',
   'plan.loading': 'Įkeliamas jūsų planas…',
   'plan.free': 'Nemokamas planas',

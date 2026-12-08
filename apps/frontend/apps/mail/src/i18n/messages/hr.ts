@@ -650,6 +650,28 @@ export const hr: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Prekasno je za otkazivanje; poruka je već poslana',
   'scheduled.timeUpdated': 'Vrijeme ažurirano',
   'scheduled.rescheduleGone': 'Prekasno je za promjenu termina; poruka je već poslana',
+  'scheduled.skippedTitle': 'Neće biti poslano',
+  'scheduled.skippedTraspaso':
+    'Nije poslano: otkazano je pri premještanju vaše pošte u trezor ili pri njegovu pražnjenju. Ako je poruka još potrebna, napišite je ponovno.',
+  'scheduled.skippedDudoso':
+    'Možda je poslano. Provjerite poslanu poštu prije nego što je ponovno napišete.',
+  'scheduled.skippedCancelando':
+    'Otkazuje se: odavde se ne šalje i bit će otkazano čim poslužitelj za slanje odgovori.',
+  'scheduled.skippedNoVale': 'Odavde se ne može poslati.',
+  'scheduled.skippedDiscard': 'Ukloni s popisa',
+  'scheduled.skippedDiscardError': 'Uklanjanje s popisa nije uspjelo. Pokušajte ponovno kasnije.',
+  'scheduled.skippedNotice': 'U odjeljku Zakazana slanja ima nešto za provjeriti.',
+  'scheduled.skippedView': 'Prikaži',
+  'scheduled.retainedTitle': 'S poslužitelja, neposlano',
+  'scheduled.retainedBody':
+    'Bile su u redu čekanja poslužitelja kad je vaša pošta premještena u trezor i ne šalju se same.',
+  'scheduled.retainedSend': 'Pošalji',
+  'scheduled.retainedConfirmNow': 'Poruka će se poslati sada.',
+  'scheduled.retainedConfirmAt': 'Poruka će se poslati {date}.',
+  'scheduled.retainedQueued': 'Gotovo: poruka će otići u zakazano vrijeme.',
+  'scheduled.retainedAlready':
+    'Slanje je već zatraženo, odavde ili s drugog uređaja, i ne može se ponovno zatražiti.',
+  'scheduled.retainedError': 'Poruku nije bilo moguće poslati. Pokušajte ponovno kasnije.',
   'labels.title': 'Oznake',
   'labels.whatTitle': 'Što je oznaka',
   'labels.whatBody':

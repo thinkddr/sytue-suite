@@ -3341,6 +3341,61 @@ export const en = {
     'Merging is irreversible: the members and all the data of the source organisation move to the target one, and the source is closed.',
   'platform.merge.target': 'Target organisation',
   'platform.merge.confirm': 'Type {slug} to confirm',
+  'platform.merge.checking': 'Checking whether this merge is supported…',
+  'platform.merge.checkFailed':
+    'Could not check whether this merge is supported. Nothing has been requested; try again in a moment.',
+  'platform.merge.supported':
+    'No blocker that this version knows how to detect was found. It is checked again before anything is moved.',
+  'platform.merge.blocked.title': 'This merge is not supported in this version',
+  'platform.merge.blocked.hint':
+    'Nothing has been requested and nobody has been asked to approve it. This is what this version cannot move:',
+  'platform.merge.unverified.title': 'Could not check whether this merge is supported',
+  'platform.merge.unverified.hint':
+    'Nothing has been requested. What could not be checked is not taken as fine; try again when these services respond:',
+  'platform.merge.blocked.org.source': 'Source',
+  'platform.merge.blocked.org.target': 'Target',
+  'platform.merge.blocked.people': { one: '{count} person', other: '{count} people' },
+  'platform.merge.blocked.rows': { one: '{count} record', other: '{count} records' },
+  'platform.merge.blocked.gone': {
+    one: '{count} of them no longer has an account and cannot release anything, so it blocks until Sytue can retire it',
+    other:
+      '{count} of them no longer have an account and cannot release anything, so it blocks until Sytue can retire it',
+  },
+  'platform.merge.blocked.restorable': {
+    one: '{count} of them has a closed account that can still be restored: they cannot act while it is closed, but an administrator of their organisation can restore it within the deadline',
+    other:
+      '{count} of them have a closed account that can still be restored: they cannot act while it is closed, but an administrator of their organisation can restore it within the deadline',
+  },
+  'platform.merge.blocked.external': {
+    one: '{count} of them is not a Sytue ID account, so nobody can release it from an account',
+    other: '{count} of them are not Sytue ID accounts, so nobody can release it from an account',
+  },
+  'platform.merge.blocked.kind.fuente': 'Private source frozen or being copied',
+  'platform.merge.blocked.kind.copia': 'Retained copies of a private source',
+  'platform.merge.blocked.kind.enLasDos':
+    'The same person, with a release history, in both organisations',
+  'platform.merge.blocked.kind.boveda': 'Encrypted vault',
+  'platform.merge.blocked.kind.entrada': 'Encrypted private inbox',
+  'platform.merge.blocked.kind.matrix': 'Rooms storage (Matrix)',
+  'platform.merge.blocked.kind.documentos': 'End-to-end encrypted documents',
+  'platform.merge.blocked.kind.choque': 'Key already present in both organisations',
+  'platform.merge.blocked.kind.otro': 'Data bound to the organisation',
+  'platform.merge.blocked.help.fuente':
+    'Only each person can release it, and in this version releasing does not unblock the merge because the copies remain. Do not ask anyone to release it for this.',
+  'platform.merge.blocked.help.fuenteSoltable':
+    'Only each person can release it, and it is their decision: the server goes back to what it had when it was frozen and anything written since stays only on their devices. If they release it, this line stops blocking the merge.',
+  'platform.merge.blocked.help.copia':
+    'They remain even after the person releases the source. This version cannot retire them.',
+  'platform.merge.blocked.help.enLasDos':
+    'Joining two release histories of the same person is not supported yet.',
+  'platform.merge.blocked.help.cifrado':
+    'Not supported: the encryption includes the organisation and the server cannot redo it.',
+  'platform.merge.blocked.help.choque':
+    'Not supported: the engine does not choose which of the two to keep, and moving it would fail halfway through the merge.',
+  'platform.merge.blocked.help.otro': 'Not supported: the merge engine cannot move this data.',
+  'platform.merge.problem.sinConexion': '{service}: could not connect to check it',
+  'platform.merge.problem.sinPolitica': '{service}: has tables without a merge contract',
+  'platform.merge.problem.error': '{service}: the check failed',
   'platform.prompt.statusReason': 'Reason for this change:',
   'platform.toast.statusSaved': 'Status updated.',
   'platform.toast.seatsGranted': 'Seats granted.',
@@ -3433,6 +3488,12 @@ export const en = {
   'platform.approval.queuedHint':
     'Nothing has happened yet. Another global administrator has to approve it, and it expires in a day.',
   'platform.approval.samePerson': 'You cannot approve what you asked for yourself',
+  'platform.approval.mergeBlocked':
+    'This merge cannot be done now: {services} hold data this version cannot move. The request is still pending: nothing has been approved or moved.',
+  'platform.approval.mergeUnverified':
+    'This merge could not be checked in {services}. The request is still pending: nothing has been approved or moved.',
+  'platform.approval.mergeCheckFailed':
+    'This merge could not be checked right now. The request is still pending: nothing has been approved or moved; try again in a moment.',
   'platform.approval.waiting': {
     one: '{count} operation waiting',
     other: '{count} operations waiting',

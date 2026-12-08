@@ -71,9 +71,12 @@ func (s *Store) PurgarBlobsCandidatos(ctx context.Context, antesDe time.Time, li
 		}
 		for _, k := range claves {
 			var enUso bool
+			// La fuente retenida de la bóveda también lo usa: lo importa de aquí
+			// aunque el fichero ya se haya purgado (ver blobReferenced).
 			if err := tx.QueryRow(ctx, `
 				SELECT EXISTS (SELECT 1 FROM files         WHERE storage_key = $1)
-				    OR EXISTS (SELECT 1 FROM file_versions WHERE storage_key = $1)`, k).Scan(&enUso); err != nil {
+				    OR EXISTS (SELECT 1 FROM file_versions WHERE storage_key = $1)
+				    OR EXISTS (SELECT 1 FROM drive_private_storage_source_blobs WHERE storage_key = $1)`, k).Scan(&enUso); err != nil {
 				return fmt.Errorf("store: referencia global: %w", err)
 			}
 			if !enUso {

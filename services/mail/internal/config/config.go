@@ -160,8 +160,26 @@ type Config struct {
 
 	// QueueWorkers es el número de workers que drenan la cola de salida.
 	QueueWorkers int
-	// QueueMaxAttempts es el número máximo de intentos de entrega antes de bounce.
+	// QueueRetryWindow es hasta cuándo se reintenta una entrega que el destino
+	// aplaza (4xx), contado desde que la fila se encoló: cinco días por defecto,
+	// lo que hace un MTA de fuera y lo que pide el RFC 5321 §4.5.4.1 («at least
+	// 4-5 days»). Un 5xx rebota en el acto, como siempre.
+	QueueRetryWindow time.Duration
+	// QueueMaxAttempts es un tope de intentos ADEMÁS del plazo: rebota lo que
+	// llegue antes. 0, el defecto, es sin tope. Antes era el único límite (8, que
+	// con el backoff tope daba ~1-1,5 h): quien lo fijó a mano lo conserva tal
+	// cual, y el worker avisa al arrancar si corta antes que el plazo.
 	QueueMaxAttempts int
+	// QueueDelayNoticeAfter es cuánto tiene que llevar un mensaje sin entregarse,
+	// desde que se encoló, para avisar a quien lo escribió (una vez, «Action:
+	// delayed», RFC 3464) de que se sigue intentando. 4 h por defecto, como los MTA
+	// de fuera; 0 lo apaga.
+	QueueDelayNoticeAfter time.Duration
+	// QueueMaxRecoveries es cuántas veces puede quedarse a medias la entrega de un
+	// mensaje (el proceso muere entregándolo y el barrido lo recoge) antes de
+	// rebotarlo con aviso. 3 por defecto; 0 es sin tope, que deja a un mensaje que
+	// tumba el proceso tumbándolo cada media hora durante todo el plazo.
+	QueueMaxRecoveries int
 	// QueueBaseBackoff es el backoff base entre reintentos (exponencial con jitter).
 	QueueBaseBackoff time.Duration
 	// QueuePollInterval es el intervalo de respaldo del poll de la cola (LISTEN/NOTIFY
@@ -300,9 +318,13 @@ func Load() (Config, error) {
 		DKIMPrivateKeyPEM: l.Get("DKIM_PRIVATE_KEY"),
 
 		QueueWorkers:      l.GetIntDefault("QUEUE_WORKERS", 4),
-		QueueMaxAttempts:  l.GetIntDefault("QUEUE_MAX_ATTEMPTS", 8),
+		QueueRetryWindow:  l.GetDurationDefault("QUEUE_RETRY_WINDOW", 5*24*time.Hour),
+		QueueMaxAttempts:  l.GetIntDefault("QUEUE_MAX_ATTEMPTS", 0),
 		QueueBaseBackoff:  l.GetDurationDefault("QUEUE_BASE_BACKOFF", 30*time.Second),
 		QueuePollInterval: l.GetDurationDefault("QUEUE_POLL_INTERVAL", 15*time.Second),
+
+		QueueDelayNoticeAfter: l.GetDurationDefault("QUEUE_DELAY_NOTICE_AFTER", 4*time.Hour),
+		QueueMaxRecoveries:    l.GetIntDefault("QUEUE_MAX_RECOVERIES", 3),
 
 		VerifySPF:             l.GetBoolDefault("VERIFY_SPF", true),
 		VerifyDKIM:            l.GetBoolDefault("VERIFY_DKIM", true),
@@ -374,8 +396,17 @@ func (c Config) validate() error {
 	if c.QueueWorkers <= 0 {
 		return fmt.Errorf("config: QUEUE_WORKERS debe ser > 0")
 	}
-	if c.QueueMaxAttempts <= 0 {
-		return fmt.Errorf("config: QUEUE_MAX_ATTEMPTS debe ser > 0")
+	if c.QueueRetryWindow <= 0 {
+		return fmt.Errorf("config: QUEUE_RETRY_WINDOW debe ser > 0 (p. ej. 120h)")
+	}
+	if c.QueueMaxAttempts < 0 {
+		return fmt.Errorf("config: QUEUE_MAX_ATTEMPTS no puede ser negativo (0 = sin tope de intentos)")
+	}
+	if c.QueueDelayNoticeAfter < 0 {
+		return fmt.Errorf("config: QUEUE_DELAY_NOTICE_AFTER no puede ser negativo (0 = sin aviso de retraso)")
+	}
+	if c.QueueMaxRecoveries < 0 {
+		return fmt.Errorf("config: QUEUE_MAX_RECOVERIES no puede ser negativo (0 = sin tope)")
 	}
 	if c.Hostname == "" {
 		return fmt.Errorf("config: MAIL_HOSTNAME es obligatorio")

@@ -26,6 +26,12 @@ type privateNotesSource interface {
 // Congelarla solo lo pedía el importador a Matrix de las apps nativas antiguas (ADR
 // 0091): el POST contesta 410 sin tocar nada. Leer el modo, terminar una copia ya
 // congelada y soltarla (soltarfuente, en NewRouter) se quedan.
+//
+// Las filas y la fuente de una época congelada se quedan hasta que haya publicada
+// una release con la fase A del ADR 0091: una app nativa instalada sin ella (la
+// v4.0.26, la última del 2026-12-06) con la importación a Matrix a medias solo sale de
+// su fallo, dentro de la app, terminándola. Esa vista ofrece «Reintentar» y nada más;
+// el «Soltar» del panel de Matrix no se alcanza desde ahí.
 func (h *Handlers) montarFuentePrivada(api chi.Router) {
 	api.Get("/private-storage/migration", h.PrivateStorageState)
 	api.Post("/private-storage/migration", httpx.PrivateStorageMatrixRetired)

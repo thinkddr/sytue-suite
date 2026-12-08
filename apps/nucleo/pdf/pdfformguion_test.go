@@ -70,6 +70,8 @@ func FuzzGuion(f *testing.F) {
 	f.Add(`event.value = this.getField("a").value * 2;`)
 	f.Add(`for (var i = 0; i < 9; i++) { event.value += i; }`)
 	f.Add(`event!`) // se acababa a media expresión y se leía más allá de la ficha de fin
+	f.Add(`event.value = util.printd("dd/mm/yyyy", util.scand("yyyy-mm-dd", "2026-12-31")).substr(0, 5);`)
+	f.Add(`var s = String(this.getField("a").value).trim().toUpperCase(); event.value = s.charAt(0) + s.indexOf("\u00e9");`)
 	f.Fuzz(func(_ *testing.T, guion string) {
 		calcularConGuion(guion, "1", func(string) (string, bool) { return "2", true })
 	})

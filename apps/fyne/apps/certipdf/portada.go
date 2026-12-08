@@ -276,7 +276,7 @@ func (p *Portada) seccionPeticiones() *fyne.Container {
 		if len(xs) == 0 {
 			return
 		}
-		partes = append(partes, ui.NuevoRotulo(ui.Versalitas(titulo), tema.TextoXS, ui.SemiNegrita, "text-subtle"))
+		partes = append(partes, ui.NuevoRotulo(titulo, tema.TextoXS, ui.SemiNegrita, "text-subtle"))
 		for _, x := range xs {
 			quien, extra := x.NombrePide, t("pdf.signatureRequest.status."+x.Estado)
 			if recibida {
@@ -295,7 +295,7 @@ func (p *Portada) seccionPeticiones() *fyne.Container {
 	if bs := p.Peticiones.Bloqueados; len(bs) > 0 {
 		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 		partes = append(partes,
-			ui.NuevoRotulo(ui.Versalitas(t("pdf.home.blocked.title")), tema.TextoXS, ui.SemiNegrita, "text-subtle"),
+			ui.NuevoRotulo(t("pdf.home.blocked.title"), tema.TextoXS, ui.SemiNegrita, "text-subtle"),
 			ui.NuevoParrafo(t("pdf.home.blocked.help"), tema.TextoXS, ui.Normal, "text-muted", v))
 		for _, b := range bs {
 			sub := b.Sub

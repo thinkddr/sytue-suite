@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"git.sytue.eu/sytue/one/services/id/internal/i18n"
 )
 
 // forgotPasswordHTML renderiza el formulario de recuperación tal cual se sirve
@@ -165,6 +167,38 @@ func TestOlvidoDeContrasenaConservaElViaje(t *testing.T) {
 	} {
 		if strings.Contains(pagina, "return_to=") {
 			t.Errorf("%s: sin viaje que conservar, el href no debe llevar return_to", nombre)
+		}
+	}
+}
+
+// TestOlvidoDeContrasenaOfreceLaPasskey: con una passkey se entra sin contraseña, y
+// el enlace de reseteo de una cuenta por @usuario va a su buzón de Sytue, que sin
+// entrar no se lee (ADR 0041). Las dos páginas —el formulario y «enlace enviado»—
+// lo dicen, con la MISMA frase fija y sin perder el viaje: es un texto del idioma,
+// no de la cuenta, así que no enumera nada (el GET no mira el store; un Server sin
+// store lo pinta igual).
+//
+// VISTO EN ROJO (2026-12-07): sin la línea en `backToLogin`, ninguna de las dos
+// páginas la llevaba.
+func TestOlvidoDeContrasenaOfreceLaPasskey(t *testing.T) {
+	const viaje = "/oauth2/authorize?client_id=one&scope=openid"
+	q := url.Values{"return_to": {viaje}}.Encode()
+	for nombre, ruta := range map[string]string{
+		"formulario":     "/forgot-password?" + q,
+		"enlace enviado": "/forgot-password?sent=1&" + q,
+	} {
+		req := httptest.NewRequest(http.MethodGet, ruta, http.NoBody)
+		req.Header.Set("Accept-Language", "es")
+		rec := httptest.NewRecorder()
+		(&Server{}).handleForgotPasswordForm(rec, req)
+		cuerpo := rec.Body.String()
+		pista := `<p class="fp hint">` + html.EscapeString(i18n.T("es", "forgot.passkey_hint")) + `</p>`
+		if strings.Count(cuerpo, pista) != 1 {
+			t.Errorf("%s: no dice una vez que con una passkey se entra sin contraseña", nombre)
+		}
+		vuelta := `href="` + html.EscapeString("/login/?"+q) + `"`
+		if i, j := strings.Index(cuerpo, pista), strings.Index(cuerpo, vuelta); j < 0 || i > j {
+			t.Errorf("%s: la frase va antes de la vuelta al login, que conserva el viaje", nombre)
 		}
 	}
 }

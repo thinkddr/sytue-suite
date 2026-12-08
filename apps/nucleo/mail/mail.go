@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 
@@ -63,6 +64,11 @@ type Config struct {
 	MaxMessageBytes     int64 // authenticated capability; historical import may need a larger explicit limit
 	Submission          api.PrivateMailSubmissionTransport
 	AuthorizeSubmission func(context.Context) error
+	// DestinoPropio es el destino de publicación de la bóveda que abre este
+	// repositorio, y solo si lo abre con la autoridad de la bóveda
+	// (mail/application). Sin él (Matrix, o la bóveda no lo pudo dar) no se cancela
+	// ningún envío de otro catálogo: ver outbound_otro_catalogo.go.
+	DestinoPropio *storage.PublicationTarget
 }
 
 type Repository struct {
@@ -404,15 +410,45 @@ func heads(s storage.AtomicCatalogSnapshot, object string) []storage.ObjectVersi
 	return out
 }
 
+// tiposConocidos son los tipos de documento que este núcleo sabe leer.
+//
+// Un documento de un tipo que no está aquí, con la cabecera bien formada, es de una
+// versión más nueva de la app: los listados, los cambios, las revisiones y los envíos
+// lo SALTAN (errTipoDesconocido), y su intención de escritura se queda en el diario
+// sin tocarla. Antes cerraba el buzón entero: era ErrRecord, que cuenta como un
+// fallo de lo guardado, y la app habría ofrecido vaciar.
+//
+// Por eso la regla para añadir un tipo (ADR 0087, enmienda del 2026-12-07):
+//   - solo se escribe en una versión POSTERIOR a la primera publicada con esta
+//     tolerancia en TODAS las tiendas y desplegada en la web, nunca en la misma: una
+//     app sin ella lo tomaría por un fallo de lo guardado y ofrecería vaciar;
+//   - solo lo escribe una acción explícita de la persona, nunca la importación ni el
+//     recibo de una época (receiptInventory sigue fallando cerrado ante él);
+//   - cuándo se cumple lo primero lo decide el dueño.
+//
+// TestLosTiposDelNucleoSonLosDoce compara esta lista por igualdad.
+var tiposConocidos = []string{"mailbox", "message", "label", "signature", "templates", "migration", "mime", "source", "filter", "vacation", "outbound", "routing"}
+
+// errTipoDesconocido: una cabecera bien formada de un tipo que este núcleo no
+// conoce. Envuelve ErrRecord para que quien no la distinga siga fallando cerrado;
+// solo los que recorren todas las cabezas la saltan.
+var errTipoDesconocido = fmt.Errorf("%w: tipo de documento desconocido", ErrRecord)
+
+// decodeHeader distingue una cabecera mal formada (ErrRecord: no se sabe qué es,
+// y se falla cerrado) de un tipo desconocido bien formado (errTipoDesconocido). Un
+// tipo desconocido no se lee ni se descifra: nada de lo que viene después de la
+// cabecera llega a mirarse. Y `objectID` liga el tipo al objeto, así que no sirve
+// para esconder un documento conocido tras un tipo inventado.
 func decodeHeader(version storage.ObjectVersion) (header, error) {
 	var h header
 	if json.Unmarshal(version.Commit.Metadata, &h) != nil || h.Kind != kind || h.ID == "" || len(h.ID) > 255 || version.ObjectID != objectID(h.Type, h.ID) {
 		return h, ErrRecord
 	}
-	switch h.Type {
-	case "mailbox", "message", "label", "signature", "templates", "migration", "mime", "source", "filter", "vacation", "outbound", "routing":
-	default:
+	if !storage.Identifier(h.Type) {
 		return h, ErrRecord
+	}
+	if !slices.Contains(tiposConocidos, h.Type) {
+		return h, errTipoDesconocido
 	}
 	return h, nil
 }
@@ -492,6 +528,9 @@ func (r *Repository) list(ctx context.Context, s storage.AtomicCatalogSnapshot, 
 	seen := map[string]bool{}
 	for _, version := range s.Heads {
 		h, err := decodeHeader(version)
+		if errors.Is(err, errTipoDesconocido) {
+			continue // de una versión más nueva: no se lee (ver tiposConocidos)
+		}
 		if err != nil {
 			return nil, err
 		}

@@ -44,6 +44,10 @@ type Server struct {
 	// basesDeServicio abre la base de un servicio para la purga de organizaciones
 	// (purga_tenants.go). nil = derivarla del DSN de Sytue ID; los tests la fijan.
 	basesDeServicio abridorDeBases
+	// informeFusion dice si dos organizaciones se pueden fusionar, antes de pedir la
+	// firma de nadie (decisión D2). nil = merge.ComprobarFusion sobre el DSN de
+	// Sytue ID; los tests la fijan para no levantar las dieciséis bases.
+	informeFusion comprobadorDeFusion
 
 	// Limitadores anti-fuerza-bruta. login y acct son pg.RateLimiter (bucket
 	// compartido entre réplicas vía Postgres: seguridad-crítico y decenas de
@@ -453,6 +457,7 @@ func (s *Server) Router() http.Handler {
 		r.With(envelopeRL).Put("/e2e/envelopes", s.handleUnlockEnvelopePut)
 		r.Get("/e2e/bridge", s.handleUnlockBridge)
 		r.Get("/e2e/passkey", s.handleUnlockPasskeyEnroll)
+		r.Get("/e2e/passkey/nueva", s.handleUnlockPasskeyNueva)
 		r.Get("/e2e/cuenta", s.handleUnlockBridgeCuenta)
 
 		r.Route("/oauth2", func(r chi.Router) {
@@ -868,6 +873,8 @@ func (s *Server) Router() http.Handler {
 				r.Delete("/platform/seat-grants/{id}", s.handlePlatformRevokeSeatGrant)
 				r.Get("/platform/merges", s.handlePlatformListMerges)
 				r.Post("/platform/merges", s.handlePlatformCreateMerge)
+				// Antes de `{id}`: `preflight` no es un uuid y no debe caer en ella.
+				r.Get("/platform/merges/preflight", s.handlePlatformMergePreflight)
 				r.Get("/platform/merges/{id}", s.handlePlatformGetMerge)
 				r.Post("/platform/merges/{id}/resume", s.handlePlatformResumeMerge)
 				r.Get("/platform/admins", s.handlePlatformListAdmins)

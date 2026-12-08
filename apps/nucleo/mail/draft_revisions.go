@@ -283,6 +283,9 @@ func (r *Repository) findDraftRevision(ctx context.Context, s storage.AtomicCata
 	found := false
 	for _, version := range s.History {
 		h, err := decodeHeader(version)
+		if errors.Is(err, errTipoDesconocido) {
+			continue // de una versión más nueva: no se lee (ver tiposConocidos)
+		}
 		if err != nil {
 			return result, false, err
 		}

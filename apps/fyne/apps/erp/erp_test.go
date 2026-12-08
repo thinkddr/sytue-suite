@@ -650,7 +650,10 @@ func TestLosBotonesDelCarrilSonPerfiles(t *testing.T) {
 		v.Resize(fyne.NewSize(238, 32))
 		img := v.Canvas().Capture()
 		v.Close()
-		r, g, b, _ := img.At(img.Bounds().Dx()/16+4, img.Bounds().Dy()/2).RGBA()
+		// A 6 px del borde izquierdo: dentro del perfil y antes del `px-3` donde empieza
+		// el rótulo. Se muestreaba más adentro, entre dos letras, y con otra letra (ADR
+		// 0090) el punto caía sobre un glifo.
+		r, g, b, _ := img.At(img.Bounds().Dx()*6/238, img.Bounds().Dy()/2).RGBA()
 		if dif(r>>8, uint32(carril.R))+dif(g>>8, uint32(carril.G))+dif(b>>8, uint32(carril.B)) > 6 {
 			t.Errorf("%s: el interior pinta (%d,%d,%d) y el velo sobre el carril es (%d,%d,%d)", nombre, r>>8, g>>8, b>>8,
 				carril.R, carril.G, carril.B)

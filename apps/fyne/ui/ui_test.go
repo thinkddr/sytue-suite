@@ -216,15 +216,16 @@ func TestLaGeometriaEsExactaADoble(t *testing.T) {
 
 // TestElBordePintadoEsElDelNavegador es el guardián de la regla 4 del paquete.
 //
-// El vector es el MEDIDO en producción con el inspector: `--sytue-border` sobre blanco
-// da (227,230,232). No es lo que calcula este código; un test que compara la
-// implementación consigo misma pasa siempre.
+// El vector es el que pinta el navegador: `--sytue-border`, `rgba(15, 29, 32, .14)`,
+// sobre blanco da (221,223,224), que es 255 − .14·(255 − tinta) y lo que mide Chromium
+// en una caja con ese borde (2026-12-06, ×2). No es lo que calcula este código; un test
+// que compara la implementación consigo misma pasa siempre.
 //
 // Y de paso prueba por qué `Caja` no usa `StrokeWidth`: el mismo borde como trazo de un
 // píxel sale a media fuerza, porque Fyne lo pinta CENTRADO en el contorno y reparte su
 // cobertura entre dos filas.
 func TestElBordePintadoEsElDelNavegador(t *testing.T) {
-	quiero := color.NRGBA{R: 226, G: 228, B: 228, A: 255}
+	quiero := color.NRGBA{R: 221, G: 223, B: 224, A: 255}
 
 	c := NuevaCaja(tema.Color("surface", tema.Claro), tema.Color("border", tema.Claro), tema.RadioMD)
 	c.Redimensionar(fyne.NewSize(40, 20))
@@ -240,13 +241,16 @@ func TestElBordePintadoEsElDelNavegador(t *testing.T) {
 		t.Errorf("el píxel de dentro del borde pinta %v y el relleno es %v: el borde ocupa más de lo que dice", got, fondo)
 	}
 
-	// La razón de no usar el trazo de Fyne, comprobada y no supuesta.
+	// La razón de no usar el trazo de Fyne, comprobada y no supuesta. A ×1, que es donde
+	// el defecto existe: el trazo centrado en x = 5 reparte su píxel entre las columnas 4
+	// y 5, y las dos salen a media fuerza. A ×2 el mismo trazo llena enteras las columnas
+	// de dispositivo 9 y 10 —medio píxel de CSS fuera de la caja—, y (5, 10) sería lienzo.
 	trazo := fcanvas.NewRectangle(color.NRGBA{})
 	trazo.StrokeColor = quiero
 	trazo.StrokeWidth = tema.Borde
 	trazo.Resize(fyne.NewSize(40, 20))
 	trazo.Move(fyne.NewPos(5, 5))
-	img = pinta(t, 60, 40, trazo)
+	img = pintaA(t, 1, 60, 40, trazo)
 	if got := px(img, 5, 10); cerca(got, quiero) {
 		t.Errorf("StrokeWidth pinta %v, que YA es el color de producción: Fyne ha dejado de centrar el trazo\n"+
 			"  y la regla 4 del paquete (Caja con dos rectángulos) se puede simplificar. Comprobadlo y cambiadlo.", got)
@@ -255,15 +259,17 @@ func TestElBordePintadoEsElDelNavegador(t *testing.T) {
 
 // TestElAlfaSeComponeEnSRGB fija el espacio en el que Fyne mezcla, que es la mitad del
 // problema que tuvo Gio: allí se componía en LINEAL y todos los bordes salían a media
-// fuerza —(241,241,242) donde la web da (227,230,232)—.
+// fuerza —(241,241,242) donde la web daba (227,230,232), con la tinta y el 12 % de
+// entonces, que son los que conserva esta prueba—.
 //
 // Fyne mezcla en sRGB, igual que el navegador. Aun así los bordes se guardan ya
 // aplanados y opacos en `apps/nucleo/tokens`, porque lo que sí se pierde es el alfa al
-// cuantizarlo a un byte: 0,12 son 30,6/255 y hay que elegir 30 o 31. Con el token
-// aplanado el píxel es exactamente el de producción y no depende de ese redondeo.
+// cuantizarlo a un byte: 0,12 son 30,6/255 y hay que elegir 30 o 31 (y el 0,14 que
+// lleva hoy `--sytue-border`, 35,7). Con el token aplanado el píxel es exactamente el
+// de producción y no depende de ese redondeo.
 func TestElAlfaSeComponeEnSRGB(t *testing.T) {
 	a := 0.12
-	tinta := color.NRGBA{R: 26, G: 53, B: 65, A: uint8(a*255 + 0.5)} // --sytue-ink-rgb
+	tinta := color.NRGBA{R: 26, G: 53, B: 65, A: uint8(a*255 + 0.5)} // la --sytue-ink-rgb de entonces
 	r := fcanvas.NewRectangle(tinta)
 	r.Resize(fyne.NewSize(20, 20))
 	img := pinta(t, 40, 40, r)
@@ -420,23 +426,28 @@ func TestLaCajaNoAceptaLadosNegativos(t *testing.T) {
 }
 
 // TestLaLineaBaseEsLaDeChromium compara dónde cae la tinta de una «H» con lo MEDIDO en
-// Chromium (el frontal, `--font-render-hinting=none`, a ×2, re-medido el 2026-10-03 con raíz 16): «HHHH Recibidos»
-// en seis escalones, cada uno con su caja de línea arriba en y = 10 + 40·i. La última
-// fila con tinta de la H es la de encima de la línea base. Con el glifo centrado en la
-// caja, como se hacía, caía de 2 a 3 filas de dispositivo más abajo en todos. VISTO EN
-// ROJO con el centrado de antes.
+// Chromium (`--font-render-hinting=none`, a ×2, raíz 16; re-medido el 2026-12-06 con IBM
+// Plex Sans, la misma TTF que embebe el nativo —ADR 0092—): «HHHH Recibidos» en seis
+// escalones, cada uno con su caja de línea arriba en y = 10 + 40·i. La última fila con
+// tinta de la H es la de encima de la línea base. Con el glifo centrado en la caja, como
+// se hacía, caía de 2 a 3 filas de dispositivo más abajo en todos. VISTO EN ROJO con el
+// centrado de antes.
+//
+// Plex es más alta que Figtree (ascenso 1,025 contra 0,95): la línea base baja una fila
+// CSS en 14/22, 16/24 y 22/30, y en los otros tres el redondeo de Blink la deja donde
+// estaba. Son los mismos seis números en el navegador y aquí.
 func TestLaLineaBaseEsLaDeChromium(t *testing.T) {
 	medido := []struct {
 		e       tema.Escalon
 		ultima  int // última fila con tinta en Chromium
 		primera int // primera
 	}{
-		{tema.TextoXS, 43, 28},
+		{tema.TextoXS, 43, 27},
 		{tema.TextoSM, 125, 108},
-		{tema.TextoBase, 209, 191},
-		{tema.TextoMD, 293, 271},
-		{tema.TextoLG, 377, 352},
-		{tema.TextoXL, 463, 433},
+		{tema.TextoBase, 211, 193},
+		{tema.TextoMD, 295, 274},
+		{tema.TextoLG, 377, 353},
+		{tema.TextoXL, 465, 435},
 	}
 	objs := make([]fyne.CanvasObject, 0, len(medido))
 	for i, m := range medido {

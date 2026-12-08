@@ -3,10 +3,12 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { expect, test } from 'bun:test';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
+import { catalogs } from '@sytue/i18n';
 import {
   PqVaultDisabledError,
   PqVaultError,
   pqVaultProfile,
+  pqVaultUnavailable,
   type PqVault,
 } from '@sytue/offline/vault';
 import { PqVaultGate } from './PqVaultGate.js';
@@ -848,4 +850,340 @@ test('un fallo genérico lleva en «Más información» y en la consola su códi
     });
     root.remove();
   }
+});
+
+/**
+ * Pinta una puerta cuya apertura falla con `fallos`, uno por intento, y abre al
+ * acabarse. `donde` dice si fallan al abrir la bóveda o al preparar la app sobre ella.
+ * Devuelve qué se ve tras cada fallo: los botones y si «Vaciar» está.
+ */
+async function fallosSeguidos(opciones: {
+  product: 'drive' | 'mail';
+  donde: 'open' | 'prepare';
+  fallos: unknown[];
+}): Promise<{
+  vistos: { codigo: string | null; vaciar: boolean; reintentar: boolean; texto: string }[];
+  pasos: string[];
+  abierta: boolean;
+}> {
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const pasos: string[] = [];
+  const warn = console.warn;
+  console.warn = () => {};
+  const scope = Object.freeze({ tenant: 'acme', subject: actor, product: opciones.product });
+  let intento = 0;
+  const siguiente = (): void => {
+    const fallo = opciones.fallos[intento++];
+    if (fallo !== undefined) throw fallo;
+  };
+  const boton = (text: string): HTMLButtonElement | undefined =>
+    [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
+  const vistos: { codigo: string | null; vaciar: boolean; reintentar: boolean; texto: string }[] =
+    [];
+  try {
+    await act(() => {
+      render(
+        <PqVaultGate
+          autoSignIn={false}
+          actor={actor}
+          tenant="acme"
+          locale="es"
+          product={opciones.product}
+          openVault={async () => {
+            if (opciones.donde === 'open') siguiente();
+            return fakeVault({ scope } as Partial<PqVault>);
+          }}
+          resetVault={async () => {
+            pasos.push('vaciar');
+            return fakeVault({ scope } as Partial<PqVault>);
+          }}
+          sourceReleaser={
+            opciones.product === 'drive'
+              ? {
+                  frozen: async () => ({ mode: 'private', epoch: epoca }),
+                  release: async () => {
+                    pasos.push('soltar');
+                    return 'released';
+                  },
+                }
+              : null
+          }
+          prepare={async () => {
+            if (opciones.donde === 'prepare') siguiente();
+          }}
+          navigate={() => pasos.push('navegar')}
+        >
+          {() => <p data-ready="true">dentro</p>}
+        </PqVaultGate>,
+        root,
+      );
+    });
+    for (let i = 0; i < opciones.fallos.length; i++) {
+      await until(() => root.querySelector('[data-sytue-boveda-fallo]') !== null);
+      vistos.push({
+        codigo: root.querySelector('[data-sytue-boveda-fallo]')?.textContent ?? null,
+        vaciar: boton('Vaciar los datos cifrados') !== undefined,
+        reintentar: boton('Reintentar') !== undefined,
+        texto: root.querySelector('[role="alert"]')?.textContent ?? '',
+      });
+      await act(() => {
+        boton('Reintentar')!.click();
+      });
+    }
+    await until(() => root.querySelector('[data-ready]') !== null);
+    return { vistos, pasos, abierta: true };
+  } finally {
+    console.warn = warn;
+    await act(() => {
+      render(null, root);
+    });
+    root.remove();
+  }
+}
+
+const conNombre = (name: string, campos: Record<string, unknown>): Error =>
+  Object.assign(new Error('https://drive.example/rows?nombre=informe.pdf'), { name, ...campos });
+
+// Vaciar el Drive suelta la fuente (se pierde lo escrito desde que pasó a la bóveda) y
+// estrena la bóveda del Drive entero: ante un fallo pasajero de la preparación —sin
+// red, un 5xx, un 429, la sesión, el acceso, un plazo— la bóveda está bien y la
+// salida es reintentar, como en el nativo (`vaciarArreglaDrive`). Solo una comprobación
+// de la importación (lo guardado) deja vaciar.
+//
+// VISTO EN ROJO (2026-12-06), antes de mirar el fallo: «- "vaciar": false, + "vaciar":
+// true» en los siete pasajeros (de `prepare/network` a
+// `prepare/vault.unavailable.copy_keys_get_502`).
+test('Drive: un fallo pasajero al preparar el Drive deja reintentar, y vaciar solo si lo guardado no cuadra', async () => {
+  const { vistos, pasos } = await fallosSeguidos({
+    product: 'drive',
+    donde: 'prepare',
+    fallos: [
+      new TypeError('Failed to fetch'),
+      conNombre('HttpError', { status: 503 }),
+      conNombre('HttpError', { status: 429 }),
+      conNombre('HttpError', { status: 401 }),
+      conNombre('HttpError', { status: 403 }),
+      new DOMException('Timed out', 'TimeoutError'),
+      pqVaultUnavailable('copy_keys_get', 502, ''),
+      conNombre('DriveImportError', { reason: 'invalid', check: 'source_mode' }),
+    ],
+  });
+  expect(vistos.map(({ codigo, vaciar, reintentar }) => ({ codigo, vaciar, reintentar }))).toEqual([
+    { codigo: 'prepare/network', vaciar: false, reintentar: true },
+    { codigo: 'prepare/http.503', vaciar: false, reintentar: true },
+    { codigo: 'prepare/http.429', vaciar: false, reintentar: true },
+    { codigo: 'prepare/http.401', vaciar: false, reintentar: true },
+    { codigo: 'prepare/http.403', vaciar: false, reintentar: true },
+    { codigo: 'prepare/aborted', vaciar: false, reintentar: true },
+    { codigo: 'prepare/vault.unavailable.copy_keys_get_502', vaciar: false, reintentar: true },
+    { codigo: 'prepare/drive.import.source_mode', vaciar: true, reintentar: true },
+  ]);
+  // Sin «Vaciar», el aviso tampoco lo promete.
+  expect(vistos[0]!.texto).toBe('No se pudo configurar el cifrado. Vuelve a intentarlo.');
+  expect(vistos.at(-1)!.texto).toContain('puedes vaciar');
+  // Reintentar nunca soltó la fuente ni vació nada.
+  expect(pasos).toEqual([]);
+});
+
+// Abrir la bóveda del Drive sigue ofreciendo vaciar, como la puerta nativa: es la
+// salida de una bóveda que no abre, y la confirmación pide las dos casillas.
+//
+// VISTO EN ROJO (2026-12-06), aplicando a mano la regla del Drive abierto también al
+// abrir: «"codigo": "open/vault.unavailable", - "vaciar": true, + "vaciar": false».
+test('Drive: si lo que falla es abrir la bóveda, vaciar sigue ahí', async () => {
+  const { vistos } = await fallosSeguidos({
+    product: 'drive',
+    donde: 'open',
+    fallos: [new PqVaultError('unavailable')],
+  });
+  expect(vistos.map(({ codigo, vaciar }) => ({ codigo, vaciar }))).toEqual([
+    { codigo: 'open/vault.unavailable', vaciar: true },
+  ]);
+});
+
+// Con la autoridad del correo en la bóveda, vaciar borra el correo recibido desde el
+// traspaso: un corte de red, un 5xx, la sesión o el acceso dejan solo reintentar, al
+// abrir la bóveda y al preparar el correo (`falloAjenoALoGuardado`, como el nativo).
+// Lo que puede venir de lo guardado, o no se sabe de dónde viene, sigue dejando vaciar.
+//
+// VISTO EN ROJO (2026-12-06), antes de mirar el fallo: «- "vaciar": false, + "vaciar":
+// true» en los tres primeros (la red y el 503 tras el núcleo, y el 403
+// `storage_access_denied`).
+test('Mail: un fallo de la red, el servidor, la sesión o el acceso no ofrece vaciar el correo', async () => {
+  const rechazoTras = (error: unknown) =>
+    Object.defineProperty(new Error('crypto_rejected'), 'hostFailure', {
+      value: { method: 'source.capabilities', error },
+    });
+  const alPreparar = await fallosSeguidos({
+    product: 'mail',
+    donde: 'prepare',
+    fallos: [
+      rechazoTras(new TypeError('Failed to fetch')),
+      rechazoTras(conNombre('HttpError', { status: 503 })),
+      conNombre('HttpError', { status: 403, body: '{"error":{"code":"storage_access_denied"}}' }),
+      new Error('crypto_rejected'),
+    ],
+  });
+  expect(
+    alPreparar.vistos.map(({ codigo, vaciar, reintentar }) => ({ codigo, vaciar, reintentar })),
+  ).toEqual([
+    {
+      codigo: 'prepare/error.Error.crypto_rejected.host.source.capabilities.network',
+      vaciar: false,
+      reintentar: true,
+    },
+    {
+      codigo: 'prepare/error.Error.crypto_rejected.host.source.capabilities.http.503',
+      vaciar: false,
+      reintentar: true,
+    },
+    { codigo: 'prepare/http.403.storage_access_denied', vaciar: false, reintentar: true },
+    { codigo: 'prepare/error.Error.crypto_rejected', vaciar: true, reintentar: true },
+  ]);
+  const alAbrir = await fallosSeguidos({
+    product: 'mail',
+    donde: 'open',
+    fallos: [pqVaultUnavailable('keys_get', 503, ''), pqVaultUnavailable('keys_put_no_vault')],
+  });
+  expect(alAbrir.vistos.map(({ codigo, vaciar }) => ({ codigo, vaciar }))).toEqual([
+    { codigo: 'open/vault.unavailable.keys_get_503', vaciar: false },
+    { codigo: 'open/vault.unavailable.keys_put_no_vault', vaciar: true },
+  ]);
+  expect([...alPreparar.pasos, ...alAbrir.pasos]).toEqual([]);
+});
+
+// El núcleo de Mail pide la autoridad a Rooms, las capacidades y la inscripción por el
+// puerto de servicio, que devuelve la respuesta con su estado: un 503 o un 429 no hace
+// fallar el puerto y solo llega en el motivo del núcleo (`coreReason`). Es el
+// `vault.failed` de Mail más habitual, y vaciar por él borraba el correo recibido desde
+// el traspaso. Un motivo que no es del servidor sigue dejando vaciar.
+//
+// VISTO EN ROJO (2026-12-06), sin leer el motivo del núcleo: «- "vaciar": false, +
+// "vaciar": true» en los tres primeros.
+test('Mail: lo que el servidor contestó al núcleo tampoco ofrece vaciar el correo', async () => {
+  const rechazo = (motivo: string) =>
+    Object.defineProperty(
+      Object.defineProperty(new Error('crypto_rejected'), 'coreReason', { value: motivo }),
+      'vaultStep',
+      { value: 'mail.motor' },
+    );
+  const { vistos, pasos } = await fallosSeguidos({
+    product: 'mail',
+    donde: 'prepare',
+    fallos: [
+      rechazo('abrir.autoridad.http_503'),
+      rechazo('abrir.inscripcion.http_429'),
+      rechazo('abrir.preparar.plazo'),
+      rechazo('abrir.preparar.entrada_no_lista.no_listo'),
+    ],
+  });
+  const codigo = (motivo: string) =>
+    `prepare/mail.motor.error.Error.crypto_rejected.core.${motivo}`;
+  expect(vistos.map(({ codigo, vaciar, reintentar }) => ({ codigo, vaciar, reintentar }))).toEqual([
+    { codigo: codigo('abrir.autoridad.http_503'), vaciar: false, reintentar: true },
+    { codigo: codigo('abrir.inscripcion.http_429'), vaciar: false, reintentar: true },
+    { codigo: codigo('abrir.preparar.plazo'), vaciar: false, reintentar: true },
+    { codigo: codigo('abrir.preparar.entrada_no_lista.no_listo'), vaciar: true, reintentar: true },
+  ]);
+  // Sin «Vaciar», el aviso tampoco lo promete; y reintentar no vació nada.
+  expect(vistos[0]!.texto).toBe('No se pudo configurar el cifrado. Vuelve a intentarlo.');
+  expect(pasos).toEqual([]);
+});
+
+/**
+ * Pinta la puerta de `product` con un fallo de lo guardado al preparar, abre «Vaciar» y
+ * devuelve lo que se lee: el aviso, los botones de la puerta y el diálogo de confirmar.
+ */
+async function loQueDiceVaciar(product: 'drive' | 'mail'): Promise<{
+  aviso: string;
+  botones: string[];
+  dialogo: string;
+  casilla: string;
+}> {
+  sessionStorage.clear();
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const warn = console.warn;
+  console.warn = () => {};
+  const scope = Object.freeze({ tenant: 'acme', subject: actor, product });
+  const boton = (text: string): HTMLButtonElement | undefined =>
+    [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
+  try {
+    await act(() => {
+      render(
+        <PqVaultGate
+          autoSignIn={false}
+          actor={actor}
+          tenant="acme"
+          locale="es"
+          product={product}
+          openVault={async () => fakeVault({ scope } as Partial<PqVault>)}
+          resetVault={async () => fakeVault({ scope } as Partial<PqVault>)}
+          sourceReleaser={null}
+          prepare={async () => {
+            // Mail: un rechazo del núcleo que no es de la red ni del servidor (puede venir
+            // de lo guardado). Drive: una comprobación de la importación.
+            throw product === 'mail'
+              ? new Error('crypto_rejected')
+              : conNombre('DriveImportError', { reason: 'invalid', check: 'source_mode' });
+          }}
+          navigate={() => {}}
+        >
+          {() => <p data-ready="true">dentro</p>}
+        </PqVaultGate>,
+        root,
+      );
+    });
+    await until(() => boton('Vaciar los datos cifrados') !== undefined);
+    const aviso = root.querySelector('[role="alert"]')?.textContent ?? '';
+    const botones = [...root.querySelectorAll('button')].map((b) => b.textContent?.trim() ?? '');
+    await act(() => {
+      boton('Vaciar los datos cifrados')!.click();
+    });
+    await until(() => document.querySelector('input[type="checkbox"]') !== null);
+    const casilla = document.querySelector('input[type="checkbox"]')!;
+    const etiqueta = casilla.closest('label')?.textContent ?? '';
+    const dialogo = casilla.closest('[role="dialog"]')?.textContent ?? document.body.textContent;
+    return { aviso, botones, dialogo: dialogo ?? '', casilla: etiqueta.trim() };
+  } finally {
+    console.warn = warn;
+    await act(() => {
+      render(null, root);
+    });
+    root.remove();
+  }
+}
+
+// En Mail, vaciar borra el correo recibido desde el traspaso, la copia de lo enviado y
+// los cambios, y cancela lo programado: el diálogo lo dice antes de la casilla, y el
+// aviso ya no habla de «la clave perdida» (D11). La puerta sigue dejando reintentar y
+// volver a entrar. Drive sigue con el texto común.
+//
+// VISTO EN ROJO (2026-12-07): con los textos comunes también en Mail, «Expected: "No se
+// pudo abrir tu correo cifrado…" Received: "No se pudieron abrir los datos cifrados…"»;
+// con solo el cuerpo común, «Expected to contain: "Se borra el correo cifrado…"»; con
+// solo la casilla común, «Received: "Entiendo que se borrarán los datos cifrados con la
+// clave perdida"»; y con los de Mail también en Drive, «Received: "No se pudo abrir tu
+// correo cifrado…"».
+test('Mail: vaciar dice lo que se pierde del correo, y Drive sigue con el texto común', async () => {
+  const es = catalogs.es;
+  const correo = await loQueDiceVaciar('mail');
+  expect(correo.aviso).toBe(es['vault.failedMail']);
+  expect(correo.botones).toEqual(
+    expect.arrayContaining([
+      'Reintentar',
+      'Volver a entrar en Sytue ID',
+      'Vaciar los datos cifrados',
+    ]),
+  );
+  expect(correo.dialogo).toContain(es['vault.emptyMailBody']);
+  expect(correo.dialogo).not.toContain(es['vault.emptyBody']);
+  expect(correo.casilla).toBe(es['vault.emptyMailUnderstood']);
+
+  const drive = await loQueDiceVaciar('drive');
+  expect(drive.aviso).toBe(es['vault.failed']);
+  expect(drive.dialogo).toContain(es['vault.emptyBody']);
+  expect(drive.dialogo).not.toContain(es['vault.emptyMailBody']);
+  expect(drive.casilla).toBe(es['vault.emptyUnderstood']);
 });

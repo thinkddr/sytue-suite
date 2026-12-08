@@ -239,10 +239,10 @@ func TestCompararVisualSeColocaComoEnLaWeb(t *testing.T) {
 	cerca1("el campo y", absoluta(e).Y-y0, 44)
 	// El campo flex-1 recibe lo que dejan Sensibilidad, el selector y el botón.
 	// Se conserva el margen de dos píxeles de la medición tipográfica original.
-	if got := e.Size().Width; math.Abs(float64(got-424.78125)) > 2 {
+	if got := e.Size().Width; math.Abs(float64(got-421.906)) > 2 {
 		t.Errorf("el campo ancho: %g; la web, 424,78125", got)
 	}
-	cerca1("el selector x", absoluta(sel).X, 808.20313)
+	cerca1("el selector x", absoluta(sel).X, 806.656)
 	cerca1("el selector y", absoluta(sel).Y-y0, 44.5)
 	cerca1("el selector ancho", sel.Size().Width, 81)
 	cmp := accionesDe(objs)["Comparar"]
@@ -350,14 +350,14 @@ func TestCompararVisualEnvuelveLaNavegacionEnElMovil(t *testing.T) {
 			cerca1("campo x", absoluta(e).X, 24)
 			cerca1("campo y", absoluta(e).Y-y0, 76)
 			cerca1("campo ancho", e.Size().Width, c.cuerpo)
-			cerca1("selector x", absoluta(sel).X, 94.42188)
+			cerca1("selector x", absoluta(sel).X, 95.75)
 			cerca1("selector y", absoluta(sel).Y-y0, 116)
-			cerca1("Comparar x", absoluta(acc["Comparar"][0]).X, 183.42188)
+			cerca1("Comparar x", absoluta(acc["Comparar"][0]).X, 185.75)
 			cerca1("Comparar y", absoluta(acc["Comparar"][0]).Y-y0, 117.5)
-			cerca1("título y", absoluta(titulo).Y-y0, 231)
+			cerca1("título y", absoluta(titulo).Y-y0, 233)
 			cerca1("título alto", titulo.Size().Height, 16)
 			cerca1("Anterior x", absoluta(acc["Anterior"][0]).X, 24)
-			cerca1("Anterior y", absoluta(acc["Anterior"][0]).Y-y0, 255)
+			cerca1("Anterior y", absoluta(acc["Anterior"][0]).Y-y0, 257)
 			cerca1("Siguiente x", absoluta(acc["Siguiente"][0]).X, 95.73438)
 			if absoluta(acc["Anterior"][0]).Y < absoluta(titulo).Y+titulo.Size().Height+8 {
 				t.Error("los botones invaden el título en lugar de bajar con gap-2")
@@ -366,7 +366,7 @@ func TestCompararVisualEnvuelveLaNavegacionEnElMovil(t *testing.T) {
 			if !ok {
 				t.Fatal("no está la imagen visual")
 			}
-			cerca1("imagen y", absoluta(v).Y-y0, 289)
+			cerca1("imagen y", absoluta(v).Y-y0, 291)
 			cerca1("imagen ancho", v.Size().Width, c.cuerpo)
 			cerca1("imagen alto", v.Size().Height, c.imagenAlto)
 			cajas := vistaCajas(v)

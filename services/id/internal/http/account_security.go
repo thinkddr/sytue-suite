@@ -29,7 +29,7 @@ import (
 
 // securityCSS estiliza la sección "Seguridad" de /account. Contenido puro (sin
 // <style>): su sha256 entra en la CSP (ver cspStyleHashes en middleware).
-const securityCSS = `.sub-sec{margin:22px 0 0;font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}` +
+const securityCSS = `.sub-sec{margin:22px 0 0;font-size:13px;font-weight:600;color:var(--muted)}` +
 	`.sec-form{margin:8px 0 0}.sec-form button{margin-top:16px}` +
 	// Los botones de estos formularios van solos en su fila, así que pueden partir
 	// la etiqueta: el `nowrap` general de `.s-btn` está pensado para el botón de
@@ -95,7 +95,12 @@ func (s *Server) securitySectionHTML(r *http.Request, user domain.User) string {
 	// accountPage). La página de códigos de recuperación, que sigue usando el
 	// shell del login, sí lo lleva en línea.
 	var b strings.Builder
-	if note := securityNoteHTML(r.URL.Query().Get("sec")); note != "" {
+	sec := r.URL.Query().Get("sec")
+	if sec == secVolverAEntrar {
+		// Activar el TOTP o sacar códigos sin identificación reciente (mfa_reauth):
+		// el motivo y la salida, de vuelta a esta tarjeta.
+		b.WriteString(avisoVolverAEntrar(loc, "security.mfa_reauth", "/account#seguridad"))
+	} else if note := securityNoteHTML(sec); note != "" {
 		b.WriteString(note)
 	}
 	b.WriteString(`<h3 class="sub-sec">` + html.EscapeString(i18n.T(loc, "security.password")) + `</h3>`)
@@ -228,6 +233,19 @@ func (s *Server) totpPending(r *http.Request, userID string) bool {
 
 // accountRedirect es el PRG a /account con un código de estado opaco y anclado a
 // la sección de seguridad. See Other (303): el reenvío del navegador es un GET.
+// secVolverAEntrar es el ?sec= de un cambio del segundo factor rechazado por falta
+// de identificación reciente: la tarjeta lo convierte en el aviso con la salida.
+const secVolverAEntrar = "mfa_reauth"
+
+// avisoVolverAEntrar es el aviso de /account para lo que pide haberse identificado
+// hace poco: el motivo (clave del catálogo) y la salida, el formulario de entrada,
+// que se enseña aunque haya sesión y abre una nueva, fresca, de vuelta a `vuelta`.
+func avisoVolverAEntrar(loc, clave, vuelta string) string {
+	return alertHTML(i18n.T(loc, clave)) +
+		`<p class="alt"><a class="btn-link" href="` + html.EscapeString(withReturnTo("/login/", vuelta)) + `">` +
+		html.EscapeString(i18n.T(loc, "e2e.sign_in_again")) + `</a></p>`
+}
+
 func accountRedirect(w http.ResponseWriter, r *http.Request, sec string) {
 	loc := "/account#seguridad"
 	if sec != "" {
@@ -279,6 +297,8 @@ func (s *Server) handleAccountPassword(w http.ResponseWriter, r *http.Request) {
 // handleAccountTOTPEnroll — POST /account/mfa/totp/enroll — genera el secreto
 // pendiente y vuelve a /account, que ya mostrará el paso de confirmación. Si el
 // TOTP ya está activo, no hace nada (evita pisarlo).
+//
+// Pide identificación reciente (verjaSegundoFactor), la misma regla que la API.
 func (s *Server) handleAccountTOTPEnroll(w http.ResponseWriter, r *http.Request) {
 	sess, ok := s.currentSession(r)
 	if !ok {
@@ -287,6 +307,10 @@ func (s *Server) handleAccountTOTPEnroll(w http.ResponseWriter, r *http.Request)
 	}
 	if !s.sameOrigin(r) {
 		httpFailHTML(w, r, http.StatusForbidden, i18n.T(i18n.From(r), "common.bad_origin"))
+		return
+	}
+	if verjaSegundoFactor(sess.AuthTime, time.Now()) != nil {
+		accountRedirect(w, r, secVolverAEntrar)
 		return
 	}
 	if s.totpConfirmed(r, sess.UserID) {
@@ -313,6 +337,11 @@ func (s *Server) handleAccountTOTPEnroll(w http.ResponseWriter, r *http.Request)
 
 // handleAccountTOTPConfirm — POST /account/mfa/totp/confirm — valida el primer
 // código contra el secreto pendiente y activa el TOTP.
+//
+// Con el margen del alta (identificadoParaAcabarElAlta), como la API. Aquí importa
+// más: esta página enseña el secreto pendiente a quien tenga la sesión, así que sin
+// verja una sesión vieja lo leía y lo confirmaba. Si vence, el secreto sigue
+// pendiente: tras volver a entrar, el mismo código de la app lo confirma.
 func (s *Server) handleAccountTOTPConfirm(w http.ResponseWriter, r *http.Request) {
 	sess, ok := s.currentSession(r)
 	if !ok {
@@ -321,6 +350,10 @@ func (s *Server) handleAccountTOTPConfirm(w http.ResponseWriter, r *http.Request
 	}
 	if !s.sameOrigin(r) {
 		httpFailHTML(w, r, http.StatusForbidden, i18n.T(i18n.From(r), "common.bad_origin"))
+		return
+	}
+	if !identificadoParaAcabarElAlta(sess.AuthTime, time.Now()) {
+		accountRedirect(w, r, secVolverAEntrar)
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -352,7 +385,7 @@ func (s *Server) handleAccountTOTPConfirm(w http.ResponseWriter, r *http.Request
 
 // handleAccountRecoveryRegenerate — POST /account/mfa/totp/recovery/regenerate —
 // regenera los códigos de recuperación (exige TOTP activo) y los muestra una vez;
-// los anteriores dejan de servir.
+// los anteriores dejan de servir. Pide identificación reciente (verjaSegundoFactor).
 func (s *Server) handleAccountRecoveryRegenerate(w http.ResponseWriter, r *http.Request) {
 	sess, ok := s.currentSession(r)
 	if !ok {
@@ -361,6 +394,10 @@ func (s *Server) handleAccountRecoveryRegenerate(w http.ResponseWriter, r *http.
 	}
 	if !s.sameOrigin(r) {
 		httpFailHTML(w, r, http.StatusForbidden, i18n.T(i18n.From(r), "common.bad_origin"))
+		return
+	}
+	if verjaSegundoFactor(sess.AuthTime, time.Now()) != nil {
+		accountRedirect(w, r, secVolverAEntrar)
 		return
 	}
 	if !s.totpConfirmed(r, sess.UserID) {

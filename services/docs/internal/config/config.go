@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/brainpool"
+	"git.sytue.eu/sytue/one/apps/nucleo/listaconfianza"
 	"git.sytue.eu/sytue/one/platform/pkg/config"
 	"git.sytue.eu/sytue/one/platform/pkg/objectstore"
 	"git.sytue.eu/sytue/one/platform/pkg/resourcepg"
@@ -122,6 +124,23 @@ type Config struct {
 	// documento cambió, pero no quién lo firmó: la confianza sale «sin anclas».
 	// Nunca se cae al almacén del sistema, que no es la lista de confianza de la UE.
 	FirmaAnclas *x509.CertPool
+
+	// FirmaRevocacionEnLinea pregunta la revocación al emisor (OCSP y CRL) cuando
+	// el PDF verificado no la trae (ADR 0093). Apagada por defecto: cada consulta le
+	// dice a la autoridad qué certificado se mira, y desde dónde. Origen:
+	// SYTUE_DOCS_FIRMA_REVOCACION_EN_LINEA.
+	FirmaRevocacionEnLinea bool
+	// ListaUE enciende la lista de confianza de la UE al verificar firmas (ADR 0094):
+	// apagada por omisión. Encendida, ListaUEAnclas es obligatoria (los certificados
+	// con que la Comisión firma la LOTL, del Diario Oficial): sin ellas no arranca.
+	// ListaUEURL vacía es la de la Comisión; ListaUECarpeta, donde se guarda la
+	// última copia buena (vacía, solo en memoria). RaicesSistema confía también en el
+	// almacén del sistema, aparte y marcado como tal: apagada por omisión.
+	ListaUE        bool
+	ListaUEAnclas  []*x509.Certificate
+	ListaUEURL     string
+	ListaUECarpeta string
+	RaicesSistema  bool
 
 	// IntegrationsURL es la raíz INTERNA del Sytue Integration Gateway, destino del
 	// origen de datos "gateway" del conector (Power Query → SaaS de terceros). Es
@@ -259,15 +278,20 @@ func Load() (Config, error) {
 	}
 	if pemAnclas := l.Get("SELLO_ANCLAS"); pemAnclas != "" {
 		cfg.SelloAnclas = x509.NewCertPool()
-		if !cfg.SelloAnclas.AppendCertsFromPEM([]byte(pemAnclas)) {
+		if !brainpool.AppendCertsFromPEM(cfg.SelloAnclas, []byte(pemAnclas)) {
 			return Config{}, fmt.Errorf("SYTUE_DOCS_SELLO_ANCLAS: no trae ningún certificado PEM")
 		}
 	}
 	if pemAnclas := l.Get("FIRMA_ANCLAS"); pemAnclas != "" {
 		cfg.FirmaAnclas = x509.NewCertPool()
-		if !cfg.FirmaAnclas.AppendCertsFromPEM([]byte(pemAnclas)) {
+		if !brainpool.AppendCertsFromPEM(cfg.FirmaAnclas, []byte(pemAnclas)) {
 			return Config{}, fmt.Errorf("SYTUE_DOCS_FIRMA_ANCLAS: no trae ningún certificado PEM")
 		}
+	}
+	// Revocación en línea al verificar firmas (ADR 0093): apagada salvo que se pida.
+	cfg.FirmaRevocacionEnLinea = l.GetBoolDefault("FIRMA_REVOCACION_EN_LINEA", false)
+	if err := cargarListaUE(l, &cfg); err != nil {
+		return Config{}, err
 	}
 	if cfg.Base.Env.IsProd() && len(cfg.SecretEncKey) != 32 {
 		return Config{}, fmt.Errorf("SYTUE_DOCS_SECRET_ENC_KEY es obligatoria en prod (AES-256)")
@@ -283,6 +307,30 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("encrypted document calls require ROOMS_URL and ROOMS_CALL_ACCESS_SECRET")
 	}
 	return cfg, l.Err()
+}
+
+// cargarListaUE lee la lista de confianza de la UE y las raíces del sistema (ADR
+// 0094). Encendida sin anclas no arranca: sin ellas no hay forma de comprobar la LOTL,
+// y bajarla sin comprobarla sería confiar en lo que diga la red.
+func cargarListaUE(l *config.Loader, cfg *Config) error {
+	cfg.RaicesSistema = l.GetBoolDefault("FIRMA_RAICES_SISTEMA", false)
+	cfg.ListaUE = l.GetBoolDefault("FIRMA_LISTA_UE", false)
+	cfg.ListaUEURL = l.Get("FIRMA_LISTA_UE_URL")
+	cfg.ListaUECarpeta = l.Get("FIRMA_LISTA_UE_CACHE")
+	pemAnclas := l.Get("FIRMA_LISTA_UE_ANCLAS")
+	if !cfg.ListaUE {
+		return nil
+	}
+	if pemAnclas == "" {
+		return fmt.Errorf("SYTUE_DOCS_FIRMA_LISTA_UE_ANCLAS es obligatoria con SYTUE_DOCS_FIRMA_LISTA_UE: " +
+			"son los certificados con que la Comisión firma la LOTL, del Diario Oficial de la UE")
+	}
+	anclas, err := listaconfianza.AnclasPEM([]byte(pemAnclas))
+	if err != nil {
+		return fmt.Errorf("SYTUE_DOCS_FIRMA_LISTA_UE_ANCLAS: %w", err)
+	}
+	cfg.ListaUEAnclas = anclas
+	return nil
 }
 
 // S3Configured indica si hay credenciales S3 (Object Storage habilitado).

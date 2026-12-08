@@ -9,9 +9,14 @@ package cms
 import shared "git.sytue.eu/sytue/one/apps/nucleo/cms"
 
 var (
+	CifrarSobre                 = shared.CifrarSobre
+	DescifrarSobre              = shared.DescifrarSobre
+	ErrDestinatarioNoUsable     = shared.ErrDestinatarioNoUsable
 	ErrNoCorresponde            = shared.ErrNoCorresponde
+	ErrNoEsDestinatario         = shared.ErrNoEsDestinatario
 	ErrSerieNegativa            = shared.ErrSerieNegativa
 	ErrSinAnclas                = shared.ErrSinAnclas
+	ErrSobre                    = shared.ErrSobre
 	Inspect                     = shared.Inspect
 	InspectEncapsulated         = shared.InspectEncapsulated
 	InspectEncapsulatedRecibida = shared.InspectEncapsulatedRecibida

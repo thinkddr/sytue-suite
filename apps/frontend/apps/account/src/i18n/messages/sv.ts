@@ -15,7 +15,7 @@ export const sv: AppCatalog<typeof en> = {
   'checkup.all_good': 'Allt är i ordning: ditt konto är väl skyddat.',
   'checkup.dos_pasos': 'Tvåstegsverifiering är avstängd: bara ditt lösenord öppnar kontot.',
   'checkup.recuperacion':
-    'Ingen återställnings-e-post eller telefon: förlorar du åtkomsten finns ingen väg tillbaka.',
+    'Utan en nyckel eller en e-post för återställning utanför Sytue kan du bli utelåst om du glömmer lösenordet: en Sytue-brevlåda öppnas inte förrän du har loggat in. Lägg till någon av dem; med en nyckel loggar du in utan lösenord.',
   'checkup.sesiones': 'Öppna sessioner på andra enheter: {count}',
   'checkup.contrasenas_app': 'Applösenord oanvända i 90 dagar: {count}',
   'checkup.dispositivos': 'Betrodda enheter som inte setts på 90 dagar: {count}',
@@ -82,6 +82,18 @@ export const sv: AppCatalog<typeof en> = {
     'Din sparade signatur raderas. Dokument du redan har signerat behåller den; nästa gång du signerar för hand måste du rita den igen.',
   'security.title': 'Säkerhet',
   'security.failed': 'Något gick fel. Försök igen.',
+  'security.too_many': 'För många försök. Vänta några minuter och försök igen.',
+  'security.password.not_valid':
+    'Det nya lösenordet uppfyller inte kraven. Titta i listan och försök igen.',
+  'security.mfa.not_verified': 'Koden eller lösenordet är inte rätt.',
+  'security.mfa.already_on':
+    'Tvåstegsverifiering är redan på. Stäng av den innan du konfigurerar den igen.',
+  'security.mfa.code_wrong':
+    'Den koden är inte rätt. Kontrollera klockan på enheten och försök igen.',
+  'security.mfa.no_setup': 'Ingen konfiguration pågår. Börja om.',
+  'security.mfa.not_on': 'Tvåstegsverifiering är inte på.',
+  'security.passkeys.only_factor':
+    'Den här nyckeln är ditt enda sätt att slutföra tvåstegsverifieringen. Konfigurera en autentiseringsapp först, eller stäng av tvåstegsverifiering.',
   'security.password.title': 'Lösenord',
   'security.password.warning': 'Om du byter det loggas du ut överallt, även här.',
   'security.password.current': 'Nuvarande lösenord',
@@ -110,6 +122,8 @@ export const sv: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'För att inaktivera anger du en aktuell kod eller ditt lösenord.',
   'security.mfa.code_or_password': 'Kod från appen',
   'security.mfa.new_codes': 'Nya återställningskoder',
+  'security.mfa.reautenticar':
+    'Det går bara att aktivera tvåstegsverifiering eller skapa nya återställningskoder strax efter inloggningen. Logga in igen och försök en gång till.',
   'security.codes.title': 'Återställningskoder',
   'security.codes.once':
     'Visas en gång. Spara dem på ett säkert ställe: varje kod fungerar bara en gång.',
@@ -194,6 +208,10 @@ export const sv: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Den nyckeln är redan registrerad på det här kontot.',
   'security.passkeys.no_soportado': 'Den här webbläsaren stöder inte nycklar.',
   'security.passkeys.error': 'Nyckeln kunde inte läggas till. Försök igen.',
+  'security.passkeys.reautenticar':
+    'Det går bara att lägga till eller ta bort en nyckel inom fem minuter efter inloggningen. Logga in igen och försök en gång till.',
+  'security.passkeys.sin_prf':
+    'Nyckeln har lagts till. Den fungerar för att logga in, men den kan inte öppna dina krypterade data: den här autentiseraren eller den här webbläsaren stöder det inte. Lägg till en annan; den på den här enheten brukar fungera.',
   'plan.title': 'Plan och lagring',
   'plan.loading': 'Läser in din plan…',
   'plan.free': 'Gratisplan',

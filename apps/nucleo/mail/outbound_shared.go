@@ -22,6 +22,11 @@ type outboundProposal struct {
 	ReleaseAt          time.Time `json:"release_at"`
 	Cancel             bool      `json:"cancel"`
 	Control            string    `json:"control"`
+	// Traspaso: la propuso la bóveda para cancelar un envío de otro catálogo
+	// (outbound_otro_catalogo.go). Si se cae entre el Control aceptado y el registro,
+	// la pasada siguiente ve el recibo cancelado y sabe por ella que lo canceló el
+	// traspaso, y no otro. Nunca va en un trabajo compartido.
+	Traspaso bool `json:"traspaso,omitempty"`
 }
 
 type outboundSharedJob struct {
@@ -124,6 +129,11 @@ func (r *Repository) saveOutbound(work *outboundIntent) error {
 }
 
 func (r *Repository) ensureSharedOutbound(ctx context.Context, _ storage.AtomicCatalogSnapshot, work *outboundIntent) error {
+	// Sin transporte del relevo no hay con quién reconciliar. Antes se llamaba
+	// igual y el descubrimiento (y con él «Programados») acababa en un puntero nulo.
+	if r.cfg.Submission == nil || r.cfg.AuthorizeSubmission == nil {
+		return ErrNotReady
+	}
 	if err := r.cfg.AuthorizeSubmission(ctx); err != nil {
 		return err
 	}
@@ -183,21 +193,29 @@ func (r *Repository) reconcileExistingSharedOutbound(ctx context.Context, curren
 	return r.synchronizeSharedOutbound(ctx, current, work)
 }
 
+// primeraGeneracion da a un envío que aún no la tiene su generación 1 en el relevo
+// (el compromiso opaco con un nonce nuevo) y la guarda antes de registrarla, para
+// que un reintento registre la misma.
+func (r *Repository) primeraGeneracion(work *outboundIntent) error {
+	if work.Input.Generation != 0 {
+		return nil
+	}
+	nonce := make([]byte, 32)
+	if _, err := rand.Read(nonce); err != nil {
+		return err
+	}
+	commitment, err := outboundControl(work, 1, nonce, work.ReleaseAt, false)
+	if err != nil {
+		clear(nonce)
+		return err
+	}
+	work.Nonce, work.Input.Generation, work.Input.Control = nonce, 1, commitment
+	return r.saveOutbound(work)
+}
+
 func (r *Repository) registerSharedOutbound(ctx context.Context, current storage.AtomicCatalogSnapshot, work *outboundIntent) error {
-	if work.Input.Generation == 0 {
-		nonce := make([]byte, 32)
-		if _, err := rand.Read(nonce); err != nil {
-			return err
-		}
-		commitment, err := outboundControl(work, 1, nonce, work.ReleaseAt, false)
-		if err != nil {
-			clear(nonce)
-			return err
-		}
-		work.Nonce, work.Input.Generation, work.Input.Control = nonce, 1, commitment
-		if err := r.saveOutbound(work); err != nil {
-			return err
-		}
+	if err := r.primeraGeneracion(work); err != nil {
+		return err
 	}
 	registered, err := r.cfg.Submission.Register(ctx, model.SubmissionRegistration{Input: work.Input, Fingerprint: work.Fingerprint})
 	if err != nil {
@@ -236,6 +254,9 @@ func (r *Repository) registerSharedOutbound(ctx context.Context, current storage
 }
 
 func (r *Repository) synchronizeSharedOutbound(ctx context.Context, s storage.AtomicCatalogSnapshot, work *outboundIntent) error {
+	if r.cfg.Submission == nil || r.cfg.AuthorizeSubmission == nil {
+		return ErrNotReady // como en ensureSharedOutbound
+	}
 	if err := r.cfg.AuthorizeSubmission(ctx); err != nil {
 		return err
 	}
@@ -329,7 +350,7 @@ func (r *Repository) adoptSharedOutbound(ctx context.Context, s storage.AtomicCa
 }
 
 func (r *Repository) adoptSharedJob(ctx context.Context, s storage.AtomicCatalogSnapshot, job outboundSharedJob) (outboundIntent, error) {
-	work := outboundIntent{Version: 1, Attempt: job.Attempt, Input: job.Input, Fingerprint: job.Fingerprint, Message: job.Message, Envelope: bytes.Clone(job.Envelope), MIME: job.MIME, Size: job.Size, SHA256: job.SHA256, SentMailbox: job.SentMailbox, DraftMailbox: job.DraftMailbox, ReleaseAt: job.ReleaseAt, Nonce: bytes.Clone(job.Nonce), Proposal: job.Proposal, Published: true, Shared: true}
+	work := outboundIntent{Version: 1, Attempt: job.Attempt, Input: job.Input, Fingerprint: job.Fingerprint, Message: job.Message, Envelope: bytes.Clone(job.Envelope), MIME: job.MIME, Size: job.Size, SHA256: job.SHA256, SentMailbox: job.SentMailbox, DraftMailbox: job.DraftMailbox, ReleaseAt: job.ReleaseAt, Nonce: bytes.Clone(job.Nonce), Proposal: job.Proposal, Published: true, Shared: true, Destino: r.destinoPropio()}
 	if err := r.validateOutbound(work); err != nil {
 		return work, err
 	}
@@ -404,6 +425,9 @@ func (r *Repository) proposeOutboundControl(ctx context.Context, s storage.Atomi
 
 func (r *Repository) DiscoverOutbound(parent context.Context) error {
 	return r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
+		// Primero se cancela lo de otro catálogo. Sus fallos (el relevo no contesta)
+		// no cierran el descubrimiento ni «Programados»: esa fila espera y se lista.
+		_ = r.resolverEnviosDeOtroCatalogo(ctx, s)
 		seen, failures, err := r.discoverCatalogOutbound(ctx, s)
 		if err != nil {
 			return err
@@ -422,6 +446,9 @@ func sharedOutboundIDs(s storage.AtomicCatalogSnapshot) ([]string, error) {
 	var ids []string
 	for _, version := range s.Heads {
 		header, err := decodeHeader(version)
+		if errors.Is(err, errTipoDesconocido) {
+			continue // de una versión más nueva: no se lee (ver tiposConocidos)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -498,6 +525,7 @@ func (r *Repository) discoverLocalOutbound(ctx context.Context, s storage.Atomic
 		return nil, err
 	}
 	var failures []error
+	vistas := &ajenas{r: r, s: s}
 	for _, row := range local {
 		if seen[row.ID] {
 			continue
@@ -511,7 +539,9 @@ func (r *Repository) discoverLocalOutbound(ctx context.Context, s storage.Atomic
 				return err
 			}
 			defer clear(work.Envelope)
-			if !work.Shared {
+			// La de otro catálogo que el relevo aún no dejó cancelar: no es de aquí,
+			// y reconciliarla con este catálogo solo daba ErrConflict.
+			if !work.Shared || vistas.es(work) {
 				return nil
 			}
 			return r.ensureSharedOutbound(ctx, s, &work)

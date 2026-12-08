@@ -4,6 +4,7 @@
 package sesion
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -132,12 +133,19 @@ func TestElIntermediarioNoCuentaElDiarioMatrixRetirado(t *testing.T) {
 // cliente): su salida va por la rama sin testigo compartido, la de salirClasico.
 func suiteLegada(t *testing.T) *Suite {
 	t.Helper()
+	return suiteLegadaEn(t, "acme")
+}
+
+// suiteLegadaEn es suiteLegada con «ana» en la organización `org`; "" es una cuenta
+// sin organización.
+func suiteLegadaEn(t *testing.T, org string) *Suite {
+	t.Helper()
 	aparte(t)
 	a := test.NewApp()
 	t.Cleanup(a.Quit)
 	s := Abrir(a, "sytue.eu")
 	s.almacen = s.oidc.Almacen()
-	tokens := auth.Tokens{Access: "synthetic-access", Subject: "ana", Organizacion: "acme", Expiry: time.Now().Add(time.Hour)}
+	tokens := auth.Tokens{Access: "synthetic-access", Subject: "ana", Organizacion: org, Expiry: time.Now().Add(time.Hour)}
 	if err := s.almacen.Guardar(tokens); err != nil {
 		t.Fatal(err)
 	}
@@ -300,5 +308,163 @@ func TestLaSalidaLegadaSinAppGroupSale(t *testing.T) {
 	}
 	if s.Sesion.Subject() != "" || cuenta(anaMail) != 0 || cuenta(duenoAnaDrive) != 0 {
 		t.Fatal("el descarte sin App Group no borró lo de ana")
+	}
+}
+
+// Una cuenta sin organización (o una sesión sin persona) sale, también sin descartar, y
+// su salida no cuenta ni borra lo de las demás cuentas del equipo (decisión del dueño,
+// 2026-12-07). Sin organización ningún diario privado puede ser suyo, porque
+// storage.Scope.Valid exige las dos; antes contaba los de todos y bastaba un correo en
+// cola de bea para que ana no pudiera cerrar sesión ni descartando.
+//
+// VISTO EN ROJO (2026-12-07), contando como antes (todo y de todos sin persona u
+// organización), con «sesion: private work must finish or be explicitly discarded
+// before logout» en los tres: «sin organización, el correo de bea retuvo la salida de
+// ana», «sin organización, ana no sale ni descartando» y «sin persona, el correo de bea
+// retuvo la salida».
+func TestLaSalidaSinOrganizacionNoCuentaLoDeOtrasCuentas(t *testing.T) {
+	const beaMail = "acme\x00bea\x00mail"
+
+	t.Run("sale sin descartar", func(t *testing.T) {
+		s := suiteLegadaEn(t, "")
+		cuenta := diarioLegado(t, beaMail)
+		if err := s.SalirConError(); err != nil {
+			t.Fatal("sin organización, el correo de bea retuvo la salida de ana", err)
+		}
+		if s.Sesion.Subject() != "" {
+			t.Fatal("ana sigue dentro")
+		}
+		if cuenta(beaMail) != 1 {
+			t.Fatal("la salida de ana borró el correo de bea")
+		}
+	})
+
+	t.Run("sale descartando sin borrar lo de bea", func(t *testing.T) {
+		s := suiteLegadaEn(t, "")
+		cuenta := diarioLegado(t, beaMail)
+		if err := s.SalirDescartando(t.Context()); err != nil {
+			t.Fatal("sin organización, ana no sale ni descartando", err)
+		}
+		if s.Sesion.Subject() != "" || cuenta(beaMail) != 1 {
+			t.Fatal("el descarte de ana no la sacó o borró el correo de bea")
+		}
+	})
+
+	// Como con organización: un diario que no se puede leer no se descarta a ciegas, y
+	// se dice antes de cerrar.
+	//
+	// VISTO EN ROJO (2026-12-07), saliendo sin contar también sin organización (la rama
+	// de dueño solo con las dos): «sin poder contar, ana sin organización salió
+	// descartando».
+	t.Run("sin poder contar no sale descartando", func(t *testing.T) {
+		s := suiteLegadaEn(t, "")
+		dir, err := directorioAlmacenAplicacion("mail")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dir, []byte("no es un diario"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SalirDescartando(t.Context()); err == nil || s.Sesion.Subject() != "ana" {
+			t.Fatal("sin poder contar, ana sin organización salió descartando", err)
+		}
+	})
+
+	// Sin persona (falló el guardado y la memoria se vació) no hay nada que pueda ser
+	// suyo: sale sin contar, y lo duradero de las demás cuentas se queda.
+	t.Run("sin persona sale", func(t *testing.T) {
+		s := suiteLegada(t)
+		cuenta := diarioLegado(t, beaMail)
+		s.Sesion.Sincronizar(auth.Tokens{})
+		if err := s.SalirConError(); err != nil {
+			t.Fatal("sin persona, el correo de bea retuvo la salida", err)
+		}
+		if cuenta(beaMail) != 1 {
+			t.Fatal("la salida sin persona borró el correo de bea")
+		}
+	})
+}
+
+// reubicarAlmacenLegado deja el almacén de siempre (la caché y las capturas de
+// Notepads) reubicado en el de la app de Notes y adoptado por la sesión, como lo deja
+// almacenPrivadoAplicacion en Apple, con una captura de cada dueño escrita antes de
+// mover. Devuelve cómo contar las capturas de un dueño en el destino.
+func reubicarAlmacenLegado(t *testing.T, s *Suite, owners ...string) func(owner string) int {
+	t.Helper()
+	legado, err := Almacen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, owner := range owners {
+		if err := legado.Write(owner, notas.EspacioCapturas, "captura", owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	source, err := directorioAlmacen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(source, 0o700) })
+	target, err := directorioAlmacenAplicacion("notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal, err := offline.RelocateJournalContext(t.Context(), source, target, func(context.Context) (func(), error) { return func() {}, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.cacheAlmacen.Store(&almacenCache{store: journal, dir: target, source: source})
+	return func(owner string) int {
+		t.Helper()
+		n, err := offline.CountDirectoryOwner(target, owner, notas.EspacioCapturas)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+}
+
+// Las capturas de Notepads de una cuenta sin organización tienen dueño propio
+// (`ana/`, como las escribe dueñoNotas): el diálogo de salir cuenta solo esas, y el
+// descarte borra solo esas. Las de bea en acme no son de ana.
+//
+// VISTO EN ROJO (2026-12-07), contando como antes (todas sin organización): «el
+// diálogo cuenta las capturas de bea 2 <nil>».
+func TestSinOrganizacionCuentaYDescartaSoloSusCapturas(t *testing.T) {
+	s := suiteLegadaEn(t, "")
+	cuenta := reubicarAlmacenLegado(t, s, "ana/", "bea/acme")
+	if n, err := s.PendientesSalida(); err != nil || n != 1 {
+		t.Fatal("el diálogo cuenta las capturas de bea", n, err)
+	}
+	if err := s.SalirDescartando(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if cuenta("ana/") != 0 {
+		t.Fatal("el descarte de ana dejó sus capturas en el dispositivo")
+	}
+	if cuenta("bea/acme") != 1 {
+		t.Fatal("el descarte de ana borró las capturas de bea")
+	}
+}
+
+// La salida capturada sin testigo cuenta las capturas de Notepads como su diálogo
+// (pendientesLegados): si el diálogo ve 0 y cierra sin preguntar, la salida no puede
+// fallar por lo de otra cuenta, porque el aviso de ese fallo solo ofrece Reintentar.
+//
+// VISTO EN ROJO (2026-12-07), contando con contarAlmacenCon (todo el almacén de
+// siempre, de todos): «la salida capturada retuvo por las capturas de bea sesion:
+// private work must finish or be explicitly discarded before logout».
+func TestLaSalidaLegadaCapturadaCuentaComoElDialogo(t *testing.T) {
+	s := suiteLegada(t)
+	reubicarAlmacenLegado(t, s, "bea/acme")
+	if n, err := s.PendientesSalida(); err != nil || n != 0 {
+		t.Fatal("el diálogo cuenta lo de bea", n, err)
+	}
+	ana := s.Sesion.SnapshotIdentity()
+	if err := s.salirLegadoAutorizado(t.Context(), false, ana, func() error { return nil }); err != nil {
+		t.Fatal("la salida capturada retuvo por las capturas de bea", err)
 	}
 }

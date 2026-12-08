@@ -731,7 +731,7 @@ func (h *anfitrionCorreo) pedirVaciado() {
 	if h.cerrado || h.ocupado || h.life == nil {
 		return
 	}
-	h.enseñar(confirmacionVaciar(h.translate, h.vaciar, func() { h.fallarAbierta(h.fallo) }))
+	h.enseñar(confirmacionVaciar(h.translate, "mail", h.vaciar, func() { h.fallarAbierta(h.fallo) }))
 }
 
 // vaciar abre la puerta vaciando, en el modo en que abrió la que falló: la de un

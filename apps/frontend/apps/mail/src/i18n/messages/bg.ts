@@ -634,6 +634,29 @@ export const bg: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Твърде късно е за отмяна; съобщението вече е изпратено',
   'scheduled.timeUpdated': 'Часът е обновен',
   'scheduled.rescheduleGone': 'Твърде късно е за промяна на часа; съобщението вече е изпратено',
+  'scheduled.skippedTitle': 'Няма да бъдат изпратени',
+  'scheduled.skippedTraspaso':
+    'Не е изпратено: отменено е при преместването на пощата ви в трезора или при изпразването му. Ако още е нужно, напишете го отново.',
+  'scheduled.skippedDudoso':
+    'Възможно е да е изпратено. Проверете изпратените, преди да го напишете отново.',
+  'scheduled.skippedCancelando':
+    'Отменя се: оттук не се изпраща и ще бъде отменено веднага щом сървърът за изпращане отговори.',
+  'scheduled.skippedNoVale': 'Не може да бъде изпратено оттук.',
+  'scheduled.skippedDiscard': 'Премахване от списъка',
+  'scheduled.skippedDiscardError':
+    'Премахването от списъка не беше успешно. Опитайте отново по-късно.',
+  'scheduled.skippedNotice': 'Има изпращания за преглед в Насрочени изпращания.',
+  'scheduled.skippedView': 'Преглед',
+  'scheduled.retainedTitle': 'От сървъра, неизпратени',
+  'scheduled.retainedBody':
+    'Бяха в опашката на сървъра, когато пощата ви беше преместена в трезора, и не се изпращат сами.',
+  'scheduled.retainedSend': 'Изпращане',
+  'scheduled.retainedConfirmNow': 'Ще бъде изпратено сега.',
+  'scheduled.retainedConfirmAt': 'Ще бъде изпратено на {date}.',
+  'scheduled.retainedQueued': 'Готово: ще бъде изпратено в насроченото време.',
+  'scheduled.retainedAlready':
+    'Изпращането му вече е поискано, оттук или от друго устройство, и не може да се поиска отново.',
+  'scheduled.retainedError': 'Не можа да бъде изпратено. Опитайте отново по-късно.',
   'labels.title': 'Етикети',
   'labels.whatTitle': 'Какво е етикет',
   'labels.whatBody':

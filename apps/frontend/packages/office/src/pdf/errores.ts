@@ -64,13 +64,24 @@ export const ERRORES: Record<string, DocsKey> = {
   pdf_signature_blocks_full: 'pdf.error.signatureRequest.blocksFull',
   // Editar un texto cuya fuente no dice qué letras usa.
   pdf_unknown_letters: 'pdf.error.unknownLetters',
-  // Un XFA dinámico no tiene páginas que rellenar: las genera el lector.
+  // Letras que no tiene ni la fuente ni la de sustitución, o que piden modelado.
+  pdf_letter_unavailable: 'pdf.error.letterUnavailable',
+  // Un XFA dinámico del que no se ha entendido ningún campo de su plantilla.
   pdf_xfa_dynamic: 'pdf.error.xfaDynamic',
+  // Un valor que el guion del impreso rechaza: el campo se señala aparte.
+  pdf_field_invalid: 'pdf.error.fieldInvalid',
   // Lo que el motor no sabe abrir. Antes llegaba todo como `bad_request` con una frase
   // en inglés, y por el sobre de `httpx.Fail` ni eso: la pantalla decía «pdf_failed».
   pdf_not_pdf: 'pdf.error.notPdf',
   pdf_unreadable: 'pdf.error.unreadable',
   pdf_encryption_unsupported: 'pdf.error.encryption',
+  // Abrir con certificado (Adobe.PubSec). `pdf_certificate_password` sale también al
+  // firmar con un `.p12` cuya contraseña no es esa, que antes se contaba como
+  // «el certificado no sirve».
+  pdf_certificate_password: 'pdf.error.certificatePassword',
+  pdf_certificate_not_recipient: 'pdf.error.notRecipient',
+  pdf_not_certificate_encrypted: 'pdf.error.notCertificateEncrypted',
+  pdf_recipient_unusable: 'pdf.error.recipientUnusable',
   pdf_unsupported: 'pdf.error.unsupported',
   payload_too_large: 'pdf.error.tooLarge',
   // Reconocer, firmar y archivar: el motor los rechaza con su código propio.
@@ -80,6 +91,11 @@ export const ERRORES: Record<string, DocsKey> = {
   pdf_certify_signed: 'pdf.error.certifySigned',
   pdf_signature_too_large: 'pdf.error.signatureTooLarge',
   pdf_archive_not_possible: 'pdf.error.archive',
+  // Añadir validación a largo plazo: sin firmas no hay nada que validar, y el sello
+  // de documento (B-LTA) necesita una autoridad que esté configurada y conteste.
+  pdf_no_signatures: 'pdf.error.noSignatures',
+  pdf_timestamp_unconfigured: 'pdf.error.timestampUnconfigured',
+  pdf_timestamp_unavailable: 'pdf.error.timestampUnavailable',
 };
 
 export function mensajeDeError(e: unknown, t: DocsT, generico: DocsKey): string {

@@ -171,8 +171,8 @@ traefik:
   image:
     registry: rg.fr-par.scw.cloud
     repository: sytue-prod-platform/traefik
-    tag: v3.8.0
-  versionOverride: v3.8.0
+    tag: v3.8.1
+  versionOverride: v3.8.1
   # Cada chart upstream nombra esta clave a su manera y NO lee la global: hay que
   # apagarlas una a una o el render se cae por el CRD que falta (ver global.metrics).
   metrics:

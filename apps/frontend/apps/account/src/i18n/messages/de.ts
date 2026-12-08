@@ -16,7 +16,7 @@ export const de: AppCatalog<typeof en> = {
   'checkup.dos_pasos':
     'Die Bestätigung in zwei Schritten ist aus: Ihr Passwort allein öffnet das Konto.',
   'checkup.recuperacion':
-    'Keine Wiederherstellungs-E-Mail und keine Telefonnummer: Ohne Zugang gibt es keinen Weg zurück.',
+    'Ohne Passkey oder E-Mail zur Wiederherstellung außerhalb von Sytue kann ein vergessenes Passwort Sie aussperren: Ein Sytue-Postfach öffnet sich erst, wenn Sie angemeldet sind. Fügen Sie eines von beiden hinzu; mit einem Passkey melden Sie sich ohne Passwort an.',
   'checkup.sesiones': 'Offene Sitzungen auf anderen Geräten: {count}',
   'checkup.contrasenas_app': 'App-Passwörter seit 90 Tagen ungenutzt: {count}',
   'checkup.dispositivos': 'Vertrauenswürdige Geräte seit 90 Tagen nicht gesehen: {count}',
@@ -89,6 +89,19 @@ export const de: AppCatalog<typeof en> = {
   // --- Seguridad ---
   'security.title': 'Sicherheit',
   'security.failed': 'Etwas ist schiefgelaufen. Versuchen Sie es erneut.',
+  'security.too_many':
+    'Zu viele Versuche. Warten Sie ein paar Minuten und versuchen Sie es erneut.',
+  'security.password.not_valid':
+    'Das neue Passwort erfüllt die Anforderungen nicht. Prüfen Sie die Liste und versuchen Sie es erneut.',
+  'security.mfa.not_verified': 'Der Code oder das Passwort ist nicht korrekt.',
+  'security.mfa.already_on':
+    'Die Bestätigung in zwei Schritten ist bereits aktiv. Deaktivieren Sie sie, bevor Sie sie neu einrichten.',
+  'security.mfa.code_wrong':
+    'Dieser Code ist nicht korrekt. Prüfen Sie die Uhrzeit Ihres Geräts und versuchen Sie es erneut.',
+  'security.mfa.no_setup': 'Es läuft keine Einrichtung. Beginnen Sie von vorn.',
+  'security.mfa.not_on': 'Die Bestätigung in zwei Schritten ist nicht aktiv.',
+  'security.passkeys.only_factor':
+    'Dieser Passkey ist Ihre einzige Möglichkeit, die Bestätigung in zwei Schritten abzuschließen. Richten Sie zuerst eine Authentifizierungs-App ein oder deaktivieren Sie die Bestätigung in zwei Schritten.',
   'security.password.title': 'Passwort',
   'security.password.warning': 'Eine Änderung meldet Sie überall ab, auch hier.',
   'security.password.current': 'Aktuelles Passwort',
@@ -120,6 +133,8 @@ export const de: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Zum Deaktivieren einen gültigen Code oder Ihr Passwort eingeben.',
   'security.mfa.code_or_password': 'Code aus der App',
   'security.mfa.new_codes': 'Neue Wiederherstellungscodes',
+  'security.mfa.reautenticar':
+    'Die Bestätigung in zwei Schritten einschalten oder neue Wiederherstellungscodes erzeugen geht nur kurz nach der Anmeldung. Melde dich erneut an und versuche es noch einmal.',
   'security.codes.title': 'Wiederherstellungscodes',
   'security.codes.once': 'Werden einmal angezeigt. Sicher aufbewahren: jeder gilt nur einmal.',
   'security.codes.saved': 'Ich habe sie gespeichert',
@@ -217,6 +232,10 @@ export const de: AppCatalog<typeof en> = {
   'security.passkeys.no_soportado': 'Dieser Browser unterstützt keine Passkeys.',
   'security.passkeys.error':
     'Der Passkey konnte nicht hinzugefügt werden. Versuchen Sie es erneut.',
+  'security.passkeys.reautenticar':
+    'Einen Passkey hinzufügen oder entfernen können Sie nur in den ersten fünf Minuten nach der Anmeldung. Melden Sie sich erneut an und versuchen Sie es noch einmal.',
+  'security.passkeys.sin_prf':
+    'Passkey hinzugefügt. Damit können Sie sich anmelden, aber er kann Ihre verschlüsselten Daten nicht öffnen: Dieser Authentifikator oder dieser Browser unterstützt das nicht. Fügen Sie einen weiteren hinzu; der Passkey dieses Geräts funktioniert meistens.',
 
   // --- Plan y almacenamiento (cuentas personales) ---
   'plan.title': 'Tarif und Speicher',

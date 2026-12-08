@@ -623,6 +623,28 @@ export const sv: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Det är för sent att avbryta; meddelandet har redan skickats',
   'scheduled.timeUpdated': 'Tiden har uppdaterats',
   'scheduled.rescheduleGone': 'Det är för sent att ändra tiden; meddelandet har redan skickats',
+  'scheduled.skippedTitle': 'Skickas inte',
+  'scheduled.skippedTraspaso':
+    'Inte skickat: det avbröts när din e-post flyttades till valvet eller när valvet tömdes. Om det fortfarande behövs, skriv det igen.',
+  'scheduled.skippedDudoso':
+    'Det kan ha skickats. Kontrollera skickad e-post innan du skriver det igen.',
+  'scheduled.skippedCancelando':
+    'Avbryts: det skickas inte härifrån, och det avbryts så snart sändningsservern svarar.',
+  'scheduled.skippedNoVale': 'Kan inte skickas härifrån.',
+  'scheduled.skippedDiscard': 'Ta bort från listan',
+  'scheduled.skippedDiscardError': 'Det gick inte att ta bort från listan. Försök igen senare.',
+  'scheduled.skippedNotice': 'Det finns sändningar att kontrollera i Schemalagda sändningar.',
+  'scheduled.skippedView': 'Visa',
+  'scheduled.retainedTitle': 'Från servern, inte skickade',
+  'scheduled.retainedBody':
+    'De låg i serverns kö när din e-post flyttades till valvet, och de skickas inte av sig själva.',
+  'scheduled.retainedSend': 'Skicka',
+  'scheduled.retainedConfirmNow': 'Det skickas nu.',
+  'scheduled.retainedConfirmAt': 'Det skickas {date}.',
+  'scheduled.retainedQueued': 'Klart: det skickas vid den planerade tiden.',
+  'scheduled.retainedAlready':
+    'Det har redan begärts att det skickas, härifrån eller från en annan enhet, och det kan inte begäras igen.',
+  'scheduled.retainedError': 'Det gick inte att skicka. Försök igen senare.',
   'labels.title': 'Etiketter',
   'labels.whatTitle': 'Vad en etikett är',
   'labels.whatBody':

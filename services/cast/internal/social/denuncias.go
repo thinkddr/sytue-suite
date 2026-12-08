@@ -640,6 +640,14 @@ func (s *store) resolverDenuncia(ctx context.Context, quien Quien, id uuid.UUID,
 	var d Denuncia
 	tenant := quien.Tenant
 	err := s.enOrg(ctx, tenant, func(tx pgx.Tx) error {
+		// La moderación cruza la valla de la fuente retenida (D8, ADR 0091): con esta
+		// variable, la guarda de Cast deja pasar el cambio EXACTO de moderación sobre
+		// lo de alguien que ha empezado la bóveda —bajar la visibilidad, marcar el
+		// borrado, cerrar la denuncia—, y nada más. Es local a esta transacción. No es
+		// `app.merge`: esa abriría las políticas de fusión de todas las organizaciones.
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.cast_moderacion', 'on', true)`); err != nil {
+			return fmt.Errorf("social: set_config app.cast_moderacion: %w", err)
+		}
 		var err error
 		d, err = leerDenuncia(tx.QueryRow(ctx, `
 			SELECT `+columnasDenuncia+` FROM reports
@@ -696,8 +704,18 @@ func (s *store) resolverDenuncia(ctx context.Context, quien Quien, id uuid.UUID,
 			return fmt.Errorf("social: cerrar denuncia: %w", err)
 		}
 		d.Status, d.Resolution, d.ResolvedFrom = estado, accion, desde
-		return auditar(ctx, tx, tenant, quien.Sub, "report."+estado, d.Kind+":"+d.TargetID,
-			map[string]any{"report_id": id, "action": accion, "target_sub": d.TargetSub, "from": desde})
+		detalle := map[string]any{"report_id": id, "action": accion, "target_sub": d.TargetSub, "from": desde}
+		// La guarda deja esta marca cuando lo que se acaba de cambiar era de alguien
+		// con la fuente retenida: su bóveda guarda la copia de antes y lo vivo manda.
+		// La traza lo dice para que no parezca una moderación como las demás.
+		var retenida bool
+		if err := tx.QueryRow(ctx, `SELECT coalesce(current_setting('app.cast_moderacion_valla', true), '') = 'on'`).Scan(&retenida); err != nil {
+			return fmt.Errorf("social: leer la marca de la valla: %w", err)
+		}
+		if retenida {
+			detalle["fuente_retenida"] = true
+		}
+		return auditar(ctx, tx, tenant, quien.Sub, "report."+estado, d.Kind+":"+d.TargetID, detalle)
 	})
 	return d, err
 }

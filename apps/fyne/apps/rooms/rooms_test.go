@@ -282,7 +282,7 @@ func TestLaFilaDeCanalEsLaDeChannelRow(t *testing.T) {
 	}
 	// La pastilla de «10» es su texto en negrita más el `px-1`: el ancho del botón sale
 	// de medir, así que se admite medio píxel.
-	if got := con.AnchoBotonFila(anchoUtilCarril); got < 203.828125-0.5 || got > 203.828125+0.5 {
+	if got := con.AnchoBotonFila(anchoUtilCarril); got < 204.594-0.5 || got > 204.594+0.5 {
 		t.Errorf("el botón de una fila con 10 sin leer mide %v y la web 203,828", got)
 	}
 	if con.peso() != ui.SemiNegrita || sin.peso() != ui.Medio {
@@ -743,8 +743,9 @@ func TestElRotuloDeEscribiendoTieneSusTresPlantillas(t *testing.T) {
 // disparador mide 59,375 × 28 y la cabecera del carril 49. Deshecho.
 func TestTuEstadoMide68x24(t *testing.T) {
 	m := MedidaEstadoPropio(traductor(t).T("presence.online", nil))
-	if m.Height != 24 || m.Width < 67.875-0.5 || m.Width > 67.875+0.5 {
-		t.Errorf("«tu estado» mide %v y la web 67,859 × 24", m)
+	// 69,72 con IBM Plex Sans (ADR 0092); con Figtree, los 67,859 del nombre del test.
+	if m.Height != 24 || m.Width < 69.72-0.5 || m.Width > 69.72+0.5 {
+		t.Errorf("«tu estado» mide %v y son 69,72 × 24", m)
 	}
 	// Dentro del carril: el estado de 24 más py-3 (12 por cada lado) son 48.
 	p := NuevaPantalla(traductor(t), "es")

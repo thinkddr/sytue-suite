@@ -35,7 +35,12 @@ func (s *Server) handleForgotPasswordForm(w http.ResponseWriter, r *http.Request
 	// obligaba a rehacer el OAuth. Solo se transporta: quien valida es
 	// redirectAfterLogin.
 	returnTo := r.URL.Query().Get("return_to")
-	backToLogin := `<p class="alt"><a class="btn-link" href="` +
+	// Con una passkey se entra sin contraseña, y quien tiene una puede no saberlo:
+	// el enlace de reseteo de una cuenta por @usuario va a su buzón de Sytue, que sin
+	// entrar no se lee (ADR 0041). La frase es FIJA y sale igual en el formulario y
+	// en «enlace enviado», exista la cuenta o no: no enumera nada.
+	backToLogin := `<p class="fp hint">` + html.EscapeString(i18n.T(loc, "forgot.passkey_hint")) + `</p>` +
+		`<p class="alt"><a class="btn-link" href="` +
 		html.EscapeString(withReturnTo("/login/", returnTo)) + `">` +
 		html.EscapeString(i18n.T(loc, "login.back")) + `</a></p>`
 	if r.URL.Query().Get("sent") == "1" {

@@ -674,6 +674,28 @@ export const cs: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Na zrušení je pozdě; zpráva už byla odeslána',
   'scheduled.timeUpdated': 'Čas aktualizován',
   'scheduled.rescheduleGone': 'Na změnu času je pozdě; zpráva už byla odeslána',
+  'scheduled.skippedTitle': 'Neodejdou',
+  'scheduled.skippedTraspaso':
+    'Neodesláno: zrušeno při přesunu vaší pošty do trezoru nebo při jeho vyprázdnění. Pokud je zpráva stále potřeba, napište ji znovu.',
+  'scheduled.skippedDudoso':
+    'Možná byla odeslána. Než ji napíšete znovu, zkontrolujte odeslanou poštu.',
+  'scheduled.skippedCancelando':
+    'Ruší se: odsud neodejde a zruší se, jakmile server pro odesílání odpoví.',
+  'scheduled.skippedNoVale': 'Odsud ji nelze odeslat.',
+  'scheduled.skippedDiscard': 'Odebrat ze seznamu',
+  'scheduled.skippedDiscardError': 'Ze seznamu ji nelze odebrat. Zkuste to později.',
+  'scheduled.skippedNotice': 'V části Naplánovaná odeslání je co zkontrolovat.',
+  'scheduled.skippedView': 'Zobrazit',
+  'scheduled.retainedTitle': 'Ze serveru, neodeslané',
+  'scheduled.retainedBody':
+    'Byly ve frontě serveru, když se vaše pošta přesouvala do trezoru, a samy neodejdou.',
+  'scheduled.retainedSend': 'Odeslat',
+  'scheduled.retainedConfirmNow': 'Zpráva se odešle hned.',
+  'scheduled.retainedConfirmAt': 'Zpráva se odešle {date}.',
+  'scheduled.retainedQueued': 'Hotovo: zpráva odejde v naplánovaný čas.',
+  'scheduled.retainedAlready':
+    'Odeslání už bylo vyžádáno, odsud nebo z jiného zařízení, a znovu ho vyžádat nelze.',
+  'scheduled.retainedError': 'Zprávu se nepodařilo odeslat. Zkuste to později.',
   'labels.title': 'Štítky',
   'labels.whatTitle': 'Co je štítek',
   'labels.whatBody':

@@ -1651,7 +1651,7 @@ func (z *zonaEdicion) cajaCursor() (x, arriba, alto float32) {
 	if i := z.e.lineaDe(m, z.e.cur); i >= 0 {
 		l := m.Lineas[i]
 		tam := l.tamEn(z.e.cur.O)
-		return l.XDe(z.e.cur.O), l.Base - ascensoFigtree*tam, altoFuenteDe(tam)
+		return l.XDe(z.e.cur.O), l.Base - ascensoLetra*tam, altoFuenteDe(tam)
 	}
 	return 0, arriba, alto
 }

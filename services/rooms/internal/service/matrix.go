@@ -169,6 +169,11 @@ func (s *Service) BootstrapMatrixStorageForIdentity(ctx context.Context, actor, 
 	if !domain.StorageProduct(product) || !version.Valid() {
 		return MatrixBootstrap{}, domain.ErrInvalidInput
 	}
+	// Antes de cualquier llamada: a un producto retirado no se le crea ni se le
+	// reanuda (resumeStorageUser) el usuario de almacenamiento, ni se le hacen salas.
+	if err := productoConMatrix(ctx, product, "arranque"); err != nil {
+		return MatrixBootstrap{}, err
+	}
 	if err := s.matrixNativeActor(ctx, actor); err != nil {
 		return MatrixBootstrap{}, err
 	}

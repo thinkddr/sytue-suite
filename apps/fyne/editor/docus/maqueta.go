@@ -375,7 +375,8 @@ func medidaImagen(im *rico.Imagen, ancho float32) (w, h float32) {
 	return w, h
 }
 
-// caraDe es la Figtree que corresponde al peso y a la cursiva.
+// caraDe es la cara del CONTENIDO que corresponde al peso y a la cursiva: Figtree, la
+// letra por defecto de los documentos (`tema.Doc*`), no la de la interfaz.
 //
 // ponytail: no hay Figtree negrita cursiva entre las cinco estáticas: un tramo que es las
 // dos cosas sale en negrita recta. La web tampoco la tiene —carga solo la variable
@@ -392,15 +393,15 @@ func caraDe(e rico.Estilo) fyne.Resource {
 	}
 	switch {
 	case e.Peso >= 700:
-		return tema.Negra
+		return tema.DocNegra
 	case e.Peso >= 600:
-		return tema.SemiNegra
+		return tema.DocSemiNegra
 	case e.Cursiva:
-		return tema.Cursiva
+		return tema.DocCursiva
 	case e.Peso >= 500:
-		return tema.Media
+		return tema.DocMedia
 	}
-	return tema.Regular
+	return tema.DocRegular
 }
 
 // alturas son la subida y la bajada de una pieza respecto a la línea base, con su

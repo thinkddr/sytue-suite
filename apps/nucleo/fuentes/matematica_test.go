@@ -42,6 +42,6 @@ func TestMatematicaEsLaReleasePortableConSuLicencia(t *testing.T) {
 		}
 	}
 	if slices.Contains(Nombres, Matematica) {
-		t.Fatal("la reserva matemática no es una cara de la familia Figtree")
+		t.Fatal("la reserva matemática no es una cara de la familia de la interfaz")
 	}
 }

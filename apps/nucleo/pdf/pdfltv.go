@@ -390,7 +390,8 @@ func crlDeAlguno(der []byte, cadena []*x509.Certificate) bool {
 // ocspDeAlguno: la respuesta habla de alguno de los certificados (mismo número de
 // serie y mismo emisor por nombre).
 func ocspDeAlguno(der []byte, cadena []*x509.Certificate) bool {
-	r, err := ocsp.ParseResponse(der, nil)
+	sin, _ := ocspSinCertificados(der)
+	r, err := ocsp.ParseResponse(sin, nil)
 	if err != nil {
 		return false
 	}

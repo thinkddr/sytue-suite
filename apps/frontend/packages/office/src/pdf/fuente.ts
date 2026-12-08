@@ -47,6 +47,11 @@ export interface FuentePdf {
   /** Sin servidor (la bóveda): lo que solo hace el servidor no se ofrece. */
   readonly local: boolean;
   contenido: (clave?: string) => Promise<Contenido>;
+  /**
+   * Abrir con certificado (Adobe.PubSec): el `.p12` en base64 y su contraseña → la
+   * ficha que desde entonces se pasa como `clave`, igual que una contraseña.
+   */
+  certificado: (pkcs12: string, clavePkcs12: string) => Promise<string>;
   /** Un lote de páginas («1-4») en SVG: número de página → SVG. */
   render: (
     paginas: string,
@@ -68,7 +73,8 @@ export interface FuentePdf {
     pagina: number,
     clave?: string,
   ) => Promise<{ propuestas: PropuestaCampo[] | null }>;
-  adjunto: (nombre: string, clave?: string) => Promise<Blob>;
+  /** `cual`: de los que se llaman igual, cuál (`Adjunto.cual`). */
+  adjunto: (nombre: string, clave?: string, cual?: number) => Promise<Blob>;
   /** Comparar con OTRO documento de la misma fuente, por su ruta. */
   comparar: (otra: string) => Promise<{ diferencias: DiferenciaPagina[] | null; iguales: boolean }>;
   compararVisual: (otra: string, tolerancia: number) => Promise<ComparacionVisual>;
@@ -94,6 +100,8 @@ export function fuenteDelServidor(path: string): FuentePdf {
   return {
     local: false,
     contenido: (clave) => api.contenido(path, clave),
+    certificado: async (pkcs12, clavePkcs12) =>
+      (await api.certificado(path, pkcs12, clavePkcs12)).clave,
     render: (paginas, escala, clave) => api.render(path, paginas, escala, clave),
     texto: (clave) => api.texto(path, clave),
     aplicar: (cuerpo) => api.aplicar({ path, ...cuerpo }),
@@ -103,7 +111,7 @@ export function fuenteDelServidor(path: string): FuentePdf {
     buscarTexto: (busqueda, clave) => api.buscarTexto(path, busqueda, clave),
     exportarDatos: (clave) => api.exportarDatos(path, clave),
     detectarCampos: (pagina, clave) => api.detectarCampos(path, pagina, clave),
-    adjunto: (nombre, clave) => api.adjunto(path, nombre, clave),
+    adjunto: (nombre, clave, cual) => api.adjunto(path, nombre, clave, cual),
     comparar: (otra) => api.comparar(path, otra),
     compararVisual: (otra, tolerancia) => api.compararVisual(path, otra, tolerancia),
     compararVisualPagina: (otra, pagina, tolerancia) =>

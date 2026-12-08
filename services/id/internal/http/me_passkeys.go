@@ -42,10 +42,14 @@ func (s *Server) ultimaPasskeyBloquea(r *http.Request, userID string) bool {
 // handleMePasskeyDelete — DELETE /api/v1/webauthn/credentials/{id} — retira una
 // passkey propia. El `{id}` es el de `GET /webauthn/credentials`, y el store acota
 // por usuario, así que un identificador ajeno no borra nada.
+//
+// Pide identificación reciente, como el alta (webauthnUserReciente): quitar una
+// passkey retira también sus sobres de la clave de desbloqueo, y con la sesión sola
+// una robada podía forzar a la persona a empezar de cero.
 func (s *Server) handleMePasskeyDelete(w http.ResponseWriter, r *http.Request) {
-	subject, ok := s.webauthnUser(r)
-	if !ok {
-		httpx.Fail(w, r, httpx.ErrUnauthorized)
+	subject, err := s.webauthnUserReciente(r)
+	if err != nil {
+		httpx.Fail(w, r, err)
 		return
 	}
 	id := chi.URLParam(r, "id")
@@ -61,7 +65,7 @@ func (s *Server) handleMePasskeyDelete(w http.ResponseWriter, r *http.Request) {
 
 	var borrada bool
 	ctx := r.Context()
-	err := s.store.InTx(ctx, func(q pg.Querier) error {
+	err = s.store.InTx(ctx, func(q pg.Querier) error {
 		var e error
 		borrada, e = s.store.DeleteCredentialForUser(ctx, q, subject, id)
 		return e

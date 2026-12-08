@@ -862,7 +862,7 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
               onClick={() => setPestanaActiva('capas')}
               class={`flex flex-1 items-center justify-center gap-1.5 border-b-2 py-2 text-xs font-medium transition-colors ${
                 pestanaActiva === 'capas'
-                  ? 'bg-surface border-primary text-primary-text font-bold'
+                  ? 'bg-surface border-primary text-primary-text font-semibold'
                   : 'text-text-muted hover:text-text border-transparent'
               }`}
             >
@@ -874,7 +874,7 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
               onClick={() => setPestanaActiva('insertar')}
               class={`flex flex-1 items-center justify-center gap-1.5 border-b-2 py-2 text-xs font-medium transition-colors ${
                 pestanaActiva === 'insertar'
-                  ? 'bg-surface border-primary text-primary-text font-bold'
+                  ? 'bg-surface border-primary text-primary-text font-semibold'
                   : 'text-text-muted hover:text-text border-transparent'
               }`}
             >
@@ -886,7 +886,7 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
               onClick={() => setPestanaActiva('paginas')}
               class={`flex flex-1 items-center justify-center gap-1.5 border-b-2 py-2 text-xs font-medium transition-colors ${
                 pestanaActiva === 'paginas'
-                  ? 'bg-surface border-primary text-primary-text font-bold'
+                  ? 'bg-surface border-primary text-primary-text font-semibold'
                   : 'text-text-muted hover:text-text border-transparent'
               }`}
             >
@@ -898,7 +898,7 @@ export function EditorApp({ siteId, locale, administra }: EditorAppProps): JSX.E
               onClick={() => setPestanaActiva('sitio')}
               class={`flex flex-1 items-center justify-center gap-1.5 border-b-2 py-2 text-xs font-medium transition-colors ${
                 pestanaActiva === 'sitio'
-                  ? 'bg-surface border-primary text-primary-text font-bold'
+                  ? 'bg-surface border-primary text-primary-text font-semibold'
                   : 'text-text-muted hover:text-text border-transparent'
               }`}
             >

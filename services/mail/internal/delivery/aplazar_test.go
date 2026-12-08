@@ -69,6 +69,12 @@ func planDe(user string) store.PlanDeEntrada {
 // El correo para un plan de entrada de Matrix que ya nadie reclama espera; el de
 // un plan de la bóveda, el de Matrix aún honrada y el que no va por la entrada
 // privada entran como siempre. A Rooms solo se le pregunta por un plan de Matrix.
+//
+// Una época privada sin ningún plan también espera, sin preguntar a Rooms: la
+// admisión no tiene con qué cifrar y, sin aplazar en RCPT, fallaba en DATA con un
+// 451 para el mensaje entero.
+//
+// VISTO EN ROJO (2026-12-06): época sin plan todavía: quiero aplazar por "sin_plan": <nil>.
 func TestAplazarSoloLoQueQuedariaIlegible(t *testing.T) {
 	retirada := callaccess.ErrStorageMatrixRetired
 	for name, c := range map[string]struct {
@@ -85,19 +91,23 @@ func TestAplazarSoloLoQueQuedariaIlegible(t *testing.T) {
 		"Matrix aún honrada":                  {plan: planDe(usuarioMatrix), autoridad: autoridadDe(usuarioMatrix), pregunta: true},
 		"plan de la bóveda":                   {plan: planDe(usuarioBoveda), err: retirada},
 		"cuenta sin entrada privada":          {plan: store.PlanDeEntrada{Scope: ambitoAplazado}, err: retirada},
-		"época sin plan todavía":              {plan: store.PlanDeEntrada{Scope: ambitoAplazado, Privada: true}, err: retirada},
+		"época sin plan todavía":              {plan: store.PlanDeEntrada{Scope: ambitoAplazado, Privada: true}, err: retirada, motivo: MotivoSinPlan},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var registro bytes.Buffer
 			rooms := &roomsFijo{autoridad: c.autoridad, err: c.err}
 			in := &Inbound{autoridad: rooms, planes: &planesFijos{plan: c.plan}, logger: slog.New(slog.NewTextHandler(&registro, nil))}
 			err := in.Aplazar(t.Context(), cuenta)
-			if c.motivo == "" {
+			switch {
+			case c.motivo == "":
 				if err != nil {
 					t.Fatalf("aplazado sin motivo: %v", err)
 				}
-			} else if !errors.Is(err, ErrAplazada) || !strings.Contains(err.Error(), c.motivo) {
+			case !errors.Is(err, ErrAplazada) || !strings.Contains(err.Error(), c.motivo):
 				t.Fatalf("quiero aplazar por %q: %v", c.motivo, err)
+			case errors.Is(err, ErrRoomsNoContesta) != (c.motivo == MotivoSinRespuesta):
+				// Solo la caída de Rooms se contesta como un fallo al decidir (451).
+				t.Fatalf("aplazado por %q, ¿Rooms no contesta? %v: %v", c.motivo, errors.Is(err, ErrRoomsNoContesta), err)
 			}
 			if got := len(rooms.preguntas) == 1; got != c.pregunta {
 				t.Fatalf("preguntas a Rooms: %v", rooms.preguntas)

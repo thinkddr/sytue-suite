@@ -128,9 +128,7 @@ export function PanelSitio({
         <div class="flex flex-col gap-4">
           {/* Colores principales */}
           <div>
-            <h4 class="text-text-muted mb-2 text-[11px] font-semibold tracking-wider uppercase">
-              Paleta de colores
-            </h4>
+            <h4 class="text-text-muted mb-2 text-xs font-semibold">Paleta de colores</h4>
             <div class="flex flex-col gap-2.5">
               {[
                 { k: 'primary', label: 'Color primario' },
@@ -234,9 +232,7 @@ export function PanelSitio({
 
           {/* Radios de borde */}
           <div>
-            <h4 class="text-text-muted mb-2 text-[11px] font-semibold tracking-wider uppercase">
-              Radios de esquina (px)
-            </h4>
+            <h4 class="text-text-muted mb-2 text-xs font-semibold">Radios de esquina (px)</h4>
             <div class="grid grid-cols-3 gap-2">
               {(['sm', 'md', 'lg'] as const).map((r) => (
                 <div key={r}>
@@ -334,9 +330,7 @@ export function PanelSitio({
       {subPestana === 'seo' && (
         <div class="flex flex-col gap-3">
           <div class="flex items-center justify-between">
-            <h4 class="text-text-muted text-[11px] font-semibold tracking-wider uppercase">
-              Datos comerciales y SEO
-            </h4>
+            <h4 class="text-text-muted text-xs font-semibold">Datos comerciales y SEO</h4>
             <button
               type="button"
               onClick={handleCopiarDatosLegales}

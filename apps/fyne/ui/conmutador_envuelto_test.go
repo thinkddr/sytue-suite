@@ -12,12 +12,13 @@ import (
 	"fyne.io/fyne/v2/test"
 )
 
-// Chromium, Onboarding/Switch reales, Figtree y rem16 (2026-10-04):
-// etiqueta natural315.21875x22 y móvil266x44; carril36x20 y hueco10.
+// Chromium, Onboarding/Switch reales, rem16 (2026-10-04; la etiqueta, re-medida el
+// 2026-12-06 con IBM Plex Sans): etiqueta natural 318.921875x22 y móvil 266x44; carril
+// 36x20 y hueco 10.
 func TestElConmutadorReparteLaEtiquetaSinAlterarElCarril(t *testing.T) {
 	const rotulo = "IVA mensual (gran empresa o devolución mensual)"
 	c := NuevoConmutador(rotulo, nil)
-	for _, caso := range []struct{ limite, ancho, alto float32 }{{0, 361.21875, 22}, {458, 361.21875, 22}, {266, 312, 44}} {
+	for _, caso := range []struct{ limite, ancho, alto float32 }{{0, 364.921875, 22}, {458, 364.921875, 22}, {266, 312, 44}} {
 		c.AnchoEtiqueta = caso.limite
 		m := c.MinSize()
 		if math.Abs(float64(m.Width-caso.ancho)) > .3 || m.Height != caso.alto {

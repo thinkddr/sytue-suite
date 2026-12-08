@@ -101,7 +101,8 @@ func (s *Server) handleAdminCloseUser(w http.ResponseWriter, r *http.Request) {
 			"This is the only owner of the organisation: name another owner first."))
 		return
 	case err != nil:
-		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
+		// Cerrar por administración sigue esperando a Rooms (store.CloseUser).
+		httpx.Fail(w, r, errorDeRevocacion(err))
 		return
 	case !cerrada:
 		httpx.Fail(w, r, httpx.ErrConflict.WithMessage("This account was already closed."))

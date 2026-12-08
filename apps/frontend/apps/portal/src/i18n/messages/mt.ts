@@ -765,7 +765,7 @@ export const mt: AppCatalog<typeof en> = {
     'Kodiċi jew ċavetta tas-sigurtà flimkien mal-password iżommu lil ħaddieħor barra.',
   'firstSteps.recovery.title': 'Żid mod biex tirkupra l-kont tiegħek',
   'firstSteps.recovery.body':
-    "Email oħra jew numru tal-mowbajl biex terġa' tidħol jekk tinsa l-password.",
+    'Passkey jew email barra minn Sytue, biex terġa’ tidħol jekk tinsa l-password.',
   'firstSteps.photo.title': 'Żid ritratt tal-profil',
   'firstSteps.photo.body': 'Biex il-kollegi jagħrfuk fl-email, fiċ-chats u fil-laqgħat.',
   'firstSteps.install.title': 'Installa Sytue One',

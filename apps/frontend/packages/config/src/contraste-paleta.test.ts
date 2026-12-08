@@ -8,8 +8,9 @@
  * del oscuro. El texto pide 4,5:1; los contornos, el foco y los indicadores, 3:1
  * (WCAG 1.4.3 y 1.4.11).
  *
- * En el traslúcido el fondo es un degradado: cada medida se toma en sus tres paradas y
- * bajo la luz cálida, y vale la PEOR.
+ * En el traslúcido el fondo fue un degradado y cada medida se toma en sus tres paradas y
+ * bajo la luz cálida, y vale la PEOR. Desde el ADR 0092 el lienzo es plano y las tres
+ * paradas valen lo mismo; la cuenta se conserva por si un color nuevo vuelve a separarlas.
  *
  * `MEDIDAS=1 bun test contraste-paleta` imprime la tabla (docs/design.md §2.1 la cita).
  *
@@ -255,13 +256,6 @@ function medidas(t: Paleta, lienzo: Color, masContraste = false): [string, numbe
   ];
 }
 
-/** Los fondos sobre los que se mide una apariencia: uno, salvo el degradado traslúcido. */
-function lienzos(t: Paleta, traslucido: boolean): Color[] {
-  if (!traslucido) return [t('bg')];
-  const paradas = ['workspace-blue', 'workspace-middle', 'workspace-mint'].map((n) => t(n));
-  return [...paradas, ...paradas.map((p) => sobre(t('workspace-warm'), p))];
-}
-
 const MODOS: [string, string | undefined][] = [
   // nombre y bloque del modo en petróleo
   ['claro', undefined],
@@ -333,14 +327,9 @@ function minimoDeApp(nombre: string, rotulo: string, minimo: number): number {
 /** La peor razón de cada medida entre los fondos de la apariencia. */
 function peores(nombre: string, bloques: string[]): [string, number, number][] {
   const t = paleta(bloques);
-  const porLienzo = lienzos(t, nombre.includes('traslúcido')).map((l) =>
-    medidas(t, l, nombre.endsWith(CONTRASTE)),
-  );
-  return porLienzo[0]!.map(([rotulo, minimo], i) => [
-    rotulo,
-    minimo,
-    Math.min(...porLienzo.map((m) => m[i]![2])),
-  ]);
+  // Un solo fondo por apariencia: el lienzo es `bg`, plano, también en el traslúcido
+  // (ADR 0092). Antes se medía contra las tres paradas de su degradado y se tomaba la peor.
+  return medidas(t, t('bg'), nombre.endsWith(CONTRASTE));
 }
 
 for (const [nombre, bloques] of APARIENCIAS) {
@@ -457,14 +446,10 @@ for (const [nombre, bloques] of APARIENCIAS) {
 for (const [nombre, bloques] of APARIENCIAS) {
   test(`cada color de usuario se lee en ${nombre}`, () => {
     const t = paleta(bloques);
-    // Contra la hoja y la hoja elevada, y contra el lienzo cuando es liso. El degradado
-    // del traslúcido no lleva contenido suelto: todo va sobre su cristal.
-    const traslucido = nombre.includes('traslúcido');
-    const fondos = lienzos(t, traslucido).flatMap((l) => [
-      ...(traslucido ? [] : [l]),
-      sobre(t('surface'), l),
-      sobre(t('surface-raised'), l),
-    ]);
+    // Contra el lienzo, la hoja y la hoja elevada. El lienzo es liso en las tres
+    // apariencias (ADR 0092), así que el traslúcido también se mide contra el suyo.
+    const lienzo = t('bg');
+    const fondos = [lienzo, sobre(t('surface'), lienzo), sobre(t('surface-raised'), lienzo)];
     const blanco: Color = [255, 255, 255, 1];
     const cortas = PALETA_DE_USUARIO.flatMap(({ id, valor }) => {
       const c = color(valor);

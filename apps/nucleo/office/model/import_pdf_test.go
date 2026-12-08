@@ -9,6 +9,7 @@
 package model
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -118,6 +119,27 @@ func TestImportPDFSinTextoLoDiceClaro(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "OCR") {
 		t.Errorf("el mensaje no orienta sobre por qué: %v", err)
+	}
+}
+
+// Un formulario XFA dinámico trae una hoja de «espere» sin texto: lo que se
+// importa son las páginas que genera su plantilla.
+func TestImportPDFXFADinamicoTraeSusPaginas(t *testing.T) {
+	plantilla := `<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="f" layout="tb">` +
+		`<draw w="3in" h="0.5in"><value><text>Solicitud de alta</text></value></draw></subform></template>`
+	objs := []string{
+		`<< /Type /Catalog /Pages 2 0 R /NeedsRendering true /AcroForm << /Fields [] /XFA [(template) 5 0 R] >> >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 4 0 R >>`,
+		"<< /Length 0 >>\nstream\n\nendstream",
+		"<< /Length " + strconv.Itoa(len(plantilla)) + " >>\nstream\n" + plantilla + "\nendstream",
+	}
+	res, err := Import("formulario.pdf", pdftest.Minimo(t, `<< /Size 6 /Root 1 0 R >>`, objs))
+	if err != nil {
+		t.Fatalf("Import: %v", err)
+	}
+	if !strings.Contains(res.Content, "Solicitud de alta") {
+		t.Errorf("contenido = %q", res.Content)
 	}
 }
 

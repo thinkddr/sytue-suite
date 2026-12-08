@@ -9,6 +9,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -51,6 +52,8 @@ func (p *Pantalla) Abrir(doc *Documento) {
 	p.doc = doc
 	p.Contenido, p.visor, p.hojas, p.textos = nil, nil, nil, nil
 	p.PideClave, p.ErrorClave, p.Aviso, p.Error, p.Copia = false, "", "", "", ""
+	p.olvidarCertificado()
+	p.rechazo = nil
 	p.PaginaActual, p.Ajuste = 1, AjusteAncho
 	p.zonas, p.camposNuevos = nil, nil
 	p.olvidarTramos()
@@ -108,17 +111,21 @@ func (p *Pantalla) cargar(clave string) {
 				return
 			}
 			if err != nil {
-				if api.PDFPideClave(err) {
+				switch {
+				case api.PDFPideClave(err):
 					// La web no dice nada más: vuelve a enseñar el formulario, con el
 					// error que hubiera (ninguno, porque `cargar` lo limpia).
 					p.PideClave, p.ErrorClave = true, p.Error
-				} else {
+				case api.PDFPideCertificado(err):
+					p.PideCertificado, p.ErrorClave = true, p.Error
+				default:
 					p.Estado, p.Error = p.estadoDeError(err), p.mensajeDeError(err, "pdf.error.open")
 				}
 				p.Recomponer()
 				return
 			}
 			p.PideClave, p.claveUsada = false, clave
+			p.olvidarCertificado()
 			p.PonerContenido(c)
 		})
 	}()
@@ -208,22 +215,39 @@ func (p *Pantalla) cargarTexto(listo func([][]Fragmento)) {
 	}()
 }
 
-// preguntarSiInvalidaFirmas atiende el 409 de un PDF firmado que no se puede
-// anexar: se pregunta, como en la web, y solo con un sí se repite permitiendo
-// que las firmas se pierdan. Dice si se encargó.
+// confirmacionesAlAplicar son los 409 que se preguntan, como en la web, y con un sí
+// se repiten con el campo que da permiso: un PDF firmado que no se puede anexar
+// (las firmas se pierden) y una imagen de la zona a censurar que no se puede
+// censurar píxel a píxel (se quita entera).
+type confirmacionAlAplicar struct{ codigo, campo, valor, pregunta, boton string }
+
+var confirmacionesAlAplicar = []confirmacionAlAplicar{
+	{"pdf_invalidates_signatures", "invalidar_firmas", "1", "pdf.signatures.invalidate.confirm", "pdf.signatures.invalidate.apply"},
+	{"pdf_redaction_unreadable_image", "imagenes_ilegibles", "quitar", "pdf.redact.unreadable.confirm", "pdf.redact.unreadable.apply"},
+}
+
+// preguntarSiInvalidaFirmas atiende esos 409: se pregunta, y solo con un sí se repite
+// con el permiso. Dice si se encargó.
 func (p *Pantalla) preguntarSiInvalidaFirmas(err error, c api.PDFCambio, mensaje string, hecho func(bool)) bool {
 	var e *api.Error
-	if !errors.As(err, &e) || e.Code() != "pdf_invalidates_signatures" || c.Campos["invalidar_firmas"] != "" {
+	if !errors.As(err, &e) {
 		return false
 	}
+	i := slices.IndexFunc(confirmacionesAlAplicar, func(x confirmacionAlAplicar) bool {
+		return x.codigo == e.Code() && c.Campos[x.campo] == ""
+	})
+	if i < 0 {
+		return false
+	}
+	conf := confirmacionesAlAplicar[i]
 	p.Recomponer()
-	p.confirmarO(p.t("pdf.signatures.invalidate.confirm"), p.t("pdf.signatures.invalidate.apply"), func() {
+	p.confirmarO(p.t(conf.pregunta), p.t(conf.boton), func() {
 		otra := c
 		otra.Campos = maps.Clone(c.Campos)
 		if otra.Campos == nil {
 			otra.Campos = map[string]string{}
 		}
-		otra.Campos["invalidar_firmas"] = "1"
+		otra.Campos[conf.campo] = conf.valor
 		p.Aplicar(otra, mensaje, hecho)
 	}, func() {
 		if hecho != nil {
@@ -244,7 +268,7 @@ func (p *Pantalla) Aplicar(c api.PDFCambio, mensaje string, hecho func(bool)) {
 		}
 		return
 	}
-	p.Trabajando, p.Error = true, ""
+	p.Trabajando, p.Error, p.rechazo = true, "", nil
 	p.Recomponer()
 	go func() {
 		ctx, parar := context.WithTimeout(p.ctx, plazo)
@@ -260,11 +284,7 @@ func (p *Pantalla) Aplicar(c api.PDFCambio, mensaje string, hecho func(bool)) {
 				return
 			}
 			if err != nil {
-				p.Error = p.mensajeDeError(err, "pdf.error.apply")
-				p.Recomponer()
-				if hecho != nil {
-					hecho(false)
-				}
+				p.falloAlAplicar(err, hecho)
 				return
 			}
 			p.Aviso = p.avisoDe(r, mensaje)
@@ -291,6 +311,19 @@ func (p *Pantalla) Aplicar(c api.PDFCambio, mensaje string, hecho func(bool)) {
 	}()
 }
 
+// falloAlAplicar enseña el fallo de un cambio que no se aplicó y, si es un valor que el
+// formulario no admite, señala ese campo debajo de él en el panel.
+func (p *Pantalla) falloAlAplicar(err error, hecho func(bool)) {
+	p.Error = p.mensajeDeError(err, "pdf.error.apply")
+	if p.rechazo = campoRechazado(err); p.rechazo != nil && p.panel != nil {
+		p.panel.Recomponer()
+	}
+	p.Recomponer()
+	if hecho != nil {
+		hecho(false)
+	}
+}
+
 // avisoDe es el texto de la franja verde tras aplicar. Reconocer cuenta lo que hizo, y
 // hay que decirlo: de veinte páginas se pueden reconocer doce y saltar ocho.
 func (p *Pantalla) avisoDe(r api.PDFAplicado, mensaje string) string {
@@ -307,6 +340,14 @@ func (p *Pantalla) avisoDe(r api.PDFAplicado, mensaje string) string {
 			partes = append(partes, p.tv("pdf.saved.ocr.skipped", i18n.Vars{"count": s}))
 		}
 	}
+	// Lo que salió distinto de lo pedido se dice: letras con otra fuente, imágenes de la
+	// zona que se quitaron enteras.
+	if n, _ := strconv.Atoi(r.Cabecera.Get("X-Sytue-Letras-Sustituidas")); n > 0 {
+		partes = append(partes, p.tv("pdf.saved.lettersSubstituted", i18n.Vars{"count": n}))
+	}
+	if n, _ := strconv.Atoi(r.Cabecera.Get("X-Sytue-Imagenes-Quitadas")); n > 0 {
+		partes = append(partes, p.tv("pdf.saved.imagesRemoved", i18n.Vars{"count": n}))
+	}
 	// Un PDF/A que deja de serlo, o que baja de nivel, se dice (como en la web).
 	switch r.Cabecera.Get("X-Sytue-PDFA") {
 	case "perdido":
@@ -314,11 +355,41 @@ func (p *Pantalla) avisoDe(r api.PDFAplicado, mensaje string) string {
 	case "rebajado":
 		partes = append(partes, p.tv("pdf.saved.pdfa.downgraded", nil))
 	}
+	partes = append(partes, p.avisoDeLTV(r.Cabecera)...)
 	return strings.Join(append(partes, deCopia), " · ")
+}
+
+// avisoDeLTV es lo que la validación a largo plazo cuenta en sus cabeceras (`textosDeLTV`
+// de la web): cuántas firmas, cuánto se preguntó y, sobre todo, lo que falta y por qué.
+func (p *Pantalla) avisoDeLTV(h http.Header) []string {
+	firmas := h.Get("X-Sytue-Ltv-Firmas")
+	if firmas == "" {
+		return nil
+	}
+	cuenta := func(clave, cabecera string) string {
+		n, _ := strconv.Atoi(cabecera)
+		return p.tv(clave, i18n.Vars{"count": n})
+	}
+	partes := []string{cuenta("pdf.saved.ltv", firmas)}
+	if n, _ := strconv.Atoi(h.Get("X-Sytue-Ltv-Preguntados")); n > 0 {
+		partes = append(partes, cuenta("pdf.saved.ltv.asked", h.Get("X-Sytue-Ltv-Preguntados")))
+	}
+	if n, _ := strconv.Atoi(h.Get("X-Sytue-Ltv-Sin-Revocacion")); n > 0 {
+		partes = append(partes, cuenta("pdf.saved.ltv.missing", h.Get("X-Sytue-Ltv-Sin-Revocacion")))
+		if h.Get("X-Sytue-Ltv-En-Linea") != "true" {
+			partes = append(partes, p.tv("pdf.saved.ltv.offline", nil))
+		}
+	}
+	if h.Get("X-Sytue-Ltv-Sellado") == "true" {
+		partes = append(partes, p.tv("pdf.saved.ltv.stamped", nil))
+	}
+	return partes
 }
 
 // erroresPDF son los códigos que se traducen a lo que le pasa a quien está delante
 // (`ERRORES` de `errores.ts`). Sin el mapa, la pantalla enseñaría «download_failed».
+//
+//nolint:gosec // G101: son códigos de error («pdf_certificate_password») y claves de catálogo, no credenciales.
 var erroresPDF = map[string]string{
 	"download_failed":          "pdf.error.download",
 	"upload_failed":            "pdf.error.upload",
@@ -353,13 +424,20 @@ var erroresPDF = map[string]string{
 	"pdf_signature_org_closed":  "pdf.error.signatureRequest.orgClosed",
 	"pdf_signature_blocks_full": "pdf.error.signatureRequest.blocksFull",
 	"pdf_unknown_letters":       "pdf.error.unknownLetters",
+	"pdf_letter_unavailable":    "pdf.error.letterUnavailable",
 	"pdf_xfa_dynamic":           "pdf.error.xfaDynamic",
+	"pdf_field_invalid":         "pdf.error.fieldInvalid",
 	// Lo que el motor no sabe abrir: antes todo era `bad_request` con una frase en inglés.
 	"pdf_not_pdf":                "pdf.error.notPdf",
 	"pdf_unreadable":             "pdf.error.unreadable",
 	"pdf_encryption_unsupported": "pdf.error.encryption",
-	"pdf_unsupported":            "pdf.error.unsupported",
-	"payload_too_large":          "pdf.error.tooLarge",
+	// Abrir con certificado (Adobe.PubSec); la contraseña del .p12 sale también al firmar.
+	"pdf_certificate_password":      "pdf.error.certificatePassword",
+	"pdf_certificate_not_recipient": "pdf.error.notRecipient",
+	"pdf_not_certificate_encrypted": "pdf.error.notCertificateEncrypted",
+	"pdf_recipient_unusable":        "pdf.error.recipientUnusable",
+	"pdf_unsupported":               "pdf.error.unsupported",
+	"payload_too_large":             "pdf.error.tooLarge",
 	// Reconocer, firmar y archivar: el motor los rechaza con su código propio.
 	"pdf_already_has_text":     "pdf.error.ocr.alreadyText",
 	"pdf_ocr_empty":            "pdf.error.ocr.empty",
@@ -367,6 +445,10 @@ var erroresPDF = map[string]string{
 	"pdf_certify_signed":       "pdf.error.certifySigned",
 	"pdf_signature_too_large":  "pdf.error.signatureTooLarge",
 	"pdf_archive_not_possible": "pdf.error.archive",
+	// Añadir validación a largo plazo: sin firmas, o el sello de documento sin autoridad.
+	"pdf_no_signatures":          "pdf.error.noSignatures",
+	"pdf_timestamp_unconfigured": "pdf.error.timestampUnconfigured",
+	"pdf_timestamp_unavailable":  "pdf.error.timestampUnavailable",
 	// Con el PDF en la bóveda, lo que el motor del dispositivo aún no hace.
 	"pdf_local_unavailable": "pdf.vault.unavailable",
 }
@@ -480,6 +562,7 @@ func (p *Pantalla) Callar() {
 func (p *Pantalla) Cargar() {
 	p.doc, p.Contenido, p.visor, p.hojas, p.textos = nil, nil, nil, nil, nil
 	p.PideClave, p.Aviso, p.Error, p.Copia = false, "", "", ""
+	p.olvidarCertificado()
 	p.Estado = editor.Cargando
 	p.Recomponer()
 }

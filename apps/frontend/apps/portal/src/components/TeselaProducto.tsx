@@ -150,7 +150,7 @@ export function TeselaProducto({
         <span class="flex w-full min-w-0 flex-col gap-0.5">
           <span class="flex items-center justify-between gap-1">
             <span class="text-text-muted truncate font-semibold">{nombre}</span>
-            <span class="text-text-muted bg-bg-subtle border-border shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium tracking-wider uppercase">
+            <span class="text-text-muted bg-bg-subtle border-border shrink-0 rounded border px-1.5 py-0.5 text-xs font-medium">
               {t('launcher.disabled')}
             </span>
           </span>

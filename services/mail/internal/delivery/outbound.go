@@ -126,6 +126,7 @@ func (out *Outbound) Submit(ctx context.Context, msg SubmitMessage) error {
 			From:       msg.From,
 			Recipients: rcpts,
 			BlobKey:    p.blobKey,
+			Subject:    env.Subject,
 		}
 		if err := out.store.Enqueue(ctx, o); err != nil {
 			return fmt.Errorf("delivery: encolar para %s: %w", domainName, err)
@@ -315,11 +316,15 @@ func (out *Outbound) SubmitAuto(ctx context.Context, from string, recipients []s
 		return err
 	}
 	for domainName, rcpts := range groupByDomain(recipients) {
+		// AutoSubmitted: de su retraso no se avisa a la cuenta, que no lo escribió
+		// (QueueWorker.tocaAvisarRetraso).
 		o := &domain.OutboundMessage{
-			AccountID:  p.accountID,
-			From:       from,
-			Recipients: rcpts,
-			BlobKey:    p.blobKey,
+			AccountID:     p.accountID,
+			From:          from,
+			Recipients:    rcpts,
+			BlobKey:       p.blobKey,
+			Subject:       p.env.Subject,
+			AutoSubmitted: true,
 		}
 		if err := out.store.Enqueue(ctx, o); err != nil {
 			return fmt.Errorf("delivery: encolar autorespuesta para %s: %w", domainName, err)

@@ -339,7 +339,7 @@ func (b *Bienvenida) cabecera(v tema.Variante, ancho float32) (fyne.CanvasObject
 	cuenta := b.t("dashboard.modulesCount", i18n.Vars{"active": contar(len(b.Activos)), "total": contar(len(b.Modulos))})
 	tc := ui.NuevaTecla(cuenta, tema.TextoXS, ui.SemiNegrita)
 	tc.Fondo, tc.Tinta, tc.Borde = "bg-subtle", "text-muted", "border"
-	tc.RellenoX, tc.RellenoY, tc.Radio = CuentaPX, CuentaPY, tema.RadioPill
+	tc.RellenoX, tc.RellenoY, tc.Radio = CuentaPX, CuentaPY, tema.RadioSM
 	mc := tc.MinSize()
 	wt := ui.Truncar(titulo, saludo, h4, peso, max(anchoIzq-mc.Width-HuecoDos, 0))
 	frase := ui.NuevoParrafo(b.t("dashboard.subtitle"), tema.TextoXS, ui.Normal, "text-muted", v)

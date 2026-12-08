@@ -369,7 +369,9 @@ func (s *Store) IniciarSupresionRGPD(ctx context.Context, orgID, id, actorID str
 		if len(bloquean) > 0 {
 			return ErrUnicoAdministrador
 		}
-		if _, err := s.CloseUser(ctx, q, sol.SubjectUserID, actorID, "rgpd:"+sol.ID); err != nil {
+		// La pide la persona, no es un corte de seguridad: no espera a Rooms
+		// (revocarCuentaSinEsperar). Quien necesite cortar ya, suspende antes.
+		if _, err := s.cerrarCuenta(ctx, q, sol.SubjectUserID, actorID, "rgpd:"+sol.ID, true); err != nil {
 			return err
 		}
 		for _, sql := range credencialesSQL {

@@ -370,7 +370,13 @@ func classifyMailIngressOrSubmission(req *http.Request, subpath, content string,
 	case strings.HasPrefix(subpath, "ingress/") && req.Method == http.MethodPost:
 		name := strings.TrimPrefix(subpath, "ingress/")
 		switch name {
-		case "challenge", "apply", "pending", "revalidate", "body", "enrollment":
+		// «inspect» va aquí porque el receptor compartido (ingress.Worker) lo pide ANTES de
+		// reclamar cada entrega nueva (prepareHandoff): sin él, la web rechazaba la
+		// operación y ningún correo entrante llegaba a reclamarse, en silencio —el error
+		// no sube de RunReceiver—. Es una lectura del estado de UNA tarea del propio
+		// ámbito, como «pending». El traspaso entre dispositivos («handoff/body») sigue
+		// sin estar en la web: quien lo necesite lo añade con su flujo completo.
+		case "challenge", "apply", "pending", "revalidate", "body", "enrollment", "inspect":
 			out.Operation = "mail.ingress." + name
 			return out, nil
 		default:

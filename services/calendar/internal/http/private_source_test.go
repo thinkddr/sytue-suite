@@ -2,13 +2,17 @@
 package calendarhttp
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -113,6 +117,64 @@ func TestCalendarPrivateSourcePortRejectsForeignProductOrTenantBeforeStore(t *te
 	for _, foreign := range []storage.Scope{{Tenant: "foreign", Subject: "alice", Product: "calendar"}, {Tenant: "acme", Subject: "alice", Product: "contacts"}} {
 		if _, err := port.State(ctx, foreign); !errors.Is(err, pg.ErrPrivateStorageScope) || fixture.calls != 0 {
 			t.Fatal("foreign port scope reached Calendar store", err, fixture.calls)
+		}
+	}
+}
+
+// calendarSnapshotReadFixture es una fuente de Calendar ya congelada en `epoch` por una
+// app antigua, con un almacén que sirve su copia. Cuenta cada llamada.
+type calendarSnapshotReadFixture struct {
+	calls int
+	epoch string
+}
+
+var calendarSnapshotReadScope = storage.Scope{Tenant: "acme", Subject: "alice", Product: "calendar"}
+
+func (f *calendarSnapshotReadFixture) PrivateStorageState(context.Context, string) (storage.AppMigrationState, error) {
+	f.calls++
+	started := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	return storage.AppMigrationState{Version: 1, LegacyMigrationState: storage.LegacyMigrationState{Scope: calendarSnapshotReadScope, Mode: "frozen", Epoch: f.epoch, Rows: 1, StartedAt: &started}}, nil
+}
+
+func (f *calendarSnapshotReadFixture) PrivateStorageSourcePage(_ context.Context, _ string, epoch uuid.UUID, _ storage.LegacySourceCursor, _ int) (storage.StreamSourcePage, error) {
+	f.calls++
+	return storage.StreamSourcePage{Scope: calendarSnapshotReadScope, Epoch: epoch.String()}, nil
+}
+
+func (f *calendarSnapshotReadFixture) OpenPrivateStorageSource(_ context.Context, _ string, _ uuid.UUID, kind, id string) (storage.StreamSourceRow, io.ReadCloser, error) {
+	f.calls++
+	body := []byte(`{"uid":"retenido"}`)
+	sum := sha256.Sum256(body)
+	return storage.StreamSourceRow{Kind: kind, ID: id, Size: int64(len(body)), SHA256: hex.EncodeToString(sum[:])}, io.NopCloser(bytes.NewReader(body)), nil
+}
+
+// Una fuente congelada sigue sirviendo su copia (las filas y el cuerpo de cada una).
+// Una app nativa ya instalada sin la fase A del ADR 0091 (la v4.0.26, la última
+// publicada el 2026-12-06) con la importación a Matrix a medias solo sale de su fallo,
+// dentro de la app, terminándola: esa vista ofrece «Reintentar» y nada más. En la
+// historia visible el comienzo de Calendar no congelaba; la anterior no se ha visto,
+// así que Calendar no es la excepción. Este test se retira cuando haya publicada una
+// release con la fase A, no antes.
+//
+// VISTO EN ROJO (2026-12-06), montando httpx.PrivateStorageMatrixRetired en lugar de
+// handlers.Page y handlers.Body: «Calendar dejó de servir la copia congelada
+// /12345678-1234-1234-1234-123456789abc/rows 410
+// {"error":{"code":"private_storage_matrix_retired","message":"This app version copies
+// your data to an encryption the apps no longer use. Update the app: your data stays
+// on the server, unchanged."}} 0», y lo mismo con /12345678-1234-1234-1234-123456789abc/source/object/42.
+func TestCalendarPrivateSourceKeepsFrozenSnapshotForInstalledApps(t *testing.T) {
+	epoch := "12345678-1234-1234-1234-123456789abc"
+	fixture := &calendarSnapshotReadFixture{epoch: epoch}
+	router := chi.NewRouter()
+	mountCalendarPrivateSource(router, fixture)
+	for i, read := range []struct{ path, want string }{
+		{"/" + epoch + "/rows", `"epoch":"` + epoch + `"`},
+		{"/" + epoch + "/source/object/42", `{"uid":"retenido"}`},
+	} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, calendarSourceRequest(t, calendarSnapshotReadScope, http.MethodGet, "/private-storage/migration"+read.path, ""))
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), read.want) || fixture.calls != i+1 {
+			t.Error("Calendar dejó de servir la copia congelada", read.path, w.Code, w.Body.String(), fixture.calls)
 		}
 	}
 }

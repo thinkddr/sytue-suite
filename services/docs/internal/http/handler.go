@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/listaconfianza"
 	"git.sytue.eu/sytue/one/apps/nucleo/resource"
 	"git.sytue.eu/sytue/one/platform/pkg/auditlog"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
@@ -69,6 +70,13 @@ type Deps struct {
 	// FirmaAnclas son las raíces contra las que se verifican las firmas de un PDF
 	// recibido. nil = sin decidir la confianza (pdfverificar.go).
 	FirmaAnclas *x509.CertPool
+	// RevocacionEnLinea pregunta la revocación al emisor cuando el PDF no la trae
+	// (NuevaRevocacionEnLinea, ADR 0093). nil = no se sale a la red.
+	RevocacionEnLinea *domain.RevocacionEnLinea
+	// ListaUE es la lista de confianza de la UE (nil = apagada) y RaicesSistema,
+	// confiar también en el almacén del sistema (ADR 0094).
+	ListaUE       *listaconfianza.Almacen
+	RaicesSistema bool
 
 	// PublicURL es la raíz pública de Sytue Docs; la necesita el catálogo WOPI.
 	PublicURL string
@@ -149,6 +157,11 @@ type Handler struct {
 	sello domain.OpcionesSello
 	// firmaAnclas: ver Deps.FirmaAnclas.
 	firmaAnclas *x509.CertPool
+	// revocacion: ver Deps.RevocacionEnLinea.
+	revocacion *domain.RevocacionEnLinea
+	// listaUE y raicesSistema: ver Deps.ListaUE.
+	listaUE       *listaconfianza.Almacen
+	raicesSistema bool
 	// firmas guarda las firmas con el certificado del sistema entre sus dos pasos.
 	firmas almacenFirmas
 	// peticionesFirma y ficheros son «Pedir firma» (pdfpedirfirma.go). ficheros es
@@ -237,6 +250,9 @@ func New(d Deps) *Handler {
 		drive:                  d.Drive,
 		sello:                  d.Sello,
 		firmaAnclas:            d.FirmaAnclas,
+		revocacion:             d.RevocacionEnLinea,
+		listaUE:                d.ListaUE,
+		raicesSistema:          d.RaicesSistema,
 		firmas:                 d.Store,
 		ficheros:               ficherosDe(d.Drive),
 		peticionesFirma:        d.Store,
@@ -371,7 +387,9 @@ func (h *Handler) Mount(r chi.Router) {
 		pr.Post("/api/v1/pdf/form", h.pdfFormulario)
 		pr.Post("/api/v1/pdf/protect", h.pdfProteger)
 		pr.Post("/api/v1/pdf/sign", h.pdfFirmar)
-		pr.Post("/api/v1/pdf/verify", h.pdfVerificar) // las firmas de un PDF recibido
+		pr.Post("/api/v1/pdf/verify", h.pdfVerificar)        // las firmas de un PDF recibido
+		pr.Post("/api/v1/pdf/ltv", h.pdfValidacion)          // validación a largo plazo (/DSS)
+		pr.Post("/api/v1/pdf/certificate", h.pdfCertificado) // abrir lo cifrado con certificado
 		// La firma con el certificado del SISTEMA, en dos pasos (ADR 0051): aquí se
 		// prepara y se completa, y entre medias firma el equipo de la persona.
 		pr.Post("/api/v1/pdf/sign/prepare", h.pdfFirmaPreparar)

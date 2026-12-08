@@ -769,7 +769,7 @@ export const en = {
   'firstSteps.mfa.body': 'A code or a security key on top of your password keeps others out.',
   'firstSteps.recovery.title': 'Add a way to recover your account',
   'firstSteps.recovery.body':
-    'A second email or a mobile number to get back in if you forget your password.',
+    'A passkey or an email outside Sytue, to get back in if you forget your password.',
   'firstSteps.photo.title': 'Add a profile photo',
   'firstSteps.photo.body': 'So your colleagues recognise you in mail, chats and meetings.',
   'firstSteps.install.title': 'Install Sytue One',

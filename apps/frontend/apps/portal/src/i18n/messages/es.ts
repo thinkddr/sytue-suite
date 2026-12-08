@@ -777,7 +777,7 @@ export const es: AppCatalog<typeof en> = {
     'Un código o una llave de seguridad además de la contraseña deja fuera a los demás.',
   'firstSteps.recovery.title': 'Añade una forma de recuperar tu cuenta',
   'firstSteps.recovery.body':
-    'Otro correo o un móvil para volver a entrar si olvidas la contraseña.',
+    'Una clave de acceso o un correo fuera de Sytue, para volver a entrar si olvidas la contraseña.',
   'firstSteps.photo.title': 'Pon una foto de perfil',
   'firstSteps.photo.body':
     'Para que tus compañeros te reconozcan en el correo, los chats y las reuniones.',

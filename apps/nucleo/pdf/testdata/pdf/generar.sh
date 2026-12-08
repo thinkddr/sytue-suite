@@ -24,7 +24,7 @@
 #
 #   * El firmador del NAVEGADOR (`packages/office/src/pdf/dispositivo`, ADR 0086,
 #     «Firmar en el dispositivo»), con el `.p12` de prueba de
-#     `platform/pkg/pkcs12/testdata/clasico.p12` (`anclas/empresa-pruebas.crt` es su
+#     `apps/nucleo/pkcs12/testdata/clasico.p12` (`anclas/empresa-pruebas.crt` es su
 #     certificado, autofirmado, solo el público): `firmado-en-el-dispositivo.pdf` es
 #     `firma-valida-flujos.pdf` con una segunda firma invisible (B-B) anexada por ese
 #     código TypeScript, y `firmado-en-el-dispositivo-visible-con-sello.pdf` es

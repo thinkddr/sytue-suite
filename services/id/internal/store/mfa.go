@@ -178,7 +178,8 @@ func (s *Store) DeleteRecoveryCodes(ctx context.Context, q pg.Querier, userID st
 
 // ResetUserMFA borra TODO el segundo factor del usuario (TOTP + passkeys WebAuthn +
 // códigos de recuperación) y baja mfa_enabled, para que re-enrole desde cero. Es la
-// contrapartida admin del desenrolamiento self-service.
+// contrapartida admin del desenrolamiento self-service. Con las passkeys se van sus
+// sobres de la clave de desbloqueo, con la misma lápida que al quitar una a mano.
 //
 // Aislamiento por tenant (anti-IDOR): comprueba EN LA MISMA operación que el
 // usuario es miembro de orgID; si no, devuelve ErrNotFound sin tocar nada (no se
@@ -199,6 +200,17 @@ func (s *Store) ResetUserMFA(ctx context.Context, q pg.Querier, orgID, userID st
 	}
 	if _, err := q.Exec(ctx, `DELETE FROM webauthn_credentials WHERE user_id = $1`, userID); err != nil {
 		return errf("ResetUserMFA.webauthn", err)
+	}
+	// Los sobres de la clave de desbloqueo de esas passkeys se van con ellas, igual
+	// que al quitar una a mano (DeleteCredentialForUser): un autenticador perdido, que
+	// es por lo que se pide esto, sí podría abrirlos. Y si eran los únicos, queda la
+	// lápida con la huella de la clave: sin ninguna fila, el siguiente inicio de
+	// sesión creaba otra clave en silencio y las bóvedas de Drive y Mail dejaban de
+	// abrirse. Con la huella, un navegador que aún tiene la clave vuelve a cerrar el
+	// sobre con ella, y uno que no la tiene ofrece empezar de cero tras confirmar.
+	// No se borran filas de e2e_unlock_envelopes a mano.
+	if err := s.retirarSobresSinPasskey(ctx, q, userID); err != nil {
+		return err
 	}
 	if _, err := q.Exec(ctx, `DELETE FROM mfa_recovery_codes WHERE user_id = $1`, userID); err != nil {
 		return errf("ResetUserMFA.recovery", err)

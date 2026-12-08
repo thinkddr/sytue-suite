@@ -19,6 +19,7 @@ package cifrado
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 
 	"fyne.io/fyne/v2"
@@ -67,16 +68,68 @@ type AplicacionRegistrosConfig[R PrivateRepository] struct {
 	// desde la app del producto. SoltarEn(servicio) es la de todos los servicios de
 	// registros.
 	Soltar SoltarFuente
+	// Atajos van en la fuente retenida y en el fallo de leer su modo: lo que la persona
+	// puede hacer sin los datos de esta app (FuenteRetenidaConfig.Atajos). Los pasa el
+	// Hub, cuya vista tapa la portada entera: «Mi cuenta» y «Tus datos», en la web.
+	Atajos []AtajoRetenida
 }
 
 // SoltarFuente pide al servidor volver a los datos de antes de congelar.
 type SoltarFuente func(context.Context, api.Session, storage.Scope) error
 
-// SoltarEn es «soltar la fuente» contra la raíz de un servicio (Suite.URL).
+// SoltarEn es «soltar la fuente» contra la raíz de un servicio (Suite.URL). Suelta solo
+// la época que fija la primera petición de cada pulsación de «Soltar» (epocaVista): la
+// que había cuando la persona marcó la casilla y pulsó. Si el servicio pide identificarse
+// otra vez y quien llama repite con el mismo contexto (registros.soltarFuente), se pide
+// esa misma época, no la que haya al volver de Sytue ID: el servidor la compara en el
+// mismo paso que suelta (api.SoltarFuentePrivada) y, si ya es otra, no suelta nada.
+//
+// La vista de registros solo enseña el modo (ModoFuente no devuelve la época, y sus
+// implementaciones viven en los anfitriones), así que la época se fija al pulsar y no al
+// enseñar la vista. Desde que los servicios de registros no aceptan el comienzo de la
+// copia (ADR 0091, fase C), en ese rato la época solo puede soltarse, no cambiar por otra.
 func SoltarEn(servicio string) SoltarFuente {
 	return func(ctx context.Context, session api.Session, scope storage.Scope) error {
-		return api.SoltarFuentePrivada(ctx, servicio, session, scope)
+		vista := epocaVistaDe(ctx)
+		if !vista.fijada {
+			state, err := api.FuentePrivada(ctx, servicio, session, scope)
+			if err != nil {
+				return err
+			}
+			if state.Mode == FuenteLegacy {
+				return nil
+			}
+			vista.epoca, vista.fijada = state.Epoch, true
+		}
+		return api.SoltarFuentePrivada(ctx, servicio, session, scope, vista.epoca)
 	}
+}
+
+// epocaVista es la época que suelta una pulsación de «Soltar»: la fija la primera
+// petición (SoltarEn) y la repiten las de después en esa misma pulsación. Va en el
+// contexto porque SoltarFuente es la firma con la que los anfitriones montan sus apps de
+// registros; una pulsación corre en una sola goroutine (fuenteRetenida.soltar no deja
+// otra a la vez), así que no necesita cerrojo.
+type epocaVista struct {
+	epoca  string
+	fijada bool
+}
+
+type claveEpocaVista struct{}
+
+// conEpocaVista abre una pulsación: las peticiones con el contexto devuelto sueltan la
+// misma época.
+func conEpocaVista(ctx context.Context) context.Context {
+	return context.WithValue(ctx, claveEpocaVista{}, &epocaVista{})
+}
+
+// epocaVistaDe es la época de la pulsación de `ctx`; sin pulsación abierta, una suelta,
+// que fija la de ahora y vale para una sola petición.
+func epocaVistaDe(ctx context.Context) *epocaVista {
+	if vista, ok := ctx.Value(claveEpocaVista{}).(*epocaVista); ok {
+		return vista
+	}
+	return &epocaVista{}
 }
 
 // AplicacionRegistros elige por cuenta entre la API y la fuente retenida. Sus métodos
@@ -111,6 +164,7 @@ func NuevaAplicacionRegistros[R PrivateRepository](cfg AplicacionRegistrosConfig
 		sinSesion: func() fyne.CanvasObject {
 			return ui.NuevaPaginaSinSesionCon(translate, func() { go func() { _ = suite.Entrar(context.Background()) }() })
 		},
+		atajos: slices.Clone(cfg.Atajos),
 	}
 	app := &AplicacionRegistros[R]{host: host}
 	suite.AlCambiar(func(sesion.Estado) { fyne.Do(host.adoptar) })
@@ -162,6 +216,8 @@ type registros struct {
 	slot          *fyne.Container
 	// sinSesion es la página de quien no ha entrado, con su «Iniciar sesión».
 	sinSesion func() fyne.CanvasObject
+	// atajos van en la fuente retenida y en el fallo (AplicacionRegistrosConfig.Atajos).
+	atajos []AtajoRetenida
 
 	owner   auth.IdentitySnapshot
 	inside  bool
@@ -265,7 +321,7 @@ func (h *registros) decidido(life context.Context, owner auth.IdentitySnapshot, 
 		h.mu.Lock()
 		h.destino, h.para = destinoRetenida, owner
 		h.mu.Unlock()
-		retenida := FuenteRetenidaConfig{Translate: h.translate, Modo: modo, Reintentar: h.decidir, Contexto: life}
+		retenida := FuenteRetenidaConfig{Translate: h.translate, Modo: modo, Reintentar: h.decidir, Contexto: life, Atajos: h.atajos}
 		if h.devolver != nil {
 			retenida.Soltar = h.soltarFuente
 		}
@@ -291,8 +347,14 @@ func (h *registros) decidido(life context.Context, owner auth.IdentitySnapshot, 
 // soltarFuente es la salida de la fuente retenida: el servidor vuelve a los datos de
 // antes de congelar y la cuenta va por la API. Si el servicio pide identificarse otra
 // vez, se abre Sytue ID (prompt=login, max_age=0) y se repite una vez, para la MISMA
-// cuenta. La persona ya lo confirmó en la vista; el servicio exige además la
-// confirmación en el cuerpo. Corre fuera del hilo de la interfaz.
+// cuenta y la MISMA época (conEpocaVista). La persona ya lo confirmó en la vista; el
+// servicio exige además la confirmación en el cuerpo. Corre fuera del hilo de la
+// interfaz.
+//
+// Si la fuente ya no está en esa época (api.ErrFuenteCambiada), no se soltó nada y no se
+// repite: soltar la de ahora sería perder lo escrito en ella sin que nadie lo haya visto.
+// Se vuelve a mirar, como la puerta de Drive (PuertaBoveda.soltarRetenida): la vista
+// enseña lo de ahora con la casilla sin marcar, o la API si ya está en `legacy`.
 func (h *registros) soltarFuente(ctx context.Context) error {
 	if h.devolver == nil {
 		return ErrPrivateResources
@@ -305,6 +367,7 @@ func (h *registros) soltarFuente(ctx context.Context) error {
 		return auth.ErrAuthorizationChanged
 	}
 	scope := storage.Scope{Tenant: owner.Organization, Subject: owner.Subject, Product: h.product}
+	ctx = conEpocaVista(ctx)
 	err := h.devolver(ctx, h.session(owner), scope)
 	if errors.Is(err, api.ErrReautenticacion) && h.reidentificar != nil {
 		if errEntrar := h.reidentificar(ctx); errEntrar != nil {
@@ -316,8 +379,8 @@ func (h *registros) soltarFuente(ctx context.Context) error {
 		err = h.devolver(ctx, h.session(owner), scope)
 	}
 	if errors.Is(err, api.ErrFuenteCambiada) {
-		// Otro dispositivo congeló otra vez entre leer la época y soltarla: una vez más.
-		err = h.devolver(ctx, h.session(owner), scope)
+		h.dispatch(func() { h.soltada(owner) }) //nolint:contextcheck // Volver a mirar vive con la cuenta, no con esta petición del panel.
+		return nil
 	}
 	if err != nil {
 		return err
@@ -365,8 +428,8 @@ func (h *registros) avisarSoltada() {
 	}
 }
 
-// soltada: la fuente de `owner` ya es legacy. Se vuelve a decidir, que ahora monta la
-// vista sobre la API.
+// soltada: la fuente de `owner` ya es legacy, o cambió de época y no se soltó. Se vuelve
+// a decidir, que monta la vista sobre la API o enseña la fuente retenida de ahora.
 func (h *registros) soltada(owner auth.IdentitySnapshot) {
 	if h.cerrado || h.life == nil || h.owner != owner {
 		return
@@ -388,7 +451,9 @@ func (h *registros) fallar() {
 	h.mu.Unlock()
 	vacio := ui.NuevoVacio(h.translate("error.connection"), "")
 	vacio.Tono = ui.VacioError // DS-06: es un fallo, no una lista vacía
-	vacio.Accion = ui.NuevoBoton(h.translate("action.retry"), h.decidir)
+	// Con los atajos debajo: este fallo tapa la vista entera, como la fuente retenida, y
+	// lo que no depende del servicio que no contesta tiene que seguir a mano.
+	vacio.Accion = conAtajos(ui.NuevoBoton(h.translate("action.retry"), h.decidir), h.atajos)
 	h.enseñar(vacio)
 }
 

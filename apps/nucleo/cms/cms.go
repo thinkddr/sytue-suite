@@ -41,9 +41,11 @@ import (
 	"bytes"
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/sha3"
 	"crypto/subtle"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -53,6 +55,9 @@ import (
 	"math/big"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/brainpool"
+	"git.sytue.eu/sytue/one/apps/nucleo/ed448"
 )
 
 // OID de CMS, de los atributos y de los algoritmos (RFC 5652, RFC 5035, RFC 5758).
@@ -67,6 +72,12 @@ var (
 	oidSHA256 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 1}
 	oidSHA384 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 2}
 	oidSHA512 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 3}
+
+	// El resumen de Ed448 en CMS: SHAKE256 de 512 bits, con el largo en los
+	// parámetros (RFC 8419 §2.3) o sin ellos (RFC 8702 §2).
+	oidSHAKE256    = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 12}
+	oidSHAKE256Len = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 18}
+	oidEd25519     = asn1.ObjectIdentifier{1, 3, 101, 112}
 
 	oidRSAEncryption   = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 1, 1}
 	oidRSAPSS          = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 1, 10}
@@ -276,9 +287,9 @@ func retag(der []byte, tag byte) []byte {
 
 // signatureOID elige el algoritmo de firma a partir del tipo de clave.
 //
-// Ed25519 queda fuera a propósito: ni CAdES ni PAdES lo admiten, y su crypto.Signer
-// exige el mensaje entero en vez del digest, que es justo lo contrario de lo que
-// permite firmar contra un HSM remoto.
+// EdDSA queda fuera a propósito al FIRMAR: su crypto.Signer exige el mensaje entero
+// en vez del digest, que es justo lo contrario de lo que permite firmar contra un
+// HSM remoto. Lo recibido con EdDSA sí se verifica ([comprobarEdDSA]).
 func signatureOID(pub crypto.PublicKey) (asn1.ObjectIdentifier, error) {
 	switch pub.(type) {
 	case *rsa.PublicKey:
@@ -339,11 +350,18 @@ type Signature struct {
 	// ResumenDebil: la firma resume con SHA-1. Solo sale de [InspectRecibida] y
 	// [InspectEncapsulatedRecibida]; el resto de la suite la rechaza.
 	ResumenDebil bool
+	// ClaveCorta: la clave RSA del firmante mide menos de 1024 bits. Igual que
+	// ResumenDebil, solo sale de lo recibido.
+	ClaveCorta bool
 	// CRLs y OCSPs son los datos de revocación que la firma trae DENTRO (el campo
 	// crls del SignedData y el atributo firmado adbe-revocationInfoArchival), en
 	// DER y sin comprobar: quién los firmó y qué dicen lo decide quien llama.
 	CRLs, OCSPs [][]byte
 }
+
+// Debil dice si la firma se apoya en algo que ya no resiste: SHA-1 o una clave RSA
+// de menos de 1024 bits. Se comprueba y cuadra, pero no es plenamente válida.
+func (s *Signature) Debil() bool { return s.ResumenDebil || s.ClaveCorta }
 
 // Verify comprueba una firma CMS desprendida sobre content y devuelve quién la
 // hizo. Verifica, en este orden: que el resumen firmado es el de content, que la
@@ -450,7 +468,7 @@ func integridad(sd signedData, content []byte, tipo asn1.ObjectIdentifier, legad
 		return nil, err
 	}
 
-	hash, err := resumenDe(si.DigestAlgorithm.Algorithm, legado)
+	hash, err := resumenDelFirmante(si.DigestAlgorithm, legado)
 	if err != nil {
 		return nil, err
 	}
@@ -462,13 +480,14 @@ func integridad(sd signedData, content []byte, tipo asn1.ObjectIdentifier, legad
 		if !tipo.Equal(oidData) {
 			return nil, errors.New("cms: la firma no lleva atributos firmados")
 		}
-		if err := comprobarValor(signer, si, hash, content); err != nil {
+		if err := comprobarValorDe(signer, si, hash, content, legado); err != nil {
 			return nil, err
 		}
 		return &Signature{
 			Signer: signer, Certificates: certs, Value: si.Signature,
 			TimestampToken: selloDe(si.UnsignedAttrs), SinAtributosFirmados: true,
-			ResumenDebil: hash == crypto.SHA1, CRLs: crls, OCSPs: ocsps,
+			ResumenDebil: hash == crypto.SHA1, ClaveCorta: legado && claveRSACorta(signer),
+			CRLs: crls, OCSPs: ocsps,
 		}, nil
 	}
 	attrs, err := parseAttributes(si.SignedAttrs)
@@ -486,19 +505,23 @@ func integridad(sd signedData, content []byte, tipo asn1.ObjectIdentifier, legad
 	}
 
 	// Lo firmado es el SET OF de atributos, no el [0] con el que viaja.
-	if err := comprobarValor(signer, si, hash, retag(si.SignedAttrs.FullBytes, 0x31)); err != nil {
+	if err := comprobarValorDe(signer, si, hash, retag(si.SignedAttrs.FullBytes, 0x31), legado); err != nil {
 		return nil, err
 	}
 	c2, o2 := revocacionArchivada(attrs)
 	return &Signature{
 		Signer: signer, SigningTime: signingTime(attrs), Certificates: certs,
 		Value: si.Signature, TimestampToken: selloDe(si.UnsignedAttrs),
-		ResumenDebil: hash == crypto.SHA1, CRLs: append(crls, c2...), OCSPs: append(ocsps, o2...),
+		ResumenDebil: hash == crypto.SHA1, ClaveCorta: legado && claveRSACorta(signer),
+		CRLs: append(crls, c2...), OCSPs: append(ocsps, o2...),
 	}, nil
 }
 
 // comprobarValor verifica el valor de la firma de un SignerInfo sobre `datos`.
 func comprobarValor(signer *x509.Certificate, si signerInfo, hash crypto.Hash, datos []byte) error {
+	if eddsa, err := comprobarEdDSA(signer, si.SignatureAlgorithm, datos, si.Signature); eddsa {
+		return err
+	}
 	if hash == crypto.SHA1 {
 		return comprobarSHA1(signer, si.SignatureAlgorithm, datos, si.Signature)
 	}
@@ -507,6 +530,61 @@ func comprobarValor(signer *x509.Certificate, si signerInfo, hash crypto.Hash, d
 		return err
 	}
 	return comprobarFirma(signer, algo, si.SignatureAlgorithm, hash, datos, si.Signature)
+}
+
+// comprobarEdDSA verifica Ed25519 y Ed448 (RFC 8419). EdDSA firma los datos
+// enteros, sin resumir antes: el resumen del SignerInfo solo cuenta en
+// message-digest. Dice también si la clave o la firma eran EdDSA, porque entonces
+// nadie más tiene que mirarla.
+func comprobarEdDSA(signer *x509.Certificate, alg algorithmIdentifier, datos, firma []byte) (bool, error) {
+	clave25519, es25519 := signer.PublicKey.(ed25519.PublicKey)
+	clave448, es448 := ed448.ClavePublica(signer.RawSubjectPublicKeyInfo)
+	var cuadra bool
+	switch {
+	case es25519 && alg.Algorithm.Equal(oidEd25519):
+		cuadra = ed25519.Verify(clave25519, datos, firma)
+	case es448 && alg.Algorithm.Equal(ed448.OID):
+		cuadra = ed448.Verify(clave448, datos, firma)
+	case es25519 || es448 || alg.Algorithm.Equal(oidEd25519) || alg.Algorithm.Equal(ed448.OID):
+		return true, errors.New("cms: la firma EdDSA no es del algoritmo de la clave")
+	default:
+		return false, nil
+	}
+	if !cuadra {
+		return true, fmt.Errorf("%w: la firma EdDSA no cuadra", ErrNoCorresponde)
+	}
+	return true, nil
+}
+
+// shake256de512 es SHAKE256 con 512 bits de salida, el resumen de Ed448. No es un
+// crypto.Hash de la biblioteca —no tiene New ni Size—: se resume con [resumir], y
+// ninguna firma que no sea EdDSA lo acepta (verifyAlgorithm no lo conoce).
+const shake256de512 = crypto.Hash(1000)
+
+// resumenDelFirmante es resumenDe con el algoritmo entero, que en SHAKE256 lleva el
+// largo de la salida.
+func resumenDelFirmante(alg algorithmIdentifier, legado bool) (crypto.Hash, error) {
+	switch {
+	case alg.Algorithm.Equal(oidSHAKE256) && len(alg.Parameters.FullBytes) == 0:
+		return shake256de512, nil
+	case alg.Algorithm.Equal(oidSHAKE256Len):
+		var bits int
+		if rest, err := asn1.Unmarshal(alg.Parameters.FullBytes, &bits); err != nil || len(rest) != 0 || bits != 512 {
+			return 0, errors.New("cms: SHAKE256 con una salida que no es de 512 bits")
+		}
+		return shake256de512, nil
+	}
+	return resumenDe(alg.Algorithm, legado)
+}
+
+// resumir es el resumen de `datos` con h, también con [shake256de512].
+func resumir(h crypto.Hash, datos []byte) []byte {
+	if h == shake256de512 {
+		return sha3.SumSHAKE256(datos, 64)
+	}
+	r := h.New()
+	r.Write(datos)
+	return r.Sum(nil)
 }
 
 // confiar construye la cadena del firmante hasta opts.Roots con los intermedios
@@ -638,7 +716,7 @@ func certificadosDe(crudo []byte) ([]*x509.Certificate, error) {
 		if uno.Class != asn1.ClassUniversal || uno.Tag != asn1.TagSequence {
 			continue // [1] v1AttrCert, [2] v2AttrCert, [3] other: no son X.509
 		}
-		cert, err := x509.ParseCertificate(uno.FullBytes)
+		cert, err := brainpool.ParseCertificate(uno.FullBytes)
 		if err != nil {
 			if primero == nil {
 				primero = fmt.Errorf("cms: los certificados incrustados no se pueden leer: %w", err)
@@ -722,9 +800,7 @@ func checkMessageDigest(attrs []attribute, hash crypto.Hash, content []byte) err
 	if _, err := asn1.Unmarshal(v, &declared); err != nil {
 		return fmt.Errorf("cms: message-digest ilegible: %w", err)
 	}
-	h := hash.New()
-	h.Write(content)
-	if subtle.ConstantTimeCompare(declared, h.Sum(nil)) != 1 {
+	if subtle.ConstantTimeCompare(declared, resumir(hash, content)) != 1 {
 		return fmt.Errorf("%w: el contenido no es el que se firmó", ErrNoCorresponde)
 	}
 	return nil

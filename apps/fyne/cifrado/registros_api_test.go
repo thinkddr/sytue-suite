@@ -5,7 +5,10 @@ package cifrado
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -221,6 +224,78 @@ func TestRegistrosSinModoNoEligeNada(t *testing.T) {
 	}
 }
 
+// Los atajos (en el Hub, «Mi cuenta» y «Tus datos») van con la fuente retenida y con
+// el fallo de leer su modo, que tapan la vista entera de la app; con la vista de la API
+// no hacen falta, porque esa ya los tiene.
+//
+// VISTO EN ROJO (2026-12-07), sin pasarlos en decidido: «frozen: la fuente retenida no
+// lleva el atajo»; sin pasarlos en fallar: «el fallo no lleva el atajo».
+func TestRegistrosRetenidaYFalloLlevanLosAtajos(t *testing.T) {
+	for _, c := range []struct {
+		modo  string
+		fallo error
+		lleva bool
+		que   string
+	}{
+		{"frozen", nil, true, "frozen: la fuente retenida no lleva el atajo"},
+		{"building", nil, true, "building: la fuente retenida no lleva el atajo"},
+		{"", errors.New("sin red"), true, "el fallo no lleva el atajo"},
+		{FuenteLegacy, nil, false, "la vista de la API lleva el atajo"},
+	} {
+		b := nuevoBancoRegistros(t)
+		abiertos := 0
+		b.host.atajos = []AtajoRetenida{{Etiqueta: "Tus datos", Abrir: func() { abiertos++ }}}
+		b.modos["persona-a"], b.fallo = c.modo, c.fallo
+		b.host.adoptar()
+		b.esperar()
+		atajo := atajoEn(b.enseña(), "Tus datos")
+		if (atajo != nil) != c.lleva {
+			t.Fatal(c.que)
+		}
+		if atajo == nil {
+			continue
+		}
+		fynetest.Tap(atajo)
+		if abiertos != 1 || len(b.montajes) != 0 {
+			t.Fatalf("%s: el atajo abrió %d veces o montó la API", c.modo, abiertos)
+		}
+	}
+	// El fallo sigue dejando reintentar, con el atajo debajo.
+	b := nuevoBancoRegistros(t)
+	b.host.atajos = []AtajoRetenida{{Etiqueta: "Tus datos", Abrir: func() {}}}
+	b.fallo = errors.New("sin red")
+	b.host.adoptar()
+	b.esperar()
+	if atajoEn(b.enseña(), "action.retry") == nil {
+		t.Fatal("con el atajo, el fallo ya no deja reintentar")
+	}
+}
+
+// La app los recibe en su configuración y los enseña con la fuente retenida.
+//
+// VISTO EN ROJO (2026-12-07), sin copiarlos de la configuración: «la fuente retenida
+// de la app no lleva el atajo de su configuración».
+func TestAplicacionRegistrosPasaLosAtajosDeSuConfiguracion(t *testing.T) {
+	s := suiteConCuenta(t)
+	app, err := NuevaAplicacionRegistros(AplicacionRegistrosConfig[*MailApplicationRepository]{
+		Matrix: PrivateApplicationConfig[*MailApplicationRepository]{Suite: s, Product: "hub", Translate: func(k string) string { return k }},
+		Modo:   (&modoDePrueba{modo: "frozen"}).leer,
+		API:    func(Cuenta) (ApplicationView, error) { return ApplicationView{Object: widget.NewLabel("api")}, nil },
+		Atajos: []AtajoRetenida{{Etiqueta: "Tus datos", Abrir: func() {}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { fyne.DoAndWait(app.Close) })
+	fyne.DoAndWait(app.Start)
+	hastaQue(t, "una fuente congelada no enseña la fuente retenida", func() bool { return enseñaRetenida(app) })
+	fyne.DoAndWait(func() {
+		if atajoEn(app.Objeto(), "Tus datos") == nil {
+			t.Error("la fuente retenida de la app no lleva el atajo de su configuración")
+		}
+	})
+}
+
 // Fuera de la sesión no se pregunta nada: la app enseña su página de «Iniciar sesión»,
 // que ya no es la de Matrix.
 //
@@ -297,15 +372,17 @@ func TestRegistrosVolverAEntrarNoReviveLaVistaVieja(t *testing.T) {
 }
 
 // «Soltar la fuente» desde la fuente retenida: solo para la cuenta que la enseña, con
-// una reidentificación si el servicio la pide y para la MISMA cuenta, y otro intento si
-// la época cambió entre leerla y soltarla; después la cuenta pasa a la API.
+// una reidentificación si el servicio la pide y para la MISMA cuenta y la MISMA época
+// (las dos peticiones llevan la pulsación de epocaVista); después la cuenta pasa a la API.
 func TestRegistrosSoltarLaFuenteVuelveALaAPI(t *testing.T) {
 	b := nuevoBancoRegistros(t)
 	b.modos["persona-a"] = "frozen"
 	var llamadas []storage.Scope
-	respuestas := []error{api.ErrReautenticacion, api.ErrFuenteCambiada, nil}
-	b.host.devolver = func(_ context.Context, _ api.Session, scope storage.Scope) error {
+	var vistas []*epocaVista
+	respuestas := []error{api.ErrReautenticacion, nil}
+	b.host.devolver = func(ctx context.Context, _ api.Session, scope storage.Scope) error {
 		llamadas = append(llamadas, scope)
+		vistas = append(vistas, epocaVistaDe(ctx))
 		err := respuestas[0]
 		respuestas = respuestas[1:]
 		if err == nil {
@@ -326,8 +403,11 @@ func TestRegistrosSoltarLaFuenteVuelveALaAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := storage.Scope{Tenant: "acme", Subject: "persona-a", Product: "contacts"}
-	if reidentificaciones != 1 || len(llamadas) != 3 || llamadas[2] != want {
+	if reidentificaciones != 1 || len(llamadas) != 2 || llamadas[1] != want {
 		t.Fatalf("reidentificaciones %d, llamadas %v", reidentificaciones, llamadas)
+	}
+	if vistas[0] != vistas[1] {
+		t.Fatal("tras identificarse otra vez, la petición no lleva la época de la primera")
 	}
 	b.esperar() // soltada
 	b.esperar() // el modo nuevo
@@ -335,8 +415,96 @@ func TestRegistrosSoltarLaFuenteVuelveALaAPI(t *testing.T) {
 		t.Fatalf("montajes %d", len(b.montajes))
 	}
 	// Ya por la API: no hay nada que soltar.
-	if err := b.host.soltarFuente(context.Background()); !errors.Is(err, auth.ErrAuthorizationChanged) || len(llamadas) != 3 {
+	if err := b.host.soltarFuente(context.Background()); !errors.Is(err, auth.ErrAuthorizationChanged) || len(llamadas) != 2 {
 		t.Fatal("soltó una cuenta que no enseña la fuente retenida", err)
+	}
+}
+
+// Si la fuente ya no está en la época que se pulsó (api.ErrFuenteCambiada), no se soltó
+// nada y no se repite: repetir soltaba la época de ahora, que nadie había visto, y lo
+// escrito en ella se perdía. Se vuelve a mirar: la vista retenida se monta otra vez, con
+// la casilla sin marcar.
+//
+// VISTO EN ROJO (2026-12-06): repitiendo tras ErrFuenteCambiada, «soltó 2 veces tras
+// cambiar la época (<nil>)».
+func TestRegistrosSoltarConLaEpocaCambiadaVuelveAMirar(t *testing.T) {
+	b := nuevoBancoRegistros(t)
+	b.modos["persona-a"] = "private"
+	llamadas := 0
+	b.host.devolver = func(context.Context, api.Session, storage.Scope) error {
+		llamadas++
+		if llamadas == 1 {
+			return api.ErrFuenteCambiada
+		}
+		return nil
+	}
+	b.host.adoptar()
+	b.esperar()
+	antes := b.enseña()
+	if err := b.host.soltarFuente(context.Background()); err != nil || llamadas != 1 {
+		t.Fatalf("soltó %d veces tras cambiar la época (%v)", llamadas, err)
+	}
+	b.esperar() // volver a mirar
+	b.esperar() // el modo de ahora
+	if b.retenida() == "" || b.enseña() == antes || len(b.montajes) != 0 {
+		t.Fatal("no volvió a enseñar la fuente retenida de ahora")
+	}
+}
+
+// La época que suelta SoltarEn la fija la primera petición de la pulsación. Si el
+// servicio pide identificarse otra vez y, mientras tanto, otro dispositivo soltó esa época
+// y empezó otra, la segunda petición no suelta la nueva: ErrFuenteCambiada sin pedir nada.
+//
+// VISTO EN ROJO (2026-12-06): leyendo la época en cada petición, «tras identificarse
+// soltó la época [6ba7b810-9dad-41d1-80b4-00c04fd430c8], y la vista era
+// 12345678-1234-4234-8234-123456789abc (<nil>)».
+func TestSoltarEnRepiteLaEpocaDeLaPulsacion(t *testing.T) {
+	scope := storage.Scope{Tenant: "acme", Subject: "persona-a", Product: "contacts"}
+	const vista = "12345678-1234-4234-8234-123456789abc"
+	var (
+		mu       sync.Mutex
+		epoca    = vista
+		pedidas  []string
+		reautent = true
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/private-storage/migration":
+			empezo := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+			_ = json.NewEncoder(w).Encode(storage.LegacyMigrationState{Scope: scope, Mode: "frozen", Epoch: epoca, StartedAt: &empezo})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/private-storage/migration/release":
+			var body struct {
+				Epoch string `json:"epoch"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if reautent {
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"error":{"code":"insufficient_user_authentication"}}`))
+				return
+			}
+			pedidas = append(pedidas, body.Epoch)
+			_, _ = w.Write([]byte(`{"mode":"legacy"}`))
+		default:
+			t.Errorf("petición %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	soltar := SoltarEn(server.URL)
+	ctx := conEpocaVista(t.Context())
+	if err := soltar(ctx, nil, scope); !errors.Is(err, api.ErrReautenticacion) {
+		t.Fatal("sin reautenticación:", err)
+	}
+	// Mientras se identifica: otro dispositivo soltó esa época y empezó otra.
+	mu.Lock()
+	epoca, reautent = "6ba7b810-9dad-41d1-80b4-00c04fd430c8", false
+	mu.Unlock()
+	err := soltar(ctx, nil, scope)
+	mu.Lock()
+	defer mu.Unlock()
+	if !errors.Is(err, api.ErrFuenteCambiada) || len(pedidas) != 0 {
+		t.Fatalf("tras identificarse soltó la época %v, y la vista era %s (%v)", pedidas, vista, err)
 	}
 }
 

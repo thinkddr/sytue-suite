@@ -64,7 +64,10 @@ type glifo struct {
 	// compuesta ES el CID, que es por donde se llega al contorno sin pasar por
 	// Unicode; el SVG no lo necesita porque el navegador busca por carácter.
 	codigo uint32
-	ancho  float64 // en milésimas de em, como los guarda el PDF
+	// bruto es el código como va en la cadena, también en una compuesta: el que
+	// hay que escribir para volver a pintar ese glifo (pdfeditarabe.go).
+	bruto uint32
+	ancho float64 // en milésimas de em, como los guarda el PDF
 	// alto es el desplazamiento vertical (w1 de /W2 o /DW2, normalmente −1000)
 	// en una fuente de escritura vertical; vx y vy colocan el origen vertical
 	// respecto al horizontal (§9.2.4, §9.7.4.3).
@@ -164,7 +167,9 @@ func (f *fuentePDF) decodificar(s pdfString) []glifo {
 			c, n := f.cmap.siguiente(s[i:])
 			// §9.3.3: el espaciado de palabra va al código 32 de UN byte también
 			// en una compuesta cuya CMap lo define así.
-			out = append(out, f.glifoCompuesto(c, f.cmap.cid(c, n), n, n == 1 && c == 32))
+			g := f.glifoCompuesto(c, f.cmap.cid(c, n), n, n == 1 && c == 32)
+			g.bruto = c
+			out = append(out, g)
 			i += n
 		}
 		return out
@@ -172,16 +177,22 @@ func (f *fuentePDF) decodificar(s pdfString) []glifo {
 	if f.dosBytes {
 		for i := 0; i+1 < len(s); i += 2 {
 			c := uint32(binary.BigEndian.Uint16(s[i : i+2]))
-			out = append(out, f.glifoCompuesto(c, c, 2, false))
+			g := f.glifoCompuesto(c, c, 2, false)
+			g.bruto = c
+			out = append(out, g)
 		}
 		if len(s)%2 == 1 { // byte suelto al final: se toma como código corto
 			c := uint32(s[len(s)-1])
-			out = append(out, f.glifoCompuesto(c, c, 1, false))
+			g := f.glifoCompuesto(c, c, 1, false)
+			g.bruto = c
+			out = append(out, g)
 		}
 		return out
 	}
 	for _, b := range s {
-		out = append(out, f.glifoDe(uint32(b), b == 32))
+		g := f.glifoDe(uint32(b), b == 32)
+		g.bruto = uint32(b)
+		out = append(out, g)
 	}
 	return out
 }
@@ -204,18 +215,25 @@ func (f *fuentePDF) codificar(texto string) (pdfString, error) {
 		if !ok {
 			return nil, fmt.Errorf("pdf: la fuente de ese texto no tiene la letra «%c»", r)
 		}
-		switch {
-		case f.cmap != nil:
-			for i := f.cmap.largo(c) - 1; i >= 0; i-- {
-				out = append(out, byte((c>>(8*i))&0xFF))
-			}
-		case f.dosBytes:
-			out = append(out, byte((c>>8)&0xFF), byte(c&0xFF))
-		default:
-			out = append(out, byte(c&0xFF))
-		}
+		out = f.anexarCodigo(out, c)
 	}
 	return out, nil
+}
+
+// anexarCodigo escribe un código con los bytes que le tocan en ESTA fuente: los
+// que diga su CMap, dos en una compuesta Identity y uno en una simple.
+func (f *fuentePDF) anexarCodigo(out pdfString, c uint32) pdfString {
+	switch {
+	case f.cmap != nil:
+		for i := f.cmap.largo(c) - 1; i >= 0; i-- {
+			out = append(out, byte((c>>(8*i))&0xFF))
+		}
+	case f.dosBytes:
+		out = append(out, byte((c>>8)&0xFF), byte(c&0xFF))
+	default:
+		out = append(out, byte(c&0xFF))
+	}
+	return out
 }
 
 // tablaInversa construye el mapa carácter → código para codificar con esta fuente.
@@ -406,7 +424,7 @@ func (f *fuentePDF) glifoDe(c uint32, espacio bool) glifo {
 		g.texto = t
 		return g
 	}
-	g.texto = decodificarTextoPDF(pdfString{codigo})
+	g.texto = textoWinAnsi(codigo)
 	return g
 }
 
@@ -1428,7 +1446,7 @@ func (f *fuentePDF) runaEncodingSimple(c byte) rune {
 		return 0
 	}
 	if f.tieneBaseEncoding && c >= 0x20 {
-		return primeraRuna(decodificarTextoPDF(pdfString{c}))
+		return primeraRuna(textoWinAnsi(c))
 	}
 	return 0
 }
@@ -1692,32 +1710,10 @@ func sumaSfnt(b []byte) uint32 {
 // avance sería cero y el texto saldría amontonado en el margen.
 func aplicarMetricasEstandar(l *lienzo, fd pdfDict, f *fuentePDF) {
 	base, _ := l.d.resolver(fd["BaseFont"]).(pdfName)
-	n := strings.ToLower(string(base))
-	var tabla *[95]uint16
-	switch {
-	case strings.Contains(n, "courier"):
-		f.anchoDef = 600
-		return // Courier es de paso fijo: 600 en todos sus glifos
-	case strings.Contains(n, "times"):
-		if strings.Contains(n, "bold") {
-			tabla = &anchosTimesNegrita
-		} else {
-			tabla = &anchosTimes
-		}
-		f.anchoDef = 500
-	case strings.Contains(n, "zapf"), strings.Contains(n, "dingbat"):
-		f.anchoDef = 760
-		return
-	case strings.Contains(n, "symbol"):
-		f.anchoDef = 600
-		return
-	default:
-		if strings.Contains(n, "bold") {
-			tabla = &anchosHelveticaNegrita
-		} else {
-			tabla = &anchosHelvetica
-		}
-		f.anchoDef = 556
+	tabla, def := tablaEstandar(string(base))
+	f.anchoDef = def
+	if tabla == nil {
+		return // Courier es de paso fijo, y de Symbol y Dingbats basta el ancho medio
 	}
 	for i, w := range tabla {
 		f.anchos[uint32(32+i)] = float64(w)
@@ -1725,19 +1721,51 @@ func aplicarMetricasEstandar(l *lienzo, fd pdfDict, f *fuentePDF) {
 	for c := 128; c < 256; c++ {
 		t := f.simple[byte(c)]
 		if t == "" {
-			t = decodificarTextoPDF(pdfString{byte(c)})
+			t = textoWinAnsi(byte(c))
 		}
-		switch t {
-		case "…":
-			f.anchos[uint32(c)] = 1000
-		case "º", "ª":
-			f.anchos[uint32(c)] = 300
-		default:
-			if d := norm.NFD.String(t); d != "" && d[0] >= 32 && d[0] <= 126 {
-				f.anchos[uint32(c)] = float64(tabla[d[0]-32])
-			}
+		if w, ok := anchoEstandar(tabla, t); ok {
+			f.anchos[uint32(c)] = w
 		}
 	}
+}
+
+// tablaEstandar es la tabla de anchos de una de las fuentes estándar por su
+// nombre, con el ancho de lo que no está en ella. Sin tabla (nil), todos los
+// glifos miden lo mismo: Courier, que es de paso fijo, y Symbol y Dingbats.
+// La usan también las páginas de un XFA dinámico, que se escriben con ellas.
+func tablaEstandar(nombreBase string) (*[95]uint16, float64) {
+	n := strings.ToLower(nombreBase)
+	switch {
+	case strings.Contains(n, "courier"):
+		return nil, 600
+	case strings.Contains(n, "times"):
+		if strings.Contains(n, "bold") {
+			return &anchosTimesNegrita, 500
+		}
+		return &anchosTimes, 500
+	case strings.Contains(n, "zapf"), strings.Contains(n, "dingbat"):
+		return nil, 760
+	case strings.Contains(n, "symbol"):
+		return nil, 600
+	case strings.Contains(n, "bold"):
+		return &anchosHelveticaNegrita, 556
+	}
+	return &anchosHelvetica, 556
+}
+
+// anchoEstandar es el ancho de un carácter fuera de ASCII con una tabla
+// estándar: el de su letra base («é» mide lo que «e»), salvo los que no tienen.
+func anchoEstandar(tabla *[95]uint16, t string) (float64, bool) {
+	switch t {
+	case "…":
+		return 1000, true
+	case "º", "ª":
+		return 300, true
+	}
+	if d := norm.NFD.String(t); d != "" && d[0] >= 32 && d[0] <= 126 {
+		return float64(tabla[d[0]-32]), true
+	}
+	return 0, false
 }
 
 // Anchuras de los códigos 32 a 126 tomadas de las métricas AFM publicadas por

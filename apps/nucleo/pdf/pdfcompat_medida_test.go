@@ -285,7 +285,18 @@ func TestMedirCompatibilidad(t *testing.T) {
 	// Censurar la franja central de la primera página, de lado a lado.
 	medir("censurar", func(o *opCompat) error {
 		o.Datos["franja"] = [2]float64{h * .4, h * .6}
-		salida, err := RedactarPDF(doc, []AreaRedaccion{{Pagina: 0, X1: 0, Y1: h * .4, X2: w, Y2: h * .6}})
+		zonas := []AreaRedaccion{{Pagina: 0, X1: 0, Y1: h * .4, X2: w, Y2: h * .6}}
+		salida, informe, err := RedactarPDFConOpciones(doc, zonas, OpcionesRedaccion{})
+		// Una imagen que no se puede censurar píxel a píxel se quita entera si el
+		// usuario lo confirma, como con las firmas: se mide también esa salida.
+		if errors.Is(err, ErrRedaccionImagenIlegible) {
+			o.Datos["pide_confirmacion"] = err.Error()
+			salida, informe, err = RedactarPDFConOpciones(doc, zonas, OpcionesRedaccion{QuitarImagenesIlegibles: true})
+			o.Datos["imagenes_quitadas"] = len(informe.ImagenesQuitadas)
+		}
+		if n := len(informe.DegradadosRasterizados); n > 0 {
+			o.Datos["degradados_rasterizados"] = n
+		}
 		if errors.Is(err, ErrRedaccionNoGarantizada) {
 			o.Datos["no_garantizada"] = true
 		}
@@ -404,6 +415,14 @@ func valoresDePrueba(campos []CampoFormulario) map[string]string {
 		switch c.Tipo {
 		case CampoTexto:
 			s := "Sytue Ñandú 123"
+			// Un campo con formato (número, fecha, teléfono) rechaza ese texto, como
+			// en Acrobat y Foxit: se escribe el ejemplo que el propio motor da por
+			// bueno, que es lo que haría quien lo rellena.
+			if f := c.Formato; f != nil && f.Ejemplo != "" {
+				s, _, _ = strings.Cut(f.Ejemplo, " → ")
+			} else if f != nil && f.Minimo != nil {
+				s = strconv.FormatFloat(*f.Minimo, 'f', -1, 64)
+			}
 			if c.MaxLongitud > 0 && c.MaxLongitud < len([]rune(s)) {
 				s = string([]rune(s)[:c.MaxLongitud])
 			}

@@ -76,8 +76,14 @@ export const lt: Catalog = {
   'vault.emptyBody':
     'Duomenys, kuriuos ši programa užšifravo prarastu raktu, bus ištrinti iš Sytue ir bus sukurtas naujas raktas. Likusi paskyros dalis nepaliečiama. To negalima atšaukti.',
   'vault.emptyUnderstood': 'Suprantu, kad prarastu raktu užšifruoti duomenys bus ištrinti',
+  'vault.emptyMailBody':
+    'Šios programos šifruotas paštas bus ištrintas iš Sytue ir bus sukurtas naujas raktas. Mail pradės iš naujo nuo kopijos, kurią serveris išsaugojo, kai jūsų paštas perėjo prie šifravimo; jei jis buvo šifruotas nuo pradžių, pradės tuščias. Prarandama tai, kas yra tik saugykloje: paštas, gautas nuo tada, kai jis ten, išsiųstų laiškų kopija ir atlikti pakeitimai (aplankai, juodraščiai, parašai ir filtrai). Suplanuoti siuntimai, kurie dar neišėjo, neišeis. Šio įrenginio nustatymai ir likusi paskyros dalis nepaliečiami. To negalima atšaukti.',
+  'vault.emptyMailUnderstood':
+    'Suprantu, kad bus ištrintas gautas paštas ir tai, kas atlikta Mail, nuo tada, kai jis saugykloje',
   'vault.failed':
     'Nepavyko atidaryti šifruotų duomenų. Bandykite dar kartą arba vėl prisijunkite prie Sytue ID. Jei raktas prarastas, galite išvalyti šios programos šifruotus duomenis.',
+  'vault.failedMail':
+    'Nepavyko atidaryti jūsų šifruoto pašto. Bandykite dar kartą arba vėl prisijunkite prie Sytue ID. Jei vis tiek neatsidaro, galite jį išvalyti; prieš tai pamatysite, kas prarandama.',
   'vault.accessDenied':
     'Šiuo metu jūsų paskyra neturi prieigos prie savo šifruotų duomenų šioje organizacijoje. Jei manote, kad tai klaida, kreipkitės į savo organizacijos administraciją.',
   'vault.moreInfo': 'Daugiau informacijos',

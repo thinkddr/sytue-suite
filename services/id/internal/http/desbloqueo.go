@@ -40,6 +40,7 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
 	"git.sytue.eu/sytue/one/services/id/internal/i18n"
+	"git.sytue.eu/sytue/one/services/id/internal/store"
 )
 
 var (
@@ -110,7 +111,7 @@ func (s *Server) handleUnlockSalt(w http.ResponseWriter, r *http.Request) {
 	}
 	var kdf recoverywrap.KDF
 	if user, err := s.userByLogin(r.Context(), login); err == nil && user.Active() {
-		k, _, err := s.unlockKDF(r, user.ID)
+		k, _, _, err := s.unlockKDF(r, user.ID)
 		if err != nil {
 			httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 			return
@@ -135,15 +136,31 @@ func (s *Server) saltKDF(tipo, valor string) recoverywrap.KDF {
 }
 
 // unlockKDF son los parámetros del sobre de contraseña de la persona (o los que
-// tendrá, si aún no lo tiene) y sus sobres válidos.
-func (s *Server) unlockKDF(r *http.Request, userID string) (recoverywrap.KDF, []recoverywrap.Envelope, error) {
+// tendrá, si aún no lo tiene), sus sobres válidos y la huella de su clave.
+func (s *Server) unlockKDF(r *http.Request, userID string) (recoverywrap.KDF, []recoverywrap.Envelope, string, error) {
 	rows, err := s.store.UnlockEnvelopes(r.Context(), userID)
 	if err != nil {
-		return recoverywrap.KDF{}, nil, err
+		return recoverywrap.KDF{}, nil, "", err
 	}
+	kdf, out, hint := s.sobresDeLaPersona(userID, rows)
+	return kdf, out, hint, nil
+}
+
+// sobresDeLaPersona lee las filas de sus sobres: los parámetros del de contraseña,
+// los que se pueden abrir y la huella (base64) de la clave que cierran.
+//
+// La huella sale de TODAS las filas, también de la lápida que deja borrar la última
+// passkey con sobre (store.DeleteCredentialForUser): sin ella el relevo creería que
+// la cuenta nunca tuvo clave y crearía otra en silencio, y lo cerrado con la de
+// antes no volvería a abrirse. Con la huella, un navegador que aún la tiene la
+// conserva y vuelve a cerrar el sobre, y uno que no, ofrece empezar de cero tras
+// confirmar.
+func (s *Server) sobresDeLaPersona(userID string, rows []store.UnlockEnvelopeRow) (recoverywrap.KDF, []recoverywrap.Envelope, string) {
 	kdf := s.saltKDF("user", userID)
 	var out []recoverywrap.Envelope
+	hint := ""
 	for _, row := range rows {
+		hint = row.Hint
 		var e recoverywrap.Envelope
 		if json.Unmarshal(row.Envelope, &e) != nil || e.Validate() != nil {
 			continue
@@ -154,7 +171,7 @@ func (s *Server) unlockKDF(r *http.Request, userID string) (recoverywrap.KDF, []
 			kdf = e.KDF
 		}
 	}
-	return kdf, out, nil
+	return kdf, out, hint
 }
 
 // unlockEnvelopePut es el cuerpo de PUT /e2e/envelopes. `sub` es la persona para
@@ -164,6 +181,38 @@ type unlockEnvelopePut struct {
 	Envelope json.RawMessage `json:"envelope"`
 	Reset    bool            `json:"reset"`
 	Sub      string          `json:"sub"`
+}
+
+// errEmpezarDeCeroReautenticar: empezar de cero sin identificación reciente. El
+// relevo vuelve a la app sin desbloquear; entrar otra vez lo vuelve a ofrecer.
+var errEmpezarDeCeroReautenticar = httpx.ErrForbidden.WithCode("unlock_reset_reauth").
+	WithMessage("Starting over needs a fresh sign-in.")
+
+// errEmpezarDeCeroVerificar: la cuenta tiene segundo factor y esta sesión no lo
+// acredita: entró por el SSO de su organización, con la contraseña sola o con una
+// llave sin PIN (`webauthn` a secas; registrar cualquier passkey activa el MFA).
+// Hace falta una passkey que verifique (PIN, huella, cara) o el código. «Volver a
+// entrar» (relevoSalidas.Reentrar) lleva la marca de reidentificación, así que tras
+// el SSO pide el código en vez de dar otra sesión igual. Es la misma regla que
+// vaciar una bóveda (identificacionRecienteDelToken), que es lo siguiente que la
+// persona hará.
+var errEmpezarDeCeroVerificar = httpx.ErrForbidden.WithCode("unlock_reset_verify").
+	WithMessage("Starting over needs a sign-in that verifies you.")
+
+// porQueNoEmpezarDeCero dice si esta sesión puede empezar de cero y, si no, qué le
+// falta, para que el relevo diga la salida en vez de volver a la app sin nada. La
+// regla es identificacionReciente; aquí solo se separa la parte que se arregla
+// volviendo a entrar (la frescura) de la que no (el segundo factor verificado).
+func porQueNoEmpezarDeCero(sess domain.Session, u domain.User) error {
+	if identificacionReciente(sess, u) {
+		return nil
+	}
+	recien := sess
+	recien.AuthTime = time.Now()
+	if identificacionReciente(recien, u) {
+		return errEmpezarDeCeroReautenticar
+	}
+	return errEmpezarDeCeroVerificar
 }
 
 // handleUnlockEnvelopePut — PUT /e2e/envelopes — guarda el sobre que el relevo
@@ -218,6 +267,22 @@ func (s *Server) handleUnlockEnvelopePut(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 		return
+	}
+	// Empezar de cero retira todos los sobres, también los de passkeys que aún abrían
+	// la clave, y lo cerrado con la clave anterior (las bóvedas de Drive y Mail) ya no
+	// se abre: lo que queda es vaciarlas. Cuesta lo mismo que vaciar una bóveda o
+	// borrar la cuenta: identificación reciente, con el segundo factor si la cuenta lo
+	// tiene. Con solo la sesión, una robada o compartida bastaba para hacerlo.
+	if req.Reset {
+		u, err := s.store.GetUserByID(r.Context(), sess.UserID)
+		if err != nil {
+			httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
+			return
+		}
+		if err := porQueNoEmpezarDeCero(sess, u); err != nil {
+			httpx.Fail(w, r, err)
+			return
+		}
 	}
 	hint := base64.StdEncoding.EncodeToString(e.Hint)
 	if err := s.store.PutUnlockEnvelope(r.Context(), sess.UserID, e.Kind, e.CredentialID, hint, raw, req.Reset); err != nil {
@@ -354,9 +419,149 @@ type relevoDatos struct {
 	Typed bool   `json:"typed,omitempty"`
 }
 
+// relevoSalidas es lo que la página enseña como salida y el guion no necesita leer.
+type relevoSalidas struct {
+	// Reentrar es esta misma autorización obligando a identificarse otra vez
+	// (uriTecleada).
+	Reentrar string
+	// SinContrasena: la cuenta no tiene contraseña de Sytue (entra por SSO o solo con
+	// passkeys).
+	SinContrasena bool
+	// AnadirPasskey (D4) es «Añadir una passkey» (altaDesdeElRelevo): solo cuando
+	// esa passkey crearía la clave. Vacío, el aviso de siempre.
+	AnadirPasskey string
+	// ConPasskeys: la cuenta ya tiene alguna passkey. Entrar con ella sigue siendo
+	// una salida (si da PRF, el relevo crea la clave con ella); sin ninguna, ese
+	// enlace llevaba a otro SSO y al mismo aviso.
+	ConPasskeys bool
+}
+
+// passkeyCreaLaPrimeraClave dice si una passkey crea la clave de desbloqueo de la
+// cuenta al darse de alta (D4): solo si la cuenta no ha tenido nunca ninguna (sin
+// huella: ni sobre ni lápida) y no tiene contraseña de Sytue, que es la cuenta que
+// entra por el SSO de su organización. Con contraseña, la clave nace con su sobre
+// de contraseña en el siguiente inicio de sesión con ella: si la creara la passkey,
+// entrar con la contraseña en otro equipo encontraría la huella sin sobre de
+// contraseña y acabaría en «empezar de cero». Con huella, la clave ya existe (o
+// existió) y otra nueva no abriría lo cerrado con ella.
+func passkeyCreaLaPrimeraClave(hint string, u domain.User) bool {
+	return hint == "" && u.PasswordHash == ""
+}
+
+// altaDesdeElRelevo es el enlace «Añadir una passkey» del aviso del puente (D4), o
+// "" si no toca: solo por GET (tras un POST la URL no lleva los parámetros) y solo
+// si esa passkey crearía la clave (passkeyCreaLaPrimeraClave); con huella volvería
+// al mismo aviso. Lleva a /e2e/passkey/nueva con la vuelta a esta misma
+// autorización, no al destino: el código del destino caduca a los 60 s y ningún
+// alta cabe ahí. La vuelta es la de quien se identifica (vueltaTrasIdentificarse):
+// sin `prompt`, que pediría otro inicio de sesión, y sin `max_age`, que tras una
+// reidentificación mandaba a otro SSO completo; con la marca de reidentificación
+// en su lugar, que pide el segundo factor (la passkey recién creada).
+func altaDesdeElRelevo(r *http.Request, u domain.User, hint string) string {
+	if r.Method != http.MethodGet || !passkeyCreaLaPrimeraClave(hint, u) {
+		return ""
+	}
+	return withReturnTo("/e2e/passkey/nueva", vueltaTrasIdentificarse(r))
+}
+
+// handleUnlockPasskeyNueva — GET /e2e/passkey/nueva?return_to=<url> — el alta de
+// una passkey a la que lleva el aviso del puente de una cuenta sin clave y sin
+// contraseña (D4). Es el bloque de «Mi cuenta», en el origen de Sytue ID, con las
+// vueltas en el propio bloque: creada la passkey, a /e2e/passkey (que crea la clave
+// con ella) y de ahí a `return_to`; sin PRF, a sí misma con el aviso. Sin sesión,
+// al inicio de sesión de vuelta aquí. «Seguir sin desbloquear» está siempre: entrar
+// en la app no depende del desbloqueo.
+func (s *Server) handleUnlockPasskeyNueva(w http.ResponseWriter, r *http.Request) {
+	next := s.destinoDelAlta(r.URL.Query().Get("return_to"))
+	sess, ok := s.currentSession(r)
+	if !ok {
+		http.Redirect(w, r, withReturnTo("/login/", withReturnTo("/e2e/passkey/nueva", next)), http.StatusFound)
+		return
+	}
+	// Si no se puede leer la cuenta, el texto de siempre: prometer que vuelve con
+	// los datos abiertos solo cuando es verdad.
+	primera := false
+	if _, _, hint, err := s.unlockKDF(r, sess.UserID); err == nil {
+		if u, err := s.store.GetUserByID(r.Context(), sess.UserID); err == nil {
+			primera = passkeyCreaLaPrimeraClave(hint, u)
+		}
+	}
+	escribirPagina(w, http.StatusOK, paginaPasskeyNueva(i18n.From(r), next, primera, r.URL.Query().Get("pk") == "sinprf"))
+}
+
+// paginaPasskeyNueva pinta /e2e/passkey/nueva. El texto depende de si la passkey
+// creará la clave (`primera`) y de a dónde vuelve: «vuelves a la app con tus datos
+// abiertos» solo si vuelve a una autorización de una app; con la vuelta en «Mi
+// cuenta» (una vuelta ajena, o el alta sin PRF desde «Mi cuenta»), que la passkey
+// crea la clave, sin prometer ninguna app. `sinPRF` es la vuelta de un alta cuyo
+// autenticador no dio PRF. El aviso de volver a entrar (passkey_reauth) vuelve aquí.
+func paginaPasskeyNueva(loc, next string, primera, sinPRF bool) string {
+	t := func(k string) string { return html.EscapeString(i18n.T(loc, k)) }
+	aqui := withReturnTo("/e2e/passkey/nueva", next)
+	noprf := "/e2e/passkey/nueva?" + url.Values{"pk": {"sinprf"}, "return_to": {next}}.Encode()
+	aviso := ""
+	if sinPRF {
+		aviso = alertHTML(i18n.T(loc, "e2e.passkey_no_prf"))
+	}
+	texto := "passkeys.hint"
+	switch {
+	case primera && vuelveAUnaAutorizacion(next):
+		texto = "e2e.add_passkey_body"
+	case primera:
+		texto = "e2e.add_passkey_creates_key"
+	}
+	body := aviso +
+		`<p class="sub">` + t(texto) + `</p>` +
+		`<style>` + passkeysCSS + `</style>` +
+		bloqueAltaPasskey(loc, aqui, next, noprf) +
+		`<p class="alt"><a class="btn-link" href="` + html.EscapeString(seguirSinDesbloquear(next)) + `">` + t("e2e.continue") + `</a></p>` +
+		`<script>` + e2eComunJS + `</script><script>` + passkeysScript + `</script>`
+	return loginPage(loc, i18n.T(loc, "e2e.add_passkey"), body)
+}
+
 // paramTecleado marca la autorización que el propio relevo pide cuando no tiene
 // nada que entregar: esa sí obliga a teclear la clave (`prompt=login`).
 const paramTecleado = "sytue_unlock_typed"
+
+// paramSinDesbloquear marca la autorización a la que lleva «Seguir sin
+// desbloquear» desde el alta de una passkey (/e2e/passkey/nueva y /e2e/passkey):
+// entregarCodigo redirige a la app sin pasar por el relevo. Es lo que hace el
+// «Seguir sin desbloquear» del aviso del puente, que enlaza el destino con su
+// código; estas páginas no pueden enlazarlo (el código caduca a los 60 s y el alta
+// tarda más), así que enlazan la misma autorización con la marca, que emite otro.
+//
+// Sin ella, esa autorización volvía a correr el relevo sin clave en el navegador:
+// el mismo aviso otra vez o, pasados dos minutos desde la identificación (el alta
+// no la renueva), `login` y otro inicio de sesión completo antes del mismo aviso.
+// Quitarle el relevo a una autorización no le da nada a nadie: el relevo solo
+// entrega la clave.
+const paramSinDesbloquear = "sytue_unlock_skip"
+
+// vuelveAUnaAutorizacion dice si la vuelta del alta (ya validada por
+// destinoDelAlta) es una autorización de una app: la del relevo, que tras el alta
+// emite otro código y entrega la clave recién creada. Si no, es «Mi cuenta» o una
+// página de una app.
+func vuelveAUnaAutorizacion(next string) bool {
+	u, err := url.Parse(next)
+	return err == nil && u.Scheme == "" && u.Host == "" && u.Path == "/oauth2/authorize"
+}
+
+// seguirSinDesbloquear es el enlace «Seguir sin desbloquear» de las páginas del
+// alta: la vuelta con paramSinDesbloquear si es una autorización, y si no, la
+// vuelta tal cual («Mi cuenta» no pasa por el relevo).
+func seguirSinDesbloquear(next string) string {
+	if !vuelveAUnaAutorizacion(next) {
+		return next
+	}
+	u, err := url.Parse(next)
+	if err != nil {
+		return next
+	}
+	q := u.Query()
+	q.Set(paramSinDesbloquear, "1")
+	u.RawQuery = q.Encode()
+	return u.String()
+}
 
 // entregaSinTeclear dice si un `prompt=login` con sesión viva puede seguir sin
 // volver a pedir la clave. Solo el puente de una app web de la suite que trae su
@@ -393,16 +598,24 @@ func uriTecleada(r *http.Request) string {
 	return u.RequestURI()
 }
 
+// uriVolverAEntrar es «volver a iniciar sesión» del relevo cuando empezar de cero
+// falta por la identificación: la autorización tecleada con la marca de
+// reidentificación (reidentificar.go), que tras el SSO pide el segundo factor si
+// la cuenta lo tiene en vez de dar otra sesión igual.
+func uriVolverAEntrar(r *http.Request) string { return conReidentificar(uriTecleada(r)) }
+
 // entregarCodigo termina la autorización: la redirección de siempre, o el relevo
 // del desbloqueo cuando la app lo pide. Si el relevo no se puede pintar, se
 // redirige igual: entrar no depende del desbloqueo.
 func (s *Server) entregarCodigo(w http.ResponseWriter, r *http.Request, req authzRequest, client domain.Client, sess domain.Session, destino string) {
 	appKey, ok := quiereRelevo(req, client)
-	if !ok || !vueltaDelRelevo(destino) {
+	// «Seguir sin desbloquear» desde el alta de una passkey (paramSinDesbloquear): el
+	// destino tal cual, que es a donde enlaza el mismo botón del aviso del puente.
+	if !ok || !vueltaDelRelevo(destino) || r.URL.Query().Get(paramSinDesbloquear) == "1" {
 		http.Redirect(w, r, destino, http.StatusFound)
 		return
 	}
-	kdf, envelopes, err := s.unlockKDF(r, sess.UserID)
+	kdf, envelopes, hint, err := s.unlockKDF(r, sess.UserID)
 	if err != nil {
 		s.log.Warn("desbloqueo: sin sobres para el relevo; se redirige sin él", "error", err)
 		http.Redirect(w, r, destino, http.StatusFound)
@@ -410,7 +623,7 @@ func (s *Server) entregarCodigo(w http.ResponseWriter, r *http.Request, req auth
 	}
 	datos := relevoDatos{
 		Sub: sess.UserID, Next: destino, AppKey: appKey, Envelopes: envelopes,
-		Salt: base64.StdEncoding.EncodeToString(kdf.Salt), Creds: []string{},
+		Salt: base64.StdEncoding.EncodeToString(kdf.Salt), Creds: []string{}, Hint: hint,
 		AuthAge: time.Since(sess.AuthTime).Milliseconds(),
 		Web:     !client.EsNativa(),
 	}
@@ -421,15 +634,33 @@ func (s *Server) entregarCodigo(w http.ResponseWriter, r *http.Request, req auth
 		datos.Login = uriTecleada(r)
 		datos.Typed = r.URL.Query().Get(paramTecleado) == "1"
 	}
-	for _, e := range envelopes {
-		datos.Hint = base64.StdEncoding.EncodeToString(e.Hint)
-	}
 	if creds, err := s.store.ListCredentialsForUser(r.Context(), sess.UserID); err == nil {
 		for _, c := range creds {
 			datos.Creds = append(datos.Creds, b64u.EncodeToString(c.CredID))
 		}
 	}
-	page, err := relevoPage(i18n.From(r), destino, datos.Login, datos)
+	// Volver a entrar es esta misma autorización con `prompt=login`: acaba otra vez
+	// aquí, con la sesión recién abierta. Solo si llegó por GET: tras un POST la URL
+	// no lleva los parámetros y el enlace no serviría (queda «Mi cuenta»).
+	//
+	// Con la marca de reidentificación (reidentificar.go): es la salida de «empezar
+	// de cero» rechazado por la identificación, y esa pide el segundo factor si la
+	// cuenta lo tiene. Sin la marca, quien entra por el SSO de su organización volvía
+	// con otra sesión SSO y el mismo rechazo, para siempre; con ella, tras el SSO se
+	// le pide el código.
+	var salidas relevoSalidas
+	if r.Method == http.MethodGet {
+		salidas.Reentrar = uriVolverAEntrar(r)
+	}
+	if datos.Login != "" && datos.Web {
+		// Solo el aviso del puente de una app web habla de teclear la contraseña.
+		if u, err := s.store.GetUserByID(r.Context(), sess.UserID); err == nil {
+			salidas.SinContrasena = u.PasswordHash == ""
+			salidas.AnadirPasskey = altaDesdeElRelevo(r, u, hint)
+		}
+		salidas.ConPasskeys = len(datos.Creds) > 0
+	}
+	page, err := relevoPage(i18n.From(r), destino, datos.Login, salidas, datos)
 	if err != nil {
 		http.Redirect(w, r, destino, http.StatusFound)
 		return
@@ -480,26 +711,60 @@ func bloqueDeDatos(id string, datos any) (string, error) {
 
 // relevoPage pinta el relevo: «Desbloqueando…» mientras el guion trabaja, la
 // salida a mano si el navegador no deja ir solo a la app, el aviso de una passkey
-// que aún no abre nada (entrar una vez con la contraseña) y el de que la
-// contraseña ya no abre el sobre (con «empezar de cero» tras confirmar). Con la
+// que aún no abre nada (entrar una vez con la contraseña) y el de que lo usado no
+// abre la clave (con «empezar de cero» tras confirmar). Ese aviso trae tres
+// párrafos y relay.js elige: la contraseña restablecida, lo usado que nunca tuvo
+// sobre, y que una passkey de la persona todavía la abre (mejor entrar con ella que
+// empezar de cero, que borra también su sobre). Si el servidor no deja empezar de
+// cero, el mismo aviso dice qué falta (volver a entrar, o entrar con algo que
+// verifique a la persona) con las dos salidas: entrar otra vez y «Mi cuenta». Con la
 // clave del puente de una app web (`login`), además: el aviso de que no hay ninguna
-// clave que entregar, con la entrada tecleada. La que este navegador ya tiene se
-// entrega sin preguntar. Volver a la app con las manos vacías y sin decir nada
-// era un bucle: la app solo sabía pedir «Iniciar sesión» otra vez.
-func relevoPage(loc, destino, login string, datos relevoDatos) (string, error) {
+// clave que entregar, con la entrada tecleada (o, sin contraseña de Sytue, con una
+// passkey). La que este navegador ya tiene se entrega sin preguntar. Volver a la app
+// con las manos vacías y sin decir nada era un bucle: la app solo sabía pedir
+// «Iniciar sesión» otra vez.
+func relevoPage(loc, destino, login string, salidas relevoSalidas, datos relevoDatos) (string, error) {
 	bloque, err := bloqueDeDatos("e2e-relay", datos)
 	if err != nil {
 		return "", err
 	}
 	t := func(k string) string { return html.EscapeString(i18n.T(loc, k)) }
+	miCuenta := `<p class="alt"><a class="btn-link" href="/account">` + t("account.title") + `</a></p>`
 	puente := ""
 	if login != "" {
+		// Sin contraseña de Sytue no hay nada que teclear: lo que abre la clave es una
+		// passkey, y si aún no tiene ninguna se añade en «Mi cuenta».
+		cuerpo, entrar, cuenta := t("e2e.failed_body"), t("e2e.retry"), ""
+		if salidas.SinContrasena {
+			cuerpo, entrar, cuenta = t("e2e.failed_no_password"), t("e2e.retry_passkey"), miCuenta
+		}
+		reintentar := `<p class="alt"><a class="btn-link" id="e2e-retry" href="` + html.EscapeString(login) + `">` + entrar + `</a></p>`
+		alta := ""
+		if salidas.AnadirPasskey != "" {
+			// D4: la cuenta no ha tenido nunca clave y no tiene contraseña; la crea la
+			// passkey que se añade aquí, de vuelta a esta autorización. Sin «Mi
+			// cuenta», que perdía la vuelta a la app, y entrar con una passkey solo si
+			// ya tiene alguna.
+			cuerpo, cuenta = t("e2e.failed_no_key"), ""
+			alta = `<a class="cta" href="` + html.EscapeString(salidas.AnadirPasskey) + `">` + t("e2e.add_passkey") + `</a>`
+			if !salidas.ConPasskeys {
+				reintentar = ""
+			}
+		}
 		puente = `<section id="e2e-failed" hidden>` +
 			alertHTML(i18n.T(loc, "e2e.lost_title")) +
-			`<p class="sub">` + t("e2e.failed_body") + `</p>` +
-			`<p class="alt"><a class="btn-link" id="e2e-retry" href="` + html.EscapeString(login) + `">` + t("e2e.retry") + `</a></p>` +
+			`<p class="sub">` + cuerpo + `</p>` +
+			alta +
+			reintentar +
+			cuenta +
 			`<p class="alt"><a class="btn-link" href="` + html.EscapeString(destino) + `">` + t("e2e.continue") + `</a></p>` +
 			`</section>`
+	}
+	// Si el servidor no deja empezar de cero (relay.js lee el código del 403): qué
+	// falta y por dónde se sale, en vez de volver a la app sin decir nada.
+	reentrar := ""
+	if salidas.Reentrar != "" {
+		reentrar = `<p class="alt"><a class="btn-link" href="` + html.EscapeString(salidas.Reentrar) + `">` + t("e2e.sign_in_again") + `</a></p>`
 	}
 	body := `<p class="sub" id="e2e-working" role="status">` + t("e2e.unlocking") + `</p>` +
 		`<p class="alt" id="e2e-manual" hidden><a class="btn-link" id="e2e-next" href="` + html.EscapeString(destino) + `">` + t("e2e.back_to_app") + `</a></p>` +
@@ -511,10 +776,15 @@ func relevoPage(loc, destino, login string, datos relevoDatos) (string, error) {
 		`</section>` +
 		`<section id="e2e-lost" hidden>` +
 		alertHTML(i18n.T(loc, "e2e.lost_title")) +
-		`<p class="sub">` + t("e2e.lost_body") + `</p>` +
+		`<p class="sub" id="e2e-lost-changed">` + t("e2e.lost_body") + `</p>` +
+		`<p class="sub" id="e2e-lost-new" hidden>` + t("e2e.lost_new_body") + `</p>` +
+		`<p class="sub" id="e2e-lost-passkey" hidden>` + t("e2e.lost_passkey") + `</p>` +
 		`<p class="alt"><a class="btn-link" href="` + html.EscapeString(destino) + `">` + t("e2e.continue") + `</a></p>` +
 		`<label class="check"><input type="checkbox" id="e2e-understood"> ` + t("e2e.start_over_confirm") + `</label>` +
 		`<button type="button" id="e2e-restart" disabled>` + t("e2e.start_over") + `</button>` +
+		`<p class="sub" id="e2e-reset-reauth" hidden>` + t("e2e.reset_reauth") + `</p>` +
+		`<p class="sub" id="e2e-reset-verify" hidden>` + t("e2e.reset_verify") + `</p>` +
+		`<div id="e2e-reset-ways" hidden>` + reentrar + miCuenta + `</div>` +
 		`</section>` +
 		puente +
 		bloque +
@@ -669,13 +939,17 @@ type passkeyDatos struct {
 	Cred string `json:"cred"`
 	RPID string `json:"rp_id"`
 	Next string `json:"next"`
+	// First (D4): esta passkey crea la clave de la cuenta si el navegador no la
+	// tiene (passkeyCreaLaPrimeraClave). Sin él, el guion solo cierra para ella la
+	// clave que ya está aquí.
+	First bool `json:"first"`
 }
 
 // handleUnlockPasskeyEnroll — GET /e2e/passkey?cred=<id>&return_to=<url> — la
 // passkey recién dada de alta desbloquea desde ya (ADR 0085): en ESTE origen, el
 // guion cierra para ella la clave de desbloqueo que ya tiene el navegador y vuelve.
-// Sin sesión, con una passkey que no es de la persona o que ya tiene sobre, vuelve
-// sin más.
+// En una cuenta sin clave y sin contraseña (D4), la crea con ella. Sin sesión, con
+// una passkey que no es de la persona o que ya tiene sobre, vuelve sin más.
 func (s *Server) handleUnlockPasskeyEnroll(w http.ResponseWriter, r *http.Request) {
 	loc := i18n.From(r)
 	next := s.destinoDelAlta(r.URL.Query().Get("return_to"))
@@ -692,7 +966,7 @@ func (s *Server) handleUnlockPasskeyEnroll(w http.ResponseWriter, r *http.Reques
 			suya = suya || b64u.EncodeToString(c.CredID) == cred
 		}
 	}
-	_, envelopes, err := s.unlockKDF(r, sess.UserID)
+	_, envelopes, hint, err := s.unlockKDF(r, sess.UserID)
 	if !suya || err != nil {
 		http.Redirect(w, r, next, http.StatusFound)
 		return
@@ -703,22 +977,48 @@ func (s *Server) handleUnlockPasskeyEnroll(w http.ResponseWriter, r *http.Reques
 			return
 		}
 	}
-	bloque, err := bloqueDeDatos("e2e-passkey", passkeyDatos{Sub: sess.UserID, Cred: cred, RPID: s.cfg.RPID, Next: next})
+	datos := passkeyDatos{Sub: sess.UserID, Cred: cred, RPID: s.cfg.RPID, Next: next}
+	// Si no se puede leer la cuenta, sin `first`: lo de antes, que no crea nada.
+	if u, err := s.store.GetUserByID(r.Context(), sess.UserID); err == nil {
+		datos.First = passkeyCreaLaPrimeraClave(hint, u)
+	}
+	page, err := paginaDelAltaDePasskey(loc, datos)
 	if err != nil {
 		http.Redirect(w, r, next, http.StatusFound)
 		return
 	}
+	escribirPagina(w, http.StatusOK, page)
+}
+
+// paginaDelAltaDePasskey pinta /e2e/passkey: «Desbloqueando…», la petición de la
+// passkey si el navegador exige un gesto, y el aviso de una passkey sin PRF (D4),
+// que sirve para entrar pero no abre los datos cifrados: «Añadir otra passkey», de
+// vuelta a donde iba, y «Seguir sin desbloquear». Ese botón, en las tres secciones,
+// va a la app sin el relevo (seguirSinDesbloquear); el guion, que vuelve con la
+// clave ya cerrada para la passkey, sigue yendo a `next`.
+func paginaDelAltaDePasskey(loc string, datos passkeyDatos) (string, error) {
+	next := datos.Next
+	bloque, err := bloqueDeDatos("e2e-passkey", datos)
+	if err != nil {
+		return "", err
+	}
 	t := func(k string) string { return html.EscapeString(i18n.T(loc, k)) }
+	seguir := `<p class="alt"><a class="btn-link" href="` + html.EscapeString(seguirSinDesbloquear(next)) + `">` + t("e2e.continue") + `</a></p>`
 	body := `<p class="sub" id="e2e-working" role="status">` + t("e2e.unlocking") + `</p>` +
-		`<noscript><p class="alt"><a class="btn-link" href="` + html.EscapeString(next) + `">` + t("e2e.continue") + `</a></p></noscript>` +
+		`<noscript>` + seguir + `</noscript>` +
 		`<section id="e2e-passkey-ask" hidden>` +
 		`<p class="sub">` + t("e2e.passkey_enroll_body") + `</p>` +
 		`<button type="button" id="e2e-passkey-go">` + t("e2e.passkey_enroll_action") + `</button>` +
-		`<p class="alt"><a class="btn-link" href="` + html.EscapeString(next) + `">` + t("e2e.continue") + `</a></p>` +
+		seguir +
+		`</section>` +
+		`<section id="e2e-passkey-noprf" hidden>` +
+		alertHTML(i18n.T(loc, "e2e.passkey_no_prf")) +
+		`<p class="alt"><a class="btn-link" href="` + html.EscapeString(withReturnTo("/e2e/passkey/nueva", next)) + `">` + t("e2e.add_another_passkey") + `</a></p>` +
+		seguir +
 		`</section>` +
 		bloque +
 		`<script>` + e2eComunJS + `</script><script>` + e2ePasskeyJS + `</script>`
-	escribirPagina(w, http.StatusOK, loginPage(loc, i18n.T(loc, "e2e.title"), body))
+	return loginPage(loc, i18n.T(loc, "e2e.title"), body), nil
 }
 
 // validCredentialID: un identificador de credencial en base64url sin relleno.

@@ -314,11 +314,11 @@ const LadoAvatarPredefinido = 256
 // subida, para que el resto del circuito no tenga que distinguirlas.
 //
 // ponytail: la web lo escribe con `system-ui`, que es una letra distinta en cada
-// sistema; aquí va en Figtree, la de la suite.
+// sistema; aquí va en IBM Plex Sans, la de la suite.
 func AvatarPredefinido(nombre string, fondo color.NRGBA) ([]byte, error) {
 	img := image.NewNRGBA(image.Rect(0, 0, LadoAvatarPredefinido, LadoAvatarPredefinido))
 	draw.Draw(img, img.Bounds(), &image.Uniform{C: fondo}, image.Point{}, draw.Src)
-	fuente, err := opentype.Parse(fuentes.Leer("Figtree-SemiBold.ttf"))
+	fuente, err := opentype.Parse(fuentes.Leer("IBMPlexSans-SemiBold.ttf"))
 	if err != nil {
 		return nil, err
 	}

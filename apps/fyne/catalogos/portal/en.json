@@ -221,7 +221,7 @@
   "firstSteps.mfa.title": "Turn on two-step verification",
   "firstSteps.photo.body": "So your colleagues recognise you in mail, chats and meetings.",
   "firstSteps.photo.title": "Add a profile photo",
-  "firstSteps.recovery.body": "A second email or a mobile number to get back in if you forget your password.",
+  "firstSteps.recovery.body": "A passkey or an email outside Sytue, to get back in if you forget your password.",
   "firstSteps.recovery.title": "Add a way to recover your account",
   "firstSteps.title": "First steps",
   "inbox.actionsOf": "Actions for “{title}”",

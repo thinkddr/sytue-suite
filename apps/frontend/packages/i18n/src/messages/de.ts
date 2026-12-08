@@ -81,8 +81,14 @@ export const de: Catalog = {
     'Die Daten, die diese App mit dem verlorenen Schlüssel verschlüsselt hat, werden aus Sytue gelöscht, und ein neuer Schlüssel wird erstellt. Der Rest deines Kontos bleibt unberührt. Dies kann nicht rückgängig gemacht werden.',
   'vault.emptyUnderstood':
     'Ich verstehe, dass die mit dem verlorenen Schlüssel verschlüsselten Daten gelöscht werden',
+  'vault.emptyMailBody':
+    'Die verschlüsselten E-Mails dieser App werden aus Sytue gelöscht, und ein neuer Schlüssel wird erstellt. Mail beginnt wieder mit der Kopie, die der Server aufbewahrt hat, als deine E-Mails auf Verschlüsselung umgestellt wurden; waren sie von Anfang an verschlüsselt, beginnt Mail leer. Verloren geht, was nur im Tresor liegt: die E-Mails, die du seitdem erhalten hast, die Kopie dessen, was du gesendet hast, und was du geändert hast (Ordner, Entwürfe, Signaturen und Filter). Geplante Sendungen, die noch nicht verschickt wurden, werden nicht verschickt. Die Einstellungen dieses Geräts und der Rest deines Kontos bleiben unberührt. Dies kann nicht rückgängig gemacht werden.',
+  'vault.emptyMailUnderstood':
+    'Ich verstehe, dass die empfangenen E-Mails und alles, was ich in Mail getan habe, seit sie im Tresor sind, gelöscht werden',
   'vault.failed':
     'Die verschlüsselten Daten konnten nicht geöffnet werden. Versuche es erneut oder melde dich erneut bei Sytue ID an. Ist der Schlüssel verloren, kannst du die verschlüsselten Daten dieser App leeren.',
+  'vault.failedMail':
+    'Deine verschlüsselten E-Mails konnten nicht geöffnet werden. Versuche es erneut oder melde dich erneut bei Sytue ID an. Wenn sie sich weiterhin nicht öffnen lassen, kannst du sie leeren; vorher siehst du, was verloren geht.',
   'vault.accessDenied':
     'Dein Konto hat in dieser Organisation gerade keinen Zugriff auf seine verschlüsselten Daten. Wenn du glaubst, dass das ein Fehler ist, wende dich an die Verwaltung deiner Organisation.',
   'vault.moreInfo': 'Weitere Informationen',

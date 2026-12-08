@@ -24,7 +24,7 @@ func TestElParrafoCentradoEnvuelveComoLaWeb(t *testing.T) {
 	if len(r.lineas) != 2 || p.MinSize().Height != 36 {
 		t.Fatalf("el párrafo tiene %d líneas y mínimo %v; la web dos y alto 36", len(r.lineas), p.MinSize())
 	}
-	if got := r.lineas[0].Position().X; got-24.92188 > 0.2 || 24.92188-got > 0.2 {
+	if got := r.lineas[0].Position().X; got-24.711 > 0.2 || 24.711-got > 0.2 {
 		t.Errorf("la primera línea empieza en %g; la web, 24,92188 dentro de su párrafo", got)
 	}
 }

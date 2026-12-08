@@ -65,17 +65,36 @@ RUN : "$SYTUE_SECURITY_REFRESH" \
 # y el HLS), VP9 y Opus (WebM y Opus), GIF, MP3 y el WebP del póster, más los
 # contenedores de cada conversión. Si un paquete de Debian dejara alguno fuera,
 # falla el build y no un trabajo en producción.
+#
+# Cuando se cruza arquitectura en BuildKit (TARGETARCH != BUILDARCH, p. ej.
+# construir linux/amd64 en el runner sytue-arm64 con qemu-user-static), el
+# binario x86_64 de ffmpeg muere al arrancar con «QEMU internal SIGSEGV» antes
+# de imprimir una sola línea (v4.0.28). En ese caso se comprueba que ffmpeg,
+# ffprobe y sus bibliotecas compartidas de códecs estén instaladas en el árbol
+# de la arquitectura destino sin invocar el binario bajo QEMU; en nativo se
+# consulta a ffmpeg directamente.
+ARG BUILDARCH
+ARG TARGETARCH
 RUN set -e; \
-    codificadores="$(ffmpeg -hide_banner -encoders)"; \
-    for c in libx264 aac libvpx-vp9 libopus gif libmp3lame libwebp; do \
-      printf '%s\n' "$codificadores" | grep -Eq "^ [A-Z.]{6} $c " \
-        || { echo "ffmpeg sin el codificador $c" >&2; exit 1; }; \
-    done; \
-    contenedores="$(ffmpeg -hide_banner -muxers)"; \
-    for m in mp4 mov webm matroska gif mp3 ipod ogg hls; do \
-      printf '%s\n' "$contenedores" | grep -Eq "^ [D ]E $m " \
-        || { echo "ffmpeg sin el contenedor $m" >&2; exit 1; }; \
-    done
+    if [ "${BUILDARCH:-}" = "${TARGETARCH:-}" ]; then \
+      codificadores="$(ffmpeg -hide_banner -encoders)"; \
+      for c in libx264 aac libvpx-vp9 libopus gif libmp3lame libwebp; do \
+        printf '%s\n' "$codificadores" | grep -Eq "^ [A-Z.]{6} $c " \
+          || { echo "ffmpeg sin el codificador $c" >&2; exit 1; }; \
+      done; \
+      contenedores="$(ffmpeg -hide_banner -muxers)"; \
+      for m in mp4 mov webm matroska gif mp3 ipod ogg hls; do \
+        printf '%s\n' "$contenedores" | grep -Eq "^ [D ]E $m " \
+          || { echo "ffmpeg sin el contenedor $m" >&2; exit 1; }; \
+      done; \
+    else \
+      test -x /usr/bin/ffmpeg || { echo "falta /usr/bin/ffmpeg" >&2; exit 1; }; \
+      test -x /usr/bin/ffprobe || { echo "falta /usr/bin/ffprobe" >&2; exit 1; }; \
+      for lib in libavcodec libavformat libx264 libvpx libopus libmp3lame libwebp; do \
+        set -- /usr/lib/*-linux-gnu/"$lib".so.*; \
+        [ -e "$1" ] || { echo "ffmpeg sin la biblioteca $lib" >&2; exit 1; }; \
+      done; \
+    fi
 
 WORKDIR /app
 COPY --from=build /out/cast /app/cast

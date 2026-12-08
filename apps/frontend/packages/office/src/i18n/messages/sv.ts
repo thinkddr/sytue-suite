@@ -2305,6 +2305,16 @@ export const sv: AppCatalog<typeof en> = {
   'pdf.password.help': 'Ange lösenordet som användes för att skydda det. Det lagras aldrig.',
   'pdf.password.placeholder': 'Lösenord',
   'pdf.password.open': 'Öppna',
+  // Abrir con certificado (Adobe.PubSec): no hay contraseña, hay destinatarios.
+  'pdf.certificate.title': 'Det här dokumentet är krypterat för ett certifikat',
+  'pdf.certificate.help':
+    'Det kan bara öppnas med certifikatet för någon av de personer det krypterades för. Välj ditt och ange dess lösenord: det används bara för att öppna det här dokumentet och lagras aldrig.',
+  'pdf.error.certificatePassword': 'Certifikatets lösenord är inte korrekt.',
+  'pdf.error.notRecipient':
+    'Det här dokumentet är inte krypterat för det certifikatet. Öppna det med certifikatet för någon av de personer det skickades till.',
+  'pdf.error.notCertificateEncrypted': 'Det här dokumentet är inte krypterat med ett certifikat.',
+  'pdf.error.recipientUnusable':
+    'Ett av certifikaten kan inte användas för att kryptera dokumentet: det behövs en RSA-nyckel eller en nyckel på en elliptisk kurva som tillåter kryptering.',
   'pdf.tool.hand': 'Flytta runt',
   'pdf.tool.highlight': 'Markera',
   'pdf.tool.underline': 'Stryk under',
@@ -2430,7 +2440,7 @@ export const sv: AppCatalog<typeof en> = {
   'pdf.kind.FreeText': 'Textruta',
   'pdf.kind.Stamp': 'Stämpel',
   'pdf.fields.xfaDynamic':
-    'Dynamiskt XFA-formulär: dess sidor genereras av läsaren och visas inte här. Det du fyller i sparas, och Acrobat eller Foxit visar det i formuläret.',
+    'Dynamiskt XFA-formulär: dess sidor sätts samman här utifrån mallen, utan att köra dess skript (summor, sidnummer), så Acrobat eller Foxit kan visa små skillnader. Det du fyller i sparas i dess data.',
   'pdf.fields.empty': 'Det här dokumentet har inga formulärfält.',
   'pdf.fields.checked': 'Markerad',
   'pdf.fields.choose': 'Välj…',
@@ -2470,10 +2480,24 @@ export const sv: AppCatalog<typeof en> = {
     'Inte verifierad: dokumentet har fler signaturer än de som kontrolleras.',
   'pdf.verify.reason.serie_negativa': 'Ogiltigt certifikat: negativt serienummer.',
   'pdf.verify.reason.algoritmo_debil':
-    'Använder en gammal algoritm (SHA-1) som inte längre anses säker: signaturen kontrolleras men räknas inte som fullt giltig.',
+    'Använder en gammal algoritm (SHA-1 eller RSA med en nyckel under 1024 bitar) som inte längre anses säker: signaturen kontrolleras men räknas inte som fullt giltig.',
   'pdf.verify.reason.revocado':
     'Undertecknarens certifikat var återkallat vid den relevanta tidpunkten.',
   'pdf.verify.reason.formulario_relleno': 'Efter signeringen fylldes endast formulärfält i.',
+  'pdf.verify.trust': 'Förtroende för undertecknaren: {source}',
+  'pdf.verify.trustTimestamp': 'Förtroende för tidsstämpeln: {source}',
+  'pdf.verify.source.anchors': 'konfigurerade betrodda certifikat',
+  'pdf.verify.source.eu': 'EU:s förtroendelista ({country}, {provider}, {service})',
+  'pdf.verify.source.system': 'systemets rotcertifikat',
+  'pdf.verify.source.stale': 'Den nationella listan ({country}) borde redan ha förnyats.',
+  'pdf.verify.qualified': 'Kvalificerad signatur enligt EU:s förtroendelista.',
+  'pdf.verify.euList.copy': 'EU:s förtroendelista: kopia från {date}.',
+  'pdf.verify.euList.stale': 'EU:s förtroendelista: kopian från {date} borde redan ha förnyats.',
+  'pdf.verify.euList.offline':
+    'EU:s förtroendelista: den kunde inte förnyas; den sparade kopian från {date} används.',
+  'pdf.verify.euList.none':
+    'EU:s förtroendelista är aktiverad, men det finns ännu ingen verifierad kopia, så den har inte beaktats.',
+  'pdf.verify.euList.out': 'Nationella listor som inte kunde verifieras: {countries}.',
   'pdf.verify.reason.sin_atributos':
     'Signaturen saknar signerade attribut (ingen signerad tid eller innehållstyp).',
   'pdf.verify.certificate': '{subject}, utfärdat av {issuer}',
@@ -2482,6 +2506,26 @@ export const sv: AppCatalog<typeof en> = {
   'pdf.verify.noTimestamp': 'Ingen tidsstämpel',
   'pdf.verify.notRevoked':
     'Inte återkallat enligt de valideringsdata som är inbäddade i dokumentet ({date}).',
+  'pdf.verify.notRevokedOnline': 'Kontrollerat online: inte återkallat ({source}, {date}).',
+  'pdf.verify.revokedEmbedded':
+    'Återkallat {date} enligt de valideringsdata som är inbäddade i dokumentet.',
+  'pdf.verify.revokedOnline': 'Kontrollerat online: återkallat {date} ({source}).',
+  'pdf.verify.revocationUnchecked':
+    'Det gick inte att kontrollera online om certifikatet är återkallat. Det gör inte signaturen ogiltig.',
+  'pdf.verify.revocationOnline':
+    'Om dokumentet inte innehåller återkallelsedata frågas utfärdaren av certifikatet online (OCSP, CRL).',
+  'pdf.verify.revocationReason.clave_comprometida': 'Orsak: undertecknarens nyckel har röjts.',
+  'pdf.verify.revocationReason.autoridad_comprometida':
+    'Orsak: den utfärdande myndigheten har röjts.',
+  'pdf.verify.revocationReason.afiliacion_cambiada':
+    'Orsak: innehavarens uppgifter eller tillhörighet har ändrats.',
+  'pdf.verify.revocationReason.sustituido': 'Orsak: certifikatet har ersatts.',
+  'pdf.verify.revocationReason.cese_de_actividad': 'Orsak: verksamheten har upphört.',
+  'pdf.verify.revocationReason.suspendido': 'Orsak: certifikatet är tillfälligt spärrat.',
+  'pdf.verify.revocationReason.privilegio_retirado':
+    'Orsak: en behörighet har dragits in från innehavaren.',
+  'pdf.verify.revocationReason.autoridad_atributos_comprometida':
+    'Orsak: attributmyndigheten har röjts.',
   'pdf.verify.changesAllowed': 'Efteråt lades bara andra signaturer eller valideringsdata till.',
   'pdf.verify.changesPages': 'Ändrat efter signering: sidorna {pages}.',
   'pdf.verify.changesObjects': 'Andra delar av filen ändrades efter signeringen.',
@@ -2509,6 +2553,13 @@ export const sv: AppCatalog<typeof en> = {
   'pdf.signatures.invalidate.confirm':
     'Det här dokumentet är signerat och ändringen kan inte läggas till utan att röra det som har signerats: om du fortsätter är signaturerna inte längre giltiga. Spara ändå?',
   'pdf.signatures.invalidate.apply': 'Spara och ogiltigförklara signaturerna',
+  'pdf.error.letterUnavailable':
+    'Den här texten har bokstäver som inte kan skrivas här utan att ändras (skrift från höger till vänster eller med sammanbundna bokstäver). Redigera den i programmet som dokumentet skapades i.',
+  'pdf.redact.unreadable.confirm':
+    'En bild i området som ska maskeras kan inte läsas pixel för pixel, så den kan bara tas bort helt, med en svart rektangel i stället. Vill du ta bort hela bilden?',
+  'pdf.redact.unreadable.apply': 'Ta bort hela bilden',
+  'pdf.saved.lettersSubstituted': 'Bokstäver i ersättningstypsnitt: {count}',
+  'pdf.saved.imagesRemoved': 'Bilder borttagna helt: {count}',
   'pdf.redact.clear': 'Rensa markeringarna',
   'pdf.redact.confirm':
     'Maskering tar bort allt under de områdena från filen – text, bilder och ritningar: det kan inte återställas, sökas eller kopieras. Resultatet sparas som en ny fil och originalet lämnas som det är. Fortsätta?',
@@ -2593,6 +2644,17 @@ export const sv: AppCatalog<typeof en> = {
     'Behörigheter är en begäran som står i filen, inte ett lås: den som kan öppna dokumentet kan strunta i dem. Lösenordet för att öppna det är det som verkligen skyddar.',
   'pdf.dialog.proteger.metadata': 'Vad den här filen bär med sig',
   'pdf.dialog.proteger.clean': 'Ta bort metadata',
+  // Proteger con certificado: los destinatarios en vez de una contraseña.
+  'pdf.dialog.proteger.modo.contrasena': 'Med lösenord',
+  'pdf.dialog.proteger.modo.certificado': 'Med certifikat',
+  'pdf.dialog.proteger.recipients': 'Vilka som kan öppna det',
+  'pdf.dialog.proteger.recipientsHelp':
+    'Välj certifikatet (.cer, .crt eller .pem) för varje person. Bara de kan öppna det, var och en med sin egen .p12: det finns inget lösenord att dela. Lägg till ditt också om du vill kunna öppna det själv.',
+  'pdf.dialog.proteger.notCertificate':
+    '”{v}” är inte ett certifikat: välj en .cer-, .crt- eller .pem-fil.',
+  'pdf.dialog.proteger.removeRecipient': 'Ta bort {v}',
+  'pdf.dialog.proteger.certTruth':
+    'Behörigheter är en begäran som står i filen, inte ett lås: den som kan öppna dokumentet kan strunta i dem. Det som verkligen skyddar det är att bara de här certifikaten öppnar det.',
   'pdf.dialog.firmar.title': 'Signera med ett certifikat',
   'pdf.dialog.firmar.sistema.buscar': 'Använd ett certifikat från den här datorn eller ett kort',
   'pdf.dialog.firmar.sistema.buscando': 'Söker efter certifikat…',
@@ -2871,7 +2933,14 @@ export const sv: AppCatalog<typeof en> = {
   'pdf.edit.fits': 'Får plats i {pt} pt',
   'pdf.edit.unknownLettersShort': 'okända bokstäver',
   'pdf.error.xfaDynamic':
-    'Detta är ett dynamiskt XFA-formulär (LiveCycle): dess sidor genereras av läsaren och det kan inte fyllas i här.',
+    'Detta dynamiska XFA-formulär (LiveCycle) kan inte fyllas i här: inget av fälten i dess mall kunde tolkas.',
+  'pdf.error.fieldInvalid': 'Formuläret godtar inte ett av värdena: fältet är markerat.',
+  'pdf.fields.invalid': 'Formuläret godtar inte det här värdet.',
+  'pdf.fields.invalid.format': 'Värdet har inte det format som formuläret kräver.',
+  'pdf.fields.invalid.range': 'Det måste vara mellan {min} och {max}.',
+  'pdf.fields.invalid.min': 'Det måste vara {min} eller mer.',
+  'pdf.fields.invalid.max': 'Det måste vara {max} eller mindre.',
+  'pdf.fields.hint': 'Till exempel: {example}',
   'pdf.error.unknownLetters':
     'Teckensnittet i den här texten anger inte vilka bokstäver det använder, så texten kan inte skrivas om. Den kan raderas.',
   'pdf.edit.subsetShort': 'delmängdsteckensnitt',
@@ -3275,6 +3344,20 @@ export const sv: AppCatalog<typeof en> = {
     one: '1 sida hade ingen bild att känna igen',
     other: '{count} sidor hade ingen bild att känna igen',
   },
+  // Validación a largo plazo (PAdES B-LT/B-LTA) desde el panel de firmas.
+  'pdf.ltv.title': 'Långtidsvalidering',
+  'pdf.ltv.help':
+    'Sparar i PDF:en det som behövs för att kontrollera signaturerna om flera år utan anslutning: certifikatkedjan och om något certifikat var återkallat (PAdES B-LT). Det som signerats ändras inte.',
+  'pdf.ltv.stamp': 'Tidsstämpla även dokumentet med {authority} (B-LTA)',
+  'pdf.ltv.run': 'Lägg till långtidsvalidering',
+  'pdf.saved.ltv': 'Signaturer med långtidsvalidering: {count}',
+  'pdf.saved.ltv.asked': 'Återkallelsestatus hämtade online: {count}',
+  'pdf.saved.ltv.missing': 'Certifikat utan återkallelsestatus: {count}',
+  'pdf.saved.ltv.offline': 'Kontroll av återkallelse online är avstängd i den här installationen',
+  'pdf.saved.ltv.stamped': 'Dokumentet tidsstämplat (B-LTA)',
+  'pdf.error.noSignatures': 'Dokumentet har inga signaturer att lägga till validering för.',
+  'pdf.error.timestampUnconfigured': 'Den här installationen har ingen tidsstämplingsmyndighet.',
+  'pdf.error.timestampUnavailable': 'Tidsstämplingsmyndigheten svarade inte. Försök igen senare.',
   'pdf.saved.pdfa.lost':
     'Dokumentet är inte längre PDF/A: ändringen uppfyller inte arkivstandarden, så märkningen har tagits bort',
   'pdf.saved.pdfa.downgraded':
@@ -3311,6 +3394,13 @@ export const sv: AppCatalog<typeof en> = {
   'pdf.attachments.save': 'Spara fil',
   'pdf.attachments.saving': 'Sparar…',
   'pdf.attachments.failed': '{name} kunde inte extraheras.',
+  'pdf.panel.portfolio': 'Portfölj',
+  'pdf.portfolio.note':
+    'Det här är en PDF-portfölj: det viktiga är filerna i den. Sidan som visas är dess försättsblad.',
+  'pdf.portfolio.initial': 'Startdokument',
+  'pdf.portfolio.emptyFolder': 'Tom mapp',
+  'pdf.attachments.open': 'Öppna',
+  'pdf.attachments.openHint': 'Sparar en kopia i PDF-mappen på din Drive och öppnar den här.',
   'pdf.detect.help':
     'Formuläret har inga ifyllbara fält. Sytue kan hitta dem utifrån linjerna och rutorna på sidan.',
   'pdf.detect.run': 'Hitta fält på sidan {n}',
@@ -3321,6 +3411,7 @@ export const sv: AppCatalog<typeof en> = {
   'pdf.detect.unnamed': '(ingen etikett)',
   'pdf.detect.failed': 'Det gick inte att söka efter fälten.',
   'pdf.fields.export': 'Exportera data',
+  'pdf.fields.reset': 'Återställ',
   'pdf.fields.import': 'Importera data…',
   'pdf.fields.imported': 'Data har importerats',
   'pdf.meta.editTitle': 'Rätta dokumentets egenskaper',

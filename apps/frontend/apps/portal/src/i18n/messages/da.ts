@@ -718,7 +718,7 @@ export const da: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'En kode eller sikkerhedsnøgle oven i adgangskoden holder andre ude.',
   'firstSteps.recovery.title': 'Tilføj en måde at gendanne din konto på',
   'firstSteps.recovery.body':
-    'En ekstra mailadresse eller et mobilnummer, så du kan komme ind igen, hvis du glemmer adgangskoden.',
+    'En adgangsnøgle eller en mailadresse uden for Sytue, så du kan komme ind igen, hvis du glemmer adgangskoden.',
   'firstSteps.photo.title': 'Tilføj et profilbillede',
   'firstSteps.photo.body': 'Så dine kolleger kan genkende dig i mails, chats og møder.',
   'firstSteps.install.title': 'Installer Sytue One',

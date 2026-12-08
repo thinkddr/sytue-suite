@@ -2372,6 +2372,16 @@ export const mt: AppCatalog<typeof en> = {
   'pdf.password.help': 'Daħħal il-password użata biex jiġi protett. Qatt ma tinħażen.',
   'pdf.password.placeholder': 'Password',
   'pdf.password.open': 'Iftaħ',
+  // Abrir con certificado (Adobe.PubSec): no hay contraseña, hay destinatarios.
+  'pdf.certificate.title': 'Dan id-dokument huwa kriptat għal ċertifikat',
+  'pdf.certificate.help':
+    'Jinfetaħ biss biċ-ċertifikat ta’ waħda mill-persuni li għalihom ġie kriptat. Agħżel tiegħek u daħħal il-password tiegħu: tintuża biss biex jinfetaħ dan id-dokument u qatt ma tinħażen.',
+  'pdf.error.certificatePassword': 'Il-password taċ-ċertifikat mhix korretta.',
+  'pdf.error.notRecipient':
+    'Dan id-dokument mhuwiex kriptat għal dak iċ-ċertifikat. Iftħu biċ-ċertifikat ta’ waħda mill-persuni li ntbagħtilhom.',
+  'pdf.error.notCertificateEncrypted': 'Dan id-dokument mhuwiex kriptat b’ċertifikat.',
+  'pdf.error.recipientUnusable':
+    'Wieħed miċ-ċertifikati ma jistax jintuża biex jikkripta d-dokument: hemm bżonn ta’ ċavetta RSA jew ta’ kurva ellittika li tippermetti l-kriptaġġ.',
   'pdf.tool.hand': 'Ċaqlaq madwar',
   'pdf.tool.highlight': 'Enfasizza',
   'pdf.tool.underline': 'Issottolinja',
@@ -2496,7 +2506,7 @@ export const mt: AppCatalog<typeof en> = {
   'pdf.kind.FreeText': 'Kaxxa tat-test',
   'pdf.kind.Stamp': 'Timbru',
   'pdf.fields.xfaDynamic':
-    'Formola XFA dinamika: il-paġni tagħha jiġu ġġenerati mill-qarrej u ma jintwerewx hawn. Dak li timla jiġi ssejvjat, u Acrobat jew Foxit jurih fil-formola.',
+    'Formola XFA dinamika: il-paġni tagħha jiġu mibnija hawn mill-mudell, mingħajr ma jitħaddmu l-iskripts tagħha (totali, numri tal-paġni), għalhekk Acrobat jew Foxit jistgħu juru xi differenzi żgħar. Dak li timla jiġi ssejvjat fid-dejta tagħha.',
   'pdf.fields.empty': 'Dan id-dokument m’għandux oqsma tal-formola.',
   'pdf.fields.checked': 'Immarkat',
   'pdf.fields.choose': 'Agħżel…',
@@ -2535,9 +2545,24 @@ export const mt: AppCatalog<typeof en> = {
     'Mhux vverifikat: id-dokument għandu aktar firem minn dawk li jiġu kkontrollati.',
   'pdf.verify.reason.serie_negativa': 'Ċertifikat mhux validu: numru serjali negattiv.',
   'pdf.verify.reason.algoritmo_debil':
-    "Juża algoritmu antik (SHA-1) li m'għadux meqjus sigur: il-firma tiġi vverifikata, iżda ma titqiesx kompletament valida.",
+    "Juża algoritmu antik (SHA-1, jew RSA b'ċavetta ta' inqas minn 1024 bit) li m'għadux meqjus sigur: il-firma tiġi vverifikata, iżda ma titqiesx kompletament valida.",
   'pdf.verify.reason.revocado': 'Iċ-ċertifikat tal-firmatarju kien revokat fil-mument rilevanti.',
   'pdf.verify.reason.formulario_relleno': 'Wara l-iffirmar imtlew biss oqsma tal-formola.',
+  'pdf.verify.trust': 'Fiduċja fil-firmatarju: {source}',
+  'pdf.verify.trustTimestamp': 'Fiduċja fit-timbru tal-ħin: {source}',
+  'pdf.verify.source.anchors': 'ċertifikati fdati kkonfigurati',
+  'pdf.verify.source.eu': "lista ta' fiduċja tal-UE ({country}, {provider}, {service})",
+  'pdf.verify.source.system': 'ċertifikat għerq tas-sistema',
+  'pdf.verify.source.stale': 'Il-lista nazzjonali ({country}) kellha diġà tiġġedded.',
+  'pdf.verify.qualified': "Firma kwalifikata skont il-lista ta' fiduċja tal-UE.",
+  'pdf.verify.euList.copy': "Lista ta' fiduċja tal-UE: kopja datata {date}.",
+  'pdf.verify.euList.stale':
+    "Lista ta' fiduċja tal-UE: il-kopja datata {date} kellha diġà tiġġedded.",
+  'pdf.verify.euList.offline':
+    "Lista ta' fiduċja tal-UE: ma setgħetx tiġġedded; qed tintuża l-kopja salvata datata {date}.",
+  'pdf.verify.euList.none':
+    "Il-lista ta' fiduċja tal-UE hija attivata, iżda għad m'hemm l-ebda kopja vverifikata, għalhekk ma ttiħditx inkunsiderazzjoni.",
+  'pdf.verify.euList.out': 'Listi nazzjonali li ma setgħux jiġu vverifikati: {countries}.',
   'pdf.verify.reason.sin_atributos':
     'Il-firma m’għandhiex attributi ffirmati (l-ebda ħin jew tip ta’ kontenut iffirmat).',
   'pdf.verify.certificate': '{subject}, maħruġ minn {issuer}',
@@ -2546,6 +2571,26 @@ export const mt: AppCatalog<typeof en> = {
   'pdf.verify.noTimestamp': 'Ebda timbru tal-ħin',
   'pdf.verify.notRevoked':
     "Mhux revokat, skont id-data ta' validazzjoni inkorporata fid-dokument ({date}).",
+  'pdf.verify.notRevokedOnline': 'Ivverifikat onlajn: mhux revokat ({source}, {date}).',
+  'pdf.verify.revokedEmbedded':
+    "Revokat: {date}, skont id-data ta' validazzjoni inkorporata fid-dokument.",
+  'pdf.verify.revokedOnline': 'Ivverifikat onlajn: revokat ({date}, {source}).',
+  'pdf.verify.revocationUnchecked':
+    'Ma setax jiġi vverifikat onlajn jekk iċ-ċertifikat huwiex revokat. Dan ma jinvalidax il-firma.',
+  'pdf.verify.revocationOnline':
+    'Jekk id-dokument ma fihx id-data tar-revoka, l-awtorità li ħarġet iċ-ċertifikat tiġi mistoqsija onlajn (OCSP, CRL).',
+  'pdf.verify.revocationReason.clave_comprometida':
+    'Raġuni: iċ-ċavetta tal-firmatarju ġiet kompromessa.',
+  'pdf.verify.revocationReason.autoridad_comprometida':
+    'Raġuni: l-awtorità li ħarġet iċ-ċertifikat ġiet kompromessa.',
+  'pdf.verify.revocationReason.afiliacion_cambiada':
+    'Raġuni: inbidlu d-dettalji jew l-affiljazzjoni tad-detentur.',
+  'pdf.verify.revocationReason.sustituido': 'Raġuni: iċ-ċertifikat ġie sostitwit.',
+  'pdf.verify.revocationReason.cese_de_actividad': 'Raġuni: waqfien tal-attività.',
+  'pdf.verify.revocationReason.suspendido': 'Raġuni: iċ-ċertifikat huwa sospiż.',
+  'pdf.verify.revocationReason.privilegio_retirado': 'Raġuni: ġie rtirat privileġġ mid-detentur.',
+  'pdf.verify.revocationReason.autoridad_atributos_comprometida':
+    'Raġuni: l-awtorità tal-attributi ġiet kompromessa.',
   'pdf.verify.changesAllowed': "Wara, ġew miżjuda biss firem oħra jew dejta ta' validazzjoni.",
   'pdf.verify.changesPages': 'Mibdul wara l-iffirmar: paġni {pages}.',
   'pdf.verify.changesObjects': 'Partijiet oħra tal-fajl inbidlu wara l-iffirmar.',
@@ -2582,6 +2627,13 @@ export const mt: AppCatalog<typeof en> = {
   'pdf.signatures.invalidate.confirm':
     'Dan id-dokument huwa ffirmat u din il-bidla ma tistax tiżdied mingħajr ma tmiss dak li ġie ffirmat: jekk tkompli, il-firem tiegħu ma jibqgħux validi. Issejvja xorta waħda?',
   'pdf.signatures.invalidate.apply': 'Issejvja u invalida l-firem',
+  'pdf.error.letterUnavailable':
+    'Dan it-test fih ittri li ma jistgħux jinkitbu hawn mingħajr ma jinbidlu (skripts mil-lemin għax-xellug jew b’ittri magħquda). Editjah fil-programm li bih sar id-dokument.',
+  'pdf.redact.unreadable.confirm':
+    'Stampa fiż-żona li se tiġi mgħottija ma tistax tinqara pixel b’pixel, għalhekk tista’ titneħħa biss kollha, u jibqa’ rettangolu iswed minflokha. Tneħħi l-istampa kollha?',
+  'pdf.redact.unreadable.apply': 'Neħħi l-istampa kollha',
+  'pdf.saved.lettersSubstituted': 'Ittri b’font sostitut: {count}',
+  'pdf.saved.imagesRemoved': 'Stampi mneħħija kollha: {count}',
   'pdf.redact.clear': 'Neħħi l-marki',
   'pdf.redact.confirm':
     'L-oskurar iħassar mill-fajl kollox taħt dawk iż-żoni – test, stampi u disinji: ma jistax jiġi rkuprat, imfittex jew ikkupjat. Ir-riżultat jiġi ssejvjat bħala fajl ġdid u l-oriġinal jibqa’ kif inhu. Tkompli?',
@@ -2666,6 +2718,17 @@ export const mt: AppCatalog<typeof en> = {
     'Il-permessi huma talba miktuba fil-fajl, mhux serratura: kull min jista’ jiftaħ id-dokument jista’ jinjorahom. Il-password biex jinfetaħ hija l-parti li verament tipproteġi.',
   'pdf.dialog.proteger.metadata': 'X’iġorr miegħu dan il-fajl',
   'pdf.dialog.proteger.clean': 'Neħħi l-metadata',
+  // Proteger con certificado: los destinatarios en vez de una contraseña.
+  'pdf.dialog.proteger.modo.contrasena': 'B’password',
+  'pdf.dialog.proteger.modo.certificado': 'B’ċertifikati',
+  'pdf.dialog.proteger.recipients': 'Min se jkun jista’ jiftħu',
+  'pdf.dialog.proteger.recipientsHelp':
+    'Agħżel iċ-ċertifikat (.cer, .crt jew .pem) ta’ kull persuna. Huma biss se jkunu jistgħu jiftħuh, kull wieħed bil-.p12 tiegħu: m’hemm l-ebda password x’taqsam. Żid tiegħek ukoll jekk trid tkun tista’ tiftħu int.',
+  'pdf.dialog.proteger.notCertificate':
+    '“{v}” mhuwiex ċertifikat: agħżel fajl .cer, .crt jew .pem.',
+  'pdf.dialog.proteger.removeRecipient': 'Neħħi {v}',
+  'pdf.dialog.proteger.certTruth':
+    'Il-permessi huma talba miktuba fil-fajl, mhux katnazz: min jista’ jiftaħ id-dokument jista’ jinjorahom. Dak li verament jipproteġih huwa li dawn iċ-ċertifikati biss jiftħuh.',
   'pdf.dialog.firmar.title': 'Iffirma b’ċertifikat',
   'pdf.dialog.firmar.sistema.buscar': 'Uża ċertifikat minn dan il-kompjuter jew minn karta',
   'pdf.dialog.firmar.sistema.buscando': 'Qed infittxu ċertifikati…',
@@ -2939,7 +3002,14 @@ export const mt: AppCatalog<typeof en> = {
   'pdf.edit.fits': 'Jidħol f’{pt} pt',
   'pdf.edit.unknownLettersShort': 'ittri mhux magħrufa',
   'pdf.error.xfaDynamic':
-    'Din hija formola XFA dinamika (LiveCycle): il-paġni tagħha jiġu ġġenerati mill-qarrej u ma tistax timtela hawn.',
+    "Din il-formola XFA dinamika (LiveCycle) ma tistax timtela hawn: l-ebda qasam tal-mudell tagħha ma seta' jiġi interpretat.",
+  'pdf.error.fieldInvalid': 'Il-formola ma taċċettax wieħed mill-valuri: il-qasam huwa mmarkat.',
+  'pdf.fields.invalid': 'Il-formola ma taċċettax dan il-valur.',
+  'pdf.fields.invalid.format': 'Il-valur mhuwiex fil-format li titlob il-formola.',
+  'pdf.fields.invalid.range': 'Irid ikun bejn {min} u {max}.',
+  'pdf.fields.invalid.min': 'Irid ikun {min} jew aktar.',
+  'pdf.fields.invalid.max': 'Irid ikun {max} jew inqas.',
+  'pdf.fields.hint': 'Pereżempju: {example}',
   'pdf.error.unknownLetters':
     'Il-font ta’ dan it-test ma jgħidx liema ittri juża, għalhekk ma jistax jerġa’ jinkiteb. Jista’ jitħassar.',
   'pdf.edit.subsetShort': 'tipa sottosett',
@@ -3376,6 +3446,22 @@ export const mt: AppCatalog<typeof en> = {
     many: '{count}-il paġna ma kellhomx immaġni x’tiġi rikonoxxuta',
     other: '{count} paġna ma kellhomx immaġni x’tiġi rikonoxxuta',
   },
+  // Validación a largo plazo (PAdES B-LT/B-LTA) desde el panel de firmas.
+  'pdf.ltv.title': 'Validazzjoni fit-tul',
+  'pdf.ltv.help':
+    'Jaħżen fil-PDF dak li hemm bżonn biex il-firem jiġu vverifikati anke wara snin mingħajr konnessjoni: il-katina taċ-ċertifikati u jekk kinux revokati (PAdES B-LT). Dak li ġie ffirmat ma jinbidilx.',
+  'pdf.ltv.stamp': 'Poġġi wkoll timbru tal-ħin fuq id-dokument minn {authority} (B-LTA)',
+  'pdf.ltv.run': 'Żid validazzjoni fit-tul',
+  'pdf.saved.ltv': 'Firem b’validazzjoni fit-tul: {count}',
+  'pdf.saved.ltv.asked': 'Stati ta’ revoka kkonsultati onlajn: {count}',
+  'pdf.saved.ltv.missing': 'Ċertifikati mingħajr stat ta’ revoka: {count}',
+  'pdf.saved.ltv.offline': 'Il-verifika onlajn tar-revoka hija mitfija f’din l-installazzjoni',
+  'pdf.saved.ltv.stamped': 'Id-dokument ingħata timbru tal-ħin (B-LTA)',
+  'pdf.error.noSignatures': 'Dan id-dokument m’għandu l-ebda firma li żżidilha validazzjoni.',
+  'pdf.error.timestampUnconfigured':
+    'Din l-installazzjoni m’għandhiex awtorità tat-timbru tal-ħin.',
+  'pdf.error.timestampUnavailable':
+    'L-awtorità tat-timbru tal-ħin ma wieġbitx. Erġa’ pprova aktar tard.',
   'pdf.saved.pdfa.lost':
     'Id-dokument m’għadux PDF/A: din il-bidla ma tissodisfax l-istandard tal-arkivjar, għalhekk il-marka tneħħiet',
   'pdf.saved.pdfa.downgraded':
@@ -3412,6 +3498,13 @@ export const mt: AppCatalog<typeof en> = {
   'pdf.attachments.save': 'Issejvja l-fajl',
   'pdf.attachments.saving': 'Qed jiġi ssejvjat…',
   'pdf.attachments.failed': '{name} ma setax jiġi estratt.',
+  'pdf.panel.portfolio': 'Portafoll',
+  'pdf.portfolio.note':
+    'Dan huwa portafoll PDF: dak li jgħodd huma l-fajls li fih. Il-paġna murija hija l-qoxra tiegħu.',
+  'pdf.portfolio.initial': 'Dokument inizjali',
+  'pdf.portfolio.emptyFolder': 'Folder vojt',
+  'pdf.attachments.open': 'Iftaħ',
+  'pdf.attachments.openHint': 'Isalva kopja fil-folder PDF tad-Drive tiegħek u jiftaħha hawn.',
   'pdf.detect.help':
     'Din il-formola m’għandhiex oqsma li jistgħu jimtlew. Sytue jista’ jsibhom mil-linji u l-kaxxi mpinġija fuq il-paġna.',
   'pdf.detect.run': 'Sib oqsma fil-paġna {n}',
@@ -3428,6 +3521,7 @@ export const mt: AppCatalog<typeof en> = {
   'pdf.detect.unnamed': '(mingħajr tikketta)',
   'pdf.detect.failed': 'L-oqsma ma setgħux jiġu mfittxija.',
   'pdf.fields.export': 'Esporta d-data',
+  'pdf.fields.reset': 'Irrisettja',
   'pdf.fields.import': 'Importa data…',
   'pdf.fields.imported': 'Id-data ġiet importata',
   'pdf.meta.editTitle': 'Ikkoreġi l-proprjetajiet tad-dokument',

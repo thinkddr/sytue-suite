@@ -730,7 +730,7 @@ export const is: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Kóði eða öryggislykill auk lykilorðsins heldur öðrum úti.',
   'firstSteps.recovery.title': 'Bættu við leið til að endurheimta aðganginn',
   'firstSteps.recovery.body':
-    'Annað netfang eða farsímanúmer til að komast aftur inn ef þú gleymir lykilorðinu.',
+    'Aðgangslykill eða netfang utan Sytue til að komast aftur inn ef þú gleymir lykilorðinu.',
   'firstSteps.photo.title': 'Bættu við prófílmynd',
   'firstSteps.photo.body': 'Svo samstarfsfólk þekki þig í pósti, spjalli og á fundum.',
   'firstSteps.install.title': 'Settu upp Sytue One',

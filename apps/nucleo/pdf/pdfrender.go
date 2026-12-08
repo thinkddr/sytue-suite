@@ -272,6 +272,10 @@ type lienzo struct {
 	// texto, si no es nil, recoge el texto que se muestra en vez de pintarlo. Es
 	// como extrae el texto `TextoDePagina`: con este intérprete y no con otro.
 	texto *recolectorTexto
+	// formas, si no es nil (y texto tampoco), aprende de lo que se pinta qué glifo
+	// lleva cada letra árabe en cada forma: es con lo que se escribe el árabe al
+	// editar (pdfeditarabe.go).
+	formas *aprendizArabe
 	// rects son los rectángulos y las líneas horizontales del contenido, en
 	// coordenadas de la página. De ahí salen los campos que se proponen sobre un
 	// impreso: en papel, «donde se escribe» es una caja o una raya.
@@ -477,9 +481,7 @@ func (l *lienzo) ejecutarModo(contenido []byte, recursos pdfDict, inicial estado
 		if lx.pos >= len(lx.buf) {
 			break
 		}
-		c := lx.buf[lx.pos]
-		if c == '/' || c == '(' || c == '<' || c == '[' || c == '+' || c == '-' || c == '.' ||
-			(c >= '0' && c <= '9') {
+		if empiezaOperando(lx.buf[lx.pos]) {
 			antes := lx.pos
 			o, err := l.d.parsearObjeto(lx)
 			if err != nil || lx.pos == antes {
@@ -517,6 +519,10 @@ const maxTextoMarcadoBytes = 64 << 10
 type marcaTexto struct {
 	actual                    string
 	presente, emitida, oculta bool
+	// n numera desde 1 las marcas con /ActualText de un flujo, en el orden en que
+	// se abren: la edición junta en un fragmento lo que pinta cada una
+	// (pdfeditmarcas.go).
+	n int
 }
 
 // ejecucion es el intérprete de UN flujo de contenido: su pila de estados, el
@@ -528,6 +534,7 @@ type ejecucion struct {
 	pila           []estadoG
 	marcas         []marcaTexto
 	marcasOmitidas int
+	marcasConTexto int
 	ocgOculto      int
 
 	// abiertosN[i] cuenta los <g> abiertos en el nivel i de la pila `q`. El
@@ -549,6 +556,7 @@ type ejecucion struct {
 
 	// Estado de texto entre BT y ET.
 	tm, tlm      matriz
+	enTJ         bool // pintando las cadenas de un TJ: el aprendiz del árabe ya lo vio entero
 	enTexto      bool
 	textoAbi     bool
 	ignorarColor bool // tras d1 en un CharProc de Type 3 (§9.6.5) o PaintType 2
@@ -840,6 +848,8 @@ func (e *ejecucion) abrirMarcaTexto(op string, ops []pdfObj) {
 			}
 			if texto, ok := e.l.d.resolver(dict["ActualText"]).(pdfString); ok && len(texto) <= maxTextoMarcadoBytes {
 				m.actual, m.presente = decodificarTextoPDF(texto), true
+				e.marcasConTexto++
+				m.n = e.marcasConTexto
 			}
 		}
 	}
@@ -898,18 +908,40 @@ func (l *lienzo) ocmdApagado(dict pdfDict) bool {
 }
 
 func (e *ejecucion) textoDeLaMarca(texto string) string {
-	for i := len(e.marcas) - 1; i >= 0; i-- {
-		m := &e.marcas[i]
-		if !m.presente {
-			continue
-		}
-		if m.emitida {
-			return ""
-		}
-		m.emitida = true
-		return m.actual
+	m := e.marcaConTexto()
+	if m == nil {
+		return texto
 	}
-	return texto
+	if m.emitida {
+		return ""
+	}
+	m.emitida = true
+	return m.actual
+}
+
+// marcaYaEmitida dice si el texto que se muestra va dentro de un /ActualText
+// cuyo texto ya salió con una cadena anterior. Pasa con cada sílaba de un PDF
+// de LibreOffice en devanagari: una marca por grupo y varias cadenas dentro.
+func (e *ejecucion) marcaYaEmitida() bool {
+	m := e.marcaConTexto()
+	return m != nil && m.emitida && m.actual != ""
+}
+
+// marcaConTexto es la marca con /ActualText más interior, la que manda en el
+// texto (textoDeLaMarca), o nil.
+func (e *ejecucion) marcaConTexto() *marcaTexto {
+	for i := len(e.marcas) - 1; i >= 0; i-- {
+		if e.marcas[i].presente {
+			return &e.marcas[i]
+		}
+	}
+	return nil
+}
+
+// empiezaOperando: con ese byte empieza un operando del flujo de contenido (un
+// nombre, una cadena, un array, un diccionario o un número), no un operador.
+func empiezaOperando(c byte) bool {
+	return c == '/' || c == '(' || c == '<' || c == '[' || c == '+' || c == '-' || c == '.' || (c >= '0' && c <= '9')
 }
 
 // ultimaCadena devuelve el último operando si es una cadena. Los operadores que
@@ -1314,6 +1346,11 @@ func (e *ejecucion) nuevaLinea() {
 // mostrarArray ejecuta TJ: cadenas alternadas con ajustes de posición en
 // milésimas de em, que es como la mayoría de los PDF separan las palabras.
 func (e *ejecucion) mostrarArray(arr pdfArray) {
+	if e.l.formas != nil && e.l.texto != nil {
+		e.aprenderDeTJ(arr)
+		e.enTJ = true
+		defer func() { e.enTJ = false }()
+	}
 	for _, el := range arr {
 		switch v := el.(type) {
 		case pdfString:
@@ -1368,6 +1405,7 @@ func (e *ejecucion) mostrar(s pdfString) {
 			return
 		}
 		e.l.texto.anadir(e, glifos, avance, 0)
+		e.aprenderDeCadena(f, glifos, avance)
 		e.tm = matriz{1, 0, 0, 1, avance, 0}.por(e.tm)
 		return
 	}

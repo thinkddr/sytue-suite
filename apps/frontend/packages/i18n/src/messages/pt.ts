@@ -79,8 +79,14 @@ export const pt: Catalog = {
   'vault.emptyBody':
     'Os dados que esta aplicação cifrou com a chave perdida serão eliminados do Sytue e será criada uma chave nova. O resto da sua conta não é afetado. Não é possível anular.',
   'vault.emptyUnderstood': 'Compreendo que os dados cifrados com a chave perdida serão eliminados',
+  'vault.emptyMailBody':
+    'O correio cifrado desta aplicação será eliminado do Sytue e será criada uma chave nova. O Mail recomeça a partir da cópia que o servidor guardou quando o seu correio passou para a cifragem; se foi cifrado desde o início, recomeça vazio. Perde-se o que só existe no cofre: o correio que recebeu desde que lá está, a cópia do que enviou e o que alterou (pastas, rascunhos, assinaturas e filtros). Os envios agendados que ainda não saíram não sairão. As definições deste dispositivo e o resto da sua conta não são afetados. Não é possível anular.',
+  'vault.emptyMailUnderstood':
+    'Compreendo que serão eliminados o correio recebido e o que fiz no Mail desde que está no cofre',
   'vault.failed':
     'Não foi possível abrir os dados cifrados. Tente novamente ou volte a iniciar sessão no Sytue ID. Se a chave se perdeu, pode esvaziar os dados cifrados desta aplicação.',
+  'vault.failedMail':
+    'Não foi possível abrir o seu correio cifrado. Tente novamente ou volte a iniciar sessão no Sytue ID. Se continuar sem abrir, pode esvaziá-lo; antes verá o que se perde.',
   'vault.accessDenied':
     'De momento, a sua conta não tem acesso aos seus dados cifrados nesta organização. Se achar que é um erro, contacte quem gere a sua organização.',
   'vault.moreInfo': 'Mais informações',

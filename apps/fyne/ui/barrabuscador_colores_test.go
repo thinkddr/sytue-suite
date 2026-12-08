@@ -17,10 +17,11 @@ import (
 
 // webBuscador es lo que PINTA el buscador de la barra en producción (Sytue Mail,
 // v3.6.23, 1440×900 a ×2, medido el 2026-09-25 con Playwright en el piloto): el píxel
-// de la captura, no el valor declarado en la hoja. Con la paleta petróleo (2026-10-04)
-// los ROLES son los mismos que se midieron y los valores, los de la hoja nueva, uno a
-// uno: superficie, `chrome-border` sobre ella, `text-subtle`, `text`, `on-chrome-muted` y
-// el aro de `focus-ring`.
+// de la captura, no el valor declarado en la hoja. Los ROLES son los que se midieron y
+// los valores, los que la hoja les da hoy (los neutros fríos del ADR 0092), uno a uno y
+// escritos a mano para no depender de la cuenta de `colorCampoCromo`: superficie,
+// `chrome-border` compuesto sobre ella, `text-subtle`, `text`, `on-chrome-muted` y el aro
+// de `focus-ring`.
 //
 // Y lo que pinta no es lo que dice su comentario: `GlobalSearch.tsx` pide `bg-chrome-hover
 // text-on-chrome placeholder:text-on-chrome-muted`, pero `controlBase` de Form.tsx trae
@@ -35,14 +36,15 @@ type webBuscador struct {
 
 var buscadorWeb = map[string]webBuscador{
 	"claro": {
-		// El borde es rgba(15, 29, 32, .12) sobre el blanco.
-		relleno: hex(0xffffff), borde: hex(0xe2e4e4), bordeEncima: hex(0x586a6f),
-		aro: hex(0x0f7680), marca: hex(0x586a6f), texto: hex(0x0f1d20), lupa: hex(0x43555a),
+		// El borde es rgba(15, 29, 32, .14) sobre el blanco: 255 − 0,14 · (240, 226, 223).
+		relleno: hex(0xffffff), borde: hex(0xdddfe0), bordeEncima: hex(0x546569),
+		aro: hex(0x0f7680), marca: hex(0x546569), texto: hex(0x0f1d20), lupa: hex(0x43555a),
 	},
 	"oscuro": {
-		// El borde es rgba(255, 255, 255, .22) sobre la superficie #131c1e.
-		relleno: hex(0x131c1e), borde: hex(0x474e4f), bordeEncima: hex(0x8a9ea1),
-		aro: hex(0x7fd3d8), marca: hex(0x8a9ea1), texto: hex(0xe7efef), lupa: hex(0xa6b8ba),
+		// El borde es rgba(255, 255, 255, .22) sobre la superficie #1d2224:
+		// (29, 34, 36) + 0,22 · (226, 221, 219).
+		relleno: hex(0x1d2224), borde: hex(0x4f5354), bordeEncima: hex(0xa3aeb1),
+		aro: hex(0x7fd3d8), marca: hex(0xa3aeb1), texto: hex(0xe5ebec), lupa: hex(0xbcc6c8),
 	},
 }
 

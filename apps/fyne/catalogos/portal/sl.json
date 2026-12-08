@@ -223,7 +223,7 @@
   "firstSteps.mfa.title": "Vklopite preverjanje v dveh korakih",
   "firstSteps.photo.body": "Da vas v ekipi prepoznajo v e-pošti, klepetih in na sestankih.",
   "firstSteps.photo.title": "Dodajte profilno fotografijo",
-  "firstSteps.recovery.body": "Drug e-poštni naslov ali številka mobilnika, da se vrnete, če pozabite geslo.",
+  "firstSteps.recovery.body": "Dostopni ključ ali e-poštni naslov zunaj Sytue, da se vrnete, če pozabite geslo.",
   "firstSteps.recovery.title": "Dodajte način za obnovitev računa",
   "firstSteps.title": "Prvi koraki",
   "inbox.actionsOf": "Dejanja za »{title}«",

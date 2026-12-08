@@ -324,7 +324,7 @@ func Color(name string, v Variant) color.NRGBA {
 // `surface` que `Color` les hace a los bordes.
 //
 // Existe para el borde que NO se pinta sobre la superficie sino sobre el cromo de
-// tinta: el filete de la barra y el del lateral. En la web son `rgba(tinta, .12)`
+// tinta: el filete de la barra y el del lateral. En la web son un `rgba` de tinta
 // compuesto sobre su propio fondo —en claro, tinta sobre tinta, invisible—, y el
 // aplanado sobre blanco los convertía en una raya clara que partía barra y lateral.
 // Quien lo use compone con `SobreSRGB` sobre el fondo que tenga debajo.

@@ -79,8 +79,14 @@ export const pl: Catalog = {
   'vault.emptyBody':
     'Dane zaszyfrowane przez tę aplikację utraconym kluczem zostaną usunięte z Sytue i zostanie utworzony nowy klucz. Reszta konta pozostaje bez zmian. Tej operacji nie można cofnąć.',
   'vault.emptyUnderstood': 'Rozumiem, że dane zaszyfrowane utraconym kluczem zostaną usunięte',
+  'vault.emptyMailBody':
+    'Zaszyfrowana poczta tej aplikacji zostanie usunięta z Sytue i zostanie utworzony nowy klucz. Mail zacznie od nowa od kopii, którą serwer zachował, gdy twoja poczta przeszła na szyfrowanie; jeśli była zaszyfrowana od początku, zacznie pusta. Przepadnie to, co jest tylko w sejfie: poczta otrzymana od czasu, gdy tam trafiła, kopia wysłanych wiadomości i wprowadzone zmiany (foldery, wersje robocze, podpisy i filtry). Zaplanowane wysyłki, które jeszcze nie wyszły, nie wyjdą. Ustawienia tego urządzenia i reszta konta pozostają bez zmian. Tej operacji nie można cofnąć.',
+  'vault.emptyMailUnderstood':
+    'Rozumiem, że poczta otrzymana i zmiany wprowadzone w Mail od czasu przeniesienia do sejfu zostaną usunięte',
   'vault.failed':
     'Nie udało się otworzyć zaszyfrowanych danych. Spróbuj ponownie lub zaloguj się ponownie do Sytue ID. Jeśli klucz został utracony, możesz opróżnić zaszyfrowane dane tej aplikacji.',
+  'vault.failedMail':
+    'Nie udało się otworzyć twojej zaszyfrowanej poczty. Spróbuj ponownie lub zaloguj się ponownie do Sytue ID. Jeśli nadal się nie otwiera, możesz ją opróżnić; najpierw zobaczysz, co zostanie utracone.',
   'vault.accessDenied':
     'Twoje konto nie ma teraz dostępu do swoich zaszyfrowanych danych w tej organizacji. Jeśli uważasz, że to błąd, skontaktuj się z osobami zarządzającymi Twoją organizacją.',
   'vault.moreInfo': 'Więcej informacji',

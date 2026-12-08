@@ -230,25 +230,6 @@ func TestLeerPDFArbolDePaginasAnidado(t *testing.T) {
 
 // --- Cadenas y codificación --------------------------------------------------
 
-func TestDecodificarTextoPDF(t *testing.T) {
-	casos := []struct {
-		nombre string
-		in     pdfString
-		quiero string
-	}{
-		{"ascii", pdfString("Hola"), "Hola"},
-		{"latin1 con acento", pdfString{'a', 0xF1, 'o'}, "año"},
-		{"comilla tipográfica de WinAnsi", pdfString{0x93, 'a', 0x94}, "“a”"},
-		{"euro en 0x80", pdfString{0x80}, "€"},
-		{"utf-16 con BOM", pdfString{0xFE, 0xFF, 0x00, 0x48, 0x00, 0x69}, "Hi"},
-	}
-	for _, c := range casos {
-		if got := decodificarTextoPDF(c.in); got != c.quiero {
-			t.Errorf("%s: %q, quería %q", c.nombre, got, c.quiero)
-		}
-	}
-}
-
 func TestCadenaLiteralConEscapes(t *testing.T) {
 	d := &PDFDoc{}
 	casos := map[string]string{

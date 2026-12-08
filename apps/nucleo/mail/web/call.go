@@ -673,6 +673,16 @@ func invokeScheduledAndRetained(ctx context.Context, r *privateMail.Repository, 
 		}
 		value, err := r.PrepareRetainedOutbound(ctx, input.ID, input.Consent)
 		return value, nil, err
+	case "retained.outbound.discard":
+		// Quitarlo de «Del servidor, sin enviar» en este dispositivo: no se envía, y el
+		// aviso al cargar deja de contarlo.
+		input, err := parameters[struct {
+			ID string `json:"id"`
+		}](call.Params)
+		if err != nil {
+			return nil, nil, err
+		}
+		return struct{}{}, nil, r.DescartarRetenido(ctx, input.ID)
 	case "retained.page":
 		input, err := parameters[struct {
 			After storage.LegacySourceCursor `json:"after"`

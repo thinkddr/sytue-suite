@@ -84,8 +84,10 @@ func TestFontSirveLaLicenciaYRechazaOtrosRecursos(t *testing.T) {
 		codigo int
 		mime   string
 	}{
-		{"/fonts/Figtree-Regular.ttf", 200, "font/ttf"},
-		{"/fonts/OFL.txt", 200, "text/plain; charset=utf-8"},
+		{"/fonts/IBMPlexSans-Regular.ttf", 200, "font/ttf"},
+		// La de los documentos no es la de esta página: no se sirve.
+		{"/fonts/Figtree-Regular.ttf", 404, ""},
+		{"/fonts/OFL-IBMPlexSans.txt", 200, "text/plain; charset=utf-8"},
 		{"/fonts/../login.go", 404, ""},
 	} {
 		rec := httptest.NewRecorder()
@@ -96,7 +98,7 @@ func TestFontSirveLaLicenciaYRechazaOtrosRecursos(t *testing.T) {
 		if caso.mime != "" && rec.Header().Get("Content-Type") != caso.mime {
 			t.Fatalf("%s: tipo incorrecto", caso.ruta)
 		}
-		if caso.ruta == "/fonts/OFL.txt" && !strings.Contains(rec.Body.String(), "SIL OPEN FONT LICENSE") {
+		if caso.ruta == "/fonts/OFL-IBMPlexSans.txt" && !strings.Contains(rec.Body.String(), "SIL OPEN FONT LICENSE") {
 			t.Fatal("no se distribuye la licencia de la fuente")
 		}
 	}

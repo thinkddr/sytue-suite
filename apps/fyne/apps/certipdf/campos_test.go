@@ -9,10 +9,12 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
@@ -91,22 +93,22 @@ func TestLosCamposSeColocanComoEnLaWeb(t *testing.T) {
 	if asterisco == nil {
 		t.Fatal("el NIF es obligatorio y no lleva su asterisco")
 	}
-	casiTexto(t, "el asterisco x", absoluta(asterisco).X, 27.46875)
+	casiTexto(t, "el asterisco x", absoluta(asterisco).X, 28.344)
 
 	if ir := acciones["Página 1"]; len(ir) != 2 {
 		t.Errorf("hay %d «Página 1»; la web pone dos (NIF y acepto)", len(ir))
 	} else {
-		casiTexto(t, "«Página 1» x", absoluta(ir[0]).X, 239.125)
+		casiTexto(t, "«Página 1» x", absoluta(ir[0]).X, 236.688)
 		cerca(t, "«Página 1» y", absoluta(ir[0]).Y, 155)
 	}
 	for _, b := range []struct {
 		texto    string
 		x, ancho float32
 	}{
-		{"Guardar las respuestas", 8, 74.71875},
-		{"Exportar los datos", 90.71875, 63.60938},
-		{"Importar datos…", 162.32813, 64.26563},
-		{"Aplanar", 234.59375, 58.85938},
+		{"Guardar las respuestas", 8, 76.609},
+		{"Exportar los datos", 92.609, 64.234},
+		{"Importar datos…", 164.844, 66.422},
+		{"Aplanar", 239.266, 59.938},
 	} {
 		a := acciones[b.texto]
 		if len(a) != 1 {
@@ -141,7 +143,7 @@ func TestDetectarCamposSeColocaComoEnLaWeb(t *testing.T) {
 	a := absoluta(d.detectar)
 	cerca(t, "el botón x", a.X, 12)
 	cerca(t, "el botón y", a.Y, 239)
-	casiTexto(t, "el botón ancho", d.detectar.Size().Width, 174.39063)
+	casiTexto(t, "el botón ancho", d.detectar.Size().Width, 178.109)
 	cerca(t, "el botón alto", d.detectar.Size().Height, 30)
 
 	d.propuestas = []Propuesta{
@@ -171,11 +173,11 @@ func TestDetectarCamposSeColocaComoEnLaWeb(t *testing.T) {
 	for i, y := range []float32{263, 291, 319} {
 		cerca(t, "la fila "+tipos[i].Texto, absoluta(tipos[i]).Y-4, y)
 	}
-	casiTexto(t, "«Firma» x", absoluta(tipos[2]).X, 239.78125)
+	casiTexto(t, "«Firma» x", absoluta(tipos[2]).X, 238.578)
 	for _, b := range []struct {
 		texto    string
 		x, ancho float32
-	}{{"Crear estos campos", 12, 131.60938}, {"Cancelar", 151.60938, 65.34375}} {
+	}{{"Crear estos campos", 12, 132.297}, {"Cancelar", 152.297, 65.34375}} {
 		x := acciones[b.texto]
 		if x == nil {
 			t.Fatalf("no está «%s»", b.texto)
@@ -271,5 +273,140 @@ func TestDetectarPideLaPaginaQueSeMira(t *testing.T) {
 	}
 	if len(d.propuestas) != 2 || d.propuestas[0].Etiqueta != "DNI" {
 		t.Errorf("las propuestas son %+v", d.propuestas)
+	}
+}
+
+// Restablecer hace lo mismo que la web (`restablecerCampos`) y que el motor: cada campo
+// que alcanza la acción vuelve a su valor por defecto; firmas y botones, no.
+func TestRestablecerVuelveALosValoresPorDefecto(t *testing.T) {
+	campos := []Campo{
+		{Nombre: "cliente.nombre", Tipo: "texto", PorDefecto: "Ana"},
+		{Nombre: "notas", Tipo: "texto"},
+		{Nombre: "acepto", Tipo: "casilla"},
+		{Nombre: "firma", Tipo: "firma"},
+		{Nombre: "borrar", Tipo: "boton"},
+	}
+	rellenos := map[string]string{"cliente.nombre": "Luis", "notas": "apunte", "acepto": "si", "firma": "Firmado", "borrar": "x"}
+	con := func(cambios map[string]string) map[string]string {
+		out := maps.Clone(rellenos)
+		maps.Copy(out, cambios)
+		return out
+	}
+	for _, c := range []struct {
+		r      Restablecimiento
+		quiero map[string]string
+	}{
+		{Restablecimiento{}, con(map[string]string{"cliente.nombre": "Ana", "notas": "", "acepto": ""})},
+		{Restablecimiento{Campos: []string{"cliente", "acepto"}}, con(map[string]string{"cliente.nombre": "Ana", "acepto": ""})},
+		{Restablecimiento{Campos: []string{"cliente"}, Excepto: true}, con(map[string]string{"notas": "", "acepto": ""})},
+		{Restablecimiento{Campos: []string{"client"}}, rellenos},
+	} {
+		if got := restablecerCampos(campos, rellenos, c.r); !maps.Equal(got, c.quiero) {
+			t.Errorf("%+v: quedó %v, quería %v", c.r, got, c.quiero)
+		}
+	}
+	if rellenos["notas"] != "apunte" {
+		t.Fatal("restablecer tocó el mapa de entrada")
+	}
+}
+
+// TestElCampoAvisaDeLoQueElFormularioNoAdmite: debajo del campo, el ejemplo de lo que
+// pide; al escribir algo que no encaja, el aviso y el borde de `aria-invalid`; y lo que
+// el motor no admitió al guardar, con el aviso del propio impreso, hasta que se cambia.
+func TestElCampoAvisaDeLoQueElFormularioNoAdmite(t *testing.T) {
+	c := documentoDePrueba()
+	dieciocho, noventaYNueve := 18.0, 99.0
+	c.Campos = []Campo{
+		{Nombre: "fecha", Tipo: "texto", Formato: &FormatoCampo{Clase: "fecha", Ejemplo: "31/12/2026", Admite: `^\D*(?:\d+\D+){2,2}\d+\D*$`}},
+		{Nombre: "edad", Tipo: "texto", Valor: "5", Formato: &FormatoCampo{Minimo: &dieciocho, Maximo: &noventaYNueve}},
+		{Nombre: "correo", Tipo: "texto"},
+	}
+	p, w := pantallaConDocumento(t, c, PanelCampos)
+	defer w.Close()
+	mirar := func() ([]*ui.Entrada, []string) {
+		var entradas []*ui.Entrada
+		var textos []string
+		todos(w.Content(), func(o fyne.CanvasObject) {
+			switch x := o.(type) {
+			case *ui.Entrada:
+				entradas = append(entradas, x)
+			case *ui.Parrafo:
+				if x.Visible() && x.Escalon == tema.Texto2XS && x.Texto != "" {
+					textos = append(textos, x.Texto)
+				}
+			}
+		})
+		if len(entradas) != 3 {
+			t.Fatalf("hay %d campos de texto", len(entradas))
+		}
+		return entradas, textos
+	}
+	comprobar := func(que string, quiero []string, invalidas [3]bool) {
+		t.Helper()
+		entradas, textos := mirar()
+		if !slices.Equal(textos, quiero) {
+			t.Errorf("%s: debajo de los campos dice %q; quería %q", que, textos, quiero)
+		}
+		for i, e := range entradas {
+			if e.Invalida != invalidas[i] {
+				t.Errorf("%s: el campo %d tiene aria-invalid=%v", que, i, e.Invalida)
+			}
+		}
+	}
+	escribir := func(i int, texto string) {
+		entradas, _ := mirar()
+		fyne.DoAndWait(func() { entradas[i].PonerTexto(texto) })
+	}
+
+	// Lo que traía el documento no se comprueba: «5» no está entre 18 y 99, y nadie lo tocó.
+	comprobar("al abrir", []string{"Por ejemplo: 31/12/2026"}, [3]bool{})
+	escribir(0, "31/12")
+	escribir(1, "17")
+	comprobar("al escribir", []string{"No tiene el formato que pide el formulario.", "Tiene que estar entre 18 y 99."}, [3]bool{true, true, false})
+	escribir(0, "31/12/2026")
+	escribir(1, "18")
+	comprobar("ya bien", []string{"Por ejemplo: 31/12/2026"}, [3]bool{})
+
+	fyne.DoAndWait(func() {
+		p.rechazo = campoRechazado(&api.Error{
+			Status: http.StatusUnprocessableEntity,
+			Body:   `{"code":"pdf_field_invalid","message":"x","params":{"field":"correo","alert":"Falta la arroba"}}`,
+		})
+		p.panel.Recomponer()
+	})
+	comprobar("al no admitirlo el motor", []string{"Por ejemplo: 31/12/2026", "Falta la arroba"}, [3]bool{false, false, true})
+	escribir(2, "ana@example.com")
+	comprobar("al cambiarlo", []string{"Por ejemplo: 31/12/2026"}, [3]bool{})
+	if p.rechazo != nil {
+		t.Error("el rechazo sigue en la pantalla después de cambiar el valor")
+	}
+}
+
+// TestReparoDeValorEsElDeLaWeb: `reparoDeValor` de campos.ts, con el número leído como
+// lo lee el motor.
+func TestReparoDeValorEsElDeLaWeb(t *testing.T) {
+	cero, diez := 0.0, 10.0
+	for _, c := range []struct {
+		f      *FormatoCampo
+		valor  string
+		quiero string
+	}{
+		{nil, "x", ""},
+		{&FormatoCampo{Admite: `^\d+$`}, "", ""},
+		{&FormatoCampo{Admite: `^\d+$`}, "12a", "formato"},
+		{&FormatoCampo{Admite: `(`}, "x", ""},
+		{&FormatoCampo{Minimo: &cero, Maximo: &diez}, "10,5", "rango"},
+		{&FormatoCampo{Minimo: &cero, Maximo: &diez}, " 10 ", ""},
+		{&FormatoCampo{Minimo: &cero, Maximo: &diez}, "abc", ""},
+		{&FormatoCampo{Minimo: &cero, Maximo: &diez}, "1.000,5", ""},
+		{&FormatoCampo{Minimo: &cero}, "-1", "minimo"},
+		{&FormatoCampo{Maximo: &diez}, "1e3", "maximo"},
+	} {
+		if got := reparoDeValor(c.f, c.valor); got != c.quiero {
+			t.Errorf("reparoDeValor(%+v, %q) = %q, quería %q", c.f, c.valor, got, c.quiero)
+		}
+	}
+	if campoRechazado(&api.Error{Status: 400, Body: `{"code":"pdf_xfa_dynamic","params":{"field":"x"}}`}) != nil {
+		t.Error("otro fallo señala un campo")
 	}
 }

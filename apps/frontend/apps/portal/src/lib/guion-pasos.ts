@@ -15,6 +15,14 @@
  * clave de las preferencias (persona y organización) la lee de `data-clave` en la
  * tarjeta; antes iba dentro del guion y cada persona tenía uno distinto. Este módulo
  * no importa nada: lo lee también `astro.config.mjs` para calcular el hash.
+ *
+ * Una tarjeta con `data-recuperacion-fija` (cuenta personal) no se esconde entera al
+ * estar oculta: se queda el paso de recuperación. Y si, por oculta o porque «instalar»
+ * se va al estar ya instalada, lo único que queda a la vista es ese paso, se va
+ * también el botón «Ocultar» (`data-ocultar`), que ya no tendría nada que quitar. Es
+ * lo que hacen `pasosVisibles` y `puedeOcultar` en el componente: si el guion dejara
+ * el botón y el componente lo quitara, la cabecera cambiaría de alto al hidratar y
+ * las apps de debajo se moverían.
  */
 
 /** El `id` de la tarjeta: lo busca el guion de antes de pintar. */
@@ -26,8 +34,12 @@ export const ATRIBUTO_CLAVE_PASOS = 'data-clave';
 export const GUION_ANTES_DE_PINTAR =
   `(function(){try{var c=document.getElementById(${JSON.stringify(ID_TARJETA_PASOS)});if(!c)return;` +
   `var k=c.getAttribute(${JSON.stringify(ATRIBUTO_CLAVE_PASOS)});if(!k)return;` +
-  `var p=JSON.parse(localStorage.getItem(k)||'{}')||{};` +
-  `if(p.oculto===true){c.hidden=true;return}` +
+  `var p=JSON.parse(localStorage.getItem(k)||'{}')||{};var f=c.hasAttribute('data-recuperacion-fija');` +
+  `if(p.oculto===true){if(!f){c.hidden=true;return}` +
+  `var o=c.querySelectorAll('[data-paso]:not([data-paso="recuperacion"])');` +
+  `for(var j=0;j<o.length;j++)o[j].hidden=true}` +
   `if(p.instalada===true||matchMedia('(display-mode: standalone)').matches){` +
-  `var i=c.querySelector('[data-paso="instalar"]');if(i)i.hidden=true;` +
-  `if(!c.querySelector('[data-paso]:not([hidden])'))c.hidden=true}}catch(e){}})();`;
+  `var i=c.querySelector('[data-paso="instalar"]');if(i)i.hidden=true}` +
+  `if(!c.querySelector('[data-paso]:not([hidden])')){c.hidden=true;return}` +
+  `if(f&&!c.querySelector('[data-paso]:not([hidden]):not([data-paso="recuperacion"])')){` +
+  `var b=c.querySelector('[data-ocultar]');if(b)b.hidden=true}}catch(e){}})();`;

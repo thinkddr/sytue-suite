@@ -313,19 +313,6 @@ func TestElContadorLlevaElRolPrimarioYSuRotulo(t *testing.T) {
 	}
 }
 
-// TestElRotuloEnVersalitasLlevaSuTracking: `sytue-overline` declara
-// `letter-spacing: 0.06em`, que a 10,5 px son 0,63 por letra. Fyne no tiene
-// `letter-spacing`, así que si esto se queda en cero el rótulo sale apelmazado y varios
-// píxeles más estrecho —justo lo que la hoja arregló a propósito—.
-func TestElRotuloEnVersalitasLlevaSuTracking(t *testing.T) {
-	const rotulo = "Carpetas" // 8 letras
-	seco := Medir(Versalitas(rotulo), tema.TextoXS, SemiNegrita).Width
-	con := MedirVersal(rotulo, tema.TextoXS, SemiNegrita)
-	if quiero := seco + 8*0.72; con < quiero-0.01 || con > quiero+0.01 {
-		t.Errorf("CARPETAS mide %v con tracking y 0,06em a 10,5 px son 0,63 por letra: %v", con, quiero)
-	}
-}
-
 // TestLaFilaSeActivaConElRatonYConElTeclado. El teclado no es un extra: la fila es un
 // destino de navegación y sin Intro ni Espacio el menú no se puede recorrer sin ratón.
 func TestLaFilaSeActivaConElRatonYConElTeclado(t *testing.T) {

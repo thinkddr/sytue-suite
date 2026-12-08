@@ -736,7 +736,7 @@ export const hu: AppCatalog<typeof en> = {
   'firstSteps.mfa.body': 'Egy kód vagy biztonsági kulcs a jelszó mellett kint tartja a többieket.',
   'firstSteps.recovery.title': 'Adj meg egy módot a fiók visszaállítására',
   'firstSteps.recovery.body':
-    'Egy másik e-mail-cím vagy mobilszám, hogy visszajuss, ha elfelejted a jelszót.',
+    'Egy hozzáférési kulcs vagy egy Sytue-n kívüli e-mail-cím, hogy visszajuss, ha elfelejted a jelszót.',
   'firstSteps.photo.title': 'Adj hozzá profilképet',
   'firstSteps.photo.body':
     'Hogy a kollégáid felismerjenek a levelekben, csevegésekben és értekezleteken.',

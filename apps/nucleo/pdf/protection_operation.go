@@ -3,6 +3,7 @@ package pdf
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -11,6 +12,9 @@ import (
 type ProtectionOperationResult struct {
 	Data         []byte
 	UnchangedXMP bool
+	// Redaction cuenta lo que una censura ha quitado entero o rasterizado
+	// (op=redactar), para que la interfaz lo diga.
+	Redaction InformeRedaccion
 }
 
 // ApplyProtectionOperation edits the supplied document in memory. Its passwords,
@@ -23,8 +27,23 @@ func ApplyProtectionOperation(doc *PDFDoc, fields map[string]string) (Protection
 	var err error
 	switch op := strings.TrimSpace(fields["op"]); op {
 	case "proteger":
+		if pem := strings.TrimSpace(fields["certificados"]); pem != "" {
+			// Con certificado: los destinatarios en PEM, uno o varios bloques.
+			if fields["usuario"] != "" || fields["dueno"] != "" {
+				return result, inputError("Protect with passwords or with certificates, not both.")
+			}
+			destinatarios, err := certificadosPEM([]byte(pem))
+			if err != nil {
+				return result, fmt.Errorf("%w: %w", ErrDestinatarioNoUsable, err)
+			}
+			result.Data, err = ProtegerConCertificadoPDF(doc, OpcionesCertificado{
+				Destinatarios: destinatarios,
+				Permitir:      ParseProtectionPermissions(fields["permisos"]),
+			})
+			return result, err
+		}
 		if fields["usuario"] == "" && fields["dueno"] == "" {
-			return result, inputError("Protecting needs at least one password.")
+			return result, inputError("Protecting needs at least one password or certificate.")
 		}
 		result.Data, err = ProtegerPDF(doc, OpcionesProteccion{
 			ContrasenaUsuario: fields["usuario"],
@@ -46,11 +65,29 @@ func ApplyProtectionOperation(doc *PDFDoc, fields map[string]string) (Protection
 		if err := DecodeOperationJSON(fields["areas"], "areas", &areas); err != nil {
 			return result, err
 		}
-		result.Data, err = RedactarPDF(doc, areas)
+		// imagenes_ilegibles=quitar es la confirmación del usuario tras un
+		// pdf_redaction_unreadable_image: las imágenes de la zona que no se pueden
+		// censurar píxel a píxel se sustituyen enteras por un recuadro negro.
+		opts := OpcionesRedaccion{QuitarImagenesIlegibles: strings.TrimSpace(fields["imagenes_ilegibles"]) == "quitar"}
+		result.Data, result.Redaction, err = RedactarPDFConOpciones(doc, areas, opts)
 	default:
 		return result, inputError(fmt.Sprintf("%q is not a valid operation. Use proteger, desproteger, metadatos, sanear or redactar.", op))
 	}
 	return result, err
+}
+
+// ProtectionOperationHeaders son las cabeceras con las que el servicio y la edición
+// local cuentan lo que una censura quitó entero: quien confirmó quitar una imagen
+// tiene que ver cuántas se fueron.
+func ProtectionOperationHeaders(result ProtectionOperationResult) map[string]string {
+	headers := map[string]string{}
+	if result.UnchangedXMP {
+		headers["X-Sytue-Metadatos-Xmp"] = "1"
+	}
+	if n := len(result.Redaction.ImagenesQuitadas); n > 0 {
+		headers["X-Sytue-Imagenes-Quitadas"] = strconv.Itoa(n)
+	}
+	return headers
 }
 
 // ParseProtectionPermissions preserves the existing allow-list: an omitted

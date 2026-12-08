@@ -771,7 +771,7 @@ export const it: AppCatalog<typeof en> = {
     'Un codice o una chiave di sicurezza oltre alla password tiene fuori gli altri.',
   'firstSteps.recovery.title': 'Aggiungi un modo per recuperare l’account',
   'firstSteps.recovery.body':
-    'Un’altra email o un numero di cellulare per rientrare se dimentichi la password.',
+    'Una passkey o un’email fuori da Sytue, per rientrare se dimentichi la password.',
   'firstSteps.photo.title': 'Aggiungi una foto del profilo',
   'firstSteps.photo.body':
     'Così i colleghi ti riconoscono nelle email, nelle chat e nelle riunioni.',

@@ -4,6 +4,7 @@
 package indice_test
 
 import (
+	"context"
 	"io/fs"
 	"net/url"
 	"os"
@@ -245,16 +246,20 @@ func TestElEnlaceLoAbreLaAppDuena(t *testing.T) {
 	}
 }
 
-// esperarAlDiario espera a que el diario WAL de ruta se vacíe: lo hace la app que lo
-// escribe poco después de escribir.
+// esperarAlDiario espera a que terminen los vaciados pendientes y el diario WAL de ruta
+// se vacíe: lo hace la app que escribe poco después de escribir.
 func esperarAlDiario(t *testing.T, ruta string) {
 	t.Helper()
-	limite := time.Now().Add(10 * time.Second)
+	ctx, cancelar := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancelar()
+	if err := almacen.EsperarVaciados(ctx); err != nil {
+		t.Fatalf("los vaciados pendientes no terminan: %v", err)
+	}
 	for {
 		if info, err := os.Stat(ruta); err == nil && info.Size() == 0 {
 			return
 		}
-		if time.Now().After(limite) {
+		if ctx.Err() != nil {
 			t.Fatal("el diario no se vacía:", ruta)
 		}
 		time.Sleep(20 * time.Millisecond)

@@ -55,15 +55,21 @@ func PermisosTodos() Permisos {
 
 // ProtegerPDF escribe una copia protegida del documento.
 func ProtegerPDF(doc *PDFDoc, opts OpcionesProteccion) ([]byte, error) {
+	cif, err := nuevoCifrador(opts)
+	if err != nil {
+		return nil, err
+	}
+	return protegerCon(doc, cif)
+}
+
+// protegerCon reescribe el documento entero cifrado con cif: la contraseña o los
+// certificados solo cambian el /Encrypt y la clave.
+func protegerCon(doc *PDFDoc, cif *cifradorPDF) ([]byte, error) {
 	e := NuevoEnsambladorPDF()
 	for i := 0; i < doc.NumPaginas(); i++ {
 		if err := e.AnadirPagina(doc, i, 0); err != nil {
 			return nil, err
 		}
-	}
-	cif, err := nuevoCifrador(opts)
-	if err != nil {
-		return nil, err
 	}
 	e.cifrado = cif
 	return e.Bytes()
@@ -92,18 +98,28 @@ type cifradorPDF struct {
 	u, ue []byte
 	o, oe []byte
 	p     int32
+	// sobres son los /Recipients de un documento protegido con certificado
+	// (pdfpubsec_proteger.go); sin ellos, es la contraseña.
+	sobres [][]byte
 	// sinCifrar marca los objetos que se escriben en claro. Hoy solo el propio
 	// /Encrypt, que no puede cifrarse a sí mismo.
 	sinCifrar map[int]bool
 }
 
 func nuevoCifrador(opts OpcionesProteccion) (*cifradorPDF, error) {
-	usuario := []byte(opts.ContrasenaUsuario)
-	dueno := []byte(opts.ContrasenaDueno)
+	// SASLprep, como pide la norma para AES-256 y hace Acrobat al abrir: sin él, una
+	// contraseña con una «ª» o un espacio duro protegería un documento que Acrobat
+	// no abre con esa misma contraseña.
+	usuarioPrep, ok1 := saslprep(opts.ContrasenaUsuario)
+	duenoPrep, ok2 := saslprep(opts.ContrasenaDueno)
+	if !ok1 || !ok2 {
+		return nil, fmt.Errorf("pdf: la contraseña lleva caracteres que no se admiten (controles, uso privado o direcciones de escritura mezcladas)")
+	}
+	usuario, dueno := []byte(usuarioPrep), []byte(duenoPrep)
 	if len(dueno) == 0 {
 		dueno = usuario
 	}
-	if len(usuario) > 127 || len(dueno) > 127 {
+	if len(usuario) > maxContrasenaV5 || len(dueno) > maxContrasenaV5 {
 		return nil, fmt.Errorf("pdf: la contraseña no puede pasar de 127 bytes")
 	}
 
@@ -158,6 +174,9 @@ func envolverClave(intermedia, clave []byte) ([]byte, error) {
 
 // diccionario devuelve el /Encrypt que va en el tráiler.
 func (c *cifradorPDF) diccionario() pdfDict {
+	if c.sobres != nil {
+		return c.diccionarioPubSec()
+	}
 	return pdfDict{
 		"Filter": pdfName("Standard"),
 		"V":      int64(5),

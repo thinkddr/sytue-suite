@@ -6,14 +6,23 @@
 package http
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"git.sytue.eu/sytue/one/platform/pkg/callaccess"
+	"git.sytue.eu/sytue/one/platform/pkg/events"
+	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
+	"git.sytue.eu/sytue/one/services/id/internal/i18n"
 	"git.sytue.eu/sytue/one/services/id/internal/store"
 )
 
@@ -337,5 +346,195 @@ func TestBorrarMiCuentaLlaveSinPIN(t *testing.T) {
 	c2 := l.sesionBorrado(t, u.ID, org.ID, 2*time.Minute, "webauthn", "mfa")
 	if rr := l.borrar(t, c2, "same-origin", url.Values{"confirm": {"llave@id.test"}}); rr.Code != http.StatusOK && rr.Code != http.StatusSeeOther {
 		t.Fatalf("llave con PIN: %d %s", rr.Code, rr.Body)
+	}
+}
+
+// Con Rooms caído, «Borrar mi cuenta» se confirma (ADR 0091, enmienda del
+// 2026-12-07): antes respondía 500 con «No se pudo cargar tu cuenta» y la
+// persona no tenía forma de irse. La página de después dice que las sesiones de
+// Rooms se cierran cuando vuelva.
+func TestBorrarMiCuentaConRoomsCaido(t *testing.T) {
+	l := newLiveServer(t)
+	if err := events.Migrate(l.dbOwnerDSN); err != nil {
+		t.Fatal(err)
+	}
+	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme-sin-rooms", Name: "Acme sin Rooms"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = l.addMember(t, org, "duena-sin-rooms@id.test", domain.RoleOwner)
+	u := caOrgUser(t, l, org, "sin-rooms@id.test")
+	c := l.sesionBorrado(t, u.ID, org.ID, time.Minute, "pwd")
+	l.st.SetExternalAccessGuard(store.ExternalAccessGuard{Apply: func(context.Context, store.MatrixAccessChange) error {
+		return fmt.Errorf("%w: sin respuesta", store.ErrRoomsNoContesta)
+	}})
+
+	rr := l.borrar(t, c, "same-origin", url.Values{"confirm": {"sin-rooms@id.test"}})
+	if rr.Code != http.StatusOK && rr.Code != http.StatusSeeOther {
+		t.Fatalf("borrar con Rooms caído: %d %s", rr.Code, rr.Body)
+	}
+	if !strings.Contains(rr.Header().Get("Location")+rr.Body.String(), "rooms=pendiente") {
+		t.Fatalf("el destino no dice que Rooms está pendiente: %q %s", rr.Header().Get("Location"), rr.Body)
+	}
+	if s, propia := l.estado(t, u.ID); s != "deleted" || !propia {
+		t.Fatalf("tras borrar con Rooms caído: status=%q propia=%v", s, propia)
+	}
+	if n := l.cuenta(t, `SELECT count(*) FROM sessions WHERE user_id = $1`, u.ID); n != 0 {
+		t.Fatalf("quedan %d sesiones", n)
+	}
+
+	g := httptest.NewRequest(http.MethodGet, "/account/delete?hecho=1&rooms=pendiente", http.NoBody)
+	g.Header.Set("Accept-Language", "es")
+	gr := httptest.NewRecorder()
+	l.mux.ServeHTTP(gr, g)
+	if gr.Code != http.StatusOK || !strings.Contains(gr.Body.String(), html.EscapeString(i18n.T("es", "delete.done_rooms_pending"))) {
+		t.Fatalf("la página de después no dice lo de Rooms: %d %s", gr.Code, gr.Body)
+	}
+}
+
+// revocadorQueFalla es el de las llamadas de documentos (mig 0117) cuando Rooms
+// no contesta: lo que devuelve el cliente de verdad.
+type revocadorQueFalla struct{}
+
+func (revocadorQueFalla) RevokeSubjectCalls(context.Context, string, string, int64) error {
+	return callaccess.ErrUnavailable
+}
+
+// Si la baja no se puede hacer —con las llamadas de documentos encendidas,
+// Rooms sí la frena—, la página dice qué ha pasado y qué hacer, con la
+// dirección de privacidad de su suite, y no «No se pudo cargar tu cuenta». Y no
+// cambia nada.
+func TestBorrarMiCuentaFalloDiceQueHacer(t *testing.T) {
+	l := newLiveServer(t)
+	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme-fallo-baja", Name: "Acme Fallo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = l.addMember(t, org, "duena-fallo@id.test", domain.RoleOwner)
+	u := caOrgUser(t, l, org, "fallo-baja@id.test")
+	c := l.sesionBorrado(t, u.ID, org.ID, time.Minute, "pwd")
+	if err := l.st.ConfigureCallIdentity(l.ctx, true, revocadorQueFalla{}); err != nil {
+		t.Fatal(err)
+	}
+
+	r := httptest.NewRequest(http.MethodPost, "/account/delete", strings.NewReader(url.Values{"confirm": {"fallo-baja@id.test"}}.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	r.Header.Set("Accept-Language", "es")
+	r.AddCookie(c)
+	rr := httptest.NewRecorder()
+	l.mux.ServeHTTP(rr, r)
+	// El issuer de estas pruebas es https://id.test: su suite es «test».
+	quiero := strings.ReplaceAll(i18n.T("es", "delete.failed"), "{privacy}", "privacy@test")
+	if rr.Code != http.StatusServiceUnavailable || !strings.Contains(rr.Body.String(), html.EscapeString(quiero)) ||
+		strings.Contains(rr.Body.String(), html.EscapeString(i18n.T("es", "account.load_failed"))) {
+		t.Fatalf("baja que no se pudo hacer: %d %s; quiero 503 con %q", rr.Code, rr.Body, quiero)
+	}
+	if s, _ := l.estado(t, u.ID); s != "active" {
+		t.Fatalf("una baja que falló dejó la cuenta %q", s)
+	}
+}
+
+// Suspender sigue fallando cerrado si Rooms no confirma, pero ahora lo dice: 503
+// matrix_revocation_unconfirmed y no un 500 sin causa.
+func TestSuspenderConRoomsCaidoDiceLaCausa(t *testing.T) {
+	l := newLiveServer(t)
+	// Con el guardián, la compensación del intento fallido va al outbox.
+	if err := events.Migrate(l.dbOwnerDSN); err != nil {
+		t.Fatal(err)
+	}
+	org, admin := l.seedOrgAdmin(t, "acme-suspender-rooms")
+	target := l.addMember(t, org, "suspender-rooms@acme.test", domain.RoleMember)
+	l.st.SetExternalAccessGuard(store.ExternalAccessGuard{Apply: func(context.Context, store.MatrixAccessChange) error {
+		return fmt.Errorf("%w: respondió 503", store.ErrRoomsNoContesta)
+	}})
+	tok := l.token(t, admin.ID, org.Slug, []string{"admin"})
+	rr, out := l.do(t, http.MethodPost, "/api/v1/admin/users/"+target.ID+"/suspend", tok, nil)
+	// El código va dentro del sobre de error (httpx.Fail): {"error":{"code":…}}.
+	if rr.Code != http.StatusServiceUnavailable || codigoDeError(out) != "matrix_revocation_unconfirmed" {
+		t.Fatalf("suspender con Rooms caído: %d %s; quiero 503 matrix_revocation_unconfirmed", rr.Code, rr.Body)
+	}
+	if s, _ := l.estado(t, target.ID); s != "active" {
+		t.Fatalf("suspender sin que Rooms confirmara dejó la cuenta %q", s)
+	}
+}
+
+// Cuando Rooms vuelve, el repartidor de Sytue ID —el mismo que arranca
+// cmd/id/main.go, con el guardián HTTP de verdad— entrega la revocación que una
+// baja dejó en el outbox: por account-access, con la misma versión que Rooms no
+// llegó a confirmar, y la baja deja de esperar.
+func TestElRepartidorEntregaARoomsLaRevocacionAplazada(t *testing.T) {
+	l := newLiveServer(t)
+	if err := events.Migrate(l.dbOwnerDSN); err != nil {
+		t.Fatal(err)
+	}
+	type entrega struct {
+		ruta   string
+		cambio store.MatrixAccessChange
+	}
+	var mu sync.Mutex
+	caido := true
+	var recibidas []entrega
+	rooms := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var c store.MatrixAccessChange
+		if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
+			t.Errorf("cuerpo ilegible: %v", err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		recibidas = append(recibidas, entrega{r.URL.Path, c})
+		if caido {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer rooms.Close()
+	guard, err := RoomsAccessGuard(rooms.URL, "lifecycle-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.st.SetExternalAccessGuard(guard)
+
+	u := l.mkUser(t, "repartidor@id.test", "una-contraseña-larga-2026")
+	if err := l.st.InTx(l.ctx, func(q pg.Querier) error {
+		_, err := l.st.BorrarCuentaPropia(l.ctx, q, u.ID)
+		return err
+	}); err != nil {
+		t.Fatalf("la baja esperó a Rooms: %v", err)
+	}
+	mu.Lock()
+	if len(recibidas) != 1 || recibidas[0].ruta != "/internal/matrix/account-access" {
+		mu.Unlock()
+		t.Fatalf("Rooms recibió %+v; quiero un intento por account-access", recibidas)
+	}
+	intento := recibidas[0]
+	caido = false
+	mu.Unlock()
+
+	ctx, parar := context.WithTimeout(l.ctx, 30*time.Second)
+	defer parar()
+	go func() { _ = RepartidorMatrix(l.pool, guard).Run(ctx) }()
+
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		desde, err := l.st.RevocacionMatrixPendiente(l.ctx, u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if desde.IsZero() {
+			break
+		}
+		select {
+		case <-ticker.C:
+		case <-ctx.Done():
+			t.Fatal("el repartidor no entregó la revocación aplazada")
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(recibidas) != 2 || recibidas[1] != intento {
+		t.Fatalf("Rooms recibió %+v; quiero la misma revocación que no confirmó, %+v", recibidas, intento)
 	}
 }

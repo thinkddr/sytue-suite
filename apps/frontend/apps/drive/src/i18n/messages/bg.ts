@@ -246,6 +246,7 @@ export const bg: AppCatalog<typeof en> = {
   'files.loadMore': 'Зареждане на още',
   'files.loadMoreFailed': 'Не можаха да бъдат заредени още файлове.',
   'files.retry': 'Опитайте отново',
+  'files.refresh': 'Опресняване',
   'files.cancel': 'Отказ',
   'files.create': 'Създаване',
   'files.error.sessionTitle': 'Сесията изтече',
@@ -726,4 +727,19 @@ export const bg: AppCatalog<typeof en> = {
   'preview.next': 'Следващ',
   'preview.position': '{current} от {total}',
   'preview.unsupported': 'Няма преглед за този тип файл.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Все още на сървъра',
+  'servidor.subtitle':
+    'Сървърът все още пази и предоставя това: каквото споделяте, каквото е добавено, след като данните ви са шифровани, и каквото се е променило оттогава.',
+  'servidor.shared': 'Споделено',
+  'servidor.changed': 'Променено след шифроването',
+  'servidor.inVault':
+    'Шифрованите ви данни съдържат копие от момента на шифроването; това тук виждат хората, с които го споделяте.',
+  'servidor.link': 'Публична връзка',
+  'servidor.stopSharing': 'Спиране на споделянето',
+  'servidor.stopped': 'Вече не се споделя.',
+  'servidor.stopFailed': 'Споделянето не можа да бъде спряно. Опитайте отново.',
+  'servidor.loadFailed': 'Не можа да се зареди това, което е още на сървъра.',
+  'servidor.back': 'Назад',
 };

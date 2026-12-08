@@ -13,8 +13,12 @@ import (
 // esperados son la tabla del comentario «Tokens de forma» de theme.css, copiada a mano:
 // si salieran del lector, el test se comprobaría a sí mismo.
 //
-// VISTO EN ROJO sin leer la regla `.sytue-sheet` de appearance.css: en Marco los títulos
-// se quedan en 700/600 y escala 1, que son los de fuera de la hoja.
+// Desde el ADR 0092 la hoja de Marco ya no reasigna los títulos (seminegrita y escala 1
+// en las dos formas), así que la regla `.sytue-sheet` no aporta medidas; el lector la
+// sigue leyendo por si vuelve a hacerlo.
+//
+// VISTO EN ROJO con la tabla anterior (píldora de 999 px, tarjeta de 16, títulos 800 a
+// escala 1,1): catorce diferencias, una por medida que cambió.
 func TestLasMedidasDeFormaSonLasDeLaTabla(t *testing.T) {
 	px := func(n float64) Medida { return Medida{Valor: n, Unidad: "px"} }
 	rem := func(n float64) Medida { return Medida{Valor: n, Unidad: "rem"} }
@@ -24,21 +28,21 @@ func TestLasMedidasDeFormaSonLasDeLaTabla(t *testing.T) {
 		marco, carril Medida
 	}{
 		{"radius-control", px(4), px(4)},
-		{"radius-nav", px(999), px(9)},
-		{"radius-card", px(16), px(14)},
-		{"radius-row", px(10), px(0)},
-		{"radius-sheet", px(16), px(0)},
+		{"radius-nav", px(6), px(6)},
+		{"radius-card", px(8), px(8)},
+		{"radius-row", px(6), px(0)},
+		{"radius-sheet", px(8), px(0)},
 		{"sheet-gap", px(10), px(0)},
-		{"nav-pad", rem(0.875), rem(0.625)},
-		{"nav-indicator", px(0), px(3)},
-		{"nav-active-weight", sin(650), sin(500)},
+		{"nav-pad", rem(0.625), rem(0.625)},
+		{"nav-indicator", px(3), px(3)},
+		{"nav-active-weight", sin(600), sin(500)},
 		{"rail-indicator", px(3), px(0)},
 		{"row-grow", px(1), px(0)},
 		{"row-inset", px(6), px(0)},
 		{"row-bar", px(0), px(2)},
-		{"title-weight", sin(800), sin(700)},
-		{"subtitle-weight", sin(700), sin(600)},
-		{"title-scale", sin(1.1), sin(1)},
+		{"title-weight", sin(600), sin(600)},
+		{"subtitle-weight", sin(600), sin(600)},
+		{"title-scale", sin(1), sin(1)},
 	} {
 		if got := MedidaEnForma(c.nombre, false); got != c.marco {
 			t.Errorf("Marco: %s = %+v, quiero %+v", c.nombre, got, c.marco)
@@ -61,15 +65,15 @@ func TestLaFormaEsUnEjeAparte(t *testing.T) {
 	if EsCarril() {
 		t.Fatal("la forma por defecto es Marco y sale Carril")
 	}
-	// Marco: el marco es el color del menú; en traslúcido, un degradado del primario
-	// (900 → 700), y la hoja, `surface-raised` al 82 %.
+	// Marco: el marco es el color del menú, liso en los tres modos, y la hoja del
+	// traslúcido, `surface-raised` opaca (ADR 0092: ni degradado ni velo).
 	for _, c := range []struct {
 		nombre                    string
 		claro, oscuro, traslucido color.NRGBA
 	}{
-		{"frame-from", rgb(0x0c5f68), rgb(0x0d2a2e), rgb(0x083b40)},
-		{"frame-to", rgb(0x0c5f68), rgb(0x0d2a2e), rgb(0x0c636b)},
-		{"sheet-bg", Color("bg", Light), Color("bg", Dark), color.NRGBA{247, 251, 251, 209}},
+		{"frame-from", rgb(0x0c5f68), rgb(0x0d2a2e), rgb(0x09545c)},
+		{"frame-to", rgb(0x0c5f68), rgb(0x0d2a2e), rgb(0x09545c)},
+		{"sheet-bg", Color("bg", Light), Color("bg", Dark), rgb(0xf8fafb)},
 		// El ítem activo es el velo del menú, con su texto: los mismos en las dos formas.
 		{"nav-active-bg", color.NRGBA{255, 255, 255, 36}, color.NRGBA{127, 211, 216, 41}, color.NRGBA{255, 255, 255, 36}},
 		{"nav-active-fg", rgb(0xffffff), rgb(0xffffff), rgb(0xffffff)},
@@ -148,8 +152,12 @@ func TestElCromoPapelEsUnEjeAparte(t *testing.T) {
 	for v := range variantes {
 		va := Variant(v)
 		for nombre, quiero := range map[string]string{
-			"sidebar-bg": "bg", "frame-from": "bg", "frame-to": "bg", "sheet-bg": "surface",
-			"sidebar-fg": "text", "sidebar-fg-muted": "text-muted", "sidebar-indicator": "primary",
+			// El marco es `frame-bg` y la hoja, el lienzo (`bg`): el papel blanco queda
+			// para el contenido que va encima (ADR 0092). Fueron `bg` y `surface`.
+			"sidebar-bg": "frame-bg", "frame-from": "frame-bg", "frame-to": "frame-bg", "sheet-bg": "bg",
+			// La entrada activa del menú es papel sobre el marco, como una pestaña.
+			"sidebar-active-bg": "surface",
+			"sidebar-fg":        "text", "sidebar-fg-muted": "text-muted", "sidebar-indicator": "primary",
 		} {
 			if got := Color(nombre, va); got != Color(quiero, va) {
 				t.Errorf("papel, apariencia %d: %s = %v y %s = %v", v, nombre, got, quiero, Color(quiero, va))
@@ -161,7 +169,7 @@ func TestElCromoPapelEsUnEjeAparte(t *testing.T) {
 	}
 	// Con otro color de la suite el menú sigue en papel: el cromo pesa más que el carril.
 	ElegirColor("cobalto")
-	if Color("sidebar-bg", Light) != Color("bg", Light) {
+	if Color("sidebar-bg", Light) != Color("frame-bg", Light) {
 		t.Errorf("papel en cobalto: el menú pinta %v", Color("sidebar-bg", Light))
 	}
 	if !ElegirCromo("") || EsPapel() || Color("sidebar-bg", Light) != rgb(0x3355d6) {

@@ -208,8 +208,6 @@ const (
 	// NombreAdjunto y NombreAdjuntoSM son `max-w-44 sm:max-w-64`.
 	NombreAdjunto   = 44 * 0.25 * tema.Rem
 	NombreAdjuntoSM = 64 * 0.25 * tema.Rem
-	// trackingWider es el `tracking-wider` (0,05 em) del rótulo.
-	trackingWider = 0.05
 )
 
 // escalon10 es `text-[10px]`: el tamaño cambia y la altura de línea es la proporción de
@@ -221,7 +219,7 @@ var escalon10 = tema.Escalon{Tam: 10, Linea: 10 * tema.TextoXS.Linea / tema.Text
 func (t *Tarjeta) bloqueAdjuntos(v tema.Variante) fyne.CanvasObject {
 	as := t.nota.Adjuntos
 	rotulo := t.tr.T("note.attachments", nil) + " (" + strconv.Itoa(len(as)) + ")"
-	vs := ui.NuevoVersalCon(rotulo, tema.TextoXS, ui.SemiNegrita, tema.Color("text-muted", v), trackingWider)
+	vs := ui.NuevoVersal(rotulo, tema.TextoXS, ui.SemiNegrita, tema.Color("text-muted", v))
 	filas := make([]fyne.CanvasObject, 0, len(as))
 	for _, a := range as {
 		filas = append(filas, t.filaAdjunto(a, v))

@@ -24,13 +24,13 @@ func TestBordesSonLosDelNavegador(t *testing.T) {
 		quiero color.NRGBA
 		medido bool
 	}{
-		// DERIVADO del contrato claro: rgba(15,29,32,.12) sobre #ffffff.
-		{"border", color.NRGBA{R: 226, G: 228, B: 228, A: 0xff}, false},
-		// DERIVADO de la misma regla, no medido: `rgba(ink, .07)` con la tinta
+		// DERIVADO del contrato claro: rgba(15,29,32,.14) sobre #ffffff.
+		{"border", color.NRGBA{R: 221, G: 223, B: 224, A: 0xff}, false},
+		// DERIVADO de la misma regla, no medido: `rgba(ink, .09)` con la tinta
 		// del CSS (15, 29, 32) sobre la superficie #ffffff. Se apunta la diferencia
 		// a propósito: el de arriba prueba que la fórmula es la del navegador;
 		// este solo prueba que se aplica igual al otro alfa.
-		{"border-subtle", color.NRGBA{R: 238, G: 239, B: 239, A: 0xff}, false},
+		{"border-subtle", color.NRGBA{R: 233, G: 235, B: 235, A: 0xff}, false},
 	}
 	for _, c := range casos {
 		got := Color(c.token, Light)

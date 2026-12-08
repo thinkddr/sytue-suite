@@ -155,9 +155,10 @@ func mismaSesion(actual, esperado AccesoSesion) bool {
 
 // SuspenderAccesoSesion changes admission without rotating the witness. A token
 // refresh cannot clear a pause, and an old logout cannot pause a newer login.
+// En Android, quien pausa toma además el arriendo de la pausa (clienteTrabajoBroker.suspender).
 func SuspenderAccesoSesion(ctx context.Context, almacen string, esperado AccesoSesion, suspender bool) error {
 	if client, native := clienteTrabajoPlataforma(); native {
-		_, handled, err := client.aplicar(ctx, "pausar", pedidoTrabajoBroker{Version: 1, Cuenta: almacen, Acceso: &esperado, Pausada: &suspender})
+		handled, err := client.suspender(ctx, almacen, esperado, suspender)
 		if handled {
 			return err
 		}
@@ -199,10 +200,12 @@ func rutaCierreSesion(almacen string) (string, error) {
 // a abrir en el dispositivo.
 //
 // En Android las pausas las lleva el intermediario, que no comparte ficheros entre
-// apps: aquí no hay nada que sostener.
-func CerrojoCierreSesion(ctx context.Context, almacen string) (func(), error) {
-	if _, native := clienteTrabajoPlataforma(); native {
-		return func() {}, nil
+// apps: el cierre sostiene la suya renovando su arriendo cada renovacionCierre hasta
+// que suelta esto (pausa_cierre_broker.go). Por eso pide el testigo de la sesión, que
+// en escritorio no hace falta.
+func CerrojoCierreSesion(ctx context.Context, almacen string, esperado AccesoSesion) (func(), error) {
+	if client, native := clienteTrabajoPlataforma(); native {
+		return client.sostenerCierre(ctx, almacen, esperado, renovacionCierre)
 	}
 	route, err := rutaCierreSesion(almacen)
 	if err != nil {
@@ -222,11 +225,12 @@ func CerrojoCierreSesion(ctx context.Context, almacen string) (func(), error) {
 // que levanta es solo la admisión de trabajo nuevo de la misma sesión, como el abort
 // del propio cierre: no rota el testigo ni da acceso a nada que no tuviera.
 //
-// En Android devuelve false: el intermediario no sabe aún cuándo murió el cierre que
-// pausó, y lo que queda allí es Salir, que pasa por la pausa.
+// En Android lo decide el intermediario, que sabe si el cierre que pausó sigue
+// renovando su arriendo o si su proceso murió (clienteTrabajoBroker.levantarPausa), con
+// la misma regla: misma sesión y ningún cierre vivo.
 func LevantarPausaHuerfana(ctx context.Context, almacen string, esperado AccesoSesion) (bool, error) {
-	if _, native := clienteTrabajoPlataforma(); native {
-		return false, nil
+	if client, native := clienteTrabajoPlataforma(); native {
+		return client.levantarPausa(ctx, almacen, esperado)
 	}
 	route, err := rutaCierreSesion(almacen)
 	if err != nil {

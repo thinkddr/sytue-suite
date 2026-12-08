@@ -23,8 +23,8 @@ import (
 
 // TestElMuestrarioPintaTodasLasSecciones pinta cada sección en las 16 combinaciones del
 // tema —2 colores × 4 modos × 2 formas, las del muestrario de la web— con el pintor de
-// software, sin servidor gráfico: el lienzo mide lo que dice, el papel es el token del
-// modo, la sección tiene algo encima del papel y las de capa abren su capa.
+// software, sin servidor gráfico: el lienzo mide lo que dice, el fondo es el `bg` del
+// modo, la sección tiene algo encima del fondo y las de capa abren su capa.
 //
 // Con `SYTUE_CAPTURAS=/dir` deja `<combinación>/<sección>.png` de cada una, con el nombre
 // de combinación de la web (`cobalto-dark-carril`): es la cámara para revisar la paridad
@@ -99,15 +99,15 @@ func pintarSeccion(t *testing.T, comb, clave string, v tema.Variante) image.Imag
 	if b := img.Bounds(); b.Dx() != AnchoMuestrario || b.Dy() != AltoMuestrario {
 		t.Fatalf("%s en %s: la captura mide %dx%d y el lienzo %dx%d", clave, comb, b.Dx(), b.Dy(), AnchoMuestrario, AltoMuestrario)
 	}
-	papel := tema.Color("bg", v)
+	fondo := tema.Color("bg", v)
 	// El rincón de abajo a la derecha queda siempre libre; el diálogo y la paleta lo velan.
-	if esquina := enNRGBA(img, AnchoMuestrario-2, AltoMuestrario-2); clave != "dialogo" && clave != "paleta" && papel.A == 0xff && !casi(esquina, papel) {
-		t.Errorf("%s en %s: el papel pinta %v y el token `bg` es %v", clave, comb, esquina, papel)
+	if esquina := enNRGBA(img, AnchoMuestrario-2, AltoMuestrario-2); clave != "dialogo" && clave != "paleta" && fondo.A == 0xff && !casi(esquina, fondo) {
+		t.Errorf("%s en %s: el fondo pinta %v y el token `bg` es %v", clave, comb, esquina, fondo)
 	}
 	// Por debajo de la cabecera, la sección tiene que pintar algo: una que se
 	// queda en blanco porque un constructor pide algo que no le llega no avisa.
-	if n := pixelesDistintos(img, papel, 90, 2000); n < 2000 {
-		t.Errorf("%s en %s: solo %d píxeles distintos del papel bajo la cabecera; la sección no pinta", clave, comb, n)
+	if n := pixelesDistintos(img, fondo, 90, 2000); n < 2000 {
+		t.Errorf("%s en %s: solo %d píxeles distintos del fondo bajo la cabecera; la sección no pinta", clave, comb, n)
 	}
 	return img
 }
@@ -202,6 +202,7 @@ var fueraDelMuestrario = map[string]string{
 	"NuevaMuestraColor":              "pastilla del selector de color de Calendar y Notes; sale en sus capturas",
 	"NuevaPaginaNoEncontrada":        "página entera con el traductor de la suite",
 	"NuevaPaginaSinSesion":           "página entera con el traductor de la suite",
+	"NuevaPaginaSinSesionCon":        "variante de NuevaPaginaSinSesion que traduce con una función en vez de con el traductor",
 	"NuevaPiezaCasilla":              "es la caja dibujada de la casilla y el radio, que salen en «conmutador»",
 	"NuevaPista":                     "el globo sale al pasar el puntero, y el pintor de pruebas no tiene puntero",
 	"NuevaRuedaCon":                  "variante de NuevaRueda con un color suelto en vez de un token",
@@ -235,7 +236,6 @@ var fueraDelMuestrario = map[string]string{
 	"NuevoTextoTabular":              "texto de cifras tabulares, pieza interna de tablas y contadores",
 	"NuevoVelo":                      "el velo de detrás del diálogo, que sale en «dialogo»",
 	"NuevoVersal":                    "texto en versalitas, pieza interna de cabeceras y rótulos",
-	"NuevoVersalCon":                 "variante de NuevoVersal con otro espaciado",
 }
 
 // constructoresDeUI son los `func Nuev*` exportados y sin receptor de `../ui`, sin tests.
@@ -301,11 +301,11 @@ func casi(p [4]uint8, c interface{ RGBA() (r, g, b, a uint32) }) bool {
 	return true
 }
 
-// pixelesDistintos cuenta los píxeles por debajo de `desde` que no son el papel, hasta
+// pixelesDistintos cuenta los píxeles por debajo de `desde` que no son el fondo, hasta
 // `tope`: al test le basta saber que la sección pinta, y contar los 450 000 de cada una
 // de las 272 capturas (16 combinaciones × 17 secciones) con `-race` eran minutos.
-func pixelesDistintos(img image.Image, papel interface{ RGBA() (r, g, b, a uint32) }, desde, tope int) int {
-	q := enNRGBA(image.NewUniform(papel), 0, 0)
+func pixelesDistintos(img image.Image, fondo interface{ RGBA() (r, g, b, a uint32) }, desde, tope int) int {
+	q := enNRGBA(image.NewUniform(fondo), 0, 0)
 	n := 0
 	b := img.Bounds()
 	for y := b.Min.Y + desde; y < b.Max.Y; y++ {

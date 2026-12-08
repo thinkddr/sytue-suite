@@ -79,8 +79,14 @@ export const hu: Catalog = {
   'vault.emptyBody':
     'Az alkalmazás által az elveszett kulccsal titkosított adatok törlődnek a Sytue-ból, és új kulcs jön létre. A fiókja többi része nem változik. Ez nem vonható vissza.',
   'vault.emptyUnderstood': 'Megértettem, hogy az elveszett kulccsal titkosított adatok törlődnek',
+  'vault.emptyMailBody':
+    'Az alkalmazás titkosított levelei törlődnek a Sytue-ból, és új kulcs jön létre. A Mail attól a másolattól indul újra, amelyet a szerver megőrzött, amikor a levelezése titkosításra váltott; ha kezdettől titkosított volt, üresen indul. Elvész, ami csak a széfben van: a széfbe kerülés óta kapott levelek, az elküldöttek másolata és az, amit módosított (mappák, piszkozatok, aláírások és szűrők). A még el nem ment ütemezett küldések nem mennek el. Az eszköz beállításai és a fiókja többi része nem változik. Ez nem vonható vissza.',
+  'vault.emptyMailUnderstood':
+    'Megértettem, hogy törlődnek a kapott levelek és a Mailben végzett módosítások a széfbe kerülés óta',
   'vault.failed':
     'A titkosított adatokat nem sikerült megnyitni. Próbálja újra, vagy jelentkezzen be újra a Sytue ID-be. Ha a kulcs elveszett, kiürítheti az alkalmazás titkosított adatait.',
+  'vault.failedMail':
+    'A titkosított leveleit nem sikerült megnyitni. Próbálja újra, vagy jelentkezzen be újra a Sytue ID-be. Ha továbbra sem nyílik meg, kiürítheti; előtte látni fogja, mi vész el.',
   'vault.accessDenied':
     'A fiókja jelenleg nem fér hozzá a titkosított adataihoz ebben a szervezetben. Ha úgy gondolja, hogy ez hiba, forduljon a szervezete adminisztrációjához.',
   'vault.moreInfo': 'További információ',

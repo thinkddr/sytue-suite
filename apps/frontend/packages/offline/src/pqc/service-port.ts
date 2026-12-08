@@ -54,6 +54,8 @@ const operations = new Set([
   'mail.ingress.revalidate',
   'mail.ingress.body',
   'mail.ingress.enrollment',
+  // La lee el receptor antes de reclamar cada entrega (ver transport.go del núcleo).
+  'mail.ingress.inspect',
   'mail.submission.send',
   'mail.submission.register',
   'mail.submission.control',

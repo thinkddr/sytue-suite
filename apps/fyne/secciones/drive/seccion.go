@@ -425,7 +425,7 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 				return
 			}
 			if vacio := pintarFallo(err); vacio != nil {
-				cifrado.ConVaciarTrasFallo(vacio, err, cryptoT, enseñar, control.vaciarBoveda)
+				cifrado.ConVaciarTrasFallo(vacio, err, cryptoT, enseñar, cifrado.SalidasTrasFallo{Vaciar: control.vaciarBoveda, Reintentar: control.reabrir})
 			}
 		}
 		control.avisarAbierta = avisarAbierta

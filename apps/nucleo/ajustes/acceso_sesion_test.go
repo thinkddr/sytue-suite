@@ -134,7 +134,7 @@ func TestLevantarPausaHuerfanaRespetaUnCierreVivoYOtraSesion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	release, err := CerrojoCierreSesion(t.Context(), testSessionStore)
+	release, err := CerrojoCierreSesion(t.Context(), testSessionStore, initial)
 	if err != nil {
 		t.Fatal(err)
 	}

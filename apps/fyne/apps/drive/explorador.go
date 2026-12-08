@@ -182,8 +182,9 @@ const FilasAntesDelFinal = 12
 
 // Partes reparte lo que se enseña entre la franja de teselas y la lista: es el
 // `partirEnTeselas` de la web (`apps/drive/src/lib/teselas.ts`). En la forma Marco, en la
-// vista de lista y sin búsqueda, las carpetas salen ARRIBA como una franja de teselas de
-// color pleno y lo demás sigue en la lista; cada parte conserva el orden en que llegó.
+// vista de lista y sin búsqueda, las carpetas salen ARRIBA como una franja de teselas —
+// neutras, con el color de grupo en el chip del icono— y lo demás sigue en la lista; cada
+// parte conserva el orden en que llegó.
 // En Carril, en la cuadrícula, en una búsqueda —sus resultados vienen de todo el árbol—
 // o sin carpetas no se parte nada.
 func (e *Explorador) Partes() (carpetas, resto []Elemento) {
@@ -1624,7 +1625,8 @@ func (r *rejillaVirtual) ponerVentana() bool {
 			el := r.elementos[i]
 			t, o := r.e.nuevaTarjeta(el)
 			// Una carpeta es una tarjeta de recurso, con el tono por turno
-			// (`CARD_TONES[index % CARD_TONES.length]`): solo pinta en la forma Marco.
+			// (`CARD_TONES[index % CARD_TONES.length]`). En la rejilla no pinta nada: la
+			// tarjeta es neutra y el tono solo lo usa el chip de la franja.
 			if el.Carpeta {
 				t.Tono = tonos[i%len(tonos)]
 			}

@@ -151,6 +151,19 @@ func (s *store) bloquear(ctx context.Context, v Video, quien, sub string) error 
 		if err := comoPersona(ctx, tx, quien); err != nil {
 			return err
 		}
+		// Si ya está, no se escribe nada. ON CONFLICT DO NOTHING no basta: la guarda
+		// de la fuente retenida es un disparador BEFORE INSERT, que corre antes de
+		// ver el conflicto, y con un bloqueo que se llevó la bóveda de quien bloquea
+		// devolvería PST01 por repetir algo que no iba a cambiar (D8).
+		var ya bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM person_blocks WHERE blocker_sub = $1 AND blocked_sub = $2)`,
+			quien, sub).Scan(&ya); err != nil {
+			return fmt.Errorf("social: comprobar bloqueo: %w", err)
+		}
+		if ya {
+			return nil
+		}
 		_, err = tx.Exec(ctx, `
 			INSERT INTO person_blocks (blocker_sub, blocked_sub, blocked_name) VALUES ($1, $2, $3)
 			ON CONFLICT (blocker_sub, blocked_sub) DO NOTHING`, quien, sub, nombre)

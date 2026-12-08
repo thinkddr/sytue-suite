@@ -11,7 +11,7 @@ import '../styles/app.css';
 import { serverEnv } from '@sytue/auth/server';
 import { Button, Card, CardBody, SUFIJO_ICONOS, withBase } from '@sytue/ui';
 import { htmlLangAttrs } from '@sytue/i18n';
-import { APP_VIEWPORT, brand } from '@sytue/config';
+import { APP_VIEWPORT, themeColors } from '@sytue/config';
 import { cloudBaseUrl } from '../lib/auth.js';
 import { useT } from '../i18n/index.js';
 
@@ -70,7 +70,7 @@ if (Astro.request.method === 'POST') {
       href={withBase(prefijo, '/favicon.svg') + SUFIJO_ICONOS}
       type="image/svg+xml"
     />
-    <meta name="theme-color" content={brand.neutral[0]} />
+    <meta name="theme-color" content={themeColors.light.bg} />
     <link
       rel="apple-touch-icon"
       href={withBase(prefijo, '/apple-touch-icon.png') + SUFIJO_ICONOS}

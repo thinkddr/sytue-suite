@@ -4,28 +4,54 @@
 package certipdf
 
 import (
+	"crypto/x509"
+	"encoding/pem"
+	"image/color"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // permisosPDF son los de `PERMISOS`, en su orden.
 var permisosPDF = []string{"imprimir", "copiar", "modificar", "anotar", "rellenar", "ensamblar"}
 
-// dialogoProteger es `Proteger`: contraseñas y permisos, la verdad sobre los permisos
-// dicha antes, y lo que el fichero lleva encima (limpiarlo o corregirlo).
+// modosDeProteger son las pestañas de `MODOS_PROTEGER`: con contraseña, o «con
+// certificado», que cifra el documento para unas personas y lo abre cada una con su
+// `.p12`, sin una contraseña que haya que hacer llegar.
+var modosDeProteger = []modoDeDialogo{
+	{"contrasena", "pdf.dialog.proteger.modo.contrasena"},
+	{"certificado", "pdf.dialog.proteger.modo.certificado"},
+}
+
+// destinatario es quien podrá abrir lo protegido: el fichero por su nombre (lo que la
+// persona reconoce) y sus certificados en PEM, que es como los lee el motor.
+type destinatario struct{ nombre, pem string }
+
+// dialogoProteger es `Proteger`: contraseñas o destinatarios, los permisos, la verdad
+// sobre los permisos dicha antes, y lo que el fichero lleva encima (limpiarlo o
+// corregirlo).
 type dialogoProteger struct {
 	a          *dialogoAbierto
+	modo       string // "" es «contrasena»
 	usuario    *ui.Entrada
 	dueno      *ui.Entrada
 	permitidos []string
+	// destinatarios, en el orden en que se eligieron; noEsCertificado, el último fichero
+	// elegido que no lo era.
+	destinatarios   []destinatario
+	noEsCertificado string
 	// metadatos son los cuatro campos de «Corregir las propiedades», por su nombre.
 	metadatos map[string]*ui.Entrada
 }
@@ -65,17 +91,30 @@ func (d *dialogoProteger) vista(ancho float32) fyne.CanvasObject {
 		k.esc, k.hueco, k.tinta = tema.TextoXS, tema.Espacio(1.5), "text"
 		casillas[i] = k
 	}
+	var cuerpo fyne.CanvasObject
+	activo, verdad := "contrasena", "pdf.dialog.proteger.truth"
+	if d.modo == "certificado" {
+		activo, cuerpo, verdad = d.modo, d.vistaDestinatarios(ancho), "pdf.dialog.proteger.certTruth"
+	} else {
+		cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(3)},
+			conRotulo(a.t("pdf.dialog.proteger.userPassword"), d.usuario, notaDialogo(a.t("pdf.dialog.proteger.userHelp"), ancho)),
+			conRotulo(a.t("pdf.dialog.proteger.ownerPassword"), d.dueno))
+	}
 	formulario := container.New(ui.Columna{Hueco: tema.Espacio(3)},
-		conRotulo(a.t("pdf.dialog.proteger.userPassword"), d.usuario, notaDialogo(a.t("pdf.dialog.proteger.userHelp"), ancho)),
-		conRotulo(a.t("pdf.dialog.proteger.ownerPassword"), d.dueno),
+		a.pestanasDeModo(modosDeProteger, activo, func(id string) { d.modo = id }, ancho),
+		cuerpo,
 		// `<legend class="mb-1">` y las casillas en `flex-wrap gap-2`.
 		container.New(ui.Columna{Hueco: tema.Espacio(1)},
 			ui.NuevoRotulo(a.t("pdf.dialog.proteger.allow"), tema.TextoXS, ui.Normal, "text-muted"),
 			container.New(&filaQueEnvuelve{hueco: tema.Espacio(2), ancho: ancho}, casillas...)),
 		// La verdad, dicha antes y no en la letra pequeña.
-		avisoAmbar(a.t("pdf.dialog.proteger.truth"), ancho),
+		avisoAmbar(a.t(verdad), ancho),
 	)
 	a.botonesDialogo(d.proteger)
+	// Sin destinatarios no hay a quién cifrárselo: «Aplicar» apagado.
+	if a.botonAplicar != nil && !d.listo() {
+		a.botonAplicar.Inerte = true
+	}
 	partes = append(partes, formulario, d.loQueLlevaEncima(ancho))
 	return container.New(ui.Columna{Hueco: tema.Espacio(4)}, partes...)
 }
@@ -180,14 +219,130 @@ func (d *dialogoProteger) alternar(p string, si bool) {
 	d.permitidos = r
 }
 
-// cambioProteger es lo que manda «Aplicar»: las dos contraseñas y los permisos.
-func (d *dialogoProteger) cambioProteger() api.PDFCambio {
-	return api.PDFCambio{Op: "proteger", Campos: map[string]string{
-		"usuario": d.usuario.Texto(), "dueno": d.dueno.Texto(), "permisos": strings.Join(d.permitidos, ","),
-	}, Sufijo: d.a.t("pdf.suffix.protected")}
+// vistaDestinatarios es el modo «con certificado»: elegir los certificados (.cer, .crt,
+// .pem), la ayuda, el aviso de lo que no era un certificado y la lista con su «quitar».
+func (d *dialogoProteger) vistaDestinatarios(ancho float32) fyne.CanvasObject {
+	a := d.a
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	elegir := NuevaAccion(a.t("pdf.open.pick"), d.elegirDestinatarios)
+	elegir.Peso, elegir.PX, elegir.PY, elegir.Tinta, elegir.TintaEncima, elegir.FondoEncima = ui.Normal, 0, 0, "text-muted", "text", ""
+	partes := []fyne.CanvasObject{conRotulo(a.t("pdf.dialog.proteger.recipients"),
+		container.New(alPrincipio{}, elegir), notaDialogo(a.t("pdf.dialog.proteger.recipientsHelp"), ancho))}
+	if d.noEsCertificado != "" {
+		partes = append(partes, ui.NuevoParrafo(a.p.tv("pdf.dialog.proteger.notCertificate", i18n.Vars{"v": d.noEsCertificado}),
+			tema.Texto2XS, ui.Normal, "danger-text", v).A(ancho))
+	}
+	// Cada uno en `border-border rounded-md border px-2 py-1 text-xs`, con su aspa.
+	for _, x := range d.destinatarios {
+		huella := x.pem
+		quitar := ui.NuevoBotonIcono(iconos.Cerrar, a.p.tv("pdf.dialog.proteger.removeRecipient", i18n.Vars{"v": x.nombre}),
+			func() { d.quitarDestinatario(huella) })
+		quitar.Lado, quitar.TamIcono, quitar.Radio = tema.Espacio(7), 14, tema.RadioSM
+		quitar.Trazo, quitar.TrazoEncima, quitar.FondoEncima = "text-muted", "text", ""
+		borde := canvas.NewRectangle(color.Transparent)
+		borde.StrokeColor, borde.StrokeWidth, borde.CornerRadius = tema.Color("border", v), 1, tema.RadioMD
+		dentro := container.New(ui.Margen{Izq: tema.Espacio(2), Der: tema.Espacio(1), Arr: tema.Espacio(0.5), Abj: tema.Espacio(0.5)},
+			container.New(aLosLados{}, ui.NuevoRotulo(x.nombre, tema.TextoXS, ui.Normal, "text"), quitar))
+		partes = append(partes, container.NewStack(borde, dentro))
+	}
+	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, partes...)
 }
 
-func (d *dialogoProteger) proteger() { d.a.aplicar(d.cambioProteger()) }
+// elegirDestinatarios abre el selector del sistema, filtrado como el `accept` de la web,
+// y añade los certificados elegidos.
+func (d *dialogoProteger) elegirDestinatarios() {
+	titulo := d.a.t("pdf.dialog.proteger.recipients")
+	go func() {
+		rutas, err := ficheros.ElegirConTipos(titulo, "cer", "crt", "pem", "der")
+		if err != nil || len(rutas) == 0 {
+			return
+		}
+		leidos, malo := make([]destinatario, 0, len(rutas)), ""
+		for _, r := range rutas {
+			nombre := filepath.Base(r)
+			datos, err := os.ReadFile(r)
+			if err != nil {
+				malo = nombre
+				continue
+			}
+			if bloques, ok := certificadosEnPEM(datos); ok {
+				leidos = append(leidos, destinatario{nombre: nombre, pem: bloques})
+			} else {
+				malo = nombre
+			}
+		}
+		fyne.Do(func() {
+			d.anadirDestinatarios(leidos, malo)
+			d.a.rehacer()
+		})
+	}()
+}
+
+// anadirDestinatarios suma los elegidos sin repetir ninguno —el mismo certificado dos
+// veces sería un sobre repetido— y recuerda el que no era un certificado.
+func (d *dialogoProteger) anadirDestinatarios(nuevos []destinatario, noEsCertificado string) {
+	d.noEsCertificado = noEsCertificado
+	for _, n := range nuevos {
+		if !slices.ContainsFunc(d.destinatarios, func(x destinatario) bool { return x.pem == n.pem }) {
+			d.destinatarios = append(d.destinatarios, n)
+		}
+	}
+}
+
+func (d *dialogoProteger) quitarDestinatario(bloques string) {
+	d.destinatarios = slices.DeleteFunc(d.destinatarios, func(x destinatario) bool { return x.pem == bloques })
+	d.a.rehacer()
+}
+
+// certificadosEnPEM es el `certificadosEnPEM` de la web (lib/certificados.ts): los
+// bloques CERTIFICATE de un fichero en PEM, o el certificado en DER envuelto en PEM;
+// false si no lleva ninguno. Se queda SOLO con los certificados: la clave privada que a
+// veces viaja al lado en un `.pem` no sale de aquí.
+func certificadosEnPEM(datos []byte) (string, bool) {
+	var out []byte
+	for resto := datos; ; {
+		b, siguiente := pem.Decode(resto)
+		if b == nil {
+			break
+		}
+		resto = siguiente
+		if b.Type == "CERTIFICATE" {
+			out = append(out, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: b.Bytes})...)
+		}
+	}
+	if len(out) > 0 {
+		return string(out), true
+	}
+	if _, err := x509.ParseCertificate(datos); err != nil {
+		return "", false
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: datos})), true
+}
+
+// listo: con contraseña siempre (vacía protege solo los permisos); con certificado, si
+// hay al menos un destinatario.
+func (d *dialogoProteger) listo() bool { return d.modo != "certificado" || len(d.destinatarios) > 0 }
+
+// cambioProteger es lo que manda «Aplicar»: las dos contraseñas o los certificados (el
+// motor rechaza las dos cosas a la vez), y los permisos.
+func (d *dialogoProteger) cambioProteger() api.PDFCambio {
+	permisos := strings.Join(d.permitidos, ",")
+	campos := map[string]string{"usuario": d.usuario.Texto(), "dueno": d.dueno.Texto(), "permisos": permisos}
+	if d.modo == "certificado" {
+		var pems strings.Builder
+		for _, x := range d.destinatarios {
+			pems.WriteString(x.pem)
+		}
+		campos = map[string]string{"certificados": pems.String(), "permisos": permisos}
+	}
+	return api.PDFCambio{Op: "proteger", Campos: campos, Sufijo: d.a.t("pdf.suffix.protected")}
+}
+
+func (d *dialogoProteger) proteger() {
+	if d.listo() {
+		d.a.aplicar(d.cambioProteger())
+	}
+}
 
 // cambioMetadatos son las cuatro propiedades tal como están escritas: una vacía se borra.
 func (d *dialogoProteger) cambioMetadatos() api.PDFCambio {

@@ -2366,6 +2366,16 @@ export const pl: AppCatalog<typeof en> = {
   'pdf.password.help': 'Wpisz hasło, którym go zabezpieczono. Nigdy nie jest zapisywane.',
   'pdf.password.placeholder': 'Hasło',
   'pdf.password.open': 'Otwórz',
+  // Abrir con certificado (Adobe.PubSec): no hay contraseña, hay destinatarios.
+  'pdf.certificate.title': 'Ten dokument jest zaszyfrowany dla certyfikatu',
+  'pdf.certificate.help':
+    'Otworzy się tylko certyfikatem jednej z osób, dla których go zaszyfrowano. Wybierz swój i wpisz jego hasło: służy tylko do otwarcia tego dokumentu i nie jest zapisywane.',
+  'pdf.error.certificatePassword': 'Hasło certyfikatu jest nieprawidłowe.',
+  'pdf.error.notRecipient':
+    'Ten dokument nie jest zaszyfrowany dla tego certyfikatu. Otwórz go certyfikatem jednej z osób, do których go wysłano.',
+  'pdf.error.notCertificateEncrypted': 'Ten dokument nie jest zaszyfrowany certyfikatem.',
+  'pdf.error.recipientUnusable':
+    'Jednego z certyfikatów nie można użyć do zaszyfrowania dokumentu: potrzebny jest klucz RSA lub klucz krzywej eliptycznej, który pozwala szyfrować.',
   'pdf.tool.hand': 'Przesuwanie',
   'pdf.tool.highlight': 'Wyróżnij',
   'pdf.tool.underline': 'Podkreśl',
@@ -2490,7 +2500,7 @@ export const pl: AppCatalog<typeof en> = {
   'pdf.kind.FreeText': 'Pole tekstowe',
   'pdf.kind.Stamp': 'Pieczątka',
   'pdf.fields.xfaDynamic':
-    'Dynamiczny formularz XFA: jego strony generuje czytnik i nie są tu wyświetlane. To, co wypełnisz, zostanie zapisane, a Acrobat lub Foxit pokażą to w formularzu.',
+    'Dynamiczny formularz XFA: jego strony są tu składane z szablonu bez uruchamiania jego skryptów (sumy, numery stron), więc w Acrobacie lub Foxicie mogą wyglądać nieco inaczej. To, co wypełnisz, zostanie zapisane w jego danych.',
   'pdf.fields.empty': 'Ten dokument nie ma pól formularza.',
   'pdf.fields.checked': 'Zaznaczone',
   'pdf.fields.choose': 'Wybierz…',
@@ -2527,9 +2537,24 @@ export const pl: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite': 'Niezweryfikowano: dokument ma więcej podpisów, niż się sprawdza.',
   'pdf.verify.reason.serie_negativa': 'Nieprawidłowy certyfikat: ujemny numer seryjny.',
   'pdf.verify.reason.algoritmo_debil':
-    'Używa starego algorytmu (SHA-1), który nie jest już uznawany za bezpieczny: podpis jest sprawdzany, ale nie jest uznawany za w pełni ważny.',
+    'Używa starego algorytmu (SHA-1 lub RSA z kluczem krótszym niż 1024 bity), który nie jest już uznawany za bezpieczny: podpis jest sprawdzany, ale nie jest uznawany za w pełni ważny.',
   'pdf.verify.reason.revocado': 'Certyfikat podpisującego był unieważniony w odpowiednim momencie.',
   'pdf.verify.reason.formulario_relleno': 'Po podpisaniu wypełniono tylko pola formularza.',
+  'pdf.verify.trust': 'Zaufanie do podpisującego: {source}',
+  'pdf.verify.trustTimestamp': 'Zaufanie do znacznika czasu: {source}',
+  'pdf.verify.source.anchors': 'skonfigurowane zaufane certyfikaty',
+  'pdf.verify.source.eu': 'unijna lista zaufania ({country}, {provider}, {service})',
+  'pdf.verify.source.system': 'certyfikat główny systemu',
+  'pdf.verify.source.stale': 'Lista krajowa ({country}) powinna była już zostać odnowiona.',
+  'pdf.verify.qualified': 'Podpis kwalifikowany według unijnej listy zaufania.',
+  'pdf.verify.euList.copy': 'Unijna lista zaufania: kopia z {date}.',
+  'pdf.verify.euList.stale':
+    'Unijna lista zaufania: kopia z {date} powinna była już zostać odnowiona.',
+  'pdf.verify.euList.offline':
+    'Unijna lista zaufania: nie udało się jej odnowić; używana jest zapisana kopia z {date}.',
+  'pdf.verify.euList.none':
+    'Unijna lista zaufania jest włączona, ale nie ma jeszcze żadnej zweryfikowanej kopii, więc nie została uwzględniona.',
+  'pdf.verify.euList.out': 'Listy krajowe, których nie udało się zweryfikować: {countries}.',
   'pdf.verify.reason.sin_atributos':
     'Podpis nie zawiera podpisanych atrybutów (brak podpisanego czasu i typu treści).',
   'pdf.verify.certificate': '{subject}, wystawiony przez {issuer}',
@@ -2538,6 +2563,25 @@ export const pl: AppCatalog<typeof en> = {
   'pdf.verify.noTimestamp': 'Brak znacznika czasu',
   'pdf.verify.notRevoked':
     'Nieunieważniony według danych walidacyjnych osadzonych w dokumencie ({date}).',
+  'pdf.verify.notRevokedOnline': 'Sprawdzono online: nieunieważniony ({source}, {date}).',
+  'pdf.verify.revokedEmbedded':
+    'Unieważniony {date} według danych walidacyjnych osadzonych w dokumencie.',
+  'pdf.verify.revokedOnline': 'Sprawdzono online: unieważniony {date} ({source}).',
+  'pdf.verify.revocationUnchecked':
+    'Nie udało się sprawdzić online, czy certyfikat jest unieważniony. Nie czyni to podpisu nieważnym.',
+  'pdf.verify.revocationOnline':
+    'Jeśli dokument nie zawiera danych o unieważnieniu, wystawca certyfikatu jest pytany online (OCSP, CRL).',
+  'pdf.verify.revocationReason.clave_comprometida':
+    'Powód: klucz podpisującego został skompromitowany.',
+  'pdf.verify.revocationReason.autoridad_comprometida': 'Powód: wystawca został skompromitowany.',
+  'pdf.verify.revocationReason.afiliacion_cambiada':
+    'Powód: zmieniły się dane lub przynależność posiadacza.',
+  'pdf.verify.revocationReason.sustituido': 'Powód: certyfikat został zastąpiony.',
+  'pdf.verify.revocationReason.cese_de_actividad': 'Powód: zaprzestanie działalności.',
+  'pdf.verify.revocationReason.suspendido': 'Powód: certyfikat jest zawieszony.',
+  'pdf.verify.revocationReason.privilegio_retirado': 'Powód: posiadaczowi odebrano uprawnienie.',
+  'pdf.verify.revocationReason.autoridad_atributos_comprometida':
+    'Powód: urząd atrybutów został skompromitowany.',
   'pdf.verify.changesAllowed': 'Później dodano tylko inne podpisy lub dane walidacyjne.',
   'pdf.verify.changesPages': 'Zmieniono po podpisaniu: strony {pages}.',
   'pdf.verify.changesObjects': 'Inne części pliku zmieniły się po podpisaniu.',
@@ -2572,6 +2616,13 @@ export const pl: AppCatalog<typeof en> = {
   'pdf.signatures.invalidate.confirm':
     'Ten dokument jest podpisany i tej zmiany nie da się dodać bez naruszenia podpisanej treści: jeśli kontynuujesz, podpisy przestaną być ważne. Zapisać mimo to?',
   'pdf.signatures.invalidate.apply': 'Zapisz i unieważnij podpisy',
+  'pdf.error.letterUnavailable':
+    'Ten tekst zawiera litery, których nie można tu zapisać bez ich zmiany (pisma od prawej do lewej lub z łączonymi literami). Edytuj go w programie, w którym utworzono dokument.',
+  'pdf.redact.unreadable.confirm':
+    'Obrazu w zaczernianym obszarze nie da się odczytać piksel po pikselu, więc można go usunąć tylko w całości, zostawiając na jego miejscu czarny prostokąt. Usunąć cały obraz?',
+  'pdf.redact.unreadable.apply': 'Usuń cały obraz',
+  'pdf.saved.lettersSubstituted': 'Litery w czcionce zastępczej: {count}',
+  'pdf.saved.imagesRemoved': 'Obrazy usunięte w całości: {count}',
   'pdf.redact.clear': 'Wyczyść oznaczenia',
   'pdf.redact.confirm':
     'Zaczernienie usuwa z pliku wszystko pod tymi obszarami – tekst, obrazy i rysunki: nie można tego odzyskać, wyszukać ani skopiować. Wynik zostanie zapisany jako nowy plik, a oryginał pozostanie bez zmian. Kontynuować?',
@@ -2655,6 +2706,17 @@ export const pl: AppCatalog<typeof en> = {
     'Uprawnienia to prośba zapisana w pliku, a nie blokada: każdy, kto może otworzyć dokument, może je zignorować. Naprawdę chroni hasło otwarcia.',
   'pdf.dialog.proteger.metadata': 'Co ten plik niesie ze sobą',
   'pdf.dialog.proteger.clean': 'Usuń metadane',
+  // Proteger con certificado: los destinatarios en vez de una contraseña.
+  'pdf.dialog.proteger.modo.contrasena': 'Hasłem',
+  'pdf.dialog.proteger.modo.certificado': 'Certyfikatami',
+  'pdf.dialog.proteger.recipients': 'Kto będzie mógł go otworzyć',
+  'pdf.dialog.proteger.recipientsHelp':
+    'Wybierz certyfikat (.cer, .crt lub .pem) każdej osoby. Tylko one go otworzą, każda swoim plikiem .p12: nie ma hasła do przekazywania. Dodaj też swój, jeśli chcesz móc go otworzyć.',
+  'pdf.dialog.proteger.notCertificate':
+    '„{v}” nie jest certyfikatem: wybierz plik .cer, .crt lub .pem.',
+  'pdf.dialog.proteger.removeRecipient': 'Usuń {v}',
+  'pdf.dialog.proteger.certTruth':
+    'Uprawnienia to prośba zapisana w pliku, a nie zamek: kto może otworzyć dokument, może je zignorować. Naprawdę chroni go to, że otwierają go tylko te certyfikaty.',
   'pdf.dialog.firmar.title': 'Podpisz certyfikatem',
   'pdf.dialog.firmar.sistema.buscar': 'Użyj certyfikatu z tego komputera lub karty',
   'pdf.dialog.firmar.sistema.buscando': 'Szukanie certyfikatów…',
@@ -2928,7 +2990,14 @@ export const pl: AppCatalog<typeof en> = {
   'pdf.edit.fits': 'Mieści się w {pt} pt',
   'pdf.edit.unknownLettersShort': 'nieznane litery',
   'pdf.error.xfaDynamic':
-    'To dynamiczny formularz XFA (LiveCycle): jego strony generuje czytnik i nie można go tutaj wypełnić.',
+    'Tego dynamicznego formularza XFA (LiveCycle) nie można tu wypełnić: nie udało się odczytać żadnego pola jego szablonu.',
+  'pdf.error.fieldInvalid': 'Formularz nie przyjmuje jednej z wartości: pole jest oznaczone.',
+  'pdf.fields.invalid': 'Formularz nie przyjmuje tej wartości.',
+  'pdf.fields.invalid.format': 'Wartość nie ma formatu, którego wymaga formularz.',
+  'pdf.fields.invalid.range': 'Wartość musi mieścić się w przedziale od {min} do {max}.',
+  'pdf.fields.invalid.min': 'Wartość musi wynosić co najmniej {min}.',
+  'pdf.fields.invalid.max': 'Wartość może wynosić najwyżej {max}.',
+  'pdf.fields.hint': 'Na przykład: {example}',
   'pdf.error.unknownLetters':
     'Czcionka tego tekstu nie określa, jakich liter używa, więc nie można go przepisać. Można go usunąć.',
   'pdf.edit.subsetShort': 'czcionka podzbioru',
@@ -3356,6 +3425,21 @@ export const pl: AppCatalog<typeof en> = {
     many: '{count} stron nie miało obrazu do rozpoznania',
     other: '{count} strony nie miało obrazu do rozpoznania',
   },
+  // Validación a largo plazo (PAdES B-LT/B-LTA) desde el panel de firmas.
+  'pdf.ltv.title': 'Walidacja długoterminowa',
+  'pdf.ltv.help':
+    'Zapisuje w PDF to, co potrzebne, by za lata sprawdzić podpisy bez połączenia: łańcuch certyfikatów i ich status unieważnienia (PAdES B-LT). To, co podpisano, się nie zmienia.',
+  'pdf.ltv.stamp': 'Opatrz też dokument znacznikiem czasu z {authority} (B-LTA)',
+  'pdf.ltv.run': 'Dodaj walidację długoterminową',
+  'pdf.saved.ltv': 'Podpisy z walidacją długoterminową: {count}',
+  'pdf.saved.ltv.asked': 'Statusy unieważnienia sprawdzone online: {count}',
+  'pdf.saved.ltv.missing': 'Certyfikaty bez statusu unieważnienia: {count}',
+  'pdf.saved.ltv.offline': 'Sprawdzanie unieważnienia online jest wyłączone w tej instalacji',
+  'pdf.saved.ltv.stamped': 'Dokument opatrzony znacznikiem czasu (B-LTA)',
+  'pdf.error.noSignatures': 'Ten dokument nie ma podpisów, do których można dodać walidację.',
+  'pdf.error.timestampUnconfigured': 'Ta instalacja nie ma urzędu znacznika czasu.',
+  'pdf.error.timestampUnavailable':
+    'Urząd znacznika czasu nie odpowiedział. Spróbuj ponownie później.',
   'pdf.saved.pdfa.lost':
     'Dokument nie jest już PDF/A: ta zmiana nie spełnia normy archiwizacji, więc oznaczenie zostało usunięte',
   'pdf.saved.pdfa.downgraded':
@@ -3392,6 +3476,13 @@ export const pl: AppCatalog<typeof en> = {
   'pdf.attachments.save': 'Zapisz plik',
   'pdf.attachments.saving': 'Zapisywanie…',
   'pdf.attachments.failed': 'Nie udało się wyodrębnić: {name}.',
+  'pdf.panel.portfolio': 'Portfolio',
+  'pdf.portfolio.note':
+    'To jest portfolio PDF: liczą się pliki, które zawiera. Wyświetlana strona to jego strona tytułowa.',
+  'pdf.portfolio.initial': 'Dokument początkowy',
+  'pdf.portfolio.emptyFolder': 'Pusty folder',
+  'pdf.attachments.open': 'Otwórz',
+  'pdf.attachments.openHint': 'Zapisuje kopię w folderze PDF na Twoim Drive i otwiera ją tutaj.',
   'pdf.detect.help':
     'Ten formularz nie ma pól do wypełnienia. Sytue może je znaleźć na podstawie linii i ramek narysowanych na stronie.',
   'pdf.detect.run': 'Znajdź pola na stronie {n}',
@@ -3408,6 +3499,7 @@ export const pl: AppCatalog<typeof en> = {
   'pdf.detect.unnamed': '(bez etykiety)',
   'pdf.detect.failed': 'Nie udało się wyszukać pól.',
   'pdf.fields.export': 'Eksportuj dane',
+  'pdf.fields.reset': 'Resetuj',
   'pdf.fields.import': 'Importuj dane…',
   'pdf.fields.imported': 'Zaimportowano dane',
   'pdf.meta.editTitle': 'Popraw właściwości dokumentu',

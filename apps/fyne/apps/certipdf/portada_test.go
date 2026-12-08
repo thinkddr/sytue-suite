@@ -5,6 +5,7 @@ package certipdf
 
 import (
 	"image/color"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -89,7 +90,7 @@ func TestLaPortadaSeColocaComoEnLaWeb(t *testing.T) {
 		caja("la primera tarjeta", m.tarjetas[0], [4]float32{c.tarjeta0[0], c.tarjeta0[1], c.anchoTarjeta, c.altoTarjeta})
 		caja("la segunda tarjeta", m.tarjetas[1], [4]float32{c.tarjeta1[0], c.tarjeta1[1], c.anchoTarjeta, c.altoTarjeta})
 		if c.ancho == 1280 {
-			if x := absoluta(m.insignia).X; !cerca32b(x, 102.90625) {
+			if x := absoluta(m.insignia).X; !cerca32b(x, 86.859) {
 				t.Errorf("la insignia está en x=%g; la web, 102,90625", x)
 			}
 		}
@@ -149,11 +150,16 @@ func TestElGlifoPDFEsElDeLaWeb(t *testing.T) {
 // de la esquina (medido en Chromium); la esquina, entera; y el centro, vacío.
 func TestElBordeEsDiscontinuo(t *testing.T) {
 	const w, h = 800, 200
+	// El radio es el del token (`rounded-xl`), no un número escrito aquí: con el ADR 0092
+	// pasó de 20 a 12 y los trazos se cuentan desde donde acaba la esquina, sea cual sea.
+	r, g := float64(radioAbrir), float64(bordeAbrir)
+	// Un punto en mitad del arco de la esquina, a 45°, por el centro del trazo.
+	arco := r - (r-g/2)*math.Sqrt2/2
 	for _, c := range []struct {
 		x, y float64
 		si   bool
 	}{
-		{20 + 3, 1, true}, {20 + 7, 1, false}, {20 + 13, 1, true}, {3, 10, true}, {400, 100, false}, {1, 100 - 80 + 3, true},
+		{r + 3, 1, true}, {r + 7, 1, false}, {r + 13, 1, true}, {arco, arco, true}, {400, 100, false}, {1, r + 3, true},
 	} {
 		if got := ui.EnBordeDiscontinuo(c.x, c.y, w, h, float64(bordeAbrir), float64(radioAbrir)); got != c.si {
 			t.Errorf("(%g,%g) en el borde = %v, quiero %v", c.x, c.y, got, c.si)

@@ -16,6 +16,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -165,6 +166,19 @@ func (s *Server) handlePlatformApprove(w http.ResponseWriter, r *http.Request) {
 		))
 		return
 	}
+	// D2: una fusión se vuelve a comprobar ANTES de gastar la firma. Entre pedirla y
+	// firmarla pasa hasta un día, y si ahora no se puede —o una base no ha
+	// contestado— la solicitud sigue pendiente: quien firma lo intenta otra vez
+	// cuando se pueda. Comprobarla después de cerrar la solicitud consumía la segunda
+	// firma por un fallo pasajero, y había que volver a pedirla entera.
+	// Una solicitud ilegible no se comprueba: ejecutarAprobada la deja escrita como tal.
+	var fusion payloadMerge
+	if a.Action == "org.merge" && json.Unmarshal(a.Payload, &fusion) == nil {
+		if err := s.fusionAprobable(r.Context(), fusion); err != nil {
+			httpx.Fail(w, r, err)
+			return
+		}
+	}
 	// Cerrar ANTES de ejecutar, y de forma atómica: si dos personas aprueban a la
 	// vez, la segunda encuentra cero filas y no vuelve a fusionar.
 	tomada, err := s.store.DecidePlatformApproval(r.Context(), nil, a.ID, "executed", actor, "", time.Now())
@@ -279,6 +293,9 @@ func (s *Server) ejecutarAprobada(w http.ResponseWriter, r *http.Request, a stor
 			httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 			return
 		}
+		// Comprobada en handlePlatformApprove antes de gastar la firma; repetirlo
+		// aquí abriría otra vez las dieciséis bases. Lo que cambie desde entonces lo
+		// para el preflight de la admisión, que el runner corre antes de mover.
 		m, err := s.arrancarFusion(r, p.SourceOrgID, p.TargetOrgID)
 		if err != nil {
 			s.fallaAprobada(r, a, err.Error())
@@ -314,6 +331,42 @@ func (s *Server) ejecutarAprobada(w http.ResponseWriter, r *http.Request, a stor
 	default:
 		httpx.Fail(w, r, httpx.ErrInternal.WithMessage("Unknown action."))
 	}
+}
+
+// fusionAprobable devuelve nil si la fusión de la solicitud se puede intentar, o el
+// error que hay que contestar SIN tocar la solicitud. Lo que ya no procede por otro
+// motivo (una organización que ya no existe o ya se fusionó) se deja pasar:
+// ejecutarAprobada lo revalida y deja escrito el motivo, como en el resto de
+// acciones.
+func (s *Server) fusionAprobable(ctx context.Context, p payloadMerge) error {
+	source, err := s.store.GetPlatformOrg(ctx, p.SourceOrgID)
+	if err != nil {
+		return nilSiNoExiste(err)
+	}
+	target, err := s.store.GetPlatformOrg(ctx, p.TargetOrgID)
+	if err != nil {
+		return nilSiNoExiste(err)
+	}
+	if source.Status == domain.Status("merged") || target.Status == domain.Status("merged") {
+		return nil
+	}
+	informe, err := s.informeDeFusion(ctx, source.Slug, target.Slug)
+	if err != nil {
+		return httpx.ErrUnavailable.WithCode("merge_check_failed").WithMessage(
+			"This merge could not be checked right now. The request is still pending: nothing has been approved or moved.",
+		).Wrap(err)
+	}
+	if informe.OK {
+		return nil
+	}
+	return errFusionNoAprobable(informe)
+}
+
+func nilSiNoExiste(err error) error {
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	return httpx.ErrInternal.Wrap(err)
 }
 
 // fallaAprobada deja escrito por qué una solicitud aprobada no llegó a hacerse.

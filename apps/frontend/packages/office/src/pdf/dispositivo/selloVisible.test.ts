@@ -44,7 +44,7 @@ import { rectFirma } from '../firmaPosicion';
 import { motivoFirmaLocal } from './firmarEnBoveda';
 
 const CORPUS = new URL('../../../../../../nucleo/pdf/testdata/pdf/', import.meta.url);
-const P12 = new URL('../../../../../../../platform/pkg/pkcs12/testdata/', import.meta.url);
+const P12 = new URL('../../../../../../../apps/nucleo/pkcs12/testdata/', import.meta.url);
 const leer = async (base: URL, nombre: string) =>
   new Uint8Array(await Bun.file(new URL(nombre, base)).arrayBuffer());
 const latin1 = (b: Uint8Array) => Array.from(b, (c) => String.fromCharCode(c)).join('');

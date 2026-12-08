@@ -280,7 +280,7 @@ func (dv *dialogoVersiones) fila(ver api.DriveVersion, filete bool, v tema.Varia
 	}
 	if ver.IsCurrent {
 		f.actual = ui.Texto(dv.t("versions.current"), tema.TextoXS, ui.SemiNegrita, tema.Color("primary-text", v))
-		f.fondoActual = ui.NuevaCaja(tema.Color("selected", v), color.NRGBA{}, tema.RadioPill)
+		f.fondoActual = ui.NuevaCaja(tema.Color("selected", v), color.NRGBA{}, tema.RadioSM)
 		hijos = append(hijos, f.fondoActual.Objetos()...)
 		hijos = append(hijos, f.actual)
 	}

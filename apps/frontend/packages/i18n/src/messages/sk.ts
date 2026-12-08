@@ -76,8 +76,14 @@ export const sk: Catalog = {
   'vault.emptyBody':
     'Údaje, ktoré táto aplikácia zašifrovala strateným kľúčom, sa zo Sytue odstránia a vytvorí sa nový kľúč. Zvyšok vášho účtu zostane bez zmeny. Túto akciu nemožno vrátiť.',
   'vault.emptyUnderstood': 'Rozumiem, že údaje zašifrované strateným kľúčom sa odstránia',
+  'vault.emptyMailBody':
+    'Šifrovaná pošta tejto aplikácie sa zo Sytue odstráni a vytvorí sa nový kľúč. Mail začne znova od kópie, ktorú server uložil, keď vaša pošta prešla na šifrovanie; ak bola šifrovaná od začiatku, začne prázdna. Stratí sa to, čo je len v trezore: pošta prijatá odvtedy, čo je v ňom, kópia odoslaných správ a vykonané zmeny (priečinky, koncepty, podpisy a filtre). Naplánované odoslania, ktoré ešte neodišli, neodídu. Nastavenia tohto zariadenia a zvyšok vášho účtu zostanú bez zmeny. Túto akciu nemožno vrátiť.',
+  'vault.emptyMailUnderstood':
+    'Rozumiem, že sa odstráni prijatá pošta a všetko vykonané v Maile odvtedy, čo je v trezore',
   'vault.failed':
     'Šifrované údaje sa nepodarilo otvoriť. Skúste to znova alebo sa znova prihláste do Sytue ID. Ak sa kľúč stratil, môžete šifrované údaje tejto aplikácie vyprázdniť.',
+  'vault.failedMail':
+    'Vašu šifrovanú poštu sa nepodarilo otvoriť. Skúste to znova alebo sa znova prihláste do Sytue ID. Ak sa stále neotvára, môžete ju vyprázdniť; predtým uvidíte, čo sa stratí.',
   'vault.accessDenied':
     'Váš účet teraz v tejto organizácii nemá prístup k svojim šifrovaným údajom. Ak si myslíte, že ide o chybu, obráťte sa na správu svojej organizácie.',
   'vault.moreInfo': 'Ďalšie informácie',

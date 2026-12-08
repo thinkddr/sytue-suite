@@ -75,8 +75,6 @@ const (
 	// ImprimirPX y ImprimirPY son el `px-2 py-1.5` del enlace de imprimir.
 	ImprimirPX float32 = 2 * 0.25 * tema.Rem
 	ImprimirPY float32 = 1.5 * 0.25 * tema.Rem
-	// TrackingEtapa es el `tracking-wider` de «Etapa:».
-	TrackingEtapa float32 = 0.05
 )
 
 // Ficha es el estado del panel de un registro. Como la lista, es ESTADO y no vista: la
@@ -689,7 +687,7 @@ func (f *Ficha) barraEstado(v tema.Variante) (fyne.CanvasObject, float32) {
 		}
 	}
 	rot := f.t("form.pipeline") + ":"
-	etapa := ui.NuevoVersalCon(rot, tema.TextoXS, ui.Normal, tema.Color("text-subtle", v), TrackingEtapa)
+	etapa := ui.NuevoVersal(rot, tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
 	b.etapa = etapa
 	b.etapas = append(b.etapas, pieza{nil, etapa.Ancho() + MargenRotuloFil, tema.TextoXS.Linea, false})
 	objs = append(objs, etapa.Objetos()...)

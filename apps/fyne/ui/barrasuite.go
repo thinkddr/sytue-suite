@@ -1435,25 +1435,24 @@ func (m *montaje) colocarFondo(t fyne.Size, segura fyne.Position, total fyne.Siz
 
 func (m *montaje) colocarFondoCarril(t fyne.Size, segura fyne.Position, total fyne.Size) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	// La misma base opaca que el canvas, también bajo el alfa de la cabecera.
-	// El ambiental se prolonga sólo en los insets: la hoja conserva su pintura.
+	// La misma base opaca que el canvas, también bajo la cabecera, y el lienzo de la
+	// suite prolongado en los insets: la hoja conserva su pintura.
 	ponerFondoSeguro(m.baseSegura, fyne.NewPos(-segura.X, -segura.Y), total, tema.Color("bg", v))
 	alto := m.barra.MinSize().Height
 	derecha, pie := max(total.Width-segura.X-t.Width, 0), max(total.Height-segura.Y-t.Height, 0)
 	referencia := fyne.NewSize(t.Width, max(t.Height-alto, 0))
 	for i, zona := range []struct {
-		pos, desplazamiento fyne.Position
-		tam                 fyne.Size
+		pos fyne.Position
+		tam fyne.Size
 	}{
-		{fyne.NewPos(-segura.X, alto), fyne.NewPos(-segura.X, 0), fyne.NewSize(segura.X, referencia.Height+pie)},
-		{fyne.NewPos(t.Width, alto), fyne.NewPos(t.Width, 0), fyne.NewSize(derecha, referencia.Height+pie)},
-		{fyne.NewPos(0, t.Height), fyne.NewPos(0, referencia.Height), fyne.NewSize(t.Width, pie)},
+		{fyne.NewPos(-segura.X, alto), fyne.NewSize(segura.X, referencia.Height+pie)},
+		{fyne.NewPos(t.Width, alto), fyne.NewSize(derecha, referencia.Height+pie)},
+		{fyne.NewPos(0, t.Height), fyne.NewSize(t.Width, pie)},
 	} {
 		f := m.cuerpoSeguro[i]
 		f.PonerVariante(v)
 		f.Move(zona.pos)
 		f.Resize(zona.tam)
-		f.prolongar(zona.desplazamiento, referencia)
 		esconder(f, zona.tam.Width <= 0 || zona.tam.Height <= 0)
 		f.Refresh()
 	}

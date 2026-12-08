@@ -9,18 +9,26 @@
  */
 @import 'tailwindcss';
 @import '@sytue/config/theme.css';
-/* Las dos tipografías de la suite (SIL OFL), autoalojadas: Figtree para el latín e
-   Inter para griego y cirílico (ver `--font-sans` en theme.css). Van AQUÍ y no en cada
-   layout por lo mismo que los `@source` de abajo: una app nueva las hereda sin
-   acordarse. Cada paquete trae una `@font-face` por alfabeto con su `unicode-range`,
-   así que el navegador solo baja lo que la página pinta —el latín de Figtree casi
-   siempre; Inter solo si aparece griego o cirílico—, y `font-display: swap` deja el
+/* Las dos tipografías de la suite (SIL OFL), autoalojadas: IBM Plex Sans para la
+   interfaz y JetBrains Mono para el código y los identificadores (ver `--font-sans` y
+   `--font-mono` en theme.css). Van AQUÍ y no en cada layout por lo mismo que los
+   `@source` de abajo: una app nueva las hereda sin acordarse. Cada paquete trae una
+   `@font-face` por alfabeto con su `unicode-range`, así que el navegador solo baja lo
+   que la página pinta —el latín casi siempre; el griego o el cirílico solo si
+   aparecen, y la monoespaciada solo donde hay código—, y `font-display: swap` deja el
    texto visible con la fuente de sistema mientras llega.
 
-   Y la CURSIVA de Figtree, que es otro fichero: sin él, `italic` la sintetiza el
-   navegador inclinando la recta, con los avances de la recta, y la misma frase medía
-   un 2,6 % menos que en las apps nativas, que pintan la Figtree Italic de verdad. Solo
-   se baja si la página tiene algo en cursiva. */
+   Y la CURSIVA de Plex, que es otro fichero: sin él, `italic` la sintetiza el
+   navegador inclinando la recta, con los avances de la recta, y la misma frase no mide
+   lo que en las apps nativas, que pintan la IBM Plex Sans Italic de verdad. Solo se
+   baja si la página tiene algo en cursiva. */
+@import '@fontsource-variable/ibm-plex-sans';
+@import '@fontsource-variable/ibm-plex-sans/wght-italic.css';
+@import '@fontsource-variable/jetbrains-mono';
+/* Y la letra del CONTENIDO de los documentos (`--font-document`): Figtree con su cursiva,
+   e Inter para griego y cirílico. Era la de toda la suite; se queda para el folio, las
+   diapositivas y las celdas, que no pueden cambiar de medida. Con `unicode-range`, quien
+   no abre un documento no las baja. */
 @import '@fontsource-variable/figtree';
 @import '@fontsource-variable/figtree/wght-italic.css';
 @import '@fontsource-variable/inter';
@@ -50,6 +58,14 @@
   :root:not([data-theme]) {
     color-scheme: dark;
   }
+}
+
+/* La raíz de un lienzo de documento: su contenido se pinta con la letra de los
+   documentos y no con la de la interfaz (ver `--font-document` en theme.css). Reasigna
+   también `--font-sans`, que es lo que leen los bloques de dentro. */
+.sytue-letra-doc {
+  --font-sans: var(--font-document);
+  font-family: var(--font-document);
 }
 
 /* Lo buscado dentro de un resultado (Resaltado.tsx): el amarillo de rotulador de
@@ -444,9 +460,9 @@ dialog::backdrop {
     font-weight: var(--font-weight-bold);
     letter-spacing: -0.01em;
   }
-  /* Peso y cuerpo son tokens de FORMA: dentro de la hoja de «Marco» los títulos van un
-     10 % más grandes y un escalón más gruesos; fuera de ella y en «Carril», como siempre
-     (700/600 y escala 1; theme.css, «Tokens de forma»). */
+  /* Peso y cuerpo son tokens de FORMA (theme.css, «Tokens de forma»). Desde el ADR 0092
+     valen lo mismo en las dos formas —seminegrita y escala 1—: la jerarquía la da el
+     cuerpo, no un peso 800 que la letra de la interfaz ya no trae. */
   .sytue-h1 {
     font-size: calc(var(--text-3xl) * var(--sytue-title-scale));
     line-height: calc(var(--text-3xl--line-height) * var(--sytue-title-scale));
@@ -468,14 +484,15 @@ dialog::backdrop {
     line-height: calc(var(--text-lg--line-height) * var(--sytue-title-scale));
     font-weight: var(--sytue-subtitle-weight);
   }
-  /* 0.06em y no 0.04: a 12px y en negrita, las versalitas se apelmazan en rótulos
-     como «USUARIOS» o «FACTURAS» si no se les da aire. */
+  /* El rótulo de sección: 12 px en seminegrita, escrito como se escribe —«Buzones»,
+     «Espacios de equipo»—. Fue versalita con tracking de 0,06 em hasta el ADR 0092: a
+     ese cuerpo las mayúsculas espaciadas pesan más que el contenido que encabezan y
+     cada columna de una tabla gritaba su nombre. La jerarquía la dan el cuerpo, el peso
+     y la tinta atenuada de quien lo usa; ni la caja ni el espaciado. */
   .sytue-overline {
     font-size: var(--text-xs);
     line-height: var(--text-xs--line-height);
     font-weight: var(--font-weight-semibold);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
   }
   .sytue-code {
     font-family: var(--font-mono);

@@ -4,11 +4,11 @@
 // Los DATOS de un formulario XFA dinámico (LiveCycle).
 //
 // En un XFA dinámico el PDF no trae las páginas: trae una plantilla XML y el
-// lector las genera. Aquí no se generan —es otro motor de maquetación entero—,
-// pero el formulario se puede LEER y RELLENAR igual, porque los datos van aparte:
-// la plantilla dice qué campos hay y el paquete `datasets` guarda sus valores.
-// Rellenar es escribir en `datasets`; Acrobat y Foxit, que sí maquetan, enseñan
-// el impreso con esos datos.
+// lector las genera. Este fichero no las genera —eso es pdfxfamaqueta.go, que
+// las pinta para la vista—, pero el formulario se LEE y se RELLENA sin ellas,
+// porque los datos van aparte: la plantilla dice qué campos hay y el paquete
+// `datasets` guarda sus valores. Rellenar es escribir en `datasets`, y la vista,
+// como Acrobat y Foxit, enseña el impreso con esos datos.
 //
 // QUÉ SE ENTIENDE de la plantilla (XFA 3.3 §4): los subformularios con nombre
 // hacen de carpetas, los que no lo tienen son transparentes, y cada campo se
@@ -366,7 +366,25 @@ func (l *lectorXFA) campo(n *nodoXML, ruta []string) {
 		return // un botón, una firma: no guardan un valor que se escriba a mano
 	}
 	c.segunSusListas(n)
+	c.porDefectoXFA(n)
 	l.campos = append(l.campos, c)
+}
+
+// porDefectoXFA es el <value> de la plantilla: lo que enseña el impreso mientras
+// sus datos no digan otra cosa (la fusión de XFA 3.3 §4), y adonde lo devuelve
+// «Restablecer». El texto rico (<exData>) no es un valor que se escriba a mano.
+func (c *campoXFA) porDefectoXFA(n *nodoXML) {
+	v := n.primero("value")
+	if v == nil {
+		return
+	}
+	dentro := v.elementos("")
+	if len(dentro) == 0 || dentro[0].local() == "exData" {
+		return
+	}
+	c.valorCrudo = dentro[0].contenido()
+	c.PorDefecto = c.visible(c.valorCrudo)
+	c.Valor = c.PorDefecto
 }
 
 // segunSuControl pone el tipo del campo según su <ui>. Falso si es de los que no
@@ -445,12 +463,7 @@ func (l *lectorXFA) grupoDeRadio(n *nodoXML, ruta []string) {
 	c := campoXFA{ruta: ruta, exporta: map[string]string{}, CampoFormulario: CampoFormulario{Nombre: strings.Join(ruta, "."), Tipo: CampoOpcion}}
 	comunesXFA(n, &c.CampoFormulario)
 	for i, f := range n.elementos("field") {
-		valor := strconv.Itoa(i + 1)
-		if it := f.primero("items"); it != nil {
-			if v := textosDe(it); len(v) > 0 {
-				valor = v[0]
-			}
-		}
+		valor := valorDeRadioXFA(f, i)
 		// Se ofrece por su rótulo si lo tiene, y si no por su valor.
 		var rotulo CampoFormulario
 		comunesXFA(f, &rotulo)
@@ -464,6 +477,17 @@ func (l *lectorXFA) grupoDeRadio(n *nodoXML, ruta []string) {
 	if len(c.Opciones) > 0 {
 		l.campos = append(l.campos, c)
 	}
+}
+
+// valorDeRadioXFA es lo que guarda el botón i de un grupo cuando está marcado:
+// su primer <items>, o su posición contada desde uno si no lo declara.
+func valorDeRadioXFA(f *nodoXML, i int) string {
+	if it := f.primero("items"); it != nil {
+		if v := textosDe(it); len(v) > 0 {
+			return v[0]
+		}
+	}
+	return strconv.Itoa(i + 1)
 }
 
 // --- Los datos ---------------------------------------------------------------
@@ -560,7 +584,8 @@ func (d *PDFDoc) camposXFA() ([]campoXFA, *paquetesXFA) {
 }
 
 // rellenarXFA escribe los valores en el paquete de datos y reescribe el
-// documento con él. Las páginas no cambian: las genera el lector.
+// documento con él. Solo cambia ese paquete: las páginas de un XFA dinámico se
+// componen de la plantilla con los datos al abrirlo (PDFDoc.Vista).
 func rellenarXFA(doc *PDFDoc, valores map[string]string) ([]byte, error) {
 	campos, p := doc.camposXFA()
 	if p == nil || len(campos) == 0 {

@@ -27,10 +27,12 @@ import (
 // `canvas.Text`. Aquí se pide el `tnum` al MISMO conformador (harfbuzz de go-text) solo para
 // saber cuánto avanza cada cifra, y se pinta cada carácter en su casilla.
 //
-// Medido en producción (2026-09-25): en Figtree SemiBold a 10,5 px la cifra tabular avanza
-// 6,609 —el contador «12» mide 20,219 de ancho y «99+» 26,828—. Calendar se escribía la suya
-// con el ancho del dígito MÁS ANCHO (el 0, 6,766), que no es el `tnum` de la fuente: cada
-// cifra salía 0,16 px larga.
+// De dónde viene (medido en producción el 2026-09-25, con Figtree): la cifra tabular de
+// Figtree SemiBold a 10,5 px avanzaba 6,609 y Calendar se escribía la suya con el ancho del
+// dígito MÁS ANCHO (el 0, 6,766), que no es el `tnum` de la fuente: cada cifra salía 0,16 px
+// larga. Con IBM Plex Sans (ADR 0092) las cifras ya son tabulares de serie —0,6 em cada
+// una, con `tnum` o sin él— y lo que hay que respetar es eso mismo: el avance que dice la
+// fuente, no uno calculado aquí.
 
 var carasTnum sync.Map // fyne.Resource → *font.Face
 
@@ -87,9 +89,8 @@ func MedirTabular(s string, e tema.Escalon, p Peso) float32 {
 // centrado en la casilla que le da el `tnum` de la fuente.
 //
 // ponytail: se pinta el glifo PROPORCIONAL centrado en la casilla tabular, no el glifo `tnum`
-// (Fyne no lo sabe pedir), y se pierde el kerning entre caracteres; en Figtree las dos cifras
-// son el mismo dibujo, así que la diferencia es el reparto de los márgenes, por debajo de
-// medio píxel. Si Fyne llega a pasar rasgos al conformador, esto es un `canvas.Text` y sobra.
+// (Fyne no lo sabe pedir), y se pierde el kerning entre caracteres; en IBM Plex Sans las dos
+// cifras son el mismo dibujo con el mismo avance, así que no hay diferencia que repartir. Si Fyne llega a pasar rasgos al conformador, esto es un `canvas.Text` y sobra.
 type TextoTabular struct {
 	e       tema.Escalon
 	peso    Peso

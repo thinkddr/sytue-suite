@@ -76,8 +76,14 @@ export const mt: Catalog = {
   'vault.emptyBody':
     'Id-data li din l-app ikkriptat biċ-ċavetta mitlufa titħassar minn Sytue u tinħoloq ċavetta ġdida. Il-bqija tal-kont tiegħek ma jintmessx. Dan ma jistax jitreġġa’ lura.',
   'vault.emptyUnderstood': 'Nifhem li d-data kriptata biċ-ċavetta mitlufa se titħassar',
+  'vault.emptyMailBody':
+    'Il-posta kriptata ta’ din l-app titħassar minn Sytue u tinħoloq ċavetta ġdida. Mail jerġa’ jibda mill-kopja li żamm is-server meta l-posta tiegħek għaddiet għall-kriptaġġ; jekk kienet kriptata mill-bidu, jibda vojt. Jintilef dak li jinsab biss fil-kaxxaforti: il-posta li rċevejt minn meta qiegħda hemm, il-kopja ta’ dak li bgħatt u dak li biddilt (folders, abbozzi, firem u filtri). L-invji skedati li għadhom ma ħarġux mhux se joħorġu. Is-settings ta’ dan l-apparat u l-bqija tal-kont tiegħek ma jintmessux. Dan ma jistax jitreġġa’ lura.',
+  'vault.emptyMailUnderstood':
+    'Nifhem li l-posta riċevuta u dak li sar f’Mail minn meta qiegħda fil-kaxxaforti se jitħassru',
   'vault.failed':
     'Id-data kriptata ma setgħetx tinfetaħ. Erġa’ pprova jew erġa’ idħol f’Sytue ID. Jekk iċ-ċavetta intilfet, tista’ tbattal id-data kriptata ta’ din l-app.',
+  'vault.failedMail':
+    'Il-posta kriptata tiegħek ma setgħetx tinfetaħ. Erġa’ pprova jew erġa’ idħol f’Sytue ID. Jekk xorta ma tinfetaħx, tista’ tbattalha; qabel tara x’jintilef.',
   'vault.accessDenied':
     'Bħalissa l-kont tiegħek m’għandux aċċess għad-data kriptata tiegħu f’din l-organizzazzjoni. Jekk taħseb li dan żball, ikkuntattja lil min jamministra l-organizzazzjoni tiegħek.',
   'vault.moreInfo': 'Aktar informazzjoni',

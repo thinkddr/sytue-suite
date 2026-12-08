@@ -22,16 +22,18 @@ import (
 // solo la refuerza (WCAG 1.4.1). El acuse va DEBAJO de las reacciones: «Confirmar» si
 // quien mira aún no lo ha dado, «Confirmado» si ya, y «N acuses» si alguien lo ha dado.
 
-// Pildora es una etiqueta en píldora con relleno, borde opcional y texto: la de
-// `priorityBadge` (`rounded-pill sytue-overline border px-2 py-0.5`) y la de
-// «Confirmado» (`rounded-pill px-2 py-0.5 text-xs font-medium`).
+// Pildora es una etiqueta con relleno, borde opcional y texto: la de `priorityBadge`
+// (`rounded-sm sytue-overline border px-2 py-0.5`) y la de «Confirmado» (`rounded-sm
+// px-2 py-0.5 text-xs font-medium`). Conserva el nombre de cuando era una píldora; desde
+// el ADR 0092 lleva la esquina corta de los controles.
 type Pildora struct {
 	widget.BaseWidget
 
 	Texto string
 	// Fondo, Borde y Tinta son tokens; Borde vacío, sin filete.
 	Fondo, Borde, Tinta string
-	// Versal es `sytue-overline`: versalitas y semi-negrita. Sin ella, `font-medium`.
+	// Versal es `sytue-overline`: semi-negrita, en caja normal desde el ADR 0092. Sin
+	// ella, `font-medium`.
 	Versal bool
 
 	caja  *ui.Caja
@@ -47,7 +49,7 @@ func NuevaPildora(texto, fondo, borde, tinta string, versal bool) *Pildora {
 
 func (p *Pildora) rotulo() (string, ui.Peso) {
 	if p.Versal {
-		return ui.Versalitas(p.Texto), ui.SemiNegrita
+		return p.Texto, ui.SemiNegrita
 	}
 	return p.Texto, ui.Medio
 }
@@ -81,7 +83,7 @@ func (p *Pildora) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	fondo, borde, tinta := p.colores(v)
 	s, peso := p.rotulo()
-	p.caja = ui.NuevaCaja(fondo, borde, tema.RadioPill)
+	p.caja = ui.NuevaCaja(fondo, borde, tema.RadioSM)
 	p.texto = ui.Texto(s, tema.TextoXS, peso, tinta)
 	return &pildoraRenderer{p: p, objs: append(p.caja.Objetos(), p.texto)}
 }

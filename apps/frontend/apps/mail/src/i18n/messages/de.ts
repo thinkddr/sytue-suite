@@ -687,6 +687,30 @@ export const de: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Zu spät zum Abbrechen: Die Nachricht ist bereits raus',
   'scheduled.timeUpdated': 'Zeit aktualisiert',
   'scheduled.rescheduleGone': 'Zu spät zum Umplanen: Die Nachricht ist bereits raus',
+  'scheduled.skippedTitle': 'Werden nicht gesendet',
+  'scheduled.skippedTraspaso':
+    'Nicht gesendet: Der Versand wurde abgebrochen, als Ihre E-Mails in den Tresor übernommen wurden oder der Tresor geleert wurde. Falls die Nachricht noch nötig ist, schreiben Sie sie neu.',
+  'scheduled.skippedDudoso':
+    'Möglicherweise wurde sie gesendet. Sehen Sie unter „Gesendet“ nach, bevor Sie sie neu schreiben.',
+  'scheduled.skippedCancelando':
+    'Wird abgebrochen: Von hier aus wird sie nicht gesendet, und sie wird abgebrochen, sobald der Versandserver antwortet.',
+  'scheduled.skippedNoVale': 'Kann von hier aus nicht gesendet werden.',
+  'scheduled.skippedDiscard': 'Aus der Liste entfernen',
+  'scheduled.skippedDiscardError':
+    'Konnte nicht aus der Liste entfernt werden. Versuchen Sie es später erneut.',
+  'scheduled.skippedNotice': 'Einige Sendungen sollten Sie unter „Geplanter Versand“ prüfen.',
+  'scheduled.skippedView': 'Anzeigen',
+  'scheduled.retainedTitle': 'Vom Server, nicht gesendet',
+  'scheduled.retainedBody':
+    'Diese lagen in der Warteschlange des Servers, als Ihre E-Mails in den Tresor übernommen wurden, und werden nicht von selbst gesendet.',
+  'scheduled.retainedSend': 'Senden',
+  'scheduled.retainedConfirmNow': 'Die Nachricht wird jetzt gesendet.',
+  'scheduled.retainedConfirmAt': 'Die Nachricht wird am {date} gesendet.',
+  'scheduled.retainedQueued': 'Erledigt: Die Nachricht wird zur geplanten Zeit gesendet.',
+  'scheduled.retainedAlready':
+    'Der Versand wurde bereits angefordert, hier oder auf einem anderen Gerät, und kann nicht erneut angefordert werden.',
+  'scheduled.retainedError':
+    'Die Nachricht konnte nicht gesendet werden. Versuchen Sie es später erneut.',
 
   // --- Etiquetas -------------------------------------------------------------
   'labels.title': 'Labels',

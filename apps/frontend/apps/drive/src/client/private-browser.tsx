@@ -194,6 +194,9 @@ export class PrivateDriveBrowser {
       sharedWithMe: unavailable,
       sharedList: unavailable,
       sharedUpload: unavailable,
+      // «Lo que sigue en el servidor» es del servidor por definición: se pinta fuera
+      // de la bóveda (ContenidoDrive.tsx) y nunca se le pide a ella.
+      serverItems: unavailable,
     };
   }
   private check(): void {

@@ -21,22 +21,32 @@
 
 @theme {
   /* ---- Tipografia (branding/tokens/typography.json) ----
-     Figtree (SIL OFL): geométrica y amable, con el espacio entre palabras de una
-     fuente de interfaz (0,25 em), cifras tabulares y todo el latín extendido de los
-     24 idiomas de alfabeto latino de la suite. No trae griego ni cirílico: esos
-     caracteres los pinta Inter, que va detrás en la pila, y en las páginas en griego
-     y búlgaro Inter pasa delante (ver abajo). Las dos las importa @sytue/ui/styles.css,
+     IBM Plex Sans (SIL OFL): una grotesca de dibujo técnico, con carácter en la «a», la
+     «g» y los remates rectos, cifras tabulares de serie y UNA sola familia para los 26
+     idiomas de la suite —latín extendido, griego y cirílico—, así que una página en
+     griego o en búlgaro ya no cambia de letra. La acompaña JetBrains Mono para el código,
+     los identificadores y las columnas. Las dos las importa @sytue/ui/styles.css,
      autoalojadas: mismo origen (CSP `font-src 'self'`) y sin terceros.
 
-     Se midieron diez candidatas con textos reales de la suite a 13-14px. Manrope, la
-     primera elegida, se descartó por el espacio entre palabras (0,20 em: «Tu fecha»
-     se leía «Tufecha»). */
+     Se midieron treinta candidatas con textos reales de la suite a 13-14px (ADR 0092).
+     Figtree, la anterior, no traía griego ni cirílico y obligaba a una segunda familia;
+     de las demás, las que caían por el ancho (los botones saltaban de línea), por un
+     cero tachado en las cifras o por un tabular que descolocaba la puntuación. */
   --font-sans:
-    'Figtree Variable', 'Inter Variable', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont,
+    'IBM Plex Sans Variable', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont,
     'Helvetica Neue', Arial, sans-serif;
   --font-mono:
-    'JetBrains Mono', 'SFMono-Regular', ui-monospace, 'Cascadia Code', 'Roboto Mono', Menlo,
-    Consolas, monospace;
+    'JetBrains Mono Variable', 'JetBrains Mono', 'SFMono-Regular', ui-monospace, 'Cascadia Code',
+    'Roboto Mono', Menlo, Consolas, monospace;
+  /* La letra del CONTENIDO de un documento —el folio de Docus, una diapositiva, las
+     celdas de Calcus— cuando el documento no elige otra. NO es la de la interfaz y no
+     cambia con ella: es Figtree, la que la suite llevaba cuando esos documentos se
+     escribieron, con Inter para griego y cirílico. Cambiarla movería los saltos de línea
+     y de página de cada documento guardado y dejaría el PDF exportado distinto de lo que
+     se ve. La pone `.sytue-letra-doc` (@sytue/ui) en la raíz de cada lienzo. */
+  --font-document:
+    'Figtree Variable', 'Inter Variable', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont,
+    'Helvetica Neue', Arial, sans-serif;
 
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1rem;
@@ -226,23 +236,24 @@
   --color-on-card-solid-slate: var(--sytue-on-card-solid-slate);
 
   /* ---- Radios ----
-     Botones con esquinas de 4 px; 9 para campos e ítems de menú
-     y 14 para tarjetas, paneles, menús y diálogos. Comunes a toda la suite y a las
-     apps nativas (branding/tokens/spacing.json). */
+     Una escala corta: 4 px para botones, etiquetas y casillas; 6 para campos, ítems de
+     menú y filas; 8 para tarjetas, paneles, menús y la hoja; 12 para diálogos. Comunes a
+     toda la suite y a las apps nativas (branding/tokens/spacing.json). La píldora queda
+     para lo que es redondo de verdad: avatares, contadores e interruptores. */
   --radius-sm: 4px;
-  --radius-md: 9px;
-  --radius-lg: 14px;
-  --radius-xl: 20px;
-  --radius-2xl: 24px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
   --radius-pill: 999px;
   /* Radios de FORMA (`rounded-control`, `rounded-nav`, `rounded-card`; los de la fila y
      la hoja los aplica appearance.css): los de Marco, que es la forma por defecto. Carril los reasigna más
      abajo, en «Tokens de forma». */
   --radius-control: var(--radius-sm);
-  --radius-nav: 999px;
-  --radius-card: 16px;
-  --radius-row: 10px;
-  --radius-sheet: 16px;
+  --radius-nav: var(--radius-md);
+  --radius-card: var(--radius-lg);
+  --radius-row: var(--radius-md);
+  --radius-sheet: var(--radius-lg);
 
   /* ---- Sombras suaves sobre superficies claras ----
      xs contacto · sm tarjetas · md menús/popovers · lg overlays · xl modales.
@@ -410,36 +421,36 @@
 
    | token                    | Marco        | Carril |
    | `--radius-control`       | 4px          | 4px    |  botones
-   | `--radius-nav`           | 999px        | 9px    |  ítems del menú lateral
-   | `--radius-card`          | 16px         | 14px   |  tarjetas
-   | `--radius-row`           | 10px         | 0      |  fila seleccionada
-   | `--radius-sheet`         | 16px         | 0      |  la hoja del contenido
+   | `--radius-nav`           | 6px          | 6px    |  ítems del menú lateral
+   | `--radius-card`          | 8px          | 8px    |  tarjetas
+   | `--radius-row`           | 6px          | 0      |  fila seleccionada
+   | `--radius-sheet`         | 8px          | 0      |  la hoja del contenido
    | `--sytue-sheet-gap`      | 10px         | 0      |  lo que la hoja se separa del borde
-   | `--sytue-nav-pad`        | 14px         | 10px   |  relleno horizontal del ítem
-   | `--sytue-nav-indicator`  | 0            | 3px    |  barra de «estás aquí»
-   | `--sytue-nav-active-weight` | 650       | 500    |  peso del ítem activo: sin barra, negrita
+   | `--sytue-nav-pad`        | 10px         | 10px   |  relleno horizontal del ítem
+   | `--sytue-nav-indicator`  | 3px          | 3px    |  barra de «estás aquí»
+   | `--sytue-nav-active-weight` | 600       | 500    |  peso del ítem activo
    | `--sytue-rail-indicator` | 3px          | 0      |  barra de «estás aquí» del carril de iconos
    | `--sytue-row-grow`       | 1px          | 0      |  relleno extra de fila, arriba y abajo
    | `--sytue-row-inset`      | 6px          | 0      |  sangría de la fila seleccionada
    | `--sytue-row-bar`        | 0            | 2px    |  barra de la fila seleccionada
-   | `--sytue-title-weight`   | 800          | 700    |  h1 y h2 (dentro de la hoja)
-   | `--sytue-subtitle-weight`| 700          | 600    |  h3 y h4 (dentro de la hoja)
-   | `--sytue-title-scale`    | 1.1          | 1      |  cuerpo de los títulos (dentro de la hoja)
+   | `--sytue-title-weight`   | 600          | 600    |  h1 y h2
+   | `--sytue-subtitle-weight`| 600          | 600    |  h3 y h4
+   | `--sytue-title-scale`    | 1            | 1      |  cuerpo de los títulos
 
    Por debajo de 768 px la hoja va A SANGRE: flotando quitaba 16 px de los 390 de ancho y
    8 de alto. Conserva las esquinas de arriba, que es lo que la sigue leyendo como hoja. */
 :root {
   --sytue-sheet-gap: 10px;
-  --sytue-nav-pad: 0.875rem;
-  --sytue-nav-indicator: 0px;
-  --sytue-nav-active-weight: 650;
+  --sytue-nav-pad: 0.625rem;
+  --sytue-nav-indicator: 3px;
+  --sytue-nav-active-weight: 600;
   --sytue-rail-indicator: 3px;
   --sytue-row-grow: 1px;
   --sytue-row-inset: 6px;
   --sytue-row-bar: 0px;
-  /* Los títulos solo cambian DENTRO de la hoja (ver `.sytue-sheet` en appearance.css): el
-     sitio público y las páginas sin sesión comparten estas clases y no llevan marco. */
-  --sytue-title-weight: 700;
+  /* Los títulos pesan lo mismo dentro y fuera de la hoja y en las dos formas: seminegra,
+     al cuerpo de la escala. La jerarquía la da el tamaño, no el grosor. */
+  --sytue-title-weight: 600;
   --sytue-subtitle-weight: 600;
   --sytue-title-scale: 1;
 }
@@ -449,13 +460,9 @@
   }
 }
 [data-forma='carril'] {
-  --radius-nav: var(--radius-md);
-  --radius-card: var(--radius-lg);
   --radius-row: 0px;
   --radius-sheet: 0px;
   --sytue-sheet-gap: 0px;
-  --sytue-nav-pad: 0.625rem;
-  --sytue-nav-indicator: 3px;
   --sytue-nav-active-weight: 500;
   --sytue-rail-indicator: 0px;
   --sytue-row-grow: 0px;
@@ -463,14 +470,13 @@
   --sytue-row-bar: 2px;
 }
 
-/* Griego y búlgaro: la página entera en Inter. Con Figtree delante, las letras
+/* Griego y búlgaro: los documentos enteros en Inter. Con Figtree delante, las letras
    saldrían en Inter y las cifras y la puntuación en Figtree, y la altura de x no es la
-   misma (0,55 frente a 0,50 em): una línea de dos tipos. Un texto en griego dentro de
-   una página en español sigue cayendo a Inter carácter a carácter, que es lo correcto
-   para un nombre suelto. */
+   misma (0,55 frente a 0,50 em): una línea de dos tipos. La interfaz no lo necesita:
+   IBM Plex Sans trae los dos alfabetos. */
 html:lang(el),
 html:lang(bg) {
-  --font-sans:
+  --font-document:
     'Inter Variable', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, 'Helvetica Neue',
     Arial, sans-serif;
 }

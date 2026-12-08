@@ -35,7 +35,14 @@ import {
 } from '@sytue/ui';
 import type { T } from '../i18n/index.js';
 import { primeraLectura } from '../lib/primeraLectura.js';
-import { altaPasskey, soportaPasskeys, type FalloPasskey } from '../lib/passkeys.js';
+import {
+  altaPasskey,
+  soportaPasskeys,
+  type AvisoPasskey,
+  type FalloPasskey,
+} from '../lib/passkeys.js';
+import { pideVolverAEntrar } from '../lib/volverAEntrar.js';
+import { motivoDelServicio, type TextosDelServicio } from '../lib/motivo.js';
 import { sobreDeContrasena } from '../lib/desbloqueo.js';
 import {
   leerPolitica,
@@ -48,8 +55,26 @@ import { DosPasosWizard } from './DosPasosWizard.js';
 import { FilaPasskey, type Passkey } from './FilaPasskey.js';
 import { sugerirContrasena } from '../lib/contrasenaSegura.js';
 import { LISTA, SUBTITULO } from './filas.js';
+import { VolverAEntrar } from './VolverAEntrar.js';
 
 type Estado = 'quieto' | 'enviando' | 'error';
+
+/*
+ * Qué quiere decir cada código de Sytue ID en cada petición de la tarjeta (D25), sacado
+ * de sus handlers (services/id/internal/http/me_security.go y me_passkeys.go). El
+ * mismo `conflict` es «no está activa» al apagar y «es tu único factor» al quitar una
+ * passkey: por eso un mapa por petición y no uno para todas.
+ */
+const AL_CAMBIAR_CONTRASENA: TextosDelServicio = {
+  unauthorized: 'recovery.wrong_password',
+  bad_request: 'security.password.not_valid',
+};
+const AL_APAGAR: TextosDelServicio = {
+  unauthorized: 'security.mfa.not_verified',
+  conflict: 'security.mfa.not_on',
+};
+const AL_QUITAR_PASSKEY: TextosDelServicio = { conflict: 'security.passkeys.only_factor' };
+const AL_PEDIR_CODIGOS: TextosDelServicio = { conflict: 'security.mfa.not_on' };
 
 export function SeguridadCard({
   t,
@@ -101,11 +126,20 @@ export function SeguridadCard({
   const [pwdApagar, setPwdApagar] = useState('');
   const [errorApagar, setErrorApagar] = useState('');
   const [aLlave, setALlave] = useState(false);
+  // Sacar códigos nuevos pide haberse identificado hace poco (`mfa_reauth`), como
+  // las llaves de abajo: con una sesión vieja, el aviso con el botón de volver a entrar.
+  const [volverAEntrarMfa, setVolverAEntrarMfa] = useState(false);
 
   // Passkeys
   const [llaves, setLlaves] = useState<Passkey[] | null>(null);
   const [nombreLlave, setNombreLlave] = useState('');
   const [altaEnCurso, setAltaEnCurso] = useState(false);
+  // Dar de alta o quitar una llave pide haberse identificado hace poco: con una
+  // sesión vieja eso no es «no se ha podido», es «vuelve a entrar» con un botón.
+  const [volverAEntrar, setVolverAEntrar] = useState(false);
+  // D4: la última passkey añadida no da PRF. Sirve para entrar, pero no abrirá los
+  // datos cifrados: se dice junto al alta hasta el siguiente intento.
+  const [sinPrf, setSinPrf] = useState(false);
   // El soporte se resuelve tras hidratar: en el servidor no hay `navigator`, y
   // pintar el botón para luego quitarlo es peor que enseñarlo un instante tarde.
   const [hayWebAuthn, setHayWebAuthn] = useState(false);
@@ -155,16 +189,9 @@ export function SeguridadCard({
     setALlave(false);
   }, [aLlave, asistente]);
 
-  /** Lee el mensaje del servicio: dice por qué falló mejor que un texto genérico. */
-  // `null` es que no hubo respuesta (sin red): el texto genérico.
-  async function motivo(res: Response | null): Promise<string> {
-    if (!res) return t('security.failed');
-    try {
-      const cuerpo = (await res.json()) as { message?: string; error?: string };
-      return cuerpo.message || cuerpo.error || t('security.failed');
-    } catch {
-      return t('security.failed');
-    }
+  /** Por qué falló, en el idioma de la tarjeta; `null` (sin red) dice el genérico. */
+  function motivo(res: Response | null, textos?: TextosDelServicio): Promise<string> {
+    return motivoDelServicio(res, t, textos);
   }
 
   const verSugerida = sugerida !== null && nueva === sugerida;
@@ -201,7 +228,7 @@ export function SeguridadCard({
       }),
     });
     if (!res.ok) {
-      setError(await motivo(res));
+      setError(await motivo(res, AL_CAMBIAR_CONTRASENA));
       setEstadoPwd('error');
       return;
     }
@@ -235,7 +262,7 @@ export function SeguridadCard({
     }
     if (!res?.ok) {
       // El error se dice DENTRO del diálogo, que sigue abierto con lo escrito.
-      setErrorApagar(await motivo(res));
+      setErrorApagar(await motivo(res, AL_APAGAR));
       setEstadoMfa('error');
       return;
     }
@@ -250,12 +277,17 @@ export function SeguridadCard({
     e.preventDefault();
     setAltaEnCurso(true);
     setError('');
-    const fallo: FalloPasskey | null = await altaPasskey(nombreLlave.trim());
+    setVolverAEntrar(false);
+    setSinPrf(false);
+    const fallo: FalloPasskey | AvisoPasskey | null = await altaPasskey(nombreLlave.trim());
     setAltaEnCurso(false);
     // Cancelar el diálogo del sistema NO es un error del que informar: quien lo
     // ha cerrado sabe lo que ha hecho, y decírselo suena a que algo se ha roto.
-    if (fallo && fallo !== 'cancelado') setError(t(`security.passkeys.${fallo}`));
-    if (!fallo) setNombreLlave('');
+    // Sin PRF el alta salió bien: no es un error, es un aviso.
+    if (fallo === 'sin_prf') setSinPrf(true);
+    else if (fallo === 'reautenticar') setVolverAEntrar(true);
+    else if (fallo && fallo !== 'cancelado') setError(t(`security.passkeys.${fallo}`));
+    if (!fallo || fallo === 'sin_prf') setNombreLlave('');
     await cargarLlaves();
   }
 
@@ -269,11 +301,14 @@ export function SeguridadCard({
     });
     if (!ok) return;
     setError('');
+    setVolverAEntrar(false);
+    setSinPrf(false);
     try {
       const res = await fetch(`/api/passkeys/${k.id}`, { method: 'DELETE' });
       // El servicio rechaza la última si es el único factor con el que cumplir la
-      // verificación; su mensaje explica cómo salir del paso mejor que uno nuestro.
-      if (!res.ok) setError(await motivo(res));
+      // verificación: el texto dice cómo salir del paso, no solo que no se pudo.
+      if (await pideVolverAEntrar(res)) setVolverAEntrar(true);
+      else if (!res.ok) setError(await motivo(res, AL_QUITAR_PASSKEY));
     } catch {
       // Sin red el `fetch` rechaza: callar dejaría creer que la llave se ha quitado.
       setError(await motivo(null));
@@ -290,6 +325,7 @@ export function SeguridadCard({
     if (!ok) return;
     setEstadoMfa('enviando');
     setError('');
+    setVolverAEntrarMfa(false);
     // Sin red el `fetch` rechaza: sin este `try` el estado se quedaba en
     // «enviando», los botones deshabilitados y la tarjeta callada.
     let res: Response;
@@ -300,8 +336,13 @@ export function SeguridadCard({
       setEstadoMfa('error');
       return;
     }
+    if (await pideVolverAEntrar(res)) {
+      setVolverAEntrarMfa(true);
+      setEstadoMfa('quieto');
+      return;
+    }
     if (!res.ok) {
-      setError(await motivo(res));
+      setError(await motivo(res, AL_PEDIR_CODIGOS));
       setEstadoMfa('error');
       return;
     }
@@ -478,6 +519,7 @@ export function SeguridadCard({
                   {t('security.mfa.disable')}
                 </Button>
               </div>
+              {volverAEntrarMfa && <VolverAEntrar t={t} motivo={t('security.mfa.reautenticar')} />}
             </>
           )}
 
@@ -508,6 +550,14 @@ export function SeguridadCard({
             <div class="flex flex-col gap-2">
               <h3 class={SUBTITULO}>{t('security.passkeys.title')}</h3>
               <p class="text-text-muted text-xs">{t('security.passkeys.hint')}</p>
+              {volverAEntrar && (
+                <VolverAEntrar t={t} motivo={t('security.passkeys.reautenticar')} />
+              )}
+              {sinPrf && (
+                <InlineHelp tone="warning" live="alert">
+                  {t('security.passkeys.sin_prf')}
+                </InlineHelp>
+              )}
               <ul class={LISTA}>
                 {llaves.map((k) => (
                   <FilaPasskey

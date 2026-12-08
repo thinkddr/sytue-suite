@@ -115,26 +115,29 @@
   --sytue-violet-text: var(--sytue-violet-700);
   --sytue-violet-bg: #f0edfc;
 
-  /* ---- Neutros con un punto del COLOR: superficies y líneas (0-400) → texto (500-700)
-   * → superficies del tema oscuro (800+) ----
-   * Misma escalera de luminancia que la anterior, girada hacia el matiz del color.
-   * Los escalones que coinciden con un rol del tema llevan su nombre al lado. */
-  --sytue-neutral-0: #ffffff; /* superficie */
-  --sytue-neutral-25: #fafcfc;
-  --sytue-neutral-50: #f6f9f9;
-  --sytue-neutral-100: #f1f6f6; /* lienzo — bg de la suite */
-  --sytue-neutral-150: #e8efef; /* hundido */
-  --sytue-neutral-200: #e0e8e8; /* línea suave */
-  --sytue-neutral-300: #cad5d6; /* línea / borde */
-  --sytue-neutral-400: #919ea0; /* decorativo (no texto) */
-  --sytue-neutral-500: #586a6f; /* texto sutil */
+  /* ---- Neutros: superficies y líneas (0-400) → texto (500-800) → oscuros fijos (850+) ----
+   * Los fondos son un gris frío SIN tinte (OKLCH C≈0,0025, h≈229): el punto del color lo
+   * lleva la tinta del texto (500-800) y no el papel, que con él leía a menta en petróleo
+   * y a rosa junto al carril de Mail (ADR 0092). Los escalones que coinciden con un rol
+   * del tema claro llevan su nombre al lado; los del 850 en adelante NO son los roles
+   * del tema oscuro —esos van en su bloque—, sino los oscuros fijos de visores, vídeo
+   * y terminales, que no conmutan con el tema. */
+  --sytue-neutral-0: #ffffff; /* papel */
+  --sytue-neutral-25: #fbfcfc;
+  --sytue-neutral-50: #f5f7f8; /* lienzo — la zona de trabajo */
+  --sytue-neutral-100: #f0f2f3; /* paso de menú */
+  --sytue-neutral-150: #eaeced; /* marco */
+  --sytue-neutral-200: #dee0e1; /* hundido */
+  --sytue-neutral-300: #d0d3d5; /* línea / borde */
+  --sytue-neutral-400: #979c9e; /* decorativo (no texto) */
+  --sytue-neutral-500: #546569; /* texto sutil */
   --sytue-neutral-600: #43555a; /* texto atenuado */
   --sytue-neutral-700: #34464b;
   --sytue-neutral-800: #283639;
-  --sytue-neutral-850: #1a2628; /* oscuro: menús y superficie elevada */
-  --sytue-neutral-900: #131c1e; /* oscuro: superficie */
-  --sytue-neutral-950: #0a1011; /* oscuro: fondo */
-  --sytue-neutral-1000: #070c0d; /* oscuro: hundido */
+  --sytue-neutral-850: #202526; /* oscuro fijo: panel sobre el visor */
+  --sytue-neutral-900: #161b1d; /* oscuro fijo: visor y vídeo */
+  --sytue-neutral-950: #0b1011; /* oscuro fijo: terminal */
+  --sytue-neutral-1000: #080c0d; /* oscuro fijo: el más hondo */
 
   /* Cromo nombrado: la barra superior (chrome), el menú lateral (rail), la banda de
    * cabecera de panel (chrome-2) y su elevación (chrome-3). Claro como el contenido; el
@@ -146,8 +149,8 @@
    * error ni fallback, y el cromo se quedaría sin borde, sin hover y sin divisor. */
   --sytue-rail: #ffffff;
   --sytue-chrome: #ffffff;
-  --sytue-chrome-2: #f1f6f6;
-  --sytue-chrome-3: #f1f6f6;
+  --sytue-chrome-2: #f5f7f8;
+  --sytue-chrome-3: #f5f7f8;
   /* Texto e iconos sobre el cromo. `warning` es el relleno del medidor de cuota cuando
    * se acerca al límite, que vive en el menú lateral de Mail y Drive. */
   --sytue-on-chrome: #0f1d20;
@@ -155,9 +158,9 @@
   --sytue-on-chrome-warning: var(--sytue-warning-text);
   /* Estados SOBRE el cromo. theme.css los mapea a --color-chrome-* (utilidades
    * bg-chrome-hover, border-chrome-border…); los consume la topbar compartida por
-   * toda la suite. El velo es el hundido: se ve sobre la barra blanca (1,17:1) y
-   * también sobre la banda de cabecera (1,06:1). */
-  --sytue-chrome-hover: #e8efef;
+   * toda la suite. El velo es el paso de fila: se ve sobre la barra blanca (1,16:1) y
+   * también sobre la banda de cabecera (1,08:1). */
+  --sytue-chrome-hover: #eceeef;
   --sytue-chrome-active: var(--sytue-selected);
   --sytue-chrome-divider: var(--sytue-border);
   --sytue-chrome-border: var(--sytue-border);
@@ -255,41 +258,48 @@
   --sytue-card-amber: #f5efca;
 
   /* ---- Tema claro (rol semántico) ----
-     El lienzo es gris verdoso y las superficies, blancas: se despegan del fondo con
-     sombra suave en vez de con una línea. */
-  --sytue-bg: #f1f6f6;
+     TRES NIVELES de un mismo gris frío, sin tinte (ADR 0092), a pasos que se ven:
+       · el MARCO (`frame-bg`): detrás del menú lateral y de la barra, lo que rodea la hoja;
+       · el LIENZO (`bg`): la zona de trabajo —la hoja, el fondo de una página—, 1,10:1
+         sobre el marco;
+       · el PAPEL (`surface`): blanco, solo donde hay contenido —la lista, la tabla, la
+         tarjeta, el mensaje—, 1,07:1 sobre el lienzo y 1,19:1 sobre el marco.
+     El color lo ponen la acción, el foco y la tinta del texto; ningún fondo lo lleva. */
+  --sytue-bg: #f5f7f8;
+  --sytue-frame-bg: #eaeced;
   /* Un paso bajo la superficie Y bajo el lienzo: es el hover de una fila, y tiene que
-     verse tanto en una tarjeta blanca (1,17:1) como directamente sobre el lienzo. */
-  --sytue-bg-subtle: #e8efef;
+     verse tanto en una tarjeta blanca (1,16:1) como directamente sobre el lienzo (1,08:1). */
+  --sytue-bg-subtle: #eceeef;
   --sytue-surface: #ffffff;
   --sytue-surface-raised: #ffffff;
   --sytue-menu-surface: #ffffff;
-  --sytue-menu-hover: #ecf4f4;
-  --sytue-menu-selected: #d9efef;
-  --sytue-surface-sunken: #e8efef;
+  --sytue-menu-hover: #f0f2f3;
+  --sytue-menu-selected: #d9e9eb;
+  --sytue-surface-sunken: #dee0e1;
   --sytue-sidebar-bg: #ffffff;
   --sytue-sidebar-fg: #0f1d20;
   --sytue-sidebar-fg-muted: #43555a;
   /* Ítem activo del menú: tinte del primario, con la barra de `--sytue-indicator` que
-     pinta el componente. */
-  --sytue-sidebar-active-bg: #d9efef;
+     pinta el componente. Sobre el cromo «papel» —todas las apps— es papel blanco sobre
+     el marco, como una pestaña (appearance.css). */
+  --sytue-sidebar-active-bg: #d9e9eb;
   --sytue-sidebar-active-fg: #0a4a50;
-  --sytue-sidebar-hover-bg: #ecf4f4;
+  --sytue-sidebar-hover-bg: #f0f2f3;
   --sytue-topbar-bg: #ffffff;
   --sytue-topbar-fg: #0f1d20;
   /* Banda de cabecera de panel (canal de Rooms, paneles del editor, cabecera de
      modal y de tabla): el tono del lienzo sobre la superficie blanca, así se lee como
      cabecera sin necesitar borde. */
-  --sytue-header-bg: #f1f6f6;
+  --sytue-header-bg: #f5f7f8;
   --sytue-header-fg: #0f1d20;
   /* Tinta de líneas, con el punto de color del texto. TODOS los bordes derivan de aquí
      por opacidad, y como se declaran en :root con `var()`, conmutan solos cuando el
      tema oscuro cambia la tinta en el mismo elemento. */
   --sytue-ink-rgb: 15, 29, 32;
-  --sytue-border-subtle: rgba(15, 29, 32, 0.07);
-  --sytue-border: rgba(15, 29, 32, 0.12);
+  --sytue-border-subtle: rgba(15, 29, 32, 0.09);
+  --sytue-border: rgba(15, 29, 32, 0.14);
   /* Contorno de control: ver la nota de LÍNEAS arriba. El tema oscuro lo reasigna. */
-  --sytue-border-strong: rgba(15, 29, 32, 0.6);
+  --sytue-border-strong: rgba(15, 29, 32, 0.52);
   /* Esqueleto de carga: TINTA translúcida, la del filete, y no un tono de superficie.
      Fue `bg-subtle`, que es el hover de una fila: a 1,07:1 del lienzo en claro, 1,08:1
      de una tarjeta en oscuro y 1,02:1 en traslúcido, y con el pulso bajándolo a la
@@ -304,10 +314,12 @@
   --sytue-product-tile-ring: transparent;
   --sytue-text: #0f1d20;
   --sytue-text-muted: #43555a;
-  --sytue-text-subtle: #586a6f;
+  --sytue-text-subtle: #546569;
   /* Selección (fila/ítem elegido): tinte translúcido del primario 600. Intensidad
-     como token aparte (12 % claro, 16 % traslúcido y oscuro). */
-  --sytue-selected-strength: 12%;
+     como token aparte: 16 % en los tres modos. En claro fue del 12 %, y con el paso de
+     fila (`bg-subtle`) en gris neutro la fila bajo el cursor pesaba MÁS que la elegida
+     (1,21:1 contra 1,19:1 sobre blanco); ahora son 1,16:1 y 1,25:1. */
+  --sytue-selected-strength: 16%;
   --sytue-selected: color-mix(
     in srgb,
     var(--sytue-primary-600) var(--sytue-selected-strength),
@@ -316,7 +328,7 @@
   /* Foco: UN anillo del primario de 2px que contrasta ≥ 3:1 por su cuenta sobre blanco,
      lienzo y hundido (lo mide contraste-paleta.test.ts). */
   --sytue-focus-ring: #0f7680;
-  --sytue-overlay: rgba(15, 29, 32, 0.36);
+  --sytue-overlay: rgba(15, 29, 32, 0.5);
   /* La acción principal es el primario; los fondos de tarjeta no indican estado. */
   --sytue-primary: #0f7680;
   --sytue-primary-hover: #0c636b;
@@ -327,13 +339,6 @@
   --sytue-card-emphasis-warm: #ce6969;
   --sytue-on-card-emphasis: #ffffff;
   --sytue-on-card-emphasis-warm: #10141a;
-  /* Luz del fondo ambiental compartido por web y nativo. Los nombres son los de la
-     geometría (arranque, centro, final y foco cálido), no los del color: `blue` es hoy
-     otro tono. Renombrarlos toca las apps nativas y no cambia un píxel. */
-  --sytue-workspace-blue: #b6d8db;
-  --sytue-workspace-middle: #d0e4e1;
-  --sytue-workspace-mint: #ebe8d2;
-  --sytue-workspace-warm: rgba(247, 201, 72, 0.24);
 
   --sytue-card-cyan: #dff0f3;
   --sytue-card-coral: #f5e1dc;
@@ -359,47 +364,51 @@
   --sytue-on-card-solid-slate: #ffffff;
 }
 
-/* Tema oscuro elegido por la persona. */
+/* Tema oscuro elegido por la persona. La misma escalera de tres niveles que el claro,
+   en grafito con un punto del matiz de la tinta (OKLCH C≈0,008): marco, lienzo y
+   superficie, y lo elevado un paso por encima. Fue casi negro verdoso (#0a1011), un
+   pozo en el que la superficie apenas se despegaba del fondo (ADR 0092). */
 [data-theme='dark'] {
   --sytue-card-blue: rgba(36, 87, 232, 0.22);
   --sytue-card-violet: rgba(101, 70, 197, 0.25);
   --sytue-card-mint: rgba(37, 118, 91, 0.22);
   --sytue-card-rose: rgba(182, 64, 104, 0.22);
   --sytue-card-amber: rgba(234, 214, 65, 0.12);
-  --sytue-bg: #0a1011;
-  --sytue-bg-subtle: #182325;
-  --sytue-surface: #131c1e;
-  --sytue-surface-raised: #1a2628;
-  --sytue-menu-surface: #1a2628;
-  --sytue-menu-hover: #243336;
-  --sytue-menu-selected: #133f45;
-  --sytue-surface-sunken: #070c0d;
-  --sytue-rail: #0d1415;
-  --sytue-chrome: #0d1415;
-  --sytue-chrome-2: #182325;
-  --sytue-chrome-3: #182325;
-  --sytue-on-chrome: #e7efef;
-  --sytue-on-chrome-muted: #a6b8ba;
+  --sytue-bg: #161b1d;
+  --sytue-frame-bg: #101517;
+  --sytue-bg-subtle: #2a2f31;
+  --sytue-surface: #1d2224;
+  --sytue-surface-raised: #24292b;
+  --sytue-menu-surface: #24292b;
+  --sytue-menu-hover: #2f3436;
+  --sytue-menu-selected: #1d3f43;
+  --sytue-surface-sunken: #0b1012;
+  --sytue-rail: #101517;
+  --sytue-chrome: #101517;
+  --sytue-chrome-2: #161b1d;
+  --sytue-chrome-3: #161b1d;
+  --sytue-on-chrome: #e5ebec;
+  --sytue-on-chrome-muted: #bcc6c8;
   --sytue-on-chrome-warning: #e8b86a;
-  --sytue-chrome-hover: #243336;
+  --sytue-chrome-hover: #2f3436;
   --sytue-chrome-active: rgba(255, 255, 255, 0.14);
   --sytue-chrome-divider: rgba(255, 255, 255, 0.14);
   --sytue-chrome-border: rgba(255, 255, 255, 0.22);
-  --sytue-sidebar-active-bg: #133f45;
+  --sytue-sidebar-active-bg: #1d3f43;
   --sytue-sidebar-active-fg: #aee1e4;
   --sytue-indicator: #3cc4cc;
   --sytue-chrome-focus: #7fd3d8;
-  --sytue-header-fg: #e7efef;
+  --sytue-header-fg: #e5ebec;
   /* Tinta clara: el contorno de control baja (60% -> 42%): la tinta clara sobre fondo
      oscuro cunde más y al 54% gritaba. */
-  --sytue-ink-rgb: 231, 239, 239;
-  --sytue-border-strong: rgba(231, 239, 239, 0.42);
+  --sytue-ink-rgb: 229, 235, 236;
+  --sytue-border-strong: rgba(229, 235, 236, 0.42);
   /* El aro de la tesela de producto es contorno DECORATIVO sobre un color que ya
      contrasta: se queda en el 16% de siempre, no sigue al contorno de control. */
   --sytue-product-tile-ring: rgba(var(--sytue-ink-rgb), 0.16);
-  --sytue-text: #e7efef;
-  --sytue-text-muted: #a6b8ba;
-  --sytue-text-subtle: #8a9ea1;
+  --sytue-text: #e5ebec;
+  --sytue-text-muted: #bcc6c8;
+  --sytue-text-subtle: #a3aeb1;
   --sytue-selected-strength: 16%;
   --sytue-focus-ring: #7fd3d8;
   --sytue-overlay: rgba(0, 0, 0, 0.6);
@@ -426,22 +435,22 @@
   --sytue-primary: #3cc4cc;
   --sytue-primary-hover: #33b0b8;
   --sytue-primary-active: var(--sytue-primary-500);
-  --sytue-sidebar-bg: #0d1415;
-  --sytue-sidebar-fg: #e7efef;
-  --sytue-sidebar-fg-muted: #a6b8ba;
-  --sytue-sidebar-hover-bg: #161f21;
-  --sytue-topbar-bg: #0d1415;
-  --sytue-topbar-fg: #e7efef;
-  --sytue-header-bg: #182325;
-  --sytue-border: rgba(231, 239, 239, 0.11);
+  --sytue-sidebar-bg: #101517;
+  --sytue-sidebar-fg: #e5ebec;
+  --sytue-sidebar-fg-muted: #bcc6c8;
+  --sytue-sidebar-hover-bg: #161b1d;
+  --sytue-topbar-bg: #101517;
+  --sytue-topbar-fg: #e5ebec;
+  --sytue-header-bg: #161b1d;
+  --sytue-border: rgba(229, 235, 236, 0.14);
   --sytue-on-primary: #04161a;
-  --sytue-panel-surface: #161f21;
+  --sytue-panel-surface: #24292b;
   --sytue-card-emphasis: #2457e8;
   --sytue-card-emphasis-alt: #2e7485;
   --sytue-card-emphasis-warm: #ce6969;
   --sytue-on-card-emphasis: #ffffff;
   --sytue-on-card-emphasis-warm: #10141a;
-  --sytue-border-subtle: rgba(231, 239, 239, 0.06);
+  --sytue-border-subtle: rgba(229, 235, 236, 0.09);
   --sytue-selected: rgba(60, 196, 204, 0.16);
   --sytue-card-cyan: rgba(21, 122, 146, 0.22);
   --sytue-card-coral: rgba(206, 105, 105, 0.2);
@@ -467,25 +476,27 @@
   --sytue-on-card-solid-slate: #ffffff;
 }
 
-/* Velos que dejan ver el fondo multicolor; el desenfoque vive en las superficies compartidas. */
+/* Velos sobre un fondo de UN solo tono, apenas teñido del color: una pátina, no un
+   degradado de colores. El desenfoque vive en las superficies compartidas. */
 [data-theme='translucent'] {
-  --sytue-bg: #d0e4e1;
-  --sytue-bg-subtle: rgba(255, 255, 255, 0.26);
-  --sytue-surface: rgba(255, 255, 255, 0.66);
-  --sytue-surface-raised: #f7fbfb;
-  --sytue-menu-surface: #f7fbfb;
-  --sytue-menu-hover: #e6f1f1;
+  --sytue-bg: #eff1f2;
+  --sytue-frame-bg: #e5e7e8;
+  --sytue-bg-subtle: #e6e8e9;
+  --sytue-surface: #ffffff;
+  --sytue-surface-raised: #f8fafb;
+  --sytue-menu-surface: #f8fafb;
+  --sytue-menu-hover: #edeff0;
   --sytue-menu-selected: #d4ecec;
-  --sytue-surface-sunken: rgba(15, 29, 32, 0.06);
-  --sytue-sidebar-bg: rgba(255, 255, 255, 0.5);
+  --sytue-surface-sunken: #dfe1e2;
+  --sytue-sidebar-bg: #f1f3f4;
   --sytue-sidebar-fg: #0f1d20;
   --sytue-sidebar-fg-muted: #34464b;
   --sytue-sidebar-active-bg: rgba(15, 118, 128, 0.18);
   --sytue-sidebar-active-fg: #0a4a50;
   --sytue-sidebar-hover-bg: rgba(255, 255, 255, 0.45);
-  --sytue-topbar-bg: rgba(255, 255, 255, 0.5);
+  --sytue-topbar-bg: #f1f3f4;
   --sytue-topbar-fg: #0f1d20;
-  --sytue-header-bg: rgba(255, 255, 255, 0.42);
+  --sytue-header-bg: #eff1f2;
   --sytue-header-fg: #0f1d20;
   --sytue-primary: #0f7680;
   --sytue-primary-hover: #0c636b;
@@ -495,14 +506,14 @@
   --sytue-selected-strength: 16%;
   --sytue-indicator: #0c636b;
   --sytue-chrome-focus: #0c636b;
-  --sytue-border: rgba(15, 29, 32, 0.12);
+  --sytue-border: rgba(15, 29, 32, 0.14);
   --sytue-border-strong: rgba(15, 29, 32, 0.62);
   --sytue-text: #0f1d20;
   --sytue-text-muted: #34464b;
   --sytue-text-subtle: #415358;
   --sytue-on-primary: #ffffff;
   --sytue-focus-ring: #0c636b;
-  --sytue-overlay: rgba(15, 29, 32, 0.36);
+  --sytue-overlay: rgba(15, 29, 32, 0.5);
   --sytue-card-blue: rgba(36, 87, 232, 0.16);
   --sytue-card-violet: rgba(101, 70, 197, 0.17);
   --sytue-card-mint: rgba(37, 118, 91, 0.17);
@@ -516,15 +527,15 @@
   --sytue-card-emphasis-warm: #ce6969;
   --sytue-on-card-emphasis: #ffffff;
   --sytue-on-card-emphasis-warm: #10141a;
-  --sytue-rail: #eef6f6;
-  --sytue-chrome: #eef6f6;
-  --sytue-chrome-2: #e1efef;
-  --sytue-chrome-3: #e1efef;
+  --sytue-rail: #f2f4f5;
+  --sytue-chrome: #f2f4f5;
+  --sytue-chrome-2: #eaeced;
+  --sytue-chrome-3: #eaeced;
   --sytue-on-chrome: #0f1d20;
   --sytue-on-chrome-muted: #34464b;
   --sytue-chrome-hover: rgba(15, 29, 32, 0.06);
   --sytue-ink-rgb: 15, 29, 32;
-  --sytue-border-subtle: rgba(15, 29, 32, 0.06);
+  --sytue-border-subtle: rgba(15, 29, 32, 0.09);
   --sytue-card-cyan: rgba(21, 122, 146, 0.17);
   --sytue-card-coral: rgba(206, 105, 105, 0.2);
   --sytue-card-lime: rgba(175, 201, 77, 0.26);
@@ -557,40 +568,41 @@
     --sytue-card-mint: rgba(37, 118, 91, 0.22);
     --sytue-card-rose: rgba(182, 64, 104, 0.22);
     --sytue-card-amber: rgba(234, 214, 65, 0.12);
-    --sytue-bg: #0a1011;
-    --sytue-bg-subtle: #182325;
-    --sytue-surface: #131c1e;
-    --sytue-surface-raised: #1a2628;
-    --sytue-menu-surface: #1a2628;
-    --sytue-menu-hover: #243336;
-    --sytue-menu-selected: #133f45;
-    --sytue-surface-sunken: #070c0d;
-    --sytue-rail: #0d1415;
-    --sytue-chrome: #0d1415;
-    --sytue-chrome-2: #182325;
-    --sytue-chrome-3: #182325;
-    --sytue-on-chrome: #e7efef;
-    --sytue-on-chrome-muted: #a6b8ba;
+    --sytue-bg: #161b1d;
+    --sytue-frame-bg: #101517;
+    --sytue-bg-subtle: #2a2f31;
+    --sytue-surface: #1d2224;
+    --sytue-surface-raised: #24292b;
+    --sytue-menu-surface: #24292b;
+    --sytue-menu-hover: #2f3436;
+    --sytue-menu-selected: #1d3f43;
+    --sytue-surface-sunken: #0b1012;
+    --sytue-rail: #101517;
+    --sytue-chrome: #101517;
+    --sytue-chrome-2: #161b1d;
+    --sytue-chrome-3: #161b1d;
+    --sytue-on-chrome: #e5ebec;
+    --sytue-on-chrome-muted: #bcc6c8;
     --sytue-on-chrome-warning: #e8b86a;
-    --sytue-chrome-hover: #243336;
+    --sytue-chrome-hover: #2f3436;
     --sytue-chrome-active: rgba(255, 255, 255, 0.14);
     --sytue-chrome-divider: rgba(255, 255, 255, 0.14);
     --sytue-chrome-border: rgba(255, 255, 255, 0.22);
-    --sytue-sidebar-active-bg: #133f45;
+    --sytue-sidebar-active-bg: #1d3f43;
     --sytue-sidebar-active-fg: #aee1e4;
     --sytue-indicator: #3cc4cc;
     --sytue-chrome-focus: #7fd3d8;
-    --sytue-header-fg: #e7efef;
+    --sytue-header-fg: #e5ebec;
     /* Tinta clara: el contorno de control baja (60% -> 42%): la tinta clara sobre fondo
      oscuro cunde más y al 54% gritaba. */
-    --sytue-ink-rgb: 231, 239, 239;
-    --sytue-border-strong: rgba(231, 239, 239, 0.42);
+    --sytue-ink-rgb: 229, 235, 236;
+    --sytue-border-strong: rgba(229, 235, 236, 0.42);
     /* El aro de la tesela de producto es contorno DECORATIVO sobre un color que ya
      contrasta: se queda en el 16% de siempre, no sigue al contorno de control. */
     --sytue-product-tile-ring: rgba(var(--sytue-ink-rgb), 0.16);
-    --sytue-text: #e7efef;
-    --sytue-text-muted: #a6b8ba;
-    --sytue-text-subtle: #8a9ea1;
+    --sytue-text: #e5ebec;
+    --sytue-text-muted: #bcc6c8;
+    --sytue-text-subtle: #a3aeb1;
     --sytue-selected-strength: 16%;
     --sytue-focus-ring: #7fd3d8;
     --sytue-overlay: rgba(0, 0, 0, 0.6);
@@ -617,22 +629,22 @@
     --sytue-primary: #3cc4cc;
     --sytue-primary-hover: #33b0b8;
     --sytue-primary-active: var(--sytue-primary-500);
-    --sytue-sidebar-bg: #0d1415;
-    --sytue-sidebar-fg: #e7efef;
-    --sytue-sidebar-fg-muted: #a6b8ba;
-    --sytue-sidebar-hover-bg: #161f21;
-    --sytue-topbar-bg: #0d1415;
-    --sytue-topbar-fg: #e7efef;
-    --sytue-header-bg: #182325;
-    --sytue-border: rgba(231, 239, 239, 0.11);
+    --sytue-sidebar-bg: #101517;
+    --sytue-sidebar-fg: #e5ebec;
+    --sytue-sidebar-fg-muted: #bcc6c8;
+    --sytue-sidebar-hover-bg: #161b1d;
+    --sytue-topbar-bg: #101517;
+    --sytue-topbar-fg: #e5ebec;
+    --sytue-header-bg: #161b1d;
+    --sytue-border: rgba(229, 235, 236, 0.14);
     --sytue-on-primary: #04161a;
-    --sytue-panel-surface: #161f21;
+    --sytue-panel-surface: #24292b;
     --sytue-card-emphasis: #2457e8;
     --sytue-card-emphasis-alt: #2e7485;
     --sytue-card-emphasis-warm: #ce6969;
     --sytue-on-card-emphasis: #ffffff;
     --sytue-on-card-emphasis-warm: #10141a;
-    --sytue-border-subtle: rgba(231, 239, 239, 0.06);
+    --sytue-border-subtle: rgba(229, 235, 236, 0.09);
     --sytue-selected: rgba(60, 196, 204, 0.16);
     --sytue-card-cyan: rgba(21, 122, 146, 0.22);
     --sytue-card-coral: rgba(206, 105, 105, 0.2);
@@ -678,75 +690,73 @@
   --sytue-primary-800: #2843a6;
   --sytue-primary-900: #1f3586;
   --sytue-primary-950: #141d3d;
-  --sytue-neutral-25: #fbfcfe;
-  --sytue-neutral-50: #f7f8fc;
-  --sytue-neutral-100: #f3f5fa;
-  --sytue-neutral-150: #edf0f7;
-  --sytue-neutral-200: #e4e8f1;
-  --sytue-neutral-300: #ced4e2;
-  --sytue-neutral-400: #959db0;
-  --sytue-neutral-500: #5c667c;
+  --sytue-neutral-25: #fbfcfd;
+  --sytue-neutral-50: #f6f7f8;
+  --sytue-neutral-100: #f1f2f3;
+  --sytue-neutral-150: #ebeced;
+  --sytue-neutral-200: #dfe0e1;
+  --sytue-neutral-300: #d1d2d5;
+  --sytue-neutral-400: #999b9f;
+  --sytue-neutral-500: #586278;
   --sytue-neutral-600: #465066;
   --sytue-neutral-700: #3b4459;
   --sytue-neutral-800: #282f44;
-  --sytue-neutral-850: #1e2434;
-  --sytue-neutral-900: #161b28;
-  --sytue-neutral-950: #0e111a;
-  --sytue-neutral-1000: #0a0d15;
+  --sytue-neutral-850: #222428;
+  --sytue-neutral-900: #181a1e;
+  --sytue-neutral-950: #0d0f13;
+  --sytue-neutral-1000: #0a0b0e;
   --sytue-primary: #3b5fe0;
   --sytue-primary-hover: #2f4fc4;
-  --sytue-chrome-2: #f3f5fa;
-  --sytue-chrome-3: #f3f5fa;
+  --sytue-chrome-2: #f6f7f8;
+  --sytue-chrome-3: #f6f7f8;
   --sytue-on-chrome: #141a2b;
   --sytue-on-chrome-muted: #465066;
-  --sytue-chrome-hover: #edf0f7;
+  --sytue-chrome-hover: #edeeef;
   --sytue-chrome-focus: #3b5fe0;
   --sytue-indicator: #3b5fe0;
-  --sytue-bg: #f3f5fa;
-  --sytue-bg-subtle: #edf0f7;
-  --sytue-menu-hover: #eef2fb;
+  --sytue-bg: #f6f7f8;
+  --sytue-frame-bg: #ebeced;
+  --sytue-bg-subtle: #edeeef;
+  --sytue-menu-hover: #f1f2f3;
   --sytue-menu-selected: #e2e9ff;
-  --sytue-surface-sunken: #edf0f7;
+  --sytue-surface-sunken: #dfe0e1;
   --sytue-sidebar-fg: #141a2b;
   --sytue-sidebar-fg-muted: #465066;
   --sytue-sidebar-active-bg: #e2e9ff;
   --sytue-sidebar-active-fg: #2843a6;
-  --sytue-sidebar-hover-bg: #eef2fb;
+  --sytue-sidebar-hover-bg: #f1f2f3;
   --sytue-topbar-fg: #141a2b;
-  --sytue-header-bg: #f3f5fa;
+  --sytue-header-bg: #f6f7f8;
   --sytue-header-fg: #141a2b;
   --sytue-ink-rgb: 20, 26, 43;
-  --sytue-border-subtle: rgba(20, 26, 43, 0.07);
-  --sytue-border: rgba(20, 26, 43, 0.12);
-  --sytue-border-strong: rgba(20, 26, 43, 0.6);
+  --sytue-border-subtle: rgba(20, 26, 43, 0.09);
+  --sytue-border: rgba(20, 26, 43, 0.14);
+  --sytue-border-strong: rgba(20, 26, 43, 0.52);
   --sytue-text: #141a2b;
   --sytue-text-muted: #465066;
-  --sytue-text-subtle: #5c667c;
-  --sytue-selected-strength: 11%;
+  --sytue-text-subtle: #586278;
+  --sytue-selected-strength: 14%;
   --sytue-focus-ring: #3b5fe0;
-  --sytue-overlay: rgba(20, 26, 43, 0.36);
-  --sytue-workspace-blue: #bccdf5;
-  --sytue-workspace-middle: #d2ddf6;
-  --sytue-workspace-mint: #d3eaf0;
-  --sytue-workspace-warm: rgba(244, 164, 122, 0.22);
+  --sytue-overlay: rgba(20, 26, 43, 0.5);
   --sytue-card-solid-mint: #0a8552;
 }
 [data-color='cobalto'][data-theme='dark'] {
-  --sytue-bg: #0e111a;
-  --sytue-bg-subtle: #1b2130;
-  --sytue-surface: #161b28;
-  --sytue-surface-raised: #1e2434;
-  --sytue-menu-surface: #1e2434;
-  --sytue-menu-hover: #282f44;
+  --sytue-bg: #181a1e;
+  --sytue-frame-bg: #121418;
+  --sytue-bg-subtle: #2c2e32;
+  --sytue-surface: #1f2125;
+  --sytue-surface-raised: #26282c;
+  --sytue-menu-surface: #26282c;
+  --sytue-menu-hover: #313337;
   --sytue-menu-selected: #263566;
-  --sytue-surface-sunken: #0a0d15;
-  --sytue-rail: #121622;
-  --sytue-chrome: #121622;
-  --sytue-chrome-2: #1b2130;
-  --sytue-chrome-3: #1b2130;
+  --sytue-surface-sunken: #0d0f13;
+  --sytue-rail: #121418;
+  --sytue-chrome: #121418;
+  --sytue-chrome-2: #181a1e;
+  --sytue-chrome-3: #181a1e;
   --sytue-on-chrome: #e9ecf5;
-  --sytue-on-chrome-muted: #aab3c7;
-  --sytue-chrome-hover: #282f44;
+  --sytue-on-chrome-muted: #bbc4d8;
+  --sytue-chrome-hover: #313337;
   --sytue-sidebar-active-bg: #263566;
   --sytue-sidebar-active-fg: #c5d2ff;
   --sytue-indicator: #6f8ff5;
@@ -755,8 +765,8 @@
   --sytue-ink-rgb: 233, 236, 245;
   --sytue-border-strong: rgba(233, 236, 245, 0.42);
   --sytue-text: #e9ecf5;
-  --sytue-text-muted: #aab3c7;
-  --sytue-text-subtle: #8e98ae;
+  --sytue-text-muted: #bbc4d8;
+  --sytue-text-subtle: #a2acc2;
   --sytue-selected-strength: 20%;
   --sytue-focus-ring: #a3b9ff;
   --sytue-overlay: rgba(0, 0, 0, 0.6);
@@ -764,76 +774,80 @@
   --sytue-primary: #4169e8;
   --sytue-primary-hover: #375cd4;
   --sytue-primary-active: var(--sytue-primary-700);
-  --sytue-sidebar-bg: #121622;
+  --sytue-sidebar-bg: #121418;
   --sytue-sidebar-fg: #e9ecf5;
-  --sytue-sidebar-fg-muted: #aab3c7;
-  --sytue-sidebar-hover-bg: #171c2b;
-  --sytue-topbar-bg: #121622;
+  --sytue-sidebar-fg-muted: #bbc4d8;
+  --sytue-sidebar-hover-bg: #181a1e;
+  --sytue-topbar-bg: #121418;
   --sytue-topbar-fg: #e9ecf5;
-  --sytue-header-bg: #1b2130;
-  --sytue-border: rgba(233, 236, 245, 0.11);
+  --sytue-header-bg: #181a1e;
+  --sytue-border: rgba(233, 236, 245, 0.14);
   --sytue-on-primary: #ffffff;
-  --sytue-panel-surface: #171c2b;
-  --sytue-border-subtle: rgba(233, 236, 245, 0.06);
+  --sytue-panel-surface: #26282c;
+  --sytue-border-subtle: rgba(233, 236, 245, 0.09);
   --sytue-selected: rgba(76, 114, 234, 0.2);
   --sytue-card-solid-mint: #0c7a4c;
 }
 [data-color='cobalto'][data-theme='translucent'] {
-  --sytue-bg: #d2ddf6;
-  --sytue-bg-subtle: rgba(255, 255, 255, 0.26);
-  --sytue-surface-raised: #f8faff;
-  --sytue-menu-surface: #f8faff;
-  --sytue-menu-hover: #e9eefb;
+  --sytue-bg: #f0f1f2;
+  --sytue-frame-bg: #e6e7e8;
+  --sytue-bg-subtle: #e7e8e9;
+  --sytue-surface-raised: #f9fafb;
+  --sytue-menu-surface: #f9fafb;
+  --sytue-menu-hover: #eeeff0;
   --sytue-menu-selected: #dde6ff;
-  --sytue-surface-sunken: rgba(20, 26, 43, 0.06);
+  --sytue-surface-sunken: #e0e1e2;
+  --sytue-sidebar-bg: #f2f3f4;
+  --sytue-topbar-bg: #f2f3f4;
   --sytue-sidebar-fg: #141a2b;
   --sytue-sidebar-fg-muted: #3b4459;
   --sytue-sidebar-active-bg: rgba(59, 95, 224, 0.16);
   --sytue-sidebar-active-fg: #2843a6;
   --sytue-sidebar-hover-bg: rgba(255, 255, 255, 0.45);
   --sytue-topbar-fg: #141a2b;
-  --sytue-header-bg: rgba(255, 255, 255, 0.42);
+  --sytue-header-bg: #f0f1f2;
   --sytue-header-fg: #141a2b;
   --sytue-primary: #3b5fe0;
   --sytue-primary-hover: #2f4fc4;
   --sytue-selected-strength: 15%;
   --sytue-indicator: #2f4fc4;
   --sytue-chrome-focus: #2f4fc4;
-  --sytue-border: rgba(20, 26, 43, 0.12);
+  --sytue-border: rgba(20, 26, 43, 0.14);
   --sytue-border-strong: rgba(20, 26, 43, 0.62);
   --sytue-text: #141a2b;
   --sytue-text-muted: #3b4459;
   --sytue-text-subtle: #455068;
   --sytue-focus-ring: #2f4fc4;
-  --sytue-overlay: rgba(20, 26, 43, 0.36);
-  --sytue-rail: #f0f3fb;
-  --sytue-chrome: #f0f3fb;
-  --sytue-chrome-2: #e3e9f8;
-  --sytue-chrome-3: #e3e9f8;
+  --sytue-overlay: rgba(20, 26, 43, 0.5);
+  --sytue-rail: #f3f4f5;
+  --sytue-chrome: #f3f4f5;
+  --sytue-chrome-2: #ebeced;
+  --sytue-chrome-3: #ebeced;
   --sytue-on-chrome: #141a2b;
   --sytue-on-chrome-muted: #3b4459;
   --sytue-chrome-hover: rgba(20, 26, 43, 0.06);
   --sytue-ink-rgb: 20, 26, 43;
-  --sytue-border-subtle: rgba(20, 26, 43, 0.06);
+  --sytue-border-subtle: rgba(20, 26, 43, 0.09);
   --sytue-card-solid-mint: #0a8552;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme])[data-color='cobalto'] {
-    --sytue-bg: #0e111a;
-    --sytue-bg-subtle: #1b2130;
-    --sytue-surface: #161b28;
-    --sytue-surface-raised: #1e2434;
-    --sytue-menu-surface: #1e2434;
-    --sytue-menu-hover: #282f44;
+    --sytue-bg: #181a1e;
+    --sytue-frame-bg: #121418;
+    --sytue-bg-subtle: #2c2e32;
+    --sytue-surface: #1f2125;
+    --sytue-surface-raised: #26282c;
+    --sytue-menu-surface: #26282c;
+    --sytue-menu-hover: #313337;
     --sytue-menu-selected: #263566;
-    --sytue-surface-sunken: #0a0d15;
-    --sytue-rail: #121622;
-    --sytue-chrome: #121622;
-    --sytue-chrome-2: #1b2130;
-    --sytue-chrome-3: #1b2130;
+    --sytue-surface-sunken: #0d0f13;
+    --sytue-rail: #121418;
+    --sytue-chrome: #121418;
+    --sytue-chrome-2: #181a1e;
+    --sytue-chrome-3: #181a1e;
     --sytue-on-chrome: #e9ecf5;
-    --sytue-on-chrome-muted: #aab3c7;
-    --sytue-chrome-hover: #282f44;
+    --sytue-on-chrome-muted: #bbc4d8;
+    --sytue-chrome-hover: #313337;
     --sytue-sidebar-active-bg: #263566;
     --sytue-sidebar-active-fg: #c5d2ff;
     --sytue-indicator: #6f8ff5;
@@ -842,8 +856,8 @@
     --sytue-ink-rgb: 233, 236, 245;
     --sytue-border-strong: rgba(233, 236, 245, 0.42);
     --sytue-text: #e9ecf5;
-    --sytue-text-muted: #aab3c7;
-    --sytue-text-subtle: #8e98ae;
+    --sytue-text-muted: #bbc4d8;
+    --sytue-text-subtle: #a2acc2;
     --sytue-selected-strength: 20%;
     --sytue-focus-ring: #a3b9ff;
     --sytue-overlay: rgba(0, 0, 0, 0.6);
@@ -851,17 +865,17 @@
     --sytue-primary: #4169e8;
     --sytue-primary-hover: #375cd4;
     --sytue-primary-active: var(--sytue-primary-700);
-    --sytue-sidebar-bg: #121622;
+    --sytue-sidebar-bg: #121418;
     --sytue-sidebar-fg: #e9ecf5;
-    --sytue-sidebar-fg-muted: #aab3c7;
-    --sytue-sidebar-hover-bg: #171c2b;
-    --sytue-topbar-bg: #121622;
+    --sytue-sidebar-fg-muted: #bbc4d8;
+    --sytue-sidebar-hover-bg: #181a1e;
+    --sytue-topbar-bg: #121418;
     --sytue-topbar-fg: #e9ecf5;
-    --sytue-header-bg: #1b2130;
-    --sytue-border: rgba(233, 236, 245, 0.11);
+    --sytue-header-bg: #181a1e;
+    --sytue-border: rgba(233, 236, 245, 0.14);
     --sytue-on-primary: #ffffff;
-    --sytue-panel-surface: #171c2b;
-    --sytue-border-subtle: rgba(233, 236, 245, 0.06);
+    --sytue-panel-surface: #26282c;
+    --sytue-border-subtle: rgba(233, 236, 245, 0.09);
     --sytue-selected: rgba(76, 114, 234, 0.2);
     --sytue-card-solid-mint: #0c7a4c;
   }

@@ -53,6 +53,15 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	out["active_org"] = c.Tenant
 	// Si el @usuario es su dirección, cambiarlo la cambia: «Mi cuenta» lo avisa ANTES.
 	out["username_is_address"] = s.esSuDireccion(r.Context(), user)
+	// Si «olvidé mi contraseña» le devolvería el acceso sin haber entrado (ADR 0041,
+	// ver recuperableSinEntrar). Solo lo sabe Sytue ID: el cliente no puede decir si
+	// un dominio propio está alojado en Sytue Mail. Si la consulta falla se omite el
+	// campo y el cliente cae al criterio de siempre sin el móvil: como mucho sale un
+	// aviso de más, y por eso su texto (`checkup.recuperacion`) no afirma a dónde
+	// llega el enlace. No va en meProfileWire: el PATCH no lo usa.
+	if ok, err := s.recuperableSinEntrarDe(r.Context(), user); err == nil {
+		out["recoverable_without_signin"] = ok
+	}
 	// Los requisitos de contraseña que se le van a exigir al cambiarla, para que
 	// «Mi cuenta» los enseñe ANTES de enviar y no tras un 400. Solo lectura; si
 	// la consulta falla se omite el campo (la pantalla calla y el servidor sigue

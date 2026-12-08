@@ -867,6 +867,75 @@ test('a transient application failure retries import without requesting a new re
   }
 });
 
+// Mail, cuando fue por Matrix porque no pudo leer dónde está el correo, necesita saber
+// que Matrix se quedó en su fallo para ofrecer volver a preguntarlo (`host.failed`).
+// La otra pestaña no es ese fallo: su aviso ya dice qué hacer.
+//
+// VISTO EN ROJO (2026-12-06), sin llamar a mano a `host.failed`: «Expected: 1
+// Received: 0»; y contando a mano la otra pestaña como fallo: «Expected: 0 Received: 1».
+test('the host hears when the gate is left on its failure, and not for another tab', async () => {
+  const f = fixture();
+  let failures = 0;
+  let attempts = 0;
+  f.host.failed = () => failures++;
+  f.host.prepare = async () => {
+    if (++attempts === 1) throw new Error('synthetic transient source');
+  };
+  try {
+    await f.mount();
+    await until(() => findButton('action.retry')?.disabled === false);
+    expect(failures).toBe(1);
+    await act(() => button('action.retry').click());
+    await until(() => f.root.querySelector('[data-private]') !== null);
+    expect(failures).toBe(1);
+  } finally {
+    await f.unmount();
+  }
+  const tab = fixture();
+  let tabFailures = 0;
+  tab.host.failed = () => tabFailures++;
+  tab.host.prepare = async () => {
+    throw new MatrixSecurityError('locked');
+  };
+  try {
+    await tab.mount();
+    await until(() => tab.root.textContent?.includes('matrix.tab') ?? false);
+    expect(tabFailures).toBe(0);
+  } finally {
+    await tab.unmount();
+  }
+});
+
+// Con Matrix ya abierto, un fallo de la verificación (una petición que el otro lado
+// cancela, «No coinciden», volver a comprobar la confianza) se queda en el candado: no
+// es el fallo de apertura. Si avisara a quien monta la puerta, Mail en la duda
+// desmontaría el correo abierto —y lo que se estuviera escribiendo— para preguntar a
+// Rooms otra vez.
+//
+// VISTO EN ROJO (2026-12-06), avisando sin mirar si la puerta llegó a abrir:
+// «Expected: 0 Received: 1».
+test('a failure after the gate opened stays in the lock and does not tell the host', async () => {
+  const f = fixture();
+  let failures = 0;
+  f.host.failed = () => failures++;
+  try {
+    await f.mount();
+    await until(() => f.root.querySelector('[data-private]') !== null);
+    const opened = f.devices[0]!.instance as unknown as { trusted: () => Promise<boolean> };
+    opened.trusted = async () => {
+      throw new Error('synthetic verification refresh');
+    };
+    await act(() => {
+      window.dispatchEvent(new Event('sytue-matrix-verification-required'));
+    });
+    await until(() => document.body.textContent?.includes('matrix.failed') === true);
+    expect(failures).toBe(0);
+    expect(f.root.querySelector('[data-private]')?.textContent).toBe(actor);
+  } finally {
+    await f.unmount();
+  }
+});
+
 test('an SDK initiated close hides private content and preserves the application drain barrier', async () => {
   const f = fixture(),
     drained = deferred();

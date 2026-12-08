@@ -84,12 +84,15 @@ func Excerpt(texto string, maxRunas int) string {
 }
 
 // Summary describes a PDF for the shared studio without persisting its contents.
+// The page list is the one shown (see Vista), so it matches what RenderView draws.
 func Summary(doc *PDFDoc, budget time.Duration) map[string]any {
+	vista := doc.Vista()
 	return map[string]any{
-		"paginas": IndexPages(doc, doc.NumPaginas(), budget), "total": doc.NumPaginas(),
+		"paginas": IndexPages(vista, vista.NumPaginas(), budget), "total": vista.NumPaginas(),
 		"indice": doc.IndiceDelDocumento(), "enlaces": doc.EnlacesDelDocumento(),
-		"adjuntos": doc.AdjuntosDelDocumento(), "anotaciones": doc.AnotacionesDelDocumento(),
-		"campos": doc.CamposDelFormulario(), "firmas": doc.FirmasDelDocumento(),
+		"adjuntos": doc.AdjuntosDelDocumento(), "portfolio": doc.PortfolioDelDocumento(),
+		"anotaciones": doc.AnotacionesDelDocumento(),
+		"campos":      doc.CamposDelFormulario(), "firmas": doc.FirmasDelDocumento(),
 		"xfa":     doc.FormularioXFA(),
 		"cifrado": doc.EstaCifrado(), "permisos": doc.PermisosDelDocumento(), "huella": doc.Huella(),
 	}

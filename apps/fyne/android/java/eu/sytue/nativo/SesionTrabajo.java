@@ -5,6 +5,7 @@ package eu.sytue.nativo;
 
 import java.util.Collections;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +64,117 @@ final class SesionTrabajo {
     static Marca proteger(Marca actual, Marca esperado, boolean exclusiva) {
         vigente(actual, esperado, exclusiva);
         return new Marca(actual.identidad, actual.revision, true, actual.pausada, true, actual.cicloCierre);
+    }
+
+    /**
+     * Quién sostiene la pausa de cada cierre de sesión (ADR 0091). El cierre pausa el
+     * trabajo del dispositivo para vaciarlo antes de confirmar, y hasta ahora solo él la
+     * deshacía: si su proceso moría a medias, ninguna app de la bóveda ni Mail volvía a
+     * abrir y «Subir y cerrar sesión» no enviaba. En escritorio, iOS y macOS lo resuelve un
+     * cerrojo de fichero que el sistema suelta al morir el proceso
+     * (ajustes.CerrojoCierreSesion); aquí la pausa vive en el intermediario, y las apps no
+     * comparten ficheros, así que la sostiene un arriendo.
+     *
+     * Quien pausa la sostiene. Si renueva (las apps que lo saben hacer renuevan nada más
+     * pausar y cada pocos segundos mientras dura el cierre), la sostiene solo mientras
+     * renueve: un cierre congelado en segundo plano o colgado no deja el equipo sin apps
+     * privadas. Si no renueva nunca, es una app anterior a esto, y la sostiene mientras viva
+     * su proceso, como hasta ahora. En cuanto un proceso muere, Binder lo avisa (murio) y
+     * deja de sostener nada.
+     *
+     * Vive en memoria, no en la bóveda: un intermediario que se reinicia no sabe quién
+     * pausó. Ante una pausa sin arriendo espera un PLAZO_MS desde que arrancó a que su
+     * cierre, si sigue vivo, la renueve y la vuelva a hacer suya; si nadie lo hace, es
+     * huérfana. Lo mismo tras reiniciar el teléfono, cuando ya no vive ningún cierre.
+     *
+     * Este registro solo dice si una pausa es huérfana; la levanta levantarHuerfana, para la
+     * misma sesión y sin rotar el testigo. Los tiempos son de SystemClock.uptimeMillis, que
+     * no corre con el teléfono dormido, igual que los temporizadores de Go que renuevan.
+     */
+    static final class Arriendos {
+        /** Lo que dura un arriendo sin renovar. Go renueva bastante antes (ajustes.renovacionCierre). */
+        static final long PLAZO_MS = 15_000;
+        /** El plazo de quien pausó y no ha renovado nunca: una app anterior, que solo se juzga por su proceso. */
+        private static final long SIN_RENOVACION = Long.MAX_VALUE;
+
+        private static final class Arriendo {
+            final String ciclo;
+            final Map<Object, Long> duenos = new HashMap<>();
+            Arriendo(String ciclo) { this.ciclo = ciclo; }
+        }
+
+        private final long inicio;
+        private final Map<String, Arriendo> porCuenta = new HashMap<>();
+
+        Arriendos(long inicio) { this.inicio = inicio; }
+
+        private Arriendo de(String cuenta, Marca marca) {
+            Arriendo arriendo = porCuenta.get(cuenta);
+            return arriendo != null && arriendo.ciclo.equals(marca.cicloCierre) ? arriendo : null;
+        }
+
+        private Arriendo nuevo(String cuenta, Marca marca) {
+            Arriendo arriendo = new Arriendo(marca.cicloCierre);
+            porCuenta.put(cuenta, arriendo);
+            return arriendo;
+        }
+
+        /** Tras pausar (o sumarse a una pausa ya puesta): quien lo hace la sostiene. */
+        void pausada(String cuenta, Marca marca, Object proceso) {
+            exigir(marca.activa && marca.pausada && proceso != null, "Only a live paused login can be held");
+            Arriendo arriendo = de(cuenta, marca);
+            if (arriendo == null) { arriendo = nuevo(cuenta, marca); }
+            arriendo.duenos.putIfAbsent(proceso, SIN_RENOVACION);
+        }
+
+        /**
+         * El cierre vivo renueva su pausa. Sin arriendo para ella (el intermediario se
+         * reinició) la vuelve a hacer suya; con el arriendo de otro, no: es un cierre
+         * antiguo cuya pausa ya se levantó, y la de ahora es de otro cierre.
+         */
+        boolean renovar(String cuenta, Marca marca, Object proceso, long ahora) {
+            if (!marca.activa || !marca.pausada || proceso == null) { return false; }
+            Arriendo arriendo = de(cuenta, marca);
+            if (arriendo == null) {
+                arriendo = nuevo(cuenta, marca);
+            } else if (!arriendo.duenos.containsKey(proceso)) {
+                return false;
+            }
+            arriendo.duenos.put(proceso, ahora + PLAZO_MS);
+            return true;
+        }
+
+        /** Una pausa que ningún cierre vivo sostiene. Sin pausa, nunca. */
+        boolean huerfana(String cuenta, Marca marca, long ahora) {
+            if (!marca.activa || !marca.pausada) { return false; }
+            Arriendo arriendo = de(cuenta, marca);
+            if (arriendo == null) { return ahora - inicio >= PLAZO_MS; }
+            for (long vence : arriendo.duenos.values()) {
+                if (vence > ahora) { return false; }
+            }
+            return true;
+        }
+
+        /** La pausa se deshizo: ya no hay nada que sostener. */
+        void soltar(String cuenta) { porCuenta.remove(cuenta); }
+
+        /** Binder avisa de que el proceso murió: deja de sostener cualquier pausa. */
+        void murio(Object proceso) {
+            for (Arriendo arriendo : porCuenta.values()) { arriendo.duenos.remove(proceso); }
+        }
+    }
+
+    /**
+     * La regla de escritorio (ajustes.LevantarPausaHuerfana): misma sesión y ningún cierre
+     * vivo. Levanta solo la admisión de trabajo nuevo, como el abort del propio cierre: no
+     * rota el testigo ni da acceso a nada que no tuviera. Un cierre que sí siguiera vivo
+     * sin renovar no podría confirmar después, porque confirmar exige la pausa y su ciclo
+     * (permitirGuardado, exigirExclusiva): fallaría y la persona lo reintentaría.
+     */
+    static Marca levantarHuerfana(Arriendos arriendos, String cuenta, Marca actual, Marca esperado, long ahora) {
+        vigente(actual, esperado, true);
+        if (!arriendos.huerfana(cuenta, actual, ahora)) { return actual; }
+        return pausar(actual, esperado, false, "");
     }
 
     static void vigente(Marca actual, Marca esperado, boolean permitePausa) {

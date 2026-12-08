@@ -15,7 +15,7 @@ export const mt: AppCatalog<typeof en> = {
   'checkup.all_good': 'Kollox sew: il-kont tiegħek huwa protett tajjeb.',
   'checkup.dos_pasos': 'Il-verifika f’żewġ passi hija mitfija: il-password waħedha tiftaħ il-kont.',
   'checkup.recuperacion':
-    'L-ebda email jew telefon għall-irkupru: jekk titlef l-aċċess, ma hemmx triq lura.',
+    'Mingħajr passkey jew email ta’ rkupru barra minn Sytue, jekk tinsa l-password tista’ tibqa’ barra: kaxxa postali ta’ Sytue ma tinfetaħx jekk ma tkunx dħalt. Żid waħda minnhom; bil-passkey tidħol mingħajr password.',
   'checkup.sesiones': 'Sessjonijiet miftuħa fuq apparati oħra: {count}',
   'checkup.contrasenas_app': 'Passwords tal-apps mhux użati għal 90 jum: {count}',
   'checkup.dispositivos': 'Apparati fdati mhux osservati għal 90 jum: {count}',
@@ -82,6 +82,18 @@ export const mt: AppCatalog<typeof en> = {
     'Il-firma ssejvjata tiegħek se titħassar. Id-dokumenti li diġà ffirmajt iżommuha; id-darba li jmiss li tiffirma bl-idejn ikollok terġa’ tpinġiha.',
   'security.title': 'Sigurtà',
   'security.failed': "Xi ħaġa marret ħażin. Erġa' pprova.",
+  'security.too_many': "Wisq tentattivi. Stenna ftit minuti u erġa' pprova.",
+  'security.password.not_valid':
+    "Il-password il-ġdida ma tissodisfax ir-rekwiżiti. Iċċekkja l-lista u erġa' pprova.",
+  'security.mfa.not_verified': 'Il-kodiċi jew il-password mhumiex korretti.',
+  'security.mfa.already_on':
+    "Il-verifika f'żewġ passi diġà attiva. Itfiha qabel ma terġa' tissettjaha.",
+  'security.mfa.code_wrong':
+    "Dak il-kodiċi mhuwiex korrett. Iċċekkja l-arloġġ tal-apparat tiegħek u erġa' pprova.",
+  'security.mfa.no_setup': "M'hemm l-ebda konfigurazzjoni għaddejja. Ibda mill-ġdid.",
+  'security.mfa.not_on': "Il-verifika f'żewġ passi mhix attiva.",
+  'security.passkeys.only_factor':
+    "Din il-passkey hija l-uniku mod tiegħek biex tlesti l-verifika f'żewġ passi. L-ewwel issettja app tal-awtentikazzjoni, jew itfi l-verifika f'żewġ passi.",
   'security.password.title': 'Password',
   'security.password.warning': 'Il-bidla tagħha toħorġok minn kullimkien, inkluż minn hawn.',
   'security.password.current': 'Password attwali',
@@ -116,6 +128,8 @@ export const mt: AppCatalog<typeof en> = {
   'security.mfa.disable_hint': 'Biex titfiha, agħti kodiċi attwali jew il-password tiegħek.',
   'security.mfa.code_or_password': 'Kodiċi mill-app',
   'security.mfa.new_codes': "Kodiċijiet ta' rkupru ġodda",
+  'security.mfa.reautenticar':
+    'Tista’ tixgħel il-verifika f’żewġ passi jew toħloq kodiċijiet ta’ rkupru ġodda biss ftit wara li tidħol. Erġa’ idħol u pprova mill-ġdid.',
   'security.codes.title': "Kodiċijiet ta' rkupru",
   'security.codes.once':
     "Jintwerew darba biss. Issejvjahom f'post sigur: kull wieħed jaħdem darba waħda.",
@@ -198,6 +212,10 @@ export const mt: AppCatalog<typeof en> = {
   'security.passkeys.duplicada': 'Dik iċ-ċavetta diġà reġistrata fuq dan il-kont.',
   'security.passkeys.no_soportado': 'Dan il-browser ma jappoġġjax passkeys.',
   'security.passkeys.error': "Il-passkey ma setgħetx tiżdied. Erġa' pprova.",
+  'security.passkeys.reautenticar':
+    "Tista' żżid jew tneħħi passkey biss fi żmien ħames minuti mid-dħul. Erġa' idħol u pprova mill-ġdid.",
+  'security.passkeys.sin_prf':
+    "Il-passkey ġiet miżjuda. Isservi biex tidħol, iżda ma tistax tiftaħ id-data kriptata tiegħek: dan l-awtentikatur jew dan il-browser ma jappoġġjawhx. Żid oħra; dik ta' dan l-apparat normalment taħdem.",
   'plan.title': 'Pjan u ħażna',
   'plan.loading': 'Qed jitgħabba l-pjan tiegħek…',
   'plan.free': "Pjan b'xejn",

@@ -1,5 +1,5 @@
 /**
- * Card — superficie blanca que se despega del lienzo con sombra suave (radio lg), con
+ * Card — superficie blanca con filete fino y una sombra mínima (radio lg), con
  * cabecera/cuerpo/pie opcionales. El color de grupo de un recurso NO tiñe la tarjeta:
  * va en su icono, sobre un relleno sólido (`CardIcon`). docs/design.md §9.
  */
@@ -77,7 +77,7 @@ export function Card({
         // así que la prop mentía en los 11 sitios que la piden plana; y en tema
         // oscuro esa sombra es negro al 6 % sobre grafito: invisible, pero se
         // pinta. El borde hairline ya separa la tarjeta del fondo.
-        raised ? 'shadow-[var(--shadow-sm)]' : '',
+        raised ? 'shadow-[var(--shadow-xs)]' : '',
         cls,
       )}
       role={sectionLabel ? 'region' : undefined}

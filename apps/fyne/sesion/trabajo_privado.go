@@ -496,7 +496,9 @@ func (s *Suite) salirProtegidoConTestigo(ctx context.Context, discard bool, witn
 	// La pausa que pone prepare es de este cierre mientras sostiene este cerrojo, y lo
 	// suelta después de confirmar o de deshacerla (los defer van al revés). Si el
 	// proceso muere antes, el cerrojo se suelta solo y la pausa queda huérfana: la
-	// levanta quien capture el testigo después (ajustes.LevantarPausaHuerfana).
+	// levanta quien capture el testigo después (ajustes.LevantarPausaHuerfana). En
+	// Android el cerrojo es el arriendo de la pausa en el intermediario, que este cierre
+	// renueva mientras dura y que caduca si deja de hacerlo.
 	releaseClose, err := witness.CerrojoCierre(ctx)
 	if err != nil {
 		return err
@@ -665,21 +667,40 @@ func (s *Suite) limpiezaSalida(ctx context.Context, identity auth.IdentitySnapsh
 //     que no se puede leer o una reubicación a medias no se descartan a ciegas, y
 //     tiene que decirse antes de cerrar, porque LogoutConGuardia borra los tokens
 //     antes de limpiar. Devuelve la limpieza (limpiezaSalida) para después de cerrar.
-//   - Sin cuenta (sin persona u organización) no hay dueño con que separar ni que
-//     descartar: cuenta todo, como siempre, y no limpia nada.
+//   - Con persona y sin organización va por la misma rama: es el dueño con que se
+//     escriben sus capturas de Notepads (`sujeto/`, dueñoNotas), y ningún diario
+//     privado puede ser suyo, porque storage.Scope.Valid exige organización. Así que
+//     cuenta 0 en los diarios y el descarte solo borra esas capturas.
+//   - Sin persona no hay diario que pueda ser suyo: no los cuenta ni limpia nada,
+//     porque no sabe de quién es lo que hay. Lo duradero de cada cuenta se queda
+//     (vaciarAlmacenCon) y se envía cuando vuelva a entrar.
+//   - Sin descartar, y con persona o sin ella, cuenta además las capturas de Notepads
+//     (pendientesLegados): las suyas y la cola sin reubicar, que no tiene dueño
+//     separable y que vaciarAlmacenCon borra al salir. Es lo que cuentan su diálogo
+//     (PendientesSalidaCon) y checkPending. Antes solo lo contaba la salida capturada,
+//     y SalirConError sin nadie dentro borraba un borrador sin reubicar sin preguntar.
+//     Descartando no lo cuenta: es lo que se eligió perder.
 //
-// El trabajo duradero de otras cuentas no se toca: vaciarAlmacenCon lo conserva.
+// Antes, sin persona u organización, contaba los diarios de TODAS las cuentas y no
+// salía si había algo, ni descartando: un correo en cola de otra persona del equipo
+// dejaba a quien no tiene organización sin poder cerrar sesión (decisión del dueño,
+// 2026-12-07). Tampoco se descarta «todo»: el trabajo duradero de otras cuentas no lo
+// toca ninguna salida, y vaciarAlmacenCon lo conserva.
 func (s *Suite) salidaLegada(ctx context.Context, identity auth.IdentitySnapshot, discard bool) (func(context.Context) error, error) {
-	if identity.Subject == "" || identity.Organization == "" {
-		count, err := s.contarAlmacenPrivado(ctx, storage.AllPrivateJournalNamespaces()...)
+	if identity.Subject != "" {
+		count, err := s.pendientesPrivados(ctx, identity)
+		if err != nil || (count != 0 && !discard) {
+			return nil, errors.Join(ErrTrabajoPendiente, err)
+		}
+	}
+	if !discard {
+		count, err := s.pendientesLegados(ctx, identity)
 		if err != nil || count != 0 {
 			return nil, errors.Join(ErrTrabajoPendiente, err)
 		}
-		return func(context.Context) error { return nil }, nil
 	}
-	count, err := s.pendientesPrivados(ctx, identity)
-	if err != nil || (count != 0 && !discard) {
-		return nil, errors.Join(ErrTrabajoPendiente, err)
+	if identity.Subject == "" {
+		return func(context.Context) error { return nil }, nil
 	}
 	return func(ctx context.Context) error { return s.limpiezaSalida(ctx, identity, discard) }, nil
 }
@@ -767,6 +788,11 @@ func (s *Suite) revocarCierrePrivado(ctx context.Context, witness auth.TestigoTr
 // salirLegadoAutorizado es la salida capturada sin testigo compartido. `identity` es
 // la cuenta que se capturó (AutorizacionSalida), no la de la sesión en memoria: un
 // guardado fallido la vacía a propósito y se puede reintentar.
+//
+// Las capturas de Notepads las cuenta salidaLegada, como en SalirConError: lo mismo que
+// su diálogo (PendientesSalidaCon) y la protegida (checkPending). Contaba todo el
+// almacén de siempre, de todos, y con las de otra persona el diálogo veía 0, cerraba
+// sin preguntar y la salida fallaba con un aviso que solo ofrece Reintentar.
 func (s *Suite) salirLegadoAutorizado(ctx context.Context, discard bool, identity auth.IdentitySnapshot, guard func() error) error {
 	if err := guard(); err != nil {
 		return err
@@ -774,12 +800,6 @@ func (s *Suite) salirLegadoAutorizado(ctx context.Context, discard bool, identit
 	limpiar, err := s.salidaLegada(ctx, identity, discard)
 	if err != nil {
 		return err
-	}
-	if !discard {
-		count, err := contarAlmacenCon(ctx, notas.EspacioCapturas, notas.EspacioBorradores)
-		if err != nil || count != 0 {
-			return errors.Join(ErrTrabajoPendiente, err)
-		}
 	}
 	return s.salirClasicoConLimpieza(ctx, guard, limpiar)
 }

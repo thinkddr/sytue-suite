@@ -222,7 +222,7 @@
   "firstSteps.mfa.title": "Uključite provjeru u dva koraka",
   "firstSteps.photo.body": "Da vas kolege prepoznaju u e-pošti, razgovorima i na sastancima.",
   "firstSteps.photo.title": "Dodajte profilnu fotografiju",
-  "firstSteps.recovery.body": "Drugi e-mail ili broj mobitela za ponovni ulazak ako zaboravite lozinku.",
+  "firstSteps.recovery.body": "Pristupni ključ ili e-mail izvan Sytuea za ponovni ulazak ako zaboravite lozinku.",
   "firstSteps.recovery.title": "Dodajte način oporavka računa",
   "firstSteps.title": "Prvi koraci",
   "inbox.actionsOf": "Radnje za „{title}”",

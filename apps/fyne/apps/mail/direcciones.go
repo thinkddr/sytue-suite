@@ -349,7 +349,7 @@ func (f *fichaDireccion) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &fichaRenderer{
 		f:     f,
-		caja:  ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioPill),
+		caja:  ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioSM),
 		texto: ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("text", v)),
 	}
 	r.objetos = append(r.caja.Objetos(), r.texto, f.aspa)

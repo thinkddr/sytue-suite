@@ -7,7 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"strings"
+	"time"
 
 	localpdf "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
@@ -52,14 +52,25 @@ func (p *PDF) localCompare(ctx context.Context, fields map[string]string, docs .
 // localVerify es el informe de `/pdf/verify`. Sin anclas de confianza el dispositivo
 // no tiene en quién confiar, y la pantalla lo dice (`anclas: false`); Sytue Office le
 // pone las que eligió la persona (ConLocal, P-06). Integridad, cambios posteriores y
-// sellos se comprueban siempre.
+// sellos se comprueban siempre. La revocación que el PDF no trae solo se pregunta en
+// línea si la persona lo encendió (ConLocal, ADR 0093), y con el contexto de quien pide.
 func (p *PDF) localVerify(ctx context.Context, fields map[string]string, docs ...PDFFichero) (PDFRespuesta, error) {
-	anchors := p.anclasLocales()
+	anchors, revocacion := p.anclasLocales(), p.revocacionLocal()
+	almacen, sistema := p.confianzaLocal()
+	lista := almacen.Actual()
 	return p.localSinglePDFEdit(ctx, fields, func(doc *localpdf.PDFDoc) (PDFRespuesta, error) {
-		out, err := json.Marshal(map[string]any{
-			"firmas": doc.VerificarFirmas(localpdf.OpcionesVerificacion{Anclas: anchors, AnclasSello: anchors}),
-			"anclas": anchors != nil,
-		})
+		informe := map[string]any{
+			"firmas": doc.VerificarFirmas(localpdf.OpcionesVerificacion{
+				Anclas: anchors, AnclasSello: anchors, EnLinea: revocacion.Consulta(ctx),
+				ListaUE: lista, RaicesSistema: sistema,
+			}),
+			"anclas":              anchors != nil || lista != nil || sistema,
+			"revocacion_en_linea": revocacion != nil,
+		}
+		if almacen != nil {
+			informe["lista_ue"] = localpdf.EstadoDeListaUE(lista, time.Now())
+		}
+		out, err := json.Marshal(informe)
 		return localPDFResponse("application/json", out), err
 	}, docs...)
 }
@@ -67,14 +78,10 @@ func (p *PDF) localVerify(ctx context.Context, fields map[string]string, docs ..
 // localAttachment saca un fichero incrustado (`/pdf/attachment`), siempre como bytes
 // opacos: el tipo que declara el documento no decide nada.
 func (p *PDF) localAttachment(ctx context.Context, fields map[string]string, docs ...PDFFichero) (PDFRespuesta, error) {
-	name := strings.TrimSpace(fields["nombre"])
-	if name == "" {
-		return PDFRespuesta{}, localPDFError(http.StatusBadRequest, "bad_request", "Say which attachment to extract.")
-	}
 	return p.localSinglePDFEdit(ctx, fields, func(doc *localpdf.PDFDoc) (PDFRespuesta, error) {
-		out, err := doc.ExtraerAdjunto(name)
+		out, _, err := localpdf.ExtractAttachment(doc, fields)
 		if err != nil {
-			return PDFRespuesta{}, &localpdf.OperationFailure{Status: http.StatusNotFound, Code: "not_found", Message: "This document has no such attachment."}
+			return PDFRespuesta{}, err
 		}
 		return localPDFResponse("application/octet-stream", out), nil
 	}, docs...)

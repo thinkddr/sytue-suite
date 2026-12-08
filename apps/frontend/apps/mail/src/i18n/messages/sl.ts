@@ -678,6 +678,28 @@ export const sl: AppCatalog<typeof en> = {
   'scheduled.cancelGone': 'Za preklic je prepozno; sporočilo je že odšlo',
   'scheduled.timeUpdated': 'Čas posodobljen',
   'scheduled.rescheduleGone': 'Za spremembo časa je prepozno; sporočilo je že odšlo',
+  'scheduled.skippedTitle': 'Ne bodo poslana',
+  'scheduled.skippedTraspaso':
+    'Ni poslano: preklicano ob prestavitvi vaše pošte v trezor ali ob njegovem praznjenju. Če sporočilo še potrebujete, ga napišite znova.',
+  'scheduled.skippedDudoso':
+    'Morda je bilo poslano. Preden ga napišete znova, preverite poslano pošto.',
+  'scheduled.skippedCancelando':
+    'Preklic poteka: od tod ne bo poslano in bo preklicano, takoj ko se odzove strežnik za pošiljanje.',
+  'scheduled.skippedNoVale': 'Od tod ga ni mogoče poslati.',
+  'scheduled.skippedDiscard': 'Odstrani s seznama',
+  'scheduled.skippedDiscardError': 'Odstranitev s seznama ni uspela. Poskusite znova pozneje.',
+  'scheduled.skippedNotice': 'V razdelku Načrtovana pošiljanja je nekaj za pregledati.',
+  'scheduled.skippedView': 'Prikaži',
+  'scheduled.retainedTitle': 'S strežnika, neposlano',
+  'scheduled.retainedBody':
+    'Bila so v čakalni vrsti strežnika, ko je bila vaša pošta prestavljena v trezor, in se ne pošljejo sama.',
+  'scheduled.retainedSend': 'Pošlji',
+  'scheduled.retainedConfirmNow': 'Sporočilo bo poslano zdaj.',
+  'scheduled.retainedConfirmAt': 'Sporočilo bo poslano {date}.',
+  'scheduled.retainedQueued': 'Končano: sporočilo bo odšlo ob načrtovanem času.',
+  'scheduled.retainedAlready':
+    'Pošiljanje je že zahtevano, od tod ali z druge naprave, in ga ni mogoče zahtevati znova.',
+  'scheduled.retainedError': 'Sporočila ni bilo mogoče poslati. Poskusite znova pozneje.',
   'labels.title': 'Oznake',
   'labels.whatTitle': 'Kaj je oznaka',
   'labels.whatBody':

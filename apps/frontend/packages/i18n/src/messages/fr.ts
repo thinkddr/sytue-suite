@@ -82,8 +82,14 @@ export const fr: Catalog = {
     'Les données que cette application a chiffrées avec la clé perdue seront supprimées de Sytue et une nouvelle clé sera créée. Le reste de votre compte n’est pas affecté. Cette action est irréversible.',
   'vault.emptyUnderstood':
     'Je comprends que les données chiffrées avec la clé perdue seront supprimées',
+  'vault.emptyMailBody':
+    'Les e-mails chiffrés de cette application seront supprimés de Sytue et une nouvelle clé sera créée. Mail repart de la copie que le serveur a conservée lorsque votre messagerie est passée au chiffrement ; si elle a été chiffrée dès le départ, elle repart vide. Ce qui n’existe que dans le coffre est perdu : les e-mails reçus depuis qu’elle y est, la copie de ce que vous avez envoyé et ce que vous avez modifié (dossiers, brouillons, signatures et filtres). Les envois programmés qui ne sont pas encore partis ne partiront pas. Les réglages de cet appareil et le reste de votre compte ne sont pas affectés. Cette action est irréversible.',
+  'vault.emptyMailUnderstood':
+    'Je comprends que les e-mails reçus et ce que j’ai fait dans Mail depuis son passage au coffre seront supprimés',
   'vault.failed':
     'Impossible d’ouvrir les données chiffrées. Réessayez ou reconnectez-vous à Sytue ID. Si la clé est perdue, vous pouvez vider les données chiffrées de cette application.',
+  'vault.failedMail':
+    'Impossible d’ouvrir votre messagerie chiffrée. Réessayez ou reconnectez-vous à Sytue ID. Si elle ne s’ouvre toujours pas, vous pouvez la vider ; vous verrez d’abord ce qui sera perdu.',
   'vault.accessDenied':
     'Votre compte n’a pas accès à ses données chiffrées dans cette organisation pour le moment. Si vous pensez qu’il s’agit d’une erreur, contactez les personnes qui gèrent votre organisation.',
   'vault.moreInfo': 'Plus d’informations',

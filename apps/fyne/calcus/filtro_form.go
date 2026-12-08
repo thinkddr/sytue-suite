@@ -113,7 +113,7 @@ func (c *Lienzo) formularioFiltro(f *formFiltro, rehacer, cerrar func()) fyne.Ca
 			rehacer()
 		}
 	})
-	filas := []fyne.CanvasObject{ui.NuevoParrafo(ui.Versalitas(c.t("filtro.byCondition", nil)), tema.Texto2XS, ui.SemiNegrita, "text-subtle", v), op}
+	filas := []fyne.CanvasObject{ui.NuevoParrafo(c.t("filtro.byCondition", nil), tema.Texto2XS, ui.SemiNegrita, "text-subtle", v), op}
 
 	aplicar := func() {
 		if cond, ok := f.cond(); ok {

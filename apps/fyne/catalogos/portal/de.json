@@ -221,7 +221,7 @@
   "firstSteps.mfa.title": "Zwei-Schritt-Verifizierung aktivieren",
   "firstSteps.photo.body": "Damit dich deine Kolleginnen und Kollegen in Mails, Chats und Meetings erkennen.",
   "firstSteps.photo.title": "Profilfoto hinzufügen",
-  "firstSteps.recovery.body": "Eine zweite E-Mail-Adresse oder Handynummer, falls du dein Passwort vergisst.",
+  "firstSteps.recovery.body": "Ein Passkey oder eine E-Mail-Adresse außerhalb von Sytue, damit du wieder reinkommst, falls du dein Passwort vergisst.",
   "firstSteps.recovery.title": "Eine Möglichkeit zur Kontowiederherstellung hinzufügen",
   "firstSteps.title": "Erste Schritte",
   "inbox.actionsOf": "Aktionen für „{title}“",

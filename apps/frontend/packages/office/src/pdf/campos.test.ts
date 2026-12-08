@@ -3,7 +3,14 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  */
 import { describe, expect, it } from 'bun:test';
-import { conOpcionDeLista, elegidasDeLista } from './campos';
+import { ErrorPDF, type Campo, type FormatoCampo } from './api';
+import {
+  campoRechazado,
+  conOpcionDeLista,
+  elegidasDeLista,
+  reparoDeValor,
+  restablecerCampos,
+} from './campos';
 
 describe('lista de selección múltiple', () => {
   const opciones = ['Castellano', 'Frances', 'Italiano'];
@@ -21,5 +28,126 @@ describe('lista de selección múltiple', () => {
     v = conOpcionDeLista(opciones, v, 'Italiano', false);
     expect(v).toBe('');
     expect(elegidasDeLista(v)).toEqual([]);
+  });
+});
+
+describe('restablecer el formulario', () => {
+  const campo = (nombre: string, tipo: Campo['tipo'], por_defecto?: string): Campo => ({
+    nombre,
+    tipo,
+    ...(por_defecto === undefined ? {} : { por_defecto }),
+    pagina: 0,
+    rect: [0, 0, 0, 0],
+    obligatorio: false,
+    solo_lectura: false,
+  });
+  const campos = [
+    campo('cliente.nombre', 'texto', 'Ana'),
+    campo('notas', 'texto'),
+    campo('acepto', 'casilla'),
+    campo('firma', 'firma'),
+    campo('borrar', 'boton'),
+  ];
+  const rellenos = {
+    'cliente.nombre': 'Luis',
+    notas: 'apunte',
+    acepto: 'Yes',
+    firma: 'Firmado',
+    borrar: 'x',
+  };
+
+  it('sin acción vuelve todo a su valor por defecto, menos firmas y botones', () => {
+    expect(restablecerCampos(campos, rellenos)).toEqual({
+      'cliente.nombre': 'Ana',
+      notas: '',
+      acepto: '',
+      firma: 'Firmado',
+      borrar: 'x',
+    });
+  });
+
+  it('un nombre abarca a sus descendientes, y excepto da la vuelta a la lista', () => {
+    expect(restablecerCampos(campos, rellenos, { campos: ['cliente', 'acepto'] })).toEqual({
+      ...rellenos,
+      'cliente.nombre': 'Ana',
+      acepto: '',
+    });
+    expect(restablecerCampos(campos, rellenos, { campos: ['cliente'], excepto: true })).toEqual({
+      ...rellenos,
+      notas: '',
+      acepto: '',
+    });
+    // «client» no es el padre de «cliente.nombre».
+    expect(restablecerCampos(campos, rellenos, { campos: ['client'] })).toEqual(rellenos);
+  });
+});
+
+describe('avisos al vuelo con lo que el motor dice del campo', () => {
+  // Expresiones tal como las da el motor (`pdfformreglas.go`): se escriben para que
+  // valgan igual en RE2 que aquí con la bandera `u`.
+  const fecha: FormatoCampo = { clase: 'fecha', admite: '^\\D*(?:\\d+\\D+){2,2}\\d+\\D*$' };
+  const telefono: FormatoCampo = {
+    admite:
+      '^(?:\\d{3}[.\\- ]?\\d{4}|\\d{3}[.\\- ]?\\d{3}[.\\- ]?\\d{4}|\\(\\d{3}\\)[.\\- ]?\\d{3}[.\\- ]?\\d{4}|011[.\\- \\d]*)$',
+  };
+  const mascara: FormatoCampo = {
+    admite: '^(?:\\(\\d\\d\\) [A-Za-z]-[A-Za-z0-9][\\s\\S]*|\\d\\d[A-Za-z][A-Za-z0-9][\\s\\S]*)$',
+  };
+  const unaLetra: FormatoCampo = { admite: '^(?:[\\s\\S]|[\\s\\S])$' };
+  const importe: FormatoCampo = { admite: '^\\s*[+-]?(?:\\d+(?:[.,]\\d*)?|[.,]\\d+)\\s*$' };
+
+  it('la expresión del campo avisa de lo que no encaja', () => {
+    expect(reparoDeValor(fecha, '31/12/2026')).toBeNull();
+    expect(reparoDeValor(fecha, '31.12.26')).toBeNull();
+    expect(reparoDeValor(fecha, '31/12')).toBe('formato');
+    expect(reparoDeValor(telefono, '(555) 123-4567')).toBeNull();
+    expect(reparoDeValor(telefono, '555-12')).toBe('formato');
+    expect(reparoDeValor(mascara, '(12) A-B resto')).toBeNull();
+    expect(reparoDeValor(mascara, '12AB')).toBeNull();
+    expect(reparoDeValor(mascara, '1-AB')).toBe('formato');
+    expect(reparoDeValor(importe, ' 1234,56 ')).toBeNull();
+    expect(reparoDeValor(importe, '12a')).toBe('formato');
+  });
+
+  it('una letra es una letra aunque no quepa en un carácter de JavaScript', () => {
+    // RE2 cuenta runas; sin la `u`, un emoji serían dos y se avisaría de más.
+    expect(reparoDeValor(unaLetra, '😀')).toBeNull();
+    expect(reparoDeValor(unaLetra, 'ab')).toBe('formato');
+  });
+
+  it('el rango, leyendo el número como el motor', () => {
+    const edad: FormatoCampo = { minimo: 18, maximo: 99 };
+    expect(reparoDeValor(edad, '17')).toBe('rango');
+    expect(reparoDeValor(edad, '99,5')).toBe('rango');
+    expect(reparoDeValor(edad, '18')).toBeNull();
+    expect(reparoDeValor(edad, ' 99 ')).toBeNull();
+    // Lo que no es número no es asunto del rango: el motor tampoco lo rechaza.
+    expect(reparoDeValor(edad, 'abc')).toBeNull();
+    expect(reparoDeValor(edad, '1.000,5')).toBeNull();
+    expect(reparoDeValor({ minimo: 0 }, '-1')).toBe('minimo');
+    expect(reparoDeValor({ maximo: 10 }, '10.5')).toBe('maximo');
+    expect(reparoDeValor({ maximo: 10 }, '1e3')).toBe('maximo');
+  });
+
+  it('sin nada que comprobar no se avisa', () => {
+    expect(reparoDeValor(undefined, 'x')).toBeNull();
+    expect(reparoDeValor(fecha, '')).toBeNull();
+    // Una expresión que aquí no compila no avisa de todo: decide el motor.
+    expect(reparoDeValor({ admite: '(' }, 'x')).toBeNull();
+  });
+});
+
+describe('el campo que el motor no admite al guardar', () => {
+  it('se saca de los detalles del error, con el aviso del impreso si lo hay', () => {
+    const e = new ErrorPDF('m', 'pdf_field_invalid', 422, { field: 'fecha', alert: 'Mal' });
+    expect(campoRechazado(e)).toEqual({ campo: 'fecha', aviso: 'Mal' });
+    const sinAviso = new ErrorPDF('m', 'pdf_field_invalid', 422, { field: 'fecha' });
+    expect(campoRechazado(sinAviso)).toEqual({ campo: 'fecha', aviso: '' });
+  });
+
+  it('otro fallo no señala ningún campo', () => {
+    expect(campoRechazado(new ErrorPDF('m', 'pdf_xfa_dynamic', 400, { field: 'x' }))).toBeNull();
+    expect(campoRechazado(new ErrorPDF('m', 'pdf_field_invalid', 422))).toBeNull();
+    expect(campoRechazado(new Error('red'))).toBeNull();
   });
 });

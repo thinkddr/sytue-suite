@@ -19,6 +19,15 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
+// The three families the host has a font resource for. The interface is set in IBM Plex
+// Sans (ADR 0092); Figtree stays as the face of document CONTENT (`--font-document`), so a
+// view that names it gets the document faces, not the interface ones.
+const (
+	familyInterface = "IBM Plex Sans"
+	familyDocument  = "Figtree"
+	familyMono      = "JetBrains Mono"
+)
+
 // Backend reuses Sytue's measured text placement, fonts and boxes. The shared
 // renderer-only editing engine leaves focus and HTML commits on the generated View.
 type Backend struct{}
@@ -27,7 +36,7 @@ var _ webui.Backend = Backend{}
 
 func (Backend) Defaults(n webui.Node) webui.Style {
 	s := (webui.FyneBackend{}).Defaults(n)
-	s.FontFamily, s.FontSize, s.LineHeight = "Figtree", tema.TextoBase.Tam, tema.TextoBase.Linea
+	s.FontFamily, s.FontSize, s.LineHeight = familyInterface, tema.TextoBase.Tam, tema.TextoBase.Linea
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	colorToken := "text"
 	if n.Kind == "button" {
@@ -72,7 +81,7 @@ func (Backend) Validate(s webui.Style, text bool) error {
 		return fmt.Errorf("measured text requires explicit positive font size and line height")
 	}
 	family := firstFamily(s)
-	if family != "Figtree" && family != "JetBrains Mono" {
+	if family != familyInterface && family != familyDocument && family != familyMono {
 		return fmt.Errorf("sytue backend has no font resource for %q", family)
 	}
 	if s.FontWeight != 400 && s.FontWeight != 500 && s.FontWeight != 600 && s.FontWeight != 700 {
@@ -81,7 +90,7 @@ func (Backend) Validate(s webui.Style, text bool) error {
 	if s.FontStyle == "italic" && s.FontWeight != 400 {
 		return fmt.Errorf("sytue backend currently supports regular italic only")
 	}
-	if family == "JetBrains Mono" && (s.FontWeight != 400 || s.FontStyle == "italic") {
+	if family == familyMono && (s.FontWeight != 400 || s.FontStyle == "italic") {
 		return fmt.Errorf("sytue backend only supplies regular monospace")
 	}
 	return nil
@@ -94,22 +103,25 @@ func firstFamily(s webui.Style) string {
 }
 
 func peso(s webui.Style) ui.Peso {
-	if firstFamily(s) == "JetBrains Mono" {
+	family := firstFamily(s)
+	if family == familyMono {
 		return ui.Mono
 	}
-	if s.FontStyle == "italic" {
-		return ui.Cursiva
+	p := ui.Normal
+	switch {
+	case s.FontStyle == "italic":
+		p = ui.Cursiva
+	case s.FontWeight == 500:
+		p = ui.Medio
+	case s.FontWeight == 600:
+		p = ui.SemiNegrita
+	case s.FontWeight == 700:
+		p = ui.Negrita
 	}
-	switch s.FontWeight {
-	case 500:
-		return ui.Medio
-	case 600:
-		return ui.SemiNegrita
-	case 700:
-		return ui.Negrita
-	default:
-		return ui.Normal
+	if family == familyDocument {
+		return p.Documento()
 	}
+	return p
 }
 
 func (Backend) Measure(text string, s webui.Style) fyne.Size {

@@ -223,7 +223,7 @@
   "firstSteps.mfa.title": "Włącz weryfikację dwuetapową",
   "firstSteps.photo.body": "Żeby w zespole rozpoznawano cię w poczcie, czatach i na spotkaniach.",
   "firstSteps.photo.title": "Dodaj zdjęcie profilowe",
-  "firstSteps.recovery.body": "Drugi adres e-mail lub numer komórki, by wrócić, gdy zapomnisz hasła.",
+  "firstSteps.recovery.body": "Klucz dostępu lub adres e-mail spoza Sytue, by wrócić, gdy zapomnisz hasła.",
   "firstSteps.recovery.title": "Dodaj sposób odzyskania konta",
   "firstSteps.title": "Pierwsze kroki",
   "inbox.actionsOf": "Działania dla „{title}”",

@@ -48,6 +48,8 @@ var centinelas = []struct {
 	{pqvault.ErrClosed, "vault.closed"},
 	{pqvault.ErrChanged, "vault.changed"},
 	{pqvault.ErrCopyInProgress, "vault.copy"},
+	// Soltar la fuente al vaciar: ya no estaba en la época que se vio y no se soltó nada.
+	{api.ErrFuenteCambiada, "source.changed"},
 	{auth.ErrAuthorizationChanged, "auth.changed"},
 	{auth.ErrLoginRequired, "auth.login"},
 	{offline.ErrWorkPaused, "offline.paused"},

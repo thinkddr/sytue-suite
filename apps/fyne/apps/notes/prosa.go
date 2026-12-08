@@ -688,22 +688,25 @@ func (m *Maquetado) componer(i int, fila []pedazo, e estiloBloque, y, cabe float
 // metrica es lo que una letra de ese tamaño y esa interlínea ocupa por encima y por
 // debajo de su línea base.
 func metrica(tam, linea float32) (arriba, abajo float32) {
-	arriba = (linea-altoFuenteDe(tam))/2 + ascensoFigtree*tam
+	arriba = (linea-altoFuenteDe(tam))/2 + ascensoLetra*tam
 	return arriba, linea - arriba
 }
 
-// Figtree: 950 de ascenso y 250 de descenso sobre 1000 (tabla hhea del .ttf de
-// apps/nucleo/fuentes). La caja de la fuente es 1,2 em.
+// IBM Plex Sans, la letra de la interfaz y la de las notas (ADR 0092): 1025 de ascenso y
+// 275 de descenso sobre 1000 (tabla hhea del .ttf de apps/nucleo/fuentes). La caja de la
+// fuente es 1,3 em. Eran las de Figtree —0,95 y 1,2— y con ellas el texto, que el pintor
+// cuelga de su ascenso REAL, caía 0,075 em por debajo de la línea base con la que se
+// colocan el cursor, la selección, la viñeta y las rayas: un píxel a 14.
 const (
-	ascensoFigtree = 0.95
-	cajaFigtree    = 1.2
-	// tachadoFigtree y subrayadoFigtree son la posición de la raya (OS/2 y post): 0,3 em
-	// por encima de la base y 0,1 em por debajo, de 0,05 em de grueso.
-	tachadoFigtree   = 0.3
-	subrayadoFigtree = 0.1
+	ascensoLetra = 1.025
+	cajaLetra    = 1.3
+	// La posición de las rayas (OS/2 y post) es la de `ui`: 0,31 em por encima de la base
+	// y 0,095 por debajo.
+	tachadoLetra   = ui.TachadoLetra
+	subrayadoLetra = ui.SubrayadoLetra
 )
 
-func altoFuenteDe(tam float32) float32 { return tam * cajaFigtree }
+func altoFuenteDe(tam float32) float32 { return tam * cajaLetra }
 
 // pedazosDe convierte los tramos de un bloque en pedazos: cada tramo se parte en
 // palabras y blancos, cada `<br>` es un pedazo de salto y cada imagen, uno a su medida
@@ -909,7 +912,7 @@ func tamanoCSS(v string, base float32) (float32, bool) {
 // monoespaciada dice si un `font-family` pide letra de ancho fijo.
 //
 // ponytail: de las seis de la barra de Mail solo se distingue la monoespaciada (Courier
-// New); Arial, Georgia, Times, Verdana y Tahoma se pintan con la Figtree, porque la app no
+// New); Arial, Georgia, Times, Verdana y Tahoma se pintan con la letra de la interfaz, porque la app no
 // lleva fuentes con remates. Se escriben tal cual y el destinatario las ve bien; embeber
 // una con remates (una OFL) si alguien echa en falta verlas aquí.
 func monoespaciada(familia string) bool {
@@ -949,7 +952,7 @@ func (m *Maquetado) medirImagen(attrs []html.Attribute, cabe float32) *imagenLin
 	return im
 }
 
-// caraDe es la fuente de un estilo: las cinco Figtree y, para el código, la monoespaciada
+// caraDe es la fuente de un estilo: las caras de la interfaz y, para el código, la monoespaciada
 // del tema.
 func caraDe(s estiloTrozo) (fyne.Resource, fyne.TextStyle) {
 	switch {
@@ -1369,7 +1372,7 @@ func pintarAdorno(a Adorno, v tema.Variante) []fyne.CanvasObject {
 		// en la altura de la x.
 		d := a.escalon.Tam * 0.4
 		cx := a.X - a.escalon.Tam*0.75
-		cy := a.Y + (a.Al-altoFuenteDe(a.escalon.Tam))/2 + ascensoFigtree*a.escalon.Tam - 0.26*a.escalon.Tam
+		cy := a.Y + (a.Al-altoFuenteDe(a.escalon.Tam))/2 + ascensoLetra*a.escalon.Tam - 0.26*a.escalon.Tam
 		return []fyne.CanvasObject{rect(tema.Color(tintaVineta(a), v), cx-d/2, cy-d/2, d, d, d/2)}
 	case adornoNumero:
 		// «1. » acaba donde empieza el texto: el número y su espacio van por fuera.
@@ -1422,7 +1425,7 @@ func pintarTrozo(l LineaProsa, t Trozo, v tema.Variante) []fyne.CanvasObject {
 	if s.fondo.A > 0 {
 		// El fondo en línea cubre la caja de la FUENTE (no la de línea) con su relleno.
 		alto := altoFuenteDe(s.escalon.Tam)
-		arriba := l.Base - ascensoFigtree*s.escalon.Tam
+		arriba := l.Base - ascensoLetra*s.escalon.Tam
 		radio := float32(0.25 * tema.Rem)
 		if !s.codigoLn {
 			radio = tema.RadioSM
@@ -1434,20 +1437,20 @@ func pintarTrozo(l LineaProsa, t Trozo, v tema.Variante) []fyne.CanvasObject {
 	x.TextSize, x.TextStyle, x.FontSource = s.escalon.Tam, estilo, cara
 	caja := x.MinSize()
 	// La base de la fuente cae en la base de la línea.
-	x.Move(fyne.NewPos(t.X, l.Base-ascensoFigtree*s.escalon.Tam))
+	x.Move(fyne.NewPos(t.X, l.Base-ascensoLetra*s.escalon.Tam))
 	x.Resize(caja)
 	out = append(out, x)
 	grueso := max(float32(1), 0.05*s.escalon.Tam)
 	visible := medirTrozo(strings.TrimRightFunc(t.Texto, unicode.IsSpace), s)
 	if s.subrayado {
-		y := l.Base + subrayadoFigtree*s.escalon.Tam
+		y := l.Base + subrayadoLetra*s.escalon.Tam
 		if s.enlace {
 			y = l.Base + 2 // `underline-offset-2`
 		}
 		out = append(out, rect(s.tinta, t.X, y, visible, grueso, 0))
 	}
 	if s.tachado {
-		out = append(out, rect(s.tinta, t.X, l.Base-tachadoFigtree*s.escalon.Tam, visible, grueso, 0))
+		out = append(out, rect(s.tinta, t.X, l.Base-tachadoLetra*s.escalon.Tam, visible, grueso, 0))
 	}
 	return out
 }
@@ -1456,7 +1459,7 @@ func pintarTrozo(l LineaProsa, t Trozo, v tema.Variante) []fyne.CanvasObject {
 // con `ui.ColocarTexto` en (x, y) de su caja de línea: 0,3 em por encima de la base y un
 // píxel de grueso (0,05 em redondeado, como hace el navegador), a lo ancho del texto.
 func colocarTachado(r *canvas.Rectangle, e tema.Escalon, x, y, ancho float32) {
-	base := y + (e.Linea-altoFuenteDe(e.Tam))/2 + ascensoFigtree*e.Tam
-	r.Move(fyne.NewPos(x, base-tachadoFigtree*e.Tam))
+	base := y + (e.Linea-altoFuenteDe(e.Tam))/2 + ascensoLetra*e.Tam
+	r.Move(fyne.NewPos(x, base-tachadoLetra*e.Tam))
 	r.Resize(fyne.NewSize(ancho, max(float32(1), 0.05*e.Tam)))
 }

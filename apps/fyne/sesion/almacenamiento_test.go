@@ -40,15 +40,38 @@ func TestPendientesAlmacenamientoCuentaDiariosCifradosYNotepads(t *testing.T) {
 		t.Fatalf("PendientesAlmacenamiento = %d; quiero 2", got)
 	}
 
-	// El diseño de la rama cierra a la defensiva: con trabajo privado en disco,
-	// SalirConError RECHAZA (ErrTrabajoPendiente) sin borrar nada. El borrado
-	// explícito del propio ámbito es SalirDescartando, que trabajo_privado_test.go
-	// cubre con sesión y testigo (TestExplicitPrivateDiscardKeepsOtherAccounts…).
+	// Sin nadie dentro, SalirConError no rechaza por los diarios que haya en disco
+	// (decisión del dueño, 2026-12-07): no sabe de quién son, y contarlos de todos
+	// dejaba sin salida a quien no tiene organización. Pero el borrador de Notepads sin
+	// reubicar sí lo cuenta, como su diálogo (PendientesSalida) y la salida capturada:
+	// esta salida lo borra (vaciarAlmacenCon), así que no se va sin preguntar.
+	//
+	// VISTO EN ROJO (2026-12-07) sobre la salida que no contaba nada sin persona:
+	// «SalirConError sin nadie dentro salió con un borrador sin reubicar: <nil>».
 	if err := s.SalirConError(); !errors.Is(err, ErrTrabajoPendiente) {
-		t.Fatalf("SalirConError no rechazó la salida con 2 pendientes: %v", err)
+		t.Fatalf("SalirConError sin nadie dentro salió con un borrador sin reubicar: %v", err)
 	}
 	if got := PendientesAlmacenamiento(); got != 2 {
 		t.Fatalf("el rechazo alteró los pendientes en disco: %d; quiero 2", got)
+	}
+	// Descartando sí sale (antes ni así: contaba la subida pendiente de todos). Se va el
+	// borrador, que es lo que se eligió perder, y lo duradero se queda para quien lo
+	// dejó. El descarte del propio ámbito con sesión y testigo lo cubre
+	// trabajo_privado_test.go (TestExplicitPrivateDiscardKeepsOtherAccounts…).
+	//
+	// VISTO EN ROJO (2026-12-07), devolviendo a mano a salidaLegada el recuento de los
+	// diarios de todos sin persona: «SalirDescartando sin nadie dentro no sale: sesion:
+	// private work must finish or be explicitly discarded before logout»; y vaciando a
+	// mano en vaciarAlmacenCon también lo duradero: «la salida sin nadie dentro borró la
+	// subida pendiente: 0».
+	if err := s.SalirDescartando(t.Context()); err != nil {
+		t.Fatalf("SalirDescartando sin nadie dentro no sale: %v", err)
+	}
+	if n, err := contarAlmacen(notas.EspacioBorradores); err != nil || n != 0 {
+		t.Fatalf("descartando, el borrador sigue: %d, %v", n, err)
+	}
+	if n, err := contarAlmacen(storage.PendingUploadsNamespace); err != nil || n != 1 {
+		t.Fatalf("la salida sin nadie dentro borró la subida pendiente: %d, %v", n, err)
 	}
 }
 

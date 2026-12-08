@@ -42,20 +42,24 @@ func (r *Repository) retainedReceipt(ctx context.Context, s storage.AtomicCatalo
 	if err != nil {
 		return receipt, err
 	}
+	return receipt, r.checkRetainedReceipt(receipt)
+}
+
+// checkRetainedReceipt comprueba un recibo ya leído: v2 y con un plan de fuentes que
+// cuadra con la época. Va aparte para quien ya tiene el recibo y necesita saber antes
+// si es v1 (retainedOutboundRows).
+func (r *Repository) checkRetainedReceipt(receipt ImportReceipt) error {
 	if receipt.Kind != migrationKindV2 {
-		return receipt, ErrNotReady
+		return ErrNotReady
 	}
 	items := make([]importItem, len(receipt.Sources))
 	for index, item := range receipt.Sources {
 		items[index].Source = item.Source
 		if !item.Archive.Valid() {
-			return receipt, ErrRecord
+			return ErrRecord
 		}
 	}
-	if err := checkSourcePlan(r.cfg.MigrationState, items); err != nil {
-		return receipt, err
-	}
-	return receipt, nil
+	return checkSourcePlan(r.cfg.MigrationState, items)
 }
 
 // OpenRetainedSource retains the actual repository work lease until the reader

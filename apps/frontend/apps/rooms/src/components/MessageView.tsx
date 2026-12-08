@@ -158,7 +158,7 @@ function dayDivider(locale: Locale, t: T, iso: string): JSX.Element {
   return (
     <div class="my-4 flex items-center gap-3" role="separator">
       <span class="bg-border h-px flex-1" />
-      <span class="rounded-pill border-border bg-surface text-text-muted border px-3 py-0.5 text-xs font-semibold">
+      <span class="border-border bg-surface text-text-muted rounded-sm border px-3 py-0.5 text-xs font-semibold">
         {dayLabel(locale, t, iso)}
       </span>
       <span class="bg-border h-px flex-1" />
@@ -173,7 +173,7 @@ function priorityBadge(t: T, priority: 'important' | 'urgent'): JSX.Element {
   return (
     <span
       class={cx(
-        'rounded-pill sytue-overline inline-flex items-center border px-2 py-0.5',
+        'sytue-overline inline-flex items-center rounded-sm border px-2 py-0.5',
         urgent
           ? 'border-danger bg-danger-bg text-danger-text'
           : 'border-border bg-warning-bg text-warning-text',
@@ -194,7 +194,7 @@ function unreadDivider(t: T): JSX.Element {
       aria-label={t('message.newMessages')}
     >
       <span class="bg-primary h-px flex-1" />
-      <span class="rounded-pill bg-primary px-3 py-0.5 text-xs font-semibold text-[var(--sytue-on-primary)]">
+      <span class="bg-primary rounded-sm px-3 py-0.5 text-xs font-semibold text-[var(--sytue-on-primary)]">
         {t('message.newMessages')}
       </span>
       <span class="bg-primary h-px flex-1" />
@@ -902,7 +902,7 @@ export function MessageView({
             {m.requiresAck ? (
               <div class="mt-1.5 flex flex-wrap items-center gap-2">
                 {m.acked ? (
-                  <span class="rounded-pill bg-success-bg text-success-text inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium">
+                  <span class="bg-success-bg text-success-text inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-medium">
                     {t('ack.done')}
                   </span>
                 ) : !disponibleConCifrado('confirmarAcuse', cifrado) ? (
@@ -940,7 +940,7 @@ export function MessageView({
           class="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center"
           role="status"
         >
-          <span class="rounded-pill border-border bg-surface text-text-muted border px-3 py-0.5 text-xs font-medium shadow-[var(--shadow-sm)]">
+          <span class="border-border bg-surface text-text-muted rounded-sm border px-3 py-0.5 text-xs font-medium shadow-[var(--shadow-sm)]">
             {t('message.loadingOlder')}
           </span>
         </div>

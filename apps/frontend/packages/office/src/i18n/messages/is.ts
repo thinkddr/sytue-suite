@@ -2299,6 +2299,16 @@ export const is: AppCatalog<typeof en> = {
   'pdf.password.help': 'Sláðu inn lykilorðið sem notað var til að verja það. Það er aldrei geymt.',
   'pdf.password.placeholder': 'Lykilorð',
   'pdf.password.open': 'Opna',
+  // Abrir con certificado (Adobe.PubSec): no hay contraseña, hay destinatarios.
+  'pdf.certificate.title': 'Þetta skjal er dulkóðað fyrir skilríki',
+  'pdf.certificate.help':
+    'Það opnast aðeins með skilríkjum einhvers þeirra sem það var dulkóðað fyrir. Veldu þín og sláðu inn lykilorð þeirra: það er aðeins notað til að opna þetta skjal og er aldrei geymt.',
+  'pdf.error.certificatePassword': 'Lykilorð skilríkisins er ekki rétt.',
+  'pdf.error.notRecipient':
+    'Þetta skjal er ekki dulkóðað fyrir þessi skilríki. Opnaðu það með skilríkjum einhvers þeirra sem það var sent til.',
+  'pdf.error.notCertificateEncrypted': 'Þetta skjal er ekki dulkóðað með skilríkjum.',
+  'pdf.error.recipientUnusable':
+    'Ekki er hægt að nota ein skilríkjanna til að dulkóða skjalið: það þarf RSA-lykil eða lykil á sporöskjuferli sem leyfir dulkóðun.',
   'pdf.tool.hand': 'Færa til',
   'pdf.tool.highlight': 'Auðkenna',
   'pdf.tool.underline': 'Undirstrika',
@@ -2424,7 +2434,7 @@ export const is: AppCatalog<typeof en> = {
   'pdf.kind.FreeText': 'Textareitur',
   'pdf.kind.Stamp': 'Stimpill',
   'pdf.fields.xfaDynamic':
-    'Kvikt XFA-eyðublað: lesarinn býr til síðurnar og þær eru ekki sýndar hér. Það sem þú fyllir út er vistað og Acrobat eða Foxit sýna það á eyðublaðinu.',
+    'Kvikt XFA-eyðublað: síðurnar eru settar saman hér úr sniðmátinu án þess að keyra skriftur þess (summur, blaðsíðutöl), svo Acrobat eða Foxit geta sýnt smávægilegan mun. Það sem þú fyllir út er vistað í gögnum þess.',
   'pdf.fields.empty': 'Þetta skjal hefur enga eyðublaðsreiti.',
   'pdf.fields.checked': 'Hakað',
   'pdf.fields.choose': 'Velja…',
@@ -2461,10 +2471,25 @@ export const is: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite': 'Ekki staðfest: skjalið hefur fleiri undirskriftir en eru athugaðar.',
   'pdf.verify.reason.serie_negativa': 'Ógilt skilríki: neikvætt raðnúmer.',
   'pdf.verify.reason.algoritmo_debil':
-    'Notar gamalt reiknirit (SHA-1) sem telst ekki lengur öruggt: undirskriftin er athuguð en telst ekki fyllilega gild.',
+    'Notar gamalt reiknirit (SHA-1 eða RSA með lykli undir 1024 bitum) sem telst ekki lengur öruggt: undirskriftin er athuguð en telst ekki fyllilega gild.',
   'pdf.verify.reason.revocado': 'Skilríki undirritanda voru afturkölluð á viðkomandi tíma.',
   'pdf.verify.reason.formulario_relleno':
     'Eftir undirritun voru aðeins fylltir út reitir í eyðublaðinu.',
+  'pdf.verify.trust': 'Traust á undirritanda: {source}',
+  'pdf.verify.trustTimestamp': 'Traust á tímastimpli: {source}',
+  'pdf.verify.source.anchors': 'stillt traust skilríki',
+  'pdf.verify.source.eu': 'traustlisti ESB ({country}, {provider}, {service})',
+  'pdf.verify.source.system': 'rótarskilríki kerfisins',
+  'pdf.verify.source.stale': 'Landslistinn ({country}) hefði þegar átt að vera endurnýjaður.',
+  'pdf.verify.qualified': 'Fullgild undirskrift samkvæmt traustlista ESB.',
+  'pdf.verify.euList.copy': 'Traustlisti ESB: afrit frá {date}.',
+  'pdf.verify.euList.stale':
+    'Traustlisti ESB: afritið frá {date} hefði þegar átt að vera endurnýjað.',
+  'pdf.verify.euList.offline':
+    'Traustlisti ESB: ekki tókst að endurnýja hann; vistað afrit frá {date} er notað.',
+  'pdf.verify.euList.none':
+    'Kveikt er á traustlista ESB, en ekkert staðfest afrit er enn til, svo ekki var tekið tillit til hans.',
+  'pdf.verify.euList.out': 'Landslistar sem ekki tókst að staðfesta: {countries}.',
   'pdf.verify.reason.sin_atributos':
     'Undirskriftin hefur engin undirrituð eigindi (enginn undirritaður tími né efnistegund).',
   'pdf.verify.certificate': '{subject}, gefið út af {issuer}',
@@ -2473,6 +2498,24 @@ export const is: AppCatalog<typeof en> = {
   'pdf.verify.noTimestamp': 'Enginn tímastimpill',
   'pdf.verify.notRevoked':
     'Ekki afturkallað samkvæmt staðfestingargögnum sem felld eru inn í skjalið ({date}).',
+  'pdf.verify.notRevokedOnline': 'Athugað á netinu: ekki afturkallað ({source}, {date}).',
+  'pdf.verify.revokedEmbedded':
+    'Afturkallað {date} samkvæmt staðfestingargögnum sem felld eru inn í skjalið.',
+  'pdf.verify.revokedOnline': 'Athugað á netinu: afturkallað {date} ({source}).',
+  'pdf.verify.revocationUnchecked':
+    'Ekki tókst að athuga á netinu hvort skilríkin séu afturkölluð. Það ógildir ekki undirskriftina.',
+  'pdf.verify.revocationOnline':
+    'Ef skjalið inniheldur ekki afturköllunargögn er útgefandi skilríkjanna spurður á netinu (OCSP, CRL).',
+  'pdf.verify.revocationReason.clave_comprometida': 'Ástæða: öryggi lykils undirritanda var rofið.',
+  'pdf.verify.revocationReason.autoridad_comprometida': 'Ástæða: öryggi útgefandans var rofið.',
+  'pdf.verify.revocationReason.afiliacion_cambiada':
+    'Ástæða: upplýsingar eða tengsl handhafa breyttust.',
+  'pdf.verify.revocationReason.sustituido': 'Ástæða: skilríkjunum var skipt út.',
+  'pdf.verify.revocationReason.cese_de_actividad': 'Ástæða: starfsemi hætt.',
+  'pdf.verify.revocationReason.suspendido': 'Ástæða: skilríkin eru í biðstöðu.',
+  'pdf.verify.revocationReason.privilegio_retirado': 'Ástæða: réttindi voru tekin af handhafa.',
+  'pdf.verify.revocationReason.autoridad_atributos_comprometida':
+    'Ástæða: öryggi eigindaútgefandans var rofið.',
   'pdf.verify.changesAllowed':
     'Eftir það var aðeins bætt við öðrum undirskriftum eða staðfestingargögnum.',
   'pdf.verify.changesPages': 'Breytt eftir undirritun: blaðsíður {pages}.',
@@ -2501,6 +2544,13 @@ export const is: AppCatalog<typeof en> = {
   'pdf.signatures.invalidate.confirm':
     'Þetta skjal er undirritað og ekki er hægt að bæta þessari breytingu við án þess að hrófla við því sem var undirritað: ef þú heldur áfram verða undirskriftirnar ekki lengur gildar. Vista samt?',
   'pdf.signatures.invalidate.apply': 'Vista og ógilda undirskriftirnar',
+  'pdf.error.letterUnavailable':
+    'Þessi texti inniheldur stafi sem ekki er hægt að skrifa hér án þess að breyta þeim (letur sem skrifað er frá hægri til vinstri eða með samtengdum stöfum). Breyttu honum í forritinu sem skjalið var búið til í.',
+  'pdf.redact.unreadable.confirm':
+    'Ekki er hægt að lesa mynd á svæðinu sem á að sverta punkt fyrir punkt, svo aðeins er hægt að fjarlægja hana í heild og svartur rammi kemur í staðinn. Fjarlægja alla myndina?',
+  'pdf.redact.unreadable.apply': 'Fjarlægja alla myndina',
+  'pdf.saved.lettersSubstituted': 'Stafir með staðgengilsletri: {count}',
+  'pdf.saved.imagesRemoved': 'Myndir fjarlægðar í heild: {count}',
   'pdf.redact.clear': 'Hreinsa merkingar',
   'pdf.redact.confirm':
     'Myrkvun eyðir öllu undir þessum svæðum úr skránni – texta, myndum og teikningum: ekki er hægt að endurheimta það, leita í því eða afrita það. Niðurstaðan er vistuð sem ný skrá og frumritið er óbreytt. Halda áfram?',
@@ -2583,6 +2633,17 @@ export const is: AppCatalog<typeof en> = {
     'Heimildir eru beiðni sem skrifuð er í skrána, ekki lás: hver sá sem getur opnað skjalið getur hunsað þær. Það sem raunverulega verndar er lykilorðið til að opna.',
   'pdf.dialog.proteger.metadata': 'Það sem þessi skrá ber með sér',
   'pdf.dialog.proteger.clean': 'Fjarlægja lýsigögn',
+  // Proteger con certificado: los destinatarios en vez de una contraseña.
+  'pdf.dialog.proteger.modo.contrasena': 'Með lykilorði',
+  'pdf.dialog.proteger.modo.certificado': 'Með skilríkjum',
+  'pdf.dialog.proteger.recipients': 'Hverjir geta opnað það',
+  'pdf.dialog.proteger.recipientsHelp':
+    'Veldu skilríki (.cer, .crt eða .pem) hvers og eins. Aðeins þau geta opnað það, hvert með sína eigin .p12-skrá: það er ekkert lykilorð til að deila. Bættu þínum við líka ef þú vilt geta opnað það.',
+  'pdf.dialog.proteger.notCertificate':
+    '„{v}“ eru ekki skilríki: veldu .cer-, .crt- eða .pem-skrá.',
+  'pdf.dialog.proteger.removeRecipient': 'Fjarlægja {v}',
+  'pdf.dialog.proteger.certTruth':
+    'Heimildir eru beiðni sem skrifuð er í skrána, ekki lás: hver sem getur opnað skjalið getur hunsað þær. Það sem verndar það í raun er að aðeins þessi skilríki opna það.',
   'pdf.dialog.firmar.title': 'Undirrita með skilríki',
   'pdf.dialog.firmar.sistema.buscar': 'Nota skilríki úr þessari tölvu eða af korti',
   'pdf.dialog.firmar.sistema.buscando': 'Leitar að skilríkjum…',
@@ -2860,7 +2921,14 @@ export const is: AppCatalog<typeof en> = {
   'pdf.edit.fits': 'Passar í {pt} pt',
   'pdf.edit.unknownLettersShort': 'óþekktir stafir',
   'pdf.error.xfaDynamic':
-    'Þetta er kvikt XFA-eyðublað (LiveCycle): lesarinn býr til síðurnar og ekki er hægt að fylla það út hér.',
+    'Ekki er hægt að fylla út þetta breytilega XFA-eyðublað (LiveCycle) hér: ekki tókst að túlka neinn reit í sniðmáti þess.',
+  'pdf.error.fieldInvalid': 'Eyðublaðið tekur ekki við einu gildanna: reiturinn er merktur.',
+  'pdf.fields.invalid': 'Eyðublaðið tekur ekki við þessu gildi.',
+  'pdf.fields.invalid.format': 'Gildið er ekki á því sniði sem eyðublaðið krefst.',
+  'pdf.fields.invalid.range': 'Það verður að vera á milli {min} og {max}.',
+  'pdf.fields.invalid.min': 'Það verður að vera {min} eða meira.',
+  'pdf.fields.invalid.max': 'Það verður að vera {max} eða minna.',
+  'pdf.fields.hint': 'Til dæmis: {example}',
   'pdf.error.unknownLetters':
     'Letrið í þessum texta segir ekki hvaða stafi það notar, svo ekki er hægt að endurskrifa hann. Það má eyða honum.',
   'pdf.edit.subsetShort': 'hlutmengi leturs',
@@ -3260,6 +3328,20 @@ export const is: AppCatalog<typeof en> = {
     one: '{count} síða hafði enga mynd til að greina',
     other: '{count} síður höfðu enga mynd til að greina',
   },
+  // Validación a largo plazo (PAdES B-LT/B-LTA) desde el panel de firmas.
+  'pdf.ltv.title': 'Langtímafullgilding',
+  'pdf.ltv.help':
+    'Vistar í PDF-skjalinu það sem þarf til að sannreyna undirskriftirnar eftir mörg ár án tengingar: skilríkjakeðjuna og hvort skilríki hafi verið afturkölluð (PAdES B-LT). Það sem var undirritað breytist ekki.',
+  'pdf.ltv.stamp': 'Tímastimpla líka skjalið hjá {authority} (B-LTA)',
+  'pdf.ltv.run': 'Bæta við langtímafullgildingu',
+  'pdf.saved.ltv': 'Undirskriftir með langtímafullgildingu: {count}',
+  'pdf.saved.ltv.asked': 'Afturköllunarstöður sóttar á netinu: {count}',
+  'pdf.saved.ltv.missing': 'Skilríki án afturköllunarstöðu: {count}',
+  'pdf.saved.ltv.offline': 'Slökkt er á athugun afturköllunar á netinu í þessari uppsetningu',
+  'pdf.saved.ltv.stamped': 'Skjalið var tímastimplað (B-LTA)',
+  'pdf.error.noSignatures': 'Þetta skjal hefur engar undirskriftir til að bæta fullgildingu við.',
+  'pdf.error.timestampUnconfigured': 'Þessi uppsetning hefur enga tímastimplunarþjónustu.',
+  'pdf.error.timestampUnavailable': 'Tímastimplunarþjónustan svaraði ekki. Reyndu aftur síðar.',
   'pdf.saved.pdfa.lost':
     'Skjalið er ekki lengur PDF/A: þessi breyting uppfyllir ekki skjalavistunarstaðalinn og merkið var fjarlægt',
   'pdf.saved.pdfa.downgraded':
@@ -3296,6 +3378,13 @@ export const is: AppCatalog<typeof en> = {
   'pdf.attachments.save': 'Vista skrá',
   'pdf.attachments.saving': 'Vistar…',
   'pdf.attachments.failed': 'Ekki tókst að draga út {name}.',
+  'pdf.panel.portfolio': 'Safnmappa',
+  'pdf.portfolio.note':
+    'Þetta er PDF-safnmappa: það eru skrárnar í henni sem skipta máli. Síðan sem birtist er forsíða hennar.',
+  'pdf.portfolio.initial': 'Upphafsskjal',
+  'pdf.portfolio.emptyFolder': 'Tóm mappa',
+  'pdf.attachments.open': 'Opna',
+  'pdf.attachments.openHint': 'Vistar afrit í PDF-möppuna á Drive-inu þínu og opnar það hér.',
   'pdf.detect.help':
     'Þetta eyðublað hefur enga útfyllanlega reiti. Sytue getur fundið þá út frá línunum og reitunum sem teiknaðir eru á síðuna.',
   'pdf.detect.run': 'Finna reiti á síðu {n}',
@@ -3306,6 +3395,7 @@ export const is: AppCatalog<typeof en> = {
   'pdf.detect.unnamed': '(ekkert merki)',
   'pdf.detect.failed': 'Ekki tókst að leita að reitunum.',
   'pdf.fields.export': 'Flytja gögnin út',
+  'pdf.fields.reset': 'Endurstilla',
   'pdf.fields.import': 'Flytja inn gögn…',
   'pdf.fields.imported': 'Gögn flutt inn',
   'pdf.meta.editTitle': 'Leiðrétta eiginleika skjalsins',

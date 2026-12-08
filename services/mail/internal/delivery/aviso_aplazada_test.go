@@ -21,6 +21,7 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/callaccess"
 	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
+	"git.sytue.eu/sytue/one/services/mail/internal/store"
 )
 
 // reservasEnMemoria hace de la tabla de avisos (store.ReservarAvisoAplazada): la última
@@ -154,6 +155,31 @@ func TestElPrimerAplazamientoAvisaALaPersona(t *testing.T) {
 				t.Fatal("la dirección salió en el aviso o en el registro")
 			}
 		})
+	}
+}
+
+// Una época privada sin plan de entrada también avisa: la persona no sabe que su
+// correo espera, y abrir Mail es lo que da de alta el plan de esa época. No hace
+// falta preguntar a Rooms para decidirlo.
+//
+// VISTO EN ROJO (2026-12-06): Aplazar = <nil>.
+func TestUnaEpocaSinPlanAvisaSinPreguntarARooms(t *testing.T) {
+	hub, reservas, registro := &hubFalso{}, &reservasEnMemoria{}, &bytes.Buffer{}
+	rooms := &roomsFijo{err: callaccess.ErrStorageMatrixRetired}
+	in := aplazadorConAviso(t, rooms, hub, reservas, registro)
+	in.planes = &planesFijos{plan: store.PlanDeEntrada{Scope: ambitoAplazado, Privada: true}}
+	if err := in.Aplazar(t.Context(), cuenta); !errors.Is(err, ErrAplazada) || !strings.Contains(err.Error(), MotivoSinPlan) {
+		t.Fatalf("Aplazar = %v", err)
+	}
+	in.avisando.Wait()
+	if avisos := hub.recibidos(); len(avisos) != 1 || avisos[0].Subject != cuenta.Subject || avisos[0].Type != "mail.inbound.deferred" {
+		t.Fatalf("quiero un aviso a la persona, llegaron %+v", avisos)
+	}
+	if len(rooms.preguntas) != 0 {
+		t.Fatalf("sin plan se preguntó a Rooms: %v", rooms.preguntas)
+	}
+	if !strings.Contains(registro.String(), "motivo="+MotivoSinPlan) || strings.Contains(registro.String(), cuenta.Address) {
+		t.Fatalf("registro: %s", registro.String())
 	}
 }
 

@@ -240,9 +240,11 @@ func TestLaCasillaParcialPintaLaRaya(t *testing.T) {
 	}
 }
 
-// TestLaTarjetaLlevaSuSombraYNoOcupaSitio es `shadow-[var(--shadow-sm)]` de Card.tsx:
+// TestLaTarjetaLlevaSuSombraYNoOcupaSitio es `shadow-[var(--shadow-xs)]` de Card.tsx:
 // la sombra se pinta FUERA de la caja y NO cambia la medida, exactamente como un
-// `box-shadow` en CSS.
+// `box-shadow` en CSS. Es la `xs` desde el ADR 0092 —`0 1px 2px` al 4 %—: el filete hace
+// la tarjeta y la sombra solo la asienta, así que lo que hay que encontrar debajo es muy
+// poca tinta, pero alguna.
 func TestLaTarjetaLlevaSuSombraYNoOcupaSitio(t *testing.T) {
 	cuerpo := fcanvas.NewRectangle(tema.Color("surface", tema.Claro))
 	cuerpo.SetMinSize(fyne.NewSize(120, 40))
@@ -259,10 +261,15 @@ func TestLaTarjetaLlevaSuSombraYNoOcupaSitio(t *testing.T) {
 	c.Resize(m)
 	img := pinta(t, m.Width+2*margen, m.Height+2*margen, c)
 
+	// La primera fila de dispositivo por debajo del borde: la sombra baja 1 px y se
+	// difumina 2, así que ahí lleva en torno a tres cuartos de su 4 % (unos 7 niveles).
+	// Dos píxeles CSS más abajo ya no llega ni a 2, que es donde se miraba con la `sm`.
 	x := int((margen + m.Width/2) * escala)
-	bajo := int((margen + m.Height + 2) * escala)
+	bajo := int((margen + m.Height) * escala)
 	if p := px(img, x, bajo); p.R > 252 && p.G > 252 && p.B > 252 {
-		t.Errorf("dos píxeles por debajo de la tarjeta el lienzo sigue blanco (%v): no hay sombra", p)
+		t.Errorf("justo debajo de la tarjeta el lienzo sigue blanco (%v): no hay sombra", p)
+	} else if p.R < 235 {
+		t.Errorf("justo debajo de la tarjeta hay %v: eso es más tinta que la de `shadow-xs`", p)
 	}
 	// Y la plana no la lleva.
 	llana := &Tarjeta{Cuerpo: fcanvas.NewRectangle(tema.Color("surface", tema.Claro)), Plana: true}

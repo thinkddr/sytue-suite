@@ -1259,6 +1259,8 @@ func currentImportHeads(s storage.AtomicCatalogSnapshot, refs []storage.Referenc
 		tipo := "ilegible"
 		if h, err := decodeHeader(head); err == nil {
 			tipo = h.Type
+		} else if errors.Is(err, errTipoDesconocido) {
+			tipo = "desconocido"
 		}
 		return fallo.En("sobra", fallo.En(tipo, ErrConflict))
 	}

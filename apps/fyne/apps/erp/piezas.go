@@ -722,9 +722,8 @@ func (r *pulsadorRenderer) Layout(t fyne.Size) {
 	if r.texto != nil {
 		y := p.PY + (alto-e.Linea)/2
 		ui.ColocarTexto(r.texto, e, x, y)
-		// La línea base de Figtree: media interlínea y 0,95 em de ascendente; el
-		// subrayado, 0,1 em por debajo.
-		base := y + (e.Linea-1.2*e.Tam)/2 + 0.95*e.Tam + 0.1*e.Tam
+		// El subrayado va bajo la línea base de la fuente, la que usa `ColocarTexto`.
+		base := y + ui.LineaBase(e, p.Peso) + ui.SubrayadoLetra*e.Tam
 		for i, d := range r.puntos {
 			d.Move(fyne.NewPos(x+float32(2*i), base))
 			d.Resize(fyne.NewSize(1, 1))

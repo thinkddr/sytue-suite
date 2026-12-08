@@ -31,9 +31,28 @@ func (s *Suite) ConsumidorAlmacenamiento(product string) (string, error) {
 	return s.ConsumidorAlmacenamientoDe(s.producto, product)
 }
 
+// sistemaOperativo es runtime.GOOS. Las pruebas lo cambian para ver en el escritorio
+// lo que esta regla hace en Android, que en la máquina de pruebas no existe.
+var sistemaOperativo = runtime.GOOS
+
 // consumidorDe is ConsumidorAlmacenamiento's rule for the native app whose return
 // scheme is `scheme`: "" for its own data, the app for the Drive another app
 // consumes, and ErrTrabajoCompartidoNoDisponible otherwise.
+//
+// También en Android (decisión del dueño, 2026-12-07; punto 8 de la ADR 0086). Lo que
+// lo cerraba allí era el diario de Matrix del consumidor, que el intermediario de la
+// sesión no delega, y ese sigue cerrado en AlmacenConsumidor. El Drive de la bóveda
+// no lo necesita: su diario es de cada app (DiarioBoveda, `private-work/<app>/pq-vault`)
+// y su código es Go sin etiquetas de sistema. Lo que en Android queda por hacer es que el
+// intermediario cuente esos diarios al salir desde otra app: hoy no los cuenta ni los
+// descarta, como ya pasaba con la app Drive. No retienen esa salida ni se pierden, pero
+// tampoco se quedan «cerrados»: el diario se cifra con la clave de esa app en ese
+// aparato (`offline-cache-<id>`, en su llavero, que ninguna salida borra), así que la
+// propia app los sigue leyendo sin sesión, separados por dueño, y los reanuda si esa
+// persona vuelve a entrar. «Descartar» desde otra app no los quita del aparato; desde la
+// propia app sí se cuentan y se descartan (pendientesPrivados, discardPrivateOwner).
+//
+// No mira el sistema, y TestConsumidorDeNoMiraElSistemaOperativo lo vigila.
 func consumidorDe(scheme, product string) (string, error) {
 	if !storage.Product(product) {
 		return "", auth.ErrTrabajoSesion
@@ -45,7 +64,7 @@ func consumidorDe(scheme, product string) (string, error) {
 	if app == product {
 		return "", nil
 	}
-	if storage.NativeReturnApp(product, app) == "" || runtime.GOOS == "android" {
+	if storage.NativeReturnApp(product, app) == "" {
 		return "", ajustes.ErrTrabajoCompartidoNoDisponible
 	}
 	return app, nil
@@ -80,9 +99,13 @@ func aplicacionDeEsquema(scheme string) (string, error) {
 
 // AlmacenConsumidor opens only this consumer's encrypted journal. iOS requires
 // the approved suite App Group; a per-app preference fallback cannot represent
-// closed apps during global logout. Android delegation remains unsupported.
+// closed apps during global logout.
+//
+// Es el diario de Matrix del consumidor, y en Android sigue cerrado: el intermediario de
+// la sesión no lo delega. El Drive de la bóveda, que sí se abre allí desde el
+// 2026-12-07 (consumidorDe), no pasa por aquí: su diario es de cada app (DiarioBoveda).
 func AlmacenConsumidor(ctx context.Context, consumer string) (*offline.Store, error) {
-	if runtime.GOOS == "android" {
+	if sistemaOperativo == "android" {
 		return nil, ajustes.ErrTrabajoCompartidoNoDisponible
 	}
 	available, err := ajustes.EstadoTrabajoSesionCompartido()
@@ -163,7 +186,7 @@ func (s *Suite) directoriosDiarioMatrix(ctx context.Context) ([]almacenPrivado, 
 		return nil, err
 	}
 	dirs := []almacenPrivado{{ruta: legacy, productos: storage.Products()}}
-	if runtime.GOOS == "android" {
+	if sistemaOperativo == "android" {
 		return dirs, nil
 	}
 	available, err := estadoTrabajoCompartido()
@@ -252,6 +275,12 @@ func (s *Suite) cacheReubicada(ctx context.Context) (bool, error) {
 
 // After relocation, legacy Notes queues follow the same account boundary as
 // native journals. Another person's retained drafts are never a logout wipe.
+//
+// Sin organización también: las capturas de esa persona tienen dueño propio
+// (`sujeto/`, dueñoNotas), y contar las de todas las cuentas retenía su salida por lo
+// de otras (decisión del dueño, 2026-12-07). Sin persona no hay nada suyo que contar.
+// Solo la cola de siempre sin reubicar se cuenta entera: no lleva dueño separable y
+// vaciarAlmacenCon la borra al salir.
 func (s *Suite) pendientesLegados(ctx context.Context, identity auth.IdentitySnapshot) (int, error) {
 	moved, err := s.cacheReubicada(ctx)
 	if err != nil {
@@ -264,9 +293,12 @@ func (s *Suite) pendientesLegados(ctx context.Context, identity auth.IdentitySna
 	total := 0
 	for index, dir := range dirs {
 		var count int
-		if (index == 0 && !moved) || identity.Subject == "" || identity.Organization == "" {
+		switch {
+		case index == 0 && !moved:
 			count, err = offline.CountDirectory(dir.ruta, notas.EspacioCapturas, notas.EspacioBorradores)
-		} else {
+		case identity.Subject == "":
+			continue
+		default:
 			count, err = offline.CountDirectoryOwner(dir.ruta, identity.Subject+"/"+identity.Organization, notas.EspacioCapturas, notas.EspacioBorradores)
 		}
 		if err != nil {

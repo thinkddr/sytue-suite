@@ -167,6 +167,8 @@ test('Mail source/control/submission routes stream exact bytes with real sealed 
     { path: 'migration/' + epoch + '/source/mime_message/message' },
     { path: 'ingress/enrollment', method: 'POST', body: '{"epoch":"' + epoch + '"}' },
     { path: 'ingress/body', method: 'POST', body: '{"proof":"public transcript"}' },
+    // El receptor la pide antes de reclamar cada entrega: sin ella no entra correo.
+    { path: 'ingress/inspect', method: 'POST', body: '{"epoch":"' + epoch + '","id":"task"}' },
     { path: 'submissions/register', method: 'POST', body: '{"registration":"public receipt"}' },
     { path: 'submissions/control', method: 'POST', body: '{"control":"public receipt"}' },
     { path: 'submissions/' + epoch + '/' + epoch },
@@ -215,6 +217,10 @@ test('Mail routes deny changed generation, account, cross-site and malformed tra
     { path: 'ingress/body', method: 'GET' },
     { path: 'ingress/enrollment', method: 'GET' },
     { path: 'ingress/enrollment/extra', method: 'POST', body: '{}' },
+    { path: 'ingress/inspect', method: 'GET' },
+    // El traspaso entre dispositivos no pasa por la web: su ruta sigue cerrada.
+    { path: 'ingress/handoff/body', method: 'POST', body: '{}' },
+    { path: 'ingress/handoff', method: 'POST', body: '{}' },
     { method: 'POST', body: '{}', length: '257' },
     { path: 'submissions/register', method: 'POST', body: '{}', length: '65537' },
     {
@@ -324,6 +330,7 @@ test('Mail counts actual JSON bytes and refuses short Content-Length before upst
   for (const patch of [
     { path: 'migration', method: 'POST', body: '{}x', length: '2' },
     { path: 'ingress/body', method: 'POST', body: 'x'.repeat((256 << 10) + 1), length: '2' },
+    { path: 'ingress/inspect', method: 'POST', body: 'x'.repeat(4097), length: '2' },
     { path: 'submissions/control', method: 'POST', body: 'x'.repeat(4097), length: '2' },
     {
       cutover: true,

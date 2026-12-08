@@ -15,6 +15,12 @@ import (
 // docConAdjuntos arma un PDF con el árbol /Names /EmbeddedFiles indicado.
 func docConAdjuntos(t *testing.T, extraCatalogo string, objs ...string) *PDFDoc {
 	t.Helper()
+	return docConPaginaYAdjuntos(t, extraCatalogo, "", objs...)
+}
+
+// docConPaginaYAdjuntos es docConAdjuntos con algo más en la página: sus /Annots.
+func docConPaginaYAdjuntos(t *testing.T, extraCatalogo, extraPagina string, objs ...string) *PDFDoc {
+	t.Helper()
 	var b strings.Builder
 	b.WriteString("%PDF-1.7\n")
 	offsets := []int{0}
@@ -24,7 +30,7 @@ func docConAdjuntos(t *testing.T, extraCatalogo string, objs ...string) *PDFDoc 
 	}
 	obj(`<< /Type /Catalog /Pages 2 0 R ` + extraCatalogo + ` >>`)
 	obj(`<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>`)
-	obj(`<< /Type /Page /Parent 2 0 R >>`)
+	obj(`<< /Type /Page /Parent 2 0 R ` + extraPagina + ` >>`)
 	for _, o := range objs {
 		obj(o)
 	}
@@ -79,7 +85,7 @@ func TestAdjuntoSeListaYSeExtrae(t *testing.T) {
 		t.Errorf("página = %d: este cuelga del documento, no de una página", lista[0].Pagina)
 	}
 
-	datos, err := d.ExtraerAdjunto("factura.xml")
+	datos, err := d.ExtraerAdjunto("factura.xml", 0)
 	if err != nil {
 		t.Fatalf("ExtraerAdjunto: %v", err)
 	}
@@ -127,10 +133,10 @@ func TestExtraerAdjuntoUsaElNombreQueSeEnsena(t *testing.T) {
 	if len(lista) != 1 || lista[0].Nombre != "secreto.txt" {
 		t.Fatalf("adjuntos = %+v, quería el nombre ya saneado", lista)
 	}
-	if _, err := d.ExtraerAdjunto("secreto.txt"); err != nil {
+	if _, err := d.ExtraerAdjunto("secreto.txt", 0); err != nil {
 		t.Errorf("no se pudo extraer por el nombre que se enseña: %v", err)
 	}
-	if _, err := d.ExtraerAdjunto("no-existe.txt"); err == nil {
+	if _, err := d.ExtraerAdjunto("no-existe.txt", 0); err == nil {
 		t.Error("pedir un adjunto que no está debe fallar")
 	}
 }
@@ -177,5 +183,69 @@ func TestAdjuntoPegadoAUnaPagina(t *testing.T) {
 func TestSinAdjuntosNoHayLista(t *testing.T) {
 	if a := docDePrueba(t, "sin adjuntos").AdjuntosDelDocumento(); len(a) != 0 {
 		t.Errorf("adjuntos = %+v, quería vacío", a)
+	}
+}
+
+// El mismo fichero en el árbol del catálogo y en un clip de la página es UNO; otro
+// distinto que se llama igual es otro, y se pide con su «cual».
+func TestAdjuntosQueSeLlamanIgual(t *testing.T) {
+	d := docConPaginaYAdjuntos(t,
+		`/Names << /EmbeddedFiles 4 0 R >>`, `/Annots [7 0 R 8 0 R]`,
+		`<< /Names [(nota.txt) 5 0 R] >>`,
+		`<< /Type /Filespec /F (nota.txt) /EF << /F 6 0 R >> >>`,
+		flujoAdjunto("la del documento"),
+		`<< /Type /Annot /Subtype /FileAttachment /Rect [10 10 30 30] /FS 5 0 R >>`,
+		`<< /Type /Annot /Subtype /FileAttachment /Rect [40 10 60 30] /FS 9 0 R >>`,
+		`<< /Type /Filespec /F (nota.txt) /EF << /F 10 0 R >> >>`,
+		flujoAdjunto("la de la pagina"))
+
+	lista := d.AdjuntosDelDocumento()
+	if len(lista) != 2 || lista[0].Cual != 0 || lista[0].Pagina != -1 || lista[1].Cual != 1 || lista[1].Pagina != 0 {
+		t.Fatalf("adjuntos = %+v", lista)
+	}
+	for cual, quiero := range []string{"la del documento", "la de la pagina"} {
+		if datos, err := d.ExtraerAdjunto("nota.txt", cual); err != nil || string(datos) != quiero {
+			t.Errorf("cual %d: %q, %v", cual, datos, err)
+		}
+	}
+	if _, err := d.ExtraerAdjunto("nota.txt", 2); err == nil {
+		t.Error("no hay un tercero")
+	}
+}
+
+// ExtractAttachment es la puerta del servicio, la edición local y el dispositivo.
+func TestExtractAttachment(t *testing.T) {
+	d := docConAdjuntos(t,
+		`/Names << /EmbeddedFiles 4 0 R >>`,
+		`<< /Names [(a) 5 0 R (b) 7 0 R] >>`,
+		`<< /Type /Filespec /F (../informe.pdf) /EF << /F 6 0 R >> >>`,
+		flujoAdjunto("uno"),
+		`<< /Type /Filespec /F (informe.pdf) /EF << /F 8 0 R >> >>`,
+		flujoAdjunto("dos"))
+	for _, c := range []struct {
+		campos        map[string]string
+		datos, nombre string
+		status        int
+	}{
+		{map[string]string{"nombre": " informe.pdf "}, "uno", "informe.pdf", 0},
+		{map[string]string{"nombre": "informe.pdf", "cual": "0"}, "uno", "informe.pdf", 0},
+		{map[string]string{"nombre": "informe.pdf", "cual": " 1 "}, "dos", "informe.pdf", 0},
+		// El nombre crudo también llega saneado: es como se pide lo que la lista enseña.
+		{map[string]string{"nombre": "../informe.pdf", "cual": "1"}, "dos", "informe.pdf", 0},
+		{map[string]string{"nombre": "informe.pdf", "cual": "2"}, "", "", 404},
+		{map[string]string{"nombre": "informe.pdf", "cual": "-1"}, "", "", 400},
+		{map[string]string{"nombre": "informe.pdf", "cual": "uno"}, "", "", 400},
+		{map[string]string{"nombre": " "}, "", "", 400},
+	} {
+		datos, nombre, err := ExtractAttachment(d, c.campos)
+		if c.status != 0 {
+			if f := DescribeOperationError(err); err == nil || f.Status != c.status {
+				t.Errorf("%v: %v, quería %d", c.campos, err, c.status)
+			}
+			continue
+		}
+		if err != nil || string(datos) != c.datos || nombre != c.nombre {
+			t.Errorf("%v: %q %q %v", c.campos, datos, nombre, err)
+		}
 	}
 }

@@ -279,6 +279,7 @@ export const en = {
   'files.loadMore': 'Load more',
   'files.loadMoreFailed': 'No more files could be loaded.',
   'files.retry': 'Try again',
+  'files.refresh': 'Refresh',
   'files.cancel': 'Cancel',
   'files.create': 'Create',
 
@@ -787,4 +788,19 @@ export const en = {
   'preview.next': 'Next',
   'preview.position': '{current} of {total}',
   'preview.unsupported': 'There’s no preview for this type of file.',
+
+  // --- Lo que sigue en el servidor (ADR 0091) ---
+  'servidor.title': 'Still on the server',
+  'servidor.subtitle':
+    'The server still keeps and serves this: what you share, what arrived after your data was encrypted, and what changed since then.',
+  'servidor.shared': 'Shared',
+  'servidor.changed': 'Changed since it was encrypted',
+  'servidor.inVault':
+    'Your encrypted data has a copy from when it was encrypted; this is the one the people you share it with see.',
+  'servidor.link': 'Public link',
+  'servidor.stopSharing': 'Stop sharing',
+  'servidor.stopped': 'It is no longer shared.',
+  'servidor.stopFailed': 'Sharing could not be stopped. Try again.',
+  'servidor.loadFailed': 'What is still on the server could not be loaded.',
+  'servidor.back': 'Back',
 };

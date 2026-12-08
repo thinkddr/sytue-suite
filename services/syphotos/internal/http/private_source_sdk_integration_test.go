@@ -44,10 +44,12 @@ func privatePhotosPostgresHTTPToSDKAndFreshDevice(t *testing.T, large bool) {
 		t.Skip("requires isolated disposable remote Synapse")
 	}
 	// El fixture nativo es el importador de Photos a Matrix: pide preflight, plan y
-	// comienzo, y los tres contestan 410 desde el 2026-12-06 (ADR 0091). Con
-	// Synapse fallaría por eso y no por lo que vigila; se borra con el importador.
-	// Lo que sigue sirviéndose (filas y binarios de una fuente ya congelada) lo
-	// cubren private_source_test.go y las pruebas del almacén.
+	// comienzo, y lee el inventario del preflight. Todo eso contesta 410 desde el
+	// 2026-12-06 (ADR 0091). Con Synapse fallaría por eso y no por lo que vigila; se
+	// borra con el importador. Lo que sigue sirviéndose a quien ya congeló (el modo,
+	// el plan aceptado y las filas y la fuente de la instantánea) lo cubren
+	// private_source_test.go y las pruebas del almacén, y soltar,
+	// private_release_test.go.
 	t.Skip("la copia de Photos a Matrix está retirada (ADR 0091); el fixture nativo se borra con el importador")
 	scope := storage.Scope{Tenant: "acme", Subject: uuid.NewString(), Product: "photos"}
 	ctx := tenancy.Into(t.Context(), tenancy.Tenant{Slug: scope.Tenant})

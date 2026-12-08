@@ -81,8 +81,14 @@ export const en = {
   'vault.emptyBody':
     'The data this app encrypted with the lost key will be deleted from Sytue and a new key will be created. Nothing else in your account is affected. This cannot be undone.',
   'vault.emptyUnderstood': 'I understand that the data encrypted with the lost key will be deleted',
+  'vault.emptyMailBody':
+    'This app’s encrypted mail will be deleted from Sytue and a new key will be created. Mail starts again from the copy the server kept when your mail moved to encryption; if it was encrypted from the start, it starts empty. Anything that exists only in the vault is lost: mail you have received since it moved there, the copy of what you have sent and anything you changed (folders, drafts, signatures and filters). Scheduled sends that have not gone out will not be sent. This device’s settings and the rest of your account are not affected. This cannot be undone.',
+  'vault.emptyMailUnderstood':
+    'I understand that mail received and changes made in Mail since it moved to the vault will be deleted',
   'vault.failed':
     'The encrypted data could not be opened. Try again or sign in to Sytue ID again. If the key is lost, you can empty this app’s encrypted data.',
+  'vault.failedMail':
+    'Your encrypted mail could not be opened. Try again or sign in to Sytue ID again. If it still won’t open, you can empty it; you’ll see what is lost first.',
   'vault.accessDenied':
     'Your account doesn’t have access to its encrypted data in this organization right now. If you think this is a mistake, contact whoever manages your organization.',
   'vault.moreInfo': 'More information',

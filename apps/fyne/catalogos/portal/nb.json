@@ -221,7 +221,7 @@
   "firstSteps.mfa.title": "Slå på totrinnsbekreftelse",
   "firstSteps.photo.body": "Så kollegene dine kjenner deg igjen i e-post, chatter og møter.",
   "firstSteps.photo.title": "Legg til et profilbilde",
-  "firstSteps.recovery.body": "En ekstra e-postadresse eller et mobilnummer så du kommer inn igjen hvis du glemmer passordet.",
+  "firstSteps.recovery.body": "En passnøkkel eller en e-postadresse utenfor Sytue, så du kommer inn igjen hvis du glemmer passordet.",
   "firstSteps.recovery.title": "Legg til en måte å gjenopprette kontoen på",
   "firstSteps.title": "Første steg",
   "inbox.actionsOf": "Handlinger for «{title}»",

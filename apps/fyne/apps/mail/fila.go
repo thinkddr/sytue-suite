@@ -540,7 +540,7 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 	// con chips. La fecha y el clip van dentro, cada uno en su línea.
 	derecha := t.Width - MargenFila
 	disponible := max(derecha-x, 0)
-	anchoFecha := ui.Medir(f.Fecha, tema.TextoXS, r.peso()).Width
+	anchoFecha := ui.Medir(f.Fecha, tema.TextoXS, r.pesoSegundo()).Width
 	_, _, altoChips := ColocarChips(f.Chips, disponible)
 	bloque := AltoTextoFila
 	if len(f.Chips) > 0 {
@@ -593,9 +593,9 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 		anchoAsunto -= TallaClip + HuecoClip
 		r.clip.Colocar(derecha-TallaClip, y+(tema.TextoSM.Linea-TallaClip)/2, TallaClip)
 	}
-	ui.Truncar(r.asunto, f.Asunto, tema.TextoSM, r.peso(), max(anchoAsunto, 0))
+	ui.Truncar(r.asunto, f.Asunto, tema.TextoSM, r.pesoSegundo(), max(anchoAsunto, 0))
 	ui.ColocarTexto(r.asunto, tema.TextoSM, x, y)
-	r.colocarMarcas(r.asunto, tema.TextoSM, r.peso(), x, y)
+	r.colocarMarcas(r.asunto, tema.TextoSM, r.pesoSegundo(), x, y)
 	y += tema.TextoSM.Linea + HuecoLineas
 
 	// El extracto va CENTRADO en la tira de 24, que es donde se releva con los botones
@@ -708,12 +708,22 @@ func (f *FilaConversacion) extracto() string {
 	return f.T.T("list.noPreview", nil)
 }
 
-// peso es el 400 → 700 de la bandeja. NO es el 500 → 600 del `ListItem` genérico:
-// Mail lo pisa a propósito con `font-normal`/`font-bold` porque un escalón de 100 a
-// 12,25 px no se percibe y la bandeja se leía como un bloque uniforme.
+// peso es el 400 → 700 del REMITENTE en la bandeja. NO es el 500 → 600 del `ListItem`
+// genérico: Mail lo pisa a propósito con `font-normal`/`font-bold` porque un escalón de
+// 100 a 12,25 px no se percibe y la bandeja se leía como un bloque uniforme.
 func (r *filaRenderer) peso() ui.Peso {
 	if r.f.Conv.SinLeer {
 		return ui.Negrita
+	}
+	return ui.Normal
+}
+
+// pesoSegundo es el del asunto y la fecha: 400 → 600. Un no leído se distingue por
+// peso y tinta plena, no por el color de la marca (ADR 0092), y el asunto va un escalón
+// por debajo del remitente para que la fila no sea un bloque de negrita.
+func (r *filaRenderer) pesoSegundo() ui.Peso {
+	if r.f.Conv.SinLeer {
+		return ui.SemiNegrita
 	}
 	return ui.Normal
 }
@@ -746,20 +756,19 @@ func (r *filaRenderer) Refresh() {
 	tinta, tintaSub := tema.Color("text", v), tema.Color("text-muted", v)
 	tintaFecha := tema.Color("text-subtle", v)
 	if f.Conv.SinLeer {
-		tinta, tintaSub = tema.Color("primary-text", v), tema.Color("primary-text", v)
-		tintaFecha = tema.Color("primary-text", v)
+		tintaSub, tintaFecha = tinta, tinta
 	}
 	if f.Pospuesta {
 		tintaFecha = tema.Color("primary-text", v)
 	}
-	cara := r.peso().Cara()
+	cara, segunda := r.peso().Cara(), r.pesoSegundo().Cara()
 	r.nombre.Text, r.nombre.Color, r.nombre.FontSource = f.Remitente, tinta, cara
-	r.asunto.Text, r.asunto.Color, r.asunto.FontSource = f.Asunto, tintaSub, cara
+	r.asunto.Text, r.asunto.Color, r.asunto.FontSource = f.Asunto, tintaSub, segunda
 	// El extracto va SIEMPRE en `text-subtle` y en 400 (`font-normal`), también en un
 	// no leído: lo que destaca es el asunto, no el resumen.
 	r.extracto.Text = f.extracto()
 	r.extracto.Color, r.extracto.FontSource = tema.Color("text-subtle", v), ui.Normal.Cara()
-	r.fecha.Text, r.fecha.Color, r.fecha.FontSource = f.Fecha, tintaFecha, cara
+	r.fecha.Text, r.fecha.Color, r.fecha.FontSource = f.Fecha, tintaFecha, segunda
 	r.cuantos.Text = ""
 	if f.Conv.Total > 1 {
 		r.cuantos.Text = numero(f.Conv.Total)
@@ -836,7 +845,7 @@ func (r *filaRenderer) pintarChips(v tema.Variante) bool {
 	cambio := len(r.chips) != len(r.f.Chips)
 	for len(r.chips) < len(r.f.Chips) {
 		r.chips = append(r.chips, chipFila{
-			caja:   ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioPill),
+			caja:   ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioSM),
 			punto:  canvas.NewCircle(color.NRGBA{}),
 			nombre: ui.Texto("", escalonChip, ui.Normal, tema.Color("text-muted", v)),
 		})

@@ -191,8 +191,10 @@ func TestCargandoRelevaAlIconoYAtenuaMenos(t *testing.T) {
 	}
 	sinIcono := &Boton{Texto: "Crear tablero", Cargando: true}
 	sinIcono.ExtendBaseWidget(sinIcono)
-	if got := sinIcono.MinSize().Width; got < 139.7 || got > 140.3 {
-		t.Errorf("«Crear tablero» cargando mide %v; la web 124,48", got)
+	// El rótulo en IBM Plex Sans SemiBold a 14 px mide 85,578 en Chromium (2026-12-06);
+	// con `px-4`, la rueda de 16 y su `gap-2`, 141,578.
+	if got := sinIcono.MinSize().Width; got < 141.578-0.3 || got > 141.578+0.3 {
+		t.Errorf("«Crear tablero» cargando mide %v; la web 141,58", got)
 	}
 	if b.opacidad() != 0.75 {
 		t.Errorf("cargando la opacidad es %v y Button.tsx pone `opacity-75`", b.opacidad())

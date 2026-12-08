@@ -45,6 +45,9 @@ public final class SesionProveedor extends ContentProvider {
     private final Map<String, SesionTrabajo.Operacion> operaciones = new HashMap<>();
     private final Set<String> desechosAutorizados = new HashSet<>();
     private final Map<String, String> cuentasOperaciones = new HashMap<>();
+    // Quién sostiene cada pausa de cierre. En memoria a propósito: tras reiniciarse, este
+    // proceso espera un plazo a que el cierre vivo la renueve (SesionTrabajo.Arriendos).
+    private final SesionTrabajo.Arriendos arriendos = new SesionTrabajo.Arriendos(SystemClock.uptimeMillis());
     private String identidad;
     private boolean pantallaCerrada;
 
@@ -143,6 +146,9 @@ public final class SesionProveedor extends ContentProvider {
                 cuentasOperaciones.keySet().retainAll(operaciones.keySet());
                 // Durable dirty records stay in the vault until verified reconciliation.
                 desechosAutorizados.retainAll(exclusivas.keySet());
+                // Un cierre muerto ya no sostiene su pausa: la siguiente app que la mire
+                // la levanta, sin esperar al plazo del arriendo.
+                arriendos.murio(nuevo);
             }
         }, 0);
         procesos.put(binder, nuevo);
@@ -430,7 +436,10 @@ public final class SesionProveedor extends ContentProvider {
         String texto = entrada.getString("json", "");
         if (texto.getBytes(StandardCharsets.UTF_8).length > 16 * 1024 || cuenta == null
                 || !cuenta.matches("sesion-[0-9a-f]{32}")) { throw new SecurityException("Invalid native work request"); }
-        if (!"soltar".equals(accion) && !"terminar".equals(accion)) { exigirDueno(proceso); }
+        // Renovar no da acceso a nada ni lo enseña: solo mantiene una pausa, que restringe.
+        // Pedirle la prueba del dueño la dejaría caducar con la pantalla bloqueada a mitad
+        // de un cierre vivo, que es justo lo que el arriendo no debe hacer.
+        if (!"soltar".equals(accion) && !"terminar".equals(accion) && !"renovar".equals(accion)) { exigirDueno(proceso); }
         JSONObject pedido = new JSONObject(texto);
         clavesTrabajo(pedido, new HashSet<>(Arrays.asList("v", "account", "expected", "scope", "scope_header", "context",
                 "identity_hash", "active", "paused", "exclusive", "operation", "permit", "pending", "failed", "discard", "other_apps")));
@@ -471,9 +480,35 @@ public final class SesionProveedor extends ContentProvider {
                 if (activa) { verificarContextoTrabajo(cuenta, contexto, identidad);
                 } else if (!identidad.isEmpty() || !contexto.isEmpty()) { throw new SecurityException("Invalid inactive work context"); }
                 marca = boveda.trabajoPublicar(cuenta, identidad, activa, activa);
+                // Publicar la misma identidad es capturar el testigo (o renovar el token)
+                // de la misma sesión: el momento en que escritorio levanta una pausa
+                // huérfana. Hacerlo aquí sirve también a las apps instaladas de antes, que
+                // no saben pedir «levantar» y se quedaban sin abrir.
+                if (marca.pausada) {
+                    marca = boveda.trabajoLevantar(cuenta, marca, arriendos, SystemClock.uptimeMillis());
+                    if (!marca.pausada) { arriendos.soltar(cuenta); }
+                }
                 break;
             case "pausar":
-                marca = boveda.trabajoPausar(cuenta, esperado, SesionTrabajo.bandera(campos, "paused"));
+                boolean enPausa = SesionTrabajo.bandera(campos, "paused");
+                marca = boveda.trabajoPausar(cuenta, esperado, enPausa);
+                // Quien pausa (o se suma a una pausa puesta, como Salir con una huérfana)
+                // la sostiene; deshecha, no queda nada que sostener.
+                if (enPausa) { arriendos.pausada(cuenta, marca, proceso); } else { arriendos.soltar(cuenta); }
+                break;
+            case "renovar":
+                // El cierre vivo renueva su arriendo cada pocos segundos. Una renovación
+                // rechazada (la pausa ya no es suya) no es un fallo: confirmar le exigirá
+                // la pausa y su ciclo, y ahí parará.
+                arriendos.renovar(cuenta, marca, proceso, SystemClock.uptimeMillis());
+                break;
+            case "levantar":
+                // ajustes.LevantarPausaHuerfana: misma sesión (vigente, arriba) y ningún
+                // cierre vivo. La de un cierre vivo se queda, y se dice que no se levantó.
+                boolean estaba = marca.pausada;
+                marca = boveda.trabajoLevantar(cuenta, esperado, arriendos, SystemClock.uptimeMillis());
+                if (estaba && !marca.pausada) { arriendos.soltar(cuenta); }
+                respuesta.put("lifted", estaba && !marca.pausada);
                 break;
             case "confirmar":
                 boolean exclusiva = SesionTrabajo.bandera(campos, "exclusive");

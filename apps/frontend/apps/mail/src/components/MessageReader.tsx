@@ -1346,13 +1346,13 @@ function ThreadMessage({
                 100 no se distingue, y dentro de un hilo largo saber qué mensaje sigue
                 sin abrir es justo lo que se busca. Mismo salto que en la lista. */}
             <span
-              class={`min-w-0 flex-1 truncate ${unread ? 'text-primary-text font-bold' : 'text-text font-normal'}`}
+              class={`min-w-0 flex-1 truncate ${unread ? 'text-text font-bold' : 'text-text font-normal'}`}
               title={displayName(t, email.from)}
             >
               {displayName(t, email.from)}
             </span>
             <time
-              class={`shrink-0 text-sm whitespace-nowrap tabular-nums ${unread ? 'text-primary-text font-bold' : 'text-text-subtle font-normal'}`}
+              class={`shrink-0 text-sm whitespace-nowrap tabular-nums ${unread ? 'text-text font-semibold' : 'text-text-subtle font-normal'}`}
               dateTime={email.receivedAt}
               title={fullDate(locale, email.receivedAt)}
             >

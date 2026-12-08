@@ -2307,6 +2307,16 @@ export const fi: AppCatalog<typeof en> = {
   'pdf.password.help': 'Anna salasana, jolla se on suojattu. Sitä ei koskaan tallenneta.',
   'pdf.password.placeholder': 'Salasana',
   'pdf.password.open': 'Avaa',
+  // Abrir con certificado (Adobe.PubSec): no hay contraseña, hay destinatarios.
+  'pdf.certificate.title': 'Tämä asiakirja on salattu varmenteelle',
+  'pdf.certificate.help':
+    'Sen voi avata vain jonkun sellaisen henkilön varmenteella, jolle se on salattu. Valitse omasi ja anna sen salasana: sitä käytetään vain tämän asiakirjan avaamiseen, eikä sitä tallenneta.',
+  'pdf.error.certificatePassword': 'Varmenteen salasana ei ole oikein.',
+  'pdf.error.notRecipient':
+    'Tätä asiakirjaa ei ole salattu tälle varmenteelle. Avaa se jonkun sellaisen henkilön varmenteella, jolle se lähetettiin.',
+  'pdf.error.notCertificateEncrypted': 'Tätä asiakirjaa ei ole salattu varmenteella.',
+  'pdf.error.recipientUnusable':
+    'Yhtä varmenteista ei voi käyttää asiakirjan salaamiseen: tarvitaan RSA- tai elliptisen käyrän avain, joka sallii salauksen.',
   'pdf.tool.hand': 'Siirry',
   'pdf.tool.highlight': 'Korosta',
   'pdf.tool.underline': 'Alleviivaa',
@@ -2433,7 +2443,7 @@ export const fi: AppCatalog<typeof en> = {
   'pdf.kind.FreeText': 'Tekstiruutu',
   'pdf.kind.Stamp': 'Leima',
   'pdf.fields.xfaDynamic':
-    'Dynaaminen XFA-lomake: sen sivut luo lukuohjelma, eikä niitä näytetä täällä. Täyttämäsi tiedot tallennetaan, ja Acrobat tai Foxit näyttää ne lomakkeessa.',
+    'Dynaaminen XFA-lomake: sen sivut kootaan tässä mallipohjasta ajamatta sen skriptejä (summat, sivunumerot), joten Acrobat tai Foxit voi näyttää pieniä eroja. Täyttämäsi tiedot tallennetaan sen tietoihin.',
   'pdf.fields.empty': 'Tässä asiakirjassa ei ole lomakekenttiä.',
   'pdf.fields.checked': 'Valittu',
   'pdf.fields.choose': 'Valitse…',
@@ -2472,10 +2482,24 @@ export const fi: AppCatalog<typeof en> = {
     'Ei tarkistettu: asiakirjassa on enemmän allekirjoituksia kuin tarkistetaan.',
   'pdf.verify.reason.serie_negativa': 'Virheellinen varmenne: negatiivinen sarjanumero.',
   'pdf.verify.reason.algoritmo_debil':
-    'Käyttää vanhaa algoritmia (SHA-1), jota ei enää pidetä turvallisena: allekirjoitus tarkistetaan, mutta sitä ei pidetä täysin pätevänä.',
+    'Käyttää vanhaa algoritmia (SHA-1 tai RSA alle 1024-bittisellä avaimella), jota ei enää pidetä turvallisena: allekirjoitus tarkistetaan, mutta sitä ei pidetä täysin pätevänä.',
   'pdf.verify.reason.revocado': 'Allekirjoittajan varmenne oli peruutettu kyseisenä ajankohtana.',
   'pdf.verify.reason.formulario_relleno':
     'Allekirjoittamisen jälkeen täytettiin vain lomakekenttiä.',
+  'pdf.verify.trust': 'Luottamus allekirjoittajaan: {source}',
+  'pdf.verify.trustTimestamp': 'Luottamus aikaleimaan: {source}',
+  'pdf.verify.source.anchors': 'määritetyt luotetut varmenteet',
+  'pdf.verify.source.eu': 'EU:n luottamuslista ({country}, {provider}, {service})',
+  'pdf.verify.source.system': 'järjestelmän juurivarmenne',
+  'pdf.verify.source.stale': 'Kansallinen lista ({country}) olisi pitänyt jo uusia.',
+  'pdf.verify.qualified': 'Hyväksytty allekirjoitus EU:n luottamuslistan mukaan.',
+  'pdf.verify.euList.copy': 'EU:n luottamuslista: kopio ajalta {date}.',
+  'pdf.verify.euList.stale': 'EU:n luottamuslista: kopio ajalta {date} olisi pitänyt jo uusia.',
+  'pdf.verify.euList.offline':
+    'EU:n luottamuslista: sitä ei voitu uusia; käytössä on tallennettu kopio ajalta {date}.',
+  'pdf.verify.euList.none':
+    'EU:n luottamuslista on otettu käyttöön, mutta vahvistettua kopiota ei vielä ole, joten sitä ei otettu huomioon.',
+  'pdf.verify.euList.out': 'Kansalliset listat, joita ei voitu vahvistaa: {countries}.',
   'pdf.verify.reason.sin_atributos':
     'Allekirjoituksessa ei ole allekirjoitettuja attribuutteja (ei allekirjoitettua aikaa eikä sisältötyyppiä).',
   'pdf.verify.certificate': '{subject}, myöntäjä {issuer}',
@@ -2484,6 +2508,24 @@ export const fi: AppCatalog<typeof en> = {
   'pdf.verify.noTimestamp': 'Ei aikaleimaa',
   'pdf.verify.notRevoked':
     'Ei peruutettu asiakirjaan upotettujen vahvistustietojen mukaan ({date}).',
+  'pdf.verify.notRevokedOnline': 'Tarkistettu verkossa: ei peruutettu ({source}, {date}).',
+  'pdf.verify.revokedEmbedded':
+    'Peruutettu {date} asiakirjaan upotettujen vahvistustietojen mukaan.',
+  'pdf.verify.revokedOnline': 'Tarkistettu verkossa: peruutettu {date} ({source}).',
+  'pdf.verify.revocationUnchecked':
+    'Varmenteen peruutusta ei voitu tarkistaa verkossa. Se ei tee allekirjoituksesta pätemätöntä.',
+  'pdf.verify.revocationOnline':
+    'Jos asiakirjassa ei ole peruutustietoja, ne kysytään verkossa varmenteen myöntäjältä (OCSP, CRL).',
+  'pdf.verify.revocationReason.clave_comprometida': 'Syy: allekirjoittajan avain on vaarantunut.',
+  'pdf.verify.revocationReason.autoridad_comprometida': 'Syy: myöntäjä on vaarantunut.',
+  'pdf.verify.revocationReason.afiliacion_cambiada':
+    'Syy: haltijan tiedot tai organisaatio ovat muuttuneet.',
+  'pdf.verify.revocationReason.sustituido': 'Syy: varmenne on korvattu.',
+  'pdf.verify.revocationReason.cese_de_actividad': 'Syy: toiminta on lopetettu.',
+  'pdf.verify.revocationReason.suspendido': 'Syy: varmenne on jäädytetty.',
+  'pdf.verify.revocationReason.privilegio_retirado': 'Syy: haltijalta on poistettu oikeus.',
+  'pdf.verify.revocationReason.autoridad_atributos_comprometida':
+    'Syy: attribuuttien myöntäjä on vaarantunut.',
   'pdf.verify.changesAllowed':
     'Sen jälkeen lisättiin vain muita allekirjoituksia tai validointitietoja.',
   'pdf.verify.changesPages': 'Muutettu allekirjoituksen jälkeen: sivut {pages}.',
@@ -2512,6 +2554,13 @@ export const fi: AppCatalog<typeof en> = {
   'pdf.signatures.invalidate.confirm':
     'Tämä asiakirja on allekirjoitettu, eikä muutosta voi lisätä koskematta allekirjoitettuun sisältöön: jos jatkat, allekirjoitukset eivät ole enää voimassa. Tallennetaanko silti?',
   'pdf.signatures.invalidate.apply': 'Tallenna ja mitätöi allekirjoitukset',
+  'pdf.error.letterUnavailable':
+    'Tässä tekstissä on kirjaimia, joita ei voi kirjoittaa tässä muuttamatta niitä (oikealta vasemmalle kirjoitettavat tai kirjaimia yhdistävät kirjoitusjärjestelmät). Muokkaa sitä ohjelmassa, jolla asiakirja tehtiin.',
+  'pdf.redact.unreadable.confirm':
+    'Peitettävän alueen kuvaa ei voi lukea pikseli kerrallaan, joten sen voi poistaa vain kokonaan, ja sen tilalle jää musta suorakulmio. Poistetaanko koko kuva?',
+  'pdf.redact.unreadable.apply': 'Poista koko kuva',
+  'pdf.saved.lettersSubstituted': 'Korvaavalla fontilla kirjoitetut kirjaimet: {count}',
+  'pdf.saved.imagesRemoved': 'Kokonaan poistetut kuvat: {count}',
   'pdf.redact.clear': 'Tyhjennä merkinnät',
   'pdf.redact.confirm':
     'Peittäminen poistaa tiedostosta kaiken näiden alueiden alta – tekstin, kuvat ja piirrokset: sitä ei voi palauttaa, hakea eikä kopioida. Tulos tallennetaan uutena tiedostona, ja alkuperäinen jää ennalleen. Jatketaanko?',
@@ -2595,6 +2644,17 @@ export const fi: AppCatalog<typeof en> = {
     'Oikeudet ovat tiedostoon kirjoitettu pyyntö, eivät lukko: asiakirjan avaaja voi ohittaa ne. Oikeasti suojaa avaussalasana.',
   'pdf.dialog.proteger.metadata': 'Mitä tämä tiedosto kantaa mukanaan',
   'pdf.dialog.proteger.clean': 'Poista metatiedot',
+  // Proteger con certificado: los destinatarios en vez de una contraseña.
+  'pdf.dialog.proteger.modo.contrasena': 'Salasanalla',
+  'pdf.dialog.proteger.modo.certificado': 'Varmenteilla',
+  'pdf.dialog.proteger.recipients': 'Ketkä voivat avata sen',
+  'pdf.dialog.proteger.recipientsHelp':
+    'Valitse kunkin henkilön varmenne (.cer, .crt tai .pem). Vain he voivat avata sen, kukin omalla .p12-tiedostollaan: jaettavaa salasanaa ei ole. Lisää myös omasi, jos haluat itse pystyä avaamaan sen.',
+  'pdf.dialog.proteger.notCertificate':
+    '”{v}” ei ole varmenne: valitse .cer-, .crt- tai .pem-tiedosto.',
+  'pdf.dialog.proteger.removeRecipient': 'Poista {v}',
+  'pdf.dialog.proteger.certTruth':
+    'Oikeudet ovat tiedostoon kirjoitettu pyyntö, eivät lukko: kuka tahansa, joka voi avata asiakirjan, voi ohittaa ne. Sitä suojaa todella se, että vain nämä varmenteet avaavat sen.',
   'pdf.dialog.firmar.title': 'Allekirjoita varmenteella',
   'pdf.dialog.firmar.sistema.buscar': 'Käytä tämän tietokoneen tai kortin varmennetta',
   'pdf.dialog.firmar.sistema.buscando': 'Etsitään varmenteita…',
@@ -2875,7 +2935,14 @@ export const fi: AppCatalog<typeof en> = {
   'pdf.edit.fits': 'Mahtuu {pt} pt:hen',
   'pdf.edit.unknownLettersShort': 'tuntemattomat kirjaimet',
   'pdf.error.xfaDynamic':
-    'Tämä on dynaaminen XFA-lomake (LiveCycle): sen sivut luo lukuohjelma, eikä sitä voi täyttää täällä.',
+    'Tätä dynaamista XFA-lomaketta (LiveCycle) ei voi täyttää täällä: mitään sen mallin kentistä ei pystytty tulkitsemaan.',
+  'pdf.error.fieldInvalid': 'Lomake ei hyväksy yhtä arvoista: kenttä on merkitty.',
+  'pdf.fields.invalid': 'Lomake ei hyväksy tätä arvoa.',
+  'pdf.fields.invalid.format': 'Arvo ei ole lomakkeen vaatimassa muodossa.',
+  'pdf.fields.invalid.range': 'Arvon on oltava välillä {min}–{max}.',
+  'pdf.fields.invalid.min': 'Arvon on oltava vähintään {min}.',
+  'pdf.fields.invalid.max': 'Arvon on oltava enintään {max}.',
+  'pdf.fields.hint': 'Esimerkiksi: {example}',
   'pdf.error.unknownLetters':
     'Tämän tekstin fontti ei kerro, mitä kirjaimia se käyttää, joten tekstiä ei voi kirjoittaa uudelleen. Sen voi poistaa.',
   'pdf.edit.subsetShort': 'osajoukkofontti',
@@ -3281,6 +3348,21 @@ export const fi: AppCatalog<typeof en> = {
     one: '1 sivulla ei ollut tunnistettavaa kuvaa',
     other: '{count} sivulla ei ollut tunnistettavaa kuvaa',
   },
+  // Validación a largo plazo (PAdES B-LT/B-LTA) desde el panel de firmas.
+  'pdf.ltv.title': 'Pitkäaikainen validointi',
+  'pdf.ltv.help':
+    'Tallentaa PDF:ään kaiken, mitä tarvitaan allekirjoitusten tarkistamiseen vuosienkin päästä ilman yhteyttä: varmenneketjun ja tiedon siitä, onko varmenteita peruutettu (PAdES B-LT). Allekirjoitettu sisältö ei muutu.',
+  'pdf.ltv.stamp': 'Lisää asiakirjaan myös aikaleima palvelusta {authority} (B-LTA)',
+  'pdf.ltv.run': 'Lisää pitkäaikainen validointi',
+  'pdf.saved.ltv': 'Allekirjoitukset, joilla on pitkäaikainen validointi: {count}',
+  'pdf.saved.ltv.asked': 'Verkosta haetut peruutustilat: {count}',
+  'pdf.saved.ltv.missing': 'Varmenteet ilman peruutustilaa: {count}',
+  'pdf.saved.ltv.offline': 'Peruutusten verkkotarkistus on poistettu käytöstä tässä asennuksessa',
+  'pdf.saved.ltv.stamped': 'Asiakirjaan lisättiin aikaleima (B-LTA)',
+  'pdf.error.noSignatures':
+    'Tässä asiakirjassa ei ole allekirjoituksia, joihin validoinnin voisi lisätä.',
+  'pdf.error.timestampUnconfigured': 'Tässä asennuksessa ei ole aikaleimapalvelua.',
+  'pdf.error.timestampUnavailable': 'Aikaleimapalvelu ei vastannut. Yritä myöhemmin uudelleen.',
   'pdf.saved.pdfa.lost':
     'Asiakirja ei ole enää PDF/A: muutos ei täytä arkistointistandardia, joten merkintä poistettiin',
   'pdf.saved.pdfa.downgraded':
@@ -3318,6 +3400,13 @@ export const fi: AppCatalog<typeof en> = {
   'pdf.attachments.save': 'Tallenna tiedosto',
   'pdf.attachments.saving': 'Tallennetaan…',
   'pdf.attachments.failed': 'Kohdetta {name} ei voitu irrottaa.',
+  'pdf.panel.portfolio': 'Portfolio',
+  'pdf.portfolio.note':
+    'Tämä on PDF-portfolio: olennaista ovat sen sisältämät tiedostot. Näkyvä sivu on sen kansilehti.',
+  'pdf.portfolio.initial': 'Aloitusasiakirja',
+  'pdf.portfolio.emptyFolder': 'Tyhjä kansio',
+  'pdf.attachments.open': 'Avaa',
+  'pdf.attachments.openHint': 'Tallentaa kopion Drivesi PDF-kansioon ja avaa sen tässä.',
   'pdf.detect.help':
     'Tässä lomakkeessa ei ole täytettäviä kenttiä. Sytue voi löytää ne sivulle piirrettyjen viivojen ja ruutujen perusteella.',
   'pdf.detect.run': 'Etsi kentät sivulta {n}',
@@ -3328,6 +3417,7 @@ export const fi: AppCatalog<typeof en> = {
   'pdf.detect.unnamed': '(ei otsikkoa)',
   'pdf.detect.failed': 'Kenttiä ei voitu etsiä.',
   'pdf.fields.export': 'Vie tiedot',
+  'pdf.fields.reset': 'Palauta oletukset',
   'pdf.fields.import': 'Tuo tietoja…',
   'pdf.fields.imported': 'Tiedot tuotu',
   'pdf.meta.editTitle': 'Korjaa asiakirjan ominaisuudet',

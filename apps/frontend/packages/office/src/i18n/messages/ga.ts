@@ -2366,6 +2366,16 @@ export const ga: AppCatalog<typeof en> = {
     'Iontráil an pasfhocal a úsáideadh chun é a chosaint. Ní stóráiltear riamh é.',
   'pdf.password.placeholder': 'Pasfhocal',
   'pdf.password.open': 'Oscail',
+  // Abrir con certificado (Adobe.PubSec): no hay contraseña, hay destinatarios.
+  'pdf.certificate.title': 'Tá an doiciméad seo criptithe do dheimhniú',
+  'pdf.certificate.help':
+    'Ní osclaítear é ach le deimhniú duine de na daoine ar criptíodh é dóibh. Roghnaigh do cheann féin agus cuir isteach a phasfhocal: ní úsáidtear é ach chun an doiciméad seo a oscailt agus ní stóráiltear riamh é.',
+  'pdf.error.certificatePassword': 'Níl pasfhocal an deimhnithe ceart.',
+  'pdf.error.notRecipient':
+    'Níl an doiciméad seo criptithe don deimhniú sin. Oscail é le deimhniú duine de na daoine ar seoladh chucu é.',
+  'pdf.error.notCertificateEncrypted': 'Níl an doiciméad seo criptithe le deimhniú.',
+  'pdf.error.recipientUnusable':
+    'Ní féidir ceann de na deimhnithe a úsáid chun an doiciméad a chriptiú: teastaíonn eochair RSA nó eochair chuar éilipsigh a cheadaíonn criptiú.',
   'pdf.tool.hand': 'Bog timpeall',
   'pdf.tool.highlight': 'Aibhsigh',
   'pdf.tool.underline': 'Cuir líne faoi',
@@ -2492,7 +2502,7 @@ export const ga: AppCatalog<typeof en> = {
   'pdf.kind.FreeText': 'Bosca téacs',
   'pdf.kind.Stamp': 'Stampa',
   'pdf.fields.xfaDynamic':
-    'Foirm dhinimiciúil XFA: gineann an léitheoir a leathanaigh agus ní thaispeántar anseo iad. Sábháiltear a líonann tú, agus taispeánfaidh Acrobat nó Foxit san fhoirm é.',
+    'Foirm dhinimiciúil XFA: cuirtear a leathanaigh le chéile anseo ón teimpléad, gan a scripteanna a rith (suimeanna, uimhreacha leathanaigh), mar sin d’fhéadfadh difríochtaí beaga a bheith in Acrobat nó Foxit. Sábháiltear a líonann tú ina sonraí.',
   'pdf.fields.empty': 'Níl aon réimsí foirme sa doiciméad seo.',
   'pdf.fields.checked': 'Ticeáilte',
   'pdf.fields.choose': 'Roghnaigh…',
@@ -2529,9 +2539,25 @@ export const ga: AppCatalog<typeof en> = {
   'pdf.verify.reason.limite': 'Gan fíorú: tá níos mó sínithe sa doiciméad ná mar a sheiceáiltear.',
   'pdf.verify.reason.serie_negativa': 'Teastas neamhbhailí: sraithuimhir dhiúltach.',
   'pdf.verify.reason.algoritmo_debil':
-    'Úsáideann sé seanalgartam (SHA-1) nach meastar a bheith slán a thuilleadh: seiceáiltear an síniú, ach ní ghlactar leis mar shíniú lánbhailí.',
+    'Úsáideann sé seanalgartam (SHA-1, nó RSA le heochair faoi bhun 1024 giotán) nach meastar a bheith slán a thuilleadh: seiceáiltear an síniú, ach ní ghlactar leis mar shíniú lánbhailí.',
   'pdf.verify.reason.revocado': 'Bhí teastas an tsínitheora cúlghairthe ag an am ábhartha.',
   'pdf.verify.reason.formulario_relleno': 'Tar éis an tsínithe, níor líonadh ach réimsí foirme.',
+  'pdf.verify.trust': 'Muinín as an sínitheoir: {source}',
+  'pdf.verify.trustTimestamp': 'Muinín as an stampa ama: {source}',
+  'pdf.verify.source.anchors': 'deimhnithe iontaofa cumraithe',
+  'pdf.verify.source.eu': 'liosta muiníne an AE ({country}, {provider}, {service})',
+  'pdf.verify.source.system': 'fréamhdheimhniú an chórais',
+  'pdf.verify.source.stale':
+    'Ba cheart go mbeadh an liosta náisiúnta ({country}) athnuaite cheana féin.',
+  'pdf.verify.qualified': 'Síniú cáilithe de réir liosta muiníne an AE.',
+  'pdf.verify.euList.copy': 'Liosta muiníne an AE: cóip ó {date}.',
+  'pdf.verify.euList.stale':
+    'Liosta muiníne an AE: ba cheart go mbeadh an chóip ó {date} athnuaite cheana féin.',
+  'pdf.verify.euList.offline':
+    'Liosta muiníne an AE: níorbh fhéidir í a athnuachan; tá an chóip shábháilte ó {date} in úsáid.',
+  'pdf.verify.euList.none':
+    'Tá liosta muiníne an AE cumasaithe, ach níl aon chóip fhíoraithe ann fós, mar sin níor cuireadh san áireamh í.',
+  'pdf.verify.euList.out': 'Liostaí náisiúnta nárbh fhéidir a fhíorú: {countries}.',
   'pdf.verify.reason.sin_atributos':
     'Níl aon tréithe sínithe ag an síniú (gan am ná cineál ábhair sínithe).',
   'pdf.verify.certificate': '{subject}, arna eisiúint ag {issuer}',
@@ -2540,6 +2566,26 @@ export const ga: AppCatalog<typeof en> = {
   'pdf.verify.noTimestamp': 'Gan stampa ama',
   'pdf.verify.notRevoked':
     'Níor cúlghaireadh é, de réir na sonraí bailíochtaithe atá leabaithe sa doiciméad ({date}).',
+  'pdf.verify.notRevokedOnline': 'Seiceáilte ar líne: níor cúlghaireadh é ({source}, {date}).',
+  'pdf.verify.revokedEmbedded':
+    'Cúlghaireadh é ar {date}, de réir na sonraí bailíochtaithe atá leabaithe sa doiciméad.',
+  'pdf.verify.revokedOnline': 'Seiceáilte ar líne: cúlghaireadh é ar {date} ({source}).',
+  'pdf.verify.revocationUnchecked':
+    'Níorbh fhéidir a sheiceáil ar líne an bhfuil an teastas cúlghairthe. Ní fhágann sé sin an síniú neamhbhailí.',
+  'pdf.verify.revocationOnline':
+    "Mura bhfuil na sonraí cúlghairme sa doiciméad, fiafraítear ar líne den údarás a d'eisigh an teastas (OCSP, CRL).",
+  'pdf.verify.revocationReason.clave_comprometida':
+    'Cúis: cuireadh eochair an tsínitheora i mbaol.',
+  'pdf.verify.revocationReason.autoridad_comprometida':
+    'Cúis: cuireadh an t-údarás eisiúna i mbaol.',
+  'pdf.verify.revocationReason.afiliacion_cambiada':
+    "Cúis: d'athraigh sonraí nó cleamhnacht an tsealbhóra.",
+  'pdf.verify.revocationReason.sustituido': 'Cúis: cuireadh teastas eile in ionad an teastais.',
+  'pdf.verify.revocationReason.cese_de_actividad': 'Cúis: scor gníomhaíochta.',
+  'pdf.verify.revocationReason.suspendido': 'Cúis: tá an teastas ar fionraí.',
+  'pdf.verify.revocationReason.privilegio_retirado': 'Cúis: baineadh pribhléid den sealbhóir.',
+  'pdf.verify.revocationReason.autoridad_atributos_comprometida':
+    'Cúis: cuireadh an t-údarás tréithe i mbaol.',
   'pdf.verify.changesAllowed':
     'Ina dhiaidh sin, níor cuireadh ach sínithe eile nó sonraí bailíochtaithe leis.',
   'pdf.verify.changesPages': 'Athraithe tar éis é a shíniú: leathanaigh {pages}.',
@@ -2569,6 +2615,13 @@ export const ga: AppCatalog<typeof en> = {
   'pdf.signatures.invalidate.confirm':
     'Tá an doiciméad seo sínithe agus ní féidir an t-athrú seo a chur leis gan teagmháil leis an ábhar sínithe: má leanann tú ar aghaidh, ní bheidh na sínithe bailí a thuilleadh. Sábháil mar sin féin?',
   'pdf.signatures.invalidate.apply': 'Sábháil agus cuir na sínithe ó bhail',
+  'pdf.error.letterUnavailable':
+    'Tá litreacha sa téacs seo nach féidir a scríobh anseo gan iad a athrú (scripteanna ó dheis go clé nó le litreacha ceangailte). Cuir in eagar é sa ríomhchlár inar cruthaíodh an doiciméad.',
+  'pdf.redact.unreadable.confirm':
+    'Ní féidir íomhá sa limistéar le dubhú a léamh picteilín ar phicteilín, mar sin ní féidir í a bhaint ach ina hiomláine, agus fágfar dronuilleog dhubh ina háit. An bhfuil tú ag iarraidh an íomhá iomlán a bhaint?',
+  'pdf.redact.unreadable.apply': 'Bain an íomhá iomlán',
+  'pdf.saved.lettersSubstituted': 'Litreacha i gcló ionaid: {count}',
+  'pdf.saved.imagesRemoved': 'Íomhánna a baineadh ina n-iomláine: {count}',
   'pdf.redact.clear': 'Glan na marcanna',
   'pdf.redact.confirm':
     'Scriosann ceilt gach rud faoi na limistéir sin ón gcomhad – téacs, íomhánna agus líníochtaí: ní féidir iad a aisghabháil, a chuardach ná a chóipeáil. Sábháiltear an toradh mar chomhad nua agus fágtar an bunleagan mar atá. Lean ar aghaidh?',
@@ -2654,6 +2707,16 @@ export const ga: AppCatalog<typeof en> = {
     'Iarratas scríofa sa chomhad iad na ceadanna, ní glas: is féidir le duine ar bith atá in ann an doiciméad a oscailt neamhaird a dhéanamh díobh. Is é an pasfhocal oscailte an chuid a chosnaíonn i ndáiríre.',
   'pdf.dialog.proteger.metadata': 'Cad a iompraíonn an comhad seo leis',
   'pdf.dialog.proteger.clean': 'Bain na meiteashonraí',
+  // Proteger con certificado: los destinatarios en vez de una contraseña.
+  'pdf.dialog.proteger.modo.contrasena': 'Le pasfhocal',
+  'pdf.dialog.proteger.modo.certificado': 'Le deimhnithe',
+  'pdf.dialog.proteger.recipients': 'Cé a bheidh in ann é a oscailt',
+  'pdf.dialog.proteger.recipientsHelp':
+    'Roghnaigh deimhniú (.cer, .crt nó .pem) gach duine. Ní bheidh ach iadsan in ann é a oscailt, gach duine lena .p12 féin: níl aon phasfhocal le roinnt. Cuir do cheann féin leis freisin más mian leat é a oscailt tú féin.',
+  'pdf.dialog.proteger.notCertificate': 'Ní deimhniú é “{v}”: roghnaigh comhad .cer, .crt nó .pem.',
+  'pdf.dialog.proteger.removeRecipient': 'Bain {v}',
+  'pdf.dialog.proteger.certTruth':
+    'Is iarratas scríofa sa chomhad iad na ceadanna, ní glas: is féidir le duine ar bith ar féidir leis an doiciméad a oscailt neamhaird a dhéanamh díobh. Is é an rud a chosnaíonn i ndáiríre é ná nach n-osclaíonn ach na deimhnithe seo é.',
   'pdf.dialog.firmar.title': 'Sínigh le deimhniú',
   'pdf.dialog.firmar.sistema.buscar': 'Úsáid deimhniú ón ríomhaire seo nó ó chárta',
   'pdf.dialog.firmar.sistema.buscando': 'Deimhnithe á lorg…',
@@ -2930,7 +2993,15 @@ export const ga: AppCatalog<typeof en> = {
   'pdf.edit.fits': 'Luíonn sé i {pt} pt',
   'pdf.edit.unknownLettersShort': 'litreacha anaithnide',
   'pdf.error.xfaDynamic':
-    'Is foirm dhinimiciúil XFA (LiveCycle) í seo: gineann an léitheoir a leathanaigh agus ní féidir í a líonadh anseo.',
+    'Ní féidir an fhoirm dhinimiciúil XFA seo (LiveCycle) a líonadh anseo: níorbh fhéidir aon réimse dá teimpléad a léamh.',
+  'pdf.error.fieldInvalid':
+    'Ní ghlacann an fhoirm le ceann de na luachanna: tá an réimse marcáilte.',
+  'pdf.fields.invalid': 'Ní ghlacann an fhoirm leis an luach seo.',
+  'pdf.fields.invalid.format': 'Níl sé san fhormáid a iarrann an fhoirm.',
+  'pdf.fields.invalid.range': 'Caithfidh sé a bheith idir {min} agus {max}.',
+  'pdf.fields.invalid.min': 'Caithfidh sé a bheith {min} nó níos mó.',
+  'pdf.fields.invalid.max': 'Caithfidh sé a bheith {max} nó níos lú.',
+  'pdf.fields.hint': 'Mar shampla: {example}',
   'pdf.error.unknownLetters':
     'Ní insíonn cló an téacs seo cé na litreacha a úsáideann sé, mar sin ní féidir é a athscríobh. Is féidir é a scriosadh.',
   'pdf.edit.subsetShort': 'cló fo-thacair',
@@ -3374,6 +3445,14 @@ export const ga: AppCatalog<typeof en> = {
   'pdf.attachments.save': 'Sábháil an comhad',
   'pdf.attachments.saving': 'Á shábháil…',
   'pdf.attachments.failed': 'Níorbh fhéidir {name} a bhaint amach.',
+  'pdf.panel.portfolio': 'Punann',
+  'pdf.portfolio.note':
+    'Is punann PDF é seo: is iad na comhaid atá ann atá tábhachtach. Is é an leathanach a thaispeántar a chlúdach.',
+  'pdf.portfolio.initial': 'Doiciméad tosaigh',
+  'pdf.portfolio.emptyFolder': 'Fillteán folamh',
+  'pdf.attachments.open': 'Oscail',
+  'pdf.attachments.openHint':
+    'Sábhálann sé cóip i bhfillteán PDF do Drive agus osclaíonn sé anseo í.',
   'pdf.detect.help':
     'Níl aon réimsí inlíonta san fhoirm seo. Is féidir le Sytue iad a aimsiú ó na línte agus na boscaí atá tarraingthe ar an leathanach.',
   'pdf.detect.run': 'Aimsigh réimsí ar leathanach {n}',
@@ -3385,6 +3464,7 @@ export const ga: AppCatalog<typeof en> = {
   'pdf.detect.unnamed': '(gan lipéad)',
   'pdf.detect.failed': 'Níorbh fhéidir na réimsí a lorg.',
   'pdf.fields.export': 'Easpórtáil na sonraí',
+  'pdf.fields.reset': 'Athshocraigh',
   'pdf.fields.import': 'Iompórtáil sonraí…',
   'pdf.fields.imported': 'Iompórtáladh na sonraí',
   'pdf.meta.editTitle': 'Ceartaigh airíonna an doiciméid',
@@ -3406,6 +3486,21 @@ export const ga: AppCatalog<typeof en> = {
     other:
       'Beidh {count} acu cúng: níl athshreabhadh ag PDF, mar sin brúitear téacs níos faide isteach sa bhearna chéanna.',
   },
+  // Validación a largo plazo (PAdES B-LT/B-LTA) desde el panel de firmas.
+  'pdf.ltv.title': 'Bailíochtú fadtéarmach',
+  'pdf.ltv.help':
+    'Stórálann sé sa PDF an méid atá ag teastáil chun na sínithe a sheiceáil i gceann blianta gan nasc: slabhra na dteastas agus ar cúlghaireadh iad (PAdES B-LT). Ní athraítear a bhfuil sínithe.',
+  'pdf.ltv.stamp': 'Cuir stampa ama ó {authority} ar an doiciméad freisin (B-LTA)',
+  'pdf.ltv.run': 'Cuir bailíochtú fadtéarmach leis',
+  'pdf.saved.ltv': 'Sínithe le bailíochtú fadtéarmach: {count}',
+  'pdf.saved.ltv.asked': 'Stádais chúlghairme a seiceáladh ar líne: {count}',
+  'pdf.saved.ltv.missing': 'Teastais gan stádas cúlghairme: {count}',
+  'pdf.saved.ltv.offline': 'Tá seiceáil chúlghairme ar líne múchta sa suiteáil seo',
+  'pdf.saved.ltv.stamped': 'Stampa ama curtha ar an doiciméad (B-LTA)',
+  'pdf.error.noSignatures': 'Níl aon síniú sa doiciméad seo ar féidir bailíochtú a chur leis.',
+  'pdf.error.timestampUnconfigured': 'Níl údarás stampála ama sa suiteáil seo.',
+  'pdf.error.timestampUnavailable':
+    'Níor fhreagair an t-údarás stampála ama. Bain triail eile as ar ball.',
   'pdf.saved.pdfa.lost':
     'Ní PDF/A an doiciméad a thuilleadh: ní chomhlíonann an t-athrú seo an caighdeán cartlainne, mar sin baineadh an marc',
   'pdf.saved.pdfa.downgraded':

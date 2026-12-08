@@ -162,6 +162,12 @@ func toAPIError(err error) error {
 		return httpx.ErrConflict.WithCode("encrypted_client_required").WithMessage("Open an encrypted Rooms client to perform this action.")
 	case errors.Is(err, domain.ErrRecoveryEscrowRetired):
 		return httpx.NewError(http.StatusGone, "recovery_key_escrow_retired", "Recovery keys are no longer escrowed in clear. Wrap them on the device.")
+	case errors.Is(err, domain.ErrMatrixStorageProductRetired):
+		// ADR 0091: el producto dejó Matrix. El 410 de los servicios de registros,
+		// con su mensaje para apps antiguas («actualiza: tus datos siguen en el
+		// servidor»). Sirve también a las rutas internas: para callaccess no es un 204
+		// ni un 409 de Mail, así que el aviso o la entrega se quedan en el servidor.
+		return httpx.ErrPrivateStorageMatrixRetired
 	case errors.Is(err, domain.ErrMatrixUnavailable):
 		return httpx.ErrUnavailable.WithCode("encrypted_messaging_unavailable").WithMessage("Encrypted messaging is unavailable. Try again.")
 	case errors.Is(err, service.ErrRoomsIntegrationUnavailable):

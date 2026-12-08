@@ -553,6 +553,7 @@ export function Launcher({
           pasos={primerosPasos}
           clave={clavePasos}
           org={orgTeselas ?? null}
+          recuperacionFija={cuentaPersonal}
         />
       ) : null}
 

@@ -51,6 +51,7 @@ import {
   type EstadoOCR,
   type Fragmento,
   type Adjunto,
+  type Portfolio,
   type Coincidencia,
   type PropuestaCampo,
   type Marcador,
@@ -59,8 +60,12 @@ import {
   type InformeArchivo,
 } from './api';
 import { useFuentePdf } from './fuente';
+import { subirPdf } from './crear';
+import { esInicial, esPdf, idDeAdjunto, lineasDeColumnas, porCarpetas } from './portfolio.js';
 import { MASCARA_SCROLL_X, useScrollRestante, useTablist } from '@sytue/ui';
 import { r } from '../lib/rutas.js';
+import { leerBase64 } from '../lib/base64';
+import { certificadosEnPEM } from '../lib/certificados';
 import { HERRAMIENTAS_NACIONALES, LISTA_DE_CONFIANZA_UE, herramientaDe } from './firmaNacional.js';
 import { extractoLegible, sinCapaDeTexto as esEscaneo } from './extracto.js';
 import {
@@ -80,16 +85,28 @@ import { PedirFirma } from './PedirFirma';
 import { LienzoDeFirma } from './LienzoDeFirma';
 import { Versiones } from './Versiones';
 import { CompararVisual } from './CompararVisual';
+import { selloDisponible, type SelloDisponible } from './dispositivo/sello';
 import {
+  avisoDeListaUE,
+  claveDelPieDeRevocacion,
   claveDeMotivo,
   claveDeVeredicto,
   fechaCorta,
+  lineasDeRevocacion,
   rangoDePaginas,
+  textoDeFuente,
   tonoDeVeredicto,
   type FirmaVerificada,
   type InformeVerificacion,
 } from './verificacion.js';
-import { conOpcionDeLista, elegidasDeLista } from './campos.js';
+import {
+  campoRechazado,
+  conOpcionDeLista,
+  elegidasDeLista,
+  reparoDeValor,
+  restablecerCampos,
+  type Reparo,
+} from './campos.js';
 import { esLegible, juntar, MAX_PAGINAS, paginasALeer, type PaginaLeida } from './ocr.js';
 
 /**
@@ -143,8 +160,13 @@ export type Dialogo =
   | 'herramientas'
   | 'versiones';
 
-/** Devuelve si el cambio se llegó a aplicar. */
-export type Aplicar = (cuerpo: Record<string, unknown>, mensaje: string) => Promise<boolean>;
+/** Devuelve si el cambio se llegó a aplicar. `alFallar` recibe el error de un
+ *  cambio que no se aplicó, para quien tenga algo que señalar (un campo). */
+export type Aplicar = (
+  cuerpo: Record<string, unknown>,
+  mensaje: string,
+  alFallar?: (e: unknown) => void,
+) => Promise<boolean>;
 
 /**
  * Las imágenes de la página: sustituir una por otra, o quitarla.
@@ -393,19 +415,28 @@ function claveDeTipoCampo(tipo: string): DocsKey {
  * Existe porque una factura electrónica ES esto: un PDF con su XML incrustado
  * (Factur-X, ZUGFeRD). Sin panel, ese XML está en el documento, ocupa su tamaño
  * y no hay forma de sacarlo.
+ *
+ * En una cartera PDF (`portfolio`) los ficheros son el documento y su página es
+ * una portada: van por carpetas, con las columnas que puso su autor y en su orden
+ * (`portfolio.ts`). Un PDF de dentro se abre aquí dejando una copia en la carpeta
+ * PDF de Drive, que es como se abre lo que no está en Drive; con el PDF en la
+ * bóveda no se ofrece, porque esa copia saldría de ella.
  */
 function Adjuntos({
   adjuntos,
+  portfolio,
   path,
   clave,
   t,
 }: {
   adjuntos: Adjunto[];
+  portfolio: Portfolio | null | undefined;
   path: string;
   clave: string;
   t: ReturnType<typeof docsT>;
 }) {
   const [bajando, setBajando] = useState('');
+  const [abriendo, setAbriendo] = useState('');
   const [error, setError] = useState('');
   const fuente = useFuentePdf(path);
 
@@ -414,41 +445,93 @@ function Adjuntos({
   }
 
   const bajar = (a: Adjunto): void => {
-    setBajando(a.nombre);
+    setBajando(idDeAdjunto(a));
     setError('');
     void fuente
-      .adjunto(a.nombre, clave || undefined)
+      .adjunto(a.nombre, clave || undefined, a.cual)
       .then((blob) => descargarBlob(blob, a.nombre))
       .catch(() => setError(t('pdf.attachments.failed', { name: a.nombre })))
       .finally(() => setBajando(''));
   };
 
+  const abrir = (a: Adjunto): void => {
+    setAbriendo(idDeAdjunto(a));
+    setError('');
+    void fuente
+      .adjunto(a.nombre, clave || undefined, a.cual)
+      .then((blob) => subirPdf(a.nombre, blob))
+      .then((ruta) => {
+        location.href = r(`/pdf?path=${encodeURIComponent(ruta)}`);
+      })
+      .catch(() => {
+        setError(t('pdf.open.failed'));
+        setAbriendo('');
+      });
+  };
+
+  const locale = documentLocale();
+  const ocupado = bajando !== '' || abriendo !== '';
+  const boton =
+    'border-border text-text sytue-focus-ring text-2xs rounded-control border px-2 py-1 disabled:opacity-40';
+  const ficha = (a: Adjunto) => (
+    <li key={idDeAdjunto(a)} class="border-border rounded-md border p-2">
+      <p class="text-text truncate text-xs font-medium" title={a.nombre}>
+        {a.nombre}
+      </p>
+      {esInicial(a, portfolio) && (
+        <p class="text-primary-text text-2xs font-medium">{t('pdf.portfolio.initial')}</p>
+      )}
+      {a.descripcion && <p class="sytue-meta-dense truncate">{a.descripcion}</p>}
+      <p class="sytue-meta-dense">
+        {formatBytes(locale, a.tamano_bytes)}
+        {a.tipo ? ` · ${a.tipo}` : ''}
+        {a.pagina >= 0 ? ` · ${t('pdf.page.n', { n: a.pagina + 1 })}` : ''}
+      </p>
+      {lineasDeColumnas(a, portfolio?.columnas, locale).map((linea) => (
+        <p key={linea} class="sytue-meta-dense truncate" title={linea}>
+          {linea}
+        </p>
+      ))}
+      <div class="mt-1.5 flex flex-wrap gap-1.5">
+        <button type="button" disabled={ocupado} onClick={() => bajar(a)} class={boton}>
+          {bajando === idDeAdjunto(a) ? t('pdf.attachments.saving') : t('pdf.attachments.save')}
+        </button>
+        {!fuente.local && esPdf(a) && (
+          <button
+            type="button"
+            disabled={ocupado}
+            onClick={() => abrir(a)}
+            title={t('pdf.attachments.openHint')}
+            class={boton}
+          >
+            {abriendo === idDeAdjunto(a) ? t('pdf.working') : t('pdf.attachments.open')}
+          </button>
+        )}
+      </div>
+    </li>
+  );
+
   return (
     <div class="flex flex-col gap-1.5">
+      {portfolio && <p class="text-text-subtle text-2xs px-1">{t('pdf.portfolio.note')}</p>}
       {error !== '' && <p class="text-danger-text text-2xs px-1">{error}</p>}
-      <ul class="m-0 flex list-none flex-col gap-1.5 p-0">
-        {adjuntos.map((a) => (
-          <li key={a.nombre} class="border-border rounded-md border p-2">
-            <p class="text-text truncate text-xs font-medium" title={a.nombre}>
-              {a.nombre}
-            </p>
-            {a.descripcion && <p class="sytue-meta-dense truncate">{a.descripcion}</p>}
-            <p class="sytue-meta-dense">
-              {formatBytes(documentLocale(), a.tamano_bytes)}
-              {a.tipo ? ` · ${a.tipo}` : ''}
-              {a.pagina >= 0 ? ` · ${t('pdf.page.n', { n: a.pagina + 1 })}` : ''}
-            </p>
-            <button
-              type="button"
-              disabled={bajando !== ''}
-              onClick={() => bajar(a)}
-              class="border-border text-text sytue-focus-ring text-2xs rounded-control mt-1.5 border px-2 py-1 disabled:opacity-40"
+      {porCarpetas(adjuntos, portfolio).map((g) => (
+        <section key={g.carpeta} class="flex flex-col gap-1.5">
+          {g.carpeta !== '' && (
+            <h3
+              class="text-text-subtle text-2xs m-0 mt-1 truncate px-1 font-medium"
+              title={g.carpeta}
             >
-              {bajando === a.nombre ? t('pdf.attachments.saving') : t('pdf.attachments.save')}
-            </button>
-          </li>
-        ))}
-      </ul>
+              {g.carpeta.split('/').join(' › ')}
+            </h3>
+          )}
+          {g.adjuntos.length === 0 ? (
+            <p class="text-text-subtle text-2xs m-0 px-1">{t('pdf.portfolio.emptyFolder')}</p>
+          ) : (
+            <ul class="m-0 flex list-none flex-col gap-1.5 p-0">{g.adjuntos.map(ficha)}</ul>
+          )}
+        </section>
+      ))}
     </div>
   );
 }
@@ -710,7 +793,10 @@ export function PanelLateral({
       ? [
           {
             id: 'adjuntos' as const,
-            clave: 'pdf.panel.attachments' as DocsKey,
+            // En una cartera PDF los adjuntos son el documento: se llaman como ella.
+            clave: (contenido.portfolio
+              ? 'pdf.panel.portfolio'
+              : 'pdf.panel.attachments') as DocsKey,
             n: contenido.adjuntos.length,
           },
         ]
@@ -821,7 +907,13 @@ export function PanelLateral({
             />
           )}
           {panel === 'adjuntos' && (
-            <Adjuntos adjuntos={contenido.adjuntos ?? []} path={path} clave={clave} t={t} />
+            <Adjuntos
+              adjuntos={contenido.adjuntos ?? []}
+              portfolio={contenido.portfolio}
+              path={path}
+              clave={clave}
+              t={t}
+            />
           )}
           {panel === 'miniaturas' && (
             <Miniaturas
@@ -853,7 +945,16 @@ export function PanelLateral({
               trabajando={trabajando}
             />
           )}
-          {panel === 'firmas' && <Firmas contenido={contenido} t={t} path={path} clave={clave} />}
+          {panel === 'firmas' && (
+            <Firmas
+              contenido={contenido}
+              t={t}
+              path={path}
+              clave={clave}
+              onAplicar={onAplicar}
+              trabajando={trabajando}
+            />
+          )}
           {panel === 'editar' && (
             <Editar
               t={t}
@@ -1254,7 +1355,13 @@ function Campos({
   trabajando: boolean;
 }) {
   const campos = (contenido.campos ?? []).filter((c) => c.tipo !== 'boton');
+  // Los botones «Borrar» del propio impreso: su ResetForm hace lo que en Acrobat.
+  const botonesRestablecer = (contenido.campos ?? []).filter(
+    (c) => c.tipo === 'boton' && c.restablece,
+  );
   const [valores, setValores] = useState<Record<string, string>>({});
+  // El campo que el motor no admitió al guardar: se señala ese, no el formulario.
+  const [rechazo, setRechazo] = useState<{ campo: string; aviso: string } | null>(null);
   const entradaDatos = useRef<HTMLInputElement>(null);
   const fuente = useFuentePdf(path);
   // Antes de cualquier `return` condicional: aplanar destruye los campos
@@ -1265,6 +1372,7 @@ function Campos({
     const inicial: Record<string, string> = {};
     for (const c of campos) inicial[c.nombre] = c.valor ?? '';
     setValores(inicial);
+    setRechazo(null);
     // Solo al cambiar el documento: reescribir en cada tecleo perdería lo escrito.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contenido]);
@@ -1287,7 +1395,10 @@ function Campos({
             cambiados[c.nombre] = valores[c.nombre] ?? '';
         }
         if (Object.keys(cambiados).length === 0) return;
-        void onAplicar({ op: 'rellenar', datos: cambiados }, t('pdf.saved.filled'));
+        setRechazo(null);
+        void onAplicar({ op: 'rellenar', datos: cambiados }, t('pdf.saved.filled'), (e) =>
+          setRechazo(campoRechazado(e)),
+        );
       }}
     >
       {!puede && (
@@ -1303,7 +1414,13 @@ function Campos({
           key={c.nombre}
           campo={c}
           valor={valores[c.nombre] ?? ''}
-          onValor={(v) => setValores((prev) => ({ ...prev, [c.nombre]: v }))}
+          onValor={(v) => {
+            setValores((prev) => ({ ...prev, [c.nombre]: v }));
+            if (rechazo?.campo === c.nombre) setRechazo(null);
+          }}
+          rechazo={
+            rechazo?.campo === c.nombre ? rechazo.aviso || t('pdf.fields.invalid') : undefined
+          }
           onIrA={() => onIrA(c.pagina + 1)}
           t={t}
         />
@@ -1360,6 +1477,7 @@ function Campos({
                 onAplicar(
                   { op: 'importar-datos', ...datos, sufijo: t('pdf.suffix.form') },
                   t('pdf.fields.imported'),
+                  (e) => setRechazo(campoRechazado(e)),
                 ),
               );
           }}
@@ -1385,6 +1503,27 @@ function Campos({
           {t('pdf.fields.flatten')}
         </button>
       </div>
+      {/* Debajo de las acciones: «Restablecer» y los botones «Borrar» del propio
+          impreso, cuyo ResetForm hace lo que en Acrobat. */}
+      <div class="flex flex-wrap gap-2">
+        {[
+          { rotulo: t('pdf.fields.reset'), accion: {} },
+          ...botonesRestablecer.map((b) => ({
+            rotulo: b.etiqueta || b.nombre.split('.').pop() || b.nombre,
+            accion: b.restablece,
+          })),
+        ].map(({ rotulo, accion }, i) => (
+          <button
+            key={i}
+            type="button"
+            disabled={trabajando}
+            onClick={() => setValores((prev) => restablecerCampos(campos, prev, accion))}
+            class="border-border text-text sytue-focus-ring rounded-control border px-2 py-1.5 text-xs disabled:opacity-40"
+          >
+            {rotulo}
+          </button>
+        ))}
+      </div>
       {dialogoAplanar}
     </form>
   );
@@ -1395,18 +1534,30 @@ export function CampoEditable({
   valor,
   onValor,
   onIrA,
+  rechazo,
   t,
 }: {
   campo: Campo;
   valor: string;
   onValor: (v: string) => void;
   onIrA: () => void;
+  /** Lo que dijo el motor al no admitir el valor guardado. */
+  rechazo?: string | undefined;
   t: ReturnType<typeof docsT>;
 }) {
   const id = `campo-${campo.nombre}`;
   const etiqueta = campo.etiqueta || campo.nombre;
+  // Solo de lo que se ha cambiado: un valor que ya traía el documento no se
+  // comprueba al guardar, y avisar de él sería pedir arreglar lo que nadie tocó.
+  const reparo = valor !== (campo.valor ?? '') ? reparoDeValor(campo.formato, valor) : null;
+  const problema = rechazo ?? (reparo ? textoDeReparo(reparo, campo, t) : '');
+  const pista = campo.formato?.ejemplo
+    ? t('pdf.fields.hint', { example: campo.formato.ejemplo })
+    : '';
+  const ayuda = problema || pista ? `${id}-ayuda` : undefined;
   const comun =
-    'border-border bg-surface text-text sytue-focus-ring w-full rounded-md border px-2 py-1 text-xs disabled:opacity-50';
+    'border-border bg-surface text-text sytue-focus-ring w-full rounded-md border px-2 py-1 text-xs disabled:opacity-50' +
+    (problema ? ' border-danger-text' : '');
 
   return (
     <div>
@@ -1483,6 +1634,8 @@ export function CampoEditable({
           value={valor}
           disabled={campo.solo_lectura}
           onInput={(e) => onValor((e.target as HTMLTextAreaElement).value)}
+          aria-invalid={problema ? true : undefined}
+          aria-describedby={ayuda}
           class={comun}
         />
       ) : (
@@ -1493,11 +1646,40 @@ export function CampoEditable({
           // Un campo calculado lo pone el motor al rellenar: escribir en él no sirve.
           disabled={campo.solo_lectura || campo.tipo === 'firma' || campo.calculado}
           onInput={(e) => onValor((e.target as HTMLInputElement).value)}
+          aria-invalid={problema ? true : undefined}
+          aria-describedby={ayuda}
           class={comun}
         />
       )}
+      {problema ? (
+        <p id={ayuda} role="alert" class="text-danger-text text-2xs mt-0.5">
+          {problema}
+        </p>
+      ) : (
+        pista && (
+          <p id={ayuda} class="text-text-muted text-2xs mt-0.5">
+            {pista}
+          </p>
+        )
+      )}
     </div>
   );
+}
+
+/** El aviso al vuelo, con el rango en el número del idioma de la pantalla. */
+function textoDeReparo(reparo: Reparo, campo: Campo, t: ReturnType<typeof docsT>): string {
+  const n = (v: number | undefined) => (v === undefined ? '' : v.toLocaleString(documentLocale()));
+  const rango = { min: n(campo.formato?.minimo), max: n(campo.formato?.maximo) };
+  switch (reparo) {
+    case 'formato':
+      return t('pdf.fields.invalid.format');
+    case 'rango':
+      return t('pdf.fields.invalid.range', rango);
+    case 'minimo':
+      return t('pdf.fields.invalid.min', rango);
+    case 'maximo':
+      return t('pdf.fields.invalid.max', rango);
+  }
 }
 
 function Firmas({
@@ -1505,22 +1687,34 @@ function Firmas({
   t,
   path,
   clave,
+  onAplicar,
+  trabajando,
 }: {
   contenido: Contenido;
   t: ReturnType<typeof docsT>;
   path: string;
   clave: string;
+  onAplicar: Aplicar;
+  trabajando: boolean;
 }) {
   const firmas = contenido.firmas ?? [];
   const [informe, setInforme] = useState<InformeVerificacion | null>(null);
   const [estado, setEstado] = useState<'listo' | 'trabajando' | 'error'>('listo');
   const fuente = useFuentePdf(path);
 
-  // Otro documento, otro informe: el de uno no puede quedar pegado al siguiente.
+  // Otro documento, otro informe: el de uno no puede quedar pegado al siguiente. Y
+  // el mismo documento vuelto a leer (tras añadirle la validación a largo plazo)
+  // tampoco: el informe de antes ya no dice lo que hay dentro.
   useEffect(() => {
     setInforme(null);
     setEstado('listo');
-  }, [path]);
+  }, [path, contenido]);
+
+  // Con el PDF en la bóveda no: la revocación se pregunta desde el servidor, que no
+  // ve el documento (ADR 0086).
+  const ltv = !fuente.local && (
+    <ValidacionLargoPlazo t={t} onAplicar={onAplicar} trabajando={trabajando} />
+  );
 
   // Verificar cuesta —cada firma resume el fichero entero—, así que es un botón
   // y no algo que corra al abrir el panel.
@@ -1536,15 +1730,29 @@ function Firmas({
   };
 
   if (informe?.firmas?.length) {
+    // Con la lista de la UE activada, su línea dice de cuándo es la copia (o que
+    // aún no hay ninguna y no se ha usado) en lugar del «sin lista de confianza».
+    const listaUE = avisoDeListaUE(informe.lista_ue, documentLocale());
+    const fuera = informe.lista_ue?.fuera ?? [];
     return (
       <div class="flex flex-col gap-2">
         {informe.firmas.map((f, i) => (
           <FirmaVerificadaFicha key={i} f={f} t={t} />
         ))}
-        {!informe.anclas && <p class="text-text-muted text-2xs">{t('pdf.verify.noAnchors')}</p>}
+        {listaUE ? (
+          <p class="text-text-muted text-2xs">{t(listaUE.clave, listaUE.vars)}</p>
+        ) : (
+          !informe.anclas && <p class="text-text-muted text-2xs">{t('pdf.verify.noAnchors')}</p>
+        )}
+        {fuera.length > 0 && (
+          <p class="text-text-muted text-2xs">
+            {t('pdf.verify.euList.out', { countries: fuera.join(', ') })}
+          </p>
+        )}
         <p class="text-text-subtle border-border text-2xs mt-1 border-t pt-2">
-          {t('pdf.verify.revocation')}
+          {t(claveDelPieDeRevocacion(informe))}
         </p>
+        {ltv}
       </div>
     );
   }
@@ -1584,9 +1792,67 @@ function Firmas({
           <p class="text-text-subtle border-border text-2xs mt-1 border-t pt-2">
             {t('pdf.signatures.disclaimer')}
           </p>
+          {ltv}
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * «Añadir validación a largo plazo», el botón de Acrobat y de Foxit: el servicio
+ * anexa la cadena y la revocación de cada firma en un /DSS (PAdES B-LT) y, si hay
+ * autoridad de sellado y se pide, un sello de documento que lo cubre (B-LTA). Lo
+ * firmado no cambia —todo va detrás—, así que se queda en el mismo fichero.
+ */
+function ValidacionLargoPlazo({
+  t,
+  onAplicar,
+  trabajando,
+}: {
+  t: ReturnType<typeof docsT>;
+  onAplicar: Aplicar;
+  trabajando: boolean;
+}) {
+  const [sello, setSello] = useState<SelloDisponible | null>(null);
+  const [sellar, setSellar] = useState(false);
+
+  // Si hay autoridad de sellado se sabe ANTES de pulsar: sin ella, la casilla no sale.
+  useEffect(() => {
+    const vida = new AbortController();
+    void selloDisponible(vida.signal).then((s) => {
+      if (!vida.signal.aborted) setSello(s);
+    });
+    return () => vida.abort();
+  }, []);
+
+  return (
+    <section class="border-border flex flex-col gap-2 border-t pt-3">
+      <h3 class="text-text text-xs font-medium">{t('pdf.ltv.title')}</h3>
+      <p class="text-text-muted text-2xs">{t('pdf.ltv.help')}</p>
+      {sello?.disponible && (
+        <label class="text-text flex items-center gap-2 text-xs">
+          <Checkbox
+            checked={sellar}
+            onChange={(e) => setSellar((e.target as HTMLInputElement).checked)}
+          />
+          {t('pdf.ltv.stamp', { authority: sello.autoridad })}
+        </label>
+      )}
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={trabajando}
+        onClick={() =>
+          void onAplicar(
+            { op: 'validacion', ...(sellar ? { campos: { sellar: '1' } } : {}) },
+            t('pdf.saved.annotated'),
+          )
+        }
+      >
+        {t('pdf.ltv.run')}
+      </Button>
+    </section>
   );
 }
 
@@ -1598,6 +1864,11 @@ function FirmaVerificadaFicha({ f, t }: { f: FirmaVerificada; t: ReturnType<type
   const color =
     tono === 'ok' ? 'text-success-text' : tono === 'peligro' ? 'text-danger-text' : 'text-text';
   const paginas = f.cambios.paginas ?? [];
+  // Quién respalda al firmante y a la autoridad del sello: la confianza sin su
+  // porqué no deja distinguir unas anclas propias de la lista de la UE.
+  const fuente = f.confianza === 'confiable' ? textoDeFuente(f.fuente_confianza) : null;
+  const fuenteSello =
+    f.sello?.integro && f.sello.confianza === 'confiable' ? textoDeFuente(f.sello.fuente) : null;
   return (
     <div class="border-border rounded-md border p-2">
       <p class={`text-xs font-medium ${color}`}>{t(claveDeVeredicto(f.veredicto))}</p>
@@ -1622,6 +1893,19 @@ function FirmaVerificadaFicha({ f, t }: { f: FirmaVerificada; t: ReturnType<type
           </p>
         </>
       )}
+      {fuente && (
+        <p class="text-text-subtle text-2xs break-words">
+          {t('pdf.verify.trust', { source: t(fuente.clave, fuente.vars) })}
+        </p>
+      )}
+      {fuente && f.nivel === 'cualificada' && (
+        <p class="text-text-muted text-2xs">{t('pdf.verify.qualified')}</p>
+      )}
+      {fuente && f.fuente_confianza?.copia_caducada && (
+        <p class="text-text-muted text-2xs">
+          {t('pdf.verify.source.stale', { country: f.fuente_confianza.pais ?? '' })}
+        </p>
+      )}
       <p class="text-text-subtle text-2xs">
         {f.sello?.integro
           ? t('pdf.verify.timestamp', {
@@ -1630,11 +1914,19 @@ function FirmaVerificadaFicha({ f, t }: { f: FirmaVerificada; t: ReturnType<type
             })
           : t('pdf.verify.noTimestamp')}
       </p>
-      {f.revocacion === 'vigente' && (
-        <p class="text-text-subtle text-2xs">
-          {t('pdf.verify.notRevoked', { date: fechaCorta(f.revocacion_fecha, locale) })}
+      {fuenteSello && (
+        <p class="text-text-subtle text-2xs break-words">
+          {t('pdf.verify.trustTimestamp', { source: t(fuenteSello.clave, fuenteSello.vars) })}
         </p>
       )}
+      {lineasDeRevocacion(f, locale).map((l) => (
+        <p
+          key={l.clave}
+          class={`text-2xs ${l.tono === 'peligro' ? 'text-danger-text' : 'text-text-subtle'}`}
+        >
+          {t(l.clave, l.vars)}
+        </p>
+      ))}
       {f.cambios.alcance === 'permitidos' && (
         <p class="text-text-subtle text-2xs">{t('pdf.verify.changesAllowed')}</p>
       )}
@@ -2291,7 +2583,10 @@ function Editar({
                   )
                 )}
               </span>
+              {/* El motor da el texto en orden de lectura: con `dir="auto"`, el hebreo y
+                  el árabe se ven y se escriben de derecha a izquierda. */}
               <input
+                dir="auto"
                 value={textos[f.id] ?? f.texto}
                 onInput={(e) => {
                   const v = (e.target as HTMLInputElement).value;
@@ -2701,6 +2996,23 @@ function Capas({
 
 const PERMISOS = ['imprimir', 'copiar', 'modificar', 'anotar', 'rellenar', 'ensamblar'] as const;
 
+/**
+ * Las dos maneras de proteger, como en Acrobat y Foxit: con contraseña, o «con
+ * certificado», que cifra el documento para unas personas concretas y lo abre cada
+ * una con su `.p12`, sin una contraseña que haya que hacer llegar.
+ */
+type ModoProteger = 'contrasena' | 'certificado';
+const MODOS_PROTEGER: { id: ModoProteger; clave: DocsKey }[] = [
+  { id: 'contrasena', clave: 'pdf.dialog.proteger.modo.contrasena' },
+  { id: 'certificado', clave: 'pdf.dialog.proteger.modo.certificado' },
+];
+
+/** Un destinatario: el fichero por su nombre (lo que la persona reconoce) y su PEM. */
+interface Destinatario {
+  nombre: string;
+  pem: string;
+}
+
 function Proteger({
   t,
   contenido,
@@ -2714,9 +3026,34 @@ function Proteger({
   onCerrar: () => void;
   trabajando: boolean;
 }) {
+  const [modo, setModo] = useState<ModoProteger>('contrasena');
   const [usuario, setUsuario] = useState('');
   const [dueno, setDueno] = useState('');
+  const [destinatarios, setDestinatarios] = useState<Destinatario[]>([]);
+  const [noEsCertificado, setNoEsCertificado] = useState('');
   const [permitidos, setPermitidos] = useState<string[]>([...PERMISOS]);
+  const tl = useTablist(
+    MODOS_PROTEGER.map((m) => m.id),
+    modo,
+    setModo,
+  );
+
+  const anadirDestinatarios = (ficheros: File[]) => {
+    setNoEsCertificado('');
+    for (const f of ficheros) {
+      void f.arrayBuffer().then((b) => {
+        const pem = certificadosEnPEM(new Uint8Array(b));
+        if (pem === null) {
+          setNoEsCertificado(f.name);
+          return;
+        }
+        // El mismo certificado dos veces sería un sobre repetido: se queda uno.
+        setDestinatarios((prev) =>
+          prev.some((d) => d.pem === pem) ? prev : [...prev, { nombre: f.name, pem }],
+        );
+      });
+    }
+  };
 
   return (
     <div class="flex flex-col gap-4">
@@ -2743,35 +3080,122 @@ function Proteger({
         class="flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault();
+          if (modo === 'certificado' && destinatarios.length === 0) return;
+          const permisos = permitidos.join(',');
           void onAplicar(
             {
               op: 'proteger',
-              campos: { usuario, dueno, permisos: permitidos.join(',') },
+              // Una cosa u otra: el motor rechaza las dos a la vez.
+              campos:
+                modo === 'certificado'
+                  ? { certificados: destinatarios.map((d) => d.pem).join(''), permisos }
+                  : { usuario, dueno, permisos },
               sufijo: t('pdf.suffix.protected'),
             },
             '',
           ).then(onCerrar);
         }}
       >
-        <label class="text-text-muted flex flex-col gap-1 text-xs">
-          {t('pdf.dialog.proteger.userPassword')}
-          <input
-            type="password"
-            value={usuario}
-            onInput={(e) => setUsuario((e.target as HTMLInputElement).value)}
-            class="border-border bg-surface text-text sytue-focus-ring rounded-md border px-2 py-1.5 text-sm"
-          />
-          <span class="text-text-subtle text-2xs">{t('pdf.dialog.proteger.userHelp')}</span>
-        </label>
-        <label class="text-text-muted flex flex-col gap-1 text-xs">
-          {t('pdf.dialog.proteger.ownerPassword')}
-          <input
-            type="password"
-            value={dueno}
-            onInput={(e) => setDueno((e.target as HTMLInputElement).value)}
-            class="border-border bg-surface text-text sytue-focus-ring rounded-md border px-2 py-1.5 text-sm"
-          />
-        </label>
+        {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- el tablist no se enfoca: lo hace su pestaña activa (roving) */}
+        <div
+          class="border-border flex gap-1 border-b pb-2"
+          role="tablist"
+          aria-label={t('pdf.dialog.proteger.title')}
+          onKeyDown={tl.onKeyDown}
+        >
+          {MODOS_PROTEGER.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              {...tl.tab(m.id)}
+              class={cx(
+                'sytue-focus-ring rounded-control px-2.5 py-1 text-xs font-medium transition-colors',
+                modo === m.id
+                  ? 'bg-selected text-primary-text'
+                  : 'text-text-muted hover:bg-bg-subtle hover:text-text',
+              )}
+            >
+              {t(m.clave)}
+            </button>
+          ))}
+        </div>
+
+        <div {...tl.panel} class="flex flex-col gap-3">
+          {modo === 'contrasena' ? (
+            <>
+              <label class="text-text-muted flex flex-col gap-1 text-xs">
+                {t('pdf.dialog.proteger.userPassword')}
+                <input
+                  type="password"
+                  value={usuario}
+                  onInput={(e) => setUsuario((e.target as HTMLInputElement).value)}
+                  class="border-border bg-surface text-text sytue-focus-ring rounded-md border px-2 py-1.5 text-sm"
+                />
+                <span class="text-text-subtle text-2xs">{t('pdf.dialog.proteger.userHelp')}</span>
+              </label>
+              <label class="text-text-muted flex flex-col gap-1 text-xs">
+                {t('pdf.dialog.proteger.ownerPassword')}
+                <input
+                  type="password"
+                  value={dueno}
+                  onInput={(e) => setDueno((e.target as HTMLInputElement).value)}
+                  class="border-border bg-surface text-text sytue-focus-ring rounded-md border px-2 py-1.5 text-sm"
+                />
+              </label>
+            </>
+          ) : (
+            <div class="flex flex-col gap-2">
+              <label class="text-text-muted flex flex-col gap-1 text-xs">
+                {t('pdf.dialog.proteger.recipients')}
+                {/* `required` mientras no haya ninguno: sin destinatarios no hay a
+                    quién cifrárselo, y lo dice el propio navegador al aplicar. */}
+                <input
+                  type="file"
+                  multiple
+                  accept=".cer,.crt,.pem,.der"
+                  required={destinatarios.length === 0}
+                  onChange={(e) => {
+                    const input = e.target as HTMLInputElement;
+                    anadirDestinatarios(Array.from(input.files ?? []));
+                    // Vacío, para poder volver a elegir uno que se acaba de quitar.
+                    input.value = '';
+                  }}
+                  class="sytue-focus-ring text-xs"
+                />
+                <span class="text-text-subtle text-2xs">
+                  {t('pdf.dialog.proteger.recipientsHelp')}
+                </span>
+              </label>
+              {noEsCertificado !== '' && (
+                <p role="alert" class="text-danger-text text-2xs">
+                  {t('pdf.dialog.proteger.notCertificate', { v: noEsCertificado })}
+                </p>
+              )}
+              {destinatarios.length > 0 && (
+                <ul class="flex flex-col gap-1" data-destinatarios>
+                  {destinatarios.map((d) => (
+                    <li
+                      key={d.pem}
+                      class="border-border text-text flex items-center justify-between gap-2 rounded-md border px-2 py-1 text-xs"
+                    >
+                      <span class="truncate">{d.nombre}</span>
+                      <button
+                        type="button"
+                        aria-label={t('pdf.dialog.proteger.removeRecipient', { v: d.nombre })}
+                        onClick={() =>
+                          setDestinatarios((prev) => prev.filter((x) => x.pem !== d.pem))
+                        }
+                        class="text-text-muted hover:text-text sytue-focus-ring flex h-7 w-7 shrink-0 items-center justify-center rounded"
+                      >
+                        <Icon name="close" size={14} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
         <fieldset class="flex flex-wrap gap-2">
           <legend class="text-text-muted mb-1 text-xs">{t('pdf.dialog.proteger.allow')}</legend>
           {PERMISOS.map((p) => (
@@ -2793,7 +3217,9 @@ function Proteger({
         </fieldset>
         {/* La verdad, dicha antes y no en la letra pequeña. */}
         <p class="text-warning-text bg-warning-bg text-2xs rounded p-2">
-          {t('pdf.dialog.proteger.truth')}
+          {t(
+            modo === 'certificado' ? 'pdf.dialog.proteger.certTruth' : 'pdf.dialog.proteger.truth',
+          )}
         </p>
         <BotonesDialogo t={t} onCerrar={onCerrar} trabajando={trabajando} />
       </form>
@@ -2874,20 +3300,6 @@ function Proteger({
       </div>
     </div>
   );
-}
-
-/** Fichero → base64 sin la cabecera `data:`, que es lo que espera el BFF. */
-function leerBase64(f: File): Promise<string> {
-  return new Promise((res, rej) => {
-    const r = new FileReader();
-    // `readAsDataURL` deja SIEMPRE una cadena en `result`; el tipo dice
-    // `string | ArrayBuffer | null` porque el mismo campo sirve a
-    // `readAsArrayBuffer`. Se comprueba en vez de convertir: `String()` sobre un
-    // ArrayBuffer daría «[object ArrayBuffer]» y el BFF recibiría eso como PDF.
-    r.onload = () => res(typeof r.result === 'string' ? (r.result.split(',')[1] ?? '') : '');
-    r.onerror = () => rej(new Error('no se pudo leer el fichero'));
-    r.readAsDataURL(f);
-  });
 }
 
 /**

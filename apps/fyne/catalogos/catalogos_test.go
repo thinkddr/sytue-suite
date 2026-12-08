@@ -388,6 +388,9 @@ var literalesQueNoSonClaves = map[string]bool{
 	"vault.closed":           true,
 	"vault.changed":          true,
 	"vault.copy":             true,
+	// Soltar al vaciar: la fuente ya no estaba en la época que se vio (409
+	// private_storage_release_stale, api.ErrFuenteCambiada) y no se soltó nada.
+	"source.changed": true,
 	// La clave de firma que no es la activa en Sytue ID, sin más detalle (con él,
 	// `vault.unavailable.<check>` se compone y no es un literal).
 	"vault.unavailable.signing": true,

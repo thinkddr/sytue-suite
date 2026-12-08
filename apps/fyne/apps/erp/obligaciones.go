@@ -81,14 +81,16 @@ const (
 	CargandoOblPY float32 = 12 * 0.25 * tema.Rem
 )
 
-// ProsaObligaciones es `max-w-prose` (65 ch) de la guía (`text-sm`), ProsaDocumentos
-// el de los documentos (la letra de la página, 14 px) y ProsaNota el de la letra
-// pequeña (`text-xs`). Medidos en el arnés con los `details` abiertos (2026-09-24): el
-// `ch` de Figtree no escala exacto con la letra, y la proporción daba 582,5 y 436,87.
+// ProsaObligaciones es `max-w-prose` (65 ch) de la guía (`text-sm`, 13 px),
+// ProsaDocumentos el de los documentos (16 px) y ProsaNota el de la letra pequeña
+// (`text-xs`, 12 px). El `ch` es el avance del «0» de la fuente: 0,6 em en IBM Plex Sans,
+// así que son 65 × 0,6 × el cuerpo. Medidos en Chromium el 2026-12-06 con un bloque de
+// `max-width: 65ch`; el mismo arnés da con Figtree los 541,64, 666,64 y 499,97 que había
+// aquí hasta el ADR 0092 (su «0» es más ancho: 0,641 em).
 const (
-	ProsaObligaciones float32 = 541.640625
-	ProsaDocumentos   float32 = 666.640625
-	ProsaNota         float32 = 499.96875
+	ProsaObligaciones float32 = 507
+	ProsaDocumentos   float32 = 624
+	ProsaNota         float32 = 468
 )
 
 // CalculoObl es el estado de «Preparar cifras» de una fila.
@@ -301,7 +303,7 @@ func Faltas(ob api.ERPObligacion, tr *i18n.Translator) []Falta {
 func NombreDePais(codigo string, l i18n.Locale) string { return i18n.CountryName(l, codigo) }
 
 // textoTabular es un texto con `tabular-nums` dibujado como la variante `tnum`: cada
-// cifra centrada en su celda de 0,625 em (`CifraTabular`), y lo que no es cifra seguido
+// cifra centrada en su celda de 0,6 em (`CifraTabular`), y lo que no es cifra seguido
 // con su avance propio. Fyne no deja pedir esa variante al conformador, así que se
 // coloca cifra a cifra; lo que mide es `anchoTabular`. Devuelve el objeto, que va en su
 // caja de línea, y su ancho.
@@ -577,9 +579,10 @@ func (o *Obligaciones) pasoAnio(v tema.Variante) (fyne.CanvasObject, fyne.Size) 
 	return ob, fyne.NewSize(ancho, alto)
 }
 
-// CifraTabular es el avance de una cifra con `tabular-nums` en Figtree: 0,625 em, medido
-// en el año de Obligaciones (28,45 para «2026» a 11,375).
-const CifraTabular float32 = 0.625
+// CifraTabular es el avance de una cifra con `tabular-nums` en IBM Plex Sans: 0,6 em, el
+// mismo para las diez y con `tnum` o sin él (Chromium, 2026-12-06: 7,203 a 12 px). Con
+// Figtree eran 0,625, medidos en el año de Obligaciones.
+const CifraTabular float32 = 0.6
 
 // anchoTabular es lo que mide un texto con `tabular-nums`: las cifras a su avance fijo y
 // lo demás como siempre.

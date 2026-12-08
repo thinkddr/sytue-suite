@@ -10,6 +10,10 @@
  * por persona, lo que solo sabe este navegador: que la tarjeta se ha ocultado y
  * que Sytue One ya está instalada.
  *
+ * En una cuenta personal «Ocultar» no se lleva el paso de recuperación: si olvida la
+ * contraseña sin forma de volver a entrar, no hay quien administre y se la
+ * restablezca. Ese paso se queda hasta que se cumple (ADR 0041).
+ *
  * La carga la usan la portada en SSR (la tarjeta llega pintada y no empuja las
  * apps al hidratar) y `/api/primeros-pasos` (cuando el SSR no pudo).
  */
@@ -43,9 +47,12 @@ export async function cargarPrimerosPasos(
     }
   };
   const [me, passkeys, contrasenasApp] = await Promise.all([
-    leer<{ mfa_enabled?: boolean; recovery_email?: string; phone?: string; has_avatar?: boolean }>(
-      '/api/v1/me',
-    ),
+    leer<{
+      mfa_enabled?: boolean;
+      recovery_email?: string;
+      recoverable_without_signin?: boolean;
+      has_avatar?: boolean;
+    }>('/api/v1/me'),
     leer<unknown[]>('/api/v1/webauthn/credentials', 'credentials'),
     leer<unknown[]>('/api/v1/me/app-passwords', 'app_passwords'),
   ]);
@@ -96,13 +103,18 @@ export function instaladaAqui(): boolean {
   }
 }
 
-/** Los pasos que se enseñan, con lo que sabe el navegador. Vacío ⇒ no hay tarjeta. */
+/**
+ * Los pasos que se enseñan, con lo que sabe el navegador. Vacío ⇒ no hay tarjeta.
+ * Con `recuperacionFija` (cuenta personal), la tarjeta oculta sigue enseñando el
+ * paso de recuperación mientras quede.
+ */
 export function pasosVisibles(
   pasos: readonly PasoPendiente[],
   prefs: PreferenciasPasos,
   instalada: boolean,
+  recuperacionFija = false,
 ): PasoPendiente[] {
-  if (prefs.oculto) return [];
+  if (prefs.oculto) return recuperacionFija ? pasos.filter((p) => p.clave === 'recuperacion') : [];
   return pasos.filter((p) => p.clave !== 'instalar' || !(prefs.instalada || instalada));
 }
 

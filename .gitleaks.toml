@@ -41,9 +41,12 @@ paths = [
   # Pruebas de la política de almacenamiento privado de Matrix: sender_key y session_id
   # son cadenas «artificial-…» de las pruebas, no claves.
   '''apps/frontend/packages/offline/src/matrix/[^/]+\.test\.ts$''',
-  # Certificados PKCS#12 de PRUEBA (clásico y moderno) de los tests de firma y Verifactu:
-  # generados para los tests, sin valor fuera de ellos.
-  '''(platform/pkg/pkcs12|services/syerp/internal/verifactu)/testdata/(clasico|moderno)\.p12$''',
+  # Certificados PKCS#12 de PRUEBA (clásico, moderno y heredado con RC2) de los tests de
+  # firma y Verifactu: generados para los tests, sin valor fuera de ellos.
+  '''(platform/pkg/pkcs12|apps/nucleo/pkcs12|services/syerp/internal/verifactu)/testdata/(clasico|moderno|heredado)\.p12$''',
+  # Los keystores de PRUEBA de Apache PDFBox (Apache-2.0) con que se abren sus PDF cifrados
+  # con certificado (Adobe.PubSec): públicos, con su contraseña en el propio test de PDFBox.
+  '''apps/nucleo/pdf/testdata/pubsec/PDFBOX-[0-9]+(-keystore)?\.(p12|pfx)$''',
   # El test del contexto de trabajo Android compara HASHES de ficheros del SDK, no claves.
   '''apps/fyne/scripts/android-work-context-test\.py$''',
 ]
@@ -63,4 +66,9 @@ regexes = [
   # o/0). Se acota al valor exacto: cualquier otra cadena de 32 caracteres sigue
   # rompiendo el gate.
   '''^abcdefghijkmnpqrstuvwxyz23456789$''',
+  # Nombres de fichero de certificados de prueba en apps/nucleo/brainpool/testdata/generar.sh
+  # (tras "f256.key") y clave de catálogo i18n en services/id/internal/http/desbloqueo_test.go
+  # (tras "e2e.add_passkey_body"): falsos positivos de generic-api-key; valores exactos.
+  '''^firmante-p256\.(pem|crt)$''',
+  '''^e2e\.passkey_no_prf$''',
 ]

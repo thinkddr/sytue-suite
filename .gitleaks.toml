@@ -43,7 +43,7 @@ paths = [
   '''apps/frontend/packages/offline/src/matrix/[^/]+\.test\.ts$''',
   # Certificados PKCS#12 de PRUEBA (clásico, moderno y heredado con RC2) de los tests de
   # firma y Verifactu: generados para los tests, sin valor fuera de ellos.
-  '''(platform/pkg/pkcs12|apps/nucleo/pkcs12|services/syerp/internal/verifactu)/testdata/(clasico|moderno|heredado)\.p12$''',
+  '''(platform/pkg/pkcs12|apps/nucleo/pkcs12|services/syerp/internal/verifactu)/testdata/(clasico|moderno|heredado|curva)\.p12$''',
   # Los keystores de PRUEBA de Apache PDFBox (Apache-2.0) con que se abren sus PDF cifrados
   # con certificado (Adobe.PubSec): públicos, con su contraseña en el propio test de PDFBox.
   '''apps/nucleo/pdf/testdata/pubsec/PDFBOX-[0-9]+(-keystore)?\.(p12|pfx)$''',

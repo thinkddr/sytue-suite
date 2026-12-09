@@ -138,6 +138,7 @@ type Lateral struct {
 	AlImportar            func()
 	AlServiciosVinculados func()
 	AlDesbloquear         func(Cuaderno)
+	AlBloquear            func(Cuaderno)
 	AlPlegar              func(string)
 	AlAbrirNota           func(string)
 }
@@ -340,18 +341,17 @@ func (l *Lateral) cola(c Cuaderno, v tema.Variante) (cola, acciones fyne.CanvasO
 	var piezas []fyne.CanvasObject
 
 	switch {
-	case c.Cifrado && l.Bloqueado && c.ID == l.Activo:
-		// Cerrado: el candado del catálogo compartido, en el ámbar del CROMO. El de papel
-		// (`warning-text`) daba 2,07:1 sobre la tinta —1,62 en la fila activa—; este,
-		// 7,24:1 (web, PR #834).
+	case c.Cifrado && (l.Bloqueado || c.ID != l.Activo):
+		// Cerrado: solo el cuaderno activo puede tener su clave en memoria; el resto de
+		// cuadernos cifrados están cerrados hasta abrirlos y desbloquearlos.
 		b := accionArbol(iconos.Candado, l.tr.T("crypto.unlock", nil),
 			func() { llamar1(l.AlDesbloquear, c) })
 		b.Trazo = "on-chrome-warning"
 		piezas = append(piezas, b)
 	case c.Cifrado:
-		// Abierto: el candado ABIERTO, que es un glifo de esta app.
+		// Abierto (activo y con clave): pulsar bloquea el cuaderno.
 		piezas = append(piezas, accionArbolPropia(AbiertoD, l.tr.T("crypto.lockNow", nil),
-			"sidebar-fg-muted", func() { llamar1(l.AlDesbloquear, c) }))
+			"sidebar-fg-muted", func() { llamar1(l.AlBloquear, c) }))
 	default:
 		if d := distintivo(c.Publico); d != "" {
 			piezas = append(piezas, Glifo(d, GlifoArbol, "sidebar-fg-muted", v))

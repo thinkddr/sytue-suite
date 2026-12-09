@@ -167,6 +167,10 @@ func (d *Documento) CombinarCeldas(orden string, p Pos) Pos {
 		filas[f].Celdas[c] = conTramo(filas[f].Celdas[c], "rowspan", tramo(t.Filas[f].Celdas[c], "rowspan")+tramo(t.Filas[g].Celdas[k], "rowspan"))
 		filas[g].Celdas = slices.Delete(filas[g].Celdas, k, k+1)
 		celdas[g] = slices.Delete(celdas[g], k, k+1)
+		if len(filas[g].Celdas) == 0 {
+			filas = slices.Delete(filas, g, g+1)
+			celdas = slices.Delete(celdas, g, g+1)
+		}
 	case "separarCelda":
 		separar(t, filas, celdas, f, c)
 	}
@@ -189,10 +193,14 @@ func separar(t *Tabla, filas []FilaTabla, celdas [][][]Bloque, f, c int) {
 	vieja := t.Filas[f].Celdas[c]
 	cs, rs := tramo(vieja, "colspan"), min(tramo(vieja, "rowspan"), len(t.Filas)-f)
 	filas[f].Celdas[c] = conTramo(conTramo(vieja, "colspan", 1), "rowspan", 1)
-	hueca := func() CeldaTabla {
-		n := CeldaTabla{Cabecera: vieja.Cabecera}
-		if v := attr(vieja.Atributos, "scope"); v != "" {
-			n.Atributos = conAtributo(nil, "scope", v)
+	scope := attr(vieja.Atributos, "scope")
+	hueca := func(mismaCol bool) CeldaTabla {
+		// Una cabecera de fila (`scope="row"`) solo sigue siendo cabecera en su misma columna
+		// (al separar un rowspan); las celdas nuevas a la derecha son datos normales.
+		cab := vieja.Cabecera && (scope != "row" || mismaCol)
+		n := CeldaTabla{Cabecera: cab}
+		if cab && scope != "" {
+			n.Atributos = conAtributo(nil, "scope", scope)
 		}
 		return n
 	}
@@ -212,9 +220,11 @@ func separar(t *Tabla, filas []FilaTabla, celdas [][][]Bloque, f, c int) {
 		if g == f {
 			n = cs - 1
 		}
-		for range n {
-			filas[g].Celdas = slices.Insert(filas[g].Celdas, donde, hueca())
+		for idx := range n {
+			mismaCol := g > f && idx == 0
+			filas[g].Celdas = slices.Insert(filas[g].Celdas, donde, hueca(mismaCol))
 			celdas[g] = slices.Insert(celdas[g], donde, []Bloque{{Tipo: Parrafo}})
+			donde++
 		}
 	}
 }

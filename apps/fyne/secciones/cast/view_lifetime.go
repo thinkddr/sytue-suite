@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-package main
+package cast
 
 import (
 	"git.sytue.eu/sytue/one/apps/fyne/apps/photos"

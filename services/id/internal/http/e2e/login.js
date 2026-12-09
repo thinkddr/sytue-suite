@@ -25,9 +25,12 @@
   function noop() {}
   var DEFAULTS = { alg: "argon2id", m: 65536, t: 3, p: 1 };
 
-  // Un intento fallido vuelve a pintar el formulario con el aviso: lo derivado para
-  // él no es de ninguna sesión.
-  if (doc.querySelector(".alert")) E.store.del("pending").catch(noop);
+  // Un intento fallido en el formulario de contraseña vuelve a pintar el formulario
+  // con el aviso: lo derivado para él no es de ninguna sesión. En /login/mfa (tras
+  // acertar la contraseña), un código TOTP erróneo también pinta .alert, pero la KEK
+  // pendiente sigue siendo válida para el siguiente intento del segundo factor.
+  if (doc.querySelector(".alert") && doc.querySelector('form[action="/login/"]'))
+    E.store.del("pending").catch(noop);
 
   function returnTo() {
     var el = doc.querySelector("input[name=return_to]");

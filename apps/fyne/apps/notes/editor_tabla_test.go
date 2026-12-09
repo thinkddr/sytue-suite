@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -96,5 +97,53 @@ func TestSeEntraEnUnaCeldaConRowspanDesdeCualquierFila(t *testing.T) {
 	ed.zona.TypedKey(&fyne.KeyEvent{Name: fyne.KeyUp})
 	if ed.cur.B != 0 {
 		t.Errorf("subir de C1 deja el cursor en %q y tenía que entrar en «A»", ed.doc.Bloques[ed.cur.B].Texto())
+	}
+}
+
+// TestClicEnTablaNoSaltaDeLinea: al entrar en una tabla con el ratón (MouseDown seguido
+// de Tapped), barraTabla no desplaza zonaEdicion antes de Tapped y el cursor cae en la
+// celda pulsada; además pulsar en el relleno vertical de una celda alta no salta de fila.
+func TestClicEnTablaNoSaltaDeLinea(t *testing.T) {
+	ed := NuevoEditorNota(trInterno(t), Leer(`<p>arriba</p><table><tbody>`+
+		`<tr><td>A1</td><td>B1 texto muy largo que envuelve en varias líneas dentro de la misma celda para darle altura a la fila entera</td></tr>`+
+		`<tr><td>A2</td><td>B2</td></tr></tbody></table>`), "")
+	w := test.NewWindow(ed)
+	defer w.Close()
+	w.Resize(fyne.NewSize(420, 400))
+	ed.moverA(Pos{0, 0}) // fuera de la tabla: barraTabla oculta
+	if ed.barraTabla.Visible() {
+		t.Fatal("fuera de la tabla barraTabla debe estar oculta")
+	}
+	yZonaAntes := ed.zona.Position().Y
+	m := ed.zona.maquetado()
+	// Localizar la línea de A2 y el borde superior de la celda A1 (relleno vertical).
+	var lineaA1, lineaA2 LineaProsa
+	for _, l := range m.Lineas {
+		if len(l.Trozos) > 0 && l.Trozos[0].Texto == "A1" {
+			lineaA1 = l
+		}
+		if len(l.Trozos) > 0 && l.Trozos[0].Texto == "A2" {
+			lineaA2 = l
+		}
+	}
+	if lineaA2.ZonaY1 <= lineaA2.ZonaY0 || lineaA1.ZonaY1 <= lineaA1.ZonaY0 {
+		t.Fatalf("las líneas de tabla no tienen ZonaY: A1=%+v A2=%+v", lineaA1, lineaA2)
+	}
+	posA2 := fyne.NewPos(PXZonaEd+lineaA2.X0+4, PYZonaEd+lineaA2.Y+lineaA2.Alto/2)
+	ed.zona.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: posA2}, Button: desktop.MouseButtonPrimary})
+	if ed.zona.Position().Y != yZonaAntes {
+		t.Fatalf("MouseDown desplazó zonaEdicion de %.1f a %.1f antes de Tapped", yZonaAntes, ed.zona.Position().Y)
+	}
+	ed.zona.Tapped(&fyne.PointEvent{Position: posA2})
+	if got := ed.doc.Bloques[ed.cur.B].Texto(); got != "A2" {
+		t.Fatalf("tras clicar A2 el cursor cayó en %q", got)
+	}
+	if !ed.barraTabla.Visible() {
+		t.Fatal("tras clicar en la tabla barraTabla no apareció")
+	}
+	// Pulsar cerca del borde superior de la celda A1 (relleno vertical): sigue en A1, no en «arriba».
+	posRellenoA1 := fyne.NewPos(PXZonaEd+lineaA1.ZonaX0+4, PYZonaEd+lineaA1.ZonaY0+2)
+	if p, ok := ed.zona.posEn(posRellenoA1); !ok || ed.doc.Bloques[p.B].Texto() != "A1" {
+		t.Fatalf("clicar el relleno vertical de A1 devolvió %v (%v)", p, ok)
 	}
 }

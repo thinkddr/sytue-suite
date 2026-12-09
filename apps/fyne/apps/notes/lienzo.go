@@ -87,6 +87,8 @@ type Lienzo struct {
 	// AlPlegarLista pliega el elemento de lista i de una nota (plegar.go) y Previa da la
 	// ficha de un enlace a otra nota (previa.go).
 	AlPlegarLista  func(Nota, int)
+	AlMarcarTarea  func(Nota, int, bool)
+	AlCambiarAlto  func()
 	Previa         func(href string, listo func()) (VistaPrevia, bool)
 	portal         *portal
 	AlMenuNota     func(Nota, fyne.CanvasObject)
@@ -558,6 +560,10 @@ func (l *Lienzo) tarjetaNueva(n Nota, clave claveTarjeta, reutilizable bool) *Ta
 	t.AlEnlace = l.AlEnlace
 	t.Previa, t.portal, t.pagina = l.Previa, l.portal, l.pagina
 	t.AlPlegar = func(i int) { llamar2(l.AlPlegarLista, n, i) }
+	if l.AlMarcarTarea != nil {
+		t.AlMarcarTarea = func(bloque int, marcada bool) { l.AlMarcarTarea(n, bloque, marcada) }
+	}
+	t.AlCambiarAlto = l.AlCambiarAlto
 	t.AlDescargar, t.Imagen, t.Documento = l.AlDescargar, l.Imagen, l.Documento
 	t.ImagenAdjunta, t.SinBajar = l.ImagenAdjunta, l.SinBajar
 	// Cargarla es guardar un adjunto: no en un cuaderno de solo lectura ni cerrado. (La

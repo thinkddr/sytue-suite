@@ -94,7 +94,7 @@ private enum SytueWidgetPalette {
         case "calendar": return Color(red: 0.584, green: 0.231, blue: 0.906) // #953be7
         case "mail":     return Color(red: 0.863, green: 0.204, blue: 0.314) // #dc3450
         case "drive":    return Color(red: 0.086, green: 0.451, blue: 0.302) // #16734d
-        case "notes":    return Color(red: 0.663, green: 0.122, blue: 0.706) // #a91fb4
+        case "notes":    return Color(red: 0.710, green: 0.525, blue: 0.059) // #b5860f
         case "rooms":    return Color(red: 0.263, green: 0.220, blue: 0.792) // #4338ca
         case "contacts": return Color(red: 0.055, green: 0.455, blue: 0.565) // #0e7490
         case "docs":     return Color(red: 0.161, green: 0.408, blue: 0.925) // #2968ec
@@ -2327,9 +2327,9 @@ enum SytueSectionDocs: SytueWidgetSection { static let product = "docs" }
 enum SytueSectionSheets: SytueWidgetSection { static let product = "sheets" }
 enum SytueSectionSlides: SytueWidgetSection { static let product = "slides" }
 enum SytueSectionPDF: SytueWidgetSection { static let product = "pdf" }
-enum SytueSectionNotes: SytueWidgetSection { static let product = "notes" }
 enum SytueSectionDrive: SytueWidgetSection { static let product = "drive" }
 enum SytueSectionPhotos: SytueWidgetSection { static let product = "photos" }
+enum SytueSectionCast: SytueWidgetSection { static let product = "cast" }
 enum SytueSectionBases: SytueWidgetSection { static let product = "bases" }
 enum SytueSectionERP: SytueWidgetSection { static let product = "erp" }
 enum SytueSectionContacts: SytueWidgetSection { static let product = "contacts" }
@@ -2385,11 +2385,6 @@ struct SytueSectionWidgets: WidgetBundle {
         #if SYTUE_WIDGET_SECCION_PDF
         SytueSectionSummaryWidget<SytueSectionPDF>()
         #endif
-        #if SYTUE_WIDGET_SECCION_NOTES_ACCION
-        SytueSectionWithActionWidgets<SytueSectionNotes>().body
-        #elseif SYTUE_WIDGET_SECCION_NOTES
-        SytueSectionSummaryWidget<SytueSectionNotes>()
-        #endif
         #if SYTUE_WIDGET_SECCION_DRIVE
         SytueSectionSummaryWidget<SytueSectionDrive>()
         #endif
@@ -2397,6 +2392,9 @@ struct SytueSectionWidgets: WidgetBundle {
         SytueSectionWithActionWidgets<SytueSectionPhotos>().body
         #elseif SYTUE_WIDGET_SECCION_PHOTOS
         SytueSectionSummaryWidget<SytueSectionPhotos>()
+        #endif
+        #if SYTUE_WIDGET_SECCION_CAST
+        SytueSectionSummaryWidget<SytueSectionCast>()
         #endif
         #if SYTUE_WIDGET_SECCION_BASES
         SytueSectionSummaryWidget<SytueSectionBases>()

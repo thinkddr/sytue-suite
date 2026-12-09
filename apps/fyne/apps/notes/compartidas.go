@@ -172,8 +172,8 @@ func (p *Pantalla) notaCompartida(n api.NotaCompartida, v tema.Variante) fyne.Ca
 	l.Notas, l.Fase, l.Seleccionada = []Nota{p.deNota(n.Note)}, Exito, n.ID
 	l.Llenar, l.SinMenu = true, true
 	l.SoloLectura = n.Permiso != api.NivelEditar || !p.hayRed()
-	return conMargen(container.New(&acotado{ancho: AnchoLectura},
-		container.New(ui.Columna{Hueco: 3 * 0.25 * tema.Rem}, cabecera, l.Objeto(v))))
+	return container.NewVScroll(conMargen(container.New(&acotado{ancho: AnchoLectura},
+		container.New(ui.Columna{Hueco: 3 * 0.25 * tema.Rem}, cabecera, l.Objeto(v)))))
 }
 
 // engancharCompartidas cuelga del lienzo de la nota compartida lo que hace con ella.
@@ -185,6 +185,28 @@ func (p *Pantalla) engancharCompartidas() {
 	l.AlMarcar = func(n Nota, m bool) {
 		p.lanzar(func() error { return p.guardarCompartida(n.ID, Parche{Marcada: &m}) })
 	}
+	l.AlPlegarLista = func(n Nota, i int) {
+		if n.Doc == nil {
+			return
+		}
+		d := n.Doc.copia()
+		if !d.AlternarPlegado(i) {
+			return
+		}
+		html := d.ParaGuardar()
+		p.lanzar(func() error { return p.guardarCompartida(n.ID, Parche{Contenido: &html}) })
+	}
+	l.AlMarcarTarea = func(n Nota, bloque int, marcada bool) {
+		if n.Doc == nil {
+			return
+		}
+		d := n.Doc.copia()
+		d.MarcarTarea(bloque, marcada)
+		html := d.ParaGuardar()
+		p.lanzar(func() error { return p.guardarCompartida(n.ID, Parche{Contenido: &html}) })
+	}
+	l.Previa = p.previaDe
+	l.AlCambiarAlto = p.Repintar
 	p.comp = estadoCompartidas{lienzo: l, fase: Cargando}
 }
 
@@ -212,7 +234,9 @@ func (p *Pantalla) abrirEditorCompartida(n Nota) {
 	s.guardado = s.html
 	ed.AlCambiar = func(html string) { p.alEscribir(s, html) }
 	ed.AlTerminar = p.cerrarEditor
-	ed.AlCrecer = p.recolocarLienzo
+	ed.AlCrecer = p.Repintar
+	ed.AlEnlazar = func(d fyne.CanvasObject) { p.herramientaEnlace(ed, d) }
+	ed.portal = p.portal
 	p.edicion = s
 	p.comp.lienzo.Editando, p.comp.lienzo.Editor = n.ID, ed
 	p.Repintar()

@@ -327,13 +327,17 @@ func (rr *rejillaRenderer) recomponer() {
 }
 
 // Refresh recoloca: en esta rejilla el contenido de cada primitiva depende de dónde
-// cae, así que pintar y colocar son lo mismo.
+// cae, así que pintar y colocar son lo mismo. No se refrescan primitivas ocultas del
+// pool para no tirar texturas ni recorrer subárboles innecesarios al desplazarse.
 func (rr *rejillaRenderer) Refresh() {
 	if rr.ultimo.IsZero() {
 		return
 	}
 	rr.Layout(rr.ultimo)
 	for _, o := range rr.objetos {
+		if !o.Visible() {
+			continue
+		}
 		o.Refresh()
 	}
 }

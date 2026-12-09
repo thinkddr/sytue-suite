@@ -65,11 +65,16 @@ func (e *EditorNota) InsertarAdjunto(a Adjunto) {
 	if !reIDAdjunto.MatchString(a.ID) {
 		return
 	}
+	a0, b0 := e.seleccion()
 	if !esImagenEnLinea(a) {
-		e.escribirEnlace(EsquemaAdjunto+a.ID, a.Name)
+		e.hacer(func() {
+			if a0 != b0 {
+				e.cur = e.doc.Borrar(a0, b0)
+			}
+			e.escribirEnlace(EsquemaAdjunto+a.ID, a.Name)
+		})
 		return
 	}
-	a0, b0 := e.seleccion()
 	e.hacer(func() {
 		if a0 != b0 {
 			e.cur = e.doc.Borrar(a0, b0)

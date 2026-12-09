@@ -11,7 +11,7 @@
 // hay destino `js/wasm` y no hay que sostener ninguno.
 module git.sytue.eu/sytue/one/apps/fyne
 
-go 1.27.4
+go 1.27.5
 
 require (
 	fyne.io/fyne/v2 v2.8.2

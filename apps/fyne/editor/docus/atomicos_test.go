@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor/docus/rico"
@@ -118,7 +117,7 @@ func TestSinRespaldoSePintaLaTarjeta(t *testing.T) {
 			t.Errorf("%s: mide %v de alto en %v de ancho", c.nombre, caja.alto, caja.ancho)
 		}
 		var textos []string
-		for _, o := range f.pintarContenido(nil, fyne.Position{}, 0, 0, 1) {
+		for _, o := range f.pintarContenido(nil) {
 			if tx, ok := o.(*canvas.Text); ok {
 				textos = append(textos, tx.Text)
 			}

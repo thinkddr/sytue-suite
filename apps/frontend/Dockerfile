@@ -13,7 +13,13 @@
 #              `www`. Lo usan tanto producción como el overlay frontlite local.
 #
 # docs/CONVENTIONS.md §3, §4.
-# ---- Base con Bun ----
+# ---- Base de ejecución (arquitectura destino) ----
+# Sin `--platform=$BUILDPLATFORM` a propósito: cualquier paquete instalado o
+# actualizado aquí (`apk upgrade` abajo) debe ser de la arquitectura del
+# contenedor final (amd64 en el piloto, arm64 en sytue.com). Compilar esto en
+# el runner ARM64 y hacer `crane rebase` solo sobre `oven/bun` dejaba
+# `/bin/busybox` (/bin/sh) y OpenSSL de ARM64 encima de la base amd64 y todos
+# los pods de frontend morían con `exec format error` (v4.0.16–v4.0.29).
 FROM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS base
 # El Alpine de la imagen de Bun trae busybox 1.37.0-r31 (CVE-2026-140044, también
 # en busybox-binsh y ssl_client) y libcrypto3/libssl3 3.5.9 (CVE-2026-107494,
@@ -21,7 +27,19 @@ FROM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c4
 # (comprobado con trivy el 2026-12-03). Se suben SOLO esos cinco paquetes; el
 # resto de la base queda como la publica Bun. Cuando una imagen de Bun los traiga,
 # esta línea sobra.
-RUN apk upgrade --no-cache busybox busybox-binsh ssl_client libcrypto3 libssl3
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client libcrypto3 libssl3 \
+ && /bin/sh -c true
+WORKDIR /app
+ENV ASTRO_TELEMETRY_DISABLED=1
+ENV DO_NOT_TRACK=1
+
+# ---- Base de compilación (arquitectura del runner, sin emulación) ----
+# `bun install` y `astro build` corren nativos en el runner ARM64; `prod-deps`
+# cruza los binarios nativos de `node_modules` (`sharp`, `lightningcss`…) con
+# `--cpu "$CPU_DESTINO" --os linux` y `build` genera JS independiente de la CPU.
+# Así solo la pequeña capa `apk upgrade` de `base` corre bajo emulación al
+# publicar amd64 desde `sytue-arm64`, y BuildKit la cachea para las 13+ apps.
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS base-build
 WORKDIR /app
 ENV ASTRO_TELEMETRY_DISABLED=1
 ENV DO_NOT_TRACK=1
@@ -30,7 +48,7 @@ ENV DO_NOT_TRACK=1
 # Copiamos primero los manifiestos para aprovechar la caché de capas de Docker.
 # Se necesitan los package.json de packages y de TODAS las apps para que
 # `bun install` resuelva los enlaces de workspace (workspace:*).
-FROM base AS deps
+FROM base-build AS deps
 COPY package.json bun.lock bunfig.toml ./
 # Los parches de dependencias (`patchedDependencies`): sin ellos `bun install` falla.
 COPY patches ./patches
@@ -60,7 +78,7 @@ RUN bun install --frozen-lockfile
 # docs, drive y portal dejaron de declarar `astro` como devDependency (cd2686bf).
 # Sin ese cambio previo, esos tres frontends se caen al arrancar y los otros seis
 # siguen en pie: un fallo parcial y solo en producción.
-FROM base AS prod-deps
+FROM base-build AS prod-deps
 COPY package.json bun.lock bunfig.toml ./
 # Los parches de dependencias (`patchedDependencies`): sin ellos `bun install` falla.
 COPY patches ./patches

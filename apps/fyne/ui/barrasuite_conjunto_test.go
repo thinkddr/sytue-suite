@@ -140,10 +140,11 @@ func TestLaMarcaDelConjuntoSePulsaEnElTelefono(t *testing.T) {
 	if pulsada != 1 {
 		t.Fatal("pulsar la marca no hace nada")
 	}
-	b.suiteAbierta = true
-	b.Refresh()
-	if !b.marca.Visible() || !bm.Visible() || bm.Position().X <= b.cerrarSuite.Position().X {
-		t.Fatal("en la cara de la suite la marca del conjunto no va tras el ✕")
+	if !b.marca.Visible() || !bm.Visible() || b.cerrarSuite.Visible() || !b.buscador.campo.Visible() {
+		t.Fatal("en el teléfono el conjunto debe mostrar directamente el selector y el buscador sin ✕")
+	}
+	if b.buscador.campo.Position().X <= bm.Position().X+bm.Size().Width {
+		t.Fatal("el buscador debe ir a la derecha del selector")
 	}
 	recolocarVentana(w, 1280)
 	if bm.Visible() {

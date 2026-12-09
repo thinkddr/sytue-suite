@@ -4,7 +4,6 @@
 package ui
 
 import (
-	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -35,57 +34,25 @@ func TestLaBarraUnicaDelTelefono(t *testing.T) {
 	w.SetPadded(false)
 	w.Resize(fyne.NewSize(390, 700))
 
-	// Una sola barra: la de la app va arriba del todo, mide lo que la de la suite y lleva
-	// el ☰ y el título; la hoja empieza justo debajo.
+	// La barra de la suite muestra directamente buscador, avisos y cuenta (sin ✕ ni cara
+	// plegada), y la barra móvil del armazón va justo debajo con el ☰ y el título.
 	nav := a.barra
-	if nav == nil || !nav.enSuite || nav.Position() != fyne.NewPos(0, 0) || nav.Size().Height != AltoBarraSuite() {
-		t.Fatalf("una sola barra: la móvil está en %v y mide %v (quiero arriba y %v)",
-			nav.Position(), nav.Size(), AltoBarraSuite())
+	if nav == nil || nav.enSuite || nav.Position() != fyne.NewPos(0, 0) {
+		t.Fatalf("la barra móvil del armazón no va separada: enSuite=%v pos=%v", nav != nil && nav.enSuite, nav.Position())
 	}
-	if a.Contenido.Position().Y != AltoBarraSuite() {
-		t.Errorf("el contenido empieza en %v y la barra mide %v", a.Contenido.Position().Y, AltoBarraSuite())
+	if a.Position().Y != AltoBarraSuite() {
+		t.Errorf("el armazón empieza en y=%v y la barra de la suite mide %v", a.Position().Y, AltoBarraSuite())
 	}
-	// El cajón arranca BAJO la barra única, que sigue viva (con el ☰ para cerrarlo).
-	a.CajonAbierto = true
-	a.Refresh()
-	if y := a.Menu.Position().Y; y != AltoBarraSuite() {
-		t.Errorf("el cajón arranca en y=%v y tapa la barra (mide %v)", y, AltoBarraSuite())
+	if b.cerrarSuite.Visible() || b.marca.Visible() || !b.buscador.campo.Visible() ||
+		!b.avisos.boton.Visible() || !b.cuenta.boton.Visible() {
+		t.Fatalf("en móvil la barra de la suite debe mostrar buscador, campana y cuenta sin ✕: ✕=%v marca=%v buscador=%v campana=%v cuenta=%v",
+			b.cerrarSuite.Visible(), b.marca.Visible(), b.buscador.campo.Visible(), b.avisos.boton.Visible(), b.cuenta.boton.Visible())
 	}
-	a.CajonAbierto = false
-	a.Refresh()
-	// La cara de la app: de la suite solo la entrada, a la derecha.
-	for nombre, o := range map[string]fyne.CanvasObject{
-		"la marca": b.marca, "el buscador": b.buscador.campo, "la campana": b.avisos.boton,
-	} {
-		if o.Visible() {
-			t.Errorf("plegada, %s no se ve", nombre)
-		}
+	if b.cuenta.boton.entrada {
+		t.Error("el avatar en móvil ya no debe ser entrada a una cara plegada")
 	}
-	entrada := b.cuenta.boton
-	if !entrada.Visible() || entrada.Position().X+entrada.Size().Width > 390 ||
-		!strings.HasPrefix(entrada.Nombre, "Sytue:") {
-		t.Errorf("la entrada a la suite: visible=%v en %v, «%s»", entrada.Visible(), entrada.Position(), entrada.Nombre)
-	}
-	// Las acciones de la app no llegan a la entrada.
-	if nav.reservaSuite < entrada.Size().Width {
-		t.Errorf("la barra de la app reserva %v para una entrada de %v", nav.reservaSuite, entrada.Size().Width)
-	}
-
-	// Al tocarla se despliega la suite, con el ✕ delante; el ✕ la pliega.
-	test.Tap(entrada)
-	// Desplegada: buscador, campana y cuenta tras el ✕, y NINGÚN selector de apps ni la
-	// marca que en la web lo abre (dueño: el selector es solo de la web).
-	if !b.suiteAbierta || b.marca.Visible() || !b.buscador.campo.Visible() ||
-		!b.avisos.boton.Visible() || !b.cerrarSuite.Visible() {
-		t.Fatalf("la entrada despliega la suite: abierta=%v marca=%v buscador=%v campana=%v ✕=%v",
-			b.suiteAbierta, b.marca.Visible(), b.buscador.campo.Visible(), b.avisos.boton.Visible(), b.cerrarSuite.Visible())
-	}
-	if b.buscador.campo.Position().X <= b.cerrarSuite.Position().X+b.cerrarSuite.Size().Width {
-		t.Error("el buscador va tras el ✕")
-	}
-	test.Tap(b.cerrarSuite)
-	if b.suiteAbierta || b.buscador.campo.Visible() {
-		t.Error("el ✕ pliega la suite")
+	if b.buscador.campo.Position().X != canalonBarraUnica {
+		t.Errorf("en app suelta el buscador empieza en %v y debería ir en el canalón %v", b.buscador.campo.Position().X, canalonBarraUnica)
 	}
 
 	// Desde 768, la barra de siempre y la móvil escondida.
@@ -96,8 +63,8 @@ func TestLaBarraUnicaDelTelefono(t *testing.T) {
 	}
 }
 
-// Sin armazón con barra (el Hub, los editores), la barra única lleva el nombre del
-// producto y la entrada: nunca se queda vacía.
+// Sin armazón con barra (el Hub, los editores), la barra de la suite también muestra
+// directamente buscador, campana y cuenta, sin ✕ ni título plegado.
 func TestLaBarraUnicaSinBarraDeAppLlevaElProducto(t *testing.T) {
 	defer TactilDePrueba(true)()
 	b, parar := BarraSuiteDePrueba(traductorEs(t), iconos.Mail)
@@ -106,17 +73,9 @@ func TestLaBarraUnicaSinBarraDeAppLlevaElProducto(t *testing.T) {
 	t.Cleanup(w.Close)
 	w.SetPadded(false)
 	w.Resize(fyne.NewSize(390, 700))
-	// El nombre de MARCA, sin traducir: «Mail» (y no «Correo») en cualquier idioma.
-	if !b.tituloApp.Visible() || b.tituloApp.Text != "Mail" {
-		t.Errorf("sin barra de app, el título es la marca del producto: visible=%v «%s»",
-			b.tituloApp.Visible(), b.tituloApp.Text)
-	}
-	// La marca en el sitio del ☰ y el título donde empieza con ☰.
-	if !b.marca.Visible() || b.marca.conNombre || !b.cuenta.boton.Visible() {
-		t.Error("plegada: la marca (sin nombre) en el sitio del ☰ y la entrada a la derecha")
-	}
-	if x := b.tituloApp.Position().X; x != canalonBarraUnica+LadoBotonBarraMovil()+huecoBarraUnica {
-		t.Errorf("el título empieza en %v y con ☰ empieza en %v", x, canalonBarraUnica+LadoBotonBarraMovil()+huecoBarraUnica)
+	if b.tituloApp.Visible() || b.cerrarSuite.Visible() || !b.buscador.campo.Visible() || !b.cuenta.boton.Visible() {
+		t.Errorf("en móvil sin barra de app debe verse directamente el buscador y la cuenta sin ✕: título=%v ✕=%v buscador=%v cuenta=%v",
+			b.tituloApp.Visible(), b.cerrarSuite.Visible(), b.buscador.campo.Visible(), b.cuenta.boton.Visible())
 	}
 }
 
@@ -222,18 +181,12 @@ func TestLaBarraUnicaConLaAppMontadaDespues(t *testing.T) {
 
 	nav := a.barra
 	d := fyne.CurrentApp().Driver()
-	if nav == nil || !nav.enSuite || !b.barraApp || d.AbsolutePositionForObject(nav).Y != 0 {
-		t.Fatalf("la app montada después no sube a la barra única: enSuite=%v barraApp=%v y=%v",
+	if nav == nil || nav.enSuite || b.barraApp || d.AbsolutePositionForObject(nav).Y != AltoBarraSuite() {
+		t.Fatalf("la app montada después debe ir bajo la barra de la suite: enSuite=%v barraApp=%v y=%v",
 			nav != nil && nav.enSuite, b.barraApp, d.AbsolutePositionForObject(nav).Y)
-	}
-	if b.tituloApp.Visible() {
-		t.Error("la suite sigue pintando el nombre del producto encima")
 	}
 }
 
-// Y al revés: si lo de dentro deja de ser una app con barra (vuelve a «cargando», o
-// pasa a un aviso), quien lo cambia avisa (RecolocarBarraSuite) y la suite vuelve a
-// llevar el nombre del producto con lo de dentro DEBAJO, no tapado por ella.
 func TestLaBarraUnicaSeDeshaceAlQuitarLaApp(t *testing.T) {
 	defer TactilDePrueba(true)()
 	a := NuevoArmazon(contenidoDePrueba())
@@ -245,9 +198,6 @@ func TestLaBarraUnicaSeDeshaceAlQuitarLaApp(t *testing.T) {
 	t.Cleanup(w.Close)
 	w.SetPadded(false)
 	w.Resize(fyne.NewSize(390, 700))
-	if !b.barraApp {
-		t.Fatal("con la app montada, la barra es única")
-	}
 
 	aviso := NuevoVacio("Cargando", "")
 	hueco.Objects = []fyne.CanvasObject{aviso}
@@ -255,7 +205,8 @@ func TestLaBarraUnicaSeDeshaceAlQuitarLaApp(t *testing.T) {
 	RecolocarBarraSuite(hueco)
 	fyne.DoAndWait(func() {})
 	d := fyne.CurrentApp().Driver()
-	if b.barraApp || !b.tituloApp.Visible() || d.AbsolutePositionForObject(hueco).Y != AltoBarraSuite() {
-		t.Fatalf("sin app con barra: barraApp=%v título=%v y=%v", b.barraApp, b.tituloApp.Visible(), d.AbsolutePositionForObject(hueco).Y)
+	if b.barraApp || b.tituloApp.Visible() || !b.buscador.campo.Visible() || d.AbsolutePositionForObject(hueco).Y != AltoBarraSuite() {
+		t.Fatalf("sin app con barra: barraApp=%v título=%v buscador=%v y=%v",
+			b.barraApp, b.tituloApp.Visible(), b.buscador.campo.Visible(), d.AbsolutePositionForObject(hueco).Y)
 	}
 }

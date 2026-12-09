@@ -179,7 +179,6 @@ char *sytue_llavero_esquema(void) {
  CFBundleRef bundle = CFBundleGetMainBundle();
  CFTypeRef types = bundle ? CFBundleGetValueForInfoDictionaryKey(bundle, CFSTR("CFBundleURLTypes")) : NULL;
  if (types == NULL || CFGetTypeID(types) != CFArrayGetTypeID()) return NULL;
- char *selected = NULL;
  for (CFIndex i = 0; i < CFArrayGetCount((CFArrayRef)types); i++) {
   CFTypeRef type = CFArrayGetValueAtIndex((CFArrayRef)types, i);
   if (CFGetTypeID(type) != CFDictionaryGetTypeID()) continue;
@@ -189,11 +188,32 @@ char *sytue_llavero_esquema(void) {
    CFTypeRef scheme = CFArrayGetValueAtIndex((CFArrayRef)schemes, j);
    if (CFGetTypeID(scheme) != CFStringGetTypeID() || !CFStringHasPrefix((CFStringRef)scheme, CFSTR("sytue-"))) continue;
    char value[128];
-   if (!CFStringGetCString((CFStringRef)scheme, value, sizeof(value), kCFStringEncodingUTF8) || selected != NULL) {
-    free(selected); return NULL;
+   if (!CFStringGetCString((CFStringRef)scheme, value, sizeof(value), kCFStringEncodingUTF8)) {
+    return NULL;
    }
-   selected = strdup(value);
+   return strdup(value);
   }
  }
- return selected;
+ return NULL;
+}
+
+int sytue_llavero_tiene_esquema(const char *esquema) {
+ if (esquema == NULL || strncmp(esquema, "sytue-", 6) != 0) return 0;
+ CFBundleRef bundle = CFBundleGetMainBundle();
+ CFTypeRef types = bundle ? CFBundleGetValueForInfoDictionaryKey(bundle, CFSTR("CFBundleURLTypes")) : NULL;
+ if (types == NULL || CFGetTypeID(types) != CFArrayGetTypeID()) return 0;
+ for (CFIndex i = 0; i < CFArrayGetCount((CFArrayRef)types); i++) {
+  CFTypeRef type = CFArrayGetValueAtIndex((CFArrayRef)types, i);
+  if (CFGetTypeID(type) != CFDictionaryGetTypeID()) continue;
+  CFTypeRef schemes = CFDictionaryGetValue((CFDictionaryRef)type, CFSTR("CFBundleURLSchemes"));
+  if (schemes == NULL || CFGetTypeID(schemes) != CFArrayGetTypeID()) continue;
+  for (CFIndex j = 0; j < CFArrayGetCount((CFArrayRef)schemes); j++) {
+   CFTypeRef scheme = CFArrayGetValueAtIndex((CFArrayRef)schemes, j);
+   if (CFGetTypeID(scheme) != CFStringGetTypeID() || !CFStringHasPrefix((CFStringRef)scheme, CFSTR("sytue-"))) continue;
+   char value[128];
+   if (!CFStringGetCString((CFStringRef)scheme, value, sizeof(value), kCFStringEncodingUTF8)) continue;
+   if (strcmp(value, esquema) == 0) return 1;
+  }
+ }
+ return 0;
 }

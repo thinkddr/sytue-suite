@@ -4,12 +4,12 @@ Sytue One spája celý váš pracovný priestor do jednej aplikácie. Prihláste
 • Calcus: tabuľky so vzorcami, podmieneným formátovaním a overovaním údajov.
 • Diapos: prezentácie s motívmi vašej organizácie.
 • CertiPDF: čítajte, anotujte a podpisujte PDF vlastným certifikátom.
-• Notepads: poznámky, zošity a nápady.
+• Cast: videá, kanály a živé vysielania.
 • Drive: nahrávajte, organizujte a zdieľajte súbory pomocou kontrolovaných odkazov.
 • Photos: galéria a editor fotografií, originály zostávajú v Drive.
 • Bases: prepojené tabuľky pre zákazníkov, objednávky alebo zásoby.
 • ERP: zákazníci, predaj, fakturácia a účtovníctvo vašej organizácie.
 
-Mail, Calendar, Rooms a Cast sú samostatné aplikácie s rovnakým Sytue ID.
+Mail, Calendar, Notepads a Rooms sú samostatné aplikácie s rovnakým Sytue ID.
 
 Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.

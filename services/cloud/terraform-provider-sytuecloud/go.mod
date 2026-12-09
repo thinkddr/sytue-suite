@@ -1,6 +1,6 @@
 module git.sytue.eu/sytue/one/services/cloud/terraform-provider-sytuecloud
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/hashicorp/terraform-plugin-framework v1.19.0

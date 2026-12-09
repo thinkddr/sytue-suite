@@ -27,13 +27,13 @@ func TestEnElTelefonoElCanalVaEnLaBarraDeLaSuite(t *testing.T) {
 	fyne.DoAndWait(func() {})
 	movil := sa.P.movil
 	donde := fyne.CurrentApp().Driver().AbsolutePositionForObject
-	if y, alto := donde(movil).Y, movil.Size().Height; y != 0 || alto != ui.AltoBarraSuite() {
-		t.Errorf("la barra de la app está en y=%v con %v de alto; quiero arriba del todo y %v", y, alto, ui.AltoBarraSuite())
+	if y, alto := donde(movil).Y, movil.Size().Height; y != ui.AltoBarraSuite() || alto != ui.AltoBarraMovil {
+		t.Errorf("la barra de la app está en y=%v con %v de alto; quiero bajo la suite (%v) con %v", y, alto, ui.AltoBarraSuite(), ui.AltoBarraMovil)
 	}
 	if movil.Titulo != "#equipo" {
 		t.Errorf("la barra dice %q", movil.Titulo)
 	}
-	if y := donde(sa.P.Canal.Historial).Y; y != ui.AltoBarraSuite() {
-		t.Errorf("el historial empieza en y=%v; quiero justo bajo la barra única (%v)", y, ui.AltoBarraSuite())
+	if y := donde(sa.P.Canal.Historial).Y; y != ui.AltoBarraSuite()+ui.AltoBarraMovil {
+		t.Errorf("el historial empieza en y=%v; quiero justo bajo la barra móvil (%v)", y, ui.AltoBarraSuite()+ui.AltoBarraMovil)
 	}
 }

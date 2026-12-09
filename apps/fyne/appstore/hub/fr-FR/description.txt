@@ -4,12 +4,12 @@ Sytue One réunit tout votre espace de travail dans une seule app. Connectez-vou
 • Calcus : feuilles de calcul avec formules, mise en forme conditionnelle et validation des données.
 • Diapos : présentations aux thèmes de votre organisation.
 • CertiPDF : lisez, annotez et signez des PDF avec votre propre certificat.
-• Notepads : notes, carnets et idées.
+• Cast : vidéos, chaînes et diffusions en direct.
 • Drive : importez, organisez et partagez des fichiers avec des liens contrôlés.
 • Photos : galerie et éditeur de photos, avec vos originaux conservés dans Drive.
 • Bases : tables liées pour les clients, les commandes ou les stocks.
 • ERP : clients, ventes, facturation et comptabilité de votre organisation.
 
-Mail, Calendar, Rooms et Cast sont des apps distinctes qui utilisent le même Sytue ID.
+Mail, Calendar, Notepads et Rooms sont des apps distinctes qui utilisent le même Sytue ID.
 
 Chiffrement en transit (TLS 1.3). L’infrastructure de Sytue se trouve dans l’UE. La localisation des services externes dépend de leur fournisseur.

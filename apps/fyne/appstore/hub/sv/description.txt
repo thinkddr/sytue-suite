@@ -4,12 +4,12 @@ Sytue One för samman hela din arbetsyta i en enda app. Logga in en gång med di
 • Calcus: kalkylblad med formler, villkorsstyrd formatering och datavalidering.
 • Diapos: presentationer med organisationens teman.
 • CertiPDF: läs, kommentera och signera PDF-filer med ditt eget certifikat.
-• Notepads: anteckningar, anteckningsböcker och idéer.
+• Cast: videor, kanaler och livesändningar.
 • Drive: ladda upp, ordna och dela filer med kontrollerade länkar.
 • Photos: fotogalleri och bildredigerare, med originalen sparade i Drive.
 • Bases: länkade tabeller för kunder, order eller lager.
 • ERP: kunder, försäljning, fakturering och bokföring för din organisation.
 
-Mail, Calendar, Rooms och Cast är separata appar med samma Sytue ID.
+Mail, Calendar, Notepads och Rooms är separata appar med samma Sytue ID.
 
 Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.

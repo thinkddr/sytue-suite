@@ -243,6 +243,13 @@ type Folio struct {
 	laminasMu sync.Mutex
 
 	pag *pagina
+	pr  *paginaRenderer
+	// palabras/ultimaPag cachean el recuento de palabras y la última página vista para que
+	// desplazarse no serialice ni relea el documento en cada evento de rueda.
+	palabras        int
+	palabrasValidas bool
+	ultimaPagUnidad int
+	ultimaPagTotal  int
 	// enlaceAbierto es el panel del enlace que abrió Ctrl+K, o nil (lo miran las pruebas).
 	enlaceAbierto *ui.Emergente
 	scroll        *container.Scroll
@@ -304,11 +311,21 @@ func NuevoFolio(ctx *editor.Contexto) *Folio {
 	// Sin las sombras que `container.Scroll` pinta en el borde por donde sigue el
 	// contenido: la web no las tiene, y sobre el greige se ven como una raya oscura.
 	f.envoltorio = container.NewThemeOverride(f.scroll, tema.SinSombras{})
-	f.scroll.OnScrolled = func(fyne.Position) {
-		if f.campoPuesto != "" && f.textoCampo() != f.campoPuesto {
-			f.remaquetar() // el número de página sigue a la que se está viendo
+	f.scroll.OnScrolled = func(off fyne.Position) {
+		unidad, total := f.paginas()
+		cambioPag := unidad != f.ultimaPagUnidad || total != f.ultimaPagTotal
+		if cambioPag {
+			f.ultimaPagUnidad, f.ultimaPagTotal = unidad, total
 		}
-		if f.ctx != nil && f.ctx.RefrescarEstado != nil {
+		rehecho := false
+		if cambioPag && f.campoPuesto != "" && f.textoCampo() != f.campoPuesto {
+			f.actualizarCampoPagina()
+			rehecho = true
+		}
+		if !rehecho && f.pr != nil && f.pr.necesitaVentana(off.Y) {
+			f.pr.repintarVentana()
+		}
+		if cambioPag && f.ctx != nil && f.ctx.RefrescarEstado != nil {
 			f.ctx.RefrescarEstado()
 		}
 	}
@@ -346,6 +363,11 @@ func (f *Folio) Cargar(contenido string) bool {
 	}
 	f.hist = historial{}
 	f.cambios = 0
+	f.palabrasValidas = false
+	f.ultimaPagUnidad, f.ultimaPagTotal = 0, 0
+	f.laminasMu.Lock()
+	f.laminas = nil
+	f.laminasMu.Unlock()
 	f.pagina = paginaDe(f.doc.PaginaDe(), f.pagina)
 	f.remaquetar()
 	return entendido
@@ -386,10 +408,25 @@ func (f *Folio) Documento() *rico.Documento { return f.doc }
 
 // Estadisticas son la página actual, el total y las palabras, como las cuenta la web:
 // las páginas son el alto del folio continuo entre el de un A4, y la actual sale del
-// desplazamiento.
+// desplazamiento. Las palabras se cachean hasta la siguiente carga o edición para que
+// desplazarse no serialice el documento en cada fotograma.
 func (f *Folio) Estadisticas() (unidad, total, palabras int) {
 	unidad, total = f.paginas()
-	return unidad, total, Palabras(f.Serializar())
+	f.ultimaPagUnidad, f.ultimaPagTotal = unidad, total
+	if !f.palabrasValidas {
+		f.palabras = f.contarPalabras()
+		f.palabrasValidas = true
+	}
+	return unidad, total, f.palabras
+}
+
+// contarPalabras evita Guardable (que reparsea y compara el DOM entero) al solo leer
+// las palabras para la barra de estado o el diálogo de recuento.
+func (f *Folio) contarPalabras() int {
+	if f.doc != nil && f.doc.Editable() {
+		return Palabras(f.doc.HTML())
+	}
+	return Palabras(f.crudo)
 }
 
 // paginas son la página que se está viendo y el total.
@@ -518,6 +555,15 @@ func (f *Folio) remaquetar() {
 		f.rotularCampos()
 		f.cajas, f.alto = maquetar(f.bloques, f.anchoTexto())
 	}
+	f.colocarRegiones()
+	f.pag.Refresh()
+}
+
+// actualizarCampoPagina actualiza el rótulo de `[data-page-field]` al cruzar de página
+// sin volver a recorrer el DOM con `f.doc.Bloques()`.
+func (f *Folio) actualizarCampoPagina() {
+	f.rotularCampos()
+	f.cajas, f.alto = maquetar(f.bloques, f.anchoTexto())
 	f.colocarRegiones()
 	f.pag.Refresh()
 }
@@ -759,37 +805,91 @@ func (p *pagina) CreateRenderer() fyne.WidgetRenderer {
 	regla := NuevaRegla()
 	regla.Cambiar, regla.Traducir = p.f.sangrarConRegla, p.f.traducir
 	// La sombra va en tramos: el papel mide lo que el documento entero (ui/sombratramos.go).
-	return &paginaRenderer{
+	r := &paginaRenderer{
 		p:      p,
 		sombra: ui.NuevaSombraCon(editor.CapasSombraPagina, 0).EnTramos(),
 		papel:  canvas.NewRectangle(PapelBlanco),
 		regla:  regla,
 		caret:  canvas.NewRectangle(color.NRGBA{}),
 	}
+	p.f.pr = r
+	r.actualizarObjetos()
+	return r
 }
 
 type paginaRenderer struct {
-	p      *pagina
-	sombra *ui.Sombra
-	papel  *canvas.Rectangle
-	regla  *Regla
-	caret  *canvas.Rectangle
-	dyn    []fyne.CanvasObject
+	p          *pagina
+	sombra     *ui.Sombra
+	papel      *canvas.Rectangle
+	regla      *Regla
+	caret      *canvas.Rectangle
+	dyn        []fyne.CanvasObject
+	objetos    []fyne.CanvasObject
+	ultimaPos  fyne.Position
+	ventArriba float32
+	ventAbajo  float32
+	ventActiva bool
 }
 
 func (r *paginaRenderer) MinSize() fyne.Size { return r.p.MinSize() }
 
-func (r *paginaRenderer) Objects() []fyne.CanvasObject {
-	objs := make([]fyne.CanvasObject, 0, len(r.dyn)+5)
+func (r *paginaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
+
+// actualizarObjetos recompone el slice que Fyne recorre en cada fotograma sin reservar
+// uno nuevo en cada llamada a Objects().
+func (r *paginaRenderer) actualizarObjetos() {
+	r.objetos = r.objetos[:0]
 	if r.p.f.caja != nil {
-		return append(append(objs, r.dyn...), r.caret)
+		r.objetos = append(r.objetos, r.dyn...)
+		r.objetos = append(r.objetos, r.caret)
+		return
 	}
-	objs = append(objs, r.sombra.Objeto(), r.papel)
+	r.objetos = append(r.objetos, r.sombra.Objeto(), r.papel)
 	if r.p.f.conRegla() {
-		objs = append(objs, r.regla)
+		r.objetos = append(r.objetos, r.regla)
 	}
-	objs = append(objs, r.dyn...)
-	return append(objs, r.caret)
+	r.objetos = append(r.objetos, r.dyn...)
+	r.objetos = append(r.objetos, r.caret)
+}
+
+func (r *paginaRenderer) ventanaVisible(papel fyne.Position, z float32) (yMinPapel, yMaxPapel float32) {
+	f := r.p.f
+	if f.caja != nil || f.scroll == nil || f.scroll.Size().Height <= 0 || z <= 0 {
+		r.ventActiva = false
+		return -1e9, 1e9
+	}
+	viewH := f.scroll.Size().Height
+	offY := f.scroll.Offset.Y
+	overscan := max(viewH, 600)
+	arriba := max(offY-overscan, 0)
+	abajo := offY + viewH + overscan
+	r.ventArriba, r.ventAbajo, r.ventActiva = arriba, abajo, true
+	return (arriba - papel.Y) / z, (abajo - papel.Y) / z
+}
+
+func (r *paginaRenderer) necesitaVentana(offY float32) bool {
+	if !r.ventActiva || r.p.f.scroll == nil {
+		return false
+	}
+	viewH := r.p.f.scroll.Size().Height
+	if viewH <= 0 {
+		return false
+	}
+	margen := max(viewH*0.35, 200)
+	if r.ventArriba > 0 && offY < r.ventArriba+margen {
+		return true
+	}
+	return offY+viewH > r.ventAbajo-margen && r.ventAbajo < r.p.Size().Height
+}
+
+func (r *paginaRenderer) repintarVentana() {
+	f := r.p.f
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	yMin, yMax := r.ventanaVisible(r.ultimaPos, f.escala())
+	r.dyn = pintarVentana(f, r.ultimaPos, v, yMin, yMax)
+	r.actualizarObjetos()
+	r.colocarCaret(v)
+	canvas.Refresh(r.p)
 }
 
 func (r *paginaRenderer) Destroy() {}
@@ -798,7 +898,10 @@ func (r *paginaRenderer) Layout(t fyne.Size) {
 	f := r.p.f
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	if f.caja != nil {
-		r.dyn = pintar(f, fyne.NewPos(0, 0), v)
+		r.ultimaPos = fyne.NewPos(0, 0)
+		r.ventActiva = false
+		r.dyn = pintar(f, r.ultimaPos, v)
+		r.actualizarObjetos()
 		r.colocarCaret(v)
 		return
 	}
@@ -829,12 +932,23 @@ func (r *paginaRenderer) Layout(t fyne.Size) {
 		}
 	}
 	pos := fyne.NewPos(izq, arr)
+	r.ultimaPos = pos
 	tam := fyne.NewSize(anchoPag*z, f.altoPapel()*z)
 	r.sombra.Ajustar(pos, tam, v)
 	r.papel.Move(pos)
 	r.papel.Resize(tam)
-	r.dyn = pintar(f, pos, v)
+	yMin, yMax := r.ventanaVisible(pos, z)
+	r.dyn = pintarVentana(f, pos, v, yMin, yMax)
+	r.actualizarObjetos()
 	r.colocarCaret(v)
+}
+
+// refrescarCaret enciende o apaga solo la raya del cursor sin reconstruir la página.
+func (f *Folio) refrescarCaret() {
+	if f.pr == nil {
+		return
+	}
+	f.pr.colocarCaret(tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 }
 
 // colocarCaret pone el cursor: una raya de 1 px (a zoom 100) en el `caret-color` de la
@@ -875,10 +989,15 @@ func (r *paginaRenderer) Refresh() {
 // pintar, así que lo que cuesta es crearlos; si un documento de cien páginas se nota al
 // escribir, se reutilizan por línea.
 func pintar(f *Folio, papel fyne.Position, v tema.Variante) []fyne.CanvasObject {
+	return pintarVentana(f, papel, v, -1e9, 1e9)
+}
+
+func pintarVentana(f *Folio, papel fyne.Position, v tema.Variante, yMinPapel, yMaxPapel float32) []fyne.CanvasObject {
 	z := f.escala()
 	var objs []fyne.CanvasObject
 	m := f.pagina.margenes()
 	ox, oy := papel.X+m[3]*z, papel.Y+m[0]*z
+	yMin, yMax := yMinPapel-m[0], yMaxPapel-m[0]
 	anchoPag, altoPag := f.pagina.medidas()
 	n := int((f.altoPapel() + altoPag - 1) / altoPag)
 	if f.caja != nil {
@@ -886,12 +1005,17 @@ func pintar(f *Folio, papel fyne.Position, v tema.Variante) []fyne.CanvasObject 
 		n = 0 // una caja no tiene páginas: ni cortes ni número
 	}
 
+	usadas := map[string]*canvas.Image{}
 	// La marca de agua y el borde, detrás de todo lo demás, sobre el papel.
-	objs = f.pintarDecoracion(objs, papel, z)
+	objs = f.pintarDecoracionVentana(objs, papel, z, usadas, yMinPapel, yMaxPapel)
 	// Los cortes: una raya de 2 px al final de cada alto de página, si hay más de una.
 	for i := 1; i < n; i++ {
+		yc := float32(i)*altoPag - 2
+		if yc+2 < yMinPapel || yc > yMaxPapel {
+			continue
+		}
 		r := canvas.NewRectangle(CortePagina)
-		r.Move(fyne.NewPos(papel.X, papel.Y+(float32(i)*altoPag-2)*z))
+		r.Move(fyne.NewPos(papel.X, papel.Y+yc*z))
 		r.Resize(fyne.NewSize(anchoPag*z, 2*z))
 		objs = append(objs, r)
 	}
@@ -899,29 +1023,45 @@ func pintar(f *Folio, papel fyne.Position, v tema.Variante) []fyne.CanvasObject 
 	// borde de abajo, en `font-size: 11px`, `letter-spacing: 0.05em` y al 50 %.
 	// ponytail: como en la web, el folio es continuo y hay UN pie, no uno por página.
 	if f.pagina.Numerar && f.caja == nil {
-		tinta := TintaContenido
-		tinta.A = 128
-		num := canvas.NewText(strconv.Itoa(max(n, 1)), tinta)
-		num.TextSize, num.FontSource = 11*z, tema.DocRegular
-		w := num.MinSize().Width
-		num.Move(fyne.NewPos(papel.X+(anchoPag*z-w)/2, papel.Y+(f.altoPapel()-18-11*cajaFuente)*z))
-		objs = append(objs, num)
+		yNum := f.altoPapel() - 18 - 11*cajaFuente
+		if yNum+11*cajaFuente >= yMinPapel && yNum <= yMaxPapel {
+			tinta := TintaContenido
+			tinta.A = 128
+			num := canvas.NewText(strconv.Itoa(max(n, 1)), tinta)
+			num.TextSize, num.FontSource = 11*z, tema.DocRegular
+			w := num.MinSize().Width
+			num.Move(fyne.NewPos(papel.X+(anchoPag*z-w)/2, papel.Y+yNum*z))
+			objs = append(objs, num)
+		}
 	}
 
-	// Las coincidencias de «Buscar», con los dos amarillos de la web.
-	for i, m := range f.resaltes {
-		if f.ocultos {
-			break
-		}
-		col := editor.ResalteBuscar
-		if i == f.activa {
-			col = editor.ResalteActivo
-		}
-		for _, rc := range f.rectangulosEntre(punto{m.b, m.desde}, punto{m.b, m.hasta}) {
+	objs = f.pintarResaltesVentana(objs, ox, oy, z, v, yMin, yMax)
+	// La de los demás también va debajo; sus carets y etiquetas, encima de todo.
+	objs = f.pintarSeleccionesPares(objs, ox, oy, z, v)
+	objs = f.pintarTiradoresTexto(f.pintarSeleccion(f.pintarContenidoVentana(objs, papel, ox, oy, z, usadas, yMinPapel, yMaxPapel, yMin, yMax), ox, oy, z, v), v)
+	return f.pintarCaretsPares(objs, ox, oy, z, v)
+}
+
+func (f *Folio) pintarResaltesVentana(objs []fyne.CanvasObject, ox, oy, z float32, v tema.Variante, yMin, yMax float32) []fyne.CanvasObject {
+	agregar := func(col color.Color, rcs []rect) {
+		for _, rc := range rcs {
+			if rc.y+rc.h < yMin || rc.y > yMax {
+				continue
+			}
 			r := canvas.NewRectangle(col)
 			r.Move(fyne.NewPos(ox+rc.x*z, oy+rc.y*z))
 			r.Resize(fyne.NewSize(rc.w*z, rc.h*z))
 			objs = append(objs, r)
+		}
+	}
+	// Las coincidencias de «Buscar», con los dos amarillos de la web.
+	if !f.ocultos {
+		for i, m := range f.resaltes {
+			col := editor.ResalteBuscar
+			if i == f.activa {
+				col = editor.ResalteActivo
+			}
+			agregar(col, f.rectangulosEntre(punto{m.b, m.desde}, punto{m.b, m.hasta}))
 		}
 	}
 	for _, lista := range []struct {
@@ -929,67 +1069,66 @@ func pintar(f *Folio, papel fyne.Position, v tema.Variante) []fyne.CanvasObject 
 		col color.NRGBA
 	}{{f.ancla, color.NRGBA{R: 0xbf, G: 0xdb, B: 0xfe, A: 0xff}}, {f.revisado, ColorRevisado}} {
 		for _, m := range lista.ms {
-			for _, rc := range f.rectangulosEntre(punto{m.b, m.desde}, punto{m.b, m.hasta}) {
-				r := canvas.NewRectangle(lista.col)
-				r.Move(fyne.NewPos(ox+rc.x*z, oy+rc.y*z))
-				r.Resize(fyne.NewSize(rc.w*z, rc.h*z))
-				objs = append(objs, r)
-			}
+			agregar(lista.col, f.rectangulosEntre(punto{m.b, m.desde}, punto{m.b, m.hasta}))
 		}
 	}
 	// La selección va DEBAJO del texto, como la del navegador.
 	if f.haySeleccion() {
 		sel := tema.Color("primary", v)
 		sel.A = 64 // `color-mix(in srgb, var(--sytue-primary) 25%, transparent)`
-		for _, rc := range f.rectangulosSeleccion() {
-			r := canvas.NewRectangle(sel)
-			r.Move(fyne.NewPos(ox+rc.x*z, oy+rc.y*z))
-			r.Resize(fyne.NewSize(rc.w*z, rc.h*z))
-			objs = append(objs, r)
-		}
+		agregar(sel, f.rectangulosSeleccion())
 	}
-	// La de los demás también va debajo; sus carets y etiquetas, encima de todo.
-	objs = f.pintarSeleccionesPares(objs, ox, oy, z, v)
-	objs = f.pintarTiradoresTexto(f.pintarSeleccion(f.pintarContenido(objs, papel, ox, oy, z), ox, oy, z, v), v)
-	return f.pintarCaretsPares(objs, ox, oy, z, v)
+	return objs
 }
 
-// pintarContenido añade las cajas del folio con su contenido en (ox, oy) de pantalla y el
-// papel en `papel`. Las imágenes detrás del texto van sobre el papel y bajo todo lo demás;
-// las de delante, encima de todo; las dos, en X e Y desde la esquina del papel. Lo usa
-// también [Lectura] y [PintarCaja] (con sus propias `cajas`, sin tabla ni recuadro).
-func (f *Folio) pintarContenido(objs []fyne.CanvasObject, papel fyne.Position, ox, oy, z float32) []fyne.CanvasObject {
+// pintarContenido añade las cajas del folio con su contenido en el origen a escala 1.
+// Las imágenes detrás del texto van sobre el papel y bajo todo lo demás; las de delante,
+// encima de todo; las dos, en X e Y desde la esquina del papel. Lo usa [Lectura].
+func (f *Folio) pintarContenido(objs []fyne.CanvasObject) []fyne.CanvasObject {
 	usadas := map[string]*canvas.Image{}
-	objs = f.pintarAbsolutas(objs, papel, z, false, usadas)
-	objs = f.pintarCajas(objs, f.cajas, ox, oy, z, usadas)
-	objs = f.pintarAbsolutas(objs, papel, z, true, usadas)
-	f.laminasMu.Lock()
-	f.laminas = usadas
-	f.laminasMu.Unlock()
+	return f.pintarContenidoVentana(objs, fyne.Position{}, 0, 0, 1, usadas, -1e9, 1e9, -1e9, 1e9)
+}
+
+func (f *Folio) pintarContenidoVentana(objs []fyne.CanvasObject, papel fyne.Position, ox, oy, z float32, usadas map[string]*canvas.Image, yMinPapel, yMaxPapel, yMin, yMax float32) []fyne.CanvasObject {
+	objs = f.pintarAbsolutasVentana(objs, papel, z, false, usadas, yMinPapel, yMaxPapel)
+	objs = f.pintarCajasVentana(objs, f.cajas, ox, oy, z, usadas, yMin, yMax)
+	objs = f.pintarAbsolutasVentana(objs, papel, z, true, usadas, yMinPapel, yMaxPapel)
 	return objs
 }
 
 // pintarCajas añade los bloques ya maquetados, con sus tablas y recuadros, con el
 // contenido en (ox, oy).
-func (f *Folio) pintarCajas(objs []fyne.CanvasObject, cajas []caja, ox, oy, z float32, usadas map[string]*canvas.Image) []fyne.CanvasObject {
+func (f *Folio) pintarCajas(cajas []caja, ox, oy, z float32, usadas map[string]*canvas.Image) []fyne.CanvasObject {
+	return f.pintarCajasVentana(nil, cajas, ox, oy, z, usadas, -1e9, 1e9)
+}
+
+func (f *Folio) pintarCajasVentana(objs []fyne.CanvasObject, cajas []caja, ox, oy, z float32, usadas map[string]*canvas.Image, yMin, yMax float32) []fyne.CanvasObject {
 	var tabla *tablaMaq
 	var recuadro *recuadroMaq
 	for _, c := range cajas {
 		if c.tabla != nil && c.tabla != tabla {
 			tabla = c.tabla
-			objs = pintarTabla(objs, tabla, ox, oy, z)
+			if tabla.y+tabla.alto >= yMin && tabla.y <= yMax {
+				objs = pintarTablaVentana(objs, tabla, ox, oy, z, yMin, yMax)
+			}
 		}
 		if c.recuadro != nil && c.recuadro != recuadro {
 			recuadro = c.recuadro
-			objs = pintarRecuadro(objs, recuadro, ox, oy, z)
+			if recuadro.y+recuadro.alto >= yMin && recuadro.y <= yMax {
+				objs = pintarRecuadro(objs, recuadro, ox, oy, z)
+			}
 		}
-		objs = f.pintarCaja(objs, c, ox, oy, z, usadas)
+		if c.y+c.alto < yMin || c.y > yMax {
+			continue
+		}
+		objs = f.pintarCajaVentana(objs, c, ox, oy, z, usadas, yMin, yMax)
 	}
 	return objs
 }
 
-// pintarAbsolutas pinta las imágenes detrás (`delante` false) o delante del texto.
-func (f *Folio) pintarAbsolutas(objs []fyne.CanvasObject, papel fyne.Position, z float32, delante bool, usadas map[string]*canvas.Image) []fyne.CanvasObject {
+// pintarAbsolutasVentana pinta las imágenes detrás (`delante` false) o delante del texto
+// que intersecan la ventana visible del papel.
+func (f *Folio) pintarAbsolutasVentana(objs []fyne.CanvasObject, papel fyne.Position, z float32, delante bool, usadas map[string]*canvas.Image, yMinPapel, yMaxPapel float32) []fyne.CanvasObject {
 	for _, c := range f.cajas {
 		for _, l := range c.lineas {
 			for _, p := range l.piezas {
@@ -999,6 +1138,9 @@ func (f *Folio) pintarAbsolutas(objs []fyne.CanvasObject, papel fyne.Position, z
 				// `left`/`top` son los de la caja de margen, y el recorte se come con márgenes
 				// negativos: lo que se ve empieza justo ahí.
 				w, h := visibleImagen(p.img, 0)
+				if p.img.Y+h < yMinPapel || p.img.Y > yMaxPapel {
+					continue
+				}
 				objs = append(objs, f.lamina(usadas, p.img, papel.X+p.img.X*z, papel.Y+p.img.Y*z, w*z, h*z))
 			}
 		}
@@ -1024,8 +1166,8 @@ func (f *Folio) lamina(usadas map[string]*canvas.Image, im *rico.Imagen, x, y, w
 	return o
 }
 
-// pintarCaja añade los objetos de un bloque con su contenido en (ox, oy) de pantalla.
-func (f *Folio) pintarCaja(objs []fyne.CanvasObject, c caja, ox, oy, z float32, usadas map[string]*canvas.Image) []fyne.CanvasObject {
+// pintarCajaVentana añade los objetos de un bloque que intersecan [yMin, yMax].
+func (f *Folio) pintarCajaVentana(objs []fyne.CanvasObject, c caja, ox, oy, z float32, usadas map[string]*canvas.Image, yMin, yMax float32) []fyne.CanvasObject {
 	rect := func(col color.Color, x, y, w, h float32) {
 		r := canvas.NewRectangle(col)
 		r.Move(fyne.NewPos(ox+x*z, oy+y*z))
@@ -1073,55 +1215,61 @@ func (f *Folio) pintarCaja(objs []fyne.CanvasObject, c caja, ox, oy, z float32, 
 		t.Move(fyne.NewPos(ox+(c.izq-c.marcaAncho)*z, oy+(base-ascFuente*c.marcaEstilo.Tamano)*z))
 		objs = append(objs, t)
 	}
-	return f.pintarLineas(objs, c, ox, oy, z, usadas)
+	return f.pintarLineasVentana(objs, c, ox, oy, z, usadas, yMin, yMax)
 }
 
-// pintarLineas añade el texto y las imágenes de las líneas de un bloque, con sus fondos,
-// subrayados y tachados.
-func (f *Folio) pintarLineas(objs []fyne.CanvasObject, c caja, ox, oy, z float32, usadas map[string]*canvas.Image) []fyne.CanvasObject {
-	rect := func(col color.Color, x, y, w, h float32) {
-		r := canvas.NewRectangle(col)
-		r.Move(fyne.NewPos(ox+x*z, oy+y*z))
-		r.Resize(fyne.NewSize(w*z, h*z))
-		objs = append(objs, r)
-	}
+// pintarLineasVentana añade el texto y las imágenes de las líneas visibles de un bloque.
+func (f *Folio) pintarLineasVentana(objs []fyne.CanvasObject, c caja, ox, oy, z float32, usadas map[string]*canvas.Image, yMin, yMax float32) []fyne.CanvasObject {
 	for _, l := range c.lineas {
 		top := c.y + c.arribaTexto + l.y
+		if len(l.flotas) == 0 && (top+l.alto < yMin || top > yMax) {
+			continue
+		}
 		for _, fm := range l.flotas {
 			objs = append(objs, f.lamina(usadas, fm.img, ox+(c.izq+fm.x)*z, oy+(c.y+c.arribaTexto+fm.y)*z, fm.w*z, fm.h*z))
 		}
 		for _, p := range l.piezas {
-			x := c.izq + l.x0 + p.x
-			if p.img != nil {
-				if !p.img.Absoluta() && !p.img.Rodeada() {
-					objs = append(objs, f.lamina(usadas, p.img, ox+x*z, oy+(top+p.arriba)*z, p.ancho*z, p.alto*z))
-				}
-				continue
-			}
-			base := top + l.base + desplazamientoVertical(p.est)
-			if p.campo != nil {
-				enfocada := f.rellenando && f.enfocado && f.campoFoco >= 0 && f.esCampoFoco(c.b.Lugar, p.desde)
-				objs = f.pintarFicha(objs, p, x, base, ox, oy, z, enfocada)
-				continue
-			}
-			e := p.est
-			if e.Fondo.A > 0 {
-				// El fondo de un tramo en línea cubre la caja de su LETRA, no la línea.
-				rect(e.Fondo, x, base-ascFuente*e.Tamano, p.ancho, cajaFuente*e.Tamano)
-			}
-			if strings.TrimSpace(p.texto) != "" {
-				t := textoContenido(p.texto, e, z)
-				t.Move(fyne.NewPos(ox+x*z, oy+(base-ascFuente*e.Tamano)*z))
-				objs = append(objs, t)
-			}
-			grosor := max(e.Tamano/16, 1)
-			if e.Subrayado {
-				rect(e.Color, x, base+max(e.Tamano*0.1, 1), p.ancho, grosor)
-			}
-			if e.Tachado {
-				rect(e.Color, x, base-e.Tamano*0.3, p.ancho, grosor)
-			}
+			objs = f.pintarPiezaLinea(objs, c, l, p, top, ox, oy, z, usadas)
 		}
+	}
+	return objs
+}
+
+func (f *Folio) pintarPiezaLinea(objs []fyne.CanvasObject, c caja, l linea, p pieza, top, ox, oy, z float32, usadas map[string]*canvas.Image) []fyne.CanvasObject {
+	x := c.izq + l.x0 + p.x
+	if p.img != nil {
+		if !p.img.Absoluta() && !p.img.Rodeada() {
+			objs = append(objs, f.lamina(usadas, p.img, ox+x*z, oy+(top+p.arriba)*z, p.ancho*z, p.alto*z))
+		}
+		return objs
+	}
+	base := top + l.base + desplazamientoVertical(p.est)
+	if p.campo != nil {
+		enfocada := f.rellenando && f.enfocado && f.campoFoco >= 0 && f.esCampoFoco(c.b.Lugar, p.desde)
+		return f.pintarFicha(objs, p, x, base, ox, oy, z, enfocada)
+	}
+	rect := func(col color.Color, rx, ry, rw, rh float32) {
+		r := canvas.NewRectangle(col)
+		r.Move(fyne.NewPos(ox+rx*z, oy+ry*z))
+		r.Resize(fyne.NewSize(rw*z, rh*z))
+		objs = append(objs, r)
+	}
+	e := p.est
+	if e.Fondo.A > 0 {
+		// El fondo de un tramo en línea cubre la caja de su LETRA, no la línea.
+		rect(e.Fondo, x, base-ascFuente*e.Tamano, p.ancho, cajaFuente*e.Tamano)
+	}
+	if strings.TrimSpace(p.texto) != "" {
+		t := textoContenido(p.texto, e, z)
+		t.Move(fyne.NewPos(ox+x*z, oy+(base-ascFuente*e.Tamano)*z))
+		objs = append(objs, t)
+	}
+	grosor := max(e.Tamano/16, 1)
+	if e.Subrayado {
+		rect(e.Color, x, base+max(e.Tamano*0.1, 1), p.ancho, grosor)
+	}
+	if e.Tachado {
+		rect(e.Color, x, base-e.Tamano*0.3, p.ancho, grosor)
 	}
 	return objs
 }
@@ -1192,7 +1340,7 @@ func pintarCasilla(c caja, ox, oy, z float32) []fyne.CanvasObject {
 // pintarTabla dibuja el fondo de cada celda y la rejilla, con los bordes de 1 px de
 // `border-collapse`: cada celda pone el de su izquierda y el de arriba, y la tabla cierra
 // la derecha y abajo. El texto de las celdas lo pintan sus cajas, encima.
-func pintarTabla(objs []fyne.CanvasObject, tm *tablaMaq, ox, oy, z float32) []fyne.CanvasObject {
+func pintarTablaVentana(objs []fyne.CanvasObject, tm *tablaMaq, ox, oy, z, yMin, yMax float32) []fyne.CanvasObject {
 	rect := func(col color.Color, x, y, w, h float32) {
 		r := canvas.NewRectangle(col)
 		r.Move(fyne.NewPos(ox+x*z, oy+y*z))
@@ -1200,6 +1348,9 @@ func pintarTabla(objs []fyne.CanvasObject, tm *tablaMaq, ox, oy, z float32) []fy
 		objs = append(objs, r)
 	}
 	for _, cm := range tm.celdas {
+		if cm.y+cm.h < yMin || cm.y > yMax {
+			continue
+		}
 		if cm.c.Fondo.A > 0 {
 			rect(cm.c.Fondo, cm.x, cm.y, cm.w, cm.h)
 		}
@@ -1208,6 +1359,9 @@ func pintarTabla(objs []fyne.CanvasObject, tm *tablaMaq, ox, oy, z float32) []fy
 		return objs
 	}
 	for _, cm := range tm.celdas {
+		if cm.y+cm.h < yMin || cm.y > yMax {
+			continue
+		}
 		rect(rico.TintaLinea, cm.x, cm.y, cm.w, 1)
 		rect(rico.TintaLinea, cm.x, cm.y, 1, cm.h)
 	}
@@ -1255,7 +1409,11 @@ func (f *Folio) Recuento() (documento editor.Recuento, seleccion *editor.Recuent
 	if f.doc != nil {
 		documento = editor.RecuentoDelTexto(strings.ReplaceAll(f.doc.Texto(), string(rico.ObjetoRuna), ""))
 	}
-	documento.Palabras = Palabras(f.Serializar())
+	if !f.palabrasValidas {
+		f.palabras = f.contarPalabras()
+		f.palabrasValidas = true
+	}
+	documento.Palabras = f.palabras
 	if f.haySeleccion() {
 		s := editor.RecuentoDelTexto(f.textoSeleccionado())
 		seleccion = &s

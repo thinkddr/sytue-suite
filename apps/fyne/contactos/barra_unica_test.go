@@ -68,8 +68,11 @@ func textosEnLaBarra(w fyne.Window) map[string]bool {
 		if o == nil || !o.Visible() {
 			return
 		}
-		if x, ok := o.(*canvas.Text); ok && x.Text != "" && d.AbsolutePositionForObject(x).Y < ui.AltoBarraSuite() {
-			out[x.Text] = true
+		if x, ok := o.(*canvas.Text); ok && x.Text != "" {
+			y := d.AbsolutePositionForObject(x).Y
+			if y >= ui.AltoBarraSuite() && y < ui.AltoBarraSuite()+ui.AltoBarraMovil {
+				out[x.Text] = true
+			}
 		}
 		switch x := o.(type) {
 		case *fyne.Container:

@@ -28,6 +28,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/storage"
+	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/drive"
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
@@ -440,6 +441,9 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 				vault.Close()
 				return
 			}
+			// Mientras se abre el diario local y arranca el repositorio, enseña el
+			// cargando en vez de la vista vacía de la puerta ya entregada.
+			enseñar(container.NewBorder(nil, widget.NewProgressBarInfinite(), nil, nil, ui.NuevoVacio(cryptoT("state.loading"), "")))
 			go func() {
 				recursos, repository, err := cifrado.AbrirDriveBoveda(entrega, fabrica, s.URL("drive"), vault)
 				fyne.Do(func() {

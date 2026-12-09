@@ -4,12 +4,12 @@ A Sytue One egyetlen alkalmazásba gyűjti a teljes munkaterületét. Jelentkezz
 • Calcus: táblázatok képletekkel, feltételes formázással és adatérvényesítéssel.
 • Diapos: bemutatók a szervezete témáival.
 • CertiPDF: PDF-ek olvasása, jegyzetelése és aláírása saját tanúsítvánnyal.
-• Notepads: jegyzetek, jegyzetfüzetek és ötletek.
+• Cast: videók, csatornák és élő közvetítések.
 • Drive: fájlok feltöltése, rendszerezése és megosztása ellenőrzött hivatkozásokkal.
 • Photos: fotógaléria és -szerkesztő, az eredetik a Drive-ban maradnak.
 • Bases: összekapcsolt táblák ügyfelekhez, rendelésekhez vagy készlethez.
 • ERP: ügyfelek, értékesítés, számlázás és könyvelés a szervezete számára.
 
-A Mail, a Calendar, a Rooms és a Cast külön alkalmazások ugyanazzal a Sytue ID-val.
+A Mail, a Calendar, a Notepads és a Rooms külön alkalmazások ugyanazzal a Sytue ID-val.
 
 Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.

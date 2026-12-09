@@ -278,8 +278,8 @@ func paginaDe(titulo string, derecha, cuerpo fyne.CanvasObject, v tema.Variante)
 	if derecha != nil {
 		cab = append(cab, derecha)
 	}
-	return container.New(columnaPagina{}, container.New(ui.Columna{Hueco: tema.Espacio(5)},
-		container.New(&filaElastica{hueco: tema.Espacio(3)}, cab...), cuerpo))
+	return container.NewVScroll(container.New(columnaPagina{}, container.New(ui.Columna{Hueco: tema.Espacio(5)},
+		container.New(&filaElastica{hueco: tema.Espacio(3)}, cab...), cuerpo)))
 }
 
 // fraseVacia es una página sin nada: una frase en voz baja, sin ilustración.

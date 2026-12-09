@@ -165,6 +165,7 @@ func (f *Folio) apuntar(foto paso, escribir bool) {
 // cambiado se llama tras cada edición: remaqueta, lleva el cursor a la vista y avisa.
 func (f *Folio) cambiado() {
 	f.cambios++
+	f.palabrasValidas = false
 	f.remaquetar()
 	f.cur, f.anc = f.acotar(f.cur), f.acotar(f.anc)
 	f.caretVisible = true
@@ -1086,18 +1087,22 @@ func (f *Folio) enfocar() {
 func (p *pagina) FocusGained() {
 	f := p.f
 	f.enfocado, f.caretVisible, f.conCursor = true, true, true
-	if f.parpadeo == nil {
+	if f.parpadeo == nil && !ui.MenosMovimiento() {
 		f.parpadeo = fyne.NewAnimation(2*PausaParpadeo, func(v float32) {
 			if ver := v < 0.5 || v == 1; ver != f.caretVisible && f.enfocado {
 				f.caretVisible = ver
-				p.Refresh()
+				f.refrescarCaret()
 			}
 		})
 		f.parpadeo.Curve = fyne.AnimationLinear
 		f.parpadeo.RepeatCount = fyne.AnimationRepeatForever
 		f.parpadeo.Start()
 	}
-	p.Refresh()
+	if f.rellenando {
+		p.Refresh()
+	} else {
+		f.refrescarCaret()
+	}
 }
 
 // FocusLost apaga el cursor; la selección se queda, como en el navegador.
@@ -1109,7 +1114,11 @@ func (p *pagina) FocusLost() {
 		f.parpadeo.Stop()
 		f.parpadeo = nil
 	}
-	p.Refresh()
+	if f.rellenando {
+		p.Refresh()
+	} else {
+		f.refrescarCaret()
+	}
 	if f.caja != nil && f.caja.AlPerderFoco != nil {
 		f.caja.AlPerderFoco()
 	}

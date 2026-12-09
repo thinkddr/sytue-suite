@@ -10,8 +10,11 @@ import (
 	"strings"
 	"testing"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
+	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvault"
 )
 
@@ -37,6 +40,10 @@ func TestCodigoFalloSoloLlevaLoFijo(t *testing.T) {
 		{fmt.Errorf("envuelto: %w", &pqvault.SigningKeyError{Check: "signing_missing"}), "vault.unavailable.signing_missing"},
 		{&pqvault.SigningKeyError{Check: secreto}, "vault.unavailable.signing"},
 		{pqvault.ErrSigningKey, "vault.unavailable.signing"},
+		{offline.ErrCacheKey, "offline.key"},
+		{auth.ErrTrabajoSesion, "auth.work"},
+		{auth.ErrSecretoLegadoCompartido, "auth.legacy_key"},
+		{ajustes.ErrTrabajoCompartidoNoDisponible, "offline.shared"},
 		{context.Canceled, "canceled"},
 		{&api.Error{Status: 409, URL: secreto, Body: `{"error":{"code":"private_storage_snapshot_changed","message":"` + secreto + `"}}`}, "http.409.private_storage_snapshot_changed"},
 		{&api.Error{Status: 400, URL: secreto, Body: `{"error":{"code":"` + secreto + `"}}`}, "http.400"},

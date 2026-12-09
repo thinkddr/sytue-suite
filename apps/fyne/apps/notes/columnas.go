@@ -184,7 +184,7 @@ func (m *Maquetado) columnas(bloques []Bloque, indice func(int) int, x, y, ancho
 		for hasta < len(bloques) && bloques[hasta].Celda.Col == c {
 			hasta++
 		}
-		doc := &Documento{Imagenes: m.imagenes, desplegado: m.desplegado, rotuloExpandir: m.rotulo}
+		doc := &Documento{Imagenes: m.imagenes, desplegado: m.desplegado, rotuloExpandir: m.rotulo, alternadas: m.alternadas}
 		for _, b := range bloques[desde:hasta] {
 			b.Celda = Celda{}
 			doc.Bloques = append(doc.Bloques, b)

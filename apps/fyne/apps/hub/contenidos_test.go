@@ -23,7 +23,7 @@ func clavesDeLaRejilla(t *testing.T, v *Vista) []string {
 
 // dentroDeSytueOne son los productos que Sytue One lleva dentro en las tiendas de Apple
 // (`cmd/hub/conjunto.go`), en otro orden que el del catálogo: la rejilla va en el suyo.
-var dentroDeSytueOne = []string{"docs", "sheets", "slides", "pdf", "notes", "drive", "photos", "bases", "erp"}
+var dentroDeSytueOne = []string{"docs", "sheets", "slides", "pdf", "drive", "photos", "cast", "bases", "erp"}
 
 // TestLaRejillaSueltaEsTodaLaSuite: el Hub suelto (sin ConContenidos, o con nil) enseña
 // el catálogo entero menos el propio Hub y Sytue Admin, que es solo para quien puede
@@ -56,7 +56,7 @@ func TestLaRejillaSueltaEsTodaLaSuite(t *testing.T) {
 func TestEnElConjuntoLaRejillaEsLoDeDentro(t *testing.T) {
 	d := &hubDoble{}
 	v := NuevaVista(traductor(t), nil, time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)).Con(d).ConContenidos(dentroDeSytueOne)
-	quiero := []string{"drive", "docs", "sheets", "slides", "pdf", "notes", "photos", "erp", "bases"}
+	quiero := []string{"drive", "docs", "sheets", "slides", "pdf", "photos", "cast", "erp", "bases"}
 	if got := clavesDeLaRejilla(t, v); !slices.Equal(got, quiero) {
 		t.Errorf("la rejilla de Sytue One es %v; quiero %v", got, quiero)
 	}
@@ -67,7 +67,7 @@ func TestEnElConjuntoLaRejillaEsLoDeDentro(t *testing.T) {
 	if got := clavesDeLaRejilla(t, v); !slices.Equal(got, quiero) {
 		t.Errorf("con mail, rooms, drive, docs y calendar levantados, Sytue One ofrece %v; quiero %v", got, quiero)
 	}
-	for _, fuera := range []string{"mail", "calendar", "contacts", "cast", "rooms"} {
+	for _, fuera := range []string{"mail", "calendar", "contacts", "notes", "rooms"} {
 		for _, p := range v.lanzador.Apps {
 			if p.Marca.Clave() == fuera {
 				t.Errorf("%s sigue en la rejilla de Sytue One", fuera)

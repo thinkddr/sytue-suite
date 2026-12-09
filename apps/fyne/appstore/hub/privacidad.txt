@@ -8,4 +8,7 @@ Identifiers: User ID | App Functionality | Sí | No | PSL_USER_ACCOUNT
 Contact Info: Phone Number | App Functionality | Sí | No | PSL_PHONE
 User Content: Other User Content | App Functionality | Sí | No | PSL_FILES_AND_DOCS, PSL_USER_GENERATED_CONTENT
 User Content: Photos or Videos | App Functionality | Sí | No | PSL_PHOTOS, PSL_VIDEOS
+User Content: Audio Data | App Functionality | Sí | No | PSL_AUDIO
+User Content: Emails or Text Messages | App Functionality | Sí | No | PSL_OTHER_MESSAGES
+Usage Data: Product Interaction | App Functionality | Sí | No | PSL_USER_INTERACTION
 Financial Info: Other Financial Info | App Functionality | Sí | No | PSL_OTHER

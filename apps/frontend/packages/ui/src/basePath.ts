@@ -96,6 +96,6 @@ export function swRegisterScript(base: string): string {
  * a 16 px no llega a ~0,29 (medido: con borde ≤ 0,283, sin borde ≥ 0,288); ahora
  * todos pasan de 0,30. Si se oscurece una baldosa, vuelve el borde.
  */
-export const SUFIJO_ICONOS = '?v=7';
+export const SUFIJO_ICONOS = '?v=8';
 
 export { withBase } from '@sytue/config/base-path';

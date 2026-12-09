@@ -213,7 +213,7 @@
   --sytue-product-mail: #dc3450;
   --sytue-product-calendar: #953be7;
   --sytue-product-contacts: #0e7490;
-  --sytue-product-notes: #a91fb4;
+  --sytue-product-notes: #b5860f;
   --sytue-product-photos: #2f8a2a;
   --sytue-product-chat: #b21e92;
   --sytue-product-meet: #8b34ca;
@@ -997,17 +997,17 @@
   --sytue-primary-950: #0c2830;
 }
 [data-color='app'][data-app='notes'] {
-  --sytue-primary-50: #faf2fa;
-  --sytue-primary-100: #f4e2f5;
-  --sytue-primary-200: #e2b3e6;
-  --sytue-primary-300: #d695db;
-  --sytue-primary-400: #c567cc;
-  --sytue-primary-500: #b743c0;
-  --sytue-primary-600: #a91fb4;
-  --sytue-primary-700: #951b9e;
-  --sytue-primary-800: #77167f;
-  --sytue-primary-900: #5c1162;
-  --sytue-primary-950: #311439;
+  --sytue-primary-50: #faf6eb;
+  --sytue-primary-100: #f5ecd3;
+  --sytue-primary-200: #e8d294;
+  --sytue-primary-300: #dfbe5e;
+  --sytue-primary-400: #cfa32e;
+  --sytue-primary-500: #b5860f;
+  --sytue-primary-600: #936a00;
+  --sytue-primary-700: #755500;
+  --sytue-primary-800: #5c4200;
+  --sytue-primary-900: #453100;
+  --sytue-primary-950: #2c2108;
 }
 [data-color='app'][data-app='photos'] {
   --sytue-primary-50: #f3f8f2;

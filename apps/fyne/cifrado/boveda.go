@@ -398,30 +398,41 @@ func (p *PuertaBoveda) abrir(reset bool) {
 
 // abrirCon abre con la clave de la sesión, atado a su cuenta. Devuelve también el
 // contexto de esa apertura, que es el que recibe la app con la bóveda.
+//
+// Si una renovación de token de la MISMA cuenta (otra app de la suite o el vigilante)
+// invalida la revisión de la intención mientras se abría, reintenta una vez con una
+// intención recién capturada en vez de dar la puerta por cerrada y dejarla en blanco.
 func (p *PuertaBoveda) abrirCon(life context.Context, open func(context.Context, pqvault.Config) (*pqvault.Vault, error)) (context.Context, *pqvault.Vault, error) {
-	ctx := life
-	if p.cfg.Intencion != nil {
-		var err error
-		if ctx, err = p.cfg.Intencion(life); err != nil {
-			return life, nil, err
+	for intento := range 2 {
+		ctx := life
+		if p.cfg.Intencion != nil {
+			var err error
+			if ctx, err = p.cfg.Intencion(life); err != nil {
+				return life, nil, err
+			}
 		}
-	}
-	clave := p.cfg.Clave()
-	defer clear(clave)
-	vault, err := open(ctx, pqvault.Config{Scope: p.cfg.Scope, Server: p.cfg.Server, Registry: p.cfg.Registry, UnlockKey: clave})
-	if err != nil || p.cfg.Retenida == nil {
+		clave := p.cfg.Clave()
+		vault, err := open(ctx, pqvault.Config{Scope: p.cfg.Scope, Server: p.cfg.Server, Registry: p.cfg.Registry, UnlockKey: clave})
+		clear(clave)
+		if err == nil && p.cfg.Retenida != nil {
+			var modo string
+			modo, err = p.cfg.Retenida(ctx, vault)
+			if err == nil && modo != "" {
+				err = errFuenteRetenida{modo}
+			}
+			if err != nil {
+				vault.Close()
+				vault = nil
+			}
+		}
+		if err != nil && errors.Is(err, auth.ErrAuthorizationChanged) && intento == 0 && p.cfg.Intencion != nil {
+			if _, sigue := p.cfg.Intencion(life); sigue == nil {
+				continue
+			}
+		}
 		return ctx, vault, err
 	}
-	// Con la bóveda ya abierta (y vaciada, si se pidió), y antes de entregarla.
-	modo, err := p.cfg.Retenida(ctx, vault)
-	if err == nil && modo != "" {
-		err = errFuenteRetenida{modo}
-	}
-	if err != nil {
-		vault.Close()
-		return ctx, nil, err
-	}
-	return ctx, vault, nil
+	return life, nil, auth.ErrAuthorizationChanged
 }
 
 // errFuenteRetenida: la bóveda abrió, pero la fuente del producto está retenida.

@@ -302,7 +302,9 @@ func (e *EditorNota) abrirTituloCaja(i int, disparador fyne.CanvasObject) {
 		}
 		return false
 	}
-	em = ui.MostrarPopover(disparador, campo)
+	listo := ui.NuevoBoton(e.tr.T("common.done", nil), aplicar)
+	listo.Talla = ui.TallaSM
+	em = ui.MostrarPopover(disparador, container.New(ui.Columna{Hueco: tema.Espacio(2)}, campo, listo))
 	em.Rotulo = e.tr.T("editor.expand", nil)
 }
 

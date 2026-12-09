@@ -58,43 +58,35 @@ function barras(app: ComponentChildren): {
   };
 }
 
-test('AppShell dentro de la Shell: una sola barra, con el ☰ y el título dentro', () => {
+test('AppShell dentro de la Shell: topbar con selector y buscador directos y barra móvil debajo', () => {
   const r = barras(
     <AppShell topbar={null} sidebar={<nav>menú</nav>} title="Recibidos">
       contenido
     </AppShell>,
   );
-  expect(r.arriba).toBe(1);
-  expect(r.header.querySelector('button[aria-controls]')).not.toBeNull();
-  expect(r.header.textContent).toContain('Recibidos');
-  // La entrada a la suite, con el avatar de la cuenta.
-  expect(r.header.querySelector('button[aria-label^="Sytue:"]')).not.toBeNull();
+  expect(r.arriba).toBe(2);
+  expect(r.header.querySelector('input[type="search"]')).not.toBeNull();
+  expect(r.header.querySelector('.sytue-esquina-marca')).not.toBeNull();
+  expect(r.header.querySelector('button[aria-label="Volver a la aplicación"]')).toBeNull();
   r.quitar();
 });
 
-test('AdminShell dentro de la Shell: una sola barra', () => {
+test('AdminShell dentro de la Shell: topbar directa y barra móvil debajo', () => {
   const r = barras(
     <AdminShell sidebar={<nav>menú</nav>} title="Mi unidad">
       contenido
     </AdminShell>,
   );
-  expect(r.arriba).toBe(1);
-  expect(r.header.textContent).toContain('Mi unidad');
+  expect(r.arriba).toBe(2);
+  expect(r.header.querySelector('input[type="search"]')).not.toBeNull();
   r.quitar();
 });
 
-test('sin barra de la app, la topbar lleva el nombre de MARCA del producto y su marca', () => {
+test('sin barra de la app, la topbar muestra directamente el selector y el buscador sin ✕', () => {
   const r = barras(<main>contenido</main>);
   expect(r.arriba).toBe(1);
-  // «Mail», el nombre de marca y sin traducir (la shell va en castellano): el mismo
-  // del selector de apps y del FyneApp.toml (dueño: «mantén los nombres originales»).
-  // (el «Mail» del selector de apps de escritorio sigue ahí, escondido en el teléfono).
-  const titulo = r.header.querySelector('[data-marca-app] + div span')!;
-  expect(titulo.textContent).toBe('Mail');
-  // La marca del producto ocupa el sitio del ☰ cuando no lo hay (`peer-empty/inicio`).
-  const marca = r.header.querySelector('[data-marca-app]')!;
-  expect(marca.className).toContain('peer-empty/inicio:flex');
-  expect(marca.previousElementSibling?.className).toContain('peer/inicio');
-  expect(marca.querySelector('img')).not.toBeNull();
+  expect(r.header.querySelector('.sytue-esquina-marca')).not.toBeNull();
+  expect(r.header.querySelector('input[type="search"]')).not.toBeNull();
+  expect(r.header.querySelector('button[aria-label="Volver a la aplicación"]')).toBeNull();
   r.quitar();
 });

@@ -6,11 +6,10 @@ package main
 import "testing"
 
 // enLaTiendaDeApple son los productos que Sytue One puede llevar dentro con la etiqueta
-// `conjunto` (decisión del dueño, 2026-12-06). Mail, Calendar, Rooms y Cast van en sus
-// propias apps: meterlos aquí es lo que App Review leería como lanzador (4.2).
+// `conjunto`. Mail, Calendar, Notepads y Rooms van en sus propias apps.
 var enLaTiendaDeApple = map[string]bool{
-	"docs": true, "sheets": true, "slides": true, "pdf": true, "notes": true,
-	"drive": true, "photos": true, "bases": true, "erp": true,
+	"docs": true, "sheets": true, "slides": true, "pdf": true,
+	"drive": true, "photos": true, "cast": true, "bases": true, "erp": true,
 }
 
 // TestElConjuntoSoloLlevaLoDecidido: cada sección de Sytue One es uno de los productos

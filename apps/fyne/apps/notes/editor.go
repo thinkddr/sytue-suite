@@ -449,45 +449,21 @@ func (e *EditorNota) Orden(orden, valor string) {
 	case "redo":
 		e.rehacerUno()
 	case "b", "i", "u", "s", "code", "sub", "sup":
+		e.aplicarMarca(a, b, orden)
+	case "mark":
+		e.alternarResaltado(a, b)
+	case "resaltar": // el `hiliteColor` con el color de quien lo aloja (la paleta de Mail)
 		if !e.haySeleccion() {
-			// Sin selección, la marca es para lo que se escriba a continuación.
-			t := estiloEn(e.bloqueActual(), e.cur.O)
-			if e.pendiente != nil {
-				t = *e.pendiente
-			}
-			t = conMarca(t, orden, !tieneMarca(t, orden))
-			e.pendiente = &t
-			e.refrescarBarra()
 			return
 		}
-		e.hacer(func() { e.doc.AlternarMarca(a, b, orden) })
-	case "mark":
-		e.hacer(func() { e.doc.Resaltar(a, b, ColorResaltado) })
-	case "resaltar": // el `hiliteColor` con el color de quien lo aloja (la paleta de Mail)
 		e.hacer(func() { e.doc.Resaltar(a, b, valor) })
 	case "color":
-		e.hacer(func() { e.doc.Pintar(a, b, valor) })
-	case "fuente", "tamano":
-		// `fontName` y `fontSize` de la barra de Mail: sin selección, para lo que se
-		// escriba a continuación, como una marca.
-		poner := func(t *Tramo) {
-			if orden == "fuente" {
-				t.Fuente = valor
-			} else {
-				t.Tamano = valor
-			}
-			t.EnSpan = t.EnSpan || valor != ""
-		}
 		if !e.haySeleccion() {
-			t := estiloEn(e.bloqueActual(), e.cur.O)
-			if e.pendiente != nil {
-				t = *e.pendiente
-			}
-			poner(&t)
-			e.pendiente = &t
 			return
 		}
-		e.hacer(func() { e.doc.tramos(a, b, poner) })
+		e.hacer(func() { e.doc.Pintar(a, b, valor) })
+	case "fuente", "tamano":
+		e.aplicarFuenteOTamano(a, b, orden, valor)
 	case "imagen":
 		// El `<img>` de la barra de Mail, con el `src` que dé quien la aloja (`cid:` o
 		// `https:`), pisando lo seleccionado.
@@ -515,6 +491,9 @@ func (e *EditorNota) Orden(orden, valor string) {
 	case "regla":
 		e.hacer(func() { e.cur = e.doc.Regla(e.cur); e.ancla = e.cur })
 	case "limpiar":
+		if !e.haySeleccion() {
+			return
+		}
 		e.hacer(func() { e.doc.QuitarFormato(a, b) })
 	case "tabla":
 		// `insertarTabla(3, 3)`: la de partida de cualquier editor, que crece con la
@@ -570,6 +549,55 @@ func (e *EditorNota) Seleccionado() string {
 	}
 	a, b := e.seleccion()
 	return e.doc.TextoEntre(a, b)
+}
+
+func (e *EditorNota) aplicarMarca(a, b Pos, orden string) {
+	if !e.haySeleccion() {
+		// Sin selección, la marca es para lo que se escriba a continuación.
+		t := estiloEn(e.bloqueActual(), e.cur.O)
+		if e.pendiente != nil {
+			t = *e.pendiente
+		}
+		t = conMarca(t, orden, !tieneMarca(t, orden))
+		e.pendiente = &t
+		e.refrescarBarra()
+		return
+	}
+	e.hacer(func() { e.doc.AlternarMarca(a, b, orden) })
+}
+
+func (e *EditorNota) alternarResaltado(a, b Pos) {
+	if !e.haySeleccion() {
+		return
+	}
+	fondo := ColorResaltado
+	if e.todoResaltado(a, b) {
+		fondo = ""
+	}
+	e.hacer(func() { e.doc.Resaltar(a, b, fondo) })
+}
+
+func (e *EditorNota) aplicarFuenteOTamano(a, b Pos, orden, valor string) {
+	// `fontName` y `fontSize` de la barra de Mail: sin selección, para lo que se
+	// escriba a continuación, como una marca.
+	poner := func(t *Tramo) {
+		if orden == "fuente" {
+			t.Fuente = valor
+		} else {
+			t.Tamano = valor
+		}
+		t.EnSpan = t.EnSpan || valor != ""
+	}
+	if !e.haySeleccion() {
+		t := estiloEn(e.bloqueActual(), e.cur.O)
+		if e.pendiente != nil {
+			t = *e.pendiente
+		}
+		poner(&t)
+		e.pendiente = &t
+		return
+	}
+	e.hacer(func() { e.doc.tramos(a, b, poner) })
 }
 
 // aplicarEnlace es la vuelta de la herramienta de enlaces: con texto seleccionado, ese
@@ -720,6 +748,36 @@ func (e *EditorNota) estadoMarca(m string) bool {
 	return tieneMarca(estiloEn(e.bloqueActual(), e.cur.O), m)
 }
 
+func (e *EditorNota) todoResaltado(a, b Pos) bool {
+	hay := false
+	resaltado := true
+	for i := a.B; i <= b.B && i < len(e.doc.Bloques); i++ {
+		bl := e.doc.Bloques[i]
+		desde, hasta := 0, largo(bl)
+		if i == a.B {
+			desde = a.O
+		}
+		if i == b.B {
+			hasta = b.O
+		}
+		off := 0
+		for _, t := range bl.Tramos {
+			n := len([]rune(t.Texto))
+			if t.Imagen != nil {
+				n = 1
+			}
+			if off+n > desde && off < hasta && n > 0 {
+				hay = true
+				if t.Fondo == "" {
+					resaltado = false
+				}
+			}
+			off += n
+		}
+	}
+	return hay && resaltado
+}
+
 // ---- Teclado ----
 
 // tecla atiende una tecla del cuerpo.
@@ -844,6 +902,20 @@ func (e *EditorNota) moverA(p Pos) {
 	e.pendiente = nil
 	e.escribiendo = false
 	e.repintar()
+}
+
+// moverEnPulsacion coloca el cursor en MouseDown sin abrir ni cerrar barras contextuales
+// (tabla, código): así zonaEdicion no se desplaza en vertical antes de Tapped ni pierde
+// el foco bajo el puntero. Tapped y DragEnd completan con repintar().
+func (e *EditorNota) moverEnPulsacion(p Pos) {
+	if !e.shift {
+		e.ancla = p
+	}
+	e.cur = p
+	e.pendiente = nil
+	e.escribiendo = false
+	e.zona.encenderCursor()
+	e.zona.Refresh()
 }
 
 func (e *EditorNota) moverHorizontal(adelante bool) {
@@ -1377,6 +1449,7 @@ func (z *zonaEdicion) FocusGained() {
 // web. Se decide DESPUÉS, cuando el foco ya ha caído en su sitio.
 func (z *zonaEdicion) FocusLost() {
 	z.enfocado = false
+	z.e.shift = false
 	z.dejarTeclado()
 	z.pararParpadeo()
 	z.Refresh()
@@ -1453,17 +1526,36 @@ func (z *zonaEdicion) posEn(p fyne.Position) (Pos, bool) {
 	m := z.maquetado()
 	x, y := p.X-PXZonaEd, p.Y-PYZonaEd
 	mejor, dist := -1, float32(1e9)
+	enCelda := false
+	// Dentro de la caja de una celda de tabla, elegir siempre una línea de esa celda
+	// (incluso si está centrada verticalmente en una fila alta o con rowspan).
 	for i, l := range m.Lineas {
-		var d float32
-		switch {
-		case y < l.Y:
-			d = l.Y - y
-		case y > l.Y+l.Alto:
-			d = y - l.Y - l.Alto
+		if l.ZonaY1 > l.ZonaY0 && x >= l.ZonaX0 && x <= l.ZonaX1 && y >= l.ZonaY0 && y <= l.ZonaY1 {
+			var d float32
+			switch {
+			case y < l.Y:
+				d = l.Y - y
+			case y > l.Y+l.Alto:
+				d = y - l.Y - l.Alto
+			}
+			if !enCelda || d < dist {
+				mejor, dist, enCelda = i, d, true
+			}
 		}
-		d += fueraDeZona(l, x) // en una tabla, la celda de debajo del puntero
-		if d < dist {
-			mejor, dist = i, d
+	}
+	if !enCelda {
+		for i, l := range m.Lineas {
+			var d float32
+			switch {
+			case y < l.Y:
+				d = l.Y - y
+			case y > l.Y+l.Alto:
+				d = y - l.Y - l.Alto
+			}
+			d += fueraDeZona(l, x) // en una tabla, la celda de debajo del puntero
+			if d < dist {
+				mejor, dist = i, d
+			}
 		}
 	}
 	if mejor < 0 {
@@ -1475,7 +1567,8 @@ func (z *zonaEdicion) posEn(p fyne.Position) (Pos, bool) {
 
 // MouseDown pone el foco y el cursor donde se pulsa, antes de soltar: es lo que usa
 // `ui.SoltarEnCampo` para que lo soltado entre por donde cae, como el `drop` de un
-// `contenteditable`. El clic entero lo sigue atendiendo Tapped.
+// `contenteditable`. No desplaza las barras contextuales para que Tapped reciba el
+// mismo punto exacto.
 func (z *zonaEdicion) MouseDown(ev *desktop.MouseEvent) {
 	if ev.Button != desktop.MouseButtonPrimary {
 		return
@@ -1485,7 +1578,7 @@ func (z *zonaEdicion) MouseDown(ev *desktop.MouseEvent) {
 	}
 	if p, ok := z.posEn(ev.Position); ok {
 		z.e.hayX = false
-		z.e.moverA(p)
+		z.e.moverEnPulsacion(p)
 	}
 }
 
@@ -1542,14 +1635,19 @@ func (z *zonaEdicion) Dragged(ev *fyne.DragEvent) {
 	if p, ok := z.posEn(ev.Position); ok {
 		z.e.cur = p
 		z.e.escribiendo, z.e.pendiente = false, nil
-		z.e.repintar()
+		z.Refresh()
 	}
 }
 
 func (z *zonaEdicion) DragEnd() {
+	arrastrando := z.arrastre
 	z.arrastre = false
 	if z.llevando >= 0 {
 		z.soltarAsa()
+		return
+	}
+	if arrastrando {
+		z.e.repintar()
 	}
 }
 

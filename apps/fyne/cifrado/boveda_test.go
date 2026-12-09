@@ -350,6 +350,25 @@ func TestPuertaBovedaOtraCuentaLaCierra(t *testing.T) {
 	}
 }
 
+// Una renovación de token de la misma cuenta invalida la revisión capturada al empezar
+// a abrir (ErrAuthorizationChanged), pero la cuenta sigue siendo la misma: la puerta
+// reintenta con una intención nueva en vez de cerrarse y quedarse en blanco.
+func TestPuertaBovedaRenovacionMismaCuentaReintenta(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	intentos := 0
+	b.puerta.cfg.abrir = func(ctx context.Context, cfg pqvault.Config) (*pqvault.Vault, error) {
+		intentos++
+		if intentos == 1 {
+			return nil, auth.ErrAuthorizationChanged
+		}
+		return pqvault.Open(ctx, cfg)
+	}
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaLista || len(b.listas) != 1 || intentos != 2 {
+		t.Fatalf("la renovación de la misma cuenta no reabrió: estado=%v listas=%d intentos=%d", got, len(b.listas), intentos)
+	}
+}
+
 // Vaciar sin la clave en el dispositivo no toca nada (ni suelta la fuente): pide
 // entrar, y al volver de Sytue ID termina de vaciar en vez de abrir la bóveda de antes,
 // que volvería a fallar. La web lo guarda como intención (sytue.vault-reset).

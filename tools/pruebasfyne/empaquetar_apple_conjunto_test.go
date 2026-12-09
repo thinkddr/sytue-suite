@@ -72,13 +72,16 @@ func TestEmpaquetarSytueOnePlistDeTienda(t *testing.T) {
 			t.Errorf("el plist de Sytue One no declara el esquema %s (de %s)", esquema, app)
 		}
 	}
-	for _, k := range []string{"NSFaceIDUsageDescription", "NSPhotoLibraryUsageDescription", "NSPhotoLibraryAddUsageDescription", "eu.sytue.one.refresco"} {
+	for _, k := range []string{
+		"NSFaceIDUsageDescription", "NSPhotoLibraryUsageDescription", "NSPhotoLibraryAddUsageDescription",
+		"NSMicrophoneUsageDescription", "NSCameraUsageDescription", "eu.sytue.one.refresco",
+	} {
 		if !strings.Contains(plist, k) {
 			t.Errorf("el plist de Sytue One no lleva %s", k)
 		}
 	}
-	// Ni llamadas ni el refresco de cada sección: un solo binario, una sola tarea.
-	for _, k := range []string{"NSMicrophoneUsageDescription", "NSCameraUsageDescription", "eu.sytue.docus.refresco", "eu.sytue.notes.refresco"} {
+	// Sin el refresco de cada sección: un solo binario, una sola tarea.
+	for _, k := range []string{"eu.sytue.docus.refresco", "eu.sytue.cast.refresco"} {
 		if strings.Contains(plist, k) {
 			t.Errorf("el plist de Sytue One lleva %s", k)
 		}
@@ -179,18 +182,16 @@ func TestXcodeSytueOneWidgetsDeSecciones(t *testing.T) {
 }
 
 // TestEmpaquetarSytueOneNoEnlazaLlamadas es la guarda del binario de Sytue One: con las
-// etiquetas de la tienda (`goolm,tienda,conjunto`) el Hub no puede arrastrar Rooms, Cast,
-// Mail, Calendar ni nada de las llamadas (LiveKit, pion). Si lo hiciera, la app pediría
-// micrófono, cámara y `network.server` que App Review nos preguntaría por qué.
+// etiquetas de la tienda (`goolm,tienda,conjunto`) el Hub no puede arrastrar las apps
+// sueltas de la tienda (Rooms, Mail, Calendar, Notepads). Cast sí va dentro.
 func TestEmpaquetarSytueOneNoEnlazaLlamadas(t *testing.T) {
 	d := empaquetarDirs(t)
 	const modulo = "git.sytue.eu/sytue/one/"
 	prohibidos := []string{
 		modulo + "apps/fyne/apps/rooms",
-		modulo + "apps/fyne/apps/cast",
+		modulo + "apps/fyne/apps/notes",
 		modulo + "apps/fyne/apps/mail",
 		modulo + "apps/fyne/calendario",
-		modulo + "apps/fyne/llamada",
 	}
 	// La guarda no vale nada si lo prohibido ya no existe: entonces nunca fallaría.
 	for _, p := range prohibidos {
@@ -217,9 +218,6 @@ func TestEmpaquetarSytueOneNoEnlazaLlamadas(t *testing.T) {
 				if dep == p || strings.HasPrefix(dep, p+"/") {
 					t.Errorf("%s: Sytue One enlaza %s", so, dep)
 				}
-			}
-			if strings.HasPrefix(dep, "github.com/livekit/") || strings.HasPrefix(dep, "github.com/pion/") {
-				t.Errorf("%s: Sytue One enlaza %s (llamadas)", so, dep)
 			}
 		}
 	}

@@ -6,7 +6,7 @@
 
 package tokens
 
-const huellaGenerada uint64 = 0x6a702832b587d230
+const huellaGenerada uint64 = 0x157ab43423fd5b8a
 
 var coloresGenerados = []string{"app", "cobalto"}
 
@@ -170,7 +170,7 @@ var tokensGenerados = [...]tokenGenerado{
 	{"product-id", [len(pedidosGenerados)][variantes]uint32{{0x8a6d0fff, 0x8a6d0fff, 0x8a6d0fff}, {0x8a6d0fff, 0x8a6d0fff, 0x8a6d0fff}}},
 	{"product-mail", [len(pedidosGenerados)][variantes]uint32{{0xdc3450ff, 0xdc3450ff, 0xdc3450ff}, {0xdc3450ff, 0xdc3450ff, 0xdc3450ff}}},
 	{"product-meet", [len(pedidosGenerados)][variantes]uint32{{0x8b34caff, 0x8b34caff, 0x8b34caff}, {0x8b34caff, 0x8b34caff, 0x8b34caff}}},
-	{"product-notes", [len(pedidosGenerados)][variantes]uint32{{0xa91fb4ff, 0xa91fb4ff, 0xa91fb4ff}, {0xa91fb4ff, 0xa91fb4ff, 0xa91fb4ff}}},
+	{"product-notes", [len(pedidosGenerados)][variantes]uint32{{0xb5860fff, 0xb5860fff, 0xb5860fff}, {0xb5860fff, 0xb5860fff, 0xb5860fff}}},
 	{"product-one", [len(pedidosGenerados)][variantes]uint32{{0xc2410cff, 0xc2410cff, 0xc2410cff}, {0xc2410cff, 0xc2410cff, 0xc2410cff}}},
 	{"product-pages", [len(pedidosGenerados)][variantes]uint32{{0xca1682ff, 0xca1682ff, 0xca1682ff}, {0xca1682ff, 0xca1682ff, 0xca1682ff}}},
 	{"product-pdf", [len(pedidosGenerados)][variantes]uint32{{0xd83b35ff, 0xd83b35ff, 0xd83b35ff}, {0xd83b35ff, 0xd83b35ff, 0xd83b35ff}}},

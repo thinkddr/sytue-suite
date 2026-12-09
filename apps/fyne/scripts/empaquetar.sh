@@ -280,10 +280,6 @@ conjunto_de() { # <dir del anfitrión>
       echo "::error::$(basename "$1"): $n lleva a su vez otras apps; un conjunto no va dentro de otro" >&2
       return 1
     fi
-    if [ "$(metadato "$d" llamadas)" = si ]; then
-      echo "::error::$(basename "$1"): $n tiene llamadas y pediría network.server; no puede ir dentro" >&2
-      return 1
-    fi
     printf '%s\n' "$n"
   done
 }
@@ -574,16 +570,17 @@ grupos_sesion_apple() { # [equipo esperado]
 }
 
 derechos_tienda() { # <dir de la app> <equipo de Apple (Team ID)>
-  local appid equipo="${2:-}" clave ficheros fototeca
+  local appid equipo="${2:-}" clave ficheros fototeca llamadas
   appid="$(metadato "$1" ID)"
   [ -n "$appid" ] && [[ "$equipo" =~ ^[A-Z0-9]{10}$ ]] || {
     echo "::error::derechos de tienda: $1 no declara ID o «$equipo» no es un Team ID de Apple" >&2
     return 1
   }
-  # Sytue One: lo que pide cualquiera de sus secciones (`alguna_declara`). Las llamadas, el
-  # File Provider y los grupos son solo del anfitrión: ninguna sección los trae.
+  # Sytue One: lo que pide cualquiera de sus secciones (`alguna_declara`), incluyendo
+  # llamadas (Cast). El File Provider y los grupos siguen siendo solo del anfitrión.
   ficheros="$(alguna_declara "$1" ficheros)" || return 1
   fototeca="$(alguna_declara "$1" fototeca)" || return 1
+  llamadas="$(alguna_declara "$1" llamadas)" || return 1
   grupos_sesion_apple "$equipo" || return 1
   printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n'
   printf '\t<key>com.apple.application-identifier</key><string>%s.%s</string>\n' "$equipo" "$appid"
@@ -591,7 +588,7 @@ derechos_tienda() { # <dir de la app> <equipo de Apple (Team ID)>
   for clave in app-sandbox network.client files.downloads.read-write; do
     printf '\t<key>com.apple.security.%s</key><true/>\n' "$clave"
   done
-  [ "$(metadato "$1" llamadas)" != si ] ||
+  [ "$llamadas" != si ] ||
     printf '\t<key>com.apple.security.network.server</key><true/>\n'
   # Preferencias y estado de acceso de Drive son de la suite, también sin widgets.
   # Se conserva el grupo legado únicamente para migrar las preferencias de MAS.
@@ -606,7 +603,7 @@ derechos_tienda() { # <dir de la app> <equipo de Apple (Team ID)>
   printf '</array>\n'
   [ "$ficheros" != si ] ||
     printf '\t<key>com.apple.security.files.user-selected.read-write</key><true/>\n'
-  [ "$(metadato "$1" llamadas)" != si ] ||
+  [ "$llamadas" != si ] ||
     printf '\t<key>com.apple.security.device.audio-input</key><true/>\n\t<key>com.apple.security.device.camera</key><true/>\n'
   [ "$fototeca" != si ] ||
     printf '\t<key>com.apple.security.personal-information.photos-library</key><true/>\n'
@@ -1865,10 +1862,11 @@ fi
 # dos claves, iOS y macOS matan la app al pedir el permiso, apps/nucleo/carrete). En Sytue
 # One, la fototeca de cualquiera de sus secciones (Photos).
 usos_apple() { # <macos|ios|iossimulator> <dir de la app>
-  local fototeca
+  local fototeca llamadas
   fototeca="$(alguna_declara "$2" fototeca)" || return 1
+  llamadas="$(alguna_declara "$2" llamadas)" || return 1
   [ "$1" = macos ] || echo NSFaceIDUsageDescription=shell.lock.faceIdUsage
-  [ "$(metadato "$2" llamadas)" != "si" ] || printf '%s\n' NSMicrophoneUsageDescription=shell.call.microphoneUsage NSCameraUsageDescription=shell.call.cameraUsage
+  [ "$llamadas" != "si" ] || printf '%s\n' NSMicrophoneUsageDescription=shell.call.microphoneUsage NSCameraUsageDescription=shell.call.cameraUsage
   [ "$fototeca" != "si" ] || printf '%s\n' NSPhotoLibraryUsageDescription=shell.photos.libraryUsage NSPhotoLibraryAddUsageDescription=shell.photos.libraryAddUsage
 }
 

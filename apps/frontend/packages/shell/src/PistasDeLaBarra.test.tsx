@@ -62,7 +62,6 @@ test('cada botón de la barra enseña su pista al enfocarlo, con su nombre', asy
   const nombres = botones.map((b) => b.getAttribute('aria-label'));
   // Los que esta prueba existe para guardar, que estén.
   expect(nombres).toContain('Cuenta de Ana García');
-  expect(nombres).toContain('Sytue One — aplicaciones de la suite');
   expect(nombres).toContain('Mail · Sytue One — aplicaciones de la suite');
   const sinPista: string[] = [];
   for (const b of botones) {

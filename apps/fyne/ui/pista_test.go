@@ -277,3 +277,39 @@ func TestLaPistaSaleEnUnBotonApagado(t *testing.T) {
 	}
 	b.MouseOut()
 }
+
+// TestLaPistaSinPortalExplicitamenteUsaElDeLaPantalla: dentro de un carril con
+// `VScroll` (el selector de secciones de Sytue One o el carril del ERP), una pista con
+// `Derecha = true` sin `Portal` a mano se recortaba contra el borde del desplazador y
+// dejaba asomar solo la flecha y unos píxeles oscuros. Con el portal automático de la
+// pantalla sale completa por encima del contenido y se limpia al cerrar.
+func TestLaPistaSinPortalExplicitamenteUsaElDeLaPantalla(t *testing.T) {
+	ultimoCierrePista = time.Time{}
+	boton := NuevoBoton("Inicio", nil)
+	p := NuevaPista("Inicio", boton)
+	p.Derecha = true
+	carril := container.NewVScroll(container.NewWithoutLayout(p))
+	portal := container.NewWithoutLayout()
+	w := test.NewTempWindow(t, container.NewStack(carril, portal))
+	w.Resize(fyne.NewSize(400, 300))
+	portalesPista.poner(w.Canvas(), portal)
+	t.Cleanup(func() { portalesPista.quitar(w.Canvas()) })
+
+	fyne.DoAndWait(func() {
+		p.Resize(fyne.NewSize(44, 44))
+		p.Move(fyne.NewPos(14, 24))
+		p.Abrir()
+	})
+	if len(portal.Objects) == 0 {
+		t.Fatal("la pista sin Portal explícito no ha usado el portal de la pantalla")
+	}
+	for _, o := range test.WidgetRenderer(p).Objects() {
+		if o != boton && o.Visible() {
+			t.Errorf("el envoltorio sigue pintando %T dentro del desplazador", o)
+		}
+	}
+	fyne.DoAndWait(p.Cerrar)
+	if len(portal.Objects) != 0 {
+		t.Errorf("al cerrar quedaron %d objetos en el portal", len(portal.Objects))
+	}
+}

@@ -20,9 +20,7 @@ import {
   ToastProvider,
   TopBar,
   SkipLink,
-  ProductIcon,
   nombreCorto,
-  type DestinosBarra,
 } from '@sytue/ui';
 import { HubClient, bearer } from '@sytue/api-clients';
 import { activateNativeOffline } from '@sytue/offline';
@@ -193,25 +191,14 @@ function OfflineStatus({
  */
 function BarraDeLaSuite({
   showSearch,
-  alDestinos,
   boveda,
 }: {
   showSearch: boolean;
-  alDestinos: (d: DestinosBarra | null) => void;
   /** El estado de la bóveda de la puerta de la app (ADR 0086), si la hay. */
   boveda: VaultStatus | null;
 }): JSX.Element {
   const { currentApp, user } = useShell();
-  const t = useT();
-  const [sinLeer, setSinLeer] = useState(0);
-  // El nombre de MARCA del producto («Mail», «CertiPDF»), el mismo del selector de apps
-  // y de Fyne, sin traducir en ningún idioma (decisión del dueño): es lo que se lee en la
-  // barra del teléfono cuando la app no pone título.
   const producto = nombreCorto(currentApp) ?? 'Sytue';
-  // Los avisos sin leer, en el punto de la entrada (el de la campana, que plegada no se
-  // ve). Sin conexión NO lleva punto: ya se lee en su pastilla, junto a la entrada.
-  const aviso =
-    sinLeer > 0 ? { texto: t('notifications.buttonLabel', { count: sinLeer }) } : undefined;
   return (
     <TopBar
       rail
@@ -219,30 +206,18 @@ function BarraDeLaSuite({
       center={showSearch ? <GlobalSearch /> : undefined}
       actions={
         <>
-          {/* En el teléfono, también desplegada, la pastilla en pequeño: con el ✕ delante
-              el rótulo entero no cabe a 320 en la mitad de los idiomas. */}
           <OfflineStatus class="max-md:hidden" />
           <OfflineStatus compacto class="md:hidden" />
-          {/* El candado de la bóveda: antes flotaba abajo a la derecha y tapaba la app. */}
           <VaultStatusButton status={boveda} />
-          <NotificationCenter alCambiarSinLeer={setSinLeer} />
+          <NotificationCenter />
           <span class="bg-chrome-divider marco:invisible mx-1 h-6 w-px" aria-hidden="true" />
           <AccountMenu />
         </>
       }
       movil={{
         titulo: producto,
-        marca: <ProductIcon appKey={currentApp} size={24} />,
         entrada: <Avatar name={user.name} src={user.picture} size="xs" class="sytue-aro-carril" />,
-        selector: <AppSwitcher compacto />,
-        ...(aviso ? { aviso } : {}),
-        estado: (
-          <>
-            <OfflineStatus compacto />
-            <VaultStatusButton status={boveda} compacto />
-          </>
-        ),
-        alDestinos,
+        alDestinos: () => undefined,
       }}
     />
   );
@@ -333,10 +308,9 @@ export function SytueShell({
   // (la suite en Gio) esta shell ni se carga; la detección cubre el bridge y a las
   // futuras ventanas web que vuelvan a inyectarlo.
   const nativo = inNativeShell();
-  // Los huecos de la topbar donde las apps portan su barra móvil (`BarraMovil`). Sin
-  // topbar (nativo) no hay contexto, y cada app pinta su barra de siempre.
-  const [destinos, setDestinos] = useState<DestinosBarra | null>(null);
-  const barraUnica = useMemo(() => (nativo ? null : { destinos }), [nativo, destinos]);
+  // La topbar muestra directamente selector y buscador también en móvil, así que cada app
+  // mantiene su propia barra móvil debajo (BarraUnicaContext = null).
+  const barraUnica = null;
   // El estado de la bóveda (ADR 0086): de la puerta que envuelve a la shell o de la
   // que va dentro. Sin barra (nativo) no se recoge: la puerta pinta su candado.
   const bovedaDeFuera = useContext(VaultStatusContext);
@@ -361,7 +335,7 @@ export function SytueShell({
               {nativo ? (
                 <div class="sytue-native-safe-top sytue-topbar-carril" aria-hidden="true" />
               ) : (
-                <BarraDeLaSuite showSearch={showSearch} alDestinos={setDestinos} boveda={boveda} />
+                <BarraDeLaSuite showSearch={showSearch} boveda={boveda} />
               )}
               {/* ⌘K: la paleta de la suite, con las capas que registre la app. */}
               <ProveedorDePaleta hub={hub}>

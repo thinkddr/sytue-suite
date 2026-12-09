@@ -74,6 +74,7 @@ var catalogo = map[string][]string{
 	"secciones/notes":    {"notes"},
 	"secciones/drive":    {"drive"},
 	"secciones/photos":   {"photos"},
+	"secciones/cast":     {"cast"},
 	"secciones/contacts": {"contacts"},
 	"secciones/mail":     {"mail"},
 	"secciones/hub":      {"console", "portal"},
@@ -396,8 +397,12 @@ var literalesQueNoSonClaves = map[string]bool{
 	"vault.unavailable.signing": true,
 	"auth.changed":              true,
 	"auth.login":                true,
+	"auth.work":                 true,
+	"auth.legacy_key":           true,
 	"offline.paused":            true,
 	"offline.store":             true,
+	"offline.shared":            true,
+	"offline.key":               true,
 	"matrix.recovery":           true,
 }
 

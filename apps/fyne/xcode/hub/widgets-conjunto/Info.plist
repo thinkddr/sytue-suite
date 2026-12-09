@@ -96,19 +96,6 @@
 			<key>actions</key>
 			<array>
 				<string>open</string>
-				<string>create</string>
-			</array>
-			<key>name</key>
-			<string>Sytue Notepads</string>
-			<key>product</key>
-			<string>notes</string>
-			<key>scheme</key>
-			<string>sytue-notes</string>
-		</dict>
-		<dict>
-			<key>actions</key>
-			<array>
-				<string>open</string>
 			</array>
 			<key>name</key>
 			<string>Sytue Drive</string>
@@ -129,6 +116,18 @@
 			<string>photos</string>
 			<key>scheme</key>
 			<string>sytue-photos</string>
+		</dict>
+		<dict>
+			<key>actions</key>
+			<array>
+				<string>open</string>
+			</array>
+			<key>name</key>
+			<string>Sytue Cast</string>
+			<key>product</key>
+			<string>cast</string>
+			<key>scheme</key>
+			<string>sytue-cast</string>
 		</dict>
 		<dict>
 			<key>actions</key>

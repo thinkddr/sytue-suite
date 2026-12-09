@@ -459,3 +459,76 @@ func TestLosTabuladoresDeUnDocx(t *testing.T) {
 		t.Errorf("escribir juntó los tabuladores: %q", got)
 	}
 }
+
+// TestFolioVirtualizaYNoRefrescaEstadoEnScroll: un documento largo en una ventana real
+// solo crea primitivas de la ventana visible (más margen), no refresca la barra de estado
+// mientras no cambia de página, y el parpadeo del cursor no reconstruye la página.
+func TestFolioVirtualizaYNoRefrescaEstadoEnScroll(t *testing.T) {
+	var html strings.Builder
+	for i := range 250 {
+		html.WriteString(`<p style="text-align: justify;">Párrafo número `)
+		html.WriteString(strings.Repeat("texto justificado para medir rendimiento ", 4))
+		if i == 249 {
+			html.WriteString("final")
+		}
+		html.WriteString("</p>")
+	}
+	refrescos := 0
+	ctx := &editor.Contexto{Tipo: editor.Documento, Zoom: 100, RefrescarEstado: func() { refrescos++ }}
+	f := NuevoFolio(ctx)
+	ctx.Lienzo = f
+	f.Cargar(html.String())
+	f.Resize(fyne.NewSize(900, 600))
+	f.scroll.Resize(fyne.NewSize(900, 600))
+	f.pag.Resize(f.pag.MinSize())
+	r := test.TempWidgetRenderer(t, f.pag)
+	r.Layout(f.pag.Size())
+
+	todos := len(pintar(f, fyne.NewPos(0, 0), 0))
+	visibles := len(f.pr.dyn)
+	if visibles == 0 || visibles >= todos/2 {
+		t.Fatalf("la virtualización no recorta: visibles=%d, todos=%d", visibles, todos)
+	}
+
+	// Inicializa el seguimiento de página con la primera consulta.
+	u0, total, palabras := f.Estadisticas()
+	if u0 != 1 || total < 3 || palabras == 0 {
+		t.Fatalf("estadísticas inesperadas: u=%d total=%d palabras=%d", u0, total, palabras)
+	}
+	refrescos = 0
+	// Desplazamiento pequeño dentro de la página 1: ni refresca la barra ni reconstruye.
+	primero := f.pr.dyn[0]
+	f.scroll.Offset = fyne.NewPos(0, 80)
+	f.scroll.OnScrolled(f.scroll.Offset)
+	if refrescos != 0 {
+		t.Fatalf("desplazarse en la misma página llamó a RefrescarEstado %d veces", refrescos)
+	}
+	if len(f.pr.dyn) == 0 || f.pr.dyn[0] != primero {
+		t.Fatal("desplazarse dentro del margen de prelectura reconstruyó la página")
+	}
+
+	// El parpadeo del cursor solo oculta/enseña la raya, sin reconstruir r.dyn.
+	f.enfocado, f.conCursor, f.caretVisible = true, true, true
+	f.refrescarCaret()
+	if !f.pr.caret.Visible() {
+		t.Fatal("caret encendido no visible")
+	}
+	f.caretVisible = false
+	f.refrescarCaret()
+	if f.pr.caret.Visible() {
+		t.Fatal("caret apagado sigue visible")
+	}
+	if f.pr.dyn[0] != primero {
+		t.Fatal("parpadear el cursor reconstruyó las primitivas de la página")
+	}
+
+	// Cruzar a la página 3 sí actualiza la ventana y la barra de estado una sola vez.
+	f.scroll.Offset = fyne.NewPos(0, 2600)
+	f.scroll.OnScrolled(f.scroll.Offset)
+	if refrescos != 1 {
+		t.Fatalf("al cambiar de página se esperaba 1 RefrescarEstado, hubo %d", refrescos)
+	}
+	if f.pr.dyn[0] == primero {
+		t.Fatal("al saltar dos páginas la ventana visible no se actualizó")
+	}
+}

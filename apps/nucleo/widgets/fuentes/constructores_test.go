@@ -121,7 +121,7 @@ func TestOneDiceDeQueAppEsCadaActividadYLaAgendaNoFijaLaHora(t *testing.T) {
 	if len(act) != 3 {
 		t.Fatalf("actividad: %+v", act)
 	}
-	if a := act[0]; a.Badge != "Notepads" || a.Color != "#a91fb4" || a.Subtitle != "Lo de mañana" || a.StartAt != cuando.Unix() {
+	if a := act[0]; a.Badge != "Notepads" || a.Color != "#b5860f" || a.Subtitle != "Lo de mañana" || a.StartAt != cuando.Unix() {
 		t.Fatalf("una nota: %+v", a)
 	}
 	if a := act[1]; a.Badge != "Drive" || a.Color != "#16734d" || a.Subtitle != i18n.FormatBytes("es", float64(tam)) {

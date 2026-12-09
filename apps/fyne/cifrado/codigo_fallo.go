@@ -21,6 +21,7 @@ import (
 	"regexp"
 	"strconv"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
@@ -52,8 +53,12 @@ var centinelas = []struct {
 	{api.ErrFuenteCambiada, "source.changed"},
 	{auth.ErrAuthorizationChanged, "auth.changed"},
 	{auth.ErrLoginRequired, "auth.login"},
+	{auth.ErrTrabajoSesion, "auth.work"},
+	{auth.ErrSecretoLegadoCompartido, "auth.legacy_key"},
+	{ajustes.ErrTrabajoCompartidoNoDisponible, "offline.shared"},
 	{offline.ErrWorkPaused, "offline.paused"},
 	{offline.ErrEncryptedStore, "offline.store"},
+	{offline.ErrCacheKey, "offline.key"},
 	{mx.ErrRecoveryRequired, "matrix.recovery"},
 	{ErrPrivateResources, "resources"},
 	{storage.ErrRecord, "record"},
@@ -100,7 +105,9 @@ func CodigoFallo(err error) string {
 // bóveda que otro dispositivo copia o que cambió mientras se abría.
 var ajenosALoGuardado = []error{
 	context.Canceled, context.DeadlineExceeded, offline.ErrWorkPaused,
+	offline.ErrCacheKey, ajustes.ErrTrabajoCompartidoNoDisponible,
 	auth.ErrLoginRequired, auth.ErrAuthorizationChanged,
+	auth.ErrTrabajoSesion, auth.ErrSecretoLegadoCompartido,
 	pqvault.ErrSignin, pqvault.ErrClosed, pqvault.ErrChanged, pqvault.ErrCopyInProgress,
 }
 

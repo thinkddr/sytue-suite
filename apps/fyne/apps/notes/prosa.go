@@ -161,6 +161,9 @@ type LineaProsa struct {
 	// ZonaX0 y ZonaX1 son la caja de la celda de tabla en la que va la línea: el clic y
 	// las flechas buscan la línea por ella. Las dos a cero: la línea es de lado a lado.
 	ZonaX0, ZonaX1 float32
+	// ZonaY0 y ZonaY1 son el alto completo de la celda de tabla: un clic en su relleno
+	// vertical cae siempre en esta celda y no salta a la fila de encima o de debajo.
+	ZonaY0, ZonaY1 float32
 	escalon        tema.Escalon
 	// lado es el bloque de código que se desplaza de lado en el que va la línea: su
 	// índice en Maquetado.Lados más uno; 0, ninguno (codigo.go).
@@ -231,6 +234,9 @@ type Maquetado struct {
 	// Lados son los bloques de código sin ajuste que no caben y se desplazan de lado
 	// (codigo.go).
 	Lados []LadoCodigo
+	// alternadas conserva qué desplegables se han alternado al leer para las columnas
+	// anidadas (columnas.go).
+	alternadas map[*Caja]bool
 }
 
 // CajaBloque es la caja de un bloque y la X donde empieza su texto.
@@ -247,6 +253,7 @@ type estiloBloque struct {
 	tinta   string
 	mt, mb  float32
 	x, der  float32 // relleno a izquierda y derecha dentro del cuerpo
+	xBase   float32 // origen izquierdo del contenedor actual (p. ej. panel o desplegable)
 	mono    bool
 	mayus   bool
 	alinear string
@@ -315,7 +322,7 @@ func Maquetar(d *Documento, ancho float32, v tema.Variante, letra ...Letra) *Maq
 	if d == nil {
 		return m
 	}
-	m.imagenes, m.desplegado, m.rotulo, m.letra = d.Imagenes, d.desplegado, d.rotuloExpandir, l
+	m.imagenes, m.desplegado, m.rotulo, m.letra, m.alternadas = d.Imagenes, d.desplegado, d.rotuloExpandir, l, d.alternadas
 	var y, margenPrevio float32
 	var numeros [8]int
 	numero := 0
@@ -377,7 +384,8 @@ func Maquetar(d *Documento, ancho float32, v tema.Variante, letra ...Letra) *Maq
 		}
 		e := estiloBloqueDe(b, i == 0 || cj.primero, l)
 		if b.Caja != nil {
-			e.x += cj.x(b.Caja)
+			e.xBase = cj.x(b.Caja)
+			e.x += e.xBase
 			e.der += pxCaja
 		}
 		mt := e.mt
@@ -438,7 +446,7 @@ func Maquetar(d *Documento, ancho float32, v tema.Variante, letra ...Letra) *Maq
 func (m *Maquetado) bloque(i int, b Bloque, e estiloBloque, y, ancho float32, numero int, v tema.Variante) float32 {
 	switch b.Tipo {
 	case Regla:
-		m.Adornos = append(m.Adornos, Adorno{Tipo: adornoRegla, Bloque: i, X: 0, Y: y, An: ancho, Al: tema.Borde})
+		m.Adornos = append(m.Adornos, Adorno{Tipo: adornoRegla, Bloque: i, X: e.xBase, Y: y, An: max(ancho-e.xBase-e.der, 1), Al: tema.Borde})
 		return tema.Borde
 	case BloqueOpaco:
 		switch b.Etiqueta {
@@ -478,7 +486,7 @@ func (m *Maquetado) bloque(i int, b Bloque, e estiloBloque, y, ancho float32, nu
 	alto := m.lineas(i, b, e, y, ancho, v)
 	switch b.Tipo {
 	case Cita:
-		m.Adornos = append(m.Adornos, Adorno{Tipo: adornoFilo, Bloque: i, X: 0, Y: y, An: filoCita, Al: alto})
+		m.Adornos = append(m.Adornos, Adorno{Tipo: adornoFilo, Bloque: i, X: e.xBase, Y: y, An: filoCita, Al: alto})
 	case Vineta, Numerada:
 		primera := m.primeraLinea(i)
 		a := Adorno{Tipo: adornoVineta, Bloque: i, X: e.x, Y: primera.Y, Al: primera.Alto, escalon: e.escalon}
@@ -492,7 +500,7 @@ func (m *Maquetado) bloque(i int, b Bloque, e estiloBloque, y, ancho float32, nu
 	case Tarea:
 		primera := m.primeraLinea(i)
 		m.Adornos = append(m.Adornos, Adorno{
-			Tipo: adornoCasilla, Bloque: i, X: 0, Y: y + (alto-LadoCasillaNativa)/2,
+			Tipo: adornoCasilla, Bloque: i, X: e.xBase, Y: y + (alto-LadoCasillaNativa)/2,
 			An: LadoCasillaNativa, Al: LadoCasillaNativa, Marcada: b.Marcada, escalon: primera.escalon,
 		})
 	case Parrafo, Titulo, Codigo, Regla, BloqueOpaco:
@@ -1058,6 +1066,11 @@ type Prosa struct {
 	// AlPlegar pliega o despliega el elemento de lista i: pulsar su viñeta (plegar.go).
 	// Sin él, la viñeta es texto.
 	AlPlegar func(i int)
+	// AlMarcarTarea marca o desmarca la casilla de una tarea del cuerpo en lectura.
+	AlMarcarTarea func(bloque int, marcada bool)
+	// AlCambiarAlto avisa a quien aloja la prosa cuando cambia su altura al leer
+	// (p. ej. al abrir o cerrar un desplegable) para invalidar medidas y recolocar.
+	AlCambiarAlto func()
 	// Previa da la ficha de un enlace a otra nota (previa.go): la vista previa y si ya
 	// está; si no, llama a `listo` cuando llegue. tr traduce sus textos.
 	Previa func(href string, listo func()) (VistaPrevia, bool)
@@ -1173,7 +1186,16 @@ func (p *Prosa) Tapped(e *fyne.PointEvent) {
 		p.Doc.alternarAlLeer(c)
 		p.memo = [2]maqMemo{}
 		p.Refresh()
+		llamar0(p.AlCambiarAlto)
 		return
+	}
+	if p.AlMarcarTarea != nil && p.maq != nil {
+		for _, a := range p.maq.Adornos {
+			if a.Tipo == adornoCasilla && e.Position.X >= a.X && e.Position.X <= a.X+a.An && e.Position.Y >= a.Y && e.Position.Y <= a.Y+a.Al {
+				p.AlMarcarTarea(a.Bloque, !a.Marcada)
+				return
+			}
+		}
 	}
 	if p.AlPlegar != nil && p.maq != nil {
 		if i := p.maq.viñetaEn(e.Position.X, e.Position.Y); i >= 0 && p.Doc.tieneSublista(i) {

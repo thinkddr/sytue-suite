@@ -4,12 +4,12 @@ Sytue One brengt je hele werkplek samen in één app. Log één keer in met je S
 • Calcus: spreadsheets met formules, voorwaardelijke opmaak en gegevensvalidatie.
 • Diapos: presentaties met de thema’s van je organisatie.
 • CertiPDF: lees, annoteer en onderteken pdf’s met je eigen certificaat.
-• Notepads: notities, notitieboeken en ideeën.
+• Cast: video’s, kanalen en livestreams.
 • Drive: upload, orden en deel bestanden met gecontroleerde links.
 • Photos: fotogalerij en -editor, met de originelen bewaard in Drive.
 • Bases: gekoppelde tabellen voor klanten, bestellingen of voorraad.
 • ERP: klanten, verkoop, facturatie en boekhouding van je organisatie.
 
-Mail, Calendar, Rooms en Cast zijn aparte apps met dezelfde Sytue ID.
+Mail, Calendar, Notepads en Rooms zijn aparte apps met dezelfde Sytue ID.
 
 Versleuteld tijdens transport (TLS 1.3). De infrastructuur van Sytue staat in de EU. De locatie van externe diensten hangt af van hun aanbieder.

@@ -531,8 +531,8 @@ func TestElBuscadorVaCentradoEnElHueco(t *testing.T) {
 		campo := b.buscador.campo
 		desde := AnchoEsquinaMarca(ancho, b.marca.Size().Width) + HuecoBarra
 		if ancho < Estrecho {
-			// En el teléfono, la cara de la suite: sin marca, el buscador tras el ✕.
-			desde = b.cerrarSuite.Position().X + b.cerrarSuite.Size().Width + HuecoBarra
+			// En móvil sin selector, el buscador empieza directo en el canalón izquierdo.
+			desde = canalonBarraUnica
 		}
 		hasta := b.avisos.boton.Position().X - HuecoBarra
 		centro := campo.Position().X + campo.Size().Width/2

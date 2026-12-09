@@ -1,6 +1,6 @@
 # Excepción expresa para Matrix: docs/decisions.md#0077.
 # Imagen oficial verificada; ningún código de Synapse se copia al producto.
-image: ghcr.io/thinkddr/upstream-synapse:v1.166.0-sytue.1@sha256:fea9a215c858905e3f953f40692740e65a955831f28a3587e8fc40f55d6eb74d
+image: ghcr.io/thinkddr/upstream-synapse:v1.167.0-sytue.1@sha256:4c223973b356d6bf10bd49f7c8287d5833c4b202836be82e8b1d7f45133b34ee
 serverName: matrix.sytue.eu
 publicURL: https://matrix.sytue.eu
 roomsURL: https://rooms.sytue.eu

@@ -336,6 +336,7 @@ func (m *Maquetado) tabla(bloques []Bloque, indice func(int) int, y, ancho float
 			l.Bloque = indice(p.desde + l.Bloque)
 			l.Y, l.Base, l.X0, l.X1 = l.Y+dy, l.Base+dy, l.X0+dx, l.X1+dx
 			l.ZonaX0, l.ZonaX1 = x0, x0+w
+			l.ZonaY0, l.ZonaY1 = y0, y0+h
 			l.Trozos = slices.Clone(l.Trozos)
 			for i := range l.Trozos {
 				l.Trozos[i].X += dx

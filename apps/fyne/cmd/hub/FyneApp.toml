@@ -51,4 +51,4 @@ Website = "https://sytue.eu"
   # sus derechos de sandbox; `generar.py` quita sus targets del proyecto de Xcode y une sus
   # widgets en la extensión de esta. Android, Developer ID, Linux y Windows no lo leen: ahí
   # cada una sigue siendo su app. Ver «SYTUE ONE EN LAS TIENDAS DE APPLE» en empaquetar.sh.
-  conjunto_apple = "docus,calcus,diapos,certipdf,notes,drive,photos,bases,erp"
+  conjunto_apple = "docus,calcus,diapos,certipdf,drive,photos,cast,bases,erp"

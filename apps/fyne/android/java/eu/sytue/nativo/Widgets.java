@@ -1592,7 +1592,7 @@ public final class Widgets extends AppWidgetProvider {
             case "calendar": return Color.parseColor(night ? "#C084FC" : "#953BE7");
             case "mail":     return Color.parseColor(night ? "#FB7185" : "#DC3450");
             case "drive":    return Color.parseColor(night ? "#34D399" : "#16734D");
-            case "notes":    return Color.parseColor(night ? "#E879F9" : "#A91FB4");
+            case "notes":    return Color.parseColor(night ? "#FACC15" : "#B5860F");
             case "rooms":    return Color.parseColor(night ? "#818CF8" : "#4338CA");
             case "contacts": return Color.parseColor(night ? "#22D3EE" : "#0E7490");
             case "docs":     return Color.parseColor(night ? "#60A5FA" : "#2968EC");

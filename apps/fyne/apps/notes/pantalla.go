@@ -1083,12 +1083,18 @@ func (p *Pantalla) enganchar() {
 	l.AlImportar = p.importar
 	l.AlHoy = func() { p.abrirDia(time.Now().Format(time.DateOnly)) }
 	l.AlDia = p.abrirDia
-	// El candado del árbol abre el cuaderno y pide su contraseña (`onUnlock`).
+	// El candado del árbol abre el cuaderno y pide su contraseña (`onUnlock`), y el
+	// candado abierto del cuaderno activo lo bloquea al instante.
 	l.AlDesbloquear = func(c Cuaderno) {
 		if c.ID != p.activo.ID {
 			p.abrirCuaderno(c)
 		}
 		p.desbloquear()
+	}
+	l.AlBloquear = func(c Cuaderno) {
+		if c.ID == p.activo.ID && !p.bloqueado {
+			p.bloquear()
+		}
 	}
 
 	b := p.barra
@@ -1157,6 +1163,8 @@ func (p *Pantalla) enganchar() {
 	p.lienzo.AlEnlace = p.seguirEnlace
 	p.lienzo.Previa = p.previaDe
 	p.lienzo.AlPlegarLista = p.plegarLista
+	p.lienzo.AlMarcarTarea = p.marcarTareaNota
+	p.lienzo.AlCambiarAlto = p.recolocarLienzo
 	p.lienzo.AlEditar = p.abrirEditor
 	p.lienzo.AlMoverLibre = func(n Nota, en fyne.Position) { p.lanzar(func() error { return p.moverLibre(n, en) }) }
 	p.lienzo.AlSoltarEnDia = p.soltarEnDia
@@ -1257,7 +1265,7 @@ func (p *Pantalla) teclaEspecial(e *fyne.KeyEvent) {
 	if e.Name == fyne.KeyEscape {
 		p.cancelarArrastreNota()
 	}
-	if e.Name == fyne.KeyEscape && p.lienzo.Seleccionada != "" && p.hayRed() {
+	if e.Name == fyne.KeyEscape && p.lienzo.Seleccionada != "" {
 		p.lienzo.Seleccionada = ""
 		p.Repintar()
 	}

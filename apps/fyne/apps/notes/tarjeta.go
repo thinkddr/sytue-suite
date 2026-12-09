@@ -98,9 +98,11 @@ type Tarjeta struct {
 	AlEnlace func(href string)
 	// AlPlegar pliega una lista del cuerpo al pulsar su viñeta, y Previa da la ficha de un
 	// enlace a otra nota (plegar.go y previa.go).
-	AlPlegar func(i int)
-	Previa   func(href string, listo func()) (VistaPrevia, bool)
-	portal   *portal
+	AlPlegar      func(i int)
+	AlMarcarTarea func(bloque int, marcada bool)
+	AlCambiarAlto func()
+	Previa        func(href string, listo func()) (VistaPrevia, bool)
+	portal        *portal
 	// pagina es el desplazador del lienzo: lo necesitan los bloques de código que se
 	// desplazan de lado, en la prosa y en el editor (codigo.go).
 	pagina        func() fyne.Scrollable
@@ -357,6 +359,16 @@ type piezasTarjeta struct {
 // mide la ventana.
 func (t *Tarjeta) medible() bool {
 	return t.Editor == nil && t.Renombrar == nil && !t.hoja()
+}
+
+// invalidarAltura borra los altos recordados de la tarjeta cuando su cuerpo cambia de
+// altura al leer (p. ej. al abrir o cerrar un desplegable) y pide recolocarla.
+func (t *Tarjeta) invalidarAltura() {
+	t.medidas = nil
+	if t.render != nil && t.render.t == t {
+		t.render.altos = nil
+	}
+	t.Refresh()
 }
 
 // AltoAncha es el `min-h-[70dvh]` de la nota ensanchada.
@@ -875,32 +887,7 @@ func (t *Tarjeta) cuerpoContenido(v tema.Variante) fyne.CanvasObject {
 	case "image":
 		return t.cuerpoImagen(v)
 	case "link", "drive", "file", "event", "room", "crossref", "launcher", "doc":
-		// `grid gap-1`: el texto que traiga, en apagado, y el enlace para abrirlo. El
-		// `doc` es `grid gap-1.5` con la vista previa encima (doc.go).
-		var piezas []fyne.CanvasObject
-		if texto := htmltext.Text(n.Contenido); texto != "" && n.Tipo != "doc" {
-			piezas = append(piezas, ui.NuevoParrafo(texto, tema.TextoBase, ui.Normal, "text-muted", v))
-		}
-		url, rotulo := n.URL, ""
-		if len(n.Enlaces) > 0 {
-			if n.Enlaces[0].URL != "" {
-				url = n.Enlaces[0].URL
-			}
-			rotulo = n.Enlaces[0].Label
-		}
-		hueco := float32(1 * 0.25 * tema.Rem)
-		if n.Tipo == "doc" {
-			rotulo, hueco = t.tr.T("docs.openViewer", nil), 1.5*0.25*tema.Rem
-			id := ""
-			if len(n.Enlaces) > 0 {
-				id = n.Enlaces[0].TargetID
-			}
-			piezas = append(piezas, t.vistaDoc(id, v))
-		}
-		if e := t.enlaceExterno(url, rotulo, v); e != nil {
-			piezas = append(piezas, e)
-		}
-		return container.New(ui.Columna{Hueco: hueco}, piezas...)
+		return t.cuerpoEnlace(v)
 	}
 	if t.Editor != nil {
 		t.Editor.Estirado, t.Editor.Pagina = t.estirada(), t.pagina
@@ -911,6 +898,9 @@ func (t *Tarjeta) cuerpoContenido(v tema.Variante) fyne.CanvasObject {
 	// Texto y tarea. Sin contenido y editable, se dice qué hacer (`note.placeholder`),
 	// y pulsarlo abre el editor como pulsar el texto.
 	// Los #hashtags, pulsables: solo al pintar, sobre una copia (hashtags.go).
+	if n.Doc != nil && n.Doc.rotuloExpandir == "" && t.tr != nil {
+		n.Doc.rotuloExpandir = t.tr.T("editor.expand", nil)
+	}
 	p := NuevaProsa(conHashtags(n.Doc))
 	if t.Diario {
 		// La letra de la libreta: el texto de la línea a 16 px y lo que cuelga, en gris.
@@ -927,10 +917,45 @@ func (t *Tarjeta) cuerpoContenido(v tema.Variante) fyne.CanvasObject {
 	if !t.SoloLectura {
 		p.AlPulsar = t.AlEditar
 		p.AlPlegar = t.AlPlegar
+		p.AlMarcarTarea = t.AlMarcarTarea
+	}
+	p.AlCambiarAlto = func() {
+		t.invalidarAltura()
+		llamar0(t.AlCambiarAlto)
 	}
 	p.AlEnlace = t.AlEnlace
 	p.Previa, p.tr, p.portal, p.Pagina = t.Previa, t.tr, t.portal, t.pagina
 	return p
+}
+
+func (t *Tarjeta) cuerpoEnlace(v tema.Variante) fyne.CanvasObject {
+	n := t.nota
+	// `grid gap-1`: el texto que traiga, en apagado, y el enlace para abrirlo. El
+	// `doc` es `grid gap-1.5` con la vista previa encima (doc.go).
+	var piezas []fyne.CanvasObject
+	if texto := htmltext.Text(n.Contenido); texto != "" && n.Tipo != "doc" {
+		piezas = append(piezas, ui.NuevoParrafo(texto, tema.TextoBase, ui.Normal, "text-muted", v))
+	}
+	url, rotulo := n.URL, ""
+	if len(n.Enlaces) > 0 {
+		if n.Enlaces[0].URL != "" {
+			url = n.Enlaces[0].URL
+		}
+		rotulo = n.Enlaces[0].Label
+	}
+	hueco := float32(1 * 0.25 * tema.Rem)
+	if n.Tipo == "doc" {
+		rotulo, hueco = t.tr.T("docs.openViewer", nil), 1.5*0.25*tema.Rem
+		id := ""
+		if len(n.Enlaces) > 0 {
+			id = n.Enlaces[0].TargetID
+		}
+		piezas = append(piezas, t.vistaDoc(id, v))
+	}
+	if e := t.enlaceExterno(url, rotulo, v); e != nil {
+		piezas = append(piezas, e)
+	}
+	return container.New(ui.Columna{Hueco: hueco}, piezas...)
 }
 
 // enlaceExterno es `EnlaceExterno`: solo http(s), con la flecha de 14 y el rótulo (o la
@@ -947,9 +972,10 @@ func (t *Tarjeta) enlaceExterno(url, rotulo string, v tema.Variante) fyne.Canvas
 	if t.Diario {
 		tinta = "text-muted"
 	}
-	return container.New(ui.Fila{Hueco: 1 * 0.25 * tema.Rem},
+	fila := container.New(ui.Fila{Hueco: 1 * 0.25 * tema.Rem},
 		Icono(iconos.FlechaArribaDerecha, GlifoFijada, tinta, v),
 		lineaTok(rotulo, tema.TextoBase, ui.Normal, tinta, v))
+	return NuevaOpcion(rotulo, fila, func() { llamar1(t.AlEnlace, url) })
 }
 
 // esWeb dice si una dirección es http(s): una fila antigua o un `data.url` de otra ruta

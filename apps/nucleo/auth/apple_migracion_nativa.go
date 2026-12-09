@@ -23,8 +23,7 @@ func MigrarSecretoPrivado(account, scheme string, validate func([]byte) error) (
 	if !cuentaPrivadaMigrable(account) || validate == nil {
 		return nil, ErrSecretoLegadoCompartido
 	}
-	actual, err := esquemaPrivadoApple()
-	if err != nil || actual != scheme {
+	if !tieneEsquemaPrivadoApple(scheme) {
 		return nil, ErrGrupoPrivadoApple
 	}
 	own, err := grupoPrivadoApple()

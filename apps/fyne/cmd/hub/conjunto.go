@@ -9,12 +9,12 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/secciones/bases"
 	"git.sytue.eu/sytue/one/apps/fyne/secciones/calcus"
+	"git.sytue.eu/sytue/one/apps/fyne/secciones/cast"
 	"git.sytue.eu/sytue/one/apps/fyne/secciones/certipdf"
 	"git.sytue.eu/sytue/one/apps/fyne/secciones/diapos"
 	"git.sytue.eu/sytue/one/apps/fyne/secciones/docus"
 	"git.sytue.eu/sytue/one/apps/fyne/secciones/drive"
 	"git.sytue.eu/sytue/one/apps/fyne/secciones/erp"
-	"git.sytue.eu/sytue/one/apps/fyne/secciones/notes"
 	"git.sytue.eu/sytue/one/apps/fyne/secciones/photos"
 )
 
@@ -26,9 +26,9 @@ import (
 // Con alguna, el `main` ejecuta `conjunto.Ejecutar` con el Hub (`secciones/hub`) como
 // principal, y su Inicio solo tiene tesela para estas; vacía, sigue siendo el Hub suelto.
 // Van en el orden del carril: primero la oficina (documentos, hojas, presentaciones y
-// PDF), luego lo personal (notas, Drive y fotos) y al final lo de empresa.
+// PDF), luego lo personal (Drive, fotos y vídeo) y al final lo de empresa.
 var secciones = []conjunto.Seccion{
 	docus.Seccion, calcus.Seccion, diapos.Seccion, certipdf.Seccion,
-	notes.Seccion, drive.Seccion, photos.Seccion,
+	drive.Seccion, photos.Seccion, cast.Seccion,
 	bases.Seccion, erp.Seccion,
 }

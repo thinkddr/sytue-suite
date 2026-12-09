@@ -4,12 +4,12 @@ Sytue One kokoaa koko työtilasi yhteen sovellukseen. Kirjaudu kerran Sytue ID:l
 • Calcus: laskentataulukot kaavoilla, ehdollisella muotoilulla ja tietojen kelpoisuustarkistuksella.
 • Diapos: esitykset organisaatiosi teemoilla.
 • CertiPDF: lue, merkitse ja allekirjoita PDF-tiedostoja omalla varmenteellasi.
-• Notepads: muistiinpanot, muistikirjat ja ideat.
+• Cast: videot, kanavat ja suorat lähetykset.
 • Drive: lataa, järjestä ja jaa tiedostoja hallituilla linkeillä.
 • Photos: kuvagalleria ja -editori, alkuperäiset tallessa Drivessa.
 • Bases: linkitetyt taulukot asiakkaille, tilauksille tai varastolle.
 • ERP: organisaatiosi asiakkaat, myynti, laskutus ja kirjanpito.
 
-Mail, Calendar, Rooms ja Cast ovat erillisiä sovelluksia samalla Sytue ID:llä.
+Mail, Calendar, Notepads ja Rooms ovat erillisiä sovelluksia samalla Sytue ID:llä.
 
 Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.

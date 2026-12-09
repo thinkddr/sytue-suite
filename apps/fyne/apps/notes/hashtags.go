@@ -47,6 +47,12 @@ func conHashtags(d *Documento) *Documento {
 	if d == nil || !hayHashtag(d) {
 		return d
 	}
+	// Compartir el mapa de desplegables abiertos al leer: si `alternadas` nace aquí en
+	// `d`, alternar un desplegable sobre la copia con hashtags sobrevive al siguiente
+	// repintado de la tarjeta.
+	if d.alternadas == nil {
+		d.alternadas = map[*Caja]bool{}
+	}
 	copia := *d
 	copia.Bloques = slices.Clone(d.Bloques)
 	for i, b := range copia.Bloques {

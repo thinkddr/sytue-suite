@@ -19,7 +19,7 @@
 // plataforma ni en su gate de osv/trivy.
 module git.sytue.eu/sytue/one/apps/nucleo
 
-go 1.27.4
+go 1.27.5
 
 require (
 	filippo.io/age v1.3.2

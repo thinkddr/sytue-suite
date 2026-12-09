@@ -397,7 +397,7 @@ func (d *Documento) Partir(p Pos) Pos {
 	vacio := strings.TrimSpace(strings.ReplaceAll(b.Texto(), "\u00a0", "")) == ""
 	switch {
 	case b.Tipo == Tarea && vacio:
-		d.Bloques[p.B] = Bloque{Tipo: Parrafo, Etiqueta: "p", Celda: b.Celda}
+		d.Bloques[p.B] = Bloque{Tipo: Parrafo, Etiqueta: "p", Celda: b.Celda, Caja: b.Caja}
 		return Pos{p.B, 0}
 	case esLista(b.Tipo) && vacio:
 		d.Bloques[p.B] = Bloque{Tipo: Parrafo, Etiqueta: "div", Alineacion: b.Alineacion, Celda: b.Celda, Caja: b.Caja}
@@ -447,7 +447,7 @@ func (d *Documento) Retroceso(p Pos) Pos {
 		for i := range t.Tramos {
 			t.Tramos[i].EnSpan = false
 		}
-		d.Bloques[p.B] = Bloque{Tipo: Parrafo, Etiqueta: "p", Tramos: t.Tramos, Celda: b.Celda}
+		d.Bloques[p.B] = Bloque{Tipo: Parrafo, Etiqueta: "p", Tramos: t.Tramos, Celda: b.Celda, Caja: b.Caja}
 		limpiar(&d.Bloques[p.B])
 		return Pos{p.B, 0}
 	case Vineta, Numerada:
@@ -581,7 +581,7 @@ func (d *Documento) Pintar(a, b Pos, color string) {
 func (d *Documento) Resaltar(a, b Pos, fondo string) {
 	d.tramos(a, b, func(t *Tramo) {
 		t.Fondo = fondo
-		t.EnSpan = true
+		t.EnSpan = t.EnSpan || fondo != ""
 	})
 }
 
@@ -730,7 +730,7 @@ func (d *Documento) PonerTarea(p Pos) Pos {
 		d.Bloques = []Bloque{tarea}
 		return Pos{0, 1}
 	}
-	tarea.Celda = d.Bloques[p.B].Celda
+	tarea.Celda, tarea.Caja = d.Bloques[p.B].Celda, d.Bloques[p.B].Caja
 	if b := d.Bloques[p.B]; strings.TrimSpace(b.Texto()) == "" && b.Tipo != Tarea && b.Tipo != Regla {
 		d.Bloques[p.B] = tarea
 		return Pos{p.B, 1}
@@ -746,7 +746,7 @@ func (d *Documento) Regla(p Pos) Pos {
 		return Pos{1, 0}
 	}
 	q := d.Partir(p)
-	d.Bloques = slices.Insert(d.Bloques, q.B, Bloque{Tipo: Regla, Celda: d.Bloques[q.B].Celda})
+	d.Bloques = slices.Insert(d.Bloques, q.B, Bloque{Tipo: Regla, Celda: d.Bloques[q.B].Celda, Caja: d.Bloques[q.B].Caja})
 	return Pos{q.B + 1, q.O}
 }
 

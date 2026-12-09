@@ -305,6 +305,16 @@ func TestElMaquetadorPintaLosBloquesNuevos(t *testing.T) {
 		if n := len(Maquetar(Leer(cerrado).ParaEditar(), 400, tema.Claro).Lineas); n != 2 {
 			t.Fatalf("al escribir se ven %d líneas", n)
 		}
+		// Dentro de columnas y con #hashtags, alternar al leer también abre el desplegable.
+		conCol := Leer(`<div data-columnas="2"><div data-columna=""><details data-expandir=""><summary>T</summary><p>dentro #tag</p></details></div><div data-columna=""><p>der</p></div></div>`)
+		conH := conHashtags(conCol)
+		if n := len(Maquetar(conH, 700, tema.Claro).Lineas); n != 1 {
+			t.Fatalf("cerrado en columna se ven %d líneas", n)
+		}
+		conH.alternarAlLeer(conCol.Bloques[0].Caja)
+		if n := len(Maquetar(conHashtags(conCol), 700, tema.Claro).Lineas); n != 2 {
+			t.Fatalf("abierto en columna con #hashtag se ven %d líneas", n)
+		}
 	})
 	t.Run("subíndice y superíndice", func(t *testing.T) {
 		m := Maquetar(Leer(`<p>a<sub>b</sub><sup>c</sup></p>`), 400, tema.Claro)

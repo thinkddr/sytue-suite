@@ -116,3 +116,14 @@ func (p *Pantalla) plegarLista(n Nota, i int) {
 	html := d.ParaGuardar()
 	p.lanzar(func() error { return p.editar(n.ID, Parche{Contenido: &html}, true) })
 }
+
+// marcarTareaNota marca o desmarca la casilla de una tarea al LEER una nota y la guarda.
+func (p *Pantalla) marcarTareaNota(n Nota, bloque int, marcada bool) {
+	if n.Doc == nil {
+		return
+	}
+	d := n.Doc.copia()
+	d.MarcarTarea(bloque, marcada)
+	html := d.ParaGuardar()
+	p.lanzar(func() error { return p.editar(n.ID, Parche{Contenido: &html}, true) })
+}

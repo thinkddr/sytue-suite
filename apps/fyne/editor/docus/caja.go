@@ -96,7 +96,7 @@ func PintarCaja(html string, c Caja, origen fyne.Position) []fyne.CanvasObject {
 	cajas, _ := maquetar(doc.Bloques(), max(c.Ancho-2*c.Relleno, 1))
 	f := &Folio{}
 	usadas := map[string]*canvas.Image{}
-	return f.pintarCajas(nil, cajas, origen.X+c.Relleno*c.Escala, origen.Y, c.Escala, usadas)
+	return f.pintarCajas(cajas, origen.X+c.Relleno*c.Escala, origen.Y, c.Escala, usadas)
 }
 
 // TextoSeleccionado es la selección como texto plano: lo que el panel de «Enlace» ofrece

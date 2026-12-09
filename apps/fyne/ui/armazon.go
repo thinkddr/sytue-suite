@@ -80,8 +80,9 @@ type Armazon struct {
 	Contenido fyne.CanvasObject
 	// BarraMovil va sobre las columnas cuando la ventana es estrecha: el botón de menú
 	// y el de volver. La pone la app, porque son botones y los botones son de otra
-	// pieza. nil: no hay barra.
-	BarraMovil fyne.CanvasObject
+	// pieza. nil: no hay barra. OcultarBarraMovil la esconde en compacto horizontal.
+	BarraMovil        fyne.CanvasObject
+	OcultarBarraMovil func() bool
 	// Restringido acota el contenido al ancho canónico (1280) con `p-6`, centrado.
 	Restringido bool
 	// DetalleAbierto solo cuenta con Panel y ventana estrecha: `true` enseña el
@@ -845,8 +846,9 @@ func (a *Armazon) colocarBarraMovil(t fyne.Size, estrecha bool) float32 {
 		a.prepararBarraMovil(b, estrecha)
 	}
 	h := bm.MinSize().Height
-	esconder(bm, !estrecha)
-	if !estrecha {
+	ocultar := !estrecha || (a.OcultarBarraMovil != nil && a.OcultarBarraMovil())
+	esconder(bm, ocultar)
+	if ocultar {
 		return 0
 	}
 	bm.Move(fyne.NewPos(0, 0))
@@ -862,30 +864,6 @@ func (a *Armazon) prepararBarraMovil(b *BarraMovil, estrecha bool) {
 	b.listaVisible = a.Panel != nil && !estrecha
 	b.CajonAbierto = a.CajonAbierto
 	b.enSuite, b.reservaSuite, b.tituloRespaldo = false, 0, ""
-	// La barra que lo colocó, salvo que la ventana tenga el armazón SIN montaje encima:
-	// si se quitó el montaje (el giro de prueba de `recorrido/montaje` lo pone y lo
-	// retira), la barra vieja recolocaba un montaje que ya no se pinta y le devolvía al
-	// contenido de la ventana su medida de entonces. Se mira el contenido de la ventana y
-	// no solo cuál es, porque el driver de pruebas da por ventana la última creada.
-	bs := a.suite
-	if c := lienzoDe(a); c != nil {
-		if en := barraSuiteDe(c); en != nil {
-			bs = en
-		} else if armazonEn(c.Content()) == a {
-			bs = nil
-		}
-	}
-	if estrecha && bs != nil {
-		b.enSuite = true
-		b.reservaSuite = canalonBarraUnica + LadoControlBarra() + huecoBarraUnica
-		b.tituloRespaldo = bs.nombreProducto()
-		if !bs.barraApp {
-			// El montaje no ha visto este armazón: la app llegó después de colocarlo (las
-			// de registros se montan al saber si van por la API o por Matrix) y cambiar lo
-			// de dentro no lo vuelve a colocar. Sin esto, dos barras apiladas.
-			bs.recolocarMontaje()
-		}
-	}
 	b.Refresh()
 }
 

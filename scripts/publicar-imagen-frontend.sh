@@ -35,12 +35,15 @@
 #      `prod-deps` del Dockerfile, con `--build-arg CPU_DESTINO`.
 #   2. El `dist` de Astro es JavaScript y no depende de la arquitectura: se
 #      construye una sola vez por imagen, nativo.
-#   3. Queda un solo ejecutable de la arquitectura equivocada: el propio `bun`,
-#      que viene de la imagen base. Se cambia con `crane rebase`, que sustituye
-#      las capas de la base y deja intactas las de encima. La base
-#      `oven/bun:1.4.4-alpine` está fijada por el digest de su ÍNDICE, que trae
-#      amd64 y arm64, así que las dos variantes salen de ese mismo digest sin
-#      tocar el pinning.
+#   3. La etapa `runtime` parte de `base` en la arquitectura DESTINO
+#      (`--platform linux/$arq`), mientras que `deps`, `prod-deps` y `build`
+#      usan `FROM --platform=$BUILDPLATFORM ... AS base-build` y corren nativas
+#      en el runner ARM64 sin emulación. Antes se construía todo nativo y se
+#      hacía `crane rebase` sobre `oven/bun:1.4.4-alpine`, pero en cuanto `base`
+#      ganó `RUN apk upgrade` (ae6d45a784) esa capa quedaba en ARM64 encima de
+#      la base amd64 y los pods morían con `exec /bin/sh: exec format error`
+#      (v4.0.16–v4.0.29). Con `--platform linux/$arq`, tanto `bun` como
+#      cualquier `RUN` de `base`/`runtime` salen de la arquitectura destino.
 #
 # USO:
 #   DESTINO=ghcr.io/thinkddr TAG=v3.3.0 COMMIT=$(git rev-parse HEAD) \
@@ -72,12 +75,6 @@ df=apps/frontend/Dockerfile
 # `.com`. Ver ADR 0049 y `scripts/arquitecturas-imagen.sh`.
 nombre="sytue-frontend-$app${SUFIJO:-}"
 
-# La base sale del Dockerfile —es la del primer FROM— para no tener el digest
-# escrito en dos sitios: el día que Renovate lo suba, `crane rebase` seguiría
-# quitando las capas de la base VIEJA de una imagen construida con la nueva, y
-# eso no encaja: falla en vez de publicar algo raro, pero falla la release.
-base="$(grep -m1 '^FROM ' "$df" | awk '{print $2}')"
-
 case "$(uname -m)" in
   aarch64 | arm64) nativa=arm64 ;;
   *) nativa=amd64 ;;
@@ -104,7 +101,7 @@ for arq in "${arquitecturas[@]}"; do
   # El registro ha devuelto `error from registry: unknown` después de aceptar capas
   # (v3.6.4, turnos 1 y 3): el reintento repite la orden entera, y lo construido ya
   # está en la caché, así que la repetición solo vuelve a subir.
-  reintentar 3 15 timeout 3000 "$construir" --target runtime ${cruzado[@]+"${cruzado[@]}"} \
+  reintentar 3 15 timeout 3000 "$construir" --platform "linux/$arq" --target runtime ${cruzado[@]+"${cruzado[@]}"} \
     --build-arg "VERSION=$TAG" \
     --build-arg "COMMIT=$COMMIT" \
     --build-arg "APP=$app" \
@@ -115,17 +112,6 @@ for arq in "${arquitecturas[@]}"; do
     --build-arg "PUBLIC_SYTUE_DOCS_BASE_URL=https://docs.$DOMINIO" \
     --build-arg "PUBLIC_SYTUE_CLOUD_API_URL=https://cloud.$DOMINIO/api" \
     -f "$df" --push "$ref" apps/frontend
-
-  if [ "$arq" != "$nativa" ]; then
-    # EL ÚNICO EJECUTABLE QUE QUEDA MAL ES EL `bun` DE LA BASE. Se cambia la base
-    # entera por la del destino; lo de encima —node_modules del destino y el
-    # dist, que es JS— no se toca. Y después se dice que la imagen es de esa
-    # arquitectura: `rebase` cambia las capas, no la configuración.
-    viejo="${base%@*}@$(crane_reintentando 300 digest --platform "linux/$nativa" "$base")"
-    nuevo="${base%@*}@$(crane_reintentando 300 digest --platform "linux/$arq" "$base")"
-    crane_reintentando 900 rebase "$ref" --old_base "$viejo" --new_base "$nuevo" -t "$ref"
-    crane_reintentando 300 mutate "$ref" -t "$ref" --set-platform "linux/$arq"
-  fi
   publicadas+=("$ref")
 done
 

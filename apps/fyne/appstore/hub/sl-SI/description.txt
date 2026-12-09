@@ -4,12 +4,12 @@ Sytue One združuje ves vaš delovni prostor v eni aplikaciji. Enkrat se prijavi
 • Calcus: preglednice s formulami, pogojnim oblikovanjem in preverjanjem podatkov.
 • Diapos: predstavitve s temami vaše organizacije.
 • CertiPDF: berite, označujte in podpisujte PDF-je z lastnim potrdilom.
-• Notepads: zapiski, beležnice in ideje.
+• Cast: videoposnetki, kanali in prenosi v živo.
 • Drive: nalagajte, urejajte in delite datoteke z nadzorovanimi povezavami.
 • Photos: galerija in urejevalnik fotografij, izvirniki ostanejo v Drivu.
 • Bases: povezane tabele za stranke, naročila ali zaloge.
 • ERP: stranke, prodaja, fakturiranje in računovodstvo vaše organizacije.
 
-Mail, Calendar, Rooms in Cast so ločene aplikacije z istim Sytue ID.
+Mail, Calendar, Notepads in Rooms so ločene aplikacije z istim Sytue ID.
 
 Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.

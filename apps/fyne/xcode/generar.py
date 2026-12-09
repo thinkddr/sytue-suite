@@ -118,7 +118,7 @@ def _apps():
 # LAS SECCIONES CON WIDGET DENTRO DE UN CONJUNTO: un tipo de Swift por producto
 # (SytueWidgetSection en widgets/Widgets.swift) y sus indicadores SYTUE_WIDGET_SECCION_*.
 # Una sección que no esté aquí no tendría widget: el generador se para.
-SECCIONES_WIDGET = ("docs", "sheets", "slides", "pdf", "notes", "drive", "photos", "bases", "erp", "contacts")
+SECCIONES_WIDGET = ("docs", "sheets", "slides", "pdf", "drive", "photos", "cast", "bases", "erp", "contacts")
 # WidgetBundleBuilder admite diez por bloque y el de las secciones lleva una cada una.
 MAX_SECCIONES_WIDGET = 10
 

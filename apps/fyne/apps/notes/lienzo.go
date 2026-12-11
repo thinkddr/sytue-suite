@@ -116,8 +116,12 @@ type Lienzo struct {
 	// previas son las del repintado anterior mientras se reparte el nuevo: una tarjeta
 	// cuya nota y forma no han cambiado (`claveTarjeta`) se REUTILIZA, con su renderer,
 	// su prosa ya maquetada y sus medidas, en vez de rehacerse.
-	vivas          map[string]*Tarjeta
-	previas        map[string]*Tarjeta
+	vivas   map[string]*Tarjeta
+	previas map[string]*Tarjeta
+	// libre es el contenedor del lienzo libre del último repintado (nil en las demás
+	// vistas). Su orden es el de dibujo: la tarjeta de más atrás es la que se ve encima
+	// (y `alFrente` lleva ahí la que se arrastra). Ver tarjetasDeArribaAbajo.
+	libre          *fyne.Container
 	columnas       []fyne.CanvasObject
 	marcasColumnas []*canvas.Rectangle
 	// desplazador es el del lienzo (lo pone la Pantalla): con él, las columnas y la lista
@@ -283,7 +287,7 @@ func (l *Lienzo) sinCoincidencias() *ui.Vacio {
 func (l *Lienzo) reparto(v tema.Variante) fyne.CanvasObject {
 	l.previas, l.vivas = l.vivas, make(map[string]*Tarjeta, len(l.Notas))
 	defer func() { l.previas = nil }()
-	l.columnas, l.marcasColumnas, l.virtuales = nil, nil, nil
+	l.columnas, l.marcasColumnas, l.virtuales, l.libre = nil, nil, nil, nil
 	tarjetas := make([]*Tarjeta, 0, len(l.Notas))
 	var arrastrables []*Tarjeta
 	// En lista, cada sublista va justo debajo de su nota y sangrada (`conSangria` de la web).
@@ -309,6 +313,7 @@ func (l *Lienzo) reparto(v tema.Variante) fyne.CanvasObject {
 		for _, t := range arrastrables {
 			t.alEmpezar = func() { alFrente(c, t) }
 		}
+		l.libre = c
 		return c
 	case Columnas:
 		cols := make([]fyne.CanvasObject, NumColumnas)
@@ -844,6 +849,28 @@ func (c columnaTarjetas) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 }
 
 // alFrente pasa un objeto al final de su contenedor, que es pintarlo encima de todos.
+// tarjetasDeArribaAbajo son las tarjetas vivas con la que se ve encima primero. En el
+// lienzo libre se superponen, y la que se ve es la que se dibuja después; en columnas,
+// lista y árbol no se superponen y el orden da igual. Recorrer `vivas`, que es un mapa,
+// daba una al azar: un fichero soltado sobre dos notas superpuestas caía a veces en la
+// de debajo (y TestSoltarFicherosEnLaNotaOEnElCuaderno fallaba de vez en cuando en el CI).
+func (l *Lienzo) tarjetasDeArribaAbajo() []*Tarjeta {
+	if l.libre == nil {
+		out := make([]*Tarjeta, 0, len(l.vivas))
+		for _, t := range l.vivas {
+			out = append(out, t)
+		}
+		return out
+	}
+	out := make([]*Tarjeta, 0, len(l.libre.Objects))
+	for _, o := range slices.Backward(l.libre.Objects) {
+		if t, ok := o.(*Tarjeta); ok && l.vivas[t.nota.ID] == t {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 func alFrente(c *fyne.Container, o fyne.CanvasObject) {
 	if i := slices.Index(c.Objects, o); i >= 0 && i < len(c.Objects)-1 {
 		c.Objects = append(slices.Delete(c.Objects, i, i+1), o)

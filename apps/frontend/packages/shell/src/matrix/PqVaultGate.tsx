@@ -208,8 +208,23 @@ export interface PqVaultGateProps {
    * ponerla donde quiera; si no, va encima.
    */
   skeleton?: ComponentChildren | ((status: JSX.Element) => ComponentChildren);
+  /**
+   * Cuánto se espera antes de enseñar la franja «Desbloqueando…» sobre el esqueleto
+   * (`defaultStripDelayMs` por defecto; 0, enseguida). Sustituible en pruebas.
+   */
+  stripDelayMs?: number;
+  /** Cada cuánto se mira lo que lleva hecho la bóveda mientras abre. Sustituible en pruebas. */
+  activityIntervalMs?: number;
   children: ComponentChildren | ((vault: PqVault) => ComponentChildren);
 }
+
+/**
+ * Una bóveda que abre enseguida no enseña puerta ninguna: la app carga, como cualquier
+ * otra. Antes, cada entrada en Drive o en Mail empezaba con «Desbloqueando tus datos
+ * cifrados…» aunque durase un instante, y parecía que cada app tenía su propia puerta.
+ * Si tarda más que esto, la franja dice qué pasa.
+ */
+const defaultStripDelayMs = 1200;
 
 const defaultOpenVault = (options: PqVaultOpenOptions): Promise<PqVault> => PqVault.open(options);
 const defaultResetVault = (options: PqVaultOpenOptions): Promise<PqVault> => PqVault.reset(options);
@@ -245,6 +260,8 @@ export function PqVaultGate({
   prewarm,
   background = false,
   skeleton,
+  stripDelayMs = defaultStripDelayMs,
+  activityIntervalMs = 2000,
   children,
 }: PqVaultGateProps): JSX.Element {
   const fixture = useContext(MatrixStorageFixtureContext);
@@ -295,6 +312,11 @@ export function PqVaultGate({
   const [resetting, setResetting] = useState(false);
   const [understood, setUnderstood] = useState(false);
   const [tick, setTick] = useState(0);
+  // La apertura lleva ya un rato: toca enseñar la franja sobre el esqueleto.
+  const [tarda, setTarda] = useState(false);
+  // Lo que la bóveda lleva leído y guardado mientras abre (`PqVault.activity`): con un
+  // buzón grande son minutos, y sin esto la franja parecía colgada.
+  const [actividad, setActividad] = useState<{ read: number; written: number } | null>(null);
   // En segundo plano, hasta que la app está lista la bóveda ni se empieza a abrir.
   const [aplazada, setAplazada] = useState(enSegundoPlano && !fixture);
   const esperaHechaRef = useRef(!enSegundoPlano);
@@ -583,6 +605,39 @@ export function PqVaultGate({
     setTick((value) => value + 1);
   };
 
+  useEffect(() => {
+    if (!busy) {
+      setActividad(null);
+      return undefined;
+    }
+    const mirar = (): void => {
+      const abierta = liveVaultRef.current;
+      const hecho = abierta && !abierta.isClosed ? abierta.activity : undefined;
+      if (!hecho || hecho.read + hecho.written <= 0) return;
+      setActividad((antes) =>
+        antes && antes.read === hecho.read && antes.written === hecho.written
+          ? antes
+          : { read: hecho.read, written: hecho.written },
+      );
+    };
+    const timer = setInterval(mirar, activityIntervalMs);
+    return () => clearInterval(timer);
+  }, [busy, activityIntervalMs]);
+
+  const conEsqueleto = skeleton !== undefined;
+  useEffect(() => {
+    if (!busy || !conEsqueleto) {
+      setTarda(false);
+      return undefined;
+    }
+    if (stripDelayMs <= 0) {
+      setTarda(true);
+      return undefined;
+    }
+    const timer = setTimeout(() => setTarda(true), stripDelayMs);
+    return () => clearTimeout(timer);
+  }, [busy, conEsqueleto, stripDelayMs]);
+
   const bound =
     vault !== null &&
     ready &&
@@ -792,14 +847,19 @@ export function PqVaultGate({
   }
 
   // La franja discreta «Desbloqueando…» del esqueleto. Nada de la bóveda: solo dice
-  // que se está abriendo.
+  // que se está abriendo. No sale hasta que la apertura tarda (ver `tarda`).
   const franja = (
     <p
       class="text-text-muted border-border-subtle bg-surface flex items-center gap-2 border-b px-4 py-2 text-sm"
       role="status"
     >
       <Spinner size={14} />
-      {t('matrix.unlocking')}
+      <span>{t('matrix.unlocking')}</span>
+      {actividad ? (
+        <span class="tabular-nums" data-sytue-boveda-actividad="true">
+          {translate('vault.working', { read: actividad.read, written: actividad.written })}
+        </span>
+      ) : null}
     </p>
   );
 
@@ -823,10 +883,10 @@ export function PqVaultGate({
       <div class="contents" data-sytue-boveda="abriendo" aria-busy="true">
         <VaultStatusContext.Provider value={status}>
           {typeof skeleton === 'function' ? (
-            skeleton(franja)
+            skeleton(tarda ? franja : <></>)
           ) : (
             <>
-              {franja}
+              {tarda ? franja : null}
               {skeleton}
             </>
           )}

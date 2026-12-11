@@ -14,6 +14,7 @@ export const hu: Catalog = {
   'matrix.unknownKey':
     'Ezt a fiókot még azelőtt titkosították, hogy a Sytue a kulcsát a bejelentkezéseddel védte volna. Ellenőrizd ezt a készüléket egy másikról, amelyen már be vagy jelentkezve.',
   'matrix.unlocking': 'Titkosított adataid feloldása…',
+  'vault.working': 'Még dolgozik: beolvasott elemek: {read}, mentett: {written}.',
   'matrix.signIn': 'Bejelentkezés a Sytue ID-be',
   'matrix.signInBody':
     'A Sytue ID-be való bejelentkezés feloldja a titkosított adataidat ezen az eszközön. Jelentkezz be újra a jelszavaddal vagy hozzáférési kulcsoddal, hogy itt megnyisd őket.',

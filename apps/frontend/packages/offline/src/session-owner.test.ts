@@ -217,3 +217,57 @@ test('the owner actor must match the real BFF user.id, never an alternative user
   );
   await expect(openSessionOwner(expected, '/mail')).rejects.toThrow('session_owner_mismatch');
 });
+
+// La bóveda comprueba la sesión antes y después de cada llamada al servidor: en una
+// importación eran hasta ocho peticiones por segundo, con cientos abortadas
+// (2026-11-29). Las simultáneas comparten una, y una correcta reciente vale.
+test('simultaneous revalidations share one session request and a fresh one is reused', async () => {
+  let checks = 0,
+    answer!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  server(async (request) => {
+    if (request.headers.has(sessionOwnerHeader)) {
+      checks++;
+      await gate;
+    }
+    return session();
+  });
+  const owner = await openSessionOwner(expected, '/mail');
+  const quitter = new AbortController();
+  const all = [owner.revalidate(), owner.revalidate(quitter.signal), owner.revalidate()];
+  quitter.abort(new Error('gone'));
+  answer();
+  const results = await Promise.allSettled(all);
+  expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected', 'fulfilled']);
+  expect(checks).toBe(1);
+  await owner.revalidate();
+  expect(checks).toBe(1);
+  await owner.closeAndDrain();
+});
+
+// Sin red no es otra sesión: un corte suelto tiraba una importación larga entera
+// (`lease.release.network`). Se repite; si no vuelve, falla igual.
+test('a session check without network is retried, and fails closed if it never returns', async () => {
+  let failures = 1,
+    checks = 0;
+  server((request) => {
+    if (request.headers.has(sessionOwnerHeader)) {
+      checks++;
+      if (failures-- > 0) throw new TypeError('Load failed');
+    }
+    return session();
+  });
+  const owner = await openSessionOwner(expected, '/mail');
+  await owner.revalidate();
+  expect(checks).toBe(2);
+  await owner.closeAndDrain();
+  failures = Infinity;
+  checks = 0;
+  const next = await openSessionOwner(expected, '/mail');
+  await expect(next.revalidate()).rejects.toThrow('Load failed');
+  expect(checks).toBe(3);
+  expect(next.signal.aborted).toBe(false);
+  await next.closeAndDrain();
+});

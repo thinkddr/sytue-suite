@@ -14,6 +14,7 @@ export const nl: Catalog = {
   'matrix.unknownKey':
     'Dit account werd versleuteld voordat Sytue de sleutel met je aanmelding beschermde. Verifieer dit apparaat vanaf een ander apparaat waarop je al bent aangemeld.',
   'matrix.unlocking': 'Je versleutelde gegevens worden ontgrendeld…',
+  'vault.working': 'Nog bezig: {read} items gelezen, {written} opgeslagen.',
   'matrix.signIn': 'Aanmelden bij Sytue ID',
   'matrix.signInBody':
     'Je aanmelding bij Sytue ID ontgrendelt je versleutelde gegevens op dit apparaat. Meld je opnieuw aan met je wachtwoord of passkey om ze hier te openen.',

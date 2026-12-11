@@ -13,6 +13,7 @@ export const lt: Catalog = {
   'matrix.unknownKey':
     'Ši paskyra buvo užšifruota anksčiau, nei Sytue apsaugojo jos raktą tavo prisijungimu. Patvirtink šį įrenginį iš kito, kuriame jau esi prisijungęs.',
   'matrix.unlocking': 'Atrakinami tavo šifruoti duomenys…',
+  'vault.working': 'Vis dar dirba: perskaityta elementų: {read}, išsaugota: {written}.',
   'matrix.signIn': 'Prisijungti prie Sytue ID',
   'matrix.signInBody':
     'Prisijungimas prie Sytue ID atrakina tavo šifruotus duomenis šiame įrenginyje. Prisijunk dar kartą slaptažodžiu arba prieigos raktu, kad juos čia atvertum.',

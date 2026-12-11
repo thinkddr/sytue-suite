@@ -22,6 +22,7 @@ import {
   type MatrixStorageScope,
 } from '@sytue/config/matrix';
 import { EncryptedOfflineValues, type EncryptedOfflinePort } from '../encrypted-storage.js';
+import { VaultRecordMirror } from './record-mirror.js';
 import { vaultCoreModule } from '@sytue/config/client-core';
 import { PqcRuntime, prewarmClientCore, type PqcIdentityMaterial } from '../pqc/runtime.js';
 import { StorageJobs } from '../matrix/storage-jobs.js';
@@ -35,7 +36,6 @@ import {
   storageJSONBytes,
   StorageRecordError,
   type StorageRecord,
-  type StorageRecordEntry,
   type StoragePublicationTarget,
 } from '../matrix/storage.js';
 import { MatrixSecurityError, type MatrixReference } from '../matrix/types.js';
@@ -672,6 +672,12 @@ async function registerSigningKeyOnce(o: {
  * HMAC `ownerKey` (no extraíble) durante la vida de la pestaña, y borra todo el
  * material privado al cerrarse (`close()` / `closeAndDrain()`).
  */
+/** El espejo local de los registros (`record-mirror.ts`): de una cuenta y una bóveda. */
+const mirrorNamespace = 'pq-vault-mirror-v1';
+function mirrorOwner(scope: MatrixStorageScope, vaultId: string): string {
+  return JSON.stringify([scope.tenant, scope.subject, scope.product, vaultId]);
+}
+
 export class PqVault {
   readonly scope: Readonly<MatrixStorageScope>;
   readonly profile = pqVaultProfile;
@@ -696,6 +702,12 @@ export class PqVault {
   private readonly jobs = new StorageJobs();
   private readonly storagePq: StoragePq;
   private readonly uploadCache: EncryptedOfflineValues;
+  /** Lo ya visto de esta bóveda, en memoria y en el almacén cifrado del equipo. */
+  private readonly mirrorStore: EncryptedOfflineValues;
+  private mirror: VaultRecordMirror | undefined;
+  /** Registros abiertos del servidor y publicados en esta sesión (ver `activity`). */
+  private readCount = 0;
+  private writeCount = 0;
   /** La clave de firma (ADR 0087), en la forma del secreto; se borra al cerrar. */
   private readonly signingKey: Uint8Array<ArrayBuffer> | undefined;
   private exclusiveQueue: Promise<void> = Promise.resolve();
@@ -773,10 +785,26 @@ export class PqVault {
       () => !this.closed,
       params.offlinePort,
     );
+    this.mirrorStore = new EncryptedOfflineValues(
+      mirrorOwner(this.scope, this.vaultId),
+      mirrorNamespace,
+      () => !this.closed,
+      params.offlinePort,
+    );
   }
 
   get isClosed(): boolean {
     return this.closed;
+  }
+
+  /**
+   * Cuánto ha trabajado esta bóveda desde que se abrió: registros leídos del servidor
+   * (abiertos y comprobados) y registros publicados. Solo cuentas, nada del contenido.
+   * La puerta lo enseña cuando la apertura es larga —la primera vez en un equipo, una
+   * importación—, para que se vea que avanza y no parezca colgada.
+   */
+  get activity(): Readonly<{ read: number; written: number }> {
+    return { read: this.readCount, written: this.writeCount };
   }
 
   /** Abre la bóveda PQ del usuario, creando e inscribiendo su identidad en el primer uso. */
@@ -988,6 +1016,17 @@ export class PqVault {
         if (!putRes.ok) throw await pqVaultFailure(putRes);
         const saved = (await putRes.json()) as PqVaultStateResponse;
         if (!saved.vault_id) throw pqVaultUnavailable('keys_put_no_vault');
+        // La bóveda anterior ya no existe (se vació): lo que este equipo guardaba de
+        // ella no lo abre nadie. Es limpieza: si falla, se va al cerrar sesión.
+        if (state.vault_id && state.vault_id !== saved.vault_id)
+          await new EncryptedOfflineValues(
+            mirrorOwner(scope, state.vault_id),
+            mirrorNamespace,
+            () => true,
+            options.offlinePort,
+          )
+            .destroy()
+            .catch(() => {});
         vaultId = saved.vault_id;
         keyId = created.key_id;
         recipient = created.recipient;
@@ -1302,6 +1341,7 @@ export class PqVault {
       const saved = (await res.json()) as PqVaultRecordResponse;
       if (saved.vault_id !== room || typeof saved.event_id !== 'string')
         throw new MatrixSecurityError('reference');
+      this.writeCount++;
       return { room_id: saved.vault_id, event_id: saved.event_id };
     };
 
@@ -1353,6 +1393,42 @@ export class PqVault {
     };
 
     const publication = this.publicationTarget;
+
+    // El espejo es de la bóveda, no de cada repositorio que se le pida: uno solo.
+    const mirror = (this.mirror ??= new VaultRecordMirror({
+      vaultId: this.vaultId,
+      scope: this.scope,
+      store: this.mirrorStore,
+      fetchPage: async (cursor, limit) => {
+        assertOpen();
+        const params = new URLSearchParams({ vault_id: this.vaultId, limit: String(limit) });
+        if (cursor) params.set('cursor', cursor);
+        const res = await this.fetchImpl(`${this.base}/api/pq-vault/records?${params.toString()}`, {
+          method: 'GET',
+          credentials: 'same-origin',
+          headers: { [storageScopeHeader]: scopeHeader },
+        });
+        if (!res.ok) throw recordHttpError('list', res.status, await errorCode(res));
+        const page = (await res.json()) as PqVaultRecordPageResponse;
+        return {
+          entries: Array.isArray(page.entries) ? page.entries : [],
+          next: page.next_cursor || null,
+        };
+      },
+      open: async (raw, sibling) => {
+        assertOpen();
+        const reference: MatrixReference = { room_id: raw.vault_id, event_id: raw.event_id };
+        // Los fragmentos de un registro grande suelen venir en la misma página.
+        const opened = await this.storagePq.open(raw.payload, reference, (ref) => {
+          const here = ref.room_id === raw.vault_id ? sibling(ref.event_id) : undefined;
+          return here ? Promise.resolve(here) : readRaw(ref);
+        });
+        if (!opened || 'fragment' in opened) return null;
+        await verifyProof(reference.room_id, opened.record, opened.proof);
+        this.readCount++;
+        return opened.record;
+      },
+    }));
 
     const runExclusive = <T>(
       action: (signal: AbortSignal) => Promise<T>,
@@ -1456,44 +1532,24 @@ export class PqVault {
       read: async (reference) => {
         assertOpen();
         if (reference.room_id !== this.vaultId) throw new MatrixSecurityError('room');
+        // Un registro no cambia nunca: el que ya se abrió y se comprobó (al recorrer
+        // el historial o al leerlo antes) no se vuelve a pedir ni a descifrar.
+        const known = mirror.get(reference.event_id);
+        if (known) return known;
         const payload = await readRaw(reference);
         const opened = await this.storagePq.open(payload, reference, readRaw);
         if (!opened || 'fragment' in opened) throw new StorageRecordError();
         await verifyProof(reference.room_id, opened.record, opened.proof);
+        this.readCount++;
+        mirror.remember(reference.event_id, opened.record);
         return opened.record;
       },
       history: async (room, cursor, limit) => {
         assertOpen();
         if (room !== this.vaultId) throw new MatrixSecurityError('room');
-        const params = new URLSearchParams({
-          vault_id: room,
-          limit: String(limit),
-        });
-        if (cursor) params.set('cursor', cursor);
-        const res = await this.fetchImpl(`${this.base}/api/pq-vault/records?${params.toString()}`, {
-          method: 'GET',
-          credentials: 'same-origin',
-          headers: { [storageScopeHeader]: scopeHeader },
-        });
-        if (!res.ok) throw recordHttpError('list', res.status, await errorCode(res));
-        const page = (await res.json()) as PqVaultRecordPageResponse;
-        const rawEntries = Array.isArray(page.entries) ? page.entries : [];
-        const entries: StorageRecordEntry[] = [];
-        for (const item of rawEntries) {
-          const reference: MatrixReference = {
-            room_id: item.vault_id,
-            event_id: item.event_id,
-          };
-          const opened = await this.storagePq.open(item.payload, reference, readRaw);
-          if (!opened || 'fragment' in opened) continue;
-          await verifyProof(reference.room_id, opened.record, opened.proof);
-          entries.push({ reference, record: opened.record });
-        }
-        return {
-          entries,
-          scanned: rawEntries.length,
-          next: page.next_cursor || null,
-        };
+        const page = await mirror.history(cursor, limit);
+        assertOpen();
+        return page;
       },
     };
 
@@ -1539,10 +1595,13 @@ export class PqVault {
     this.signingKey?.fill(0);
     this.storagePq.close();
     this.uploadCache.close();
+    this.mirrorStore.close();
     this.core.close();
   }
 
   async closeAndDrain(): Promise<void> {
+    // Lo último que entró en el espejo se guarda antes de cerrar su almacén.
+    await this.mirror?.flush();
     this.close();
     await Promise.all([this.jobs.close(), this.core.closeAndDrain()]);
   }

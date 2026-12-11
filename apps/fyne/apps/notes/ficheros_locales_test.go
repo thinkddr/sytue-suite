@@ -172,6 +172,61 @@ func TestUnEnlaceAUnFicheroVaYVuelve(t *testing.T) {
 	}
 }
 
+// Sobre dos notas superpuestas del lienzo libre, el fichero va a la que se VE encima, la
+// que se dibuja después; y si se trae al frente la de debajo, a esa. tarjetaBajo
+// recorría un mapa y elegía una al azar: TestSoltarFicherosEnLaNotaOEnElCuaderno
+// fallaba de vez en cuando en el CI (ci-desktop de v4.0.5). Vista en rojo con el mapa.
+func TestSoltarFicherosSobreNotasSuperpuestasVaALaDeEncima(t *testing.T) {
+	dir := t.TempDir()
+	pdf := escribir(t, filepath.Join(dir, "acta.pdf"), []byte("%PDF-1.7"))
+	p, falso := pantallaConServicio(t, map[string]string{
+		"PUT /notes/abajo":  `{"id":"abajo","notebook_id":"c1","kind":"text","content":"<p>Abajo</p>"}`,
+		"PUT /notes/arriba": `{"id":"arriba","notebook_id":"c1","kind":"text","content":"<p>Arriba</p>"}`,
+	},
+		api.Note{ID: "abajo", NotebookID: "c1", Kind: "text", Title: "Abajo", Content: "<p>Abajo</p>", X: 20, Y: 20},
+		api.Note{ID: "arriba", NotebookID: "c1", Kind: "text", Title: "Arriba", Content: "<p>Arriba</p>", X: 40, Y: 40},
+	)
+	p.activo.Vista = Libre
+	w := test.NewWindow(p.Objeto())
+	defer w.Close()
+	p.win = w
+	p.FicherosLocales = &FicherosLocales{}
+	w.Resize(fyne.NewSize(1280, 800))
+	p.Repintar()
+
+	// Un punto que está en las dos: dentro de «arriba», que también cae en «abajo».
+	encima := fyne.CurrentApp().Driver().AbsolutePositionForObject(p.lienzo.vivas["arriba"]).AddXY(10, 10)
+	if !contienePunto(p.lienzo.vivas["abajo"], encima) {
+		t.Fatal("las dos notas no se superponen en ese punto: la prueba no mira nada")
+	}
+	nombre := func(t *Tarjeta) string {
+		if t == nil {
+			return "ninguna"
+		}
+		return t.nota.ID
+	}
+	for range 20 {
+		if got := nombre(p.tarjetaBajo(encima)); got != "arriba" {
+			t.Fatalf("bajo el punto está «%s», y se ve «arriba»", got)
+		}
+	}
+	if !p.SoltarFicheros([]string{pdf}, encima) {
+		t.Fatal("soltar sobre las notas no enlaza")
+	}
+	esperarVeces(t, falso, "PUT /notes/arriba", 1)
+	for _, r := range falso.rutas() {
+		if r == "PUT /notes/abajo" {
+			t.Fatal("el fichero fue a la nota de debajo")
+		}
+	}
+
+	// Traída al frente (lo que hace empezar a arrastrarla), la de debajo pasa a ser la de encima.
+	alFrente(p.lienzo.libre, p.lienzo.vivas["abajo"])
+	if got := nombre(p.tarjetaBajo(encima)); got != "abajo" {
+		t.Fatalf("traída al frente «abajo», bajo el punto está «%s»", got)
+	}
+}
+
 // TestSoltarFicherosEnLaNotaOEnElCuaderno (N-06, N-07): un fichero soltado sobre una nota
 // de texto le añade su enlace al final, sin tocar lo demás; si es la que se escribe, va
 // donde está el cursor; sobre el cuaderno, una imagen es una nota de imagen con la imagen
@@ -185,7 +240,9 @@ func TestSoltarFicherosEnLaNotaOEnElCuaderno(t *testing.T) {
 	pdf := escribir(t, filepath.Join(dir, "acta final.pdf"), []byte("%PDF-1.7"))
 
 	p, falso := pantallaConServicio(t, map[string]string{
-		"POST /notebooks/c1/notes": `{"id":"n9","notebook_id":"c1","kind":"text"}`,
+		// Donde se soltó, como el servicio de verdad: sin posición caía en (0, 0), ENCIMA
+		// de t1, y soltar luego sobre t1 iba a la nota de encima (antes, a una al azar).
+		"POST /notebooks/c1/notes": `{"id":"n9","notebook_id":"c1","kind":"text","x":500,"y":300}`,
 		"PUT /notes/t1":            `{"id":"t1","notebook_id":"c1","kind":"text","content":"<p>Hola</p>"}`,
 	}, api.Note{ID: "t1", NotebookID: "c1", Kind: "text", Title: "Reunión", Content: "<p>Hola</p>", X: 20, Y: 20})
 	p.activo.Vista = Libre

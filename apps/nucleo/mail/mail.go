@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/fallo"
 	"git.sytue.eu/sytue/one/apps/nucleo/mail/limits"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
@@ -72,6 +73,12 @@ type Repository struct {
 	mu            sync.Mutex
 	closed, ready bool
 	readers       map[*bodyReader]struct{}
+	// documentos: lo ya leído del almacén, para no pedirlo en cada listado.
+	documentos documentos
+	// catalogo es el de la última operación (bajo mu). La siguiente lo vuelve a cargar
+	// entero —el historial se recorre siempre—, pero no valida ni descodifica otra vez
+	// las entradas que siguen siendo las mismas (LoadAtomicCatalogFrom). Solo se lee.
+	catalogo storage.AtomicCatalogSnapshot
 }
 
 type header struct {
@@ -127,10 +134,12 @@ func (r *Repository) Close() {
 	r.closed, r.ready = true, false
 	readers := r.readers
 	r.readers = nil
+	r.catalogo = storage.AtomicCatalogSnapshot{}
 	r.mu.Unlock()
 	for reader := range readers {
 		_ = reader.Close()
 	}
+	r.documentos.vaciar()
 	r.gate.Close()
 }
 
@@ -143,9 +152,15 @@ func (r *Repository) Initialize(parent context.Context) error {
 		if err := r.cfg.Files.Prepare(ctx); err != nil {
 			return err
 		}
-		receipt, err := r.completedReceipt(ctx, s)
+		receipt, err := r.openReceipt(ctx, s)
 		if err != nil {
 			return err
+		}
+		// Un importador que se quedó atrás puede publicar lo suyo cuando otro ya
+		// terminó: el mismo documento dos veces, y con dos cabezas cada listado del
+		// buzón era un conflicto. Se unen al abrir (ver duplicados.go).
+		if s, err = r.unirDuplicados(ctx, s); err != nil {
+			return fallo.En("duplicados", err)
 		}
 		if err := r.materializeSettings(ctx, s, receipt); err != nil {
 			return err
@@ -155,14 +170,100 @@ func (r *Repository) Initialize(parent context.Context) error {
 	})
 }
 
-// completedReceipt is a read-only inventory check, including original MIME
-// bytes. Frozen legacy catalogs must never materialize settings while checked.
+// completedReceipt is a read-only inventory check. The first time on a device it
+// validates every source mapping and the authenticated commitment (size and
+// SHA-256) of every original MIME; their bytes were downloaded once right after
+// upload. Frozen legacy catalogs must never materialize settings while checked.
 func (r *Repository) completedReceipt(ctx context.Context, snapshot storage.AtomicCatalogSnapshot) (ImportReceipt, error) {
 	receipt, err := r.loadImportReceipt(ctx, snapshot)
 	if err != nil {
 		return receipt, err
 	}
-	return receipt, r.verifyImportReceipt(ctx, snapshot, receipt)
+	// El recibo de una época es inmutable: si ESTE dispositivo ya lo validó entero, al
+	// abrir basta su inventario, en memoria. Validarlo entero en cada apertura era leer
+	// cada fila, cada proyección y el compromiso de cada original del buzón antes de
+	// abrir la puerta, y en un buzón grande no se llegaba a abrir. Un recibo distinto
+	// (otra referencia) se valida entero; cada original se autentica al leerlo.
+	ref := heads(snapshot, objectID("migration", r.cfg.MigrationState.Epoch))[0].Reference
+	if r.receiptChecked(ref) {
+		return receipt, r.receiptSummary(snapshot, receipt)
+	}
+	if err := r.verifyImportReceipt(ctx, snapshot, receipt); err != nil {
+		return receipt, err
+	}
+	// Sin apuntarlo solo se pierde el atajo: la próxima apertura lo valida otra vez.
+	_ = r.cfg.Journal.Write(r.receiptOwner(), receiptCheckedNamespace, r.cfg.MigrationState.Epoch, receiptChecked{Version: 1, Receipt: ref})
+	return receipt, nil
+}
+
+// openReceipt es lo que abrir el buzón mira del recibo, sin leer nada: su estructura
+// y que esté en el catálogo todo lo que lista. Lo validó entero, antes de escribirlo,
+// el dispositivo que importó (importSnapshot), y el recibo es un registro propio,
+// cifrado y autenticado. Releerlo en cada dispositivo nuevo era leer cada fila y cada
+// proyección del buzón antes de abrir la puerta: 90 s en la cuenta de auditoría, y
+// muchos minutos en un buzón grande (2026-11-29). Cada original se autentica al leerlo.
+//
+// Lo irreversible —la migración de identidad, el corte— sigue pasando por
+// completedReceipt, que lo valida entero.
+func (r *Repository) openReceipt(ctx context.Context, snapshot storage.AtomicCatalogSnapshot) (ImportReceipt, error) {
+	receipt, err := r.loadImportReceipt(ctx, snapshot)
+	if err != nil {
+		return receipt, err
+	}
+	return receipt, r.receiptSummary(snapshot, receipt)
+}
+
+// receiptSummary: el inventario del recibo y las cuentas de la época, en memoria.
+func (r *Repository) receiptSummary(snapshot storage.AtomicCatalogSnapshot, receipt ImportReceipt) error {
+	versions, _, mailboxes, err := r.receiptInventory(snapshot, receipt)
+	if err != nil {
+		return err
+	}
+	if len(mailboxes) == 0 {
+		return ErrNotReady
+	}
+	if receipt.Kind == migrationKindV2 {
+		_, err := r.receiptStructure(receipt)
+		return err
+	}
+	if len(receipt.Sources) != 0 {
+		return ErrRecord
+	}
+	var rows, bodies int64
+	for _, version := range versions {
+		h, err := decodeHeader(version)
+		if err != nil {
+			return err
+		}
+		if h.Type == "mime" {
+			bodies++
+		} else {
+			rows++
+		}
+	}
+	if rows != r.cfg.MigrationState.Rows || bodies != r.cfg.MigrationState.Blobs {
+		return ErrNotReady
+	}
+	return nil
+}
+
+// receiptCheckedNamespace guarda, en el diario cifrado del dispositivo, qué recibo de
+// cada época se validó ya entero aquí.
+const receiptCheckedNamespace = "mail-private-receipt-checked-v1"
+
+type receiptChecked struct {
+	Version int               `json:"v"`
+	Receipt storage.Reference `json:"receipt"`
+}
+
+func (r *Repository) receiptOwner() string {
+	return r.cfg.Scope.Tenant + "\x00" + r.cfg.Scope.Subject + "\x00mail"
+}
+
+func (r *Repository) receiptChecked(ref storage.Reference) bool {
+	var checked receiptChecked
+	found, err := r.cfg.Journal.Read(r.receiptOwner(), receiptCheckedNamespace, r.cfg.MigrationState.Epoch, &checked)
+	return err == nil && found && checked.Version == 1 && checked.Receipt == ref
 }
 
 func (r *Repository) loadImportReceipt(ctx context.Context, s storage.AtomicCatalogSnapshot) (ImportReceipt, error) {
@@ -171,7 +272,7 @@ func (r *Repository) loadImportReceipt(ctx context.Context, s storage.AtomicCata
 		return ImportReceipt{}, ErrNotReady
 	}
 	if len(versions) != 1 {
-		return ImportReceipt{}, ErrConflict
+		return ImportReceipt{}, fallo.En("recibos_varios", ErrConflict)
 	}
 	value, err := r.readDocument(ctx, versions[0])
 	if err != nil {
@@ -278,10 +379,13 @@ func (r *Repository) runAdmitted(ctx context.Context, requireReady bool, fn func
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	snapshot, err := storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	// Validar y descodificar cada entrada del historial en cada operación era lo que
+	// más costaba con un buzón grande; las que ya se vieron iguales no se repiten.
+	snapshot, err := storage.LoadAtomicCatalogFrom(ctx, r.cfg.Crypto, r.cfg.Scope, r.catalogo)
 	if err != nil {
 		return err
 	}
+	r.catalogo = snapshot
 	if err := r.recoverAcceptedDocumentIntents(ctx, snapshot); err != nil {
 		return err
 	}
@@ -322,6 +426,12 @@ func (r *Repository) readDocument(ctx context.Context, version storage.ObjectVer
 		return nil, ErrNotFound
 	}
 	if pointer.Kind == "record" {
+		// Un documento no cambia en su referencia: el ya leído y comprobado no se pide
+		// otra vez (ver documentos). Se entrega una copia; quien llama la borra.
+		clave := claveDocumento{referencia: pointer.Reference, objeto: version.ObjectID, revision: pointer.RevisionID}
+		if dato, ok := r.documentos.leer(clave); ok {
+			return dato, nil
+		}
 		record, err := r.cfg.Crypto.ReadStorageRecord(ctx, pointer.Reference, version.ObjectID, "content")
 		if err != nil {
 			return nil, err
@@ -330,6 +440,7 @@ func (r *Repository) readDocument(ctx context.Context, version storage.ObjectVer
 			clear(record.Payload)
 			return nil, ErrRecord
 		}
+		r.documentos.guardar(clave, record.Payload)
 		return record.Payload, nil
 	}
 	if pointer.Kind != "file" {

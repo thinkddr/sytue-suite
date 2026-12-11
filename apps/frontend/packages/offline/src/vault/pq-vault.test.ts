@@ -245,7 +245,13 @@ describe('PqVault: leer un registro por su id (prepare/record.invalid en Drive)'
     for (const ruta of pedidas) expect(ruta).toStartWith('/drive/api/pq-vault/records/$pqe_');
 
     negar = true;
-    const fallo = await repo.readRecord(ref, 'doc-1', 'index').catch((e: unknown) => e);
+    // El que ya se leyó no vuelve al servidor (un registro no cambia nunca: sale del
+    // espejo de la bóveda); el rechazo se ve con uno que no se había pedido.
+    const antes = pedidas.length;
+    expect((await repo.readRecord(ref, 'doc-1', 'index')).payload).toBe(payload);
+    expect(pedidas).toHaveLength(antes);
+    const otro = { room_id: ref.room_id, event_id: '$pqe_no_visto' };
+    const fallo = await repo.readRecord(otro, 'doc-1', 'index').catch((e: unknown) => e);
     expect(fallo).toBeInstanceOf(StorageRecordError);
     expect((fallo as StorageRecordError).check).toBe('get_404_pq_vault_not_found');
     await vault.closeAndDrain();

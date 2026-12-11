@@ -1,0 +1,553 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/**
+ * El espejo local de los registros de una bóveda (ADR 0086).
+ *
+ * POR QUÉ. Cada operación de un repositorio privado (listar un buzón, abrir una
+ * carpeta) recorre el historial ENTERO de su bóveda: así se construye el catálogo. En
+ * Matrix eso salía del almacén local del SDK. La bóveda no tenía ninguno: pedía cada
+ * página al servidor y descifraba cada registro (ML-KEM + X25519 en el núcleo) en cada
+ * recorrido, y después leía cada documento con una petición propia. Con la cuenta de
+ * auditoría, Mail tardaba 15 minutos en abrir; con un buzón de verdad no abría.
+ *
+ * QUÉ SE APROVECHA. En `services/drive`, los registros de una bóveda no cambian nunca
+ * y solo se añaden, en serie (la fila de la bóveda se bloquea al publicar), con un
+ * `seq` creciente; el historial se pagina de más nuevo a más viejo con ese `seq` como
+ * cursor. Así que lo ya visto vale para siempre: basta pedir la cabeza para saber qué
+ * hay de nuevo.
+ *
+ * QUÉ GUARDA. Los registros ya abiertos y comprobados (su prueba de la bóveda se
+ * verifica al entrar aquí, una vez), en memoria y, si hay almacén, en el almacén
+ * cifrado del dispositivo: AES-256-GCM con una clave no exportable, atado a la cuenta
+ * y a la bóveda, y borrado al cerrar sesión, como el resto de lo que la suite guarda
+ * en el equipo. Al servidor no va nada nuevo.
+ *
+ * QUÉ NO HACE. No decide nada del dominio: sirve las mismas páginas que serviría el
+ * servidor (mismo corte, mismo cursor, mismos registros saltados). Si lo guardado no
+ * enlaza con lo que el servidor dice ahora, se tira y se lee todo otra vez. Un fallo
+ * del almacén local nunca impide abrir: se sigue solo con la memoria.
+ */
+import type { MatrixReference, MatrixStorageScope } from '@sytue/config/matrix';
+import {
+  decodeStorageRecord,
+  StorageRecordError,
+  type StorageRecord,
+  type StorageRecordEntry,
+} from '../matrix/storage.js';
+
+/** Un registro tal como lo da el servidor: cifrado, con su `seq`. */
+export interface MirrorRawRecord {
+  event_id: string;
+  vault_id: string;
+  seq: number;
+  payload: Record<string, unknown>;
+}
+
+export interface MirrorRawPage {
+  entries: MirrorRawRecord[];
+  next: string | null;
+}
+
+/** Lo que el espejo usa del almacén cifrado del dispositivo (`EncryptedOfflineValues`). */
+export interface MirrorStore {
+  read: (id: string) => Promise<Uint8Array | null>;
+  write: (id: string, value: Uint8Array) => Promise<void>;
+  delete: (id: string) => Promise<void>;
+  listIDs: (maximum?: number, prefix?: string) => Promise<string[]>;
+}
+
+export interface VaultRecordMirrorOptions {
+  vaultId: string;
+  scope: MatrixStorageScope;
+  /** Una página del historial del servidor, de más nuevo a más viejo. */
+  fetchPage: (cursor: string | null, limit: number) => Promise<MirrorRawPage>;
+  /**
+   * Abre y comprueba un registro. `null` si no lleva un registro propio (un fragmento
+   * de otro, o algo que no es de la bóveda): cuenta como recorrido y no se entrega.
+   * `sibling` da el contenido cifrado de otro registro de la misma página.
+   */
+  open: (
+    raw: MirrorRawRecord,
+    sibling: (eventId: string) => Record<string, unknown> | undefined,
+  ) => Promise<StorageRecord | null>;
+  store?: MirrorStore | null | undefined;
+}
+
+interface Entry {
+  seq: number;
+  id: string;
+  record: StorageRecord | null;
+}
+
+interface StoredMeta {
+  v: 1;
+  complete: boolean;
+  chunks: string[];
+}
+
+interface StoredChunk {
+  v: 1;
+  e: Array<[number, string, StorageRecord | null]>;
+}
+
+/** Lo que se pide al servidor de una vez: el máximo que admite. */
+const networkPage = 100;
+const metaID = 'meta';
+const chunkPrefix = 'c/';
+/** Registros por trozo al reescribir lo guardado. */
+const compactChunk = 100;
+/** Con más trozos pequeños que estos, se reescribe en trozos grandes al cargar. */
+const compactAbove = 64;
+/** Registros leídos sueltos (fuera del historial) que se recuerdan en memoria. */
+const maxLoose = 20_000;
+/**
+ * Lo que entra por arriba se guarda junto: con estos registros pendientes, o pasado
+ * este rato sin más. Durante una importación cada publicación va seguida de un
+ * recorrido que trae uno o dos registros nuevos; un trozo (y el índice entero) por
+ * cada uno eran miles de escrituras.
+ */
+const pendingTopLimit = 64;
+const pendingTopDelayMs = 1500;
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder('utf-8', { fatal: true });
+
+function copy(record: StorageRecord): StorageRecord {
+  return {
+    ...record,
+    scope: { ...record.scope },
+    ...(record.previous ? { previous: [...record.previous] } : {}),
+  };
+}
+
+export class VaultRecordMirror {
+  private readonly vaultId: string;
+  private readonly scope: MatrixStorageScope;
+  private readonly fetchPage: VaultRecordMirrorOptions['fetchPage'];
+  private readonly open: VaultRecordMirrorOptions['open'];
+  private store: MirrorStore | null;
+  /** El tramo conocido, de más nuevo a más viejo, sin huecos. */
+  private run: Entry[] = [];
+  /** El tramo llega hasta el primer registro de la bóveda. */
+  private complete = false;
+  private chunks: string[] = [];
+  private readonly byId = new Map<string, StorageRecord>();
+  private readonly loose = new Map<string, StorageRecord>();
+  private loaded: Promise<void> | null = null;
+  private queue: Promise<void> = Promise.resolve();
+  private counter = 0;
+  /** Lo nuevo por arriba que aún no está en el dispositivo, de más nuevo a más viejo. */
+  private pendingTop: Entry[] = [];
+  private pendingTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(options: VaultRecordMirrorOptions) {
+    this.vaultId = options.vaultId;
+    this.scope = options.scope;
+    this.fetchPage = options.fetchPage;
+    this.open = options.open;
+    this.store = options.store ?? null;
+  }
+
+  /** El registro, si ya se vio (en el historial o leído suelto). Una copia. */
+  get(eventId: string): StorageRecord | undefined {
+    const found = this.byId.get(eventId) ?? this.loose.get(eventId);
+    return found ? copy(found) : undefined;
+  }
+
+  /** Apunta un registro leído suelto del servidor, ya abierto y comprobado. */
+  remember(eventId: string, record: StorageRecord): void {
+    if (this.byId.has(eventId)) return;
+    if (this.loose.size >= maxLoose) {
+      const oldest = this.loose.keys().next();
+      if (!oldest.done) this.loose.delete(oldest.value);
+    }
+    this.loose.set(eventId, copy(record));
+  }
+
+  /** Guarda lo pendiente y espera a que termine lo que esté en curso. */
+  async flush(): Promise<void> {
+    await this.serial(() => this.persistPending()).catch(() => {});
+  }
+
+  /**
+   * Una página del historial, como la daría el servidor para ese cursor y ese límite.
+   * Sin cursor se pregunta al servidor qué hay de nuevo; el resto sale del espejo, que
+   * solo pide por abajo lo que aún no tenga.
+   */
+  history(
+    cursor: string | null,
+    limit: number,
+  ): Promise<{ entries: StorageRecordEntry[]; scanned: number; next: string | null }> {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > networkPage)
+      return Promise.reject(new StorageRecordError());
+    let before = Infinity;
+    if (cursor !== null) {
+      if (!/^[1-9][0-9]{0,15}$/u.test(cursor)) return Promise.reject(new StorageRecordError());
+      before = Number(cursor);
+    }
+    return this.serial(async () => {
+      await this.load();
+      if (cursor === null) await this.refreshHead();
+      let start = this.indexBelow(before);
+      // Hace falta saber si queda algo después de esta página: uno más, o el final.
+      while (!this.complete && this.run.length - start < limit + 1) {
+        await this.extendBottom();
+        start = this.indexBelow(before);
+      }
+      const slice = this.run.slice(start, start + limit);
+      const more = this.run.length > start + limit;
+      const entries: StorageRecordEntry[] = [];
+      for (const entry of slice) {
+        if (!entry.record) continue;
+        const reference: MatrixReference = { room_id: this.vaultId, event_id: entry.id };
+        entries.push({ reference, record: copy(entry.record) });
+      }
+      return {
+        entries,
+        scanned: slice.length,
+        next: more && slice.length > 0 ? String(slice[slice.length - 1]!.seq) : null,
+      };
+    });
+  }
+
+  private serial<T>(action: () => Promise<T>): Promise<T> {
+    const turn = this.queue.then(action, action);
+    this.queue = turn.then(
+      () => undefined,
+      () => undefined,
+    );
+    return turn;
+  }
+
+  /** El primer índice del tramo con `seq` menor que `before`. */
+  private indexBelow(before: number): number {
+    if (before === Infinity) return 0;
+    let low = 0;
+    let high = this.run.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (this.run[middle]!.seq < before) high = middle;
+      else low = middle + 1;
+    }
+    return low;
+  }
+
+  /** Abre una página entera; nada de ella se da por bueno hasta que abre toda. */
+  private async ingest(raws: MirrorRawRecord[], page: MirrorRawRecord[]): Promise<Entry[]> {
+    const siblings = new Map<string, Record<string, unknown>>();
+    for (const raw of page) siblings.set(raw.event_id, raw.payload);
+    const out: Entry[] = [];
+    for (const raw of raws) {
+      // Lo que este mismo equipo acaba de publicar ya se leyó suelto del servidor (la
+      // relectura tras escribir): es el mismo registro, abierto y comprobado.
+      const record =
+        this.loose.get(raw.event_id) ?? (await this.open(raw, (id) => siblings.get(id)));
+      out.push({ seq: raw.seq, id: raw.event_id, record: record ? copy(record) : null });
+    }
+    return out;
+  }
+
+  /** Una página del servidor, comprobada: de esta bóveda y de más nuevo a más viejo. */
+  private async page(cursor: string | null): Promise<MirrorRawPage> {
+    const page = await this.fetchPage(cursor, networkPage);
+    if (!page || !Array.isArray(page.entries) || page.entries.length > networkPage)
+      throw new StorageRecordError('incomplete');
+    let previous = cursor === null ? Infinity : Number(cursor);
+    const seen = new Set<string>();
+    for (const raw of page.entries) {
+      if (
+        !raw ||
+        raw.vault_id !== this.vaultId ||
+        typeof raw.event_id !== 'string' ||
+        raw.event_id === '' ||
+        seen.has(raw.event_id) ||
+        !Number.isSafeInteger(raw.seq) ||
+        raw.seq < 1 ||
+        raw.seq >= previous ||
+        !raw.payload ||
+        typeof raw.payload !== 'object' ||
+        Array.isArray(raw.payload)
+      )
+        throw new StorageRecordError('incomplete');
+      seen.add(raw.event_id);
+      previous = raw.seq;
+    }
+    const next = page.next || null;
+    if (next !== null) {
+      // El cursor del servidor es el `seq` del último de la página.
+      if (page.entries.length === 0 || next !== String(page.entries[page.entries.length - 1]!.seq))
+        throw new StorageRecordError('incomplete');
+    }
+    return { entries: page.entries, next };
+  }
+
+  /** Pregunta al servidor por la cabeza y enlaza lo nuevo con lo que ya se tenía. */
+  private async refreshHead(): Promise<void> {
+    const fresh: Entry[] = [];
+    let cursor: string | null = null;
+    let linked = false;
+    let end = false;
+    for (;;) {
+      const page = await this.page(cursor);
+      let news = page.entries;
+      if (this.run.length > 0) {
+        const top = this.run[0]!;
+        const at = page.entries.findIndex((raw) => raw.seq <= top.seq);
+        if (at >= 0) {
+          const raw = page.entries[at]!;
+          if (raw.seq === top.seq && raw.event_id === top.id) {
+            news = page.entries.slice(0, at);
+            linked = true;
+          } else {
+            // Lo guardado no es de este historial (otro servidor, una bóveda rehecha):
+            // no vale nada de ello. Se sigue leyendo como si no hubiera espejo.
+            await this.forget();
+          }
+        }
+      }
+      fresh.push(...(await this.ingest(news, page.entries)));
+      if (linked) break;
+      if (page.next === null) {
+        end = true;
+        break;
+      }
+      // Sin nada con lo que enlazar basta esta página: el resto se pide por abajo
+      // cuando haga falta, y cada página queda guardada en cuanto se abre (un
+      // recorrido largo que se corta se retoma donde iba).
+      if (this.run.length === 0) break;
+      cursor = page.next;
+    }
+    if (!linked && this.run.length > 0) {
+      // El servidor se acabó sin llegar a lo guardado: tampoco vale.
+      await this.forget();
+    }
+    if (fresh.length === 0) {
+      if (!linked && end) this.complete = true;
+      return;
+    }
+    if (linked) {
+      this.run = [...fresh, ...this.run];
+      this.index(fresh);
+      this.pendingTop = [...fresh, ...this.pendingTop];
+      if (this.pendingTop.length >= pendingTopLimit) await this.persistPending();
+      else this.schedulePending();
+      return;
+    }
+    this.run = fresh;
+    this.complete = end;
+    this.index(fresh);
+    await this.persist(fresh, 'top');
+  }
+
+  /** Pide la página siguiente por abajo del tramo. */
+  private async extendBottom(): Promise<void> {
+    if (this.run.length === 0) {
+      await this.refreshHead();
+      if (this.run.length === 0) this.complete = true;
+      return;
+    }
+    const bottom = this.run[this.run.length - 1]!.seq;
+    const page = await this.page(String(bottom));
+    const more = await this.ingest(page.entries, page.entries);
+    this.run.push(...more);
+    this.complete = page.next === null;
+    this.index(more);
+    await this.persist(more, 'bottom');
+  }
+
+  private index(entries: Entry[]): void {
+    for (const entry of entries) {
+      if (!entry.record) continue;
+      this.byId.set(entry.id, entry.record);
+      this.loose.delete(entry.id);
+    }
+  }
+
+  /** Tira el tramo, en memoria y en el dispositivo. */
+  private async forget(): Promise<void> {
+    this.run = [];
+    this.complete = false;
+    this.byId.clear();
+    this.chunks = [];
+    this.pendingTop = [];
+    this.cancelPending();
+    await this.wipe();
+  }
+
+  private cancelPending(): void {
+    if (this.pendingTimer !== undefined) clearTimeout(this.pendingTimer);
+    this.pendingTimer = undefined;
+  }
+
+  private schedulePending(): void {
+    if (this.pendingTimer !== undefined || !this.store) return;
+    const timer = setTimeout(() => {
+      this.pendingTimer = undefined;
+      void this.serial(() => this.persistPending()).catch(() => {});
+    }, pendingTopDelayMs);
+    // En pruebas y en el servidor, un temporizador pendiente no debe retener el proceso.
+    (timer as { unref?: () => void }).unref?.();
+    this.pendingTimer = timer;
+  }
+
+  private async persistPending(): Promise<void> {
+    this.cancelPending();
+    if (this.pendingTop.length === 0) return;
+    const pending = this.pendingTop;
+    this.pendingTop = [];
+    await this.persist(pending, 'top');
+  }
+
+  private async wipe(): Promise<void> {
+    const store = this.store;
+    if (!store) return;
+    try {
+      for (;;) {
+        const ids = await store.listIDs(1000);
+        if (ids.length === 0) break;
+        for (const id of ids) await store.delete(id);
+        if (ids.length < 1000) break;
+      }
+    } catch {
+      // Sin poder limpiarlo no se puede fiar de lo que quede: se sigue sin almacén.
+      this.store = null;
+    }
+  }
+
+  private chunkID(): string {
+    this.counter++;
+    return `${chunkPrefix}${Date.now().toString(36)}-${this.counter.toString(36)}-${crypto
+      .randomUUID()
+      .slice(0, 8)}`;
+  }
+
+  /** Guarda un trozo nuevo y, después, el índice que lo incluye. */
+  private async persist(entries: Entry[], where: 'top' | 'bottom'): Promise<void> {
+    const store = this.store;
+    if (!store) return;
+    try {
+      const added: string[] = [];
+      for (let offset = 0; offset < entries.length; offset += compactChunk) {
+        const id = this.chunkID();
+        await store.write(id, encodeChunk(entries.slice(offset, offset + compactChunk)));
+        added.push(id);
+      }
+      this.chunks = where === 'top' ? [...added, ...this.chunks] : [...this.chunks, ...added];
+      await store.write(metaID, encodeMeta({ v: 1, complete: this.complete, chunks: this.chunks }));
+    } catch {
+      // El espejo sigue en memoria; lo del dispositivo ya no es de fiar.
+      this.store = null;
+    }
+  }
+
+  /** Lee lo guardado en el dispositivo, una vez. Lo que no cuadre se tira. */
+  private load(): Promise<void> {
+    this.loaded ??= this.restore();
+    return this.loaded;
+  }
+
+  private async restore(): Promise<void> {
+    const store = this.store;
+    if (!store) return;
+    let meta: StoredMeta | null;
+    try {
+      const raw = await store.read(metaID);
+      meta = raw ? decodeMeta(raw) : null;
+    } catch {
+      meta = null;
+      await this.wipe();
+      return;
+    }
+    if (!meta) {
+      // Trozos sin índice (una escritura cortada): no enlazan con nada.
+      await this.wipe();
+      return;
+    }
+    try {
+      const run: Entry[] = [];
+      let previous = Infinity;
+      for (const id of meta.chunks) {
+        const raw = await store.read(id);
+        if (!raw) throw new StorageRecordError('incomplete');
+        for (const [seq, eventId, record] of decodeChunk(raw).e) {
+          if (
+            !Number.isSafeInteger(seq) ||
+            seq < 1 ||
+            seq >= previous ||
+            typeof eventId !== 'string' ||
+            eventId === ''
+          )
+            throw new StorageRecordError('incomplete');
+          previous = seq;
+          run.push({
+            seq,
+            id: eventId,
+            record: record === null ? null : decodeStorageRecord(record, this.scope),
+          });
+        }
+      }
+      this.run = run;
+      this.complete = meta.complete && run.length > 0;
+      this.chunks = [...meta.chunks];
+      this.index(run);
+    } catch {
+      this.run = [];
+      this.complete = false;
+      this.byId.clear();
+      this.chunks = [];
+      await this.wipe();
+      return;
+    }
+    if (this.chunks.length > compactAbove && this.run.length / this.chunks.length < 50)
+      await this.compact();
+  }
+
+  /** Muchos trozos pequeños (uno por cada vez que entró algo): se reescriben juntos. */
+  private async compact(): Promise<void> {
+    const store = this.store;
+    if (!store) return;
+    const old = this.chunks;
+    try {
+      const added: string[] = [];
+      for (let offset = 0; offset < this.run.length; offset += compactChunk) {
+        const id = this.chunkID();
+        await store.write(id, encodeChunk(this.run.slice(offset, offset + compactChunk)));
+        added.push(id);
+      }
+      await store.write(metaID, encodeMeta({ v: 1, complete: this.complete, chunks: added }));
+      this.chunks = added;
+      for (const id of old) await store.delete(id).catch(() => {});
+    } catch {
+      this.store = null;
+    }
+  }
+}
+
+function encodeChunk(entries: Entry[]): Uint8Array {
+  const chunk: StoredChunk = { v: 1, e: entries.map((e) => [e.seq, e.id, e.record]) };
+  return encoder.encode(JSON.stringify(chunk));
+}
+
+function decodeChunk(raw: Uint8Array): StoredChunk {
+  const value = JSON.parse(decoder.decode(raw)) as StoredChunk | null;
+  if (!value || value.v !== 1 || !Array.isArray(value.e)) throw new StorageRecordError();
+  for (const item of value.e)
+    if (!Array.isArray(item) || item.length !== 3) throw new StorageRecordError();
+  return value;
+}
+
+function encodeMeta(meta: StoredMeta): Uint8Array {
+  return encoder.encode(JSON.stringify(meta));
+}
+
+function decodeMeta(raw: Uint8Array): StoredMeta {
+  const value = JSON.parse(decoder.decode(raw)) as StoredMeta | null;
+  if (
+    !value ||
+    value.v !== 1 ||
+    typeof value.complete !== 'boolean' ||
+    !Array.isArray(value.chunks) ||
+    value.chunks.some((id) => typeof id !== 'string' || !id.startsWith(chunkPrefix))
+  )
+    throw new StorageRecordError();
+  return value;
+}

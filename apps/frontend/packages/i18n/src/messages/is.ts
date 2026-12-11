@@ -13,6 +13,7 @@ export const is: Catalog = {
   'matrix.unknownKey':
     'Þessi reikningur var dulkóðaður áður en Sytue varði lykil hans með innskráningunni þinni. Staðfestu þetta tæki úr öðru tæki þar sem þú ert þegar skráð(ur) inn.',
   'matrix.unlocking': 'Verið er að opna dulkóðuðu gögnin þín…',
+  'vault.working': 'Enn að vinna: lesin atriði: {read}, vistuð: {written}.',
   'matrix.signIn': 'Skrá inn á Sytue ID',
   'matrix.signInBody':
     'Innskráning þín á Sytue ID opnar dulkóðuðu gögnin þín í þessu tæki. Skráðu þig aftur inn með lykilorðinu þínu eða aðgangslykli til að opna þau hér.',

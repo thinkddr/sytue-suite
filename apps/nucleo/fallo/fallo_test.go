@@ -48,6 +48,33 @@ func TestMotivoDiceElPasoYElErrorConocido(t *testing.T) {
 	}
 }
 
+// Un error con su propio motivo (como api.Error) lo aporta él. Sin esto, un alta que
+// el servidor rechazaba salía como `inscripcion` a secas (prepare/mail.motor…, v4.0.5).
+type conMotivo []string
+
+func (conMotivo) Error() string           { return "HTTP 403 Forbidden en https://mail.example/ana" }
+func (m conMotivo) MotivoFallo() []string { return m }
+
+func TestUnErrorConMotivoPropioLoDiceEnSuPaso(t *testing.T) {
+	casos := []struct {
+		err  error
+		want string
+	}{
+		{En("inscripcion", En("alta", conMotivo{"http_403", "authorization_changed"})), "inscripcion.alta.http_403.authorization_changed"},
+		// Lo que no es una palabra fija se descarta, nunca se copia.
+		{En("alta", conMotivo{"http_409", "ana@example.com"}), "alta.http_409"},
+		// Sin nada válido no dice nada y se sigue bajando por la cadena.
+		{En("alta", conMotivo{"Con Espacios"}), "alta"},
+		// Envuelto con fmt.Errorf, igual.
+		{En("alta", fmt.Errorf("enroll: %w", conMotivo{"http_400"})), "alta.http_400"},
+	}
+	for _, c := range casos {
+		if got := Motivo(c.err); got != c.want {
+			t.Errorf("Motivo(%v) = %q, quería %q", c.err, got, c.want)
+		}
+	}
+}
+
 func TestUnNombreQueNoEsFijoNoSeCopia(t *testing.T) {
 	err := En("https://mail.example", errNoListo)
 	if got := Motivo(err); got != "no_listo" {

@@ -441,6 +441,7 @@
   "vault.releaseTitle": "Teruggaan naar de servergegevens",
   "vault.releaseUnderstood": "Ik begrijp dat alles wat na de overstap naar versleuteling is geschreven verloren gaat",
   "vault.signInAgain": "Opnieuw aanmelden bij Sytue ID",
+  "vault.working": "Nog bezig: {read} items gelezen, {written} opgeslagen.",
   "vault.wrongKey": "De versleutelde gegevens van deze app zijn vergrendeld met een andere Sytue ID-ontgrendelsleutel dan die in deze browser. Meld je opnieuw aan bij Sytue ID om de huidige sleutel hierheen te halen. Is de eerdere sleutel kwijt, dan kun je de versleutelde gegevens van deze app legen en opnieuw beginnen.",
   "vault.wrongKeyDevice": "De versleutelde gegevens van deze app zijn vergrendeld met een andere Sytue ID-ontgrendelsleutel dan die op dit apparaat. Meld je opnieuw aan bij Sytue ID om de huidige sleutel hierheen te halen. Is de eerdere sleutel kwijt, dan kun je de versleutelde gegevens van deze app legen en opnieuw beginnen.",
   "widgets.addPhotos": "Foto's toevoegen",

@@ -13,6 +13,7 @@ export const mt: Catalog = {
   'matrix.unknownKey':
     'Dan il-kont ġie kriptat qabel ma Sytue pproteġiet iċ-ċavetta tiegħu bid-dħul tiegħek. Ivverifika dan it-tagħmir minn ieħor fejn diġà dħalt.',
   'matrix.unlocking': 'Qed tinfetaħ id-data kriptata tiegħek…',
+  'vault.working': 'Għadu jaħdem: elementi moqrija: {read}, salvati: {written}.',
   'matrix.signIn': 'Idħol f’Sytue ID',
   'matrix.signInBody':
     'Id-dħul tiegħek f’Sytue ID jiftaħ id-data kriptata tiegħek f’dan it-tagħmir. Erġa’ idħol bil-password jew biċ-ċavetta tad-dħul tiegħek biex tiftaħha hawn.',

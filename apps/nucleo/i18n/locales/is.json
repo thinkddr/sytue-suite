@@ -441,6 +441,7 @@
   "vault.releaseTitle": "Fara aftur í gögn þjónsins",
   "vault.releaseUnderstood": "Ég skil að allt sem var skrifað eftir að skipt var yfir í dulkóðun glatast",
   "vault.signInAgain": "Skrá aftur inn í Sytue ID",
+  "vault.working": "Enn að vinna: lesin atriði: {read}, vistuð: {written}.",
   "vault.wrongKey": "Dulkóðuð gögn þessa forrits voru læst með öðrum Sytue ID-aflæsingarlykli en þeim sem er í þessum vafra. Skráðu þig aftur inn í Sytue ID til að sækja núverandi lykil hingað. Ef fyrri lykillinn glataðist geturðu tæmt dulkóðuð gögn þessa forrits og byrjað upp á nýtt.",
   "vault.wrongKeyDevice": "Dulkóðuð gögn þessa forrits voru læst með öðrum Sytue ID-aflæsingarlykli en þeim sem er í þessu tæki. Skráðu þig aftur inn í Sytue ID til að sækja núverandi lykil hingað. Ef fyrri lykillinn glataðist geturðu tæmt dulkóðuð gögn þessa forrits og byrjað upp á nýtt.",
   "widgets.addPhotos": "Bæta við myndum",

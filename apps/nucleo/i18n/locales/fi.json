@@ -441,6 +441,7 @@
   "vault.releaseTitle": "Palaa palvelimen tietoihin",
   "vault.releaseUnderstood": "Ymmärrän, että kaikki salaukseen siirtymisen jälkeen kirjoitettu katoaa",
   "vault.signInAgain": "Kirjaudu uudelleen Sytue ID:hen",
+  "vault.working": "Työ jatkuu: luettuja kohteita {read}, tallennettuja {written}.",
   "vault.wrongKey": "Tämän sovelluksen salatut tiedot lukittiin eri Sytue ID -avausavaimella kuin tämän selaimen avain. Kirjaudu uudelleen Sytue ID:hen tuodaksesi nykyisen avaimen tänne. Jos aiempi avain on kadonnut, voit tyhjentää sovelluksen salatut tiedot ja aloittaa alusta.",
   "vault.wrongKeyDevice": "Tämän sovelluksen salatut tiedot lukittiin eri Sytue ID -avausavaimella kuin tämän laitteen avain. Kirjaudu uudelleen Sytue ID:hen tuodaksesi nykyisen avaimen tänne. Jos aiempi avain on kadonnut, voit tyhjentää sovelluksen salatut tiedot ja aloittaa alusta.",
   "widgets.addPhotos": "Lisää kuvia",

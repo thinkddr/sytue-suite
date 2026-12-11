@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -216,6 +217,16 @@ func TestElHubNoEscribeEnLasCarpetasDeOtrasApps(t *testing.T) {
 		t.Fatalf("leer ha cambiado la carpeta de datos: %d entradas antes, %d después", len(antes), len(despues))
 	}
 	for k, v := range antes {
+		// El `-shm` de una base en WAL lo escribe todo lector, por diseño de SQLite
+		// (sus marcas de lectura): `mode=ro` no lo evita e `immutable` no es seguro con
+		// Contacts escribiendo a la vez. Que no se cree ni se borre lo mira el recuento;
+		// que cambie su fecha dependía del orden de las pruebas (v4.0.11).
+		if strings.HasSuffix(k, "-shm") {
+			if _, ok := despues[k]; !ok {
+				t.Errorf("%s ha desaparecido", k)
+			}
+			continue
+		}
 		if despues[k] != v {
 			t.Errorf("%s ha cambiado", k)
 		}

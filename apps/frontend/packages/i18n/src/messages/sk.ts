@@ -13,6 +13,7 @@ export const sk: Catalog = {
   'matrix.unknownKey':
     'Tento účet bol zašifrovaný skôr, ako Sytue ochránilo jeho kľúč tvojím prihlásením. Over toto zariadenie z iného, na ktorom si už prihlásený.',
   'matrix.unlocking': 'Odomykanie tvojich šifrovaných údajov…',
+  'vault.working': 'Stále pracuje: prečítané položky: {read}, uložené: {written}.',
   'matrix.signIn': 'Prihlásiť sa do Sytue ID',
   'matrix.signInBody':
     'Prihlásenie do Sytue ID odomyká tvoje šifrované údaje v tomto zariadení. Prihlás sa znova heslom alebo prístupovým kľúčom, aby si ich tu otvoril.',

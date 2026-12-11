@@ -296,8 +296,24 @@ export function createHarness(
       const vid = url.searchParams.get('vault_id');
       // Con `transaction_id`, como el servicio: solo el registro de esa transacción.
       const tx = url.searchParams.get('transaction_id');
-      const entries = records
+      // Como `ListPQVaultRecords`: de más nuevo a más viejo, 50 por defecto y 100 como
+      // mucho, con el `seq` del último como cursor si queda más. Antes devolvía todo de
+      // una vez, y lo que cuesta recorrer una bóveda grande no se veía en las pruebas.
+      const cursor = url.searchParams.get('cursor');
+      const limitText = url.searchParams.get('limit');
+      const before = cursor === null ? Infinity : Number(cursor);
+      const limit = limitText === null ? 50 : Number(limitText);
+      if (
+        tx === null &&
+        ((cursor !== null && (!/^[0-9]+$/u.test(cursor) || before <= 0)) ||
+          !Number.isInteger(limit) ||
+          limit < 1 ||
+          limit > 100)
+      )
+        return Response.json({ error: { code: 'bad_request' } }, { status: 400 });
+      const found = records
         .filter((r) => r.vault_id === vid && (tx === null || r.tx === tx))
+        .filter((r) => tx !== null || r.seq < before)
         .reverse()
         .map((r) => ({
           event_id: r.event_id,
@@ -305,7 +321,12 @@ export function createHarness(
           seq: r.seq,
           payload: r.payload,
         }));
-      return Response.json({ entries });
+      if (tx !== null) return Response.json({ entries: found });
+      const entries = found.slice(0, limit);
+      return Response.json({
+        entries,
+        ...(found.length > limit ? { next_cursor: String(entries[entries.length - 1]!.seq) } : {}),
+      });
     }
     if (url.pathname.startsWith('/drive/api/pq-vault/records/') && method === 'GET') {
       // Como en producción: Astro descodifica la ruta con `decodeURI`, que no toca

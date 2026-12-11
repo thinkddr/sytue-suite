@@ -14,6 +14,7 @@ export const et: Catalog = {
   'matrix.unknownKey':
     'See konto krüptiti enne, kui Sytue kaitses selle võtit sinu sisselogimisega. Kinnita see seade teisest seadmest, kuhu oled juba sisse loginud.',
   'matrix.unlocking': 'Sinu krüpteeritud andmete avamine…',
+  'vault.working': 'Töö käib: loetud üksusi: {read}, salvestatud: {written}.',
   'matrix.signIn': 'Logi sisse Sytue ID-sse',
   'matrix.signInBody':
     'Sisselogimine Sytue ID-sse avab sinu krüpteeritud andmed selles seadmes. Logi uuesti sisse oma parooli või pääsuvõtmega, et need siin avada.',

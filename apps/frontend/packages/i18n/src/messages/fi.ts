@@ -13,6 +13,7 @@ export const fi: Catalog = {
   'matrix.unknownKey':
     'Tämä tili salattiin ennen kuin Sytue suojasi sen avaimen kirjautumisellasi. Vahvista tämä laite toiselta laitteelta, jolla olet jo kirjautunut.',
   'matrix.unlocking': 'Salattujen tietojesi lukitusta avataan…',
+  'vault.working': 'Työ jatkuu: luettuja kohteita {read}, tallennettuja {written}.',
   'matrix.signIn': 'Kirjaudu Sytue ID:hen',
   'matrix.signInBody':
     'Kirjautumisesi Sytue ID:hen avaa salattujen tietojesi lukituksen tällä laitteella. Kirjaudu uudelleen salasanallasi tai pääsyavaimellasi avataksesi ne täällä.',

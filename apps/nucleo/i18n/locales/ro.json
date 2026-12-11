@@ -445,6 +445,7 @@
   "vault.releaseTitle": "Revenire la datele de pe server",
   "vault.releaseUnderstood": "Înțeleg că tot ce s-a scris după trecerea la criptare se pierde",
   "vault.signInAgain": "Conectează-te din nou la Sytue ID",
+  "vault.working": "Încă lucrează: elemente citite: {read}, salvate: {written}.",
   "vault.wrongKey": "Datele criptate ale acestei aplicații au fost blocate cu o cheie de deblocare Sytue ID diferită de cea din acest browser. Conectează-te din nou la Sytue ID pentru a aduce aici cheia actuală. Dacă cheia anterioară s-a pierdut, poți goli datele criptate ale acestei aplicații și o poți lua de la capăt.",
   "vault.wrongKeyDevice": "Datele criptate ale acestei aplicații au fost blocate cu o cheie de deblocare Sytue ID diferită de cea de pe acest dispozitiv. Conectează-te din nou la Sytue ID pentru a aduce aici cheia actuală. Dacă cheia anterioară s-a pierdut, poți goli datele criptate ale acestei aplicații și o poți lua de la capăt.",
   "widgets.addPhotos": "Adaugă fotografii",

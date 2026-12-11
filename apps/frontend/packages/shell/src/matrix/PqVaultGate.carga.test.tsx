@@ -199,6 +199,7 @@ test('con hijos que reciben la bóveda: el esqueleto mientras abre y nada descif
         product="drive"
         openVault={() => abrir.promise}
         skeleton={<div data-esqueleto="true" />}
+        stripDelayMs={40}
       >
         {(vault) => {
           llamadas.push(vault);
@@ -208,9 +209,16 @@ test('con hijos que reciben la bóveda: el esqueleto mientras abre y nada descif
       el,
     );
   });
-  // El armazón, la franja discreta, y nada de la bóveda.
+  // Al entrar, solo el armazón: una bóveda que abre enseguida no enseña puerta
+  // ninguna, la app carga como cualquier otra. Antes, cada entrada en Drive o en Mail
+  // empezaba con «Desbloqueando tus datos cifrados…», aunque durase un instante.
   expect(el.querySelector('[data-esqueleto]')).not.toBeNull();
+  expect(el.querySelector('[role="status"]')).toBeNull();
+  expect(estadoPuertaCifrado(PERFIL_CIFRADO)).toBe('abriendo');
+  // Si tarda, la franja discreta dice qué pasa. Y nada de la bóveda.
+  await until(() => el.querySelector('[role="status"]') !== null);
   expect(el.querySelector('[role="status"]')?.textContent).toContain('Desbloqueando');
+  expect(el.querySelector('[data-esqueleto]')).not.toBeNull();
   expect(el.querySelector('h1')).toBeNull();
   expect(estadoPuertaCifrado(PERFIL_CIFRADO)).toBe('abriendo');
   expect(llamadas).toHaveLength(0);
@@ -426,4 +434,49 @@ test('en segundo plano, sin la clave aquí, la puerta también va sola a Sytue I
   expect(url.searchParams.get('unlock')).toBe('1');
   // La app sigue a la vista mientras tanto.
   expect(el.querySelector('[data-app]')).not.toBeNull();
+});
+
+test('una apertura larga dice que sigue trabajando y cuánto lleva', async () => {
+  // Con un buzón grande, la primera vez en un equipo (o una importación a medias)
+  // tarda minutos. La franja decía «Desbloqueando…» y nada más: parecía colgada, y
+  // así se dio Mail por roto durante once versiones. Ahora cuenta lo que va leyendo
+  // y guardando de la bóveda.
+  const actividad = { read: 0, written: 0 };
+  const vault = fakeVault('mail');
+  Object.defineProperty(vault, 'activity', { get: () => ({ ...actividad }) });
+  const el = root();
+  await act(() => {
+    render(
+      <PqVaultGate
+        actor={actor}
+        tenant="acme"
+        locale="es"
+        product="mail"
+        openVault={async () => vault}
+        prepare={() => new Promise<void>(() => {})}
+        skeleton={<div data-esqueleto="true" />}
+        stripDelayMs={0}
+        activityIntervalMs={20}
+      >
+        {() => <p data-secreto="true">correo</p>}
+      </PqVaultGate>,
+      el,
+    );
+  });
+  await until(() => el.querySelector('[role="status"]') !== null);
+  // Sin nada hecho todavía no dice nada de más.
+  expect(el.querySelector('[data-sytue-boveda-actividad]')).toBeNull();
+
+  actividad.read = 42000;
+  actividad.written = 312;
+  await until(() => el.querySelector('[data-sytue-boveda-actividad]') !== null);
+  const texto = el.querySelector('[data-sytue-boveda-actividad]')!.textContent ?? '';
+  // Con los números como se escriben en el idioma de la persona.
+  expect(texto).toBe('Sigue trabajando: 42.000 elementos leídos y 312 guardados.');
+  // Y avanza con ella.
+  actividad.written = 318;
+  await until(() =>
+    (el.querySelector('[data-sytue-boveda-actividad]')?.textContent ?? '').includes('318'),
+  );
+  expect(el.querySelector('[data-secreto]')).toBeNull();
 });

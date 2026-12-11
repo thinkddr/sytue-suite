@@ -441,6 +441,7 @@
   "vault.releaseTitle": "Visszatérés a szerveren lévő adatokhoz",
   "vault.releaseUnderstood": "Tudomásul veszem, hogy elvész minden, ami a titkosításra való átállás után íródott",
   "vault.signInAgain": "Újbóli bejelentkezés a Sytue ID-be",
+  "vault.working": "Még dolgozik: beolvasott elemek: {read}, mentett: {written}.",
   "vault.wrongKey": "Az alkalmazás titkosított adatait egy másik Sytue ID feloldókulccsal zárták le, mint ami ebben a böngészőben van. Jelentkezzen be újra a Sytue ID-be, hogy idehozza az aktuális kulcsot. Ha a korábbi kulcs elveszett, kiürítheti az alkalmazás titkosított adatait, és újrakezdheti.",
   "vault.wrongKeyDevice": "Az alkalmazás titkosított adatait egy másik Sytue ID feloldókulccsal zárták le, mint ami ezen a készüléken van. Jelentkezzen be újra a Sytue ID-be, hogy idehozza az aktuális kulcsot. Ha a korábbi kulcs elveszett, kiürítheti az alkalmazás titkosított adatait, és újrakezdheti.",
   "widgets.addPhotos": "Fotók hozzáadása",

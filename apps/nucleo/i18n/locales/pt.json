@@ -441,6 +441,7 @@
   "vault.releaseTitle": "Voltar aos dados do servidor",
   "vault.releaseUnderstood": "Compreendo que tudo o que foi escrito depois da passagem para a cifragem se perde",
   "vault.signInAgain": "Voltar a iniciar sessão no Sytue ID",
+  "vault.working": "Ainda a trabalhar: {read} itens lidos, {written} guardados.",
   "vault.wrongKey": "Os dados cifrados desta aplicação foram bloqueados com uma chave de desbloqueio do Sytue ID diferente da deste navegador. Volte a iniciar sessão no Sytue ID para trazer para aqui a chave atual. Se a chave anterior se perdeu, pode esvaziar os dados cifrados desta aplicação e começar de novo.",
   "vault.wrongKeyDevice": "Os dados cifrados desta aplicação foram bloqueados com uma chave de desbloqueio do Sytue ID diferente da deste dispositivo. Volte a iniciar sessão no Sytue ID para trazer para aqui a chave atual. Se a chave anterior se perdeu, pode esvaziar os dados cifrados desta aplicação e começar de novo.",
   "widgets.addPhotos": "Adicionar fotos",

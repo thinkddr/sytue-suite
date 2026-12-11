@@ -254,15 +254,29 @@ func TestTamperedProofIsRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Otra clave de propietario: el sobre abre, la prueba no.
-	vault.mu.Lock()
-	vault.owner[0] ^= 1
-	vault.mu.Unlock()
-	if _, err := vault.Read(t.Context(), ref); !errors.Is(err, ErrIdentity) {
+	// Otra clave de propietario: el sobre abre, la prueba no. En otra bóveda abierta
+	// sobre el mismo servidor: la que publicó ya comprobó su registro y lo recuerda
+	// (espejo.go), y lo que se rechaza es lo que llega del servidor sin comprobar.
+	otra, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer otra.Close()
+	otra.mu.Lock()
+	otra.owner[0] ^= 1
+	otra.mu.Unlock()
+	if _, err := otra.Read(t.Context(), ref); !errors.Is(err, ErrIdentity) {
 		t.Fatalf("una prueba que no verifica no se acepta: %v", err)
 	}
-	if _, err := vault.History(t.Context(), "", 10); !errors.Is(err, ErrIdentity) {
+	if _, err := otra.History(t.Context(), "", 10); !errors.Is(err, ErrIdentity) {
 		t.Fatalf("ni en el historial: %v", err)
+	}
+	// Y nada de lo rechazado quedó recordado.
+	otra.mu.Lock()
+	otra.owner[0] ^= 1
+	otra.mu.Unlock()
+	if got, err := otra.Read(t.Context(), ref); err != nil || got.ObjectID != "contact_1" {
+		t.Fatalf("con la clave buena vuelve a leerse del servidor: %v", err)
 	}
 	_ = server
 }

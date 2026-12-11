@@ -127,6 +127,34 @@ async function responseOwner(response: Response): Promise<Readonly<SessionOwnerD
     reader.releaseLock();
   }
 }
+/** Cuánto vale una comprobación de la sesión correcta para las siguientes. */
+const freshMs = 1000;
+/** Esperas antes de repetir una comprobación que se quedó sin red. */
+const retryDelays = [300, 1000] as const;
+function delay(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason as Error);
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', stop);
+      resolve();
+    }, ms);
+    const stop = () => {
+      clearTimeout(timer);
+      reject(signal.reason as Error);
+    };
+    signal.addEventListener('abort', stop, { once: true });
+  });
+}
+/** La espera de quien pide, con su señal, sin cortar la petición compartida. */
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason as Error);
+  let stop!: () => void;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    stop = () => reject(signal.reason as Error);
+    signal.addEventListener('abort', stop, { once: true });
+  });
+  return Promise.race([work, aborted]).finally(() => signal.removeEventListener('abort', stop));
+}
 export async function openSessionOwner(
   expectedInput: SessionOwnerExpected,
   basePath = '/',
@@ -209,36 +237,78 @@ export async function openSessionOwner(
       throw error;
     }
   })();
+  // Una comprobación de la sesión contra el BFF, sin la señal de quien la pide: la
+  // comparten todas las que llegan mientras está en vuelo (`revalidate`).
+  const checkSession = async (): Promise<void> => {
+    let response: Response | undefined;
+    for (let attempt = 0; ; attempt++) {
+      check();
+      try {
+        response = await send.call(globalThis, sessionURL, {
+          method: 'GET',
+          credentials: 'same-origin',
+          redirect: 'error',
+          cache: 'no-store',
+          headers: { Accept: 'application/json', [sessionOwnerHeader]: initial.generation },
+          signal: controller.signal,
+        });
+        break;
+      } catch (error) {
+        // Sin red no es otra sesión: un corte suelto a mitad de una importación larga
+        // la tiraba entera (`lease.release.network`, 2026-11-29). Si sigue sin red,
+        // falla igual, cerrado.
+        if (
+          !(error instanceof TypeError) ||
+          controller.signal.aborted ||
+          attempt >= retryDelays.length
+        )
+          throw error;
+        await delay(retryDelays[attempt]!, controller.signal);
+      }
+    }
+    try {
+      await responseChanged(response, true);
+      check();
+      const current = await responseOwner(response);
+      check();
+      if (
+        current.actor !== initial.actor ||
+        current.tenant !== initial.tenant ||
+        current.client_id !== initial.client_id ||
+        current.generation !== initial.generation
+      ) {
+        revoke();
+        throw new SessionOwnerError('session_changed');
+      }
+    } catch (error) {
+      await response.body?.cancel().catch(() => {});
+      if (error instanceof SessionOwnerError && error.code === 'session_owner_mismatch') revoke();
+      throw error;
+    }
+  };
+  // Las comprobaciones simultáneas comparten una sola petición, y una correcta de hace
+  // menos de `freshMs` vale para la siguiente. La bóveda comprueba antes y después de
+  // cada llamada al servidor: en una importación eran hasta ocho por segundo, con
+  // cientos abortadas. Un cambio de sesión se ve igual en cada llamada a la API, que
+  // lleva la generación y recibe 409, y `revoke` corta todo al momento.
+  let shared: Promise<void> | undefined,
+    freshUntil = 0;
   const revalidate = (signal?: AbortSignal): Promise<void> =>
     tracked(async () => {
       check(signal);
-      const response = await send.call(globalThis, sessionURL, {
-        method: 'GET',
-        credentials: 'same-origin',
-        redirect: 'error',
-        cache: 'no-store',
-        headers: { Accept: 'application/json', [sessionOwnerHeader]: initial.generation },
-        signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
-      });
-      try {
-        await responseChanged(response, true);
-        check(signal);
-        const current = await responseOwner(response);
-        check(signal);
-        if (
-          current.actor !== initial.actor ||
-          current.tenant !== initial.tenant ||
-          current.client_id !== initial.client_id ||
-          current.generation !== initial.generation
-        ) {
-          revoke();
-          throw new SessionOwnerError('session_changed');
-        }
-      } catch (error) {
-        await response.body?.cancel().catch(() => {});
-        if (error instanceof SessionOwnerError && error.code === 'session_owner_mismatch') revoke();
-        throw error;
+      if (performance.now() < freshUntil) return;
+      if (!shared) {
+        const work = checkSession().then(() => {
+          freshUntil = performance.now() + freshMs;
+        });
+        shared = work;
+        void work.then(
+          () => (shared = undefined),
+          () => (shared = undefined),
+        );
       }
+      await (signal ? untilAborted(shared, signal) : shared);
+      check(signal);
     });
   const dispatch = async (
     input: Parameters<typeof fetch>[0],

@@ -443,6 +443,7 @@
   "vault.releaseTitle": "Erġa’ għad-data tas-server",
   "vault.releaseUnderstood": "Nifhem li kull ma nkiteb wara l-qlib għall-encryption se jintilef",
   "vault.signInAgain": "Erġa’ idħol f’Sytue ID",
+  "vault.working": "Għadu jaħdem: elementi moqrija: {read}, salvati: {written}.",
   "vault.wrongKey": "Id-data kriptata ta’ din l-app ġiet imsakkra b’ċavetta tal-iftuħ ta’ Sytue ID differenti minn dik f’dan il-browser. Erġa’ idħol f’Sytue ID biex iġġib hawn iċ-ċavetta attwali. Jekk iċ-ċavetta ta’ qabel intilfet, tista’ tbattal id-data kriptata ta’ din l-app u terġa’ tibda.",
   "vault.wrongKeyDevice": "Id-data kriptata ta’ din l-app ġiet imsakkra b’ċavetta tal-iftuħ ta’ Sytue ID differenti minn dik f’dan it-tagħmir. Erġa’ idħol f’Sytue ID biex iġġib hawn iċ-ċavetta attwali. Jekk iċ-ċavetta ta’ qabel intilfet, tista’ tbattal id-data kriptata ta’ din l-app u terġa’ tibda.",
   "widgets.addPhotos": "Żid ritratti",

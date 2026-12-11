@@ -17,6 +17,7 @@ export const en = {
   'matrix.unknownKey':
     'This account was encrypted before Sytue protected its key with your sign-in. Verify this device from another one where you’re already signed in.',
   'matrix.unlocking': 'Unlocking your encrypted data…',
+  'vault.working': 'Still working: {read} items read, {written} saved.',
   'matrix.signIn': 'Sign in to Sytue ID',
   'matrix.signInBody':
     'Your Sytue ID sign-in unlocks your encrypted data on this device. Sign in again with your password or passkey to open it here.',

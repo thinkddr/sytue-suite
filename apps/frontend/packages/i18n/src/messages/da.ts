@@ -13,6 +13,7 @@ export const da: Catalog = {
   'matrix.unknownKey':
     'Denne konto blev krypteret, før Sytue beskyttede dens nøgle med dit login. Bekræft denne enhed fra en anden, hvor du allerede er logget ind.',
   'matrix.unlocking': 'Dine krypterede data låses op …',
+  'vault.working': 'Arbejder stadig: {read} elementer læst, {written} gemt.',
   'matrix.signIn': 'Log ind på Sytue ID',
   'matrix.signInBody':
     'Dit login på Sytue ID låser dine krypterede data op på denne enhed. Log ind igen med din adgangskode eller adgangsnøgle for at åbne dem her.',

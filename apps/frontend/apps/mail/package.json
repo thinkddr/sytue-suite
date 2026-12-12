@@ -25,7 +25,7 @@
     "@sytue/shell": "workspace:*",
     "@sytue/ui": "workspace:*",
     "astro": "catalog:",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.0",
     "preact": "10.29.8"
   },
   "devDependencies": {

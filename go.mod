@@ -34,9 +34,9 @@ require (
 	github.com/teambition/rrule-go v1.8.2
 	github.com/testcontainers/testcontainers-go v0.44.0
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.44.0
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.47.0
-	golang.org/x/net v0.62.0
+	golang.org/x/net v0.64.0
 	golang.org/x/sync v0.25.0
 	gopkg.in/yaml.v3 v3.0.1
 	k8s.io/api v0.37.2

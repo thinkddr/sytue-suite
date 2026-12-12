@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
 // LISTAS PLEGABLES, como en la web (client/en-nota.ts y app.css): un
@@ -92,11 +93,15 @@ func tintaVineta(a Adorno) string {
 // la viñeta va FUERA del texto, en la sangría, como el `::marker` de Chromium. -1 si no
 // hay ninguna ahí.
 func (m *Maquetado) viñetaEn(x, y float32) int {
+	var slopX, slopY float32
+	if ui.EsTactil() {
+		slopX, slopY = 8, 6
+	}
 	for _, a := range m.Adornos {
 		if a.Tipo != adornoVineta && a.Tipo != adornoNumero {
 			continue
 		}
-		if y >= a.Y && y <= a.Y+a.Al && x < a.X && x >= a.X-2*a.escalon.Tam {
+		if y >= a.Y-slopY && y <= a.Y+a.Al+slopY && x < a.X+slopX && x >= a.X-2*a.escalon.Tam-slopX {
 			return a.Bloque
 		}
 	}

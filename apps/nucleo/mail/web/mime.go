@@ -47,7 +47,7 @@ func readMessageView(ctx context.Context, r *privateMail.Repository, id string, 
 		} else {
 			size, err = io.Copy(io.Discard, body)
 		}
-		view.Attachments = append(view.Attachments, attachmentView{Name: part.Nombre, Type: part.Tipo, Size: size, CID: part.CID, Inline: part.CID != ""})
+		view.Attachments = append(view.Attachments, attachmentView{Name: part.Nombre, Type: part.Tipo, Size: size, CID: part.CID, Inline: part.Inline || part.CID != ""})
 		count++
 		return err
 	})

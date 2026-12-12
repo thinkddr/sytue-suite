@@ -32,7 +32,7 @@ func puntoDeLetra(t *testing.T, ed *EditorNota, p Pos) fyne.Position {
 		t.Fatalf("no hay línea para %v", p)
 	}
 	l := m.Lineas[i]
-	return fyne.NewPos(PXZonaEd+(l.XDe(p.O)+l.XDe(p.O+1))/2, PYZonaEd+l.Y+l.Alto/2)
+	return fyne.NewPos(ed.zona.pxIzq()+(l.XDe(p.O)+l.XDe(p.O+1))/2, PYZonaEd+l.Y+l.Alto/2)
 }
 
 // opcionesDelMenu son los rótulos del menú abierto, en orden, y sus acciones.
@@ -150,7 +150,7 @@ func TestElMenuContextualCortaCopiaYPegaSinCerrarLaNota(t *testing.T) {
 	portapapeles := fyne.CurrentApp().Clipboard()
 	abrir := func(quiero ...string) map[string]*ui.ElementoMenu {
 		t.Helper()
-		test.TapSecondaryAt(ed.zona, fyne.NewPos(PXZonaEd+10, PYZonaEd+5))
+		test.TapSecondaryAt(ed.zona, fyne.NewPos(ed.zona.pxIzq()+10, PYZonaEd+5))
 		rotulos, por := opcionesDelMenu(c)
 		if !slices.Equal(rotulos, quiero) {
 			t.Fatalf("el menú ofrece %q y son %q", rotulos, quiero)
@@ -180,7 +180,7 @@ func TestElMenuContextualCortaCopiaYPegaSinCerrarLaNota(t *testing.T) {
 	por := abrir("Cortar", "Copiar", "Pegar", "Seleccionar todo")
 	// El panel cuelga del puntero, no de la esquina de la ventana ni del pie de la nota.
 	d := fyne.CurrentApp().Driver()
-	puntero := d.AbsolutePositionForObject(ed.zona).Add(fyne.NewPos(PXZonaEd+10, PYZonaEd+5))
+	puntero := d.AbsolutePositionForObject(ed.zona).Add(fyne.NewPos(ed.zona.pxIzq()+10, PYZonaEd+5))
 	var menu *ui.Menu
 	recorrerInterno(c.Overlays().Top(), func(o fyne.CanvasObject) {
 		if m, ok := o.(*ui.Menu); ok {
@@ -275,7 +275,7 @@ func TestElMenuPegaPorElMismoCaminoQueElTeclado(t *testing.T) {
 	w.Resize(fyne.NewSize(400, 200))
 	w.Canvas().Focus(ed.Zona())
 	fyne.CurrentApp().Clipboard().SetContent("<b>rico</b>")
-	test.TapSecondaryAt(ed.zona, fyne.NewPos(PXZonaEd+4, PYZonaEd+4))
+	test.TapSecondaryAt(ed.zona, fyne.NewPos(ed.zona.pxIzq()+4, PYZonaEd+4))
 	_, por := opcionesDelMenu(w.Canvas())
 	test.Tap(por["Pegar"])
 	if pegado != "<b>rico</b>" || ed.HTML() != "<p>hola</p>" {

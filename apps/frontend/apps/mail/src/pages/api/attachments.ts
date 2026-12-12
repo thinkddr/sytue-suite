@@ -65,7 +65,7 @@ export const GET: APIRoute = async (ctx) => {
   const tipo = (att.type || 'application/octet-stream').split(';')[0]!.trim().toLowerCase();
   const enLinea =
     ctx.url.searchParams.get('inline') === '1' &&
-    /^image\/(jpeg|png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/.test(tipo);
+    /^image\/(jpeg|jpg|pjpeg|png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/.test(tipo);
   // Copia a un ArrayBuffer propio: BodyInit lo acepta sin fricción de tipos
   // (Uint8Array<ArrayBufferLike> no encaja con el DOM lib estricto).
   const buf = new ArrayBuffer(att.content.byteLength);

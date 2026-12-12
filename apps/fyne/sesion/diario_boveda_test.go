@@ -119,3 +119,62 @@ func TestVaultJournalBlocksLogoutAndIsWipedByDiscard(t *testing.T) {
 		}
 	}
 }
+
+// Dentro de Sytue One (`conjunto`), las secciones Drive, Photos y CertiPDF usan su
+// propio diario bajo `private-work/hub/pq-vault-<seccion>` para no chocar con los
+// diarios de las apps sueltas (cuyo grupo privado del Keychain es distinto). El cierre
+// de sesión cuenta y descarta también esos diarios.
+func TestConjuntoVaultJournalIsIsolatedFromStandaloneApp(t *testing.T) {
+	suite, _, _ := privateSuiteFixture(t)
+	suite.app = consentApp{App: suite.app, metadata: fyne.AppMetadata{Custom: map[string]string{"esquema": "sytue-one"}}}
+	suite.ConSecciones(nil, "drive", "photos", "pdf")
+
+	// Simula diarios ya sellados por las apps sueltas con otras claves de Keychain.
+	base, err := ajustes.Carpeta()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, app := range []string{"drive", "photos", "pdf"} {
+		standaloneDir := filepath.Join(base, "private-work", app, "pq-vault")
+		st, err := offline.OpenWithSecrets(standaloneDir, new(authtest.Secrets))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.Write(duenoAnaDrive, storage.PendingUploadsNamespace, "standalone-"+app, "x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Cada sección dentro de Sytue One abre su propio diario sin chocar con el de la app suelta.
+	for _, sec := range []string{"drive", "photos", "pdf"} {
+		secSuite := suite.Seccion(sec)
+		witness, err := secSuite.TestigoTrabajo(t.Context(), anaDrive)
+		if err != nil {
+			t.Fatalf("testigo %s: %v", sec, err)
+		}
+		vault, err := secSuite.DiarioBoveda(t.Context(), "drive", witness)
+		if err != nil {
+			t.Fatalf("DiarioBoveda %s en conjunto falló: %v", sec, err)
+		}
+		if err := vault.Write(duenoAnaDrive, storage.PendingUploadsNamespace, "conjunto-"+sec, sec); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// PendientesSalida ve los 3 de apps sueltas + los 3 del conjunto = 6.
+	if count, err := suite.PendientesSalida(); err != nil || count != 6 {
+		t.Fatalf("PendientesSalida = %d, %v; quiero 6", count, err)
+	}
+	if err := suite.SalirDescartando(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, sec := range []string{"drive", "photos", "pdf"} {
+		cdir, err := directorioDiarioBovedaConjunto("hub", sec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if count, err := offline.CountDirectoryOwner(cdir, duenoAnaDrive, storage.PendingUploadsNamespace); err != nil || count != 0 {
+			t.Fatalf("el descarte no vació el diario conjunto de %s: %d, %v", sec, count, err)
+		}
+	}
+}

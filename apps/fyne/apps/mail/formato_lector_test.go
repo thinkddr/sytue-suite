@@ -4,7 +4,11 @@
 package mail
 
 import (
+	"bytes"
+	"context"
+	"encoding/base64"
 	"image"
+	pngenc "image/png"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +17,7 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/eml"
 )
 
 // TestElLectorConFormatoBloqueaLasRemotas: con formato, el HTML saneado se pinta con
@@ -157,5 +162,82 @@ func TestElCodigoDeUnCorreoLeDaLaRuedaVerticalAlHilo(t *testing.T) {
 	r := b.redaccion.r
 	if r.rico.Pagina == nil || r.rico.Pagina() != r.cuerpo || r.cuerpo == nil {
 		t.Fatal("el editor del redactor no le pasa la rueda vertical al cuerpo")
+	}
+}
+
+type proveedorImagenesFalso struct {
+	datos     map[string][]byte
+	confiados map[string]bool
+}
+
+func (p *proveedorImagenesFalso) ImagenRemota(_ context.Context, d string) ([]byte, error) {
+	return p.datos[d], nil
+}
+
+func (p *proveedorImagenesFalso) RemitenteConfiado(_ context.Context, d string) bool {
+	return p.confiados[d]
+}
+
+func (p *proveedorImagenesFalso) ConfiarRemitente(_ context.Context, d string) error {
+	if p.confiados == nil {
+		p.confiados = map[string]bool{}
+	}
+	p.confiados[d] = true
+	return nil
+}
+
+// TestSanearHTMLLecturaIncrustaEstilosEImagenes: el saneador de lectura incrusta reglas
+// de `<style>`, traduce `bgcolor`/`<font>`/`<center>` y color sólido de `background:`,
+// omite preheaders ocultos, promueve `http://` a `https://` y conserva `data:image/*`
+// rasterizadas descartando SVG y `<script>`.
+func TestSanearHTMLLecturaIncrustaEstilosEImagenes(t *testing.T) {
+	var png bytes.Buffer
+	_ = pngenc.Encode(&png, image.NewRGBA(image.Rect(0, 0, 2, 2)))
+	dataPNG := "data:image/png;base64," + base64.StdEncoding.EncodeToString(png.Bytes())
+	crudo := `<!doctype html><html><head><style>` +
+		`.cta { background: #16734d; color: #ffffff !important; font-weight: bold; text-decoration: none; }` +
+		`.oculto { display: none; }` +
+		`</style></head><body bgcolor="f4f4f4">` +
+		`<div class="oculto">Preheader invisible</div>` +
+		`<center><font color="navy" size="5">Título</font></center>` +
+		`<a class="cta" href="https://sytue.eu">Abrir</a>` +
+		`<img src="http://cdn.ejemplo.eu/banner.jpg"><img src="` + dataPNG + `"><img src="data:image/svg+xml;base64,PHN2Zz4=">` +
+		`<script>alert(1)</script></body></html>`
+	out := SanearHTMLLectura(crudo)
+	for _, quiero := range []string{
+		"background-color: #f4f4f4",
+		"text-align: center",
+		"color: navy",
+		"font-size: 24px",
+		"background-color: #16734d",
+		"color: #ffffff",
+		"font-weight: bold",
+		"text-decoration: none",
+		`src="https://cdn.ejemplo.eu/banner.jpg"`,
+		dataPNG,
+	} {
+		if !strings.Contains(out, quiero) {
+			t.Errorf("SanearHTMLLectura omitió %q:\n%s", quiero, out)
+		}
+	}
+	for _, fuera := range []string{"Preheader invisible", "svg+xml", "script", "alert(1)"} {
+		if strings.Contains(out, fuera) {
+			t.Errorf("SanearHTMLLectura dejó %q:\n%s", fuera, out)
+		}
+	}
+
+	// `imagenDe` decodifica CID sin distinguir mayúsculas/RFC 2392 y `data:image/png`.
+	b, _ := buzonDePrueba(t, &servicioFalso{})
+	b.ConFormato().ConImagenesRemotas(&proveedorImagenesFalso{})
+	if b.P.Lector.AlVerImagenes == nil {
+		t.Fatal("ConImagenesRemotas no habilitó «Mostrar imágenes»")
+	}
+	m := MensajeDe(api.MailMessage{ID: "m-img", From: "news@ejemplo.eu"})
+	b.cuerpos[m.ID] = Cuerpo{Adjuntos: []eml.Adjunto{{CID: "logo@ejemplo.eu", Tipo: "image/png", Datos: png.Bytes()}}}
+	if b.imagenDe(m, "CID:logo%40ejemplo.eu", false) == nil {
+		t.Fatal("imagenDe no resolvió CID en mayúsculas y percent-encoded")
+	}
+	if b.imagenDe(m, dataPNG, false) == nil {
+		t.Fatal("imagenDe no decodificó data:image/png")
 	}
 }

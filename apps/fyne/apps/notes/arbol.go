@@ -220,7 +220,7 @@ func (r *filaArbolRenderer) Layout(t fyne.Size) {
 	r.fondo.Resize(t)
 	x := r.sangria()
 	if f.Pliegue != nil {
-		lado := ui.LadoIconoSM
+		lado := ui.SueloTactil(ui.LadoIconoSM)
 		f.Pliegue.Move(fyne.NewPos(x, (t.Height-lado)/2))
 		f.Pliegue.Resize(fyne.NewSize(lado, lado))
 		x += lado
@@ -230,7 +230,7 @@ func (r *filaArbolRenderer) Layout(t fyne.Size) {
 	x += HuecoFilaArbol
 	der := t.Width - PRFilaArbol
 	if f.Mas != nil {
-		lado := ui.LadoIconoSM
+		lado := ui.SueloTactil(ui.LadoIconoSM)
 		f.Mas.Move(fyne.NewPos(der-lado, (t.Height-lado)/2))
 		f.Mas.Resize(fyne.NewSize(lado, lado))
 		der -= lado + HuecoFilaArbol

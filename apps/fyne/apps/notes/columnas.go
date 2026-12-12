@@ -227,7 +227,19 @@ func (m *Maquetado) columnas(bloques []Bloque, indice func(int) int, x, y, ancho
 // una celda, de otra columna o de un panel) desde (x, y) y con `ancho`: se leen aparte y
 // todo lo suyo cuenta como del bloque `i`.
 func (m *Maquetado) columnasOpacas(i int, b Bloque, x, y, ancho float32, v tema.Variante) float32 {
-	d := Leer(b.Crudo)
+	var d *Documento
+	if m.doc != nil {
+		if m.doc.opacos == nil {
+			m.doc.opacos = map[string]*Documento{}
+		}
+		d = m.doc.opacos[b.Crudo]
+		if d == nil {
+			d = Leer(b.Crudo)
+			m.doc.opacos[b.Crudo] = d
+		}
+	} else {
+		d = Leer(b.Crudo)
+	}
 	if len(d.Bloques) == 0 || !d.Bloques[0].Celda.Tabla.EsColumnas() {
 		return 0
 	}

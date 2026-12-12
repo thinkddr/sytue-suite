@@ -636,7 +636,7 @@ func (l *Lienzo) devolverFoco(c fyne.Canvas) {
 	if de == nil || c == nil || c.Focused() != de || l.vivas[a.nota.ID] != a {
 		return
 	}
-	c.Focus(a)
+	ui.Enfocar(c, a)
 }
 
 // igualNota dice si dos versiones de una nota se pintan igual y escriben igual: todo

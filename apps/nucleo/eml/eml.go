@@ -64,6 +64,9 @@ type Adjunto struct {
 	// `<img src="cid:…">`. Al componer, la que el HTML cita va DENTRO del cuerpo
 	// (`multipart/related`) y no como fichero; la que no cita, como un adjunto más.
 	CID string
+	// Inline indica que la parte llegó con `Content-Disposition: inline` (p. ej. una
+	// foto de iPhone Mail sin `Content-ID`, que se pinta debajo del texto).
+	Inline bool
 }
 
 // Mensaje es lo que se enseña de un correo: su texto, su HTML si lo trae, y sus adjuntos.
@@ -243,12 +246,22 @@ func (l *lector) parte(cabecera textproto.MIMEHeader, cuerpo io.Reader, nivel in
 	disposicion, dparams, _ := mime.ParseMediaType(cabecera.Get("Content-Disposition"))
 	nombre := nombreDe(dparams["filename"], params["name"])
 	esTexto := tipo == "text/plain" || tipo == "text/html"
+	faltaCuerpo := (tipo == "text/html" && l.html.Len() == 0) || (tipo == "text/plain" && l.texto.Len() == 0)
+	// Muchos clientes/pasarelas (Exchange, correos generados) ponen `name="body.html"` o
+	// `filename="..."` en la propia parte HTML/texto del cuerpo sin marcarla `attachment`.
+	// Si aún no tenemos cuerpo de ese tipo y la disposición no es `attachment`, es el cuerpo.
+	esTextoCuerpo := esTexto && disposicion != "attachment" && (nombre == "" || faltaCuerpo)
 	decoded := decodificar(cabecera.Get("Content-Transfer-Encoding"), cuerpo)
 	if l.ctx != nil {
 		decoded = lectorContexto{ctx: l.ctx, r: decoded}
 	}
-	if l.consumir != nil && (disposicion == "attachment" || nombre != "" || !esTexto) {
-		meta := Adjunto{Nombre: nombre, Tipo: tipo, CID: strings.Trim(strings.TrimSpace(cabecera.Get("Content-ID")), "<>")}
+	if l.consumir != nil && !esTextoCuerpo {
+		meta := Adjunto{
+			Nombre: nombre,
+			Tipo:   tipo,
+			CID:    strings.Trim(strings.TrimSpace(cabecera.Get("Content-ID")), "<>"),
+			Inline: disposicion == "inline",
+		}
 		if len(m.Adjuntos) < maxAdjuntos {
 			if err := l.consumir(l.ctx, meta, decoded); err != nil {
 				return err
@@ -258,7 +271,6 @@ func (l *lector) parte(cabecera textproto.MIMEHeader, cuerpo io.Reader, nivel in
 		_, err := io.Copy(io.Discard, decoded)
 		return err
 	}
-	esTextoCuerpo := esTexto && disposicion != "attachment" && nombre == ""
 	datos, err := l.leerDatosParte(decoded, esTextoCuerpo)
 	if err != nil && len(datos) == 0 {
 		return err
@@ -268,7 +280,13 @@ func (l *lector) parte(cabecera textproto.MIMEHeader, cuerpo io.Reader, nivel in
 	if !esTextoCuerpo {
 		if len(m.Adjuntos) < maxAdjuntos {
 			cid := strings.Trim(strings.TrimSpace(cabecera.Get("Content-ID")), "<>")
-			m.Adjuntos = append(m.Adjuntos, Adjunto{Nombre: nombre, Tipo: tipo, Datos: datos, CID: cid})
+			m.Adjuntos = append(m.Adjuntos, Adjunto{
+				Nombre: nombre,
+				Tipo:   tipo,
+				Datos:  datos,
+				CID:    cid,
+				Inline: disposicion == "inline",
+			})
 		}
 		return readErr
 	}

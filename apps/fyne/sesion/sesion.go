@@ -662,6 +662,12 @@ func (s *Suite) recibirURLPara(u *url.URL, aqui bool) {
 		s.mu.Unlock()
 	}
 	s.entregar(destino, u)
+	// En escritorio (p. ej. macOS vía `kAEGetURL` / `kAEOpenDocuments`, que no pasan por
+	// el enchufe Unix), un enlace recibido mientras la app vive oculta en la bandeja tiene
+	// que volver a mostrar su ventana.
+	if !aqui && s.app != nil && s.app.Driver() != nil && !s.app.Driver().Device().IsMobile() {
+		fyne.Do(func() { aparecer(s.app) })
+	}
 }
 
 // avisar llama a los apuntados en el hilo de la interfaz. Se llama SIN el cerrojo.

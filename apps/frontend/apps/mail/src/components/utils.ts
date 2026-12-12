@@ -1010,6 +1010,6 @@ export function hasRemoteContent(html: string): boolean {
   // `href` queda fuera a propósito: un enlace no descarga nada hasta que se pulsa.
   return (
     /\b(?:src|srcset|background|poster)\s*=\s*["']?\s*https?:\/\//i.test(html) ||
-    /url\(\s*["']?\s*https?:\/\//i.test(html)
+    /url\(\s*(?:["']|&quot;|&#0*34;|&#x0*22;|&#0*39;|&#x0*27;|&apos;)?\s*https?:\/\//i.test(html)
   );
 }

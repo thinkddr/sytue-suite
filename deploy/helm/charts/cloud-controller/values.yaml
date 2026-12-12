@@ -86,7 +86,7 @@ config:
     postgrest: postgrest/postgrest:v14.18@sha256:c7cd7e265a85b05248abf53f4473fcec7e327c282d0bd0cf60f1551996d09fcf
     # rclone (MIT) sustituye a MinIO Client: `mc` es AGPL-3.0 —prohibida por el
     # firewall clean-room— y MinIO lo archivó en noviembre de 2025.
-    rclone: rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
+    rclone: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
     # curl (licencia curl, permisiva): con esta imagen corre una tarea programada
     # que solo llama a una URL, sin obligar a nadie a empaquetar una imagen para
     # hacer un POST cada noche.

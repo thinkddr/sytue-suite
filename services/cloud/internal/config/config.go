@@ -328,7 +328,7 @@ func Load(defaultPort string) (Config, error) {
 		// código como el usuario que corre pg_dump— y otros tres del 2026-08-13.
 		ManagedPostgresImage:  l.GetDefault("MANAGED_POSTGRES_IMAGE", "postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42"),
 		ManagedPostgrestImage: l.GetDefault("MANAGED_POSTGREST_IMAGE", "postgrest/postgrest:v14.18@sha256:c7cd7e265a85b05248abf53f4473fcec7e327c282d0bd0cf60f1551996d09fcf"),
-		ManagedRcloneImage:    l.GetDefault("MANAGED_RCLONE_IMAGE", "rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466"),
+		ManagedRcloneImage:    l.GetDefault("MANAGED_RCLONE_IMAGE", "rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134"),
 
 		SMTPHost:     l.Get("SMTP_HOST"),
 		SMTPPort:     l.GetDefault("SMTP_PORT", "587"),

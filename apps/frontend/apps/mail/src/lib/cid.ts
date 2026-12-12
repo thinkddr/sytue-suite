@@ -39,29 +39,44 @@ export function resolverCidsEnLinea(
   });
   if (porCid.size === 0) return html;
 
-  // Solo dentro de un atributo `src`, y con la comilla que sea. Un `cid:` suelto
-  // en el texto del correo no es una referencia y no se toca.
-  return html.replace(
-    /(\ssrc\s*=\s*)(["']?)cid:([^"'\s>]+)\2/gi,
-    (entero, prefijo: string, comilla: string, cid: string) => {
-      // Viaja percent-encoded cuando lleva caracteres raros (RFC 2392).
-      let limpio = cid;
-      try {
-        limpio = decodeURIComponent(cid);
-      } catch {
-        /* un `%` suelto no es codificación: se usa tal cual */
-      }
-      const i = porCid.get(limpio.toLowerCase());
-      if (i === undefined) return entero;
-      const q = comilla || '"';
-      return `${prefijo}${q}${urlDe(i)}${q}`;
-    },
-  );
+  const resolver = (cid: string): string | null => {
+    let limpio = cid.trim().replace(/&amp;|&#0*38;|&#x0*26;/gi, '&');
+    try {
+      limpio = decodeURIComponent(limpio);
+    } catch {
+      /* un `%` suelto no es codificación: se usa tal cual */
+    }
+    const i = porCid.get(limpio.toLowerCase());
+    return i === undefined ? null : urlDe(i);
+  };
+
+  // Atributos de imagen/fondo (`src`, `background`, `poster`) y CSS `url(cid:…)`.
+  // Un `cid:` suelto en el texto del correo no es una referencia y no se toca.
+  return html
+    .replace(
+      /(\s(?:src|background|poster)\s*=\s*)(["']?)\s*cid:([^"'\s>]+)\s*\2/gi,
+      (entero, prefijo: string, comilla: string, cid: string) => {
+        const destino = resolver(cid);
+        if (destino === null) return entero;
+        const q = comilla || '"';
+        return `${prefijo}${q}${destino}${q}`;
+      },
+    )
+    .replace(
+      /url\(\s*(["']|&quot;|&#0*34;|&#x0*22;|&#0*39;|&#x0*27;|&apos;)?\s*cid:([^"')]+?)\s*(?:\1)?\s*\)/gi,
+      (entero, comilla: string | undefined, cid: string) => {
+        const limpia = cid.replace(/(?:&quot;|&#0*34;|&#x0*22;|&#0*39;|&#x0*27;|&apos;)+$/i, '');
+        const destino = resolver(limpia);
+        if (destino === null) return entero;
+        const q = comilla ?? '';
+        return `url(${q}${destino}${q})`;
+      },
+    );
 }
 
 /** Tipos que el navegador solo sabe decodificar como píxeles (los que el BFF
  *  acepta servir en línea). SVG fuera: puede llevar script. */
-const IMAGEN_SEGURA = /^image\/(jpeg|png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/;
+const IMAGEN_SEGURA = /^image\/(jpeg|jpg|pjpeg|png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/;
 
 /**
  * Las partes que hay que PINTAR en el cuerpo, no listar al pie.

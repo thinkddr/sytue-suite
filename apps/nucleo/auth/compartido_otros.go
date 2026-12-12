@@ -12,3 +12,8 @@ func guardarCuentaCompartida(string, Tokens) error  { return nil }
 func leerSecretoCompartido(string) ([]byte, error)  { return nil, nil }
 func guardarSecretoCompartido(string, []byte) error { return nil }
 func borrarSecretoCompartido(string) error          { return nil }
+
+func usaSecretoPrivadoApple() bool                    { return false }
+func leerSecretoPrivadoApple(string) ([]byte, error)  { return nil, nil }
+func guardarSecretoPrivadoApple(string, []byte) error { return nil }
+func borrarSecretoPrivadoApple(string) error          { return nil }

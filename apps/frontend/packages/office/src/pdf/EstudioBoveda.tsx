@@ -272,7 +272,14 @@ export function EstudioBoveda({
       : SOLO_SERVIDOR;
 
   return (
-    <div class="flex h-full min-h-0 w-full flex-col" data-estudio-boveda>
+    <div
+      class={
+        fuente
+          ? 'flex h-full min-h-0 w-full flex-col overflow-hidden'
+          : 'relative flex h-full min-h-0 w-full flex-col overflow-y-auto'
+      }
+      data-estudio-boveda
+    >
       {!fuente && (
         <div class="sytue-sheet-corners mx-auto flex w-full max-w-[var(--container-content,1280px)] shrink-0 flex-col gap-3 px-4 pt-6 pb-3 sm:px-6">
           <header class="flex flex-wrap items-center justify-between gap-3">

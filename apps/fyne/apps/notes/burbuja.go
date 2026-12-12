@@ -26,14 +26,24 @@ func (e *EditorNota) armarBurbuja() *flotante {
 	}
 	// Todos los de la burbuja son glifos propios (los de glyphs.tsx): sin icono del catálogo.
 	boton := func(glifo, rotulo, pista string, f func()) fyne.CanvasObject {
-		return e.botonDeOrden(glifo, iconos.Ninguno, rotulo, f).conPista(pista)
+		return e.botonDeOrden(glifo, iconos.Ninguno, rotulo, func() {
+			e.zona.pararSalidaMovil()
+			f()
+			e.reenfocar()
+		}).conPista(pista)
 	}
 	enlace := nuevoBotonBarra(EnlaceD, iconos.Ninguno, t("editor.linkTool", nil), nil)
-	enlace.AlPulsar = func() { llamar1(e.AlEnlazar, fyne.CanvasObject(enlace)) }
+	enlace.AlPulsar = func() {
+		e.zona.pararSalidaMovil()
+		llamar1(e.AlEnlazar, fyne.CanvasObject(enlace))
+	}
 	// Como la barra flotante de un editor de páginas: negrita, cursiva, el resto del
 	// formato en «Más formato» y el enlace; así cabe en un teléfono a 44 por botón.
 	mas := e.botonDeOrden(FormatoD, iconos.Ninguno, t("editor.moreFormatting", nil), nil)
-	mas.AlPulsar = func() { e.menuFormato(mas) }
+	mas.AlPulsar = func() {
+		e.zona.pararSalidaMovil()
+		e.menuFormato(mas)
+	}
 	formato := make([]fyne.CanvasObject, 0, 8)
 	formato = append(formato,
 		boton(NegritaD, t("editor.bold", nil), atajo(t("editor.bold", nil), ui.AtajoDelSistema("Ctrl+B")), func() { e.Orden("b", "") }),
@@ -63,7 +73,7 @@ func (e *EditorNota) armarBurbuja() *flotante {
 // conBurbuja dice si la burbuja se ve: con algo seleccionado en el cuerpo enfocado, y sin
 // el menú de «/» encima.
 func (e *EditorNota) conBurbuja() bool {
-	return e.haySeleccion() && e.zona.enfocado && e.menu == nil
+	return e.haySeleccion() && (e.zona.enfocado || e.zona.esperandoSalida) && e.menu == nil
 }
 
 // colocarFlotantes pone el menú de «/» bajo su barra y la burbuja encima de lo
@@ -77,7 +87,7 @@ func (e *EditorNota) colocarFlotantes(zona fyne.Position, ancho, alto float32) {
 			return 0, 0, 0, false
 		}
 		l := m.Lineas[i]
-		return zona.X + PXZonaEd + l.XDe(p.O), zona.Y + PYZonaEd + l.Y, zona.Y + PYZonaEd + l.Y + l.Alto, true
+		return zona.X + e.zona.pxIzq() + l.XDe(p.O), zona.Y + PYZonaEd + l.Y, zona.Y + PYZonaEd + l.Y + l.Alto, true
 	}
 	if e.menu != nil && e.menu.panel != nil {
 		if x, arriba, abajo, ok := en(e.menu.inicio); ok {

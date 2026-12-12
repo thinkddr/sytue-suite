@@ -53,6 +53,14 @@ describe('resolverCidsEnLinea', () => {
     const html = '<img src="cid:a">';
     expect(resolverCidsEnLinea(html, [{}, {}], url)).toBe(html);
   });
+
+  test('resuelve background="cid:..." y CSS url(cid:...)', () => {
+    const html =
+      '<table background="cid:fondo"><tr><td style="background-image: url(cid:hero)"></td></tr></table>';
+    const r = resolverCidsEnLinea(html, [{ cid: 'fondo' }, { cid: 'hero' }], url);
+    expect(r).toContain('background="/mail/api/attachments?emailId=E1&index=0"');
+    expect(r).toContain('url(/mail/api/attachments?emailId=E1&index=1)');
+  });
 });
 
 describe('imagenesEnLinea', () => {

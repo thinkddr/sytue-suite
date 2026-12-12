@@ -116,7 +116,7 @@ func TestLaCasillaDeUnaTareaSeMarcaEscribiendo(t *testing.T) {
 			casilla = a
 		}
 	}
-	ed.zona.Tapped(&fyne.PointEvent{Position: fyne.NewPos(PXZonaEd+casilla.X+4, PYZonaEd+casilla.Y+4)})
+	ed.zona.Tapped(&fyne.PointEvent{Position: fyne.NewPos(ed.zona.pxIzq()+casilla.X+4, PYZonaEd+casilla.Y+4)})
 	if got := ed.HTML(); !strings.Contains(got, `checked`) {
 		t.Errorf("pulsar la casilla deja %q", got)
 	}

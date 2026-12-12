@@ -35,10 +35,13 @@ const volver = volverA(Astro.url.searchParams.get('volver'));
 const locale = Astro.locals.locale;
 const t = docsT(locale);
 const nombre = path ? (path.split('/').filter(Boolean).pop() ?? path) : t('pdf.open.title');
+const claseMarco = path
+  ? 'h-[calc(100dvh-var(--spacing-topbar)-var(--sytue-sheet-gap,0px)-var(--sytue-safe-bottom,0px))] min-h-0 overflow-hidden'
+  : 'min-h-[calc(100dvh-var(--spacing-topbar)-var(--sytue-sheet-gap,0px)-var(--sytue-safe-bottom,0px))]';
 ---
 
 <AppLayout title={`${nombre} — ${t('pdf.title')}`} producto="pdf">
-  <div class="h-[calc(100dvh-var(--spacing-topbar)-var(--sytue-sheet-gap,0px)-var(--sytue-safe-bottom,0px))] min-h-0">
+  <div class={claseMarco}>
     {path ? (
       <EstudioPdf
         client:only="preact"

@@ -137,6 +137,7 @@ func (e *EditorNota) accionesBarra() []accionBarra {
 		{clave: "buscar", grupo: grupoHerramientas, prioridad: prioHerramienta, icono: iconos.Buscar, rotulo: t("editor.find"), teclas: ui.AtajoDelSistema("Ctrl+F"), abre: true, pulsar: func(fyne.CanvasObject) { e.abrirBuscador() }},
 		{clave: "anchoCompleto", grupo: grupoHerramientas, prioridad: prioHerramienta, icono: iconos.AjustarAncho, rotulo: t("editor.fullWidth"), pulsar: func(fyne.CanvasObject) { llamar0(e.AlAncho) }, disponible: func() bool { return e.AlAncho != nil }},
 		{clave: "atajos", grupo: grupoHerramientas, prioridad: prioHerramienta, icono: iconos.Teclado, rotulo: t("editor.shortcuts"), teclas: ui.AtajoDelSistema("Ctrl+/"), abre: true, soloTeclado: true, pulsar: func(fyne.CanvasObject) { e.verAtajos() }},
+		{clave: "hecho", grupo: grupoHerramientas, prioridad: prioEsencial, icono: iconos.Tic, rotulo: t("common.done"), abre: true, disponible: func() bool { return ui.EsTactil() && e.AlTerminar != nil }, pulsar: func(fyne.CanvasObject) { llamar0(e.AlTerminar) }},
 	}
 }
 
@@ -259,7 +260,10 @@ func (e *EditorNota) nuevaBarraEd(acciones []accionBarra) *barraEd {
 	b := &barraEd{e: e, seps: map[grupoBarra]*separadorEd{}}
 	b.fondo, b.filete = canvas.NewRectangle(color.NRGBA{}), canvas.NewRectangle(color.NRGBA{})
 	b.mas = nuevoBotonBarra("", iconos.Puntos, e.tr.T("editor.more", nil), nil)
-	b.mas.AlPulsar = func() { b.menuMas() }
+	b.mas.AlPulsar = func() {
+		e.zona.pararSalidaMovil()
+		b.menuMas()
+	}
 	b.masObj = b.mas.conPista(b.mas.Rotulo)
 	for _, a := range acciones {
 		b.poner(a)
@@ -287,6 +291,9 @@ func (b *barraEd) poner(a accionBarra) {
 		bt = nuevoBotonBarra(a.glifo, a.icono, a.rotulo, nil)
 	}
 	bt.AlPulsar = func() {
+		if a.clave != "hecho" {
+			e.zona.pararSalidaMovil()
+		}
 		a.pulsar(bt)
 		if !a.abre {
 			e.reenfocar()
@@ -460,7 +467,7 @@ func (e *EditorNota) disparadorDe(clave string) fyne.CanvasObject {
 // que se abren escribiendo («/» → «Símbolo…») o por un atajo sin barra a la vista.
 func (e *EditorNota) anclaCursor() fyne.CanvasObject {
 	x, arriba, alto := e.zona.cajaCursor()
-	a := e.zona.anclaEn(fyne.NewPos(PXZonaEd+x, PYZonaEd+arriba))
+	a := e.zona.anclaEn(fyne.NewPos(e.zona.pxIzq()+x, PYZonaEd+arriba))
 	a.Resize(fyne.NewSize(1, alto))
 	return a
 }

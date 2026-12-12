@@ -30,8 +30,47 @@ var puedeCompartirApple = sync.OnceValue(func() bool {
 	return C.sytue_llavero_autorizado(grupo) != 0
 })
 
+var puedePrivadoApple = sync.OnceValue(func() bool {
+	if !puedeCompartirApple() {
+		return false
+	}
+	own, err := grupoPrivadoApple()
+	if err != nil || own == "" {
+		return false
+	}
+	grupo := C.CString(own)
+	defer C.free(unsafe.Pointer(grupo))
+	return C.sytue_llavero_autorizado(grupo) != 0
+})
+
 func cuentaCompartida(cuenta string) bool {
 	return (enGrupoSuite(cuenta) || cuentaRecuperacionAlmacen(cuenta)) && puedeCompartirApple()
+}
+
+func usaSecretoPrivadoApple() bool { return puedePrivadoApple() }
+
+func leerSecretoPrivadoApple(cuenta string) ([]byte, error) {
+	datos, err := leerDatosApple(cuenta, "")
+	if err != nil || datos != nil {
+		return datos, err
+	}
+	// Migrar secretos previos del llavero de ficheros (DMG antiguos) al llavero de
+	// protección de datos para que DMG y Mac App Store compartan el mismo almacén.
+	datos, err = leerSecretoLegado(cuenta)
+	if err == nil && len(datos) > 0 {
+		if errMig := guardarDatosApple(cuenta, "", datos); errMig != nil {
+			slog.Warn("auth: se conserva el secreto previo; no se pudo migrar al llavero de datos", "error", errMig)
+		}
+	}
+	return datos, err
+}
+
+func guardarSecretoPrivadoApple(cuenta string, datos []byte) error {
+	return guardarDatosApple(cuenta, "", datos)
+}
+
+func borrarSecretoPrivadoApple(cuenta string) error {
+	return borrarDatosApple(cuenta, "")
 }
 
 func cargarCuentaCompartida(cuenta string) (Tokens, error) {

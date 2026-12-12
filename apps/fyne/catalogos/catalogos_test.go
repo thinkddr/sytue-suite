@@ -356,11 +356,13 @@ var literalesQueNoSonClaves = map[string]bool{
 	// El orden de la libreta de Contacts (`contactos/orden.go`), «ordenar por
 	// apellido», como el `localStorage` de la web (`client/orden.ts`).
 	"sytue.contacts.orden": true,
-	// «Deshacer el envío» y «Lectura» de Mail en este dispositivo
-	// (`apps/mail/preferencias.go`), con las claves del `localStorage` de la web
-	// (`client/ajustesDelDispositivo.ts`): se guardan, no se traducen.
-	"sytue.mail.undoSend": true,
-	"sytue.mail.lectura":  true,
+	// «Deshacer el envío», «Lectura» y remitentes de confianza de Mail en este dispositivo
+	// (`apps/mail/preferencias.go`, `secciones/mail/imagenes_remotas.go`), con las claves
+	// del `localStorage` de la web (`client/ajustesDelDispositivo.ts`): se guardan, no se
+	// traducen.
+	"sytue.mail.undoSend":       true,
+	"sytue.mail.lectura":        true,
+	"sytue.mail.trustedSenders": true,
 	// Tipos de aviso del Hub (`sesion/actualizar.go`, `ui/barraavisos.go`): se mandan o
 	// se comparan con el `type`; el título sale de `notifications.kind.<tipo>`.
 	"one.update.available":  true,

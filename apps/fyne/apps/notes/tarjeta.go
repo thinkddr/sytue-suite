@@ -362,11 +362,21 @@ func (t *Tarjeta) medible() bool {
 }
 
 // invalidarAltura borra los altos recordados de la tarjeta cuando su cuerpo cambia de
-// altura al leer (p. ej. al abrir o cerrar un desplegable) y pide recolocarla.
+// altura al leer (p. ej. al abrir o cerrar un desplegable) y recoloca sus hijos incluso
+// si el desplazador padre no cambia de alto total (sin eso Prosa queda congelada en la
+// altura anterior y lo desplegado queda fuera de su caja de pulsación).
 func (t *Tarjeta) invalidarAltura() {
 	t.medidas = nil
 	if t.render != nil && t.render.t == t {
 		t.render.altos = nil
+		if w := t.Size().Width; w > 0 {
+			h := MedidaTarjetaNota(t, w).Height
+			if t.Llenar && t.Size().Height > h {
+				h = t.Size().Height
+			}
+			t.Resize(fyne.NewSize(w, h))
+			t.render.Layout(t.Size())
+		}
 	}
 	t.Refresh()
 }
@@ -478,7 +488,11 @@ func (r *tarjetaRenderer) rehacerHijos(v tema.Variante) {
 	r.altos = nil
 	r.izq, r.titulo, r.der, t.mas = t.cabecera(v)
 	r.cuerpo, r.pie = t.cuerpo(v), t.pie(v)
-	t.prosa, _ = r.cuerpo.(*Prosa)
+	if p, ok := r.cuerpo.(*Prosa); ok {
+		t.prosa = p
+	} else {
+		t.prosa, _ = r.titulo.(*Prosa)
+	}
 	r.objetos = r.objetos[:cantidadFija(r)]
 	for _, p := range r.izq {
 		r.objetos = append(r.objetos, p.o)
@@ -1401,7 +1415,7 @@ func (a *asaArrastre) Dragged(e *fyne.DragEvent) {
 	t := a.t
 	if !t.arrastrando {
 		if c := fyne.CurrentApp().Driver().CanvasForObject(a); c != nil {
-			c.Focus(a)
+			ui.Enfocar(c, a)
 		}
 		t.arrastrando, t.arrastre = true, t.Position()
 		t.inicioArrastre = t.Position()
@@ -1460,7 +1474,7 @@ func velo(c color.NRGBA, f float32) color.NRGBA { return tokens.ConAlfa(c, float
 // edición» ni botón de lápiz, que es la decisión de la web.
 func (t *Tarjeta) Tapped(*fyne.PointEvent) {
 	if c := fyne.CurrentApp().Driver().CanvasForObject(t); c != nil {
-		c.Focus(t)
+		ui.Enfocar(c, t)
 	}
 	llamar0(t.AlSeleccionar)
 }

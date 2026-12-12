@@ -8,6 +8,7 @@
   },
   "overrides": {
     "cross-spawn": "7.1.2",
+    "css-what": "8.1.0",
     "handlebars": "4.7.10",
     "http-cache-semantics": "4.3.0",
     "markdown-it": "15.0.3",

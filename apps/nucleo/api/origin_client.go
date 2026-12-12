@@ -2,8 +2,11 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
@@ -107,4 +110,134 @@ func dialPublicHTTPS(ctx context.Context, network, address string) (net.Conn, er
 		}
 	}
 	return nil, ErrExternalOrigin
+}
+
+// FetchPublicHTTPSImage descarga una imagen rasterizada desde una URL pública HTTPS
+// (puerto 443, sin credenciales ni IP privadas/reservadas), revalidando cada salto de
+// redirección (hasta 6) y comprobando el formato rasterizado por firma binaria (sin SVG).
+// Reutiliza PublicHTTPSOrigin y dialPublicHTTPS para no duplicar la validación anti-SSRF.
+func FetchPublicHTTPSImage(ctx context.Context, rawURL string, maxBytes int64) ([]byte, error) {
+	if maxBytes <= 0 {
+		maxBytes = 10 << 20
+	}
+	const maxRedirects = 6
+	client, err := newPublicImageHTTPClient()
+	if err != nil {
+		return nil, err
+	}
+	actual := strings.TrimSpace(rawURL)
+	for salto := 0; salto <= maxRedirects; salto++ {
+		u, err := validatePublicHTTPSImageURL(actual)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := doPublicImageRequest(ctx, client, u.String())
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+			actual, err = nextImageRedirect(u, resp, salto, maxRedirects)
+			if err != nil {
+				return nil, err
+			}
+			continue
+		}
+		return readRasterImageResponse(resp, maxBytes)
+	}
+	return nil, fmt.Errorf("api: demasiadas redirecciones al bajar imagen")
+}
+
+func newPublicImageHTTPClient() (*http.Client, error) {
+	transport, ok := Transporte.(*http.Transport)
+	if !ok {
+		return nil, ErrExternalOrigin
+	}
+	t := transport.Clone()
+	t.Proxy = nil
+	t.DialContext = dialPublicHTTPS
+	return &http.Client{
+		Transport:     t,
+		Timeout:       15 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}, nil
+}
+
+func validatePublicHTTPSImageURL(raw string) (*url.URL, error) {
+	if _, err := PublicHTTPSOrigin(raw); err != nil {
+		return nil, err
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Port() != "" && u.Port() != "443") {
+		return nil, ErrExternalOrigin
+	}
+	return u, nil
+}
+
+func doPublicImageRequest(ctx context.Context, client *http.Client, target string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, http.NoBody)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "image/webp,image/png,image/jpeg,image/gif,image/bmp,*/*;q=0.1")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; SytueMail/1.0)")
+	return client.Do(req)
+}
+
+func nextImageRedirect(u *url.URL, resp *http.Response, salto, maxRedirects int) (string, error) {
+	loc := resp.Header.Get("Location")
+	_ = resp.Body.Close()
+	if loc == "" || salto == maxRedirects {
+		return "", fmt.Errorf("api: demasiadas redirecciones al bajar imagen")
+	}
+	next, err := u.Parse(loc)
+	if err != nil {
+		return "", ErrExternalOrigin
+	}
+	return next.String(), nil
+}
+
+func readRasterImageResponse(resp *http.Response, maxBytes int64) ([]byte, error) {
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("api: imagen remota devolvió %d", resp.StatusCode)
+	}
+	ct := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
+	if ct == "image/svg+xml" {
+		return nil, fmt.Errorf("api: formato de imagen no admitido: %s", ct)
+	}
+	if resp.ContentLength > maxBytes {
+		return nil, fmt.Errorf("api: imagen demasiado grande")
+	}
+	datos, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(datos)) > maxBytes {
+		return nil, fmt.Errorf("api: imagen demasiado grande")
+	}
+	if !esImagenRaster(datos) {
+		return nil, fmt.Errorf("api: contenido remoto no es una imagen rasterizada")
+	}
+	return datos, nil
+}
+
+func esImagenRaster(datos []byte) bool {
+	if len(datos) < 3 {
+		return false
+	}
+	switch {
+	case len(datos) >= 8 && bytes.Equal(datos[:8], []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}):
+		return true // PNG
+	case datos[0] == 0xff && datos[1] == 0xd8 && datos[2] == 0xff:
+		return true // JPEG
+	case len(datos) >= 6 && (bytes.Equal(datos[:6], []byte("GIF87a")) || bytes.Equal(datos[:6], []byte("GIF89a"))):
+		return true // GIF
+	case len(datos) >= 12 && bytes.Equal(datos[:4], []byte("RIFF")) && bytes.Equal(datos[8:12], []byte("WEBP")):
+		return true // WebP
+	case datos[0] == 'B' && datos[1] == 'M':
+		return true // BMP
+	case len(datos) >= 4 && bytes.Equal(datos[:4], []byte{0x00, 0x00, 0x01, 0x00}):
+		return true // ICO
+	}
+	return false
 }

@@ -37,12 +37,15 @@ import (
 
 // estiloCelda es lo que una celda pinta además de su texto.
 type estiloCelda struct {
-	fondo, tinta string // hexadecimales heredados; vacío, ninguno
-	alinear      string
-	cabecera     bool
-	borde        float32
-	colorBorde   color.NRGBA
-	relleno      [4]float32 // arriba, derecha, abajo, izquierda
+	fondo, tinta   string // colores CSS heredados; vacío, ninguno
+	fuente, tamano string
+	negrita        bool
+	cursiva        bool
+	alinear        string
+	cabecera       bool
+	borde          float32
+	colorBorde     color.NRGBA
+	relleno        [4]float32 // arriba, derecha, abajo, izquierda
 	// fondoToken y bordeToken son el fondo y la rejilla que pone el tema (no el `style`):
 	// el `data-fondo` de la celda, el `bg-subtle` de la cabecera y el pelo `border`.
 	fondoToken string
@@ -98,14 +101,33 @@ func estiloCeldaDe(t *Tabla, f, c int) estiloCelda {
 	celda := t.Filas[f].Celdas[c]
 	e := estiloCelda{
 		fondo: heredado(t, f, c, "background-color"), tinta: heredado(t, f, c, "color"),
+		fuente: heredado(t, f, c, "font-family"), tamano: heredado(t, f, c, "font-size"),
 		alinear: heredado(t, f, c, "text-align"), cabecera: celda.Cabecera,
+	}
+	switch strings.ToLower(heredado(t, f, c, "font-weight")) {
+	case "bold", "bolder", "600", "700", "800", "900":
+		e.negrita = true
+	}
+	switch strings.ToLower(heredado(t, f, c, "font-style")) {
+	case "italic", "oblique":
+		e.cursiva = true
 	}
 	// La cabecera, a la izquierda salvo que ella misma diga otra cosa: la web la pinta
 	// con `.sytue-prose th { text-left }`, que pisa lo que herede de la fila o la tabla.
 	if e.cabecera {
 		e.alinear = propiedad(attr(celda.Atributos, "style"), "text-align")
 	}
-	propio := attr(celda.Atributos, "style")
+	aplicarBordeYRellenoCelda(&e, t, attr(celda.Atributos, "style"))
+	switch f := fondoDe(celda); {
+	case f != "":
+		e.fondoToken, _ = coloresEstado(f)
+	case e.cabecera && e.fondo == "":
+		e.fondoToken = "bg-subtle"
+	}
+	return e
+}
+
+func aplicarBordeYRellenoCelda(e *estiloCelda, t *Tabla, propio string) {
 	// `border: 1px solid #d4d0c8`: el grueso y el color, que es lo que escribe la barra.
 	for tok := range strings.FieldsSeq(propiedad(propio, "border")) {
 		if strings.HasSuffix(tok, "px") {
@@ -116,17 +138,15 @@ func estiloCeldaDe(t *Tabla, f, c int) estiloCelda {
 	}
 	// Sin borde ni relleno propios (toda tabla guardada: el saneador quita el `style`),
 	// los del tema: la rejilla en `border` y `px-2 py-1`, para que las columnas se lean.
-	if propiedad(propio, "border") == "" {
+	// En correos HTML las tablas de maquetación vienen con `border="0"` y/o
+	// `cellpadding="0"`: ahí no se añade la rejilla gris forzada.
+	sinBordeTabla := strings.TrimSpace(attr(t.Atributos, "border")) == "0"
+	sinRellenoTabla := strings.TrimSpace(attr(t.Atributos, "cellpadding")) == "0"
+	if propiedad(propio, "border") == "" && !sinBordeTabla {
 		e.borde, e.bordeToken = tema.Borde, true
 	}
-	if propiedad(propio, "padding") == "" {
+	if propiedad(propio, "padding") == "" && !sinRellenoTabla {
 		e.relleno = [4]float32{pyCeldaTabla, pxCeldaTabla, pyCeldaTabla, pxCeldaTabla}
-	}
-	switch f := fondoDe(celda); {
-	case f != "":
-		e.fondoToken, _ = coloresEstado(f)
-	case e.cabecera && e.fondo == "":
-		e.fondoToken = "bg-subtle"
 	}
 	// `padding` con uno, dos, tres o cuatro valores, como en CSS.
 	if v := strings.Fields(propiedad(propio, "padding")); len(v) > 0 {
@@ -145,7 +165,6 @@ func estiloCeldaDe(t *Tabla, f, c int) estiloCelda {
 		}
 		e.relleno = r
 	}
-	return e
 }
 
 // tramo es un atributo numérico de una celda (`colspan`, `rowspan`): 1 si no lo trae.
@@ -226,6 +245,18 @@ func docDeCelda(bloques []Bloque, p celdaPuesta) *Documento {
 			}
 			if tr.Color == "" && tr.Enlace == "" {
 				tr.Color = p.estilo.tinta
+			}
+			if tr.Tamano == "" && p.estilo.tamano != "" {
+				tr.Tamano = p.estilo.tamano
+			}
+			if tr.Fuente == "" && p.estilo.fuente != "" {
+				tr.Fuente = p.estilo.fuente
+			}
+			if p.estilo.negrita {
+				tr.NegritaCSS = true
+			}
+			if p.estilo.cursiva {
+				tr.CursivaCSS = true
 			}
 		}
 		d.Bloques = append(d.Bloques, b)

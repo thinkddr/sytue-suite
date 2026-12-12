@@ -399,7 +399,12 @@ func (v *viva) desactivar() {
 // principal con su clave, "one"). Se llama en el hilo de la interfaz y la monta AQUÍ,
 // sin esperar: al volver, la sesión le da lo que esperaba en su cola a los receptores
 // que apuntó al montarse.
-func (h *anfitrion) alLlegar(producto string) { h.irA(producto) }
+func (h *anfitrion) alLlegar(producto string) {
+	h.irA(producto)
+	if !h.a.Driver().Device().IsMobile() {
+		sesion.MostrarVentana(h.w)
+	}
+}
 
 // alSoltar: lo soltado en la ventana es de la sección al frente, si lo recoge.
 func (h *anfitrion) alSoltar(p fyne.Position, uris []fyne.URI) {

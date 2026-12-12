@@ -75,10 +75,12 @@ func fotoConRastro(t *testing.T, f *fototeca.Fototeca) (api.Photo, []traza) {
 }
 
 // sigue dice qué de rastro sigue en la base de dir o en su diario, y dónde; vacío si
-// nada.
+// nada. Lee primero el diario (-wal) y después la base: si un vaciado concurrente
+// mueve páginas del diario a la base entre ambas lecturas, leer al revés podría perder
+// un dato ya confirmado.
 func sigue(t *testing.T, dir string, rastro []traza) string {
 	t.Helper()
-	for _, fichero := range []string{fototeca.Fichero, fototeca.Fichero + "-wal"} {
+	for _, fichero := range []string{fototeca.Fichero + "-wal", fototeca.Fichero} {
 		raw, err := os.ReadFile(filepath.Join(dir, fichero))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue

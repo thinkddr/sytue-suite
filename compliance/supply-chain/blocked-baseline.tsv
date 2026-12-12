@@ -92,7 +92,6 @@ go.dev	deploy/upstream-reconstruidas/cert-manager-startupapicheck/Dockerfile
 go.dev	deploy/upstream-reconstruidas/cert-manager-webhook-scaleway/Dockerfile
 go.dev	deploy/upstream-reconstruidas/cert-manager-webhook/Dockerfile
 go.dev	deploy/upstream-reconstruidas/crane/Dockerfile
-go.dev	deploy/upstream-reconstruidas/livekit/Dockerfile
 go.dev	deploy/upstream-reconstruidas/managed-postgres/Dockerfile
 go.dev	deploy/upstream-reconstruidas/prometheus-adapter/Dockerfile
 go.dev	deploy/upstream-reconstruidas/synapse/Dockerfile

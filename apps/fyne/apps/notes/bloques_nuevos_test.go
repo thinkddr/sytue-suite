@@ -12,6 +12,8 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/driver/mobile"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -505,5 +507,150 @@ func TestLaBarraVaPegadaAlTeclado(t *testing.T) {
 	ed.zona.dejarTeclado()
 	if slices.Contains(ed.portal.c.Objects, fyne.CanvasObject(ed.barra)) || !slices.Contains(ed.barras(), fyne.CanvasObject(ed.barra)) {
 		t.Fatal("sin teclado, la barra no vuelve arriba")
+	}
+}
+
+// TestAsaBloqueNoSeCortaYArrastraTrasMouseDownYMouseOut comprueba que el asa vive dentro
+// del carril izquierdo [4, 24] sin cortarse ni tocar el texto en 32 px, que pulsarla fija
+// el bloque aunque el ratón salga 1 px antes del umbral de arrastre, y que las tablas y
+// las reglas `<hr>` también tienen asa.
+func TestAsaBloqueNoSeCortaYArrastraTrasMouseDownYMouseOut(t *testing.T) {
+	test.NewTempApp(t)
+	defer ui.TactilDePrueba(false)()
+	ed := editorNotas(t, `<p>uno</p><hr/><table><tbody><tr><td>c1</td><td>c2</td></tr></tbody></table><p>dos</p>`)
+	w := test.NewWindow(ed)
+	defer w.Close()
+	w.Resize(fyne.NewSize(500, 400))
+
+	if ed.zona.pxIzq() != PXZonaEdAsa {
+		t.Fatalf("pxIzq = %v; quiero %v", ed.zona.pxIzq(), PXZonaEdAsa)
+	}
+	for _, b := range []int{0, 1, 2} {
+		pos, ok := ed.zona.cajaAsa(b)
+		if !ok {
+			t.Fatalf("el bloque %d no tiene asa", b)
+		}
+		if pos.X < 4 || pos.X+anchoAsaBloque > ed.zona.pxIzq()-4 {
+			t.Fatalf("asa del bloque %d fuera del carril seguro: x=%v..%v, pxIzq=%v", b, pos.X, pos.X+anchoAsaBloque, ed.zona.pxIzq())
+		}
+	}
+
+	// MouseDown en el asa del bloque 0, seguido de MouseOut (p. ej. 1 px a la izquierda)
+	// antes de superar el umbral de arrastre: el arrastre debe seguir moviendo el bloque 0.
+	asa0, _ := ed.zona.cajaAsa(0)
+	inicio := asa0.Add(fyne.NewPos(anchoAsaBloque/2, altoAsaBloque/2))
+	ed.zona.MouseMoved(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: inicio}})
+	if ed.zona.encima != 0 || !ed.zona.sobreAsa {
+		t.Fatalf("hover en el asa: encima=%d sobreAsa=%v", ed.zona.encima, ed.zona.sobreAsa)
+	}
+	ed.zona.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: inicio}, Button: desktop.MouseButtonPrimary})
+	ed.zona.MouseOut()
+	if ed.zona.asaPulsada != 0 || ed.zona.encima != 0 {
+		t.Fatalf("MouseOut borró el asa pulsada: asaPulsada=%d encima=%d", ed.zona.asaPulsada, ed.zona.encima)
+	}
+	ultimo := ed.zona.maquetado().Bloques[len(ed.doc.Bloques)-1]
+	fin := fyne.NewPos(inicio.X, PYZonaEd+ultimo.Y+ultimo.Alto-1)
+	ed.zona.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fin}, Dragged: fyne.NewDelta(fin.X-inicio.X, fin.Y-inicio.Y)})
+	ed.zona.DragEnd()
+	if got := ed.HTML(); !strings.HasSuffix(got, `<p>uno</p>`) {
+		t.Fatalf("arrastrar el bloque 0 tras MouseOut dejó %s", got)
+	}
+}
+
+// TestEditorMovilTecladoScrollYSalida comprueba las correcciones móviles del editor:
+// implementa mobile.Keyboardable, el arrastre desplaza la página en vez de seleccionar,
+// perder el foco en táctil conserva la barra durante el toque y cierra al tocar fuera.
+func TestEditorMovilTecladoScrollYSalida(t *testing.T) {
+	test.NewTempApp(t)
+	defer ui.MovilDePrueba(true)()
+	defer ui.TactilDePrueba(true)()
+
+	ed := editorNotas(t, `<p>primera linea</p><p>segunda linea</p>`)
+	if _, ok := fyne.Focusable(ed.zona).(mobile.Keyboardable); !ok {
+		t.Fatal("zonaEdicion debe implementar mobile.Keyboardable")
+	}
+	var terminada bool
+	ed.AlTerminar = func() { terminada = true }
+	ed.portal = nuevoPortal()
+	var scrolled []float32
+	pag := &scrollTestNotes{alDesplazar: func(dy float32) { scrolled = append(scrolled, dy) }}
+	ed.Pagina = func() fyne.Scrollable { return pag }
+	w := test.NewWindow(container.NewStack(container.NewVBox(ed), ed.portal.c))
+	defer w.Close()
+	w.Resize(fyne.NewSize(390, 800))
+
+	ed.zona.FocusGained()
+	ed.ponerTeclado(280)
+	// Arrastrar verticalmente en táctil desplaza la página y no crea selección.
+	ed.zona.Dragged(&fyne.DragEvent{
+		PointEvent: fyne.PointEvent{Position: fyne.NewPos(100, 50)},
+		Dragged:    fyne.NewDelta(0, -40),
+	})
+	if len(scrolled) != 1 || scrolled[0] != -40 || ed.haySeleccion() {
+		t.Fatalf("arrastre táctil: scrolled=%v haySeleccion=%v", scrolled, ed.haySeleccion())
+	}
+
+	// En tapDownAt móvil, FocusLost mantiene la barra en el portal (no la arranca bajo el dedo).
+	ed.zona.FocusLost()
+	if !ed.enTeclado() {
+		t.Fatal("FocusLost en móvil arrancó la barra pegada al teclado antes de Tapped")
+	}
+	// Si nadie recupera el foco (toque fuera), comprobarSalidaMovil cierra la edición.
+	ed.zona.comprobarSalidaMovil()
+	if !terminada {
+		t.Fatal("comprobarSalidaMovil no salió del modo edición al tocar fuera (f == nil)")
+	}
+}
+
+type scrollTestNotes struct{ alDesplazar func(float32) }
+
+func (s *scrollTestNotes) Scrolled(e *fyne.ScrollEvent) {
+	if s.alDesplazar != nil {
+		s.alDesplazar(e.Scrolled.DY)
+	}
+}
+
+// TestExpandirEnLecturaRedimensionaTarjetaYRespondeAlRelleno comprueba que tocar en el
+// relleno superior/lateral de un desplegable cerrado lo despliega en vez de entrar en
+// edición, y que Tarjeta.invalidarAltura redimensiona Prosa aunque el desplazador no crezca.
+func TestExpandirEnLecturaRedimensionaTarjetaYRespondeAlRelleno(t *testing.T) {
+	test.NewTempApp(t)
+	defer ui.TactilDePrueba(true)()
+	n := Nota{
+		ID:        "n1",
+		Tipo:      "text",
+		Contenido: `<details data-expandir=""><summary>Pulsa</summary><p>oculto uno</p><p>oculto dos</p></details>`,
+		Doc:       Leer(`<details data-expandir=""><summary>Pulsa</summary><p>oculto uno</p><p>oculto dos</p></details>`),
+	}
+	var entroEnEdicion bool
+	tar := NuevaTarjeta(trInterno(t), n)
+	tar.AlEditar = func() { entroEnEdicion = true }
+	w := test.NewWindow(tar)
+	defer w.Close()
+	w.Resize(fyne.NewSize(360, 400))
+
+	if tar.prosa == nil {
+		t.Fatal("tarjeta sin prosa")
+	}
+	altoAntes := tar.prosa.Size().Height
+	var cab Adorno
+	for _, a := range tar.prosa.maq.Adornos {
+		if a.Tipo == adornoCabecera {
+			cab = a
+		}
+	}
+	if cab.caja == nil {
+		t.Fatal("sin adornoCabecera")
+	}
+	// Toque en el borde izquierdo/superior (relleno de la caja, fuera del rectángulo estricto del texto).
+	tar.prosa.Tapped(&fyne.PointEvent{Position: fyne.NewPos(cab.X-pxCaja+2, cab.Y-pyCaja+2)})
+	if entroEnEdicion {
+		t.Fatal("tocar el borde del desplegable abrió edición en vez de expandir")
+	}
+	if !n.Doc.abiertaAlLeer(cab.caja) {
+		t.Fatal("el desplegable no se abrió al tocar su relleno")
+	}
+	if tar.prosa.Size().Height <= altoAntes {
+		t.Fatalf("Prosa no creció tras expandir: antes=%v después=%v", altoAntes, tar.prosa.Size().Height)
 	}
 }

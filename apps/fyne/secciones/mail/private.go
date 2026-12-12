@@ -268,11 +268,12 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 //     Contactos», sobre la libreta de la cuenta (`libretas`, libreta.go): la del
 //     servicio de Contacts mientras su fuente siga en `legacy`, como la web, y la de
 //     Matrix en cuanto no. Hasta que está abierta, el buzón no lee ni da de alta nada.
-//   - El lector con formato (`ConFormato`): el HTML del correo se pinta con su maqueta,
-//     saneado (sin scripts ni formularios) y con las imágenes incrustadas (`cid:`) del
-//     propio mensaje, ya descifrado. Las remotas siguen bloqueadas, y sin «Mostrar
-//     imágenes»: falta un proxy nativo que las traiga sin dar la IP de quien lee. Sin
-//     esto, todo correo se leía en texto plano.
+//   - El lector con formato (`ConFormato` + `ConImagenesRemotas`): el HTML del correo se
+//     pinta con su maqueta, saneado (sin scripts ni formularios, con los `<style>` y
+//     atributos clásicos traducidos a estilo en línea) y con las imágenes incrustadas
+//     (`cid:` y `data:image/*`) del propio mensaje. Las remotas siguen bloqueadas por
+//     defecto y se cargan al pulsar «Mostrar imágenes» (o siempre por remitente en este
+//     dispositivo) con validación anti-SSRF HTTPS pública.
 //   - El asistente de Sytue AI del redactor (`Asistir`), como en la web. Ojo: manda lo
 //     escrito —en una respuesta, con la cita del correo recibido ya descifrado— al
 //     servicio de IA, que se lo pasa a un proveedor de modelos. Es la persona quien lo
@@ -322,7 +323,8 @@ func motivoDriveMail(err error) string {
 }
 
 func nuevoBuzon(s *sesion.Suite, application fyne.App, screen *mailUI.Pantalla, service mailUI.Servicio, cuenta cifrado.Cuenta, libreta *libretas, drive driveDeLaBoveda) *mailUI.Buzon {
-	box := mailUI.NuevoBuzon(screen, service).ConFormato()
+	prefs := s.PorPersona()
+	box := mailUI.NuevoBuzon(screen, service).ConFormato().ConImagenesRemotas(nuevasImagenesRemotas(prefs))
 	if drive != nil {
 		box.ConDriveCifrado(func(ctx context.Context) (*api.Drive, error) {
 			return drive.Abierto(ctx, cuenta)
@@ -341,7 +343,7 @@ func nuevoBuzon(s *sesion.Suite, application fyne.App, screen *mailUI.Pantalla, 
 	box.Asistir = api.NewIA(s.URL("ai"), sesionCuenta, nil).Asistir
 	// «Deshacer el envío» y «Lectura» se guardan en este dispositivo, por persona: el
 	// servicio las tiene congeladas con el correo en la bóveda (mail/preferencias.go).
-	box.Preferencias, box.AjustesDelDispositivo = s.PorPersona(), true
+	box.Preferencias, box.AjustesDelDispositivo = prefs, true
 	// El mismo almacén cifrado de la suite donde cerrar sesión busca lo que no se subió.
 	if almacen, err := sesion.Almacen(); err == nil {
 		box.Almacen = almacen

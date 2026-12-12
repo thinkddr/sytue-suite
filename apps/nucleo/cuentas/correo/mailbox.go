@@ -82,6 +82,8 @@ type Attachment struct {
 	Type          string `json:"type"`
 	Size          int64  `json:"size,omitempty"`
 	ContentBase64 string `json:"content_base64,omitempty"`
+	CID           string `json:"cid,omitempty"`
+	Inline        bool   `json:"inline,omitempty"`
 }
 
 type Message struct {

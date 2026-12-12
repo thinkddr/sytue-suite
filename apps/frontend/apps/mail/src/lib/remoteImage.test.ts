@@ -95,6 +95,40 @@ describe('descargarImagenRemota', () => {
     expect(grandeRes).toEqual({ ok: false, status: 413, error: 'image_too_large' });
   });
 
+  test('acepta image/jpg y olfatea octet-stream raster, rechazando SVG', async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    const jpgRes = await descargarImagenRemota('https://cdn.ejemplo.com/foto.jpg', {
+      resolverDns: dnsPublico,
+      fetchImpl: (async () =>
+        new Response(jpeg, {
+          status: 200,
+          headers: { 'content-type': 'image/jpg' },
+        })) as unknown as typeof fetch,
+    });
+    expect(jpgRes).toEqual({ ok: true, bytes: jpeg, contentType: 'image/jpeg' });
+
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+    const octetRes = await descargarImagenRemota('https://cdn.ejemplo.com/pixel', {
+      resolverDns: dnsPublico,
+      fetchImpl: (async () =>
+        new Response(png, {
+          status: 200,
+          headers: { 'content-type': 'application/octet-stream' },
+        })) as unknown as typeof fetch,
+    });
+    expect(octetRes).toEqual({ ok: true, bytes: png, contentType: 'image/png' });
+
+    const svgOctet = await descargarImagenRemota('https://cdn.ejemplo.com/fake', {
+      resolverDns: dnsPublico,
+      fetchImpl: (async () =>
+        new Response('<svg xmlns="http://www.w3.org/2000/svg"></svg>', {
+          status: 200,
+          headers: { 'content-type': 'application/octet-stream' },
+        })) as unknown as typeof fetch,
+    });
+    expect(svgOctet).toEqual({ ok: false, status: 415, error: 'unsupported_media_type' });
+  });
+
   test('revalida cada salto de redirección contra SSRF', async () => {
     const redirRes = await descargarImagenRemota('https://cdn.ejemplo.com/salto.png', {
       resolverDns: async (host) =>
@@ -113,8 +147,10 @@ describe('reescribirImagenesRemotas y neutralizarProxyEnCuerpo', () => {
   test('reescribe src, background, poster, srcset y url() hacia el proxy y neutraliza un proxy preinyectado', () => {
     const crudo =
       '<img src="/mail/api/remote-image?url=https://tracker.evil/1.png">' +
-      '<img src="https://cdn.ejemplo.com/a.png" srcset="https://cdn.ejemplo.com/a-2x.png 2x">' +
-      '<div style="background-image: url(https://cdn.ejemplo.com/bg.webp)"></div>';
+      '<img src="https://cdn.ejemplo.com/a.png?w=600&amp;sig=ok" srcset="http://cdn.ejemplo.com/a-2x.png 2x">' +
+      '<img src=https://cdn.ejemplo.com/sincomillas.png>' +
+      '<div style="background-image: url(https://cdn.ejemplo.com/bg.webp)"></div>' +
+      '<td style="background-image: url(&quot;https://cdn.ejemplo.com/hero.jpg?a=1&amp;b=2&quot;)"></td>';
     const seguro = neutralizarProxyEnCuerpo(crudo);
     expect(seguro).not.toContain('/api/remote-image');
 
@@ -123,13 +159,19 @@ describe('reescribirImagenesRemotas y neutralizarProxyEnCuerpo', () => {
       (u) => `/mail/api/remote-image?url=${encodeURIComponent(u)}`,
     );
     expect(reescrito).toContain(
-      'src="/mail/api/remote-image?url=https%3A%2F%2Fcdn.ejemplo.com%2Fa.png"',
+      'src="/mail/api/remote-image?url=https%3A%2F%2Fcdn.ejemplo.com%2Fa.png%3Fw%3D600%26sig%3Dok"',
     );
     expect(reescrito).toContain(
       'srcset="/mail/api/remote-image?url=https%3A%2F%2Fcdn.ejemplo.com%2Fa-2x.png 2x"',
     );
     expect(reescrito).toContain(
-      'url("/mail/api/remote-image?url=https%3A%2F%2Fcdn.ejemplo.com%2Fbg.webp")',
+      'src="/mail/api/remote-image?url=https%3A%2F%2Fcdn.ejemplo.com%2Fsincomillas.png"',
+    );
+    expect(reescrito).toContain(
+      'style="background-image: url(/mail/api/remote-image?url=https%3A%2F%2Fcdn.ejemplo.com%2Fbg.webp)"',
+    );
+    expect(reescrito).toContain(
+      'url(&quot;/mail/api/remote-image?url=https%3A%2F%2Fcdn.ejemplo.com%2Fhero.jpg%3Fa%3D1%26b%3D2&quot;)',
     );
   });
 });

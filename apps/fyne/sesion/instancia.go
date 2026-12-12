@@ -222,10 +222,27 @@ func recibirDelEnchufe(c net.Conn, entregar func(*url.URL)) {
 // aparecer trae la ventana al frente: quien pulsa un documento espera verlo, no que la
 // app lo cargue detrás de la ventana en la que estaba. `Show` es por la app que vive en
 // la bandeja ([Residente]) con la ventana escondida; en una visible no hace nada.
+// Omite la ventana auxiliar interna `"SystrayMonitor"` que Fyne crea para la bandeja.
 func aparecer(a fyne.App) {
+	if a == nil || a.Driver() == nil {
+		return
+	}
+	residenteMu.Lock()
+	residente := ventanaResidente
+	residenteMu.Unlock()
+	if residente != nil {
+		for _, w := range a.Driver().AllWindows() {
+			if w == residente {
+				MostrarVentana(w)
+				return
+			}
+		}
+	}
 	for _, w := range a.Driver().AllWindows() {
-		w.Show()
-		w.RequestFocus()
+		if w.Title() == "SystrayMonitor" {
+			continue
+		}
+		MostrarVentana(w)
 		return
 	}
 }

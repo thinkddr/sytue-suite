@@ -33,7 +33,21 @@ func (s *Suite) DiarioBoveda(ctx context.Context, product string, witness auth.T
 	if err := s.validarAlmacenAplicacion(ctx, witness); err != nil {
 		return nil, err
 	}
-	dir, err := directorioDiarioBoveda(app)
+	host, err := productoAplicacionNativa(s.app)
+	if err != nil {
+		return nil, err
+	}
+	var dir string
+	if host != app {
+		// En un conjunto (Sytue One, Sytue Mail…), la clave del diario vive en el
+		// grupo privado del Keychain del BINARIO anfitrión (p. ej. eu.sytue.one),
+		// distinto del de las apps sueltas (eu.sytue.drive, eu.sytue.photos,
+		// eu.sytue.certipdf). Usar el mismo directorio del App Group que la app
+		// suelta provocaría `offline.ErrCacheKey` al cambiar de una a otra.
+		dir, err = directorioDiarioBovedaConjunto(host, app)
+	} else {
+		dir, err = directorioDiarioBoveda(app)
+	}
 	if err != nil {
 		return nil, err
 	}

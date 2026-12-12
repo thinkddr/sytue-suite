@@ -158,21 +158,39 @@ int sytue_llavero_existe(const char *cuenta, const char *grupo, int *existe) {
  return 0;
 }
 
-// A transfer changes only agrp, atomically. Duplicate destinations or a locked
-// Keychain fail without deleting or replacing either item.
+// A transfer moves an item across access groups without overwriting an existing
+// destination: kSecAttrAccessGroup is immutable in SecItemUpdate on iOS and the
+// macOS Data Protection Keychain (errSecParam), so transfer is Read -> Add -> Delete.
+// SecItemAdd fails with errSecDuplicateItem if destino already holds an entry,
+// leaving both origen and destino untouched.
 int sytue_llavero_mover(const char *cuenta, const char *origen, const char *destino) {
- if (destino == NULL || destino[0] == '\0') return (int)errSecParam;
- CFMutableDictionaryRef q = sytue_consulta(cuenta, origen);
- if (q == NULL) return (int)errSecParam;
- CFMutableDictionaryRef change = CFDictionaryCreateMutable(NULL, 0,
-   &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
- CFStringRef group = CFStringCreateWithCString(NULL, destino, kCFStringEncodingUTF8);
- CFDictionarySetValue(change, kSecAttrAccessGroup, group);
- CFRelease(group);
- OSStatus status = SecItemUpdate(q, change);
- CFRelease(change);
- CFRelease(q);
- return (int)status;
+ if (origen == NULL || origen[0] == '\0' || destino == NULL || destino[0] == '\0') return (int)errSecParam;
+ if (strcmp(origen, destino) == 0) return (int)errSecParam;
+ void *datos = NULL;
+ int n = 0;
+ int st = sytue_llavero_leer(cuenta, origen, &datos, &n);
+ if (st != 0) return st;
+ if (datos == NULL) return (int)errSecItemNotFound;
+ CFMutableDictionaryRef qDest = sytue_consulta(cuenta, destino);
+ if (qDest == NULL) {
+  memset(datos, 0, (size_t)n);
+  free(datos);
+  return (int)errSecParam;
+ }
+ CFDataRef d = CFDataCreate(NULL, (const UInt8 *)datos, n);
+ memset(datos, 0, (size_t)n);
+ free(datos);
+ CFDictionarySetValue(qDest, kSecValueData, d);
+ CFDictionarySetValue(qDest, kSecAttrAccessible, kSecAttrAccessibleWhenUnlockedThisDeviceOnly);
+ OSStatus status = SecItemAdd(qDest, NULL);
+ CFRelease(d);
+ CFRelease(qDest);
+ if (status != errSecSuccess) return (int)status;
+ CFMutableDictionaryRef qOrig = sytue_consulta(cuenta, origen);
+ if (qOrig == NULL) return (int)errSecParam;
+ status = SecItemDelete(qOrig);
+ CFRelease(qOrig);
+ return (status == errSecSuccess || status == errSecItemNotFound) ? 0 : (int)status;
 }
 
 char *sytue_llavero_esquema(void) {

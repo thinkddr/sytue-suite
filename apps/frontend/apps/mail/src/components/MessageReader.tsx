@@ -1282,7 +1282,8 @@ function ThreadMessage({
   // aparte descifraría el mensaje otra vez. Por eso se espera a que el cuerpo
   // llegue —o falle— antes de pedirlas.
   useEffect(() => {
-    if (!expanded || !email.hasAttachment || externo) return;
+    const tieneCid = Boolean(body?.html && /cid:/i.test(body.html));
+    if (!expanded || (!email.hasAttachment && !tieneCid) || externo) return;
     if (body?.attachments || (!body && !cuerpoFallido)) return;
     let vigente = true;
     api
@@ -1295,7 +1296,10 @@ function ThreadMessage({
       vigente = false;
     };
   }, [expanded, email.hasAttachment, email.id, externo, body, cuerpoFallido, api]);
-  const partes = body?.attachments ?? attachments;
+  const partes = useMemo(
+    () => body?.attachments ?? (externo ? partesExternas(body?.adjuntos) : attachments),
+    [body?.attachments, body?.adjuntos, externo, attachments],
+  );
 
   const unread = !email.keywords.$seen;
   const resumen = resumenRemitente(email.senderAuth);
@@ -1645,15 +1649,18 @@ async function mensajeParaImprimir({
     cuerpo ?? (await leerCuerpo(email.id, cuerpoExterno, api.getMessageBody).catch(() => null));
   if (leido && leido !== cuerpo && leido.release) alSoltar(leido.release);
   const body = leido;
-  // La bóveda trae las partes con el cuerpo; el BFF, aparte.
+  // La bóveda trae las partes con el cuerpo; el BFF, aparte; las cuentas externas en `adjuntos`.
+  const tieneCid = Boolean(body?.html && /cid:/i.test(body.html));
   const partes: readonly AttachmentMeta[] =
     body?.attachments ??
-    (!externo && email.hasAttachment
-      ? await api
-          .listAttachments(email.id)
-          .then((r) => r.attachments)
-          .catch(() => [] as AttachmentMeta[])
-      : []);
+    (externo
+      ? partesExternas(body?.adjuntos)
+      : email.hasAttachment || tieneCid
+        ? await api
+            .listAttachments(email.id)
+            .then((r) => r.attachments)
+            .catch(() => [] as AttachmentMeta[])
+        : []);
   const remitente = email.from[0]?.email;
   const contexto: ContextoDelRemitente = {
     enSpam,
@@ -1780,6 +1787,7 @@ function MessageBodyView({
       <CuerpoConFormato
         key={emailId}
         t={t}
+        emailId={emailId}
         html={html}
         texto={body.text}
         remitente={remitente}
@@ -1827,6 +1835,7 @@ function MessageBodyView({
  */
 function CuerpoConFormato({
   t,
+  emailId,
   html,
   texto,
   remitente,
@@ -1834,6 +1843,7 @@ function CuerpoConFormato({
   onWriteTo,
 }: {
   t: T;
+  emailId: string;
   html: string;
   texto?: string | undefined;
   remitente?: string | undefined;
@@ -1859,7 +1869,7 @@ function CuerpoConFormato({
       {plano && texto ? (
         <TextoConCita t={t} texto={texto} alEscribirA={onWriteTo} />
       ) : (
-        <HtmlBody t={t} html={html} remitente={remitente} contexto={contexto} />
+        <HtmlBody t={t} emailId={emailId} html={html} remitente={remitente} contexto={contexto} />
       )}
     </div>
   );
@@ -1992,11 +2002,61 @@ const TINTA_SOBRE_BLANCO = '#1a3541';
  * ponytail: también invierte un correo que YA venía oscuro (raro fuera del
  * marketing); si molesta, medir la luminancia del fondo declarado y saltárselo.
  */
+const IMAGEN_EXTERNA_SEGURA =
+  /^image\/(jpeg|jpg|pjpeg|png|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/;
+
+/** Convierte adjuntos externos en `AttachmentMeta` para resolver `cid:` e inline. */
+function partesExternas(adjuntos: readonly ExternalMailAttachment[] | undefined): AttachmentMeta[] {
+  if (!adjuntos || adjuntos.length === 0) return [];
+  return adjuntos.map((a) => {
+    const tipo = (a.type || 'application/octet-stream').split(';')[0]!.trim().toLowerCase();
+    const tipoNorm = tipo === 'image/jpg' || tipo === 'image/pjpeg' ? 'image/jpeg' : tipo;
+    const url =
+      a.content_base64 && IMAGEN_EXTERNA_SEGURA.test(tipo)
+        ? `data:${tipoNorm};base64,${a.content_base64}`
+        : undefined;
+    return {
+      name: a.name,
+      type: a.type,
+      size: a.size ?? 0,
+      ...(a.inline ? { inline: true } : {}),
+      ...(a.cid ? { cid: a.cid } : {}),
+      ...(url ? { url } : {}),
+    };
+  });
+}
+
 function inversionNocturna(): string {
   return (
     `body{filter:invert(1) hue-rotate(180deg)}` +
-    `a,img,video,picture,svg,[style*="background-image"],[background]{filter:invert(1) hue-rotate(180deg)}`
+    `img,video,picture,svg,[style*="background-image"],[background]{filter:invert(1) hue-rotate(180deg)}` +
+    `[style*="background-image"] img,[background] img{filter:none}`
   );
+}
+
+/**
+ * Fusiona un documento HTML completo (`<html><head><body>`) dentro del marco del
+ * lector preservando los `<style>` del `<head>` y los atributos del `<body>`
+ * (`bgcolor`, `style`, `class`), sin permitir `<base>` ni `<meta http-equiv="content-security-policy">`
+ * ajenos que anulen nuestras cabeceras.
+ */
+function construirDocumentoCorreo(htmlCuerpo: string, cabeceraBase: string): string {
+  const sinDoctype = htmlCuerpo.replace(/^\s*<!doctype[^>]*>/i, '');
+  const mBody = /<body\b([^>]*)>([\s\S]*?)<\/body>/i.exec(sinDoctype);
+  if (!mBody) {
+    return `<!doctype html><html><head>${cabeceraBase}</head><body>${htmlCuerpo}</body></html>`;
+  }
+  let headExtra = '';
+  const mHead = /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(sinDoctype);
+  if (mHead?.[1]) {
+    headExtra = mHead[1]
+      .replace(/<base\b[^>]*>/gi, '')
+      .replace(/<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi, '')
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+  }
+  const attrsBody = (mBody[1] ?? '').replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  const cuerpo = mBody[2] ?? '';
+  return `<!doctype html><html><head>${cabeceraBase}${headExtra}</head><body${attrsBody}>${cuerpo}</body></html>`;
 }
 
 /** Sin contexto (vistas de prueba): nada de qué fiarse. */
@@ -2004,16 +2064,19 @@ const SIN_CONTEXTO: ContextoDelRemitente = { enSpam: true, autenticacion: null }
 
 export function HtmlBody({
   t,
+  emailId,
   html,
   remitente,
   contexto = SIN_CONTEXTO,
 }: {
   t: T;
+  emailId?: string | undefined;
   html: string;
   remitente?: string | undefined;
   contexto?: ContextoDelRemitente | undefined;
 }): JSX.Element {
   const frame = useRef<HTMLIFrameElement>(null);
+  const limpiarObsRef = useRef<(() => void) | null>(null);
   const [height, setHeight] = useState(240);
   const [permitidoAqui, setPermitidoAqui] = useState(false);
   const remote = hasRemoteContent(html);
@@ -2029,8 +2092,12 @@ export function HtmlBody({
       : null;
 
   // Cambiar de mensaje NO arrastra el permiso del anterior: cada correo se abre
-  // bloqueado (el componente se reutiliza entre mensajes del hilo).
-  useEffect(() => setPermitidoAqui(false), [html]);
+  // bloqueado (el componente se reutiliza entre mensajes del hilo). Se ata a
+  // `emailId` cuando llega para que resolver `cid:` en segundo plano no vuelva a
+  // bloquear las imágenes remotas que la persona ya pidió ver.
+  const claveMensaje = emailId ?? html;
+  useEffect(() => setPermitidoAqui(false), [claveMensaje]);
+  useEffect(() => () => limpiarObsRef.current?.(), []);
 
   // `img-src data: blob: 'self'` deja pasar las imágenes incrustadas en el propio
   // mensaje (`/api/attachments`, o descifradas de la bóveda) y, cuando la persona pulsa «Mostrar imágenes»,
@@ -2054,15 +2121,40 @@ export function HtmlBody({
   const esquema = resolved === 'dark' ? 'dark' : 'light';
   const tinta = maquetado ? TINTA_SOBRE_BLANCO : tokenResuelto('--sytue-text', TINTA_SOBRE_BLANCO);
   const enlace = tokenResuelto('--sytue-primary-text', '#1460a1');
-  const doc = `<!doctype html><html><head><meta charset="utf-8">
+  const cabeceraBase = `<meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <base target="_blank">
-<style>html{color-scheme:${esquema}}html,body{background:transparent!important}body{margin:0;font:15px/1.6 system-ui,-apple-system,sans-serif;color:${tinta};overflow-wrap:anywhere}a{color:${enlace}}${invertido ? inversionNocturna() : ''}</style>
-</head><body>${htmlCuerpo}</body></html>`;
+<style>html{color-scheme:${esquema}}html,body{background:transparent}body{margin:0;font:15px/1.6 system-ui,-apple-system,sans-serif;color:${tinta};overflow-wrap:break-word}a{color:${enlace}}${invertido ? inversionNocturna() : ''}</style>`;
+  const doc = construirDocumentoCorreo(htmlCuerpo, cabeceraBase);
 
   const measure = () => {
     const d = frame.current?.contentDocument;
-    if (d?.body) setHeight(Math.min(Math.max(d.body.scrollHeight + 16, 80), 4000));
+    if (!d?.body) return;
+    const medir = () => {
+      const alto = Math.max(d.body?.scrollHeight ?? 0, d.documentElement?.scrollHeight ?? 0);
+      setHeight(Math.min(Math.max(alto + 16, 80), 12000));
+    };
+    medir();
+    limpiarObsRef.current?.();
+    const limpiezas: (() => void)[] = [];
+    if (typeof ResizeObserver !== 'undefined') {
+      const obs = new ResizeObserver(medir);
+      obs.observe(d.body);
+      limpiezas.push(() => obs.disconnect());
+    }
+    for (const img of d.querySelectorAll('img')) {
+      if (!img.complete) {
+        img.addEventListener('load', medir, { once: true });
+        img.addEventListener('error', medir, { once: true });
+        limpiezas.push(() => {
+          img.removeEventListener('load', medir);
+          img.removeEventListener('error', medir);
+        });
+      }
+    }
+    limpiarObsRef.current = () => {
+      for (const fn of limpiezas) fn();
+    };
   };
 
   return (

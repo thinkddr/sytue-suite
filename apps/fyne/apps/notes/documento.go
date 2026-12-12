@@ -134,6 +134,13 @@ type Tramo struct {
 	// dos dejaba sin poder editar cualquier nota con un salto suelto —que es lo que
 	// escribe Mayús+Intro en el editor de la web—.
 	Salto bool
+	// Estilos CSS de solo lectura (correos HTML): no cambian `Marcas` ni la vuelta en
+	// `escribirTramo` para que la fidelidad de Notepads no se altere.
+	NegritaCSS     bool
+	CursivaCSS     bool
+	SubrayadoCSS   bool
+	TachadoCSS     bool
+	SinSubrayarCSS bool
 }
 
 // Bloque es una línea del documento.
@@ -259,6 +266,9 @@ type Documento struct {
 	// alternadas son los desplegables que se han abierto o cerrado al LEER, pulsando su
 	// título: cambia lo que se ve, no la nota (bloques_ricos.go).
 	alternadas map[*Caja]bool
+	// opacos guarda los documentos ya leídos de columnas anidadas (BloqueOpaco) para que
+	// sus `*Caja` conserven la misma identidad en `alternadas` al remaquetar.
+	opacos map[string]*Documento
 }
 
 // Leer interpreta el HTML de una nota.
@@ -337,13 +347,16 @@ func (d *Documento) recorrer(n *html.Node, e Tramo, nivel int) {
 			return
 		}
 		d.abrir(Bloque{Tipo: Parrafo, Etiqueta: n.Data, Alineacion: alineacion(n)})
+		e = aplicarEstiloCSS(atributo(n, "style"), e)
 	case "h1", "h2", "h3", "h4", "h5", "h6":
 		d.abrir(Bloque{
 			Tipo: Titulo, Nivel: int(n.Data[1] - '0'),
 			Etiqueta: n.Data, Alineacion: alineacion(n),
 		})
+		e = aplicarEstiloCSS(atributo(n, "style"), e)
 	case "blockquote":
 		d.abrir(Bloque{Tipo: Cita, Etiqueta: n.Data, Alineacion: alineacion(n)})
+		e = aplicarEstiloCSS(atributo(n, "style"), e)
 	case "pre":
 		d.abrir(Bloque{
 			Tipo: Codigo, Etiqueta: n.Data, Lenguaje: lenguajeDe(n),
@@ -399,6 +412,7 @@ func (d *Documento) recorrer(n *html.Node, e Tramo, nivel int) {
 		e.Enlace = atributo(n, "href")
 		e.Externo = atributo(n, "target") == "_blank" &&
 			atributo(n, "rel") == "noopener noreferrer"
+		e = aplicarEstiloCSS(atributo(n, "style"), e)
 	default:
 		// Una etiqueta que el saneador del servicio permite y este lector no modela.
 		//

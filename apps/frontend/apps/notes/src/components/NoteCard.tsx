@@ -608,7 +608,7 @@ export function NoteCard({
               // el alto, y la mantiene centrada en la primera línea. Lo mismo el «…».
               'pointer-coarse:-my-2.5',
               diario
-                ? 'size-6 opacity-60 transition-opacity duration-150 sm:pointer-fine:absolute sm:pointer-fine:top-1.5 sm:pointer-fine:-left-5 sm:pointer-fine:opacity-0 sm:pointer-fine:group-focus-within:opacity-100 sm:pointer-fine:group-hover:opacity-100'
+                ? 'size-6 opacity-60 transition-opacity duration-150 sm:pointer-fine:absolute sm:pointer-fine:top-1.5 sm:pointer-fine:-left-4 sm:pointer-fine:opacity-0 sm:pointer-fine:group-focus-within:opacity-100 sm:pointer-fine:group-hover:opacity-100'
                 : '-mt-0.5 -ml-1 size-6',
             )}
           >

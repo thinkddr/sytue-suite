@@ -129,7 +129,7 @@ func TestClicEnTablaNoSaltaDeLinea(t *testing.T) {
 	if lineaA2.ZonaY1 <= lineaA2.ZonaY0 || lineaA1.ZonaY1 <= lineaA1.ZonaY0 {
 		t.Fatalf("las líneas de tabla no tienen ZonaY: A1=%+v A2=%+v", lineaA1, lineaA2)
 	}
-	posA2 := fyne.NewPos(PXZonaEd+lineaA2.X0+4, PYZonaEd+lineaA2.Y+lineaA2.Alto/2)
+	posA2 := fyne.NewPos(ed.zona.pxIzq()+lineaA2.X0+4, PYZonaEd+lineaA2.Y+lineaA2.Alto/2)
 	ed.zona.MouseDown(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: posA2}, Button: desktop.MouseButtonPrimary})
 	if ed.zona.Position().Y != yZonaAntes {
 		t.Fatalf("MouseDown desplazó zonaEdicion de %.1f a %.1f antes de Tapped", yZonaAntes, ed.zona.Position().Y)
@@ -142,7 +142,7 @@ func TestClicEnTablaNoSaltaDeLinea(t *testing.T) {
 		t.Fatal("tras clicar en la tabla barraTabla no apareció")
 	}
 	// Pulsar cerca del borde superior de la celda A1 (relleno vertical): sigue en A1, no en «arriba».
-	posRellenoA1 := fyne.NewPos(PXZonaEd+lineaA1.ZonaX0+4, PYZonaEd+lineaA1.ZonaY0+2)
+	posRellenoA1 := fyne.NewPos(ed.zona.pxIzq()+lineaA1.ZonaX0+4, PYZonaEd+lineaA1.ZonaY0+2)
 	if p, ok := ed.zona.posEn(posRellenoA1); !ok || ed.doc.Bloques[p.B].Texto() != "A1" {
 		t.Fatalf("clicar el relleno vertical de A1 devolvió %v (%v)", p, ok)
 	}

@@ -309,3 +309,36 @@ func TestDamagedLegacyRecordIsPreservedEncryptedInsteadOfBlockingMigration(t *te
 		t.Fatal("damaged record silently accepted as valid")
 	}
 }
+
+func TestEmptySealedCacheRecoversWhenKeyIsMissing(t *testing.T) {
+	dir := t.TempDir()
+	originalKeys := new(authtest.Secrets)
+	if _, err := OpenWithSecrets(dir, originalKeys); err != nil {
+		t.Fatal(err)
+	}
+	markerBefore, err := os.ReadFile(filepath.Join(dir, cacheMarker))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Sin registros pendientes, perder la clave (p. ej. cambio de firma o de binario)
+	// vuelve a sellar el directorio vacío en vez de dejar la app bloqueada en offline.key.
+	freshKeys := new(authtest.Secrets)
+	store, err := OpenWithSecrets(dir, freshKeys)
+	if err != nil {
+		t.Fatalf("empty cache with missing key did not recover: %v", err)
+	}
+	markerAfter, err := os.ReadFile(filepath.Join(dir, cacheMarker))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(markerBefore, markerAfter) {
+		t.Fatal("resealed empty cache reused old marker identity")
+	}
+	if err := store.Write("alice", "drive", "item", "ok"); err != nil {
+		t.Fatal(err)
+	}
+	// En cuanto hay un registro, perder la clave vuelve a fallar cerrado.
+	if _, err := OpenWithSecrets(dir, new(authtest.Secrets)); !errors.Is(err, ErrCacheKey) {
+		t.Fatalf("non-empty cache with missing key did not fail closed: %v", err)
+	}
+}

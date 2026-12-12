@@ -283,7 +283,6 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		}
 		v.Ir(d)
 	}
-	ponerMenu(w, runtime.GOOS, menu(t, ir))
 	// El Hub se queda en la bandeja al cerrar la ventana: es la bandeja de avisos de la
 	// suite, y así sigue avisando de lo de las apps cerradas (regla 4 de
 	// `ui/avisosistema.go`). Arriba lo de hoy (`hub.MenuBandeja`: avisos sin leer,
@@ -291,22 +290,29 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	// la ventana, y los ajustes del sistema.
 	traer := func(d hub.Destino) {
 		ir(d)
-		w.Show()
-		w.RequestFocus()
+		sesion.MostrarVentana(w)
 	}
+	ponerMenu(w, runtime.GOOS, menu(t, traer))
 	pantallas := menu(t, traer)
 	bandeja := fyne.NewMenu(pantallas.Label)
 	var delSistema []*fyne.MenuItem
 	sinLeer := 0
+	firmaAnterior := ""
 	montarBandeja := func() {
 		hoy := hub.MenuBandeja(t, sinLeer, v.AccesosBandeja(), v.RecientesBandeja(), hub.AccionesBandeja{
 			Ir: traer, Saltar: v.Saltar, AbrirURL: v.AbrirURL, AbrirHit: v.AbrirHit,
 		})
-		items := make([]*fyne.MenuItem, 0, len(hoy.Items)+1+len(pantallas.Items)+len(delSistema))
+		items := make([]*fyne.MenuItem, 0, len(hoy.Items)+1+len(pantallas.Items)+len(delSistema)+2)
 		items = append(items, hoy.Items...)
 		items = append(items, fyne.NewMenuItemSeparator())
 		items = append(items, pantallas.Items...)
 		items = append(items, delSistema...)
+		items = conservarSalirBandeja(items, bandeja.Items)
+		firma := firmaMenuBandeja(items)
+		if firma == firmaAnterior && len(bandeja.Items) > 0 {
+			return
+		}
+		firmaAnterior = firma
 		bandeja.Items = items
 		bandeja.Refresh()
 	}
@@ -566,4 +572,65 @@ func calendarioDeLaCuenta(s *sesion.Suite, a fyne.App, w fyne.Window, t *i18n.Tr
 		return nil
 	}
 	return calendario
+}
+
+// conservarSalirBandeja conserva al final el ítem «Salir» (`IsQuit`) que Fyne añadió
+// al menú de la bandeja al registrarlo: sustituir `bandeja.Items` por completo lo
+// borraba en el primer refresco y dejaba el menú sin opción de salir.
+func conservarSalirBandeja(nuevos, anteriores []*fyne.MenuItem) []*fyne.MenuItem {
+	for _, it := range nuevos {
+		if it != nil && it.IsQuit {
+			return nuevos
+		}
+	}
+	var prev *fyne.MenuItem
+	for _, it := range anteriores {
+		if it != nil && it.IsQuit {
+			if prev != nil && prev.IsSeparator {
+				nuevos = append(nuevos, prev)
+			} else {
+				nuevos = append(nuevos, fyne.NewMenuItemSeparator())
+			}
+			return append(nuevos, it)
+		}
+		prev = it
+	}
+	return nuevos
+}
+
+// firmaMenuBandeja resume el contenido visible del menú de la bandeja para evitar
+// reconstruirlo (`bandeja.Refresh()`) cuando nada ha cambiado.
+func firmaMenuBandeja(items []*fyne.MenuItem) string {
+	var partes []string
+	var escribir func([]*fyne.MenuItem)
+	escribir = func(lista []*fyne.MenuItem) {
+		for _, it := range lista {
+			if it == nil {
+				partes = append(partes, "nil")
+				continue
+			}
+			if it.IsSeparator {
+				partes = append(partes, "---")
+				continue
+			}
+			et := it.Label
+			if it.Checked {
+				et += "[c]"
+			}
+			if it.Disabled {
+				et += "[d]"
+			}
+			if it.IsQuit {
+				et += "[q]"
+			}
+			partes = append(partes, et)
+			if it.ChildMenu != nil {
+				partes = append(partes, "{")
+				escribir(it.ChildMenu.Items)
+				partes = append(partes, "}")
+			}
+		}
+	}
+	escribir(items)
+	return strings.Join(partes, ";")
 }

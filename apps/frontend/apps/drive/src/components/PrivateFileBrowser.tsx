@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   BotonFlotante,
   BulkActionBar,
@@ -1276,8 +1276,9 @@ function PrivatePreview({
     };
   }, [data, item, kind, conVisor]);
   // ← y → pasan al fichero de al lado sin cerrar: mirar diez fotos eran diez «abrir y
-  // cerrar».
-  useEffect(() => {
+  // cerrar». `useLayoutEffect` engancha la escucha al montar el diálogo sin esperar al
+  // siguiente fotograma (en CI o con pulsaciones rápidas `useEffect` puede llegar tarde).
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       const destino = e.key === 'ArrowLeft' ? anterior : e.key === 'ArrowRight' ? siguiente : null;

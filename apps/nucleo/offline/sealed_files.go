@@ -13,7 +13,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"strings"
@@ -30,6 +32,7 @@ const (
 var (
 	ErrCacheKey        = errors.New("offline: secure cache key is missing, locked or inconsistent")
 	ErrCacheCiphertext = errors.New("offline: cache record is unauthenticated")
+	errMissingCacheKey = errors.New("offline: cache key absent")
 )
 
 // CacheSecrets uses the same OS keychain as the suite session. This key is never
@@ -88,10 +91,30 @@ func sealCache(ctx context.Context, root *os.Root, secrets CacheSecrets) (ficher
 		return ficheros{}, err
 	}
 	name := "offline-cache-" + cacheID
+	readSecrets := secrets
 	if _, system := secrets.(systemSecrets); system && !newCache {
-		secrets = boundCacheSecrets{CacheSecrets: secrets, root: root, cacheID: cacheID, ctx: ctx}
+		readSecrets = boundCacheSecrets{CacheSecrets: secrets, root: root, cacheID: cacheID, ctx: ctx}
 	}
-	key, err := loadCacheKey(secrets, name, newCache)
+	key, err := loadCacheKey(readSecrets, name, newCache)
+	if errors.Is(err, errMissingCacheKey) && !newCache {
+		// Un marcador `.encrypted-cache-v1` huérfano en una caché SIN registros
+		// (sin .json ni temporales pendientes) no protege ningún dato en disco:
+		// se vuelve a sellar con una identidad y clave nuevas en vez de quedar
+		// bloqueado para siempre. Si hay un solo registro, falla cerrado.
+		empty, emptyErr := cacheEmpty(root)
+		if emptyErr != nil {
+			return ficheros{}, emptyErr
+		}
+		if empty {
+			slog.Warn("offline: empty sealed cache had missing key; resealing")
+			cacheID = rand.Text()
+			newCache = true
+			name = "offline-cache-" + cacheID
+			key, err = loadCacheKey(secrets, name, true)
+		} else {
+			err = ErrCacheKey
+		}
+	}
 	if err != nil {
 		return ficheros{}, err
 	}
@@ -163,17 +186,34 @@ func rejectOrphanedCiphertext(root *os.Root) error {
 	})
 }
 
+func cacheEmpty(root *os.Root) (bool, error) {
+	found := false
+	err := fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		_, temporary := cacheTemporary(entry)
+		if entry.IsDir() || (!strings.HasSuffix(name, ".json") && !temporary) {
+			return nil
+		}
+		found = true
+		return fs.SkipAll
+	})
+	return !found, err
+}
+
 func loadCacheKey(secrets CacheSecrets, name string, newCache bool) (cacheKey, error) {
 	raw, err := secrets.Read(name)
 	if err != nil {
-		return cacheKey{}, ErrCacheKey
+		slog.Warn("offline: reading secure cache key failed", "error", err)
+		return cacheKey{}, fmt.Errorf("%w: %w", ErrCacheKey, err)
 	}
 	defer clear(raw)
 	if len(raw) != 0 {
 		return decodeCacheKey(raw)
 	}
 	if !newCache {
-		return cacheKey{}, ErrCacheKey
+		return cacheKey{}, errMissingCacheKey
 	}
 	key := cacheKey{Version: 1, Key: make([]byte, 32), Migrating: true}
 	if _, err := rand.Read(key.Key); err != nil {
@@ -203,7 +243,8 @@ func saveCacheKey(secrets CacheSecrets, name string, key cacheKey) error {
 	}
 	defer clear(raw)
 	if err := secrets.Write(name, raw); err != nil {
-		return ErrCacheKey
+		slog.Warn("offline: writing secure cache key failed", "error", err)
+		return fmt.Errorf("%w: %w", ErrCacheKey, err)
 	}
 	return nil
 }

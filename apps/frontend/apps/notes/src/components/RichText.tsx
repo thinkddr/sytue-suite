@@ -432,6 +432,15 @@ export function RichText({
     destino: HTMLElement;
     antes: boolean;
   } | null>(null);
+  const soltarEnRef = useRef<{ top: number; destino: HTMLElement; antes: boolean } | null>(null);
+  // Arrastre táctil del asa (HTML5 drag-and-drop no corre en pantallas táctiles).
+  const arrastreTactil = useRef<{
+    id: number;
+    el: HTMLElement;
+    y0: number;
+    movio: boolean;
+  } | null>(null);
+  const suprimirClickAsa = useRef(false);
   const [enlaceAbierto, setEnlaceAbierto] = useState(false);
   const [colorAbierto, setColorAbierto] = useState(false);
   // El «+» de la barra y el selector de símbolos (`true`) o de emoji (`'emoji'`).
@@ -1063,6 +1072,40 @@ export function RichText({
     emitir();
   };
 
+  /**
+   * Busca el bloque hijo directo de `raiz` correspondiente a `clientY`: sirve tanto cuando
+   * el puntero pasa por el carril izquierdo del asa o por un margen entre bloques como al
+   * arrastrar fuera del texto de un bloque.
+   */
+  const bloquePorY = (raiz: HTMLElement, clientY: number): HTMLElement | null => {
+    let mejor: HTMLElement | null = null;
+    let dist = Infinity;
+    for (const hijo of Array.from(raiz.children)) {
+      if (!(hijo instanceof HTMLElement)) continue;
+      const r = hijo.getBoundingClientRect();
+      if (r.height <= 0 && r.width <= 0) continue;
+      const d = clientY < r.top ? r.top - clientY : clientY > r.bottom ? clientY - r.bottom : 0;
+      if (d < dist) {
+        dist = d;
+        mejor = hijo;
+        if (d === 0) break;
+      }
+    }
+    return mejor;
+  };
+
+  /** Calcula y guarda dónde caería el bloque arrastrado a la altura `clientY`. */
+  const actualizarSoltarEn = (raiz: HTMLElement, destino: HTMLElement | null, clientY: number) => {
+    const caja = raiz.parentElement?.getBoundingClientRect();
+    const objetivo = destino ?? bloquePorY(raiz, clientY);
+    if (!objetivo || !caja) return;
+    const r = objetivo.getBoundingClientRect();
+    const antes = clientY < r.top + r.height / 2;
+    const siguiente = { top: (antes ? r.top : r.bottom) - caja.top, destino: objetivo, antes };
+    soltarEnRef.current = siguiente;
+    setSoltarEn(siguiente);
+  };
+
   /** Coloca el asa junto a `bloque` (un hijo directo del campo), medido sobre el envoltorio. */
   const ponerAsa = (bloque: HTMLElement | null) => {
     const caja = ref.current?.parentElement?.getBoundingClientRect();
@@ -1070,7 +1113,11 @@ export function RichText({
       if (!menuBloque) setAsa(null);
       return;
     }
-    const top = bloque.getBoundingClientRect().top - caja.top;
+    const r = bloque.getBoundingClientRect();
+    const linea = Number.parseFloat(getComputedStyle(bloque).lineHeight) || 24;
+    const altoAsa = 24;
+    const desfase = r.height > 0 ? Math.max(0, Math.min((linea - altoAsa) / 2, 4)) : 0;
+    const top = r.top - caja.top + desfase;
     setAsa((a) => (a && a.el === bloque && a.top === top ? a : { el: bloque, top }));
   };
 
@@ -2418,7 +2465,21 @@ export function RichText({
       <div
         class={cx('notes-editor-campo relative', estirado && 'flex min-h-0 flex-1 flex-col')}
         onMouseMove={(e) => {
-          if (ref.current && !arrastrado.current) ponerAsa(bloqueDe(e.target as Node, ref.current));
+          const raiz = ref.current;
+          if (!raiz || arrastrado.current) return;
+          // Pasar el puntero sobre el propio botón del asa (hermano del contentEditable)
+          // nunca debe desmontarla ni recalcular otro bloque.
+          if ((e.target as Element | null)?.closest?.('.notes-asa')) return;
+          const bloque = bloqueDe(e.target as Node, raiz) ?? bloquePorY(raiz, e.clientY);
+          if (bloque) ponerAsa(bloque);
+        }}
+        onMouseLeave={() => {
+          if (!menuBloque && !arrastrado.current) {
+            const sel = window.getSelection();
+            const actual =
+              ref.current && sel?.rangeCount ? bloqueDe(sel.anchorNode, ref.current) : null;
+            ponerAsa(actual);
+          }
         }}
         onDragOver={(e) => {
           const b = arrastrado.current;
@@ -2427,19 +2488,19 @@ export function RichText({
           // Solo los bloques propios se sueltan aquí: lo demás lo pega el navegador.
           e.preventDefault();
           if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-          const destino = bloqueDe(e.target as Node, raiz);
-          const caja = raiz.parentElement?.getBoundingClientRect();
-          if (!destino || !caja) return;
-          const r = destino.getBoundingClientRect();
-          const antes = e.clientY < r.top + r.height / 2;
-          setSoltarEn({ top: (antes ? r.top : r.bottom) - caja.top, destino, antes });
+          actualizarSoltarEn(raiz, bloqueDe(e.target as Node, raiz), e.clientY);
         }}
         onDrop={(e) => {
           const b = arrastrado.current;
           if (!b) return;
           e.preventDefault();
-          if (soltarEn && llevarBloque(b, soltarEn.destino, soltarEn.antes)) emitir();
+          const dest = soltarEnRef.current;
+          if (dest && llevarBloque(b, dest.destino, dest.antes)) {
+            refrescar();
+            emitir();
+          }
           arrastrado.current = null;
+          soltarEnRef.current = null;
           setSoltarEn(null);
           ponerAsa(b);
         }}
@@ -2461,7 +2522,7 @@ export function RichText({
             : {})}
           aria-label={ariaLabel}
           class={cx(
-            'sytue-prose text-text min-h-24 rounded-b-md px-3 py-2 text-base leading-relaxed',
+            'sytue-prose text-text min-h-24 rounded-b-md py-2 pr-3 pl-8 text-base leading-relaxed pointer-coarse:pl-9',
             // `outline-none` y no solo quitar la clase: sin ella, el navegador pinta
             // su propio contorno de `contenteditable` y el recuadro vuelve.
             sinAro ? 'outline-none' : 'sytue-focus-ring',
@@ -3049,7 +3110,7 @@ export function RichText({
           : null}
         {vacio && placeholder ? (
           <span
-            class="text-text-subtle pointer-events-none absolute top-2 left-3 text-base"
+            class="text-text-subtle pointer-events-none absolute top-2 left-8 text-base pointer-coarse:left-9"
             aria-hidden="true"
           >
             {placeholder}
@@ -3067,19 +3128,78 @@ export function RichText({
               aria-haspopup="menu"
               aria-expanded={menuBloque !== null}
               draggable
-              onMouseDown={(e) => e.preventDefault()}
+              onMouseDown={() => {
+                // Sin `preventDefault()`: anular `mousedown` en un botón `draggable`
+                // impide que el navegador inicie `dragstart`. Guardar la selección basta;
+                // el foco queda dentro de la tarjeta y no cierra el editor.
+                guardarSeleccion();
+              }}
+              onPointerDown={(e) => {
+                if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+                guardarSeleccion();
+                arrastreTactil.current = {
+                  id: e.pointerId,
+                  el: asa.el,
+                  y0: e.clientY,
+                  movio: false,
+                };
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  // happy-dom o navegadores sin captura de puntero
+                }
+              }}
+              onPointerMove={(e) => {
+                const t = arrastreTactil.current;
+                const raiz = ref.current;
+                if (!t || t.id !== e.pointerId || !raiz) return;
+                if (!t.movio) {
+                  if (Math.abs(e.clientY - t.y0) < 6) return;
+                  t.movio = true;
+                  arrastrado.current = t.el;
+                }
+                actualizarSoltarEn(raiz, null, e.clientY);
+              }}
+              onPointerUp={(e) => {
+                const t = arrastreTactil.current;
+                if (!t || t.id !== e.pointerId) return;
+                arrastreTactil.current = null;
+                if (!t.movio) return;
+                suprimirClickAsa.current = true;
+                const dest = soltarEnRef.current;
+                if (dest && llevarBloque(t.el, dest.destino, dest.antes)) {
+                  refrescar();
+                  emitir();
+                }
+                arrastrado.current = null;
+                soltarEnRef.current = null;
+                setSoltarEn(null);
+                ponerAsa(t.el);
+              }}
+              onPointerCancel={() => {
+                arrastreTactil.current = null;
+                arrastrado.current = null;
+                soltarEnRef.current = null;
+                setSoltarEn(null);
+              }}
               onClick={(e) => {
+                if (suprimirClickAsa.current) {
+                  suprimirClickAsa.current = false;
+                  return;
+                }
                 const r = e.currentTarget.getBoundingClientRect();
                 guardarSeleccion();
                 abrirMenuBloque(asa.el, r.left, r.bottom);
               }}
               onDragStart={(e) => {
                 arrastrado.current = asa.el;
+                soltarEnRef.current = null;
                 e.dataTransfer?.setData('text/plain', '');
                 if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
               }}
               onDragEnd={() => {
                 arrastrado.current = null;
+                soltarEnRef.current = null;
                 setSoltarEn(null);
               }}
             >

@@ -21,15 +21,6 @@ import (
 // Solo con ratón: con el dedo no hay asa (el menú de mantener pulsado tiene «Subir» y
 // «Bajar»), como en la web, donde el arrastre de HTML no existe en una pantalla táctil.
 
-// enAsa dice si un punto de la zona cae en el asa del bloque bajo el ratón.
-func (z *zonaEdicion) enAsa(pos fyne.Position) bool {
-	if z.encima < 0 || z.encima >= len(z.e.doc.Bloques) {
-		return false
-	}
-	p, ok := z.cajaAsa(z.encima)
-	return ok && pos.X >= p.X-2 && pos.X <= p.X+PXZonaEd && pos.Y >= p.Y-4 && pos.Y <= p.Y+ladoAsaBloque+4
-}
-
 // unidadSoltar es un sitio donde soltar: los bloques [i, j) que van juntos y su caja.
 type unidadSoltar struct {
 	i, j          int
@@ -91,14 +82,15 @@ func (z *zonaEdicion) soltarAsa() {
 	z.Refresh()
 }
 
-// rayaSoltar es la raya de dónde caerá el bloque (`.notes-soltar`: `inset-x-3 -mt-px
+// rayaSoltar es la raya de dónde caerá el bloque (`.notes-soltar`: `right-3 left-8 -mt-px
 // h-0.5 rounded-full bg-primary`), o nil si no se arrastra nada.
 func (z *zonaEdicion) rayaSoltar(ancho float32, v tema.Variante) fyne.CanvasObject {
 	if z.llevando < 0 || z.soltar < 0 {
 		return nil
 	}
 	alto := tema.Espacio(0.5)
-	return rect(tema.Color("primary", v), PXZonaEd, PYZonaEd+z.ySoltar-alto/2, max(ancho-2*PXZonaEd, 0), alto, alto/2)
+	izq := z.pxIzq()
+	return rect(tema.Color("primary", v), izq, PYZonaEd+z.ySoltar-alto/2, max(ancho-izq-PXZonaEd, 0), alto, alto/2)
 }
 
 // LlevarBloque lleva el bloque `b` —o la tabla, o las columnas, de las que es— delante

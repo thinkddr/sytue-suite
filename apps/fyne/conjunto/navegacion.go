@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
@@ -129,7 +130,10 @@ func (n *navegacion) menu() *fyne.Menu {
 	filas := make([]*fyne.MenuItem, 0, len(n.destinos))
 	for i, d := range n.destinos {
 		producto := d.producto
-		f := fyne.NewMenuItem(d.nombre, func() { n.h.irA(producto) })
+		f := fyne.NewMenuItem(d.nombre, func() {
+			n.h.irA(producto)
+			sesion.MostrarVentana(n.h.w)
+		})
 		if i < 9 {
 			f.Shortcut = atajoDe(i)
 		}

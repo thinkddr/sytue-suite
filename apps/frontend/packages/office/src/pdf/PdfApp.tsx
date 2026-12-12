@@ -963,7 +963,10 @@ export function PdfApp({
 
   const descarga = fuente.descarga();
   const vista = (
-    <div data-suelo-tactil class="sytue-sheet-corners bg-bg-subtle flex h-full min-h-0 flex-col">
+    <div
+      data-suelo-tactil
+      class="sytue-sheet-corners bg-bg-subtle relative flex h-full min-h-0 flex-col overflow-hidden"
+    >
       {/* Lo que cambia sin que nadie lo pida: en qué página se está al desplazarse y que se
           trabaja en algo. Una región viva SIEMPRE presente —una que aparece con su texto ya
           dentro no se anuncia—; los errores y los avisos tienen la suya más abajo. */}

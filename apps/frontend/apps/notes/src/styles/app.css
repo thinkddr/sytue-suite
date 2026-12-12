@@ -361,10 +361,10 @@
     box-shadow: inset 0 0 0 2px var(--sytue-primary);
   }
 
-  /* El asa ⋮⋮ del bloque, a la izquierda del texto: con ratón, solo al pasar por la nota
-     o escribir en ella; con el dedo, siempre (y de 44 de alto). */
+  /* El asa ⋮⋮ del bloque, dentro del carril izquierdo interior (`pl-8`, 32 px; `pl-9`
+     en táctil) para no cortarse en los márgenes ni pisar el anillo ni el texto. */
   .notes-asa {
-    @apply text-text-subtle hover:bg-bg-subtle hover:text-text absolute -left-2.5 z-[1] grid h-6 w-5 cursor-grab place-items-center rounded-sm opacity-0 transition-opacity duration-150 active:cursor-grabbing;
+    @apply text-text-subtle hover:bg-bg-subtle hover:text-text absolute left-1 z-[1] grid h-6 w-5 cursor-grab touch-none place-items-center rounded-sm opacity-0 transition-opacity duration-150 select-none active:cursor-grabbing;
   }
   .notes-editor-campo:is(:hover, :focus-within) .notes-asa,
   .notes-asa[aria-expanded='true'] {
@@ -372,7 +372,7 @@
   }
   @media (pointer: coarse) {
     .notes-asa {
-      @apply -left-3.5 h-11 w-7 opacity-100;
+      @apply left-0.5 h-11 w-7 opacity-100;
     }
   }
   /* En el teléfono, escribiendo, la barra del editor va pegada encima del teclado
@@ -388,7 +388,7 @@
 
   /* Dónde caerá el bloque que se arrastra. */
   .notes-soltar {
-    @apply bg-primary pointer-events-none absolute inset-x-3 -mt-px h-0.5 rounded-full;
+    @apply bg-primary pointer-events-none absolute right-3 left-8 -mt-px h-0.5 rounded-full pointer-coarse:left-9;
   }
 
   /* Columnas: dos o tres, una debajo de otra en el teléfono. En el editor, una guía

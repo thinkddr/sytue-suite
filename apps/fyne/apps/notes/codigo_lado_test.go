@@ -94,7 +94,7 @@ func TestElCodigoSinAjusteSeDesplazaDeLado(t *testing.T) {
 		img := w.Canvas().Capture()
 		abs := fyne.CurrentApp().Driver().AbsolutePositionForObject(z)
 		y0 := int(abs.Y + PYZonaEd + lineas[0].Y)
-		franja := image.Rect(int(abs.X+PXZonaEd+caja.X+caja.An)+1, y0, ancho-1, y0+int(lineas[0].Alto))
+		franja := image.Rect(int(abs.X+z.pxIzq()+caja.X+caja.An)+1, y0, ancho-1, y0+int(lineas[0].Alto))
 		if n := tintasEn(img, franja); n != 1 {
 			t.Fatalf("%s: a la derecha del bloque hay %d colores: el código se sale", que, n)
 		}
@@ -120,8 +120,8 @@ func TestElCodigoSinAjusteSeDesplazaDeLado(t *testing.T) {
 
 	// En el hueco de los números no se pulsa el texto corrido que queda debajo: cae en
 	// la letra del borde de la caja.
-	enHueco, _ := z.posEn(fyne.NewPos(PXZonaEd+caja.X/2, antes.Y))
-	enBorde, _ := z.posEn(fyne.NewPos(PXZonaEd+caja.X+1, antes.Y))
+	enHueco, _ := z.posEn(fyne.NewPos(z.pxIzq()+caja.X/2, antes.Y))
+	enBorde, _ := z.posEn(fyne.NewPos(z.pxIzq()+caja.X+1, antes.Y))
 	if enHueco != enBorde {
 		t.Fatalf("pulsar en los números da %v, y en el borde de la caja %v", enHueco, enBorde)
 	}

@@ -408,10 +408,10 @@ func (r *zonaRenderer) velosBuscar(v tema.Variante) []fyne.CanvasObject {
 			x0, x1 := l.XDe(desde), l.XDe(hasta)
 			if k == b.i {
 				// La actual va la última para que nada la tape.
-				delante = append(delante, r.deLado.de(l, rect(actual, PXZonaEd+x0, PYZonaEd+l.Y, x1-x0, l.Alto, 0))...)
+				delante = append(delante, r.deLado.de(l, rect(actual, r.z.pxIzq()+x0, PYZonaEd+l.Y, x1-x0, l.Alto, 0))...)
 				continue
 			}
-			out = append(out, r.deLado.de(l, rect(todas, PXZonaEd+x0, PYZonaEd+l.Y, x1-x0, l.Alto, 0))...)
+			out = append(out, r.deLado.de(l, rect(todas, r.z.pxIzq()+x0, PYZonaEd+l.Y, x1-x0, l.Alto, 0))...)
 		}
 	}
 	return append(out, delante...)

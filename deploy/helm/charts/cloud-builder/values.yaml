@@ -56,7 +56,7 @@ cnb:
   builderImage: paketobuildpacks/builder-jammy-base:0.4.702@sha256:7c071a4c9acea364c3f2867e2c7c5941a90f21242a96b63a786ebb3bb1e43eea
   gitImage: alpine/git:2.56.1@sha256:e4b3f90659bd0bb4f68a3ebbefe976ec5d7b65e9299ec7f11448ecb876b719ec
   # Base de ejecución fijada junto con el builder, sin depender de latest.
-  runImage: "paketobuildpacks/run-jammy-base:0.1.304@sha256:82fa301ed3ad37ace7cace269292f14abb7286dfb418f34465975322fd830af2"
+  runImage: "paketobuildpacks/run-jammy-base:0.1.312@sha256:21f14c99275faa65042a4f421fa6584c188f5ae8909ca1c4c824472b372f13d4"
 
 # Nombres de env: services/cloud/internal/config/config.go. No-secretos por value.
 config:

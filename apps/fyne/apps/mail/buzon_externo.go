@@ -697,7 +697,7 @@ func CuerpoExterno(m api.ExternalMailMessage, err error) Cuerpo {
 		if errB != nil || a.ContentBase64 == "" {
 			continue
 		}
-		adjuntos = append(adjuntos, eml.Adjunto{Nombre: a.Name, Tipo: a.Type, Datos: datos})
+		adjuntos = append(adjuntos, eml.Adjunto{Nombre: a.Name, Tipo: a.Type, Datos: datos, CID: a.CID, Inline: a.Inline})
 	}
 	conFormato := strings.TrimSpace(m.HTML) != ""
 	if texto := strings.TrimSpace(m.Text); texto != "" {

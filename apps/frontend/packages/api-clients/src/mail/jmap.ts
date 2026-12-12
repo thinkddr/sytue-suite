@@ -1116,13 +1116,24 @@ function collectAttachments(section: string): ParsedAttachment[] {
   const filename = mimeParam(disp, 'filename') || mimeParam(ct, 'name');
   // `Content-ID` entre ángulos, que es como viaja (RFC 2392).
   const cid = (headers['content-id'] ?? '').trim().replace(/^<|>$/g, '');
+  const mimeType =
+    ct
+      .split(';')[0]!
+      .replace(/[\r\n]/g, '')
+      .trim()
+      .toLowerCase() || 'application/octet-stream';
+  const isInlineBodyText =
+    (mimeType === 'text/plain' || mimeType === 'text/html') &&
+    !/^\s*attachment/i.test(disp) &&
+    !cid;
   // UNA PARTE CON `Content-ID` CUENTA AUNQUE NO TENGA NOMBRE DE FICHERO. Muchos
   // clientes mandan la imagen en línea con `Content-Disposition: inline` y sin
   // `filename`: solo el cid. Antes se descartaba ahí mismo, así que el cuerpo
   // apuntaba con `cid:` a una parte que el lector ni siquiera había recogido.
-  const isAttachment = /^\s*attachment/i.test(disp) || Boolean(filename) || Boolean(cid);
+  const isAttachment =
+    !isInlineBodyText && (/^\s*attachment/i.test(disp) || Boolean(filename) || Boolean(cid));
   if (!isAttachment) return [];
-  const inline = /^\s*inline/i.test(disp);
+  const inline = /^\s*inline/i.test(disp) || Boolean(cid);
   const cte = (headers['content-transfer-encoding'] ?? '7bit').trim().toLowerCase();
   const content = decodePartBody(body, cte);
   return [
@@ -1169,16 +1180,38 @@ function splitParts(body: string, boundary: string): string[] {
   return out;
 }
 
-/** Valor de un parámetro MIME (boundary, filename, name), con o sin comillas. */
+/** Valor de un parámetro MIME (boundary, filename, name), con o sin comillas o RFC 2231. */
 function mimeParam(header: string, name: string): string {
-  const re = new RegExp(name + '\\s*=\\s*(?:"([^"]*)"|([^;\\s]+))', 'i');
-  const m = re.exec(header);
-  return m ? (m[1] ?? m[2] ?? '') : '';
+  const exact = new RegExp(`(?:^|[;\\s])${name}\\s*=\\s*(?:"([^"]*)"|([^;\\s]+))`, 'i').exec(
+    header,
+  );
+  if (exact) return exact[1] ?? exact[2] ?? '';
+  // RFC 2231 (`filename*=UTF-8''nombre%20real.png`): muchos clientes mandan solo esta forma.
+  const ext = new RegExp(`(?:^|[;\\s])${name}\\*\\s*=\\s*(?:"([^"]*)"|([^;\\s]+))`, 'i').exec(
+    header,
+  );
+  if (!ext) return '';
+  const raw = ext[1] ?? ext[2] ?? '';
+  const parts = raw.split("'");
+  const encoded = parts.length >= 3 ? parts.slice(2).join("'") : raw;
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return encoded;
+  }
 }
 
 /** Decodifica el cuerpo de una parte según su Content-Transfer-Encoding. */
 function decodePartBody(body: string, cte: string): Uint8Array {
-  if (cte === 'base64') return binaryToBytes(atob(body.replace(/[^A-Za-z0-9+/=]/g, '')));
+  if (cte === 'base64') {
+    const clean = body.replace(/[^A-Za-z0-9+/=]/g, '').replace(/=+$/, '');
+    const padded = clean + '='.repeat((4 - (clean.length % 4)) % 4);
+    try {
+      return binaryToBytes(atob(padded));
+    } catch {
+      return new Uint8Array();
+    }
+  }
   if (cte === 'quoted-printable') return binaryToBytes(decodeQuotedPrintable(body));
   return binaryToBytes(body); // 7bit / 8bit / binary / desconocido
 }

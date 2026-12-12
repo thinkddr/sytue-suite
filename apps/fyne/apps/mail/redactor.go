@@ -539,6 +539,7 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 		html = HTMLDeTexto(b.Cuerpo)
 	}
 	r.rico = notes.NuevoEditorNota(t, notes.Leer(html), t.T("compose.bodyPlaceholder", nil))
+	r.rico.SinAsa = true
 	r.rico.AlPrincipio() // se escribe ENCIMA de la cita
 	r.rico.AlCambiar = func(h string) {
 		r.B.HTML, r.B.Cuerpo = h, TextoDe(r.rico.Documento())

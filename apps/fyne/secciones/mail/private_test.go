@@ -664,8 +664,8 @@ func TestElLectorPintaElHTMLDelCorreo(t *testing.T) {
 	if l.Imagen == nil {
 		t.Fatal("el buzón privado lee el correo en texto plano: falta ConFormato en nuevoBuzon")
 	}
-	if _, trae := m.buzon.S.(mailUI.ImagenesRemotas); (l.AlVerImagenes != nil) != trae {
-		t.Fatalf("«Mostrar imágenes» (%v) no casa con que el servicio sepa traerlas (%v)", l.AlVerImagenes != nil, trae)
+	if l.AlVerImagenes == nil || l.ImagenesVisibles == nil {
+		t.Fatal("el buzón privado no ofrece «Mostrar imágenes»: falta ConImagenesRemotas en nuevoBuzon")
 	}
 }
 

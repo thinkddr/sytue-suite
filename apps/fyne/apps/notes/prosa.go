@@ -237,6 +237,8 @@ type Maquetado struct {
 	// alternadas conserva qué desplegables se han alternado al leer para las columnas
 	// anidadas (columnas.go).
 	alternadas map[*Caja]bool
+	// doc apunta al documento fuente para reutilizar la caché de columnas opacas.
+	doc *Documento
 }
 
 // CajaBloque es la caja de un bloque y la X donde empieza su texto.
@@ -322,7 +324,7 @@ func Maquetar(d *Documento, ancho float32, v tema.Variante, letra ...Letra) *Maq
 	if d == nil {
 		return m
 	}
-	m.imagenes, m.desplegado, m.rotulo, m.letra, m.alternadas = d.Imagenes, d.desplegado, d.rotuloExpandir, l, d.alternadas
+	m.imagenes, m.desplegado, m.rotulo, m.letra, m.alternadas, m.doc = d.Imagenes, d.desplegado, d.rotuloExpandir, l, d.alternadas, d
 	var y, margenPrevio float32
 	var numeros [8]int
 	numero := 0
@@ -821,35 +823,20 @@ func partirPalabra(palabra []pedazo, cabe float32) []pedazo {
 // estiloTramo resuelve las marcas de un tramo sobre el estilo de su bloque.
 func estiloTramo(t Tramo, e estiloBloque, v tema.Variante) estiloTrozo {
 	s := estiloTrozo{escalon: e.escalon, peso: e.peso, mono: e.mono, tinta: tema.Color(e.tinta, v), mayus: e.mayus}
-	for _, marca := range t.Marcas {
-		switch marca {
-		case "b", "strong":
-			s.peso = ui.Negrita
-		case "i", "em":
-			s.cursiva = true
-		case "u":
-			s.subrayado = true
-		case "s", "strike", "del":
-			s.tachado = true
-		case "mark":
-			s.fondo, s.pxFondo = resaltadoClaro, pxResaltado
-			if v == tema.Oscuro {
-				s.fondo = resaltadoOscuro
-			}
-		case "sub", "sup":
-			subirBajar(&s, marca == "sub")
-		case "code":
-			if !e.mono { // dentro de `pre` el código no lleva su fondo
-				s.mono, s.codigoLn = true, true
-				s.fondo, s.pxFondo = tema.Color("bg-subtle", v), pxCodigoLinea
-				s.escalon = tema.Escalon{Tam: e.escalon.Tam * 0.92, Linea: e.escalon.Linea}
-			}
-		}
+	aplicarMarcasTramo(&s, t, e, v)
+	s.tachado = s.tachado || e.tachado || t.TachadoCSS
+	if t.NegritaCSS {
+		s.peso = ui.Negrita
 	}
-	s.tachado = s.tachado || e.tachado
+	if t.CursivaCSS {
+		s.cursiva = true
+	}
+	if t.SubrayadoCSS {
+		s.subrayado = true
+	}
 	estiloEspecial(&s, t, e, v)
 	if t.Enlace != "" {
-		s.enlace, s.subrayado, s.href = true, true, t.Enlace
+		s.enlace, s.subrayado, s.href = true, !t.SinSubrayarCSS, t.Enlace
 		s.tinta = tema.Color("primary-text", v)
 		if _, es := hashtagDe(t.Enlace); es {
 			// Un #hashtag se lee como etiqueta, no como enlace (`a.notes-hashtag`):
@@ -876,6 +863,34 @@ func estiloTramo(t Tramo, e estiloBloque, v tema.Variante) estiloTrozo {
 		s.mono = true
 	}
 	return s
+}
+
+func aplicarMarcasTramo(s *estiloTrozo, t Tramo, e estiloBloque, v tema.Variante) {
+	for _, marca := range t.Marcas {
+		switch marca {
+		case "b", "strong":
+			s.peso = ui.Negrita
+		case "i", "em":
+			s.cursiva = true
+		case "u":
+			s.subrayado = true
+		case "s", "strike", "del":
+			s.tachado = true
+		case "mark":
+			s.fondo, s.pxFondo = resaltadoClaro, pxResaltado
+			if v == tema.Oscuro {
+				s.fondo = resaltadoOscuro
+			}
+		case "sub", "sup":
+			subirBajar(s, marca == "sub")
+		case "code":
+			if !e.mono { // dentro de `pre` el código no lleva su fondo
+				s.mono, s.codigoLn = true, true
+				s.fondo, s.pxFondo = tema.Color("bg-subtle", v), pxCodigoLinea
+				s.escalon = tema.Escalon{Tam: e.escalon.Tam * 0.92, Linea: e.escalon.Linea}
+			}
+		}
+	}
 }
 
 // subirBajar es el `<sub>` (abajo) o el `<sup>`: lo de Chromium, `font-size: smaller`
@@ -935,7 +950,16 @@ const ladoImagenRota = 16
 // medirImagen da la caja de un `<img>`: sus `width`/`height` si los trae, o los de la
 // imagen; y si es más ancha que la línea, a lo ancho y en proporción.
 func (m *Maquetado) medirImagen(attrs []html.Attribute, cabe float32) *imagenLinea {
-	im := &imagenLinea{an: px(attr(attrs, "width")), al: px(attr(attrs, "height"))}
+	st := attr(attrs, "style")
+	an := px(attr(attrs, "width"))
+	if an == 0 {
+		an = px(propiedad(st, "width"))
+	}
+	al := px(attr(attrs, "height"))
+	if al == 0 {
+		al = px(propiedad(st, "height"))
+	}
+	im := &imagenLinea{an: an, al: al}
 	if m.imagenes != nil {
 		im.img = m.imagenes(attr(attrs, "src"))
 	}
@@ -1190,8 +1214,12 @@ func (p *Prosa) Tapped(e *fyne.PointEvent) {
 		return
 	}
 	if p.AlMarcarTarea != nil && p.maq != nil {
+		slop := float32(4)
+		if ui.EsTactil() {
+			slop = 10
+		}
 		for _, a := range p.maq.Adornos {
-			if a.Tipo == adornoCasilla && e.Position.X >= a.X && e.Position.X <= a.X+a.An && e.Position.Y >= a.Y && e.Position.Y <= a.Y+a.Al {
+			if a.Tipo == adornoCasilla && e.Position.X >= a.X-slop && e.Position.X <= a.X+a.An+min(slop, 6) && e.Position.Y >= a.Y-slop && e.Position.Y <= a.Y+a.Al+slop {
 				p.AlMarcarTarea(a.Bloque, !a.Marcada)
 				return
 			}
@@ -1210,13 +1238,24 @@ func (p *Prosa) Tapped(e *fyne.PointEvent) {
 	llamar0(p.AlPulsar)
 }
 
-// cabeceraEn es el desplegable cuyo título está bajo el punto, si lo hay.
+// cabeceraEn es el desplegable cuyo título está bajo el punto, si lo hay. Incluye el
+// relleno propio de la caja (`pxCaja`, `pyCaja`) y, en táctil cuando está plegado, un
+// margen vertical de 44 px para que un toque en el borde despliegue en vez de abrir edición.
 func (p *Prosa) cabeceraEn(pos fyne.Position) *Caja {
 	if p.maq == nil || p.Doc == nil {
 		return nil
 	}
 	for _, a := range p.maq.Adornos {
-		if a.Tipo == adornoCabecera && a.caja != nil && pos.X >= a.X && pos.X <= a.X+a.An && pos.Y >= a.Y && pos.Y <= a.Y+a.Al {
+		if a.Tipo != adornoCabecera || a.caja == nil {
+			continue
+		}
+		y0, y1 := a.Y-pyCaja, a.Y+a.Al+pyCaja
+		if ui.EsTactil() && !p.Doc.abiertaAlLeer(a.caja) && y1-y0 < ui.SueloTactilBarra {
+			extra := (ui.SueloTactilBarra - (y1 - y0)) / 2
+			y0 -= extra
+			y1 += extra
+		}
+		if pos.X >= a.X-pxCaja && pos.X <= a.X+a.An+pxCaja && pos.Y >= y0 && pos.Y <= y1 {
 			return a.caja
 		}
 	}

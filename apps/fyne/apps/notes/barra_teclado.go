@@ -27,9 +27,10 @@ import (
 const intervaloTeclado = 100 * time.Millisecond
 
 // enTeclado dice si la barra de formato va pegada al teclado: en el teléfono, con el
-// cuerpo enfocado, el teclado fuera y un portal donde ponerla.
+// cuerpo enfocado (o durante el instante entre tapDownAt y tapUp sobre la propia barra),
+// el teclado fuera y un portal donde ponerla.
 func (e *EditorNota) enTeclado() bool {
-	return e.tecladoAlto > 0 && e.zona.enfocado && e.portal != nil && ui.EsMovil()
+	return e.tecladoAlto > 0 && (e.zona.enfocado || e.zona.esperandoSalida) && e.portal != nil && ui.EsMovil()
 }
 
 // vigilarTeclado empieza a mirar el teclado (al enfocar el cuerpo en el teléfono).

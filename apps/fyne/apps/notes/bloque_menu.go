@@ -28,74 +28,174 @@ import (
 
 var _ desktop.Hoverable = (*zonaEdicion)(nil)
 
-// Medidas del asa: el glifo `drag` de 12 en el `px-3` de la izquierda del cuerpo.
-const ladoAsaBloque float32 = 12
+// Medidas del asa: botón de 20 × 24 dentro del carril izquierdo de 32 px (`PXZonaEdAsa`),
+// con el glifo `drag` de 14 centrado dentro, separado 4 px del borde/aro y 8 px del texto.
+const (
+	xAsaBloque     float32 = 4
+	anchoAsaBloque float32 = 20
+	altoAsaBloque  float32 = 24
+	ladoAsaBloque  float32 = 14
+)
 
 // MouseIn y MouseMoved apuntan qué bloque está debajo del ratón, para su asa.
 func (z *zonaEdicion) MouseIn(ev *desktop.MouseEvent) { z.MouseMoved(ev) }
 
 func (z *zonaEdicion) MouseMoved(ev *desktop.MouseEvent) {
-	if ui.EsTactil() {
+	if ui.EsTactil() || (z.e != nil && z.e.SinAsa) {
 		return
 	}
-	b := -1
-	if p, ok := z.posEn(ev.Position); ok && (!z.e.doc.Bloques[p.B].Celda.EnTabla() || z.e.doc.enColumnas(p.B)) {
-		b = p.B
+	if z.llevando >= 0 || z.asaPulsada >= 0 {
+		return
 	}
-	if b != z.encima {
+	b := z.bloqueEnAltura(ev.Position)
+	sobre := b >= 0 && z.puntoEnCajaAsa(b, ev.Position)
+	if b != z.encima || sobre != z.sobreAsa {
 		z.encima = b
+		z.sobreAsa = sobre
 		z.Refresh()
 	}
 }
 
-// MouseOut quita el asa.
+// MouseOut quita el asa (salvo mientras se mantiene pulsada o se arrastra).
 func (z *zonaEdicion) MouseOut() {
-	if z.encima >= 0 {
+	if z.llevando >= 0 || z.asaPulsada >= 0 {
+		return
+	}
+	if z.encima >= 0 || z.sobreAsa {
 		z.encima = -1
+		z.sobreAsa = false
 		z.Refresh()
 	}
 }
 
-// cajaAsa es dónde va el asa del bloque `b`, en el sistema de la zona: a la izquierda de
-// su primera línea, centrada en su alto.
+// bloqueEnAltura devuelve el primer bloque de la unidad bajo `pos`, incluyendo cuando
+// el puntero se desplaza por el carril izquierdo del asa o por los huecos entre bloques.
+func (z *zonaEdicion) bloqueEnAltura(pos fyne.Position) int {
+	d := z.e.doc
+	if len(d.Bloques) == 0 {
+		return -1
+	}
+	if pos.X >= z.pxIzq() {
+		if p, ok := z.posEn(pos); ok && p.B >= 0 && p.B < len(d.Bloques) {
+			i, _ := d.unidad(p.B)
+			return i
+		}
+	}
+	m := z.maquetado()
+	y := pos.Y - PYZonaEd
+	mejor, dist := -1, float32(1e9)
+	for i := 0; i < len(d.Bloques) && i < len(m.Bloques); {
+		_, j := d.unidad(i)
+		arriba, abajo := m.Bloques[i].Y, m.Bloques[i].Y+m.Bloques[i].Alto
+		for k := i + 1; k < j && k < len(m.Bloques); k++ {
+			arriba = min(arriba, m.Bloques[k].Y)
+			abajo = max(abajo, m.Bloques[k].Y+m.Bloques[k].Alto)
+		}
+		var distY float32
+		switch {
+		case y < arriba:
+			distY = arriba - y
+		case y > abajo:
+			distY = y - abajo
+		}
+		if distY < dist {
+			mejor, dist = i, distY
+		}
+		i = j
+	}
+	if mejor >= 0 && dist <= tema.Rem {
+		return mejor
+	}
+	return -1
+}
+
+// cajaAsa es dónde va el asa del bloque `b` (normalizado al principio de su unidad), en
+// el sistema de la zona: dentro del carril izquierdo [4, 24], alineada con su primera
+// línea o, para bloques sin líneas como `<hr>`, con su caja de bloque.
 func (z *zonaEdicion) cajaAsa(b int) (fyne.Position, bool) {
+	if z.e == nil || b < 0 || b >= len(z.e.doc.Bloques) {
+		return fyne.Position{}, false
+	}
+	i, _ := z.e.doc.unidad(b)
 	m := z.maquetado()
 	for _, l := range m.Lineas {
-		if l.Bloque == b {
-			return fyne.NewPos(0, PYZonaEd+l.Y+(l.Alto-ladoAsaBloque)/2), true
+		if l.Bloque == i {
+			y := max(PYZonaEd+l.Y+(l.Alto-altoAsaBloque)/2, PYZonaEd)
+			return fyne.NewPos(xAsaBloque, y), true
 		}
+	}
+	if i < len(m.Bloques) {
+		mb := m.Bloques[i]
+		y := max(PYZonaEd+mb.Y+(mb.Alto-altoAsaBloque)/2, PYZonaEd)
+		return fyne.NewPos(xAsaBloque, y), true
 	}
 	return fyne.Position{}, false
 }
 
-// asa es el glifo del asa del bloque bajo el ratón, o nil.
-func (z *zonaEdicion) asa(v tema.Variante) fyne.CanvasObject {
-	if z.encima < 0 || z.encima >= len(z.e.doc.Bloques) || ui.EsTactil() {
+func (z *zonaEdicion) puntoEnCajaAsa(b int, pos fyne.Position) bool {
+	p, ok := z.cajaAsa(b)
+	if !ok {
+		return false
+	}
+	return pos.X >= 0 && pos.X <= z.pxIzq()-2 && pos.Y >= p.Y-2 && pos.Y <= p.Y+altoAsaBloque+2
+}
+
+// asaEn devuelve el bloque cuya asa está bajo `pos`, si el punto cae en el carril del asa.
+func (z *zonaEdicion) asaEn(pos fyne.Position) (int, bool) {
+	if ui.EsTactil() || (z.e != nil && z.e.SinAsa) || pos.X < 0 || pos.X > z.pxIzq()-2 {
+		return -1, false
+	}
+	if z.encima >= 0 && z.puntoEnCajaAsa(z.encima, pos) {
+		i, _ := z.e.doc.unidad(z.encima)
+		return i, true
+	}
+	if b := z.bloqueEnAltura(pos); b >= 0 && z.puntoEnCajaAsa(b, pos) {
+		return b, true
+	}
+	return -1, false
+}
+
+// asa pinta el botón del asa del bloque bajo el ratón (fondo suave al pasar encima + glifo).
+func (z *zonaEdicion) asa(v tema.Variante) []fyne.CanvasObject {
+	if z.encima < 0 || z.encima >= len(z.e.doc.Bloques) || ui.EsTactil() || z.e.SinAsa {
 		return nil
 	}
 	p, ok := z.cajaAsa(z.encima)
 	if !ok {
 		return nil
 	}
-	d := iconos.TrazoDeRuta(AsaD, ladoAsaBloque, tema.Color("text-subtle", v))
-	d.Colocar(p.X, p.Y, ladoAsaBloque)
-	return d.Objeto()
+	var out []fyne.CanvasObject
+	tinta := "text-subtle"
+	if z.sobreAsa || z.llevando >= 0 {
+		tinta = "text"
+		out = append(out, rect(tema.Color("bg-subtle", v), p.X, p.Y, anchoAsaBloque, altoAsaBloque, tema.RadioSM))
+	}
+	d := iconos.TrazoDeRuta(AsaD, ladoAsaBloque, tema.Color(tinta, v))
+	d.Colocar(p.X+(anchoAsaBloque-ladoAsaBloque)/2, p.Y+(altoAsaBloque-ladoAsaBloque)/2, ladoAsaBloque)
+	return append(out, d.Objeto())
 }
 
 // tocarAsa abre el menú del bloque si el toque cae en su asa. Dice si era ahí.
 func (z *zonaEdicion) tocarAsa(pos fyne.Position) bool {
-	if z.encima < 0 || ui.EsTactil() {
+	b, ok := z.asaEn(pos)
+	if !ok {
 		return false
 	}
-	p, ok := z.cajaAsa(z.encima)
-	if !ok || pos.X < p.X-2 || pos.X > p.X+PXZonaEd || pos.Y < p.Y-4 || pos.Y > p.Y+ladoAsaBloque+4 {
-		return false
+	z.abrirMenuAsa(b)
+	return true
+}
+
+func (z *zonaEdicion) abrirMenuAsa(b int) {
+	if b < 0 || b >= len(z.e.doc.Bloques) {
+		return
 	}
-	b := z.encima
+	p, ok := z.cajaAsa(b)
+	if !ok {
+		return
+	}
 	z.e.cur = Pos{b, inicioEditable(z.e.doc.Bloques[b])}
 	z.e.ancla = z.e.cur
-	z.e.menuDeBloque(z.anclaEn(fyne.NewPos(p.X, p.Y+ladoAsaBloque)))
-	return true
+	z.e.menuDeBloque(z.anclaEn(fyne.NewPos(p.X, p.Y+altoAsaBloque)))
 }
 
 // opcionesDeBloque son las acciones sobre el bloque del cursor.
@@ -105,15 +205,45 @@ func (e *EditorNota) opcionesDeBloque() []*opcionMenu {
 	if len(e.doc.Bloques) == 0 {
 		return nil
 	}
-	// En unas columnas, el asa las deshace enteras (QuitarColumnas). Mover o duplicar un
-	// bloque de una columna lo sacaría de ella, como en una celda.
-	if e.doc.enColumnas(b) {
-		return []*opcionMenu{{glifo: ColumnasD, rotulo: t("editor.removeColumns"), hacer: func() {
-			e.hacer(func() { e.cur = e.doc.QuitarColumnas(e.cur); e.ancla = e.cur })
-		}}}
+	moverUnidad := func(paso int) func() {
+		return func() {
+			e.hacer(func() {
+				i, j := e.doc.unidad(e.cur.B)
+				switch {
+				case paso < 0 && i > 0:
+					dest, _ := e.doc.unidad(i - 1)
+					e.cur = e.doc.LlevarBloque(i, dest)
+				case paso > 0 && j < len(e.doc.Bloques):
+					_, dest := e.doc.unidad(j)
+					e.cur = e.doc.LlevarBloque(i, dest)
+				}
+				e.ancla = e.cur
+			})
+		}
 	}
+	iU, jU := e.doc.unidad(b)
+	opcionesMoverUnidad := func() []*opcionMenu {
+		var out []*opcionMenu
+		if iU > 0 {
+			out = append(out, &opcionMenu{icono: iconos.ChevronArriba, rotulo: t("editor.moveUp"), hacer: moverUnidad(-1)})
+		}
+		if jU < len(e.doc.Bloques) {
+			out = append(out, &opcionMenu{icono: iconos.ChevronAbajo, rotulo: t("editor.moveDown"), hacer: moverUnidad(1)})
+		}
+		return out
+	}
+	// En unas columnas, el asa ofrece subir/bajar si hay bloques contiguos y siempre
+	// «Quitar columnas» para deshacerlas enteras.
+	if e.doc.enColumnas(b) {
+		return append(opcionesMoverUnidad(), &opcionMenu{
+			glifo: ColumnasD, rotulo: t("editor.removeColumns"), hacer: func() {
+				e.hacer(func() { e.cur = e.doc.QuitarColumnas(e.cur); e.ancla = e.cur })
+			},
+		})
+	}
+	// En una tabla, el asa solo ofrece subir/bajar la tabla entera cuando hay otros bloques.
 	if e.doc.Bloques[b].Celda.EnTabla() {
-		return nil
+		return opcionesMoverUnidad()
 	}
 	mover := func(paso int) func() {
 		return func() { e.hacer(func() { e.cur = e.doc.MoverBloque(e.cur, paso); e.ancla = e.cur }) }

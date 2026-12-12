@@ -39,6 +39,24 @@ func directorioDiarioBoveda(app string) (string, error) {
 	return filepath.Join(base, "private-work", app, "pq-vault"), nil
 }
 
+// directorioDiarioBovedaConjunto es el diario de la bóveda de la sección `app` cuando
+// corre dentro del binario conjunto `host` (p. ej. Drive/Photos/CertiPDF dentro de
+// Sytue One, cuyo grupo privado del Keychain es el de `host`, no el de la app suelta).
+func directorioDiarioBovedaConjunto(host, app string) (string, error) {
+	if !storage.Product(host) || !storage.Product(app) || host == app {
+		return "", auth.ErrTrabajoSesion
+	}
+	base, err := ajustes.Carpeta()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "private-work", host, "pq-vault-"+app), nil
+}
+
+// anfitrionesConjunto son los productos cuyos binarios alojan secciones de otros
+// productos (Sytue One y Sytue Mail).
+var anfitrionesConjunto = []string{"hub", "mail"}
+
 // productosDeApp son los productos cuyo trabajo puede guardar una app: el suyo y
 // aquellos de los que es consumidora (photos y certipdf guardan el de Drive).
 func productosDeApp(app string) []string {
@@ -51,16 +69,29 @@ func productosDeApp(app string) []string {
 	return products
 }
 
-// directoriosDiarioBoveda son los diarios de la bóveda de todas las apps. Un
-// directorio que no existe se cuenta como vacío.
+// directoriosDiarioBoveda son los diarios de la bóveda de todas las apps, tanto las
+// sueltas como las secciones dentro de un conjunto. Un directorio que no existe se
+// cuenta como vacío.
 func directoriosDiarioBoveda() ([]almacenPrivado, error) {
-	dirs := make([]almacenPrivado, 0, len(storage.Products()))
-	for _, app := range storage.Products() {
+	products := storage.Products()
+	dirs := make([]almacenPrivado, 0, len(products)*(1+len(anfitrionesConjunto)))
+	for _, app := range products {
 		dir, err := directorioDiarioBoveda(app)
 		if err != nil {
 			return nil, err
 		}
-		dirs = append(dirs, almacenPrivado{ruta: dir, productos: productosDeApp(app), boveda: true})
+		prods := productosDeApp(app)
+		dirs = append(dirs, almacenPrivado{ruta: dir, productos: prods, boveda: true})
+		for _, host := range anfitrionesConjunto {
+			if host == app {
+				continue
+			}
+			cdir, err := directorioDiarioBovedaConjunto(host, app)
+			if err != nil {
+				return nil, err
+			}
+			dirs = append(dirs, almacenPrivado{ruta: cdir, productos: prods, boveda: true})
+		}
 	}
 	return dirs, nil
 }

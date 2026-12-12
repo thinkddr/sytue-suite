@@ -124,3 +124,21 @@ test('arrastrar el asa y soltar sobre otro bloque lo lleva allí', async () => {
   await tick();
   expect(editor.campo.innerHTML).toBe('<h1>uno</h1><p>tres</p><p>dos</p>');
 });
+
+test('mover el ratón al carril o sobre el asa no la desmonta y mousedown no bloquea dragstart', async () => {
+  editor = await enDos();
+  const dos = editor.campo.querySelectorAll('p')[0]!;
+  dos.getBoundingClientRect = () => ({ top: 40, bottom: 64, height: 24, width: 300 }) as DOMRect;
+  // Mover el ratón sobre el propio botón del asa: sigue montada y apuntando al mismo bloque.
+  asa()!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientY: 50 }));
+  await tick();
+  expect(asa()).not.toBeNull();
+  // Mover el ratón al carril izquierdo (e.target === editor.campo): sigue montada.
+  editor.campo.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientY: 50 }));
+  await tick();
+  expect(asa()).not.toBeNull();
+  // `mousedown` en el asa NO debe llamar `preventDefault()` o el navegador anula `dragstart`.
+  const md = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+  asa()!.dispatchEvent(md);
+  expect(md.defaultPrevented).toBe(false);
+});

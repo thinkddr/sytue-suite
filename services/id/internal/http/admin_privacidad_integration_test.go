@@ -58,7 +58,7 @@ func TestSolicitudesRGPDRegistroYPlazos(t *testing.T) {
 	}
 	rec, _ := time.Parse(time.RFC3339Nano, sol["received_at"].(string))
 	vence, _ := time.Parse(time.RFC3339Nano, sol["due_at"].(string))
-	if !vence.Equal(rec.AddDate(0, 1, 0)) {
+	if !vence.Equal(sumarMeses(rec, 1)) {
 		t.Fatalf("plazo %v desde %v: no es un mes", vence, rec)
 	}
 	id := sol["id"].(string)
@@ -94,8 +94,8 @@ func TestSolicitudesRGPDRegistroYPlazos(t *testing.T) {
 		t.Fatalf("prórroga: %d %v", rr.Code, body)
 	}
 	prorrogada, _ := time.Parse(time.RFC3339Nano, body["request"].(map[string]any)["due_at"].(string))
-	if !prorrogada.Equal(vence.AddDate(0, 2, 0)) {
-		t.Fatalf("prórroga hasta %v; quiero %v", prorrogada, vence.AddDate(0, 2, 0))
+	if !prorrogada.Equal(sumarMeses(vence, 2)) {
+		t.Fatalf("prórroga hasta %v; quiero %v", prorrogada, sumarMeses(vence, 2))
 	}
 	if rr, _ := l.do(t, http.MethodPost, "/api/v1/admin/privacy/requests/"+id+"/extend", tok, map[string]any{"reason": "otra vez"}); rr.Code != http.StatusConflict {
 		t.Fatalf("segunda prórroga: %d", rr.Code)
@@ -450,4 +450,17 @@ func TestCopiaRGPDLaPideLaOrganizacionYLaGeneraLaPersona(t *testing.T) {
 	if a := acciones(portabilidad); strings.Contains(a, "copy.requested") {
 		t.Fatalf("consta que se pidió aunque el correo no salió: %s", a)
 	}
+}
+
+// sumarMeses añade meses de calendario ajustando al último día del mes destino si el día
+// no existe en él (p. ej. 29 dic + 2 meses = 28 feb en año no bisiesto), igual que
+// `make_interval(months => n)` en PostgreSQL y el art. 3.2.c del Reglamento 1182/71 (RGPD).
+func sumarMeses(t time.Time, meses int) time.Time {
+	y, m, d := t.Date()
+	primero := time.Date(y, m+time.Month(meses), 1, 0, 0, 0, 0, t.Location())
+	ultimoDia := primero.AddDate(0, 1, -1).Day()
+	if d > ultimoDia {
+		d = ultimoDia
+	}
+	return time.Date(primero.Year(), primero.Month(), d, t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), t.Location())
 }

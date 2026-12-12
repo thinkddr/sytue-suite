@@ -413,6 +413,10 @@ func (p *Pantalla) barraMovil(conPanel, detalle bool) *ui.BarraMovil {
 		p.Repintar()
 	}
 	b.AlVolver = func() {
+		p.cerrarEditor()
+		if p.edicion != nil {
+			return
+		}
 		p.lienzo.Seleccionada = ""
 		p.Repintar()
 	}
@@ -1412,6 +1416,12 @@ func (p *Pantalla) irA(v Vista) {
 }
 
 func (p *Pantalla) abrirNota(id string) {
+	if p.edicion != nil && p.edicion.nota != id {
+		p.cerrarEditor()
+		if p.edicion != nil {
+			return
+		}
+	}
 	p.lienzo.Seleccionada, p.cajon = id, false
 	p.Repintar()
 	p.escribirSiVacia(id)

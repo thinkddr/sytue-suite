@@ -34,8 +34,12 @@ type estadoCompartidas struct {
 	notas   []api.NotaCompartida
 	nombres map[string]string
 	// abierta es la nota que se enseña; vacío, la lista.
-	abierta string
-	lienzo  *Lienzo
+	abierta     string
+	lienzo      *Lienzo
+	desplazador *container.Scroll
+	// cache conserva el *Documento de cada nota compartida abierta (con sus desplegables
+	// alternados al leer) mientras no cambie su contenido.
+	cache map[string]Nota
 }
 
 // cargarCompartidas trae las notas y quién compartió cada una. Fuera del hilo.
@@ -169,11 +173,48 @@ func (p *Pantalla) notaCompartida(n api.NotaCompartida, v tema.Variante) fyne.Ca
 	cabecera := container.New(&filaElastica{hueco: HuecoBarra}, derecha...)
 	l := p.comp.lienzo
 	l.Cuaderno = Cuaderno{ID: n.NotebookID, Vista: Lista}
-	l.Notas, l.Fase, l.Seleccionada = []Nota{p.deNota(n.Note)}, Exito, n.ID
+	nota := p.notaCompartidaCacheada(n.Note)
+	l.Notas, l.Fase, l.Seleccionada = []Nota{nota}, Exito, n.ID
 	l.Llenar, l.SinMenu = true, true
 	l.SoloLectura = n.Permiso != api.NivelEditar || !p.hayRed()
-	return container.NewVScroll(conMargen(container.New(&acotado{ancho: AnchoLectura},
+	d := container.NewVScroll(conMargen(container.New(&acotado{ancho: AnchoLectura},
 		container.New(ui.Columna{Hueco: 3 * 0.25 * tema.Rem}, cabecera, l.Objeto(v)))))
+	p.comp.desplazador = d
+	return d
+}
+
+// notaCompartidaCacheada devuelve la Nota interpretada conservando su `*Documento`
+// (y con él el estado abierto/cerrado de sus desplegables) mientras el contenido no cambie.
+func (p *Pantalla) notaCompartidaCacheada(n api.Note) Nota {
+	if p.comp.cache == nil {
+		p.comp.cache = map[string]Nota{}
+	}
+	if prev, ok := p.comp.cache[n.ID]; ok && prev.Contenido == n.Content && prev.Titulo == n.Title {
+		actual := p.deNota(n)
+		actual.Doc = prev.Doc
+		p.comp.cache[n.ID] = actual
+		return actual
+	}
+	actual := p.deNota(n)
+	p.comp.cache[n.ID] = actual
+	return actual
+}
+
+func (p *Pantalla) recolocarCompartida() {
+	if p.comp.lienzo != nil {
+		for _, cv := range p.comp.lienzo.virtuales {
+			if cv != nil && cv.c != nil {
+				cv.c.Refresh()
+			}
+		}
+	}
+	if d := p.comp.desplazador; d != nil && d.Content != nil {
+		if c, ok := d.Content.(*fyne.Container); ok && c.Layout != nil {
+			c.Layout.Layout(c.Objects, c.Size())
+		}
+		d.Content.Refresh()
+		d.Refresh()
+	}
 }
 
 // engancharCompartidas cuelga del lienzo de la nota compartida lo que hace con ella.
@@ -206,7 +247,7 @@ func (p *Pantalla) engancharCompartidas() {
 		p.lanzar(func() error { return p.guardarCompartida(n.ID, Parche{Contenido: &html}) })
 	}
 	l.Previa = p.previaDe
-	l.AlCambiarAlto = p.Repintar
+	l.AlCambiarAlto = p.recolocarCompartida
 	p.comp = estadoCompartidas{lienzo: l, fase: Cargando}
 }
 

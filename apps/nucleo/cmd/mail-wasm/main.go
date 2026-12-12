@@ -14,6 +14,8 @@ import (
 	privateMail "git.sytue.eu/sytue/one/apps/nucleo/mail"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
+	contract "git.sytue.eu/sytue/one/apps/nucleo/storage/ingress"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage/ingress/keyring"
 	"git.sytue.eu/sytue/one/apps/nucleo/webport"
 )
 
@@ -48,6 +50,15 @@ func init() {
 	fallo.Conocido(offline.ErrWorkPaused, "trabajo_pausado")
 	fallo.Conocido(offline.ErrWorkClosed, "trabajo_cerrado")
 	fallo.Conocido(offline.ErrWorkLease, "sin_arrendamiento")
+	// Los del alta de la clave de entrada (`inscripcion`): sin nombre, el motivo se
+	// quedaba en el paso y no decía si el servidor lo revocó o faltaba la clave.
+	fallo.Conocido(contract.ErrContract, "contrato")
+	fallo.Conocido(contract.ErrRevoked, "revocado")
+	fallo.Conocido(contract.ErrClaim, "reclamacion")
+	fallo.Conocido(contract.ErrReceipt, "recibo_requerido")
+	fallo.Conocido(contract.ErrEnrollmentEpoch, "epoca_del_alta")
+	fallo.Conocido(keyring.ErrRecoveryRequired, "sin_clave")
+	fallo.Conocido(keyring.ErrUnverified, "clave_no_verificada")
 }
 
 func main() {

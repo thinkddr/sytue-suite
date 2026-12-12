@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/fallo"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	contract "git.sytue.eu/sytue/one/apps/nucleo/storage/ingress"
@@ -102,51 +103,54 @@ func (e *Enrollment) Ensure(parent context.Context, epoch string) (contract.KeyP
 }
 
 func (e *Enrollment) ensureAdmitted(ctx context.Context, epoch string, plan *contract.KeyPlan) error {
+	// Cada «no» con el paso en que iba (paquete fallo): el alta salía en «Más
+	// información» solo como `inscripcion`, sin decir si fue la autoridad, el plan que
+	// no estaba en la bóveda o el servidor rechazando la rotación.
 	source, err := e.cfg.Source(epoch)
 	if err != nil {
-		return err
+		return fallo.En("origen", err)
 	}
 	if source == nil {
-		return contract.ErrContract
+		return fallo.En("origen", contract.ErrContract)
 	}
 	if err := e.revalidate(ctx, source); err != nil {
-		return err
+		return fallo.En("autoridad", err)
 	}
 	state, err := source.Enrollment(ctx)
 	if err != nil {
-		return err
+		return fallo.En("estado", err)
 	}
 	if state.Validate(e.cfg.Scope, epoch) != nil {
-		return contract.ErrContract
+		return fallo.En("estado_invalido", contract.ErrContract)
 	}
 	if state.Status == "revoked" {
-		return contract.ErrRevoked
+		return fallo.En("estado_revocado", contract.ErrRevoked)
 	}
 	work, err := e.loadIntent(epoch)
 	if err != nil {
-		return err
+		return fallo.En("intencion", err)
 	}
 	if err := e.selectPlan(ctx, state, &work); err != nil {
-		return err
+		return fallo.En("plan", err)
 	}
 	if err := e.revalidate(ctx, source); err != nil {
-		return err
+		return fallo.En("autoridad", err)
 	}
 	if err := source.Enroll(ctx, *work.Plan, e.cfg.Target, e.cfg.Authority); err != nil {
-		return err
+		return fallo.En("alta", err)
 	}
 	confirmed, err := source.Enrollment(ctx)
 	if err != nil {
-		return err
+		return fallo.En("confirmar", err)
 	}
 	if confirmed.Validate(e.cfg.Scope, epoch) != nil || confirmed.Status != "active" || confirmed.Plan == nil || *confirmed.Plan != *work.Plan {
-		return contract.ErrRevoked
+		return fallo.En("confirmacion_distinta", contract.ErrRevoked)
 	}
 	if err := e.revalidate(ctx, source); err != nil {
-		return err
+		return fallo.En("autoridad", err)
 	}
 	if err := e.archive(ctx, work); err != nil {
-		return err
+		return fallo.En("archivo", err)
 	}
 	*plan = *work.Plan
 	return nil
@@ -154,17 +158,17 @@ func (e *Enrollment) ensureAdmitted(ctx context.Context, epoch string, plan *con
 
 func (e *Enrollment) revalidate(ctx context.Context, source EnrollmentSource) error {
 	if err := e.cfg.Authorize(ctx); err != nil {
-		return err
+		return fallo.En("sesion", err)
 	}
 	if err := e.cfg.Device.CheckStoragePublicationTarget(e.cfg.Target); err != nil {
-		return err
+		return fallo.En("destino", err)
 	}
 	fresh, err := source.Authority(ctx, e.cfg.Scope)
 	if err != nil {
-		return err
+		return fallo.En("leer", err)
 	}
 	if fresh != e.cfg.Authority {
-		return contract.ErrRevoked
+		return fallo.En("distinta", contract.ErrRevoked)
 	}
 	return ctx.Err()
 }
@@ -195,11 +199,11 @@ func (e *Enrollment) loadIntent(epoch string) (enrollmentIntent, error) {
 func (e *Enrollment) selectPlan(ctx context.Context, state contract.EnrollmentState, work *enrollmentIntent) error {
 	history, found, err := e.history(work.Epoch)
 	if err != nil {
-		return err
+		return fallo.En("historial", err)
 	}
 	if found {
 		if state.Plan != nil && *state.Plan != *history.Plan {
-			return contract.ErrRevoked
+			return fallo.En("historial_distinto", contract.ErrRevoked)
 		}
 		if work.Plan == nil {
 			work.Plan = history.Plan
@@ -209,9 +213,9 @@ func (e *Enrollment) selectPlan(ctx context.Context, state contract.EnrollmentSt
 	case "active":
 		if err := e.recover(ctx, *state.Plan); err != nil {
 			if !e.rotates(err) {
-				return err
+				return fallo.En("recuperar", err)
 			}
-			return e.rotate(ctx, *state.Plan, work)
+			return fallo.En("rotar", e.rotate(ctx, *state.Plan, work))
 		}
 		if work.Plan != nil && *work.Plan != *state.Plan {
 			work.Rejected = append(work.Rejected, *work.Plan)
@@ -225,16 +229,16 @@ func (e *Enrollment) selectPlan(ctx context.Context, state contract.EnrollmentSt
 			} // Retain scope/epoch/device before the first SDK candidate write.
 			plan, err := e.cfg.Device.CreateIngressKey(ctx, e.cfg.Scope, work.Epoch, 1)
 			if err != nil {
-				return err
+				return fallo.En("crear_clave", err)
 			}
 			work.Plan = &plan
 		} else {
 			if err := e.recover(ctx, *work.Plan); err != nil {
-				return err
+				return fallo.En("recuperar_candidato", err)
 			}
 		}
 	default:
-		return contract.ErrContract
+		return fallo.En("estado_desconocido", contract.ErrContract)
 	}
 	if work.Plan == nil || work.Plan.Validate(e.cfg.Scope, work.Epoch) != nil {
 		return contract.ErrContract

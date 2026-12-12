@@ -86,6 +86,13 @@ export const SIN_ORG_SIEMPRE: readonly string[] = [
   'healthz',
   'sw.js',
   '_astro',
+  // El arranque de cada superficie (`sytueArranque`): el prefijo de `/api` y `/auth`
+  // y el tema, que tienen que correr ANTES que las islas. No depende de la org. Con
+  // sesión salía un 302 a `/<base>/<org>/arranque.js`, y el rewrite de esa URL no
+  // llega a la ruta inyectada: 404 en HTML, el navegador no lo ejecuta (nosniff) y
+  // la app se queda sin su prefijo. En Mail, «Desbloqueando tus datos cifrados…»
+  // para siempre, sin error (2026-11-29).
+  'arranque.js',
   // Los ficheros estáticos de marca de `public/` que el navegador pide POR SU
   // CUENTA (favicon, manifiesto PWA, la página offline que precachea el SW):
   // no llevan org —son de todos— y con sesión cada uno costaría un 302 de más

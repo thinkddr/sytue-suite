@@ -15,6 +15,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -161,6 +163,30 @@ func (e *Error) cuerpo() cuerpoError {
 
 // Code es el `code` del cuerpo de error de platform/pkg/httpx, o "".
 func (e *Error) Code() string { return e.cuerpo().Code }
+
+// MotivoFallo es lo que dice este error en «Más información» (paquete fallo): el
+// estado HTTP y el código del servicio, que es una palabra fija de SU código, sin el
+// prefijo común para que quepa en un trozo. Nada de la URL ni del resto del cuerpo.
+// Sin petición (Status 0) no dice nada y deja ver su causa.
+func (e *Error) MotivoFallo() []string {
+	if e.Status <= 0 {
+		return nil
+	}
+	out := []string{"http_" + strconv.Itoa(e.Status)}
+	code := e.Code()
+	for _, prefijo := range []string{"private_ingress_", "private_storage_", "private_"} {
+		if recortado, ok := strings.CutPrefix(code, prefijo); ok {
+			code = recortado
+			break
+		}
+	}
+	if codigoFijo.MatchString(code) {
+		out = append(out, code)
+	}
+	return out
+}
+
+var codigoFijo = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
 
 // RetryAfter returns a bounded provider cooldown. It never replays a write.
 func (e *Error) RetryAfter() time.Duration {

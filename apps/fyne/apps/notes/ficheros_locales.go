@@ -393,9 +393,9 @@ func (p *Pantalla) SoltarFicheros(rutas []string, pos fyne.Position) bool {
 }
 
 // tarjetaBajo es la tarjeta de una nota de texto o de tarea, que se pueda escribir, que
-// está bajo ese punto de la ventana.
+// está bajo ese punto de la ventana: si hay varias superpuestas, la que se ve encima.
 func (p *Pantalla) tarjetaBajo(pos fyne.Position) *Tarjeta {
-	for _, t := range p.lienzo.vivas {
+	for _, t := range p.lienzo.tarjetasDeArribaAbajo() {
 		if t.SoloLectura || (t.nota.Tipo != "text" && t.nota.Tipo != "todo") || !contienePunto(t, pos) {
 			continue
 		}

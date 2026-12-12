@@ -47,7 +47,13 @@ test('real Rust writer produces 17-block native manifests; verified receipts sur
   expect(new Uint8Array(await original.slice(0, 73).arrayBuffer())).toEqual(
     new Uint8Array(73).fill(1),
   );
-}, 60_000);
+  // Es una red contra un cuelgue, no una medida de velocidad: ~136 MiB por el cifrado
+  // wasm de Matrix con el tamaño de bloque real (17 bloques fuerzan el segundo nivel del
+  // manifiesto). Medido en verde: 19,2–21,5 s (v4.0.2–v4.0.5). En la release v4.0.6, con
+  // ci-desktop, ci-integration y security en los mismos runners del frontal, pasó de los
+  // 60 s de antes y todo @sytue/offline tardó el doble (69 → 143 s). El margen es el de
+  // scripts/ci-margen-de-reloj.sh: al menos el doble de lo que tarda así de cargado.
+}, 180_000);
 
 test.each([0, 73])(
   'writer verifies a %s-byte source, including an empty authenticated block',

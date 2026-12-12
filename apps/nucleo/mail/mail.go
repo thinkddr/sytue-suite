@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/fallo"
 	"git.sytue.eu/sytue/one/apps/nucleo/mail/limits"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
@@ -171,7 +172,7 @@ func (r *Repository) loadImportReceipt(ctx context.Context, s storage.AtomicCata
 		return ImportReceipt{}, ErrNotReady
 	}
 	if len(versions) != 1 {
-		return ImportReceipt{}, ErrConflict
+		return ImportReceipt{}, fallo.En("recibos_varios", ErrConflict)
 	}
 	value, err := r.readDocument(ctx, versions[0])
 	if err != nil {

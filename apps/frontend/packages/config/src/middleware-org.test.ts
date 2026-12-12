@@ -118,6 +118,18 @@ describe('middlewareDeOrganizacion', () => {
     }
   });
 
+  // Con sesión, `/<base>/arranque.js` daba un 302 a la URL con org, cuyo rewrite no
+  // llega a la ruta inyectada: 404 en HTML, el script no corre y la app se queda sin
+  // prefijo (Mail colgada en «Desbloqueando…», 2026-11-29). Visto en rojo sin la
+  // entrada en SIN_ORG_SIEMPRE.
+  it('el arranque de la app pasa sin salto con sesión: corre antes que las islas', async () => {
+    const { respuesta, reescrito } = await ejecutar(fabrica('acme'), '/rooms/arranque.js');
+    expect(reescrito()).toBeNull();
+    const r = (await respuesta) as Response;
+    expect(r.status).toBe(200);
+    expect(r.headers.get('location')).toBeNull();
+  });
+
   it('lo que la app declara sin org (enlaces públicos) pasa igual', async () => {
     const { respuesta, reescrito } = await ejecutar(fabrica('acme', ['p']), '/rooms/p', 'acme');
     expect(reescrito()).toBeNull();

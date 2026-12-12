@@ -33,8 +33,12 @@ type cryptoFixture struct {
 	transactions map[string]storage.Reference
 	files        map[storage.Reference]fileFixture
 	loseIndex    bool
-	puts         int
-	identity     storage.IdentityVersion
+	// perderIndiceEn pierde el acuse de la escritura de índice número n (1, la primera;
+	// 0, ninguna): corta una importación en cualquier punto, no solo en el primero.
+	perderIndiceEn int
+	indices        int
+	puts           int
+	identity       storage.IdentityVersion
 }
 
 func newCryptoFixture() *cryptoFixture {
@@ -123,6 +127,13 @@ func (c *cryptoFixture) PutStorageObjectAt(ctx context.Context, target storage.P
 	if err == nil && c.loseIndex {
 		c.loseIndex = false
 		return version, errors.New("synthetic lost index acknowledgment")
+	}
+	if err == nil {
+		c.indices++
+		if c.indices == c.perderIndiceEn {
+			c.perderIndiceEn = 0
+			return version, errors.New("synthetic lost index acknowledgment")
+		}
 	}
 	return version, err
 }

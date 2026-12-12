@@ -21,7 +21,7 @@
 //      después de cada llamada, así que la autoridad se comprueba igual.
 // Con el arreglo ya desplegado, la primera pasada abre y la segunda no se hace.
 //
-// SOLO PRUEBA ALGO SI LA CUENTA ABRE SU CORREO POR LA BÓVEDA (`almacenCorreo`). Con el
+// SOLO PRUEBA ALGO SI LA CUENTA ABRE SU CORREO POR LA BÓVEDA (`estadoDelCorreo`). Con el
 // correo en Matrix, la puerta de la bóveda no se monta y «abierta» no dice nada: así
 // salió la primera tirada contra v4.0.2 (run 46022534651): Mail «abría» con el camino
 // de la bóveda roto para todos, porque la cuenta de auditoría no pasaba por él.
@@ -32,7 +32,7 @@
 //   SYTUE_AUDIT_EMAIL=… SYTUE_AUDIT_PASS=… SYTUE_AUDIT_TOTP=… bun run repro-mail-desbloqueo.mjs
 import { chromium } from 'playwright';
 import { codigoTOTP, porQueNoEntra } from './tests/helpers.ts';
-import { PERFIL_CIFRADO, almacenCorreo, estadoPuertaCifrado } from './tests/puerta-cifrado.ts';
+import { PERFIL_CIFRADO, estadoDelCorreo, estadoPuertaCifrado } from './tests/puerta-cifrado.ts';
 
 const DOMINIO = process.env.SYTUE_BASE_DOMAIN || 'sytue.eu';
 const IDP = `id.${DOMINIO}`;
@@ -40,7 +40,6 @@ const IDP = `id.${DOMINIO}`;
 // acaba en el mismo host.
 const HOST = `${process.env.SYTUE_ORG_HOST || 'corporate'}.${DOMINIO}`;
 const BASE = '/mail';
-const URL_MAIL = `https://${HOST}${BASE}/`;
 const CRED = {
   email: process.env.SYTUE_AUDIT_EMAIL || '',
   pass: process.env.SYTUE_AUDIT_PASS || '',
@@ -69,17 +68,35 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
 const page = await ctx.newPage();
 
-// El JS de Mail que sirve producción. `capabilitiesHandlers` es el arreglo de v4.0.3
-// (los nombres de método no se minifican): sin él, el camino de la bóveda está roto y
-// no se traspasa nada.
+// El JS de Mail que sirve producción, de CUALQUIER host del dominio: tras el login Mail
+// puede quedarse en `mail.<dominio>` y no en el de la organización, y filtrando solo por
+// `HOST` no se leía ni un fichero (la primera tirada del traspaso, run 46084622774, se
+// paró diciendo que faltaba el arreglo con v4.0.5 ya desplegada).
 const jsMail = [];
 page.on('response', (res) => {
   const u = new URL(res.url());
-  if (u.hostname === HOST && u.pathname.startsWith(`${BASE}/`) && u.pathname.endsWith('.js'))
-    jsMail.push(res.text().catch(() => ''));
+  if (u.hostname.endsWith(`.${DOMINIO}`) && u.pathname.startsWith(`${BASE}/`) && u.pathname.endsWith('.js'))
+    jsMail.push(res.text().then((texto) => ({ url: u.pathname, texto }), () => ({ url: u.pathname, texto: '' })));
 });
-const sirveArreglo = async () =>
-  (await Promise.all(jsMail)).some((texto) => texto.includes('capabilitiesHandlers'));
+
+/**
+ * ¿Sirve producción el arreglo del puerto de capacidades (v4.0.3)? Por la FORMA y no por
+ * un nombre: tiene que verse el JS del puerto (`source.capabilities`) y ninguno con el
+ * puerto roto (`SOLO_CAPACIDADES`, solo `source.capabilities`). Sin ver ese JS no se
+ * sabe, y no se afirma nada.
+ */
+async function arregloServido() {
+  const js = await Promise.all(jsMail);
+  const conPuerto = js.filter((j) => j.texto.includes('"source.capabilities"'));
+  const rotos = conPuerto.filter((j) => j.texto.search(SOLO_CAPACIDADES) >= 0);
+  console.log(
+    `   JS de Mail leído: ${js.length} ficheros (${js.filter((j) => j.texto).length} con cuerpo), ` +
+      `${conPuerto.length} con el puerto de capacidades, ${rotos.length} con el puerto roto; ` +
+      `página en ${new URL(page.url()).host}`,
+  );
+  if (!conPuerto.length) return 'sin_ver';
+  return rotos.length ? 'roto' : 'arreglado';
+}
 
 // El código del fallo que deja la puerta en la consola (`PqVaultGate`).
 const avisos = [];
@@ -88,10 +105,30 @@ page.on('console', (m) => {
   if (t.startsWith('[sytue]')) avisos.push(t.slice(0, 400));
 });
 
+/** Dónde está la página y qué dice, sin la query ni ninguna dirección de correo. */
+async function dondeEsta() {
+  const u = new URL(page.url());
+  const texto = ((await page.locator('body').innerText().catch(() => '')) || '')
+    .replace(/[^\s@]+@[^\s@]+/gu, '<correo>')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  return `${u.host}${u.pathname} · «${texto.slice(0, 240)}»`;
+}
+
 async function entrar() {
   if (new URL(page.url()).hostname !== IDP) return;
-  await page.fill('input[name=email]', CRED.email);
-  await page.fill('input[name=password]', CRED.pass);
+  // El formulario de siempre pide correo y contraseña; si el IdP ya conoce a la persona
+  // puede pedir solo la contraseña. Sin ninguno de los dos, se dice DÓNDE se quedó: la
+  // primera tirada del traspaso (run 46085098414) murió esperando el correo sin decirlo.
+  const correo = page.locator('input[name=email]');
+  const clave = page.locator('input[name=password]');
+  const hay = await clave.waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  if (!hay) throw new Error(`el IdP no pide la contraseña: ${await dondeEsta()}`);
+  // Solo si se puede escribir: al volver a entrar para desbloquear, el IdP lo enseña ya
+  // relleno y fijo, y esperar a poder escribirlo agotaba los 30 s de `fill`. Así se
+  // cortó a medias la importación del traspaso (run 46085098414) al cerrar el navegador.
+  if (await correo.isEditable().catch(() => false)) await correo.fill(CRED.email);
+  await clave.fill(CRED.pass);
   await page.click('button[type=submit]');
   // El segundo factor se reconoce por la URL (`step_up=1`, ver sembrar-auditoria.mjs).
   const pide = () => /[?&]step_up=1/.test(page.url());
@@ -110,13 +147,24 @@ async function entrar() {
   }
 }
 
-const enMail = (u) => u.hostname === HOST && u.pathname.startsWith(BASE);
+// En cualquier host del dominio: tras el login Mail puede quedarse en `mail.<dominio>`.
+const enMail = (u) =>
+  u.hostname !== IDP && u.hostname.endsWith(`.${DOMINIO}`) && u.pathname.startsWith(BASE);
+
+/**
+ * El origen donde vive Mail tras el primer login (`mail.<dominio>`, no siempre el de la
+ * organización). Se vuelve SIEMPRE por él: la marca del traspaso va en el
+ * `sessionStorage` de ese origen, y entrar por otro host la dejaba atrás.
+ */
+let origenMail = `https://${HOST}`;
 
 async function abrirMail() {
-  await page.goto(URL_MAIL, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${origenMail}${BASE}/`, { waitUntil: 'domcontentloaded' });
   await page.waitForURL((u) => enMail(u) || u.hostname === IDP, { timeout: 60_000 }).catch(() => {});
   await entrar();
   await page.waitForURL(enMail, { timeout: 60_000 }).catch(() => {});
+  if (enMail(new URL(page.url()))) origenMail = new URL(page.url()).origin;
+  else throw new Error(`Mail no llega a abrir: ${await dondeEsta()}`);
 }
 
 /** Espera al final de la puerta: `abierta`, `fallo` (con su código) o `cerrada`. */
@@ -143,7 +191,7 @@ async function esperarPuerta() {
         return { estado: 'cerrada', codigo: '', texto: texto.slice(0, 300) };
       }
       reentrado = true;
-      await page.goto(`https://${HOST}${BASE}/auth/login?unlock=1&returnTo=${encodeURIComponent(`${BASE}/`)}`, {
+      await page.goto(`${origenMail}${BASE}/auth/login?unlock=1&returnTo=${encodeURIComponent(`${BASE}/`)}`, {
         waitUntil: 'domcontentloaded',
       });
       await page.waitForURL((u) => enMail(u) || u.hostname === IDP, { timeout: 60_000 }).catch(() => {});
@@ -208,13 +256,29 @@ async function inyectarArreglo() {
 async function pedirTraspaso() {
   await abrirMail();
   await page.waitForTimeout(5000);
-  const antes = await page.evaluate(almacenCorreo, BASE).catch(() => 'dudoso');
-  console.log(`   antes del traspaso, la cuenta abre su correo por «${antes}»`);
+  const { almacen: antes, entrada } = await page
+    .evaluate(estadoDelCorreo, BASE)
+    .catch(() => ({ almacen: 'dudoso', entrada: 'dudoso' }));
+  console.log(
+    `   antes del traspaso, la cuenta abre su correo por «${antes}»; entrada privada «${entrada}»`,
+  );
   if (antes === 'boveda') return;
-  if (!(await sirveArreglo()))
+  // Las dos cosas que la bóveda nueva necesita para abrir, comprobadas ANTES de vaciar
+  // nada: el arreglo del puerto (v4.0.3) en el JS y la entrada privada montada en el
+  // servicio (v4.0.5). La segunda faltaba con la primera ya desplegada.
+  const arreglo = await arregloServido();
+  if (arreglo !== 'arreglado')
     throw new Error(
-      'producción no sirve todavía el arreglo de v4.0.3 (no hay `capabilitiesHandlers` en el JS de ' +
-        'Mail): el traspaso acabaría en la bóveda rota. No se ha tocado nada.',
+      arreglo === 'roto'
+        ? 'producción sirve todavía el puerto de capacidades roto (anterior a v4.0.3): el traspaso ' +
+            'acabaría en la bóveda rota. No se ha tocado nada.'
+        : 'no se ha visto el JS del puerto de capacidades de Mail, así que no se sabe si lleva el ' +
+            'arreglo de v4.0.3. No se ha tocado nada.',
+    );
+  if (entrada !== 'lista')
+    throw new Error(
+      `el servicio de Mail dice que la entrada privada está «${entrada}»: la bóveda nueva no ` +
+        'abriría (`…core.entrada_no_lista`). No se ha tocado nada.',
     );
   if (antes !== 'matrix')
     throw new Error(`la autoridad de Rooms contesta «${antes}»: no se pide un traspaso a ciegas`);
@@ -234,9 +298,11 @@ try {
   if (TRASPASO) await pedirTraspaso();
   const tal = await esperarPuerta();
   // Sin la bóveda, «abierta» no dice nada de ella: Matrix o la pantalla de «Pasar a la
-  // bóveda» tampoco llevan la marca de la puerta (ver `almacenCorreo`).
-  const almacen = await page.evaluate(almacenCorreo, BASE).catch(() => 'dudoso');
-  console.log(`\n   la cuenta abre su correo por «${almacen}»`);
+  // bóveda» tampoco llevan la marca de la puerta (ver `estadoDelCorreo`).
+  const { almacen, entrada } = await page
+    .evaluate(estadoDelCorreo, BASE)
+    .catch(() => ({ almacen: 'dudoso', entrada: 'dudoso' }));
+  console.log(`\n   la cuenta abre su correo por «${almacen}»; entrada privada «${entrada}»`);
   informar('Mail tal cual está desplegado', tal);
   if (tal.estado === 'abierta' && almacen !== 'boveda') {
     console.log(

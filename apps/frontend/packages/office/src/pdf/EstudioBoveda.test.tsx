@@ -17,6 +17,7 @@
  * sus pruebas en `apps/nucleo/pdf/device_session_test.go`; lo que se prueba aquí es el
  * estudio que lo usa.
  */
+import { readFileSync } from 'node:fs';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { render } from 'preact';
@@ -1204,4 +1205,21 @@ test('una ruta que no está en la bóveda se dice con su estado vacío', async (
     await repositorio.close();
     await f.close();
   }
+});
+
+test('el estudio y Pdf.astro contienen el alto dentro del marco en pantallas cortas', () => {
+  act(() => {
+    render(
+      <EstudioBoveda path="/PDF/Auditoria-no-borrar.pdf" locale="de" actor="owner" tenant="acme" />,
+      host,
+    );
+  });
+  const raiz = host.querySelector<HTMLElement>('[data-estudio-boveda]');
+  expect(raiz).not.toBeNull();
+  expect(raiz!.className).toContain('relative');
+  expect(raiz!.className).toContain('overflow-y-auto');
+
+  const pdfAstro = readFileSync(new URL('../vistas/Pdf.astro', import.meta.url), 'utf8');
+  expect(pdfAstro).toContain('relative h-[calc(100dvh-var(--spacing-topbar)');
+  expect(pdfAstro).toContain('overflow-hidden');
 });

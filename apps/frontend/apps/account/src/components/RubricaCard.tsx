@@ -113,7 +113,7 @@ export function RubricaCard({ t, locale }: { t: T; locale: string }): JSX.Elemen
                 {fecha(rubrica.updated_at) &&
                   t('signature.saved_on', { date: fecha(rubrica.updated_at) })}
               </p>
-              <Button variant="ghost" onClick={() => void borrar()}>
+              <Button variant="ghost" multilinea onClick={() => void borrar()}>
                 {t('signature.delete')}
               </Button>
             </div>

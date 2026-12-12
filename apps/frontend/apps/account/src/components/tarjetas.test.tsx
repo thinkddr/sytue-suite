@@ -296,6 +296,15 @@ describe('dispositivos', () => {
     await esperar(() => alertas().some((a) => a.includes(en['devices.failed'])));
     expect(botonPorNombre(en['common.retry'])).toBeDefined();
   });
+
+  test('el botón de confiar envuelve texto largo en 320px', async () => {
+    respuestas['GET /api/devices'] = [200, { devices: [] }];
+    await montar(<DispositivosCard t={t} locale="en" />);
+    await esperar(() => !!botonPorNombre(en['devices.trust']));
+    const btn = botonPorNombre(en['devices.trust'])!;
+    expect(btn.className).toContain('whitespace-normal');
+    expect(btn.className).not.toContain('whitespace-nowrap');
+  });
 });
 
 describe('contraseñas de aplicación', () => {

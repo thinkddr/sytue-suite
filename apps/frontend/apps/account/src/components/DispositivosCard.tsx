@@ -116,7 +116,7 @@ export function DispositivosCard({ t, locale }: { t: T; locale: string }): JSX.E
         {!(equipos ?? []).some((d) => d.id === actual && d.trusted) && (
           <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <p class="text-sm">{t('devices.current')}</p>
-            <Button variant="ghost" onClick={() => void confiar()}>
+            <Button variant="ghost" multilinea onClick={() => void confiar()}>
               {t('devices.trust')}
             </Button>
           </div>

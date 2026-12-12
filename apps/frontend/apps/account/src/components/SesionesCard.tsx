@@ -110,7 +110,7 @@ export function SesionesCard({ t, locale }: { t: T; locale: Locale }): JSX.Eleme
         <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <h2 class="text-lg font-semibold">{t('sessions.title')}</h2>
           {otras > 0 && (
-            <Button variant="ghost" class="ml-auto" onClick={() => void cerrar()}>
+            <Button variant="ghost" multilinea class="ml-auto" onClick={() => void cerrar()}>
               {t('sessions.close_others')}
             </Button>
           )}

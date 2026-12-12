@@ -934,28 +934,30 @@ export function PdfApp({
   }
   if (!contenido) {
     return (
-      <div class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-        <p class="text-danger-text max-w-sm text-sm">{error || t('pdf.error.open')}</p>
-        {/* Casi todo lo que trae aquí es pasajero —la red, el servicio—, así que
-            reintentar tiene que estar a un clic y no obligar a recargar. */}
-        <div class="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => void cargar(clave)}
-            disabled={cargando}
-            class="bg-primary sytue-focus-ring rounded-control px-3 py-1.5 text-sm font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
-          >
-            {t('pdf.retry')}
-          </button>
-          {/* Al Hub, igual que el «<» de la barra: iba a `ruta('/')`, la lista
-              genérica, y encima el rótulo decía «Volver a Sytue Docus» desde un
-              error de CertiPDF. */}
-          <a
-            class="text-accent-text text-sm underline"
-            href={volverA ? driveFolderUrl(volverA) : appUrl('one')}
-          >
-            {volverA ? t('pdf.backToDrive') : t('pdf.back')}
-          </a>
+      <div class="flex h-full flex-col overflow-y-auto p-6 text-center">
+        <div class="m-auto flex flex-col items-center gap-3">
+          <p class="text-danger-text max-w-sm text-sm">{error || t('pdf.error.open')}</p>
+          {/* Casi todo lo que trae aquí es pasajero —la red, el servicio—, así que
+              reintentar tiene que estar a un clic y no obligar a recargar. */}
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => void cargar(clave)}
+              disabled={cargando}
+              class="bg-primary sytue-focus-ring rounded-control px-3 py-1.5 text-sm font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
+            >
+              {t('pdf.retry')}
+            </button>
+            {/* Al Hub, igual que el «<» de la barra: iba a `ruta('/')`, la lista
+                genérica, y encima el rótulo decía «Volver a Sytue Docus» desde un
+                error de CertiPDF. */}
+            <a
+              class="text-accent-text text-sm underline"
+              href={volverA ? driveFolderUrl(volverA) : appUrl('one')}
+            >
+              {volverA ? t('pdf.backToDrive') : t('pdf.back')}
+            </a>
+          </div>
         </div>
       </div>
     );
@@ -1979,32 +1981,34 @@ function PideContrasena({
   useEffect(() => campoRef.current?.focus(), []);
 
   return (
-    <form
-      class="mx-auto flex h-full max-w-sm flex-col items-center justify-center gap-4 px-6"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onEnviar(valor);
-      }}
-    >
-      <h1 class="text-text text-lg font-semibold">{t('pdf.password.title')}</h1>
-      <p class="text-text-muted text-center text-sm">{t('pdf.password.help')}</p>
-      <input
-        type="password"
-        ref={campoRef}
-        value={valor}
-        onInput={(e) => setValor((e.target as HTMLInputElement).value)}
-        class="border-border bg-surface text-text sytue-focus-ring w-full rounded-md border px-3 py-2 text-sm"
-        placeholder={t('pdf.password.placeholder')}
-        aria-label={t('pdf.password.placeholder')}
-      />
-      {error && <p class="text-danger-text text-sm">{error}</p>}
-      <button
-        type="submit"
-        class="bg-primary sytue-focus-ring rounded-control w-full px-3 py-2 text-sm font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)]"
+    <div class="flex h-full w-full flex-col overflow-y-auto px-6 py-4">
+      <form
+        class="m-auto flex w-full max-w-sm flex-col items-center gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onEnviar(valor);
+        }}
       >
-        {t('pdf.password.open')}
-      </button>
-    </form>
+        <h1 class="text-text text-lg font-semibold">{t('pdf.password.title')}</h1>
+        <p class="text-text-muted text-center text-sm">{t('pdf.password.help')}</p>
+        <input
+          type="password"
+          ref={campoRef}
+          value={valor}
+          onInput={(e) => setValor((e.target as HTMLInputElement).value)}
+          class="border-border bg-surface text-text sytue-focus-ring w-full rounded-md border px-3 py-2 text-sm"
+          placeholder={t('pdf.password.placeholder')}
+          aria-label={t('pdf.password.placeholder')}
+        />
+        {error && <p class="text-danger-text text-sm">{error}</p>}
+        <button
+          type="submit"
+          class="bg-primary sytue-focus-ring rounded-control w-full px-3 py-2 text-sm font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)]"
+        >
+          {t('pdf.password.open')}
+        </button>
+      </form>
+    </div>
   );
 }
 
@@ -2031,47 +2035,49 @@ function PideCertificado({
   useEffect(() => campoRef.current?.focus(), []);
 
   return (
-    <form
-      class="mx-auto flex h-full max-w-sm flex-col items-center justify-center gap-4 px-6"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (pkcs12 !== '') onEnviar(pkcs12, valor);
-      }}
-    >
-      <h1 class="text-text text-lg font-semibold">{t('pdf.certificate.title')}</h1>
-      <p class="text-text-muted text-center text-sm">{t('pdf.certificate.help')}</p>
-      <label class="text-text-muted flex w-full flex-col gap-1 text-xs">
-        {t('pdf.dialog.firmar.p12')}
-        <input
-          type="file"
-          ref={campoRef}
-          accept=".p12,.pfx"
-          onChange={(e) => {
-            const f = (e.target as HTMLInputElement).files?.[0];
-            if (f) void leerBase64(f).then(setPkcs12);
-          }}
-          class="sytue-focus-ring text-xs"
-        />
-      </label>
-      <label class="text-text-muted flex w-full flex-col gap-1 text-xs">
-        {t('pdf.dialog.firmar.p12Clave')}
-        <input
-          type="password"
-          value={valor}
-          autocomplete="off"
-          onInput={(e) => setValor((e.target as HTMLInputElement).value)}
-          class="border-border bg-surface text-text sytue-focus-ring w-full rounded-md border px-3 py-2 text-sm"
-        />
-      </label>
-      {error && <p class="text-danger-text text-sm">{error}</p>}
-      <button
-        type="submit"
-        disabled={pkcs12 === '' || trabajando}
-        class="bg-primary sytue-focus-ring rounded-control w-full px-3 py-2 text-sm font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-50"
+    <div class="flex h-full w-full flex-col overflow-y-auto px-6 py-4">
+      <form
+        class="m-auto flex w-full max-w-sm flex-col items-center gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (pkcs12 !== '') onEnviar(pkcs12, valor);
+        }}
       >
-        {t('pdf.password.open')}
-      </button>
-    </form>
+        <h1 class="text-text text-lg font-semibold">{t('pdf.certificate.title')}</h1>
+        <p class="text-text-muted text-center text-sm">{t('pdf.certificate.help')}</p>
+        <label class="text-text-muted flex w-full flex-col gap-1 text-xs">
+          {t('pdf.dialog.firmar.p12')}
+          <input
+            type="file"
+            ref={campoRef}
+            accept=".p12,.pfx"
+            onChange={(e) => {
+              const f = (e.target as HTMLInputElement).files?.[0];
+              if (f) void leerBase64(f).then(setPkcs12);
+            }}
+            class="sytue-focus-ring text-xs"
+          />
+        </label>
+        <label class="text-text-muted flex w-full flex-col gap-1 text-xs">
+          {t('pdf.dialog.firmar.p12Clave')}
+          <input
+            type="password"
+            value={valor}
+            autocomplete="off"
+            onInput={(e) => setValor((e.target as HTMLInputElement).value)}
+            class="border-border bg-surface text-text sytue-focus-ring w-full rounded-md border px-3 py-2 text-sm"
+          />
+        </label>
+        {error && <p class="text-danger-text text-sm">{error}</p>}
+        <button
+          type="submit"
+          disabled={pkcs12 === '' || trabajando}
+          class="bg-primary sytue-focus-ring rounded-control w-full px-3 py-2 text-sm font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-50"
+        >
+          {t('pdf.password.open')}
+        </button>
+      </form>
+    </div>
   );
 }
 

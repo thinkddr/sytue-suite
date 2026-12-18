@@ -1,12 +1,23 @@
-/* SPDX-License-Identifier: Apache-2.0 */
 import { expect, test } from 'bun:test';
 import { cx } from './cx.js';
 
-test('cx combina cadenas, números, listas anidadas y mapas condicionales', () => {
-  expect(cx('a', false, null, undefined, '', 'b')).toBe('a b');
-  expect(cx(['px-2', ['py-1', false && 'hidden']], { 'bg-primary': true, 'text-red': 0 })).toBe(
-    'px-2 py-1 bg-primary',
-  );
-  expect(cx(0, 1, 'ok')).toBe('1 ok');
-  expect(cx()).toBe('');
+test('cx combina cadenas, números, listas anidadas, mapas condicionales y señales', () => {
+  const signal = {
+    value: 'desde-senal',
+    peek: () => 'desde-senal',
+    subscribe: () => () => undefined,
+  };
+  expect(
+    cx(
+      'base',
+      false,
+      null,
+      undefined,
+      0,
+      42,
+      ['uno', ['dos', false]],
+      { activo: true, oculto: false },
+      signal,
+    ),
+  ).toBe('base 42 uno dos activo desde-senal');
 });

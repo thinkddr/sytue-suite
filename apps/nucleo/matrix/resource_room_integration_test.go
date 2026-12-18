@@ -277,7 +277,7 @@ func TestNativeResourceRoomRealSDKRetainsCiphertextAcrossRestartAndFencesReads(t
 		t.Fatal(err)
 	}
 	ref := storage.Reference{RoomID: roomID.String(), EventID: response.EventID.String()}
-	if _, err := c.Read(ctx, EventRef(ref)); !errors.Is(err, ErrIdentity) {
+	if _, err := c.Read(ctx, ref); !errors.Is(err, ErrIdentity) {
 		t.Fatal("raw resource read bypassed typed room", err)
 	}
 	readAccess, err := resource.AuthorizeSession(ctx, fixture.Epoch, fixture.Cap, session, resource.Read)

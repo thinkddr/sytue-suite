@@ -315,7 +315,7 @@ func TestNativeStorageStrictAdmissionPreservesFragmentWireAcrossLostACKAndRestar
 	go func() {
 		close(writerRequested)
 		scopeLock.Lock()
-		scopeLock.Unlock() //nolint:gocritic // badLock: barrera intencional para esperar a los lectores
+		scopeLock.Unlock() //nolint:gocritic,staticcheck // badLock/SA2001: barrera intencional para esperar a los lectores
 		close(writerDone)
 	}()
 	<-writerRequested

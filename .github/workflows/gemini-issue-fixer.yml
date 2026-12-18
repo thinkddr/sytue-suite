@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Daniel Delgado Ramos (thinkddr)
+name: Gemini issue fixer (Antigravity)
+run-name: Gemini · issue · ${{ github.event_name }}
+
+on:
+  issues:
+    types: [opened, labeled]
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Número de issue a resolver
+        type: string
+        required: true
+      instructions:
+        description: Instrucciones adicionales opcionales
+        type: string
+        required: false
+        default: ''
+      dry_run:
+        description: Solo simular sin crear rama ni PR
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gemini-issue-${{ github.event.issue.number || inputs.issue_number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    # Solo el propietario puede disparar el agente (issue propia sin no-gemini,
+    # etiqueta gemini-fix aplicada por thinkddr, comentario /gemini-fix o manual).
+    # Sin GEMINI_API_KEY: usa exclusivamente la suscripción Google AI vía Antigravity.
+    if: >-
+      github.actor == 'thinkddr' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'issues' && github.event.action == 'opened' && !contains(github.event.issue.labels.*.name, 'no-gemini')) ||
+       (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'gemini-fix') ||
+       (github.event_name == 'issue_comment' && !github.event.issue.pull_request && startsWith(github.event.comment.body, '/gemini-fix')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Instalar Bun 1.4.5 verificado por SHA-256
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl --fail --show-error --silent --location --max-time 60 \
+            "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64.zip" \
+            -o "$tmp/bun.zip"
+          printf '%s  %s\n' '94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb' "$tmp/bun.zip" | sha256sum -c -
+          unzip -q "$tmp/bun.zip" -d "$tmp"
+          install -m 0755 "$tmp/bun-linux-x64/bun" /usr/local/bin/bun
+          bun --version
+
+      - name: Resolver o encolar issue para Antigravity (suscripción Google AI)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          INPUT_ISSUE_NUMBER: ${{ inputs.issue_number }}
+          INPUT_INSTRUCTIONS: ${{ inputs.instructions }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          ALLOWED_ACTORS: thinkddr
+        run: bun .github/scripts/gemini-issue-fixer.mjs

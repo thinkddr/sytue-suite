@@ -33,7 +33,6 @@
     "@matrix-org/matrix-sdk-crypto-wasm": "catalog:",
     "@sytue/api-clients": "workspace:*",
     "@sytue/config": "workspace:*",
-    "another-json": "0.2.0",
     "hash-wasm": "4.12.0",
     "lossless-json": "catalog:",
     "matrix-js-sdk": "catalog:",

@@ -6,7 +6,6 @@ package matrix
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -61,7 +60,7 @@ func exerciseNativeBootstrapRecovery(ctx context.Context, t *testing.T, canonica
 	if err != nil {
 		t.Fatal(err)
 	}
-	sent, err := canonical.cli.SendMessageEvent(ctx, id.RoomID(plan.Value().RoomID), event.EventEncrypted, json.RawMessage(candidate.EncryptedEvent), mautrix.ReqSendEvent{TransactionID: candidate.Proof.TransactionID})
+	sent, err := canonical.cli.SendMessageEvent(ctx, id.RoomID(plan.Value().RoomID), event.EventEncrypted, candidate.EncryptedEvent, mautrix.ReqSendEvent{TransactionID: candidate.Proof.TransactionID})
 	if err != nil {
 		t.Fatal(err)
 	}

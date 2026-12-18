@@ -7,7 +7,7 @@ import { sytueHealthEndpoint } from '@sytue/config/astro-health';
 import { sytuePrecarga } from '@sytue/config/astro-precarga';
 import { sytueNoEncontrada } from '@sytue/config/astro-404';
 import { sytueArranque } from '@sytue/config/astro-arranque';
-import { sytueCsp, sytueSecurity } from '@sytue/config/astro-security';
+import { sytueCsp, sytueSecurity, sytueServerIslands } from '@sytue/config/astro-security';
 
 /**
  * Sytue Notepads — Astro 7 + Preact 10 (islands), SSR para el BFF.
@@ -25,6 +25,7 @@ export default defineConfig({
   // `csp`: script-src SIN 'unsafe-inline' (sytueCsp, astro-security.ts): Astro firma
   // sus scripts y los de arranque llegan de /arranque.js (sytueArranque).
   security: { ...sytueSecurity, csp: sytueCsp() },
+  serverIslands: sytueServerIslands,
   adapter: node({ mode: 'standalone' }),
   integrations: [
     sytuePrecarga(),

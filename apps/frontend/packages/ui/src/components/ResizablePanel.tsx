@@ -81,6 +81,7 @@ export function ResizablePanel({
       </div>
       <div
         role="separator"
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- WAI-ARIA Window Splitter: role="separator" con aria-valuenow es foco interactivo
         tabIndex={0}
         aria-label={label}
         aria-controls={id}

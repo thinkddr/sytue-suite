@@ -79,7 +79,7 @@ func TestNativeAtomicInputContentRequiresExactOriginalSDKReadback(t *testing.T) 
 	if err != nil || len(proofs) != 2 {
 		t.Fatal("actual SDK content stage failed", err)
 	}
-	first, second := proofs[0], proofs[1]
+	first := proofs[0]
 	mutation, err := first.Mutation(ctx)
 	if err != nil || mutation.Commit.Content == nil {
 		t.Fatal("actual SDK returned no content proof", err)
@@ -107,7 +107,7 @@ func TestNativeAtomicInputContentRequiresExactOriginalSDKReadback(t *testing.T) 
 	if err != nil || exact.Commit.Content == nil || exact.Commit.Content.Reference != ref {
 		t.Fatal("content retry changed accepted physical reference", err)
 	}
-	first, second = recovered[0], recovered[1]
+	first, second := recovered[0], recovered[1]
 	work, err := storageatomic.CaptureVerified(ctx, plan, []storageatomic.VerifiedInputContent{first, second})
 	if err != nil || work.Count != 2 {
 		t.Fatal("SDK readback could not capture exact prepared-index intents", err)
@@ -160,7 +160,7 @@ func TestNativeAtomicInputContentRequiresExactOriginalSDKReadback(t *testing.T) 
 	}
 	// The autonomous checker receives no InputPlan or staged-source handle.
 	// Reopening the same SQLite/key store remains device A, not a new device B.
-	plan = storageatomic.InputPlan{}
+	_ = storageatomic.InputPlan{}
 	if err := storageatomic.CheckFinalizationReceipt(ctx, reopenedJournal, scope, "actual_readback_intent", client, nil, lease); err != nil {
 		t.Fatal("actual SDK receipt readback without InputPlan", err)
 	}

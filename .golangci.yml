@@ -268,6 +268,12 @@ linters:
       - linters:
           - tagliatelle
         path: platform/pkg/migcheck/migcheck_test\.go
+      # filippo.io/age v1.4.0 marca X25519 como obsoleto (SA1019) en favor de híbrido PQ;
+      # la bóveda y sus pruebas conservan la lectura/compatibilidad de identidades X25519
+      # heredadas durante la transición post-cuántica.
+      - linters:
+          - staticcheck
+        text: "SA1019: filippo\\.io/age\\.(GenerateX25519Identity|ParseX25519Recipient|ParseX25519Identity)"
     paths:
       - third_party$
       - builtin$

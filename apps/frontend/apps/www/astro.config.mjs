@@ -93,6 +93,9 @@ export default defineConfig({
   site: 'https://sytue.eu',
   output: 'static',
   trailingSlash: 'never',
+  // Astro 7.5.2 corrige navigator.connection == null en navegadores móviles;
+  // precarga enlaces al pasar el cursor sin dependencias extra.
+  prefetch: { defaultStrategy: 'hover' },
 
   // i18n: en por defecto (sin prefijo de ruta), el resto bajo /<locale>. Alimenta
   // hreflang (astro:i18n / @astrojs/sitemap) y las URLs canonicas alternas.

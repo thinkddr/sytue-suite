@@ -276,7 +276,7 @@ func (in *interpreteType2) correr(cs []byte, prof int) error {
 			if i >= len(cs) {
 				return errCFF
 			}
-			op = 1200 + int(cs[i])
+			op = 1200 + int(cs[i]) //nolint:gosec // G602: acotado justo arriba (i < len(cs))
 			i++
 		}
 		limpiar := true

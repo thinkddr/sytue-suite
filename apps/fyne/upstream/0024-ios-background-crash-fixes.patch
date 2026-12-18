@@ -1,0 +1,1134 @@
+From 2e7edae3ce60a636edb9b7edb8fbf7f38fa92364 Mon Sep 17 00:00:00 2001
+From: Daniel Delgado <328510259+thinkddr@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 21:29:01 +0100
+Subject: [PATCH 1/2] fix(ios): eliminate background crashes (BGTask selector,
+ OpenGL ES suspend, Publish deadlock, 60Hz ticker, UIKit main thread)
+
+Fixes five root causes of iOS background crashes in the mobile driver:
+1. BGAppRefreshTask NSInvalidArgumentException: call Apple's documented
+   [task setTaskCompletedWithSuccess:] instead of nonexistent setTaskCompleted:.
+2. gpus_ReturnNotPermittedKillClient (SIGKILL on GL ES work in background):
+   pause CADisplayLink, notify Go enterBackground(), flush with glFinish(),
+   and detach EAGLContext before returning from sceneDidEnterBackground /
+   applicationDidEnterBackground (Apple TN2277). Guard render:, glkView:,
+   swapBuffers:, and background scene connections against GPU submissions.
+3. 0x8badf00d watchdog deadlock between Publish()/gl.Flush() and paused
+   CADisplayLink: add gl.Worker.SetDropped(bool) and app background channel
+   so in-flight blocking GL calls and Publish() unblock immediately on suspend.
+4. Background CPU budget kill (EXC_RESOURCE) and skipped OnExitedForeground:
+   start the 60 Hz draw ticker stopped until StageVisible CrossOn, stop it on
+   StageVisible CrossOff, and guard the snapshot paint without returning early.
+5. UIKit Main Thread Checker crashes & MRC leaks in darwin_ios.m: move UIKit
+   calls in showKeyboard/hideKeyboard/showFileOpenPicker/showFileSavePicker
+   onto the main queue, guard isDark() against nil window/rootVC, and
+   autorelease manual-RC UIKit allocations.
+---
+ internal/driver/mobile/app/app.go             |  62 ++++++-
+ internal/driver/mobile/app/background_test.go |  84 +++++++++-
+ internal/driver/mobile/app/darwin_ios.go      |  48 +++++-
+ internal/driver/mobile/app/darwin_ios.m       | 152 +++++++++++++-----
+ internal/driver/mobile/app/paint_notios.go    |   2 +
+ internal/driver/mobile/driver.go              |  24 ++-
+ internal/driver/mobile/gl/interface.go        |   6 +
+ internal/driver/mobile/gl/work.go             |  69 +++++++-
+ internal/driver/mobile/gl/work_other.go       |   4 +
+ internal/driver/mobile/gl/work_test.go        |  60 +++++++
+ internal/driver/mobile/gl/work_windows.go     |   2 +
+ 11 files changed, 457 insertions(+), 56 deletions(-)
+
+diff --git a/internal/driver/mobile/app/app.go b/internal/driver/mobile/app/app.go
+index c4d7ec11e..2a5971573 100644
+--- a/internal/driver/mobile/app/app.go
++++ b/internal/driver/mobile/app/app.go
+@@ -7,6 +7,9 @@
+ package app
+ 
+ import (
++	"sync"
++	"sync/atomic"
++
+ 	"fyne.io/fyne/v2/internal/async"
+ 	"fyne.io/fyne/v2/internal/driver/mobile/event/lifecycle"
+ 	"fyne.io/fyne/v2/internal/driver/mobile/gl"
+@@ -82,6 +85,7 @@ var theApp = &app{
+ 	lifecycleStage: lifecycle.StageDead,
+ 	publish:        make(chan struct{}),
+ 	publishResult:  make(chan PublishResult),
++	bgCh:           make(chan struct{}),
+ }
+ 
+ func init() {
+@@ -98,6 +102,40 @@ type app struct {
+ 
+ 	glctx  gl.Context
+ 	worker gl.Worker
++
++	bgMu         sync.Mutex
++	backgrounded atomic.Bool
++	bgCh         chan struct{}
++}
++
++// IsBackgrounded reports whether the platform has moved the app into the
++// background and paused GPU rendering (iOS).
++func IsBackgrounded() bool {
++	return theApp.backgrounded.Load()
++}
++
++func (a *app) setBackgrounded(bg bool) {
++	a.bgMu.Lock()
++	prev := a.backgrounded.Swap(bg)
++	if bg && !prev {
++		close(a.bgCh)
++	} else if !bg && prev {
++		a.bgCh = make(chan struct{})
++	}
++	a.bgMu.Unlock()
++	if bg {
++		resetPainting()
++	}
++	if a.worker != nil {
++		a.worker.SetDropped(bg)
++	}
++}
++
++func (a *app) currentBgCh() <-chan struct{} {
++	a.bgMu.Lock()
++	ch := a.bgCh
++	a.bgMu.Unlock()
++	return ch
+ }
+ 
+ func (a *app) Events() <-chan any {
+@@ -109,6 +147,15 @@ func (a *app) Send(event any) {
+ }
+ 
+ func (a *app) Publish() PublishResult {
++	a.bgMu.Lock()
++	if a.backgrounded.Load() {
++		a.bgMu.Unlock()
++		resetPainting()
++		return PublishResult{}
++	}
++	bgCh := a.bgCh
++	a.bgMu.Unlock()
++
+ 	// gl.Flush is a lightweight (on modern GL drivers) blocking call
+ 	// that ensures all GL functions pending in the gl package have
+ 	// been passed onto the GL driver before the app package attempts
+@@ -117,8 +164,19 @@ func (a *app) Publish() PublishResult {
+ 	// This enforces that the final receive (for this paint cycle) on
+ 	// gl.WorkAvailable happens before the send on endPaint.
+ 	a.glctx.Flush()
+-	a.publish <- struct{}{}
+-	return <-a.publishResult
++	select {
++	case a.publish <- struct{}{}:
++	case <-bgCh:
++		resetPainting()
++		return PublishResult{}
++	}
++	select {
++	case res := <-a.publishResult:
++		return res
++	case <-bgCh:
++		resetPainting()
++		return PublishResult{}
++	}
+ }
+ 
+ func (a *app) Filter(event any) any {
+diff --git a/internal/driver/mobile/app/background_test.go b/internal/driver/mobile/app/background_test.go
+index 3cf81ae2b..b88c9d346 100644
+--- a/internal/driver/mobile/app/background_test.go
++++ b/internal/driver/mobile/app/background_test.go
+@@ -7,8 +7,11 @@ import (
+ 	"context"
+ 	"slices"
+ 	"strings"
++	"sync/atomic"
+ 	"testing"
+ 	"time"
++
++	"fyne.io/fyne/v2/internal/driver/mobile/gl"
+ )
+ 
+ func TestFirstSceneRunsAtOnceWithoutScenes(t *testing.T) {
+@@ -250,7 +253,7 @@ func TestIOSBackgroundRefreshBridge(t *testing.T) {
+ 		"backgroundRefreshReceived(handle);",
+ 		"backgroundRefreshStarted(handle)",
+ 		"backgroundRefreshExpired(handle)",
+-		"[task setTaskCompleted:ok ? YES : NO]",
++		"[task setTaskCompletedWithSuccess:ok ? YES : NO]",
+ 		"BGAppRefreshTaskRequest alloc",
+ 		"submitTaskRequest:request error:&error",
+ 		"launchFinished(application.applicationState == UIApplicationStateBackground, application.isProtectedDataAvailable)",
+@@ -318,6 +321,7 @@ func TestIOSBackgroundRefreshBridge(t *testing.T) {
+ 		"-framework BackgroundTasks", "background.waitsForScene = true",
+ 		"//export sceneWillConnect", "//export launchFinished", "//export protectedDataChanged",
+ 		"//export backgroundRefreshInterval", "//export backgroundRefreshReceived", "//export backgroundRefreshStarted", "//export backgroundRefreshExpired",
++		"//export enterBackground", "//export leaveBackground", "//export isBackgrounded",
+ 		"C.completeBackgroundRefresh(task",
+ 	} {
+ 		if !strings.Contains(g, required) {
+@@ -325,3 +329,81 @@ func TestIOSBackgroundRefreshBridge(t *testing.T) {
+ 		}
+ 	}
+ }
++
++// iOS terminates any app that submits OpenGL ES work after returning from
++// didEnterBackground (gpus_ReturnNotPermittedKillClient) or sends an invalid
++// BGTask selector. Pin every guard in darwin_ios.m and verify Publish unblocks.
++func TestIOSBackgroundRenderingSafetyContracts(t *testing.T) {
++	m := string(iosGeometrySource(t, "darwin_ios.m"))
++	if strings.Contains(m, "setTaskCompleted:") {
++		t.Error("darwin_ios.m must call setTaskCompletedWithSuccess:, not nonexistent setTaskCompleted:")
++	}
++	for _, required := range []string{
++		"#import <OpenGLES/ES2/gl.h>",
++		"self.displayLink.paused = YES;",
++		"glFinish();",
++		"[EAGLContext setCurrentContext:nil];",
++		"[app.controller pauseRendering];",
++		"[app.controller resumeRendering];",
++		"[self.controller pauseRendering];",
++		"[self.controller resumeRendering];",
++	} {
++		if !strings.Contains(m, required) {
++			t.Errorf("darwin_ios.m is missing background GPU guard %q", required)
++		}
++	}
++	renderFn := sourceSection(t, m, "- (void)render:(CADisplayLink*)displayLink", "- (void)glkView:")
++	if !strings.Contains(renderFn, "UIApplicationStateBackground") || !strings.Contains(renderFn, "isBackgrounded()") {
++		t.Error("render: must refuse to draw when backgrounded")
++	}
++	glkFn := sourceSection(t, m, "- (void)glkView:(GLKView *)view drawInRect:", "#define TOUCH_TYPE_BEGIN")
++	if !strings.Contains(glkFn, "UIApplicationStateBackground") || !strings.Contains(glkFn, "isBackgrounded()") {
++		t.Error("glkView:drawInRect: must refuse to enter drawloop when backgrounded")
++	}
++}
++
++type fakeGL struct {
++	gl.Context
++	dropped atomic.Bool
++}
++
++func (f *fakeGL) Flush()                         {}
++func (f *fakeGL) WorkAvailable() <-chan struct{} { return nil }
++func (f *fakeGL) DoWork()                        {}
++func (f *fakeGL) HasWork() bool                  { return false }
++func (f *fakeGL) SetDropped(drop bool)           { f.dropped.Store(drop) }
++
++func TestPublishUnblocksOnEnterBackground(t *testing.T) {
++	fg := &fakeGL{}
++	a := &app{
++		publish:       make(chan struct{}),
++		publishResult: make(chan PublishResult),
++		bgCh:          make(chan struct{}),
++		glctx:         fg,
++		worker:        fg,
++	}
++
++	done := make(chan PublishResult, 1)
++	go func() {
++		done <- a.Publish()
++	}()
++
++	time.Sleep(10 * time.Millisecond)
++	a.setBackgrounded(true)
++
++	select {
++	case <-done:
++	case <-time.After(time.Second):
++		t.Fatal("Publish() deadlocked after entering background")
++	}
++	if !fg.dropped.Load() {
++		t.Fatal("setBackgrounded(true) did not put the GL worker in drop mode")
++	}
++
++	// Publishing while already backgrounded returns immediately.
++	a.Publish()
++	a.setBackgrounded(false)
++	if fg.dropped.Load() {
++		t.Fatal("setBackgrounded(false) did not restore the GL worker from drop mode")
++	}
++}
+diff --git a/internal/driver/mobile/app/darwin_ios.go b/internal/driver/mobile/app/darwin_ios.go
+index 1365c14bf..a338b80b5 100644
+--- a/internal/driver/mobile/app/darwin_ios.go
++++ b/internal/driver/mobile/app/darwin_ios.go
+@@ -161,7 +161,9 @@ func updateConfig(width, height, orientation, top, bottom, left, right int32) {
+ 		Orientation:   o,
+ 		DarkMode:      bool(C.isDark()),
+ 	}
+-	theApp.events.In() <- paint.Event{External: true}
++	if !theApp.backgrounded.Load() {
++		theApp.events.In() <- paint.Event{External: true}
++	}
+ }
+ 
+ // touchIDs is the current active touches. The position in the array
+@@ -242,13 +244,38 @@ var painting atomic.Bool
+ // BeginPaint records that the driver is about to queue a frame's GL calls and
+ // will follow them with a Publish.
+ func BeginPaint() {
++	if theApp.backgrounded.Load() {
++		return
++	}
+ 	painting.Store(true)
+ }
+ 
++func resetPainting() {
++	painting.Store(false)
++}
++
++//export enterBackground
++func enterBackground() {
++	theApp.setBackgrounded(true)
++}
++
++//export leaveBackground
++func leaveBackground() {
++	theApp.setBackgrounded(false)
++}
++
++//export isBackgrounded
++func isBackgrounded() C.bool {
++	return C.bool(theApp.backgrounded.Load())
++}
++
+ // needsDraw reports whether the UI thread has pending changes to draw.
+ //
+ //export needsDraw
+ func needsDraw() C.int {
++	if theApp.backgrounded.Load() {
++		return 0
++	}
+ 	if painting.Load() || theApp.worker.HasWork() {
+ 		return 1
+ 	}
+@@ -257,22 +284,37 @@ func needsDraw() C.int {
+ 
+ //export drawloop
+ func drawloop() {
++	if theApp.backgrounded.Load() {
++		painting.Store(false)
++		return
++	}
+ 	runtime.LockOSThread()
+ 	defer runtime.UnlockOSThread()
+ 
++	bgCh := theApp.currentBgCh()
+ 	workAvailable := theApp.worker.WorkAvailable()
+ 	for {
++		if theApp.backgrounded.Load() {
++			painting.Store(false)
++			return
++		}
+ 		theApp.worker.DoWork() // returns straight away when nothing is queued
+ 
+-		if !painting.Load() {
++		if !painting.Load() || theApp.backgrounded.Load() {
+ 			return // no frame is coming, so hand the thread back to UIKit
+ 		}
+ 
+ 		select {
++		case <-bgCh:
++			painting.Store(false)
++			return
+ 		case <-workAvailable: // loop round and run it
+ 		case <-theApp.publish:
+ 			painting.Store(false)
+-			theApp.publishResult <- PublishResult{}
++			select {
++			case theApp.publishResult <- PublishResult{}:
++			case <-bgCh:
++			}
+ 			return
+ 		}
+ 	}
+diff --git a/internal/driver/mobile/app/darwin_ios.m b/internal/driver/mobile/app/darwin_ios.m
+index 4f551c954..f486cd79c 100644
+--- a/internal/driver/mobile/app/darwin_ios.m
++++ b/internal/driver/mobile/app/darwin_ios.m
+@@ -13,6 +13,7 @@
+ #import <UIKit/UIKit.h>
+ #import <MobileCoreServices/MobileCoreServices.h>
+ #import <GLKit/GLKit.h>
++#import <OpenGLES/ES2/gl.h>
+ #import <UserNotifications/UserNotifications.h>
+ #import <BackgroundTasks/BackgroundTasks.h>
+ #import <objc/runtime.h>
+@@ -21,6 +22,8 @@
+ 
+ @interface GoAppAppController : GLKViewController<UIContentContainer, GLKViewDelegate>
+ - (void)updateGeometry;
++- (void)pauseRendering;
++- (void)resumeRendering;
+ @end
+ 
+ @interface GoInputView : UITextField<UITextFieldDelegate>
+@@ -124,7 +127,7 @@ void completeBackgroundRefresh(uintptr_t handle, bool ok, double next) {
+ 	dispatch_async(dispatch_get_main_queue(), ^{
+ 		BGTask *task = (BGTask *)CFBridgingRelease((CFTypeRef)handle);
+ 		scheduleBackgroundRefresh(next);
+-		[task setTaskCompleted:ok ? YES : NO];
++		[task setTaskCompletedWithSuccess:ok ? YES : NO];
+ 	});
+ }
+ 
+@@ -153,6 +156,9 @@ - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(
+ 	registerBackgroundRefresh();
+ 	// Without a scene yet: UIKit launched the app for background work if the state is
+ 	// background now. Protected data is unavailable when it launched with the device locked.
++	if (application.applicationState == UIApplicationStateBackground) {
++		enterBackground();
++	}
+ 	launchFinished(application.applicationState == UIApplicationStateBackground, application.isProtectedDataAvailable);
+ 	return YES;
+ }
+@@ -191,7 +197,7 @@ - (void)applicationProtectedDataDidBecomeAvailable:(UIApplication *)application
+ }
+ 
+ - (UISceneConfiguration *)application:(UIApplication *)application configurationForConnectingSceneSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+-	UISceneConfiguration *config = [[UISceneConfiguration alloc] initWithName:@"Default" sessionRole:session.role];
++	UISceneConfiguration *config = [[[UISceneConfiguration alloc] initWithName:@"Default" sessionRole:session.role] autorelease];
+ 	config.delegateClass = [GoAppSceneDelegate class];
+ 	return config;
+ }
+@@ -215,7 +221,12 @@ - (BOOL)application:(UIApplication *)application continueUserActivity:(NSUserAct
+ 	return NO;
+ }
+ 
++- (void)applicationWillEnterForeground:(UIApplication *)application {
++	[self.controller resumeRendering];
++}
++
+ - (void)applicationDidBecomeActive:(UIApplication * )application {
++	[self.controller resumeRendering];
+ 	lifecycleFocused();
+ }
+ 
+@@ -224,6 +235,7 @@ - (void)applicationWillResignActive:(UIApplication *)application {
+ }
+ 
+ - (void)applicationDidEnterBackground:(UIApplication *)application {
++	[self.controller pauseRendering];
+ 	lifecycleAlive();
+ 	scheduleBackgroundRefresh(backgroundRefreshInterval());
+ }
+@@ -271,25 +283,26 @@ - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session op
+ 		return;
+ 	}
+ 	GoAppAppDelegate *app = (GoAppAppDelegate *)[UIApplication sharedApplication].delegate;
+-	self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+-	app.controller = [[GoAppAppController alloc] initWithNibName:nil bundle:nil];
++	self.window = [[[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene] autorelease];
++	app.controller = [[[GoAppAppController alloc] initWithNibName:nil bundle:nil] autorelease];
+ 	self.window.rootViewController = app.controller;
+ 	app.window = self.window;
+-	[self.window makeKeyAndVisible];
+-
+-	// update insets once key window is set
+-	[app.controller updateGeometry];
+ 
+ 	// UIKit can connect a scene that is not in the foreground (a system request during
+-	// background work): nobody is looking, so what waits for a user interface waits
+-	// for the scene's first foreground, and its URLs after it.
++	// background work): nobody is looking, so GPU rendering stays paused and what waits
++	// for a user interface, and the scene's URLs after it, wait for its first foreground.
+ 	// A regular launch connects the scene still unattached and brings it to the
+ 	// foreground right after, so it also goes through here.
+ 	UISceneActivationState state = scene.activationState;
+ 	if (state != UISceneActivationStateForegroundActive && state != UISceneActivationStateForegroundInactive) {
++		[app.controller pauseRendering];
+ 		self.pendingConnection = connectionOptions;
+ 		return;
+ 	}
++	[app.controller resumeRendering];
++	[self.window makeKeyAndVisible];
++	// update insets once key window is set
++	[app.controller updateGeometry];
+ 	[self goScene:scene connectWithOptions:connectionOptions];
+ }
+ 
+@@ -316,6 +329,12 @@ - (void)connectPendingScene:(UIScene *)scene {
+ }
+ 
+ - (void)sceneWillEnterForeground:(UIScene *)scene {
++	GoAppAppDelegate *app = (GoAppAppDelegate *)[UIApplication sharedApplication].delegate;
++	[app.controller resumeRendering];
++	if (self.window != nil && !self.window.isKeyWindow) {
++		[self.window makeKeyAndVisible];
++		[app.controller updateGeometry];
++	}
+ 	[self connectPendingScene:scene];
+ }
+ 
+@@ -334,6 +353,12 @@ - (void)scene:(UIScene *)scene continueUserActivity:(NSUserActivity *)userActivi
+ }
+ 
+ - (void)sceneDidBecomeActive:(UIScene *)scene {
++	GoAppAppDelegate *app = (GoAppAppDelegate *)[UIApplication sharedApplication].delegate;
++	[app.controller resumeRendering];
++	if (self.window != nil && !self.window.isKeyWindow) {
++		[self.window makeKeyAndVisible];
++		[app.controller updateGeometry];
++	}
+ 	[self connectPendingScene:scene];
+ 	lifecycleFocused();
+ }
+@@ -343,6 +368,8 @@ - (void)sceneWillResignActive:(UIScene *)scene {
+ }
+ 
+ - (void)sceneDidEnterBackground:(UIScene *)scene {
++	GoAppAppDelegate *app = (GoAppAppDelegate *)[UIApplication sharedApplication].delegate;
++	[app.controller pauseRendering];
+ 	lifecycleAlive();
+ 	scheduleBackgroundRefresh(backgroundRefreshInterval());
+ }
+@@ -351,6 +378,7 @@ - (void)sceneDidEnterBackground:(UIScene *)scene {
+ @interface GoAppAppController ()
+ @property (strong, nonatomic) EAGLContext *context;
+ @property (strong, nonatomic) GLKView *glview;
++@property (strong, nonatomic) CADisplayLink *displayLink;
+ @property (strong, nonatomic) GoInputView *inputView;
+ @property (nonatomic) CGRect keyboardFrame;
+ @end
+@@ -395,8 +423,34 @@ - (void)viewDidLoad {
+ 	//self.preferredFramesPerSecond = 0;
+ 
+     self.glview.enableSetNeedsDisplay = NO;
+-    CADisplayLink* displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(render:)];
+-    [displayLink addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
++    self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(render:)];
++    self.displayLink.paused = (isBackgrounded() || [UIApplication sharedApplication].applicationState == UIApplicationStateBackground);
++    [self.displayLink addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
++}
++
++- (void)pauseRendering {
++	self.displayLink.paused = YES;
++	enterBackground();
++	if (self.context != nil) {
++		// Apple TN2277: finish all submitted OpenGL ES commands and detach the context
++		// before returning from the background transition so iOS does not kill the
++		// app with gpus_ReturnNotPermittedKillClient on suspend.
++		if ([EAGLContext setCurrentContext:self.context]) {
++			glFinish();
++			[EAGLContext setCurrentContext:nil];
++		}
++	}
++}
++
++- (void)resumeRendering {
++	leaveBackground();
++	self.displayLink.paused = NO;
++}
++
++- (void)dealloc {
++	[self.displayLink invalidate];
++	self.displayLink = nil;
++	[super dealloc];
+ }
+ 
+ - (void)updateGeometry {
+@@ -452,12 +506,18 @@ - (void)viewWillTransitionToSize:(CGSize)ptSize withTransitionCoordinator:(id<UI
+ }
+ 
+ - (void)render:(CADisplayLink*)displayLink {
++    if (self.displayLink.paused || isBackgrounded() || [UIApplication sharedApplication].applicationState == UIApplicationStateBackground) {
++        return;
++    }
+     if (needsDraw()) {
+         [self.glview display];
+     }
+ }
+ 
+ - (void)glkView:(GLKView *)view drawInRect:(CGRect)rect {
++    if (isBackgrounded() || [UIApplication sharedApplication].applicationState == UIApplicationStateBackground) {
++        return;
++    }
+     drawloop();
+ }
+ 
+@@ -561,8 +621,14 @@ void makeCurrentContext(GLintptr context) {
+ }
+ 
+ void swapBuffers(GLintptr context) {
++	if (isBackgrounded()) {
++		return;
++	}
+ 	__block EAGLContext* ctx = (EAGLContext*)context;
+ 	dispatch_sync(dispatch_get_main_queue(), ^{
++		if (isBackgrounded() || [UIApplication sharedApplication].applicationState == UIApplicationStateBackground) {
++			return;
++		}
+ 		[EAGLContext setCurrentContext:ctx];
+ 		[ctx presentRenderbuffer:GL_RENDERBUFFER];
+ 	});
+@@ -577,8 +643,10 @@ uint64_t threadID() {
+ }
+ 
+ bool isDark() {
+-    UIViewController *rootVC = [[[[UIApplication sharedApplication] delegate] window] rootViewController];
+-    return rootVC.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
++    UIWindow *window = [[[UIApplication sharedApplication] delegate] window];
++    UIViewController *rootVC = window.rootViewController;
++    UITraitCollection *traits = rootVC != nil ? rootVC.traitCollection : [UITraitCollection currentTraitCollection];
++    return traits.userInterfaceStyle == UIUserInterfaceStyleDark;
+ }
+ 
+ #define DEFAULT_KEYBOARD_CODE 0
+@@ -586,10 +654,12 @@ bool isDark() {
+ #define NUMBER_KEYBOARD_CODE 2
+ 
+ void showKeyboard(int keyboardType) {
+-    GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
+-    GoInputView *view = appDelegate.controller.inputView;
+-
+     dispatch_async(dispatch_get_main_queue(), ^{
++        GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
++        GoInputView *view = appDelegate.controller.inputView;
++        if (view == nil) {
++            return;
++        }
+         switch (keyboardType)
+         {
+             case DEFAULT_KEYBOARD_CODE:
+@@ -613,15 +683,14 @@ void showKeyboard(int keyboardType) {
+         // refresh settings if keyboard is already open
+         [view reloadInputViews];
+ 
+-        BOOL ret = [view becomeFirstResponder];
++        [view becomeFirstResponder];
+     });
+ }
+ 
+ void hideKeyboard() {
+-    GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
+-    GoInputView *view = appDelegate.controller.inputView;
+-
+     dispatch_async(dispatch_get_main_queue(), ^{
++        GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
++        GoInputView *view = appDelegate.controller.inputView;
+         [view resignFirstResponder];
+     });
+ }
+@@ -659,37 +728,42 @@ void hideKeyboard() {
+ }
+ 
+ void showFileOpenPicker(char* mimes, char *exts) {
+-    GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
+-
+-    NSMutableArray *docTypes = docTypesForMimeExts(mimes, exts);
+-
+-    UIDocumentPickerViewController *documentPicker = [[UIDocumentPickerViewController alloc]
+-        initWithDocumentTypes:docTypes inMode:UIDocumentPickerModeOpen];
+-    documentPicker.delegate = (id) appDelegate;
++    // Copy C strings before returning to Go (which frees them via defer C.free),
++    // and construct/present UIKit objects strictly on the main thread.
++    NSMutableArray *docTypes = [docTypesForMimeExts(mimes, exts) retain];
+ 
+     dispatch_async(dispatch_get_main_queue(), ^{
+-        [appDelegate.controller presentViewController:documentPicker animated:YES completion:nil];
++        GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
++        if (appDelegate.controller != nil) {
++            UIDocumentPickerViewController *documentPicker = [[[UIDocumentPickerViewController alloc]
++                initWithDocumentTypes:docTypes inMode:UIDocumentPickerModeOpen] autorelease];
++            documentPicker.delegate = (id) appDelegate;
++            [appDelegate.controller presentViewController:documentPicker animated:YES completion:nil];
++        }
++        [docTypes release];
+     });
+ }
+ 
+ void showFileSavePicker(char* mimes, char *exts) {
+-    GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
+-
+-    NSMutableArray *docTypes = docTypesForMimeExts(mimes, exts);
++    NSMutableArray *docTypes = [docTypesForMimeExts(mimes, exts) retain];
+ 
+     NSURL *temporaryDirectoryURL = [NSURL fileURLWithPath: NSTemporaryDirectory() isDirectory: YES];
+-    NSURL *temporaryFileURL = [temporaryDirectoryURL URLByAppendingPathComponent:@"filename"];
++    NSURL *temporaryFileURL = [[temporaryDirectoryURL URLByAppendingPathComponent:@"filename"] retain];
+ 
+     char* bytes = "\n";
+     NSData *data = [NSData dataWithBytes:bytes length:1];
+-    BOOL ok = [data writeToURL:temporaryFileURL atomically:YES];
+-
+-    UIDocumentPickerViewController *documentPicker = [[UIDocumentPickerViewController alloc]
+-        initWithURL:temporaryFileURL inMode:UIDocumentPickerModeMoveToService];
+-    documentPicker.delegate = (id) appDelegate;
++    [data writeToURL:temporaryFileURL atomically:YES];
+ 
+     dispatch_async(dispatch_get_main_queue(), ^{
+-        [appDelegate.controller presentViewController:documentPicker animated:YES completion:nil];
++        GoAppAppDelegate *appDelegate = (GoAppAppDelegate *)[[UIApplication sharedApplication] delegate];
++        if (appDelegate.controller != nil) {
++            UIDocumentPickerViewController *documentPicker = [[[UIDocumentPickerViewController alloc]
++                initWithURL:temporaryFileURL inMode:UIDocumentPickerModeMoveToService] autorelease];
++            documentPicker.delegate = (id) appDelegate;
++            [appDelegate.controller presentViewController:documentPicker animated:YES completion:nil];
++        }
++        [temporaryFileURL release];
++        [docTypes release];
+     });
+ }
+ 
+diff --git a/internal/driver/mobile/app/paint_notios.go b/internal/driver/mobile/app/paint_notios.go
+index 2ce6e25f1..43aae7606 100644
+--- a/internal/driver/mobile/app/paint_notios.go
++++ b/internal/driver/mobile/app/paint_notios.go
+@@ -5,3 +5,5 @@ package app
+ // BeginPaint records that a frame's drawing commands are about to be issued.
+ // Only iOS needs this, so no-op here for everyone else.
+ func BeginPaint() {}
++
++func resetPainting() {}
+diff --git a/internal/driver/mobile/driver.go b/internal/driver/mobile/driver.go
+index 9fe16cd1a..fe969f9bc 100644
+--- a/internal/driver/mobile/driver.go
++++ b/internal/driver/mobile/driver.go
+@@ -62,6 +62,7 @@ type driver struct {
+ 	onConfigChanged func(*Configuration)
+ 	painting        bool
+ 	lastPaintSent   time.Time
++	drawTicker      *time.Ticker
+ 	running         bool
+ 	queuedFuncs     *async.UnboundedChan[func()]
+ }
+@@ -193,7 +194,12 @@ func (d *driver) Run() {
+ 		})
+ 
+ 		draw := time.NewTicker(time.Second / 60)
++		// Start stopped: before StageVisible (e.g. iOS background launch without a
++		// scene), waking at 60 Hz burns background CPU budget for nothing.
++		draw.Stop()
++		d.drawTicker = draw
+ 		defer func() {
++			draw.Stop()
+ 			l := fyne.CurrentApp().Lifecycle().(*intapp.Lifecycle)
+ 
+ 			// exhaust the event queue
+@@ -318,12 +324,18 @@ func (d *driver) handleLifecycle(e lifecycle.Event, w *window) {
+ 	switch e.Crosses(lifecycle.StageVisible) {
+ 	case lifecycle.CrossOn:
+ 		d.glctx, _ = e.DrawContext.(gl.Context)
++		if d.drawTicker != nil {
++			d.drawTicker.Reset(time.Second / 60)
++		}
+ 		// this is a fix for some android phone to prevent the app from being drawn as a blank screen after being pushed in the background
+ 		c.Content().Refresh()
+ 
+ 		d.sendPaintEvent()
+ 	case lifecycle.CrossOff:
+ 		d.glctx = nil
++		if d.drawTicker != nil {
++			d.drawTicker.Stop()
++		}
+ 	}
+ 	switch e.Crosses(lifecycle.StageFocused) {
+ 	case lifecycle.CrossOn: // foregrounding
+@@ -332,14 +344,12 @@ func (d *driver) handleLifecycle(e lifecycle.Event, w *window) {
+ 		}
+ 	case lifecycle.CrossOff: // will enter background
+ 		if runtime.GOOS == "darwin" || runtime.GOOS == "ios" {
+-			if d.glctx == nil {
+-				return
++			if d.glctx != nil && !app.IsBackgrounded() {
++				s := fyne.NewSize(float32(d.currentSize.WidthPx)/c.scale, float32(d.currentSize.HeightPx)/c.scale)
++				app.BeginPaint()
++				d.paintWindow(w, s)
++				d.app.Publish()
+ 			}
+-
+-			s := fyne.NewSize(float32(d.currentSize.WidthPx)/c.scale, float32(d.currentSize.HeightPx)/c.scale)
+-			app.BeginPaint()
+-			d.paintWindow(w, s)
+-			d.app.Publish()
+ 		}
+ 		if f := fyne.CurrentApp().Lifecycle().(*intapp.Lifecycle).OnExitedForeground(); f != nil {
+ 			f()
+diff --git a/internal/driver/mobile/gl/interface.go b/internal/driver/mobile/gl/interface.go
+index b44876369..5e230fdfc 100644
+--- a/internal/driver/mobile/gl/interface.go
++++ b/internal/driver/mobile/gl/interface.go
+@@ -314,4 +314,10 @@ type Worker interface {
+ 
+ 	// HasWork reports whether any OpenGL calls are queued.
+ 	HasWork() bool
++
++	// SetDropped discards queued and subsequent OpenGL calls without executing
++	// them and unblocks any caller waiting on a blocking call. Used when iOS
++	// transitions to the background so no GPU commands run while suspended and
++	// no goroutine deadlocks waiting on the paused display link.
++	SetDropped(bool)
+ }
+diff --git a/internal/driver/mobile/gl/work.go b/internal/driver/mobile/gl/work.go
+index 07b6e043a..adde3bcbf 100644
+--- a/internal/driver/mobile/gl/work.go
++++ b/internal/driver/mobile/gl/work.go
+@@ -43,6 +43,7 @@ uintptr_t process(struct fnargs* cargs, char* parg0, char* parg1, char* parg2, i
+ import "C"
+ 
+ import (
++	"sync"
+ 	"sync/atomic"
+ 	"unsafe"
+ )
+@@ -81,11 +82,38 @@ type context struct {
+ 
+ 	cargs [workbufLen]C.struct_fnargs
+ 	parg  [workbufLen]*C.char
++
++	// Background drop mode (iOS): when true, queued and future GL calls are
++	// discarded immediately and any blocked enqueue is unblocked via dropCh.
++	dropMu  sync.Mutex
++	dropped atomic.Bool
++	dropCh  chan struct{}
+ }
+ 
+ func (ctx *context) WorkAvailable() <-chan struct{} { return ctx.workAvailable }
+ 
+-func (ctx *context) HasWork() bool { return len(ctx.work) > 0 }
++func (ctx *context) HasWork() bool { return !ctx.dropped.Load() && len(ctx.work) > 0 }
++
++func (ctx *context) SetDropped(drop bool) {
++	ctx.dropMu.Lock()
++	prev := ctx.dropped.Swap(drop)
++	if drop && !prev {
++		close(ctx.dropCh)
++	} else if !drop && prev {
++		ctx.dropCh = make(chan struct{})
++	}
++	ctx.dropMu.Unlock()
++	if drop {
++		for {
++			select {
++			case <-ctx.work:
++			default:
++				ctx.consumerIdle.Store(true)
++				return
++			}
++		}
++	}
++}
+ 
+ func (ctx *context) signal() {
+ 	if !ctx.consumerIdle.CompareAndSwap(true, false) {
+@@ -117,6 +145,7 @@ func NewContext() (Context, Worker) {
+ 		workAvailable: make(chan struct{}, 1),
+ 		work:          make(chan call, workQueueLen),
+ 		retvalue:      make(chan C.uintptr_t),
++		dropCh:        make(chan struct{}),
+ 	}
+ 	glctx.consumerIdle.Store(true)
+ 	if C.GLES_VERSION == "GL_ES_2_0" {
+@@ -132,18 +161,41 @@ func Version() string {
+ }
+ 
+ func (ctx *context) enqueue(c call) uintptr {
+-	ctx.work <- c
++	ctx.dropMu.Lock()
++	if ctx.dropped.Load() {
++		ctx.dropMu.Unlock()
++		return 0
++	}
++	dropCh := ctx.dropCh
++	ctx.dropMu.Unlock()
++
++	select {
++	case ctx.work <- c:
++	case <-dropCh:
++		return 0
++	}
+ 	ctx.signal()
+ 
+ 	if c.blocking {
+-		return uintptr(<-ctx.retvalue)
++		select {
++		case ret := <-ctx.retvalue:
++			return uintptr(ret)
++		case <-dropCh:
++			return 0
++		}
+ 	}
+ 	return 0
+ }
+ 
+ func (ctx *context) DoWork() {
++	if ctx.dropped.Load() {
++		return
++	}
+ 	queue := make([]call, 0, workbufLen)
+ 	for {
++		if ctx.dropped.Load() {
++			return
++		}
+ 		// Wait until at least one piece of work is ready.
+ 		// Accumulate work until a piece is marked as blocking.
+ 		select {
+@@ -167,6 +219,9 @@ func (ctx *context) DoWork() {
+ 			}
+ 		}
+ 
++		if ctx.dropped.Load() {
++			return
++		}
+ 		// Process the queued GL functions.
+ 		for i, q := range queue {
+ 			ctx.cargs[i] = *(*C.struct_fnargs)(unsafe.Pointer(&q.args))
+@@ -177,7 +232,13 @@ func (ctx *context) DoWork() {
+ 		// Cleanup and signal.
+ 		queue = queue[:0]
+ 		if blocking {
+-			ctx.retvalue <- ret
++			ctx.dropMu.Lock()
++			dropCh := ctx.dropCh
++			ctx.dropMu.Unlock()
++			select {
++			case ctx.retvalue <- ret:
++			case <-dropCh:
++			}
+ 		}
+ 	}
+ }
+diff --git a/internal/driver/mobile/gl/work_other.go b/internal/driver/mobile/gl/work_other.go
+index 5b989f0be..6524cc8b5 100644
+--- a/internal/driver/mobile/gl/work_other.go
++++ b/internal/driver/mobile/gl/work_other.go
+@@ -20,6 +20,10 @@ func (*context) HasWork() bool {
+ 	panic("unimplemented; GOOS/CGO combination not supported")
+ }
+ 
++func (*context) SetDropped(bool) {
++	panic("unimplemented; GOOS/CGO combination not supported")
++}
++
+ func (*context) cString(str string) (uintptr, func()) {
+ 	panic("unimplemented; GOOS/CGO combination not supported")
+ }
+diff --git a/internal/driver/mobile/gl/work_test.go b/internal/driver/mobile/gl/work_test.go
+index 248dbaa54..4e41ffafb 100644
+--- a/internal/driver/mobile/gl/work_test.go
++++ b/internal/driver/mobile/gl/work_test.go
+@@ -15,6 +15,7 @@ func newTestContext() *context {
+ 	ctx := &context{
+ 		workAvailable: make(chan struct{}, 1),
+ 		work:          make(chan call, workQueueLen),
++		dropCh:        make(chan struct{}),
+ 	}
+ 	ctx.consumerIdle.Store(true)
+ 	return ctx
+@@ -189,3 +190,62 @@ func TestConcurrentProducersNeverStrandWork(t *testing.T) {
+ 		t.Errorf("worker processed %d calls, want %d", seen, total)
+ 	}
+ }
++
++// TestSetDroppedUnblocksBlockingEnqueueAndResumes covers the iOS background
++// transition: an in-flight blocking GL call (such as Flush during suspend)
++// must unblock immediately when entering background, subsequent calls must be
++// discarded without executing, and foreground resume must re-enable queuing.
++func TestSetDroppedUnblocksBlockingEnqueueAndResumes(t *testing.T) {
++	rawCtx, _ := NewContext()
++	var ctx *context
++	switch c := rawCtx.(type) {
++	case *context:
++		ctx = c
++	case context3:
++		ctx = c.context
++	default:
++		t.Fatalf("unexpected context type %T", rawCtx)
++	}
++
++	// Enqueue one non-blocking call and start a blocking call from another goroutine.
++	ctx.enqueue(call{})
++	done := make(chan uintptr, 1)
++	go func() {
++		done <- ctx.enqueue(call{blocking: true})
++	}()
++
++	// Wait until the blocking call is queued before triggering background drop.
++	deadline := time.Now().Add(time.Second)
++	for len(ctx.work) < 2 && time.Now().Before(deadline) {
++		time.Sleep(time.Millisecond)
++	}
++
++	ctx.SetDropped(true)
++
++	select {
++	case got := <-done:
++		if got != 0 {
++			t.Errorf("dropped blocking enqueue returned %d, want 0", got)
++		}
++	case <-time.After(time.Second):
++		t.Fatal("SetDropped(true) failed to unblock an in-flight blocking GL call")
++	}
++
++	if ctx.HasWork() {
++		t.Error("HasWork() = true while dropped")
++	}
++	// Further calls (including blocking) return immediately while dropped.
++	if got := ctx.enqueue(call{blocking: true}); got != 0 {
++		t.Errorf("blocking enqueue while dropped returned %d, want 0", got)
++	}
++	if ctx.HasWork() {
++		t.Error("HasWork() = true after enqueue while dropped")
++	}
++
++	// Resuming foreground allows queuing again.
++	ctx.SetDropped(false)
++	ctx.enqueue(call{})
++	if !ctx.HasWork() {
++		t.Error("HasWork() = false after resuming foreground and enqueueing")
++	}
++}
+diff --git a/internal/driver/mobile/gl/work_windows.go b/internal/driver/mobile/gl/work_windows.go
+index 367cf5f63..367ccd5e0 100644
+--- a/internal/driver/mobile/gl/work_windows.go
++++ b/internal/driver/mobile/gl/work_windows.go
+@@ -25,6 +25,8 @@ func (ctx *context) WorkAvailable() <-chan struct{} { return ctx.workAvailable }
+ 
+ func (ctx *context) HasWork() bool { return len(ctx.work) > 0 }
+ 
++func (ctx *context) SetDropped(bool) {}
++
+ type context3 struct {
+ 	*context
+ }
+-- 
+2.54.0 (Apple Git-157)
+
+
+From 2275438f97f5fcb5cad1ef3051f5f139a9f62bc2 Mon Sep 17 00:00:00 2001
+From: Daniel Delgado <328510259+thinkddr@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 21:34:42 +0100
+Subject: [PATCH 2/2] chore(ios): scope currentBgCh to ios, lower driver.Run
+ gocyclo, tidy go.sum
+
+---
+ go.sum                                   |  2 -
+ internal/driver/mobile/app/app.go        |  7 ----
+ internal/driver/mobile/app/darwin_ios.go |  7 ++++
+ internal/driver/mobile/driver.go         | 50 +++++++++++++-----------
+ 4 files changed, 34 insertions(+), 32 deletions(-)
+
+diff --git a/go.sum b/go.sum
+index 8385f5690..934f9e424 100644
+--- a/go.sum
++++ b/go.sum
+@@ -18,8 +18,6 @@ github.com/fogleman/gg v1.3.0 h1:/7zJX8F6AaYQc57WQCyN9cAIz+4bCJGO9B+dyW29am8=
+ github.com/fogleman/gg v1.3.0/go.mod h1:R/bRT+9gY/C5z7JzPU0zXsXHKM4/ayA+zqcVNZzPa1k=
+ github.com/fsnotify/fsnotify v1.9.0 h1:2Ml+OJNzbYCTzsxtv8vKSFD9PbJjmhYF14k/jKC7S9k=
+ github.com/fsnotify/fsnotify v1.9.0/go.mod h1:8jBTzvmWwFyi3Pb8djgCCO5IBqzKJ/Jwo8TRcHyHii0=
+-github.com/fyne-io/gl-js v0.2.1-0.20260315212741-029c47fd27e8 h1:0kdPD/GEntpWmZEK5Zu/xE6Tr37jYCVDf9QP8lA/QK8=
+-github.com/fyne-io/gl-js v0.2.1-0.20260315212741-029c47fd27e8/go.mod h1:ZcepK8vmOYLu96JoxbCKJy2ybr+g1pTnaBDdl7c3ajI=
+ github.com/fyne-io/gl-js v0.2.1-0.20261121122654-840fe93a293a h1:uruotqSpCeKY0Ylfx0cci56t3dvpEB0hdvJqBL6HW2Y=
+ github.com/fyne-io/gl-js v0.2.1-0.20261121122654-840fe93a293a/go.mod h1:ZcepK8vmOYLu96JoxbCKJy2ybr+g1pTnaBDdl7c3ajI=
+ github.com/fyne-io/glfw-js v0.4.0 h1:I9hREBeFyI10cNIqbMKYb1PRidyPDgwob8o2la9SfQo=
+diff --git a/internal/driver/mobile/app/app.go b/internal/driver/mobile/app/app.go
+index 2a5971573..e4a3f4b7e 100644
+--- a/internal/driver/mobile/app/app.go
++++ b/internal/driver/mobile/app/app.go
+@@ -131,13 +131,6 @@ func (a *app) setBackgrounded(bg bool) {
+ 	}
+ }
+ 
+-func (a *app) currentBgCh() <-chan struct{} {
+-	a.bgMu.Lock()
+-	ch := a.bgCh
+-	a.bgMu.Unlock()
+-	return ch
+-}
+-
+ func (a *app) Events() <-chan any {
+ 	return a.events.Out()
+ }
+diff --git a/internal/driver/mobile/app/darwin_ios.go b/internal/driver/mobile/app/darwin_ios.go
+index a338b80b5..471c20a48 100644
+--- a/internal/driver/mobile/app/darwin_ios.go
++++ b/internal/driver/mobile/app/darwin_ios.go
+@@ -254,6 +254,13 @@ func resetPainting() {
+ 	painting.Store(false)
+ }
+ 
++func (a *app) currentBgCh() <-chan struct{} {
++	a.bgMu.Lock()
++	ch := a.bgCh
++	a.bgMu.Unlock()
++	return ch
++}
++
+ //export enterBackground
+ func enterBackground() {
+ 	theApp.setBackgrounded(true)
+diff --git a/internal/driver/mobile/driver.go b/internal/driver/mobile/driver.go
+index fe969f9bc..7bde751a8 100644
+--- a/internal/driver/mobile/driver.go
++++ b/internal/driver/mobile/driver.go
+@@ -235,29 +235,7 @@ func (d *driver) Run() {
+ 				case lifecycle.Event:
+ 					d.handleLifecycle(e, current)
+ 				case size.Event:
+-					if e.WidthPx <= 0 {
+-						continue
+-					}
+-					d.currentSize = e
+-					currentOrientation = e.Orientation
+-					currentDPI = e.PixelsPerPt * 72
+-					d.setTheme(e.DarkMode)
+-
+-					dev := &d.device
+-					insetChange := dev.safeTop != e.InsetTopPx || dev.safeBottom != e.InsetBottomPx ||
+-						dev.safeLeft != e.InsetLeftPx || dev.safeRight != e.InsetRightPx
+-					dev.safeTop = e.InsetTopPx
+-					dev.safeLeft = e.InsetLeftPx
+-					dev.safeBottom = e.InsetBottomPx
+-					dev.safeRight = e.InsetRightPx
+-					c.scale = fyne.CurrentDevice().SystemScaleForWindow(nil)
+-					c.Painter().SetFrameBufferScale(1.0)
+-
+-					if insetChange {
+-						current.canvas.sizeContent(current.canvas.size) // even if size didn't change we invalidate
+-					}
+-					// make sure that we paint on the next frame
+-					c.Content().Refresh()
++					d.handleSizeEvent(e, current, c)
+ 				case paint.Event:
+ 					d.handlePaint(e, current)
+ 				case touch.Event:
+@@ -313,6 +291,32 @@ func (*driver) SetDisableScreenBlanking(disable bool) {
+ 	setDisableScreenBlank(disable)
+ }
+ 
++func (d *driver) handleSizeEvent(e size.Event, current *window, c *canvas) {
++	if e.WidthPx <= 0 {
++		return
++	}
++	d.currentSize = e
++	currentOrientation = e.Orientation
++	currentDPI = e.PixelsPerPt * 72
++	d.setTheme(e.DarkMode)
++
++	dev := &d.device
++	insetChange := dev.safeTop != e.InsetTopPx || dev.safeBottom != e.InsetBottomPx ||
++		dev.safeLeft != e.InsetLeftPx || dev.safeRight != e.InsetRightPx
++	dev.safeTop = e.InsetTopPx
++	dev.safeLeft = e.InsetLeftPx
++	dev.safeBottom = e.InsetBottomPx
++	dev.safeRight = e.InsetRightPx
++	c.scale = fyne.CurrentDevice().SystemScaleForWindow(nil)
++	c.Painter().SetFrameBufferScale(1.0)
++
++	if insetChange {
++		current.canvas.sizeContent(current.canvas.size) // even if size didn't change we invalidate
++	}
++	// make sure that we paint on the next frame
++	c.Content().Refresh()
++}
++
+ func (d *driver) handleLifecycle(e lifecycle.Event, w *window) {
+ 	c := w.Canvas().(*canvas)
+ 	switch e.Crosses(lifecycle.StageAlive) {
+-- 
+2.54.0 (Apple Git-157)
+

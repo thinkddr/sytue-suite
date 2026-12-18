@@ -7,7 +7,7 @@ import { sytueHealthEndpoint } from '@sytue/config/astro-health';
 import { sytuePrecarga } from '@sytue/config/astro-precarga';
 import { sytueNoEncontrada } from '@sytue/config/astro-404';
 import { sytueArranque } from '@sytue/config/astro-arranque';
-import { sytueCsp, sytueSecurity } from '@sytue/config/astro-security';
+import { sytueCsp, sytueSecurity, sytueServerIslands } from '@sytue/config/astro-security';
 import { GUION_SANDBOX_OFFICE, sytueOffice } from '@sytue/office/astro';
 
 /**
@@ -33,6 +33,7 @@ export default defineConfig({
   // /arranque.js y el del sandbox de scripts va firmado, porque su iframe `srcdoc`
   // hereda la política.
   security: { ...sytueSecurity, csp: sytueCsp({ enLinea: [GUION_SANDBOX_OFFICE] }) },
+  serverIslands: sytueServerIslands,
   adapter: node({ mode: 'standalone' }),
   // `sytueOffice()` monta el BFF común de la ofimática (`/api/*`…); las pantallas
   // son las de `src/pages`, que montan las vistas de `@sytue/office`.

@@ -791,7 +791,13 @@ function Redactor({
     await localDraftStore.write(localDraft());
   }
 
+  const localDraftTimerRef = useRef<number | null>(null);
+
   async function removeLocalDraft(): Promise<void> {
+    if (localDraftTimerRef.current !== null) {
+      window.clearTimeout(localDraftTimerRef.current);
+      localDraftTimerRef.current = null;
+    }
     await localDraftStore?.delete().catch(() => undefined);
   }
 
@@ -800,6 +806,7 @@ function Redactor({
   useEffect(() => {
     if (!open || !localReady || localDraftBlocked) return;
     const timer = window.setTimeout(() => {
+      localDraftTimerRef.current = null;
       const content = Boolean(
         to.trim() || cc.trim() || bcc.trim() || subject.trim() || htmlToText(bodyHtml).trim(),
       );
@@ -820,7 +827,11 @@ function Redactor({
         void localDraftStore?.delete().catch(() => undefined);
       }
     }, 500);
-    return () => window.clearTimeout(timer);
+    localDraftTimerRef.current = timer;
+    return () => {
+      window.clearTimeout(timer);
+      if (localDraftTimerRef.current === timer) localDraftTimerRef.current = null;
+    };
   }, [
     open,
     localReady,

@@ -7,6 +7,7 @@ import {
   applySecurityHeaders,
   hashDeScript,
   sytueCsp,
+  sytueServerIslands,
   SYTUE_PERMISSIONS_POLICY_ROOMS,
   SYTUE_SECURITY_HEADERS,
 } from './astro-security.js';
@@ -567,5 +568,15 @@ describe('scripts sin unsafe-inline', () => {
         app,
         true,
       ]);
+  });
+
+  it('todas las apps SSR aíslan sus Server Islands bajo su propio prefijo (Astro 7.5+)', () => {
+    expect(sytueServerIslands.routePrefix).toBe('/_islands/');
+    for (const app of estrictas) {
+      expect([app, /\bserverIslands:\s*sytueServerIslands\b/.test(config(app))]).toEqual([
+        app,
+        true,
+      ]);
+    }
   });
 });

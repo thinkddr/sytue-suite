@@ -7,7 +7,7 @@ import { sytueHealthEndpoint } from '@sytue/config/astro-health';
 import { sytuePrecarga } from '@sytue/config/astro-precarga';
 import { sytueNoEncontrada } from '@sytue/config/astro-404';
 import { sytueArranque } from '@sytue/config/astro-arranque';
-import { sytueCsp, sytueSecurity } from '@sytue/config/astro-security';
+import { sytueCsp, sytueSecurity, sytueServerIslands } from '@sytue/config/astro-security';
 import { GUION_ANTES_DE_PINTAR } from './src/lib/guion-pasos';
 
 /**
@@ -35,6 +35,7 @@ export default defineConfig({
   // /arranque.js (sytueArranque), y el guion de antes de pintar de los «Primeros
   // pasos», que como fichero llegaría tarde, va firmado por su texto.
   security: { ...sytueSecurity, csp: sytueCsp({ enLinea: [GUION_ANTES_DE_PINTAR] }) },
+  serverIslands: sytueServerIslands,
   adapter: node({ mode: 'standalone' }),
   integrations: [
     sytuePrecarga(),

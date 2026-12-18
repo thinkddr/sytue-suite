@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Daniel Delgado Ramos
 //
@@ -33,17 +33,23 @@
 // depende del sistema operativo y replicarla aquí sería otra copia que se
 // desincroniza. Es idempotente y barato.
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const argumentos = process.argv.slice(2);
+const capBin = resolve(process.cwd(), 'node_modules/.bin/cap');
+
+function ejecutarCap(args, stdio) {
+  return existsSync(capBin)
+    ? spawnSync(process.execPath, [capBin, ...args], { stdio, shell: false })
+    : spawnSync('cap', args, { stdio, shell: false });
+}
 
 // `stdio: 'ignore'`: si esto falla —CLI vieja sin el subcomando, permisos— no
 // se interrumpe el trabajo de nadie. Pero el fallo NO se traga en silencio:
 // se avisa, porque significa que la siguiente orden puede llevarse la huella
 // del repositorio.
-const apagado = spawnSync('cap', ['telemetry', 'off'], {
-  stdio: 'ignore',
-  shell: false,
-});
+const apagado = ejecutarCap(['telemetry', 'off'], 'ignore');
 if (apagado.status !== 0) {
   process.stderr.write(
     '⚠ no se pudo apagar la telemetría de Capacitor: revísalo antes de seguir,\n' +
@@ -51,5 +57,5 @@ if (apagado.status !== 0) {
   );
 }
 
-const resultado = spawnSync('cap', argumentos, { stdio: 'inherit', shell: false });
+const resultado = ejecutarCap(argumentos, 'inherit');
 process.exit(resultado.status ?? 1);

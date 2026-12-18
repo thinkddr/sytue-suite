@@ -25,10 +25,10 @@
     "cap": "bun ../scripts/cap.mjs"
   },
   "dependencies": {
-    "@capacitor/android": "8.5.2",
+    "@capacitor/android": "8.7.1",
     "@capacitor/app": "8.1.1",
-    "@capacitor/core": "8.5.2",
-    "@capacitor/ios": "8.5.2",
+    "@capacitor/core": "8.7.1",
+    "@capacitor/ios": "8.7.1",
     "@capacitor/keyboard": "8.0.5",
     "@capacitor/push-notifications": "8.1.2",
     "@capacitor/splash-screen": "8.0.2",
@@ -37,15 +37,15 @@
   },
   "devDependencies": {
     "@capacitor/assets": "3.0.5",
-    "@capacitor/cli": "8.5.2",
-    "@types/node": "26.6.9",
+    "@capacitor/cli": "8.7.1",
+    "@types/node": "26.6.12",
     "typescript": "7.1.2"
   },
   "overrides": {
     "cross-spawn": "7.1.2",
     "css-what": "8.1.0",
     "@capacitor/assets": {
-      "@capacitor/cli": "8.5.2",
+      "@capacitor/cli": "8.7.1",
       "@trapezedev/project": "7.1.10",
       "sharp": "0.35.5"
     },
@@ -54,7 +54,6 @@
     "glob@13": "14.0.6",
     "minimatch": "11.0.10",
     "semver@7": "7.8.6",
-    "tar": "8.0.2",
     "uuid": "14.0.2"
   }
 }

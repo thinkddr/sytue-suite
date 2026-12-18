@@ -48,11 +48,11 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "catalog:",
-    "eslint": "10.13.0",
+    "eslint": "catalog:",
     "eslint-plugin-astro": "catalog:",
-    "prettier": "3.9.10",
+    "prettier": "catalog:",
     "prettier-plugin-astro": "catalog:",
-    "prettier-plugin-tailwindcss": "0.8.1",
+    "prettier-plugin-tailwindcss": "catalog:",
     "typescript": "catalog:"
   }
 }

@@ -224,7 +224,7 @@ func TestNativeResourceRoomRealSDKRetainsCiphertextAcrossRestartAndFencesReads(t
 		}
 		return func() { work.Add(-1) }, ctx.Err()
 	}
-	exerciseNativeResourceSourceQuery(t, ctx, c, session, fixture.Epoch.Value().Resource, roomID.String(), lease)
+	exerciseNativeResourceSourceQuery(ctx, t, c, session, fixture.Epoch.Value().Resource, roomID.String(), lease)
 	bootstrapSaved := exerciseNativeResourceBootstrap(ctx, t, c, session, fixture, provider, lease, journal)
 	access, err := resource.AuthorizeSession(ctx, fixture.Epoch, fixture.Cap, session, resource.Publish)
 	if err != nil {
@@ -263,7 +263,7 @@ func TestNativeResourceRoomRealSDKRetainsCiphertextAcrossRestartAndFencesReads(t
 		t.Fatal("resource escaped common CAS relay", err)
 	}
 	request, err := prepared.SignAdmission(ctx)
-	if err != nil || request.Request.Namespace != "resources:docs" {
+	if err != nil || request.Namespace != "resources:docs" {
 		t.Fatal("resource admission lost namespace", err)
 	}
 	pending, err := resource.VerifyProducerCandidate(ctx, candidate, access, session.Device())
@@ -272,12 +272,12 @@ func TestNativeResourceRoomRealSDKRetainsCiphertextAcrossRestartAndFencesReads(t
 	}
 	// This is an opaque transport fixture, not a claim that ResourceRegistry0073,
 	// the AS/origin admission and product ACL gateway have been composed yet.
-	response, err := c.cli.SendMessageEvent(ctx, roomID, event.EventEncrypted, json.RawMessage(candidate.EncryptedEvent), mautrix.ReqSendEvent{TransactionID: header.TransactionID})
+	response, err := c.cli.SendMessageEvent(ctx, roomID, event.EventEncrypted, candidate.EncryptedEvent, mautrix.ReqSendEvent{TransactionID: header.TransactionID})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ref := storage.Reference{RoomID: roomID.String(), EventID: response.EventID.String()}
-	if _, err := c.Read(ctx, EventRef{RoomID: ref.RoomID, EventID: ref.EventID}); !errors.Is(err, ErrIdentity) {
+	if _, err := c.Read(ctx, EventRef(ref)); !errors.Is(err, ErrIdentity) {
 		t.Fatal("raw resource read bypassed typed room", err)
 	}
 	readAccess, err := resource.AuthorizeSession(ctx, fixture.Epoch, fixture.Cap, session, resource.Read)
@@ -293,7 +293,7 @@ func TestNativeResourceRoomRealSDKRetainsCiphertextAcrossRestartAndFencesReads(t
 		t.Fatal("actual resource SDK read failed", err)
 	}
 	clear(cleartext)
-	checkNativeCommittedRead(t, ctx, reader, access, candidate, ref, payload)
+	checkNativeCommittedRead(ctx, t, reader, access, candidate, ref, payload)
 	// A second real event can carry the SAME authenticated inner frame but a
 	// different SDK ciphertext. Its receipt must not substitute the staged wire.
 	originalEvent, err := c.cli.GetEvent(ctx, roomID, response.EventID)
@@ -312,7 +312,7 @@ func TestNativeResourceRoomRealSDKRetainsCiphertextAcrossRestartAndFencesReads(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	alternateCipher, err := c.crypto.Encrypt(ctx, roomID, event.Type{Type: resource.FrameEventType, Class: event.MessageEventType}, json.RawMessage(originalFrame))
+	alternateCipher, err := c.crypto.Encrypt(ctx, roomID, event.Type{Type: resource.FrameEventType, Class: event.MessageEventType}, originalFrame)
 	clear(originalFrame)
 	if err != nil {
 		t.Fatal(err)

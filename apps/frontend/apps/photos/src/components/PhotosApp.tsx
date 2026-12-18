@@ -2223,6 +2223,7 @@ export function Visor({
                 aria-valuenow={enAncho ? anchoFicha : altoFicha}
                 aria-valuemin={enAncho ? FICHA_ANCHO.min : FICHA_ALTO.min}
                 aria-valuemax={enAncho ? FICHA_ANCHO.max : FICHA_ALTO.max}
+                // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- WAI-ARIA Window Splitter: role="separator" con aria-valuenow es foco interactivo
                 tabIndex={0}
                 class={cx(
                   'sytue-focus-ring bg-border/40 hover:bg-primary/40 active:bg-primary/60 shrink-0 touch-none transition-colors',

@@ -22,7 +22,7 @@ module git.sytue.eu/sytue/one/apps/nucleo
 go 1.27.5
 
 require (
-	filippo.io/age v1.3.2
+	filippo.io/age v1.4.0
 	git.wow.st/gmp/jni v0.0.0-20210610011705-34026c7e22d0
 	github.com/andybalholm/brotli v1.3.0
 	github.com/beevik/etree v1.8.1
@@ -31,7 +31,7 @@ require (
 	github.com/emersion/go-imap/v2 v2.0.0-beta.8
 	github.com/emersion/go-message v0.18.2
 	github.com/emersion/go-sasl v0.0.0-20241020182733-b788ff22d5a6
-	github.com/emersion/go-smtp v0.25.1
+	github.com/emersion/go-smtp v0.26.0
 	github.com/emersion/go-vcard v0.1.0
 	github.com/emersion/go-webdav v0.7.0
 	github.com/gen2brain/h265 v0.2.7
@@ -47,7 +47,7 @@ require (
 	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.47.0
 	golang.org/x/net v0.64.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.44.0
 	maunium.net/go/mautrix v0.32.0
 )

@@ -360,10 +360,11 @@ CENTINELAS="grid-cols-3 bg-primary"
 sin_ui=""
 # La hoja de la ofimática vive en su paquete (`packages/office`) y la montan las apps
 # de Docus, Calcus, Diapos y CertiPDF, que por eso no tienen `src/styles` propio.
+COMPILAR_TW="$PWD/scripts/compilar-tailwind.mjs"
 for css in apps/*/src/styles/*.css packages/office/src/styles/*.css; do
   app="${css%/src/styles/*}"
   out="$(mktemp)"
-  (cd "$app" && bunx @tailwindcss/cli -i "${css#"$app"/}" -o "$out" >/dev/null 2>&1) || continue
+  (cd "$app" && bun "$COMPILAR_TW" "${css#"$app"/}" "$out" >/dev/null 2>&1) || continue
   for clase in $CENTINELAS; do
     grep -q "\.$clase" "$out" || sin_ui="$sin_ui$app: falta .$clase\n"
   done

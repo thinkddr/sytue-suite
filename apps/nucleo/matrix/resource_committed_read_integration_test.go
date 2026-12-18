@@ -46,7 +46,7 @@ func (s *nativeCommittedWitness) PublicEvidence(ctx context.Context, key resourc
 	return bytes.Clone(raw), ctx.Err()
 }
 
-func checkNativeCommittedRead(t *testing.T, ctx context.Context, reader *ResourceRoom, writer resource.VerifiedAccess, candidate resource.Candidate, reference storage.Reference, payload []byte) {
+func checkNativeCommittedRead(ctx context.Context, t *testing.T, reader *ResourceRoom, writer resource.VerifiedAccess, candidate resource.Candidate, reference storage.Reference, payload []byte) {
 	t.Helper()
 	full, err := resource.VerifyCandidate(ctx, candidate, writer, reader.current.Device(), nil)
 	if err != nil {

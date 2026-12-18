@@ -1597,7 +1597,7 @@ describe('a password change re-seals the envelope at once (ADR 0085)', () => {
   }, 30_000);
 
   test('the bridge does it only for «Mi cuenta»', async () => {
-    const { e2e, win } = await signedIn('bridge.js');
+    const { e2e } = await signedIn('bridge.js');
     const sent: { msg: Record<string, unknown> }[] = [];
     const parent = { postMessage: (msg: Record<string, unknown>) => sent.push({ msg }) };
     const ask = (password: boolean) => {
@@ -1621,7 +1621,6 @@ describe('a password change re-seals the envelope at once (ADR 0085)', () => {
           source: parent,
         });
     };
-    void win;
     ask(false);
     ask(true);
     for (let i = 0; i < 400 && !sent.some((s) => s.msg.id === 'yes'); i++)
@@ -2339,7 +2338,9 @@ describe('the passkey enrolment of «Mi cuenta» and /e2e/passkey/nueva', () => 
     const here = {
       origin: 'https://id.sytue.eu',
       href: o.at ?? 'https://id.sytue.eu/account',
-      reload: () => void reloads++,
+      reload: () => {
+        reloads++;
+      },
     };
     let press: (() => void) | undefined;
     const dataset: Record<string, string> = {};
@@ -2349,7 +2350,9 @@ describe('the passkey enrolment of «Mi cuenta» and /e2e/passkey/nueva', () => 
       'pk-add': { hidden: true, dataset },
       'pk-go': {
         dataset: { add: 'add', wait: 'wait', cancel: 'cancel', dup: 'dup', err: 'err' },
-        addEventListener: (_: string, fn: () => void) => void (press = fn),
+        addEventListener: (_: string, fn: () => void) => {
+          press = fn;
+        },
       },
       'pk-name': { value: 'YubiKey' },
       'pk-err': { hidden: true },

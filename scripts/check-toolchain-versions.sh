@@ -141,7 +141,8 @@ search_q "FROM golang:${GO_VERSION}@sha256:[0-9a-f]{64} AS build" \
 while IFS= read -r package; do
   bad="$(jq -r '
     ["astro", "@astrojs/ts-content-mapper", "@astrojs/node", "@astrojs/preact", "@astrojs/sitemap",
-     "eslint-plugin-astro", "prettier-plugin-astro", "@types/bun", "@types/node", "@lhci/cli",
+     "eslint", "eslint-plugin-astro", "prettier", "prettier-plugin-astro",
+     "prettier-plugin-tailwindcss", "@types/bun", "@types/node", "@lhci/cli",
      "typescript", "preact", "tailwindcss", "@tailwindcss/vite", "@happy-dom/global-registrator",
      "livekit-client", "matrix-js-sdk", "@matrix-org/matrix-sdk-crypto-wasm",
      "@fontsource-variable/figtree", "lossless-json", "parse5", "@xmldom/xmldom"] as $central

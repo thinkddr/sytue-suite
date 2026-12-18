@@ -48,6 +48,16 @@ export const sytueSecurity = {
 };
 
 /**
+ * Prefijo de Server Islands (Astro 7.5+): todas las superficies SSR comparten dominio
+ * bajo su `base` (`https://<org>.sytue.eu/<app>`). Astro antepone `base` a `routePrefix`,
+ * así que cada app enruta sus islas de servidor dentro de su propio `PathPrefix`
+ * (`/<app>/_islands/`) sin colisionar en un `/_server-islands/` común.
+ */
+export const sytueServerIslands = {
+  routePrefix: '/_islands/' as const,
+};
+
+/**
  * El bloque `security.csp` de Astro para las superficies SSR: `script-src` SIN
  * `'unsafe-inline'`. Astro emite la cabecera con el hash de cada script que procesa
  * (las islas, su hidratación, lo que inyectan las integraciones) y solo eso, más lo

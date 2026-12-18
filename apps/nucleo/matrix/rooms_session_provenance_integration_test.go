@@ -45,7 +45,7 @@ func TestRoomsRejectAnonymousBackupAndRecoverAuthorizedHistory(t *testing.T) {
 		if id != "" && strings.HasSuffix(r.URL.Path, ssssVaultEventPrefix+id) {
 			if r.Method == http.MethodGet && missing.Load() {
 				w.Header().Set("content-type", "application/json")
-				w.WriteHeader(404)
+				w.WriteHeader(http.StatusNotFound)
 				_, _ = w.Write([]byte(`{"errcode":"M_NOT_FOUND","error":"artificial old-device provenance migration"}`))
 				return
 			}

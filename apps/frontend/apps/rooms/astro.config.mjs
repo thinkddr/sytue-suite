@@ -7,7 +7,7 @@ import { sytueHealthEndpoint } from '@sytue/config/astro-health';
 import { sytuePrecarga } from '@sytue/config/astro-precarga';
 import { sytueNoEncontrada } from '@sytue/config/astro-404';
 import { sytueArranque } from '@sytue/config/astro-arranque';
-import { sytueCsp, sytueSecurity } from '@sytue/config/astro-security';
+import { sytueCsp, sytueSecurity, sytueServerIslands } from '@sytue/config/astro-security';
 
 /**
  * Sytue Chat — Astro 7 + Preact 10 (islands). SSR (output: 'server') porque el
@@ -34,6 +34,7 @@ export default defineConfig({
   // Service Worker) llegan de /arranque.js; la ventana de la llamada es una página
   // propia con su política, y el Worker de e2ee de LiveKit es un fichero de este origen.
   security: { ...sytueSecurity, csp: sytueCsp() },
+  serverIslands: sytueServerIslands,
   adapter: node({ mode: 'standalone' }),
   integrations: [
     sytuePrecarga(),

@@ -183,7 +183,7 @@
 +}
 --- a/engine.go
 +++ b/engine.go
-@@ -762,0 +763,5 @@
+@@ -882,0 +883,5 @@
 +	// Sytue: never deliver plaintext packets while data E2EE is required.
 +	if e.dataCryptor != nil && packet.GetEncryptedPacket() == nil {
 +		return
@@ -191,7 +191,7 @@
 +
 --- a/e2ee/datacryptor.go
 +++ b/e2ee/datacryptor.go
-@@ -104,0 +105,4 @@
+@@ -90,0 +91,4 @@
 +	// Sytue: encrypted calls reject downgrade/unknown envelopes before decryption.
 +	if ep == nil || ep.EncryptionType != livekit.Encryption_GCM {
 +		return nil, fmt.Errorf("unsupported data encryption type")

@@ -1,0 +1,34 @@
+# metric	max	note
+# Techos de dependencias y superficie de cadena de suministro (ratchet).
+# Superar un techo rompe el gate de security CI; bajar un valor permite apretar el techo.
+blocked_baseline_rows	162
+bun_overrides:apps/frontend/package.json	25
+bun_overrides:apps/mobile/rooms/package.json	11
+bun_overrides:apps/mobile/suite/package.json	11
+bun_overrides:tools/astro-fyne/package.json	9
+bun_overrides:tools/renovate/package.json	14
+bun_packages:apps/frontend/bun.lock	947
+bun_packages:apps/mobile/rooms/bun.lock	203
+bun_packages:apps/mobile/suite/bun.lock	199
+bun_packages:test/e2e/bun.lock	29
+bun_packages:tools/astro-fyne/bun.lock	362
+bun_packages:tools/renovate/bun.lock	586
+forbidden_js_runtime_calls	0
+frontend_non_catalog_duplicates	0
+go_direct:apps/fyne/go.mod	33
+go_direct:apps/fyne/upstream/go.mod	4
+go_direct:apps/nucleo/go.mod	28
+go_direct:go.mod	37
+go_direct:infra/crossplane/provider-scaleway/go.mod	15
+go_direct:services/cloud/terraform-provider-sytuecloud/go.mod	3
+go_direct:tools/astro-fyne/native/go.mod	1
+go_total:apps/fyne/go.mod	143
+go_total:apps/fyne/upstream/go.mod	4
+go_total:apps/nucleo/go.mod	40
+go_total:go.mod	169
+go_total:infra/crossplane/provider-scaleway/go.mod	207
+go_total:services/cloud/terraform-provider-sytuecloud/go.mod	57
+go_total:tools/astro-fyne/native/go.mod	25
+upstream_images	23
+upstream_reconstruidas	5
+workflow_node_calls	1

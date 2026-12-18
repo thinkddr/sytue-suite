@@ -7,7 +7,7 @@ import { sytueHealthEndpoint } from '@sytue/config/astro-health';
 import { sytuePrecarga } from '@sytue/config/astro-precarga';
 import { sytueNoEncontrada } from '@sytue/config/astro-404';
 import { sytueArranque } from '@sytue/config/astro-arranque';
-import { sytueCsp, sytueSecurity } from '@sytue/config/astro-security';
+import { sytueCsp, sytueSecurity, sytueServerIslands } from '@sytue/config/astro-security';
 import { GUION_SANDBOX } from './src/lib/scripts/sandbox';
 
 /**
@@ -21,6 +21,7 @@ export default defineConfig({
   // Scripts sin 'unsafe-inline' (`sytueCsp`): los de arranque llegan de /arranque.js y
   // el del sandbox de scripts va firmado, porque su iframe `srcdoc` hereda la política.
   security: { ...sytueSecurity, csp: sytueCsp({ enLinea: [GUION_SANDBOX] }) },
+  serverIslands: sytueServerIslands,
   adapter: node({ mode: 'standalone' }),
   integrations: [
     sytuePrecarga(),

@@ -38,7 +38,6 @@
     "@sytue/config": "workspace:*",
     "@sytue/i18n": "workspace:*",
     "@tanstack/virtual-core": "3.19.8",
-    "clsx": "2.1.1",
     "parse5": "catalog:",
     "preact": "catalog:",
     "tailwindcss": "catalog:"

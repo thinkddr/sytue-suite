@@ -71,7 +71,7 @@ func TestNativeAtomicFileCompletionRevalidatesSDKAfterRestartAndRetainsWrongDige
 		return ref
 	}
 	batchID := "atomic_file_completion_batch"
-	members := []storage.AtomicMember{}
+	members := make([]storage.AtomicMember, 0, 2)
 	var fileMember storage.Reference
 	for i, id := range []string{request.ObjectID, "atomic_other_member"} {
 		commit := storage.ObjectCommit{Kind: storage.ObjectKind, State: "deleted", Metadata: []byte(`{}`)}

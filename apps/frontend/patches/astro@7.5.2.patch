@@ -1,8 +1,7 @@
 diff --git a/dist/core/app/node.js b/dist/core/app/node.js
-index 80dc8e7cd3b04e5b5e54876dfcda67b817820242..4173a5c67109d4dec32bd73ad5af52b440bcbcbe 100644
 --- a/dist/core/app/node.js
 +++ b/dist/core/app/node.js
-@@ -207,7 +207,19 @@ export async function writeResponse(source, destination) {
+@@ -214,7 +214,19 @@ export async function writeResponse(source, destination) {
  		});
  		let result = await reader.read();
  		while (!result.done) {

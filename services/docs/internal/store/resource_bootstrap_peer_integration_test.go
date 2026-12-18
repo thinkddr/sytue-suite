@@ -190,13 +190,14 @@ func TestOfficeResourceBootstrapPeerEvidenceRequiresOriginalACLManifestAndCurren
 			return
 		}
 		registry := ownerRegistry
-		if q.Scope == readerScope {
+		switch q.Scope {
+		case readerScope:
 			registry = readerRegistry
 			peerReads++
-		} else if q.Scope == strangerScope {
+		case strangerScope:
 			registry = strangerRegistry
 			peerReads++
-		} else {
+		default:
 			ownerReads++
 		}
 		if mode == "peer-root-post" && q.Scope == readerScope && phase == 2 {

@@ -23,6 +23,7 @@ import type {
  * (packages/ui/src/basePath.ts) no llega hasta aquí porque esto no es un fetch.
  */
 import { withBase } from '@sytue/ui';
+import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
 import { esFuenteRetenida } from '@sytue/config/matrix';
 import { dominioDeLogo } from '../lib/dominioRemitente.js';
 
@@ -98,8 +99,9 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    const cuerpo = (await res.json().catch(() => ({}))) as { code?: string };
-    throw new MailHttpError(res.status, cuerpo.code);
+    // El código con `codigoDeError`: el del sobre (el 401 sin sesión de
+    // `respuestaSinSesion`), el `code` de la raíz (`rechazoDelServicio`) o el texto.
+    throw new MailHttpError(res.status, codigoDeError(await res.json().catch(() => null)));
   }
   return (await res.json()) as T;
 }
@@ -125,7 +127,7 @@ async function postFolder(body: unknown): Promise<FolderResult> {
   if (res.ok) return 'ok';
   // El 409 lo comparten «ya existe» y «todavía tiene correo dentro»: el motivo
   // solo está en el cuerpo, y son dos cosas que se arreglan de forma distinta.
-  const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+  const error = codigoDeError(await res.json().catch(() => null));
   if (error === 'mailboxHasEmail') return 'notEmpty';
   if (error === 'forbidden') return 'system';
   if (res.status === 409) return 'exists';
@@ -464,9 +466,11 @@ export interface ScheduledItem {
  *  - `traspaso`: se canceló al pasar el correo a la bóveda o al vaciarla;
  *  - `dudoso`: alguien lo estaba enviando y no se pudo cancelar: puede que saliera;
  *  - `cancelando`: es de otro catálogo y el relevo aún no ha contestado;
+ *  - `salio`: es de otro catálogo y salió antes de que se pudiera cancelar. Antes se
+ *    retiraba sin decir nada, y lo que se había enseñado como «cancelando» desaparecía;
  *  - `''`: su fila no vale aquí (otra versión, otra época).
  */
-export type MotivoSaltado = '' | 'traspaso' | 'dudoso' | 'cancelando';
+export type MotivoSaltado = '' | 'traspaso' | 'dudoso' | 'cancelando' | 'salio';
 
 /** Un envío que no saldrá (sección «No saldrán» de «Programados»). */
 export interface SkippedSend extends ScheduledItem {
@@ -490,6 +494,12 @@ export function discardSkippedSend(_id: string): Promise<void> {
 }
 
 /**
+ * Sin la bóveda no hay nada del envío que soltar: el servicio no guarda nada del
+ * redactor entre intentos (ver `listSkippedSends` y `forgetSend` del API privado).
+ */
+export function forgetSend(_intent: { readonly operation: string }): void {}
+
+/**
  * Un envío que se quedó en la cola del SERVIDOR al pasar el correo a la bóveda
  * (`mail.RetainedOutbound` del núcleo): sección «Del servidor, sin enviar» de
  * «Programados». No se reintenta solo; enviarlo es un consentimiento nuevo.
@@ -500,11 +510,13 @@ export interface RetainedSend {
   from: string;
   recipients: string[];
   subject: string;
-  /** Estado en el servidor al traspasar (`queued`, `sending`, `sent`, `bounced`…). */
+  /** Estado en el servidor al traspasar (`queued`, `deferred`…). */
   state: string;
   releaseAt: string;
   /** Si se puede enviar: retenido, sin ningún intento y con un sobre válido. */
   eligible: boolean;
+  /** Qué le pasó, para decirlo con verdad (ver `SituacionRetenido`). */
+  situation: SituacionRetenido;
   /**
    * Ya se pidió enviarlo, desde aquí o desde otro dispositivo (el núcleo lo mira en su
    * diario, en el catálogo y en el servidor de envío): no se enseña.
@@ -519,12 +531,81 @@ export interface RetainedSend {
 }
 
 /**
+ * Qué le pasó a un envío retenido (`RetainedOutbound.Situacion` del núcleo):
+ *  - `enviar`: estaba programado y sin intentar; se puede enviar;
+ *  - `no_llego`: a sus destinatarios no les llegó y nadie lo va a volver a intentar
+ *    (`deferred`, o en la cola sin retener). Está en lo enviado igual: el servidor
+ *    guarda la copia antes de encolar, así que «compruébalo en lo enviado» era falso;
+ *  - `dudoso`: no se sabe.
+ */
+export type SituacionRetenido = 'enviar' | 'no_llego' | 'dudoso';
+
+/**
  * El `code` con que `sendRetained` dice que ya se pidió enviarlo, desde aquí o desde
  * otro dispositivo (el relevo tiene su operación): salió, está programado o se
  * canceló, y la operación no se puede pedir otra vez. No es un fallo: no hay nada que
  * reintentar.
  */
 export const RETAINED_ALREADY = 'retained_already_requested';
+
+/**
+ * El `code` con que `sendRetained` dice que se preparó y no se pudo confirmar. Ya está
+ * pedido y en «Programados», donde se puede cancelar, y este dispositivo lo sigue
+ * intentando mientras el correo esté abierto. Decir «no se pudo enviar» era falso, y
+ * quien lo creyera lo quitaba de la lista pensando que no saldría. Tampoco se promete
+ * que saldrá a su hora: no se sabe por qué falló (puede que otro dispositivo lo quitara
+ * a la vez, y entonces vuelve a Borradores).
+ */
+export const RETAINED_PENDING = 'retained_pending_confirmation';
+
+/**
+ * El `code` con que el envío por la bóveda dice que se preparó y que una fusión de la
+ * organización no dejó confirmarlo. Preparar no escribe en la bóveda: deja el correo,
+ * con su consentimiento, en el diario cifrado de este dispositivo, y el trabajador del
+ * núcleo (`RunOutbound`) lo confirma solo en cuanto la fusión acaba. Así que ya está
+ * pedido y saldrá: decir «inténtalo cuando termine» era falso, y cada intento era otra
+ * operación que también salía, un correo por pulsación.
+ */
+export const SEND_AFTER_MERGE = 'send_after_merge';
+
+/**
+ * El `code` con que el envío por la bóveda dice que se preparó y que la confirmación
+ * falló por otra cosa que una fusión. Lo preparado está en el diario cifrado de este
+ * dispositivo y el trabajador del núcleo (`RunOutbound`) lo confirma por su cuenta: puede
+ * que ya haya salido. Decir «no se pudo enviar» invitaba a enviarlo otra vez con otra
+ * operación, y entonces salía dos veces. Repetirlo con la MISMA operación (el `SendIntent`
+ * del redactor) solo vuelve a confirmar lo preparado.
+ */
+export const SEND_UNCONFIRMED = 'send_unconfirmed';
+
+/**
+ * El `code` con que el envío por la bóveda dice que lo preparado lo rechazó un servidor
+ * tal cual (el «De» que ya no vale, un mensaje demasiado grande, o que todos los
+ * destinos lo rechazaron): repetirlo no lo arregla. Su `status` es el del rechazo, para
+ * decir el porqué (`motivoDeEnvio`). Lo preparado sigue en el diario hasta que se
+ * cancele: el redactor lo cancela, y solo si se cancela dice que no salió.
+ */
+export const SEND_REJECTED = 'send_rejected';
+
+/**
+ * El `code` con que el envío por la bóveda dice que lo preparado se canceló mientras
+ * tanto (desde «Programados» o desde otro dispositivo): no salió ni saldrá, y el núcleo
+ * lo devolvió entero a Borradores.
+ */
+export const SEND_CANCELED = 'send_canceled';
+
+/**
+ * El `code` con que `sendRetained` dice que otro dispositivo lo quitó o lo canceló (el
+ * servidor de envío lo tiene cancelado): no salió ni saldrá. Con `RETAINED_ALREADY` la
+ * persona leía «Ya se pidió enviarlo» y lo daba por enviado.
+ */
+export const RETAINED_REMOVED = 'retained_removed_elsewhere';
+
+/**
+ * Como `RETAINED_REMOVED`, cuando se llegó a preparar aquí: el núcleo lo da por
+ * cancelado y lo devuelve a Borradores, que es donde la persona lo encuentra.
+ */
+export const RETAINED_REMOVED_DRAFT = 'retained_removed_to_drafts';
 
 /** Sin la bóveda no hay nada retenido: la cola sigue siendo la del servidor. */
 export function listRetainedOutbound(): Promise<RetainedSend[]> {

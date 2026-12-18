@@ -44,6 +44,13 @@ type Server struct {
 	// basesDeServicio abre la base de un servicio para la purga de organizaciones
 	// (purga_tenants.go). nil = derivarla del DSN de Sytue ID; los tests la fijan.
 	basesDeServicio abridorDeBases
+	// retenciones: lo que una retención legal conserva y ya se dijo en la auditoría
+	// (retenciones_anotadas.go), para no repetirlo en cada pasada de los barridos.
+	retenciones retencionesAnotadas
+	// retiradasAvisadas: las organizaciones (y el borrado de las cuentas purgadas)
+	// cuya retirada de Rooms sin confirmar ya se dijo en el registro hoy
+	// (retiradas_sin_confirmar.go), para no repetirla en cada pasada del barrido.
+	retiradasAvisadas avisosDeRetiradas
 	// informeFusion dice si dos organizaciones se pueden fusionar, antes de pedir la
 	// firma de nadie (decisión D2). nil = merge.ComprobarFusion sobre el DSN de
 	// Sytue ID; los tests la fijan para no levantar las dieciséis bases.
@@ -347,8 +354,9 @@ func (s *Server) conProxiesDeConfianza(next http.Handler) http.Handler {
 // Router construye el *chi.Mux con todas las rutas del servicio.
 func (s *Server) Router() http.Handler {
 	r := httpx.NewRouter(httpx.RouterOptions{
-		Logger:         s.log,
-		RequestTimeout: 30 * time.Second,
+		Logger:            s.log,
+		RequestTimeout:    30 * time.Second,
+		RequestTimeoutFor: plazoDelInformeDeFusion,
 	})
 	r.NotFound(barraFinalSobra)
 
@@ -440,6 +448,11 @@ func (s *Server) Router() http.Handler {
 		// una pestaña abierta podría llenar la tabla de retos.
 		r.With(loginRL).Post("/account/passkeys/begin", s.handleWebAuthnRegisterBegin)
 		r.With(loginRL).Post("/account/passkeys/finish", s.handleWebAuthnRegisterFinish)
+		// La baja pide antes confirmarla (GET): el botón de la lista lleva ahí, con el
+		// aviso de los datos cifrados, y el POST sin confirm=1 vuelve ahí. Literal y no
+		// con rutaQuitarPasskey, como /account/delete: el test de Ingress lee de aquí las
+		// rutas que tienen que llegar a Go, y con la constante dejaba de ver las dos.
+		r.Get("/account/passkeys/delete", s.handlePasskeyDeleteConfirm)
 		r.With(loginRL).Post("/account/passkeys/delete", s.handlePasskeyDelete)
 		// Marcar de confianza el dispositivo ACTUAL, por su cookie. Es de Go y no de
 		// la app porque la app no ve las cookies del IdP (ver me_devices.go).
@@ -669,6 +682,9 @@ func (s *Server) Router() http.Handler {
 			persona.Delete("/me/rubrica", s.handleMeRubricaDelete)
 			// La clave de firma de mis bóvedas (ADR 0087): el historial y el registro
 			// de la generación siguiente. Ver claves_boveda.go.
+			// Las salidas del candado de una app nativa sin la clave de desbloqueo (D4):
+			// si una passkey nueva la crearía y si ya tiene alguna. Ver me_salidas_candado.go.
+			persona.Get("/me/unlock-exits", s.handleMeUnlockExits)
 			persona.Get("/me/vault-keys/{product}", s.handleMeVaultKeysGet)
 			persona.Put("/me/vault-keys/{product}", s.handleMeVaultKeyPut)
 			// «Exportar tus datos»: la entrega de la cuenta (platform/pkg/portabilidad).
@@ -721,12 +737,14 @@ func (s *Server) Router() http.Handler {
 			// El alta va rate-limitada como el resto del self-service sensible:
 			// crear es barato, pero no hay motivo para dejar generar mil.
 			persona.Get("/me/app-passwords", s.handleMeAppPasswords)
-			persona.With(loginRL).Post("/me/app-passwords", s.handleMeAppPasswordCreate)
+			// La verja de identificación reciente va DELANTE del límite: su 403 no
+			// gasta el cubo del login (exigirIdentificacionParaContrasenaApp).
+			persona.With(s.altaDeContrasenaApp(loginRL)...).Post("/me/app-passwords", s.handleMeAppPasswordCreate)
 			persona.With(loginRL).Delete("/me/app-passwords/{id}", s.handleMeAppPasswordRevoke)
 			// El perfil de Apple con su propia contraseña de aplicación: el «un clic» de
 			// las apps nativas en macOS e iOS (me_app_passwords.go).
-			r.With(loginRL).Post("/me/apple-profile", s.handleMeAppleProfile)
-			r.With(loginRL).Post("/me/apple-profile/link", s.handleMeAppleProfileLink)
+			r.With(s.altaDeContrasenaApp(loginRL)...).Post("/me/apple-profile", s.handleMeAppleProfile)
+			r.With(s.altaDeContrasenaApp(loginRL)...).Post("/me/apple-profile/link", s.handleMeAppleProfileLink)
 			// Verificación del PROPIO email: envía/reenvía el enlace a la dirección de
 			// la cuenta. Rate-limitado como el login (anti abuso de envío). Cualquier
 			// usuario autenticado puede verificar su correo (no requiere rol admin).
@@ -1069,6 +1087,11 @@ func (s *Server) Router() http.Handler {
 				// apaga una cuenta y la otra resucita datos apagados.
 				r.With(s.requireStepUp).Post("/admin/users/{id}/close", s.handleAdminCloseUser)
 				r.With(s.requireStepUp).Post("/admin/users/{id}/restore", s.handleAdminRestoreUser)
+				// Las fuentes retenidas de quien ya no es miembro, y el «soltar» de
+				// administración (D6): nunca a un miembro activo o suspendido, nunca
+				// Mail, y con identidad reciente.
+				r.Get("/admin/retained-sources", s.handleAdminListRetainedSources)
+				r.With(s.requireStepUp).Post("/admin/retained-sources/release", s.handleAdminReleaseRetainedSources)
 				// Atributos de perfil (department/title/location) que alimentan las reglas
 				// de grupos dinámicos; al fijarlos se reevalúa la membresía dinámica del usuario.
 				r.Patch("/admin/users/{id}/profile", s.handleAdminSetUserProfile)

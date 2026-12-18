@@ -11,6 +11,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../../server/rechazo-de-la-guarda.js';
 import { proxyError, proxyStatus } from '../../../../../lib/admin.js';
 import { ESTADOS, type EstadoSolicitud } from '../../../../../lib/privacidad.js';
 import {
@@ -32,10 +33,7 @@ async function guardia(ctx: Parameters<APIRoute>[0]) {
   const guard = await requireSession(getBff(), toBffContext(ctx), { roles: ['admin', 'owner'] });
   if (guard instanceof Response) {
     return {
-      fallo: json(
-        { error: guard.status === 403 ? 'forbidden' : 'unauthenticated' },
-        guard.status === 403 ? 403 : 401,
-      ),
+      fallo: rechazoDeLaGuarda(guard),
     } as const;
   }
   return { guard } as const;

@@ -11,6 +11,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 )
 
@@ -76,6 +77,19 @@ type Profile struct {
 	ActiveOrg string `json:"active_org"`
 }
 
+// SalidasDelCandado (D4) es lo que Sytue ID dice al candado de una app nativa sin la
+// clave de desbloqueo (`GET /me/unlock-exits`, salidasDelCandado en el servicio).
+type SalidasDelCandado struct {
+	// PasskeyCreaLaClave: dar de alta una passkey crearía la clave de la cuenta, sin
+	// contraseña de Sytue y sin clave todavía (passkeyCreaLaPrimeraClave, la regla
+	// del aviso «Añadir una passkey» del puente).
+	PasskeyCreaLaClave bool `json:"passkey_creates_unlock_key"`
+	// ConPasskeys: la cuenta ya tiene alguna passkey, y entrar con ella sigue siendo
+	// una salida (relevoSalidas.ConPasskeys del puente). El alta de otra la rechaza el
+	// navegador si la que tiene vive en ese autenticador.
+	ConPasskeys bool `json:"has_passkeys"`
+}
+
 // ProfilePatch son los siete campos que edita su dueño. PUNTEROS, como en el servicio
 // (`updateProfileRequest`): nil no viaja y el servicio conserva lo que hay; "" vacía el
 // campo a propósito. Mandar la ficha entera pisaría lo que otra ventana acabe de tocar.
@@ -133,6 +147,18 @@ type AppPassword struct {
 // Me devuelve la ficha propia.
 func (a *Account) Me(ctx context.Context) (Profile, error) {
 	return JSON[Profile](ctx, a.c, Request{Path: "/me"})
+}
+
+// SalidasDelCandado pregunta a Sytue ID qué salida tiene el candado de una app nativa
+// sin la clave de desbloqueo (SalidasDelCandado). Con PasskeyCreaLaClave, «Añadir una
+// passkey», que a una cuenta del SSO sin clave le da la que entrar no le daba; con
+// ConPasskeys, además «Iniciar sesión», con la passkey que ya tiene. Un Sytue ID de
+// antes no tiene la ruta: es un error, y el candado sigue como estaba.
+//
+// Su propia ruta y no `GET /me`: lee los sobres de la clave, y /me lo llama cada
+// carga de cada app web.
+func (a *Account) SalidasDelCandado(ctx context.Context) (SalidasDelCandado, error) {
+	return JSON[SalidasDelCandado](ctx, a.c, Request{Path: "/me/unlock-exits"})
 }
 
 // UpdateMe guarda los campos que vengan y devuelve la ficha como ha quedado.
@@ -217,9 +243,12 @@ func (a *Account) Passkeys(ctx context.Context) ([]Passkey, error) {
 // por el autenticador y su reto, y por eso no tiene método aquí; quitar una es un
 // DELETE con el identificador que ya salió en el listado.
 //
-// El servicio rechaza la última si es el único factor con el que se cumple la
-// verificación en dos pasos, y su mensaje explica cómo salir del paso: quien llame
-// enseña ESE y no uno propio.
+// El servicio rechaza la última si la cuenta no tendría con qué entrar —ni
+// contraseña ni el SSO de su organización— (409 `passkey_only_way_in`), y si quitarla
+// apagaría la verificación en dos pasos a quien su organización se la exige (409
+// `mfa_required_by_org`). Los dos mensajes explican cómo salir del paso. Si no, la
+// quita, y sin aplicación de autenticación eso apaga la verificación en dos pasos
+// (D25).
 //
 // Y pide que el token salga de una identificación de hace menos de cinco minutos
 // (su `auth_time`): si no, contesta 403 con el código `passkey_reauth`. Reintentar
@@ -243,9 +272,30 @@ type AppPasswordNueva struct {
 	Password string `json:"password"`
 }
 
+// pidenVolverAEntrar son los códigos con los que Sytue ID contesta 403 a una acción
+// que pide haberse identificado hace menos de cinco minutos (su `auth_time`): dar de
+// alta o quitar una passkey, el segundo factor y crear contraseñas de aplicación. Es
+// la misma lista que la web (`PIDEN_VOLVER_A_ENTRAR` de @sytue/auth).
+var pidenVolverAEntrar = []string{"passkey_reauth", "mfa_reauth", "app_password_reauth"}
+
+// PideVolverAEntrar dice si `err` es Sytue ID pidiendo volver a identificarse antes de
+// la acción (pidenVolverAEntrar). No es un fallo ni se arregla reintentando: la
+// respuesta es la misma hasta que la persona vuelve a entrar (Reidentificar en la
+// suite, `max_age=0`), y después la acción se repite con el token nuevo.
+//
+// Ojo: el `auth_time` es el de la sesión SSO del navegador. Una app que entra
+// reutilizando la sesión que el navegador abrió hace días lo recibe nada más entrar.
+func PideVolverAEntrar(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Status == http.StatusForbidden && slices.Contains(pidenVolverAEntrar, e.Code())
+}
+
 // CreateAppPassword crea una contraseña de aplicación con `etiqueta`. El secreto no se
 // registra nunca: lo guarda la credencial de Drive en el almacén seguro del equipo
 // (`documentos.Asegurar`), o lo enseña UNA vez el botón de un clic de Dispositivos.
+//
+// Sin una identificación reciente Sytue ID contesta 403 `app_password_reauth`
+// (PideVolverAEntrar): quien llame ofrece volver a entrar y no reintenta.
 func (a *Account) CreateAppPassword(ctx context.Context, etiqueta string) (AppPasswordNueva, error) {
 	out, err := PostJSON[AppPasswordNueva](ctx, a.c, "/me/app-passwords", map[string]string{"label": etiqueta})
 	if err == nil && (out.ID == "" || out.Password == "") {

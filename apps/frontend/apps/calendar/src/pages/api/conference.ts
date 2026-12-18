@@ -17,7 +17,7 @@
  * decide el servicio Go.
  */
 import type { APIRoute } from 'astro';
-import { serverEnv } from '@sytue/auth/server';
+import { respuestaSinSesion, serverEnv } from '@sytue/auth/server';
 import { enlaceReunion } from '@sytue/config';
 import { getApiSession } from '../../lib/session.js';
 import { fallo, json } from '../../lib/caldav.js';
@@ -36,7 +36,7 @@ function roomsPublic(env: ImportMetaEnv): string {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let payload: { uid?: string; title?: string };
   try {

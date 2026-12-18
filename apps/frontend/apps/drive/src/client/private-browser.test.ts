@@ -19,6 +19,7 @@ async function fixture() {
       signal: lifetime.signal,
       events: new EventTarget(),
       uploadFailed: false,
+      pendientes: [],
       resume: async () => {},
     },
     'https://drive.example/drive',

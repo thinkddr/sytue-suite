@@ -17,6 +17,7 @@
  * ni en <img> ni en navegación directa. Todo lo demás baja como adjunto.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { driveDownload, driveChannelDownload, DriveError } from '../../lib/drive.js';
 
@@ -26,7 +27,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return new Response('unauthenticated', { status: 401 });
+  if (!session) return respuestaSinSesion();
 
   const url = new URL(ctx.request.url);
   const fileId = url.searchParams.get('fileId') ?? '';

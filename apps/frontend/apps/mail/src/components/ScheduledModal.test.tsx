@@ -22,9 +22,15 @@ import type { RetainedSend, ScheduledItem, SkippedSend } from '../client/mailApi
 if (typeof document === 'undefined') GlobalRegistrator.register();
 
 const { ToastProvider } = await import('@sytue/ui');
-const { ScheduledModal } = await import('./ScheduledModal.js');
+const { ScheduledModal, porRevisar } = await import('./ScheduledModal.js');
 const { PrivateMailApiContext } = await import('../client/privateMailApi.js');
-const { MailHttpError, RETAINED_ALREADY } = await import('../client/mailApi.js');
+const {
+  MailHttpError,
+  RETAINED_ALREADY,
+  RETAINED_PENDING,
+  RETAINED_REMOVED,
+  RETAINED_REMOVED_DRAFT,
+} = await import('../client/mailApi.js');
 const { fullDate } = await import('./utils.js');
 type PrivateMailApi = NonNullable<Parameters<typeof PrivateMailApiContext.Provider>[0]['value']>;
 
@@ -186,6 +192,7 @@ function retenido(id: string, cambios: Partial<RetainedSend> = {}): RetainedSend
     state: 'queued',
     releaseAt: '2099-01-01T09:00:00Z',
     eligible: true,
+    situation: 'enviar',
     prepared: false,
     unconfirmed: false,
     ...cambios,
@@ -219,20 +226,27 @@ function confirmar(): HTMLButtonElement | undefined {
 }
 
 // Lo que el servidor ya había terminado (enviado, rebotado o cancelado) no llega: el
-// núcleo no lo lista. Lo que llega es lo que estaba en la cola sin terminar.
+// núcleo no lo lista. Lo que llega es lo que estaba en la cola sin terminar, con los
+// estados que la captura trae de verdad: programado, diferido o en la cola sin retener.
 //
 // VISTO EN ROJO (2026-12-07): sin la sección, «Expected to contain: "Del servidor, sin
 // enviar"»; ofreciendo «Enviar» a todos, «expect(received).toBeUndefined() Received:
-// HTMLButtonElement» en el que se estaba enviando; y enseñando lo preparado,
+// HTMLButtonElement» en el que no se puede enviar; y enseñando lo preparado,
 // «expect(received).toBeNull() Received: HTMLLIElement». Sin «Quitar» en lo retenido,
 // «expect(received).toBeDefined() Received: undefined»; y con el texto de antes, que
 // decía de todo que no había salido, «Expected to contain: "Estaban en la cola del
 // servidor…"».
-test('«Del servidor, sin enviar»: solo lo que se puede enviar tiene «Enviar», y todo se puede quitar', async () => {
+//
+// VISTO EN ROJO (2026-12-13), con el texto de antes para todo lo que no se puede
+// enviar: «Expected to contain: "No les llegó, aunque esté en lo enviado…"» con
+// «Puede que haya salido. Compruébalo en lo enviado…» en el diferido.
+test('«Del servidor, sin enviar»: solo lo que se puede enviar tiene «Enviar», y lo demás dice qué le pasó', async () => {
   await abrir({
     listRetainedOutbound: async () => [
       retenido('a'),
-      retenido('b', { eligible: false, state: 'sending' }),
+      retenido('b', { eligible: false, state: 'deferred', situation: 'no_llego' }),
+      retenido('c', { eligible: false, state: 'queued', situation: 'no_llego' }),
+      retenido('e', { eligible: false, state: 'paused', situation: 'dudoso' }),
       retenido('d', { prepared: true }),
     ],
   });
@@ -242,11 +256,17 @@ test('«Del servidor, sin enviar»: solo lo que se puede enviar tiene «Enviar»
   );
   expect(enviar('a')).toBeDefined();
   expect(filaRetenida('a')?.textContent).toContain('Para: ana@ejemplo.eu');
-  expect(enviar('b')).toBeUndefined();
-  expect(filaRetenida('b')?.textContent).toContain(
-    'Puede que haya salido. Compruébalo en lo enviado antes de escribirlo de nuevo.',
+  for (const id of ['b', 'c']) {
+    expect(enviar(id)).toBeUndefined();
+    expect(filaRetenida(id)?.textContent).toContain(
+      'No les llegó, aunque esté en lo enviado, y no se volverá a intentar. Si aún hace falta, escríbelo de nuevo.',
+    );
+  }
+  expect(filaRetenida('e')?.textContent).toContain(
+    'No se sabe si les llegó: que esté en lo enviado no quiere decir que saliera.',
   );
-  for (const id of ['a', 'b']) expect(quitarRetenido(id)).toBeDefined();
+  expect(document.body.textContent).not.toContain('Puede que haya salido');
+  for (const id of ['a', 'b', 'c', 'e']) expect(quitarRetenido(id)).toBeDefined();
   expect(filaRetenida('d')).toBeNull();
 });
 
@@ -262,7 +282,7 @@ test('quitar uno retenido lo quita sin enviarlo; si falla, se queda y se dice', 
   await abrir({
     listRetainedOutbound: async () => [
       retenido('a'),
-      retenido('b', { eligible: false, state: 'deferred' }),
+      retenido('b', { eligible: false, state: 'deferred', situation: 'no_llego' }),
     ],
     sendRetained: async (id: string) => {
       enviados.push(id);
@@ -358,4 +378,214 @@ test('sin poder leer lo retenido, «Programados» abre igual', async () => {
   expect(document.body.textContent).toContain('Sale mañana');
   expect(document.body.textContent).not.toContain('Del servidor, sin enviar');
   expect(document.body.textContent).not.toContain('No se pudieron cargar');
+});
+
+// «Quitar» no esconde lo que ya se pidió enviar (un «Enviar» que no llegó a confirmar, u
+// otro dispositivo): el núcleo se niega, se dice dónde está, y las listas se vuelven a
+// pedir para que se vea arriba, donde se cancela.
+//
+// VISTO EN ROJO (2026-12-13), tratándolo como un fallo más: «Expected to contain: "Ya
+// se pidió enviarlo y no se puede quitar…"» con «No se pudo quitar de la lista…», y sin
+// volver a pedir las listas, «Expected: 2, Received: 1» en las lecturas de «Programados».
+test('quitar lo que ya se pidió enviar no lo esconde: se dice y se vuelve a leer', async () => {
+  let programadas = 0;
+  let lista = [retenido('a')];
+  await abrir({
+    listScheduled: async () => {
+      programadas++;
+      return { scheduled: [programado], nextCursor: '' };
+    },
+    listRetainedOutbound: async () => lista,
+    discardRetained: async () => {
+      lista = lista.map((r) => ({ ...r, prepared: true }));
+      throw new MailHttpError(409, RETAINED_ALREADY);
+    },
+  });
+  expect(programadas).toBe(1);
+  await act(async () => quitarRetenido('a')?.click());
+  await asentar();
+  expect(document.body.textContent).toContain(
+    'Ya se pidió enviarlo y no se puede quitar. Si sigue en la lista de arriba, cancélalo allí.',
+  );
+  expect(document.body.textContent).not.toContain('No se pudo quitar de la lista');
+  expect(programadas).toBe(2);
+  expect(filaRetenida('a')).toBeNull();
+});
+
+// Si «Enviar» preparó y no pudo confirmar, ya está pedido y saldrá: no se dice «no se
+// pudo enviar», y las listas se vuelven a pedir para que aparezca arriba, donde se
+// cancela. Con cualquier otro fallo también se vuelven a pedir.
+//
+// VISTO EN ROJO (2026-12-13), sin distinguirlo: «Expected to contain: "Ya está pedido,
+// aunque no se pudo confirmar…"» con «No se pudo enviar. Vuelve a intentarlo más
+// tarde.»; y sin volver a pedir las listas tras un fallo, «Expected: 3, Received: 2».
+// El texto ya no promete «saldrá a su hora»: otro dispositivo pudo quitarlo a la vez, y
+// entonces vuelve a Borradores (lo cubre el test de abajo).
+test('lo que se preparó y no se confirmó se dice pedido, y las listas se vuelven a leer', async () => {
+  let programadas = 0;
+  let lista = [retenido('a'), retenido('b')];
+  await abrir({
+    listScheduled: async () => {
+      programadas++;
+      return { scheduled: [programado], nextCursor: '' };
+    },
+    listRetainedOutbound: async () => lista,
+    sendRetained: async (id: string) => {
+      if (id === 'a') {
+        lista = lista.map((r) => (r.id === 'a' ? { ...r, prepared: true } : r));
+        throw new MailHttpError(202, RETAINED_PENDING);
+      }
+      throw new Error('crypto_rejected');
+    },
+  });
+  await act(async () => enviar('a')?.click());
+  await asentar();
+  await act(async () => confirmar()?.click());
+  await asentar();
+  expect(document.body.textContent).toContain(
+    'Está pedido, pero aún no se pudo confirmar. Este dispositivo lo seguirá intentando mientras tengas el correo abierto.',
+  );
+  expect(document.body.textContent).not.toContain('No se pudo enviar');
+  expect(filaRetenida('a')).toBeNull();
+  expect(programadas).toBe(2);
+  await act(async () => enviar('b')?.click());
+  await asentar();
+  await act(async () => confirmar()?.click());
+  await asentar();
+  expect(document.body.textContent).toContain('No se pudo enviar. Vuelve a intentarlo más tarde.');
+  expect(programadas).toBe(3);
+  expect(filaRetenida('b')).not.toBeNull();
+});
+
+// Lo que otro dispositivo quitó o canceló no «ya se pidió»: no saldrá. Se dice así, y
+// si se llegó a preparar aquí, que está en Borradores; la fila se va y las listas se
+// vuelven a pedir.
+//
+// VISTO EN ROJO (2026-12-13), sin distinguirlo: «Expected to contain: "Se quitó o se
+// canceló desde otro dispositivo, y no saldrá. Si aún hace falta…"» con «No se pudo
+// enviar. Vuelve a intentarlo más tarde.».
+test('lo que otro dispositivo quitó se dice quitado, y si se preparó, que está en Borradores', async () => {
+  let programadas = 0;
+  let lista = [retenido('a'), retenido('b')];
+  await abrir({
+    listScheduled: async () => {
+      programadas++;
+      return { scheduled: [programado], nextCursor: '' };
+    },
+    listRetainedOutbound: async () => lista,
+    sendRetained: async (id: string) => {
+      lista = lista.filter((r) => r.id !== id);
+      throw new MailHttpError(409, id === 'a' ? RETAINED_REMOVED : RETAINED_REMOVED_DRAFT);
+    },
+  });
+  await act(async () => enviar('a')?.click());
+  await asentar();
+  await act(async () => confirmar()?.click());
+  await asentar();
+  expect(document.body.textContent).toContain(
+    'Se quitó o se canceló desde otro dispositivo, y no saldrá. Si aún hace falta, escríbelo de nuevo.',
+  );
+  expect(document.body.textContent).not.toContain('No se pudo enviar');
+  expect(document.body.textContent).not.toContain('Ya se pidió enviarlo');
+  expect(filaRetenida('a')).toBeNull();
+  expect(programadas).toBe(2);
+  await act(async () => enviar('b')?.click());
+  await asentar();
+  await act(async () => confirmar()?.click());
+  await asentar();
+  expect(document.body.textContent).toContain(
+    'Se quitó o se canceló desde otro dispositivo, y no saldrá. Lo tienes en Borradores por si aún hace falta.',
+  );
+  expect(filaRetenida('b')).toBeNull();
+  expect(programadas).toBe(3);
+});
+
+// Lo de otro catálogo que salió antes de poder cancelarlo deja rastro: antes se iba de
+// la lista sin decir nada, y lo que se había enseñado como «cancelando» desaparecía.
+//
+// VISTO EN ROJO (2026-12-13), sin el motivo: «Expected to contain: "Salió antes de que
+// se pudiera cancelar…"» con «No sale desde aquí.».
+test('lo que salió antes de poder cancelarlo lo dice', async () => {
+  await abrir({ listSkippedSends: async () => [saltado('s', 'salio', true)] });
+  expect(fila('s')?.textContent).toContain(
+    'Salió antes de que se pudiera cancelar. No hace falta escribirlo de nuevo.',
+  );
+  expect(quitar('s')).toBeDefined();
+});
+
+// El aviso al cargar Mail cuenta lo que pide algo a la persona: también lo retenido
+// que no les llegó o del que no se sabe (hay que escribirlo de nuevo o quitarlo), no
+// solo lo que se puede enviar. Lo ya pedido, lo que el servidor de envío no confirmó y
+// lo que no se puede quitar no cuentan.
+//
+// VISTO EN ROJO (2026-12-13), contando solo lo que se puede enviar, como antes:
+// «Expected: 3, Received: 1».
+test('el aviso al cargar cuenta lo que no les llegó', () => {
+  const saltados = [saltado('x', 'traspaso', true), saltado('y', '', false)];
+  expect(
+    porRevisar(
+      [],
+      [
+        retenido('a'),
+        retenido('b', { eligible: false, state: 'deferred', situation: 'no_llego' }),
+        retenido('c', { eligible: false, state: 'paused', situation: 'dudoso' }),
+        retenido('d', { prepared: true }),
+        retenido('e', { eligible: false, situation: 'no_llego', unconfirmed: true }),
+      ],
+    ),
+  ).toBe(3);
+  expect(
+    porRevisar([], [retenido('b', { eligible: false, state: 'deferred', situation: 'no_llego' })]),
+  ).toBe(1);
+  expect(porRevisar(saltados, [])).toBe(1);
+});
+
+// Con la bóveda, cancelar o cambiar de hora un programado escribe en ella, y una fusión
+// de la organización no lo deja hasta que acaba. No ha salido ni ha cambiado: sigue en
+// la lista y se dice como la puerta, sin rojo. Antes salía «Ya no se puede cancelar; el
+// correo ha salido», falso, y quien quería pararlo lo daba por perdido.
+//
+// VISTO EN ROJO (2026-12-14): sobre el modal anterior, el aviso `danger` «Ya no se
+// puede cancelar; el correo ha salido» donde se esperaba el de la fusión; y quitando
+// solo la rama de la fusión al cambiar de hora, `danger` «Ya no se puede reprogramar;
+// el correo ha salido».
+test('cancelar o cambiar de hora durante una fusión no dice que ha salido', async () => {
+  const { PqVaultError } = await import('@sytue/offline/vault');
+  const { catalogs } = await import('@sytue/i18n');
+  const { es } = await import('../i18n/messages/es.js');
+  const FUSION = catalogs.es['vault.releaseMerging'] as string;
+  let listas = 0;
+  await abrir({
+    listScheduled: async () => {
+      listas++;
+      return { scheduled: [programado], nextCursor: '' };
+    },
+    cancelScheduled: async () => Promise.reject(new PqVaultError('merging')),
+    rescheduleScheduled: async () => Promise.reject(new PqVaultError('merging')),
+  });
+  const avisos = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-toast]')].map((a) => ({
+      tono: a.dataset.toast,
+      texto: a.textContent ?? '',
+    }));
+  const botonDe = (texto: string) =>
+    [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === texto);
+  await act(async () => botonDe(es['common.cancel'])?.click());
+  await asentar();
+  expect(avisos()).toEqual([{ tono: 'info', texto: expect.stringContaining(FUSION) }]);
+  expect(document.body.textContent).toContain('Sale mañana');
+  expect(listas).toBe(1);
+
+  await act(async () => botonDe(es['scheduled.editTime'])?.click());
+  const campo = document.querySelector<HTMLInputElement>('#sched-at-p1')!;
+  await act(async () => {
+    campo.value = '2099-01-01T09:00';
+    campo.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => botonDe(es['scheduled.saveTime'])?.click());
+  await asentar();
+  expect(avisos().filter((a) => a.tono === 'danger')).toEqual([]);
+  // La edición sigue abierta con la hora nueva, para guardarla cuando acabe.
+  expect(document.querySelector<HTMLInputElement>('#sched-at-p1')?.value).toBe('2099-01-01T09:00');
+  expect(listas).toBe(1);
 });

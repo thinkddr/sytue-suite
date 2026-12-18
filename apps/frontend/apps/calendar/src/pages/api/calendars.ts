@@ -11,6 +11,7 @@
  * (Mutaciones siempre por POST: el CSRF de Astro rechaza DELETE/PATCH con cuerpo.)
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { fallo, forwardError, json, rest } from '../../lib/caldav.js';
 import { toClient, type RestCalendar } from '../../lib/restCalendar.js';
@@ -34,7 +35,7 @@ function slugify(s: string): string {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   try {
     const res = await rest(session.accessToken, 'GET', '/calendars');
     if (!res.ok) return forwardError(res);
@@ -54,7 +55,7 @@ interface PostPayload {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const body = (await ctx.request.json().catch(() => ({}))) as PostPayload;
   if (body.color !== undefined && !/^#[0-9A-Fa-f]{6}$/.test(body.color)) {
     return json({ error: 'invalid_color' }, 400);

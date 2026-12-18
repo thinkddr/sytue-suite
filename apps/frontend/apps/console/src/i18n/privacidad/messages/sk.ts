@@ -93,6 +93,9 @@ export const sk: AppCatalog<typeof en> = {
     'Účet sa okamžite a nezvratne uzavrie a jeho spôsoby prihlásenia sa vymažú. V priebehu niekoľkých minút sa profil anonymizuje a vymaže sa to, čo o osobe uchovávajú ostatné služby. To, čo osoba vytvorila pre organizáciu (schránka, súbory, udalosti), zostáva organizácii.',
   'privacidad.supresion.confirmar': 'Na potvrdenie napíšte {correo}',
   'privacidad.supresion.iniciada': 'Vymazanie začaté. Dokončí sa o niekoľko minút.',
+  'privacidad.supresion.roomsPendiente': 'Vymazanie začaté. Rooms ho zatiaľ nepotvrdil.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Relácie tejto osoby v Rooms zostanú otvorené, kým nebude Rooms späť; potom sa zatvoria a vymazanie sa dokončí. Ak treba prístup prerušiť okamžite, pozastavte účet ešte pred vymazaním.',
   'privacidad.supresion.enCurso': 'Vymazanie prebieha.',
   'privacidad.supresion.hecha': 'Účet bol vymazaný.',
   'privacidad.supresion.sinCuenta':

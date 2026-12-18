@@ -10,7 +10,7 @@
     "build": "bun --bun astro build",
     "preview": "bun --bun astro preview --port 4340",
     "start": "bun ./dist/server/entry.mjs",
-    "typecheck": "bun --bun astro check"
+    "typecheck": "astro sync && tsc -p tsconfig.json --noEmit --runExternalCode"
   },
   "dependencies": {
     "@astrojs/node": "catalog:",
@@ -20,13 +20,13 @@
     "@sytue/office": "workspace:*",
     "@sytue/ui": "workspace:*",
     "astro": "catalog:",
-    "preact": "10.29.8"
+    "preact": "catalog:"
   },
   "devDependencies": {
-    "@astrojs/check": "catalog:",
-    "@tailwindcss/vite": "4.3.3",
+    "@astrojs/ts-content-mapper": "catalog:",
+    "@tailwindcss/vite": "catalog:",
     "@types/node": "catalog:",
-    "tailwindcss": "4.3.3",
-    "typescript": "6.0.3"
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:"
   }
 }

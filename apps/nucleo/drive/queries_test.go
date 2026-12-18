@@ -239,3 +239,27 @@ func TestPrivateQueryTreeHidesInheritedTrashAndRejectsMissingCyclesAndConflicts(
 		t.Fatal("private query chose a conflicting parent", err)
 	}
 }
+
+// Dos raíces vivas son su propio conflicto (ErrRootsConflict), que sigue siendo un
+// ErrConflict: la app nativa ofrece vaciar ante él, como la web ante
+// `PrivateDriveError('conflict', 'roots')`. Un conflicto de revisiones de una carpeta
+// sigue siendo un ErrConflict sin más.
+//
+// VISTO EN ROJO (2026-12-07): con la raíz repetida devolviendo ErrConflict, «dos raíces
+// no son su propio conflicto: drive: multiple private revisions require resolution».
+func TestPrivateQueryTreeTwoRootsIsItsOwnConflict(t *testing.T) {
+	r := queryFixture(t, 1)
+	now := time.Now().UTC()
+	addQueryRow(t, r, "folder", "root_2", map[string]any{"id": "root_2", "name": "My drive", "is_root": true, "updated_at": now})
+	_, err := r.Search(t.Context(), "reunion")
+	if !errors.Is(err, ErrRootsConflict) || !errors.Is(err, ErrConflict) {
+		t.Fatalf("dos raíces no son su propio conflicto: %v", err)
+	}
+	delete(r.heads, objectID("folder", "root_2"))
+	index := r.heads[objectID("file", "file_001")][0]
+	index.Reference.EventID += "_branch"
+	r.heads[index.ObjectID] = append(r.heads[index.ObjectID], index)
+	if _, err := r.Search(t.Context(), "reunion"); !errors.Is(err, ErrConflict) || errors.Is(err, ErrRootsConflict) {
+		t.Fatalf("un conflicto de revisiones se volvió de raíces: %v", err)
+	}
+}

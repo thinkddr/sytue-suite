@@ -66,8 +66,9 @@ func TestReordenarCampos(t *testing.T) {
 	e.ok(err)
 	orden := []string{fecha.ID, e.txt.ID, e.num.ID}
 	e.ok(e.s.ReordenarCampos(e.ctx, ana, e.tabl.ID, orden))
-	var ids []string
-	for _, c := range e.campos() {
+	campos := e.campos()
+	ids := make([]string, 0, len(campos))
+	for _, c := range campos {
 		ids = append(ids, c.ID)
 	}
 	if !slices.Equal(ids, orden) {

@@ -44,6 +44,8 @@ export const ro: Catalog = {
   'vault.releaseSignIn':
     'Pentru confirmarea identității, Sytue ID vă va cere mai întâi să vă conectați din nou.',
   'vault.releaseFailed': 'Revenirea la datele de pe server nu a reușit. Încercați din nou.',
+  'vault.releaseMerging':
+    'Organizația este în curs de fuzionare. Încercați din nou după ce fuzionarea se încheie.',
   'vault.retiredBody':
     'Datele acestei aplicații au fost criptate dintr-o aplicație pentru computer sau mobil, iar aplicațiile nu mai folosesc această criptare. Pentru a continua, reveniți la copia păstrată de server în acel moment. Tot ce s-a scris după aceea, pe orice dispozitiv, se pierde și nu poate fi recuperat.',
   'vault.releaseElsewhere':
@@ -70,7 +72,12 @@ export const ro: Catalog = {
   'vault.releaseNotice':
     'Datele acestei aplicații au fost criptate dintr-o aplicație pentru computer sau mobil, iar aplicațiile nu mai folosesc această criptare. Aici vedeți copia păstrată de server în acel moment. Pentru a o putea modifica, reveniți la datele de pe server.',
   'notifications.kind.security.storage.released': '{name}: revenire la datele dvs. de pe server',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: administrarea unei organizații a revenit la datele de pe server',
   'vault.signInAgain': 'Conectează-te din nou la Sytue ID',
+  'vault.addPasskey': 'Adaugă o cheie de acces',
+  'vault.addPasskeyBody':
+    'Contul tău nu are parolă Sytue: datele tale criptate se deschid cu o cheie de acces care permite asta. Adaug-o în browser; cea a acestui dispozitiv (amprentă, față sau blocarea ecranului) merge de obicei. Când termini, revii aici și datele tale se deschid.',
   'vault.empty': 'Golește datele criptate',
   'vault.emptyTitle': 'Golește datele criptate ale acestei aplicații',
   'vault.emptyBody':
@@ -383,7 +390,7 @@ export const ro: Catalog = {
   'account.signOutPending.body':
     'Notepads are pe acest dispozitiv note care nu au fost încă încărcate ({count}). La deconectare sunt șterse de pe el.',
   'account.signOutPending.bodyMixed':
-    'Pe acest dispozitiv există modificări care nu au fost încă trimise ({count}): note din Notepads, e-mailuri în coadă sau încărcări. „Încarcă și deconectează-te” trimite doar notele și nu poate cât timp Notes cere revenirea la datele de pe server: acest lucru trebuie făcut mai întâi în Notes. Restul se trimite când aplicația lor este deschisă cu conexiune. La renunțare, totul este șters de pe acest dispozitiv.',
+    'Pe acest dispozitiv există modificări care nu au fost încă trimise ({count}): note din Notepads, e-mailuri în coadă sau încărcări. „Încarcă și deconectează-te” trimite doar notele și nu poate cât timp Notes cere revenirea la datele de pe server: acest lucru trebuie făcut mai întâi în Notes. Restul se trimite când aplicația lor este deschisă cu conexiune. La renunțare, aceste modificări sunt șterse de pe acest dispozitiv; cele păstrate de altă aplicație pot rămâne în ea, criptate, până când acea aplicație le folosește din nou.',
   'account.signOutPending.upload': 'Încarcă și deconectează-te',
   'account.signOutPending.discard': 'Renunță și deconectează-te',
   'presence.online': 'Online',

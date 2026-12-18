@@ -17,7 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 )
 
-func freshOutboundRepository(t *testing.T, f *importFixture, transport *outboundTransportFixture) (*Repository, *cryptoFixture) {
+func freshOutboundRepository(t *testing.T, f *importFixture, transport api.PrivateMailSubmissionTransport) (*Repository, *cryptoFixture) {
 	t.Helper()
 	journal, err := offline.OpenWithSecrets(t.TempDir(), &authtest.Secrets{})
 	if err != nil {

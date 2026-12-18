@@ -173,6 +173,8 @@
   "devices.platform.thunderbird.body": "Seadistab end ainuüksi teie aadressi põhjal; kalender ja kontaktid lisatakse hiljem.",
   "devices.platform.thunderbird.note": "Windows, Mac või Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Logi uuesti sisse",
+  "devices.reauth.body": "See loob uue rakenduse parooli, mida saab teha ainult viie minuti jooksul pärast sisselogimist. Logige uuesti sisse ja proovige veel kord.",
   "devices.retry": "Proovi uuesti",
   "devices.step1.description": "Valige üks. Kui teil on mitu, korrake viisardit igaühe jaoks.",
   "devices.step1.heading": "Kus soovite oma Sytue kontot kasutada?",

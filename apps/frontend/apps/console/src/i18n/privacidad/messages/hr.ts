@@ -94,6 +94,9 @@ export const hr: AppCatalog<typeof en> = {
     'Račun se odmah i nepovratno zatvara, a njegovi načini prijave brišu se. U nekoliko minuta profil se anonimizira i briše se ono što ostale usluge čuvaju o osobi. Ono što je osoba izradila za organizaciju (poštanski sandučić, datoteke, događaji) ostaje organizaciji.',
   'privacidad.supresion.confirmar': 'Za potvrdu upišite {correo}',
   'privacidad.supresion.iniciada': 'Brisanje je započeto. Završit će za nekoliko minuta.',
+  'privacidad.supresion.roomsPendiente': 'Brisanje je započeto. Rooms ga još nije potvrdio.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Sesije te osobe u Roomsu ostaju otvorene dok se Rooms ne vrati; tada se zatvaraju i brisanje završava. Kad pristup treba odmah prekinuti, suspendirajte račun prije brisanja.',
   'privacidad.supresion.enCurso': 'Brisanje je u tijeku.',
   'privacidad.supresion.hecha': 'Račun je izbrisan.',
   'privacidad.supresion.sinCuenta':

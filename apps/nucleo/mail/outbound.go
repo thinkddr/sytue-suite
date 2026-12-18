@@ -281,9 +281,10 @@ func (r *Repository) recorrerEnvios(ctx context.Context, s storage.AtomicCatalog
 
 // EnviosSaltados son los envíos que no salen desde aquí, con lo que se puede leer de
 // ellos (`outbound.skipped`, «No saldrán» en Programados):
-//   - los que se retiraron sin salir y dejaron registro (outbound_otro_catalogo.go):
-//     cancelados en el relevo al traspasar o al vaciar la bóveda («traspaso»), o
-//     que pudieron salir antes («dudoso»). La persona los quita cuando quiera;
+//   - los que se retiraron y dejaron registro (outbound_otro_catalogo.go):
+//     cancelados en el relevo al traspasar o al vaciar la bóveda («traspaso»), que
+//     pudieron salir antes («dudoso»), o que salieron desde otro dispositivo antes
+//     de poder cancelarlos («salió»). La persona los quita cuando quiera;
 //   - los de otro catálogo que aún no se han podido cancelar («cancelando»): siguen
 //     en el diario y cuentan como pendientes al cerrar sesión;
 //   - las filas del diario que el trabajador salta porque no valen aquí. Siguen en
@@ -413,7 +414,9 @@ func (r *Repository) descartarAjeno(ctx context.Context, s storage.AtomicCatalog
 	var registro envioCancelado
 	found, err := r.cfg.Journal.Read(r.outboundOwner(), envioCanceladoNamespace, id, &registro)
 	if err != nil || !found || registro.Motivo != api.MotivoSaltadoTraspaso {
-		return err // sin registro (ya salió, o lo canceló otro) o «dudoso», que se enseña
+		// Sin registro (lo canceló otro), o «dudoso» o «salió», que se enseñan: lo que
+		// le pasó cambió al intentarlo, y la persona lo tiene que ver antes de quitarlo.
+		return err
 	}
 	_, err = r.quitarRegistroCancelado(id)
 	return err

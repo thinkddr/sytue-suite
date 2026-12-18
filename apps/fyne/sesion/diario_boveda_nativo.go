@@ -20,7 +20,9 @@ import (
 // La app es la de esta suite: dentro de un conjunto, la de su sección (secciones.go),
 // así que el Drive de la bóveda que abre Photos va al diario de Photos, no al del Hub.
 func (s *Suite) DiarioBoveda(ctx context.Context, product string, witness auth.TestigoTrabajo) (*offline.Store, error) {
-	if s == nil || !storage.Product(product) {
+	// Solo los productos que el intermediario de Android cuenta y borra al salir desde
+	// otra app (ProductoConDiarioBoveda): lo de cualquier otro se quedaría sin avisar.
+	if s == nil || !ProductoConDiarioBoveda(product) {
 		return nil, auth.ErrTrabajoSesion
 	}
 	app, err := s.aplicacionNativa()

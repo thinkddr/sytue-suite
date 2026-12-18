@@ -247,6 +247,7 @@ export const da: AppCatalog<typeof en> = {
   'files.loadMore': 'Indlæs flere',
   'files.loadMoreFailed': 'Flere filer kunne ikke indlæses.',
   'files.retry': 'Prøv igen',
+  'files.waiting.hide': 'Skjul',
   'files.refresh': 'Opdater',
   'files.cancel': 'Annuller',
   'files.create': 'Opret',

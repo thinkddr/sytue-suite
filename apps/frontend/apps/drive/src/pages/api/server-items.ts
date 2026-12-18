@@ -14,6 +14,7 @@
  */
 import type { APIRoute } from 'astro';
 import { upstreamStatus } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveClientFor } from '../../lib/auth';
 import { resolverPersonas } from '../../lib/directorio';
 import { conCara, subsDePersonas } from '../../lib/caras';
@@ -29,7 +30,7 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const client = await driveClientFor(ctx);
-  if (!client) return json({ error: 'unauthenticated' }, 401);
+  if (!client) return respuestaSinSesion();
   try {
     const items = await client.serverItems();
     // Una sola consulta al directorio para todas las personas de todas las raíces.

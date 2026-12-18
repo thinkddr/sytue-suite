@@ -206,6 +206,9 @@ type AtomicCatalogSnapshot struct {
 	serial   uint64
 	base     uint64
 	changed  []string
+	// accepted es el índice de History por referencia de AcceptedAtomicObject
+	// (accepted_index.go): de este resultado y solo de él.
+	accepted *acceptedIndex
 }
 
 func LoadAtomicCatalog(ctx context.Context, reader AtomicCatalogReader, scope Scope) (AtomicCatalogSnapshot, error) {
@@ -343,6 +346,7 @@ func projectAtomicCatalog(ctx context.Context, reader AtomicCatalogReader, bindi
 		return AtomicCatalogSnapshot{}, err
 	}
 	snapshot.History, snapshot.Heads, snapshot.triggers = history, heads, triggers
+	snapshot.accepted = newAcceptedIndex(history)
 	return snapshot, nil
 }
 

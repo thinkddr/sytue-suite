@@ -347,3 +347,31 @@ func TestPrivateSnapshotLifecycleStaysPinnedDuringPlatformMerge(t *testing.T) {
 		}
 	}
 }
+
+// Una época soltada no se vuelve a usar (D2, tanda 2, ajuste 3): Begin con ella se
+// niega con el error de época, como una época que no coincide, en vez de chocar
+// con la clave de las capturas que dejó (un 23505 crudo) o, si la fusión ya las
+// borró, congelar como si nada. Con otra época se congela como siempre.
+func TestPrivateSnapshotNoReutilizaUnaEpocaSoltada(t *testing.T) {
+	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
+	st := store.New(h.Pool)
+	ctx := tenantCtx("acme")
+	if _, err := st.EnsureDefaultAddressBook(ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	epoch := uuid.New()
+	state, err := st.BeginPrivateStorageMigration(ctx, "alice", epoch)
+	if err != nil || state.Mode != "frozen" {
+		t.Fatal("la primera captura no congeló", state, err)
+	}
+	release := pg.PrivateStorageRelease{Epoch: epoch, AuthTime: time.Now().Add(-time.Minute), AMR: []string{"pwd"}}
+	if err := st.ReleasePrivateStorage(ctx, state.Scope, release); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.BeginPrivateStorageMigration(ctx, "alice", epoch); !errors.Is(err, store.ErrPrivateStorageEpoch) {
+		t.Fatal("se volvió a congelar con la época soltada", err)
+	}
+	if next, err := st.BeginPrivateStorageMigration(ctx, "alice", uuid.New()); err != nil || next.Mode != "frozen" {
+		t.Fatal("con una época nueva no congeló", next, err)
+	}
+}

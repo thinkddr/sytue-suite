@@ -230,6 +230,9 @@ export const sv: AppCatalog<typeof en> = {
     'Skapar ett applösenord bara för det här programmet, kopierar det och visar det för dig en gång.',
   'devices.oneClick.failTitle': 'Applösenordet kunde inte skapas',
   'devices.oneClick.failBody': 'Försök igen om en stund. Du kan också skapa ett under Mitt konto.',
+  'devices.reauth.body':
+    'Det här skapar ett nytt applösenord, och det går bara inom fem minuter efter inloggningen. Logga in igen och försök en gång till.',
+  'devices.reauth.action': 'Logga in igen',
   'devices.oneClick.onceTitle': 'Kopierat. Det visas bara den här gången',
   'devices.oneClick.onceBody':
     'Klistra in det där programmet ber om lösenordet. Tappar du bort det, återkalla det under Mitt konto och skapa ett nytt.',

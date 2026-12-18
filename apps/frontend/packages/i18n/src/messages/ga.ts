@@ -46,6 +46,8 @@ export const ga: Catalog = {
   'vault.releaseSignIn':
     'Le deimhniú gur tusa atá ann, iarrfaidh Sytue ID ort síniú isteach arís ar dtús.',
   'vault.releaseFailed': 'Níorbh fhéidir filleadh ar shonraí an fhreastalaí. Bain triail eile as.',
+  'vault.releaseMerging':
+    'Tá an eagraíocht á cumasc faoi láthair. Bain triail eile as nuair a bheidh an cumasc críochnaithe.',
   'vault.retiredBody':
     'Criptíodh sonraí na haipe seo ó aip deisce nó shoghluaiste, agus ní úsáideann na haipeanna an criptiú sin a thuilleadh. Chun leanúint ar aghaidh, fill ar an gcóip a choinnigh an freastalaí ag an am sin. Caillfear gach rud a scríobhadh ina dhiaidh sin, ar aon ghléas, agus ní féidir é a aisghabháil.',
   'vault.releaseElsewhere':
@@ -74,7 +76,12 @@ export const ga: Catalog = {
   'vault.releaseNotice':
     'Criptíodh sonraí na haipe seo ó aip deisce nó shoghluaiste, agus ní úsáideann na haipeanna an criptiú sin a thuilleadh. Is é atá le feiceáil anseo an chóip a choinnigh an freastalaí ag an am sin. Chun í a athrú, fill ar shonraí an fhreastalaí.',
   'notifications.kind.security.storage.released': 'D’fhill {name} ar do shonraí ar an bhfreastalaí',
+  'notifications.kind.security.storage.released_by_admin':
+    'Thug riarachán eagraíochta {name} ar ais chuig na sonraí ar an bhfreastalaí',
   'vault.signInAgain': 'Sínigh isteach i Sytue ID arís',
+  'vault.addPasskey': 'Cuir pas-eochair leis',
+  'vault.addPasskeyBody':
+    'Níl pasfhocal Sytue ag do chuntas: is pas-eochair a thacaíonn leis a osclaíonn do shonraí criptithe. Cuir leis í sa bhrabhsálaí; de ghnáth oibríonn an ceann ar an ngléas seo (méarlorg, aghaidh nó glas scáileáin). Nuair a bheidh tú réidh, fillfidh tú anseo agus osclófar do shonraí.',
   'vault.empty': 'Folmhaigh na sonraí criptithe',
   'vault.emptyTitle': 'Folmhaigh sonraí criptithe na haipe seo',
   'vault.emptyBody':
@@ -382,7 +389,7 @@ export const ga: Catalog = {
   'account.signOutPending.body':
     'Tá nótaí ag Notepads ar an ngléas seo nár uaslódáladh fós ({count}). Scriostar iad uaidh nuair a logálann tú amach.',
   'account.signOutPending.bodyMixed':
-    'Tá athruithe ar an ngléas seo nár seoladh fós ({count}): nótaí Notepads, ríomhphoist sa scuaine nó uaslódálacha. Ní sheolann “Uaslódáil agus logáil amach” ach na nótaí, agus ní féidir leis fad a iarrann Notes filleadh ar shonraí an fhreastalaí: ní mór é sin a dhéanamh in Notes ar dtús. Seoltar an chuid eile nuair a osclaítear a aip le ceangal. Má chaitear i leataobh iad, scriostar iad go léir ón ngléas seo.',
+    'Tá athruithe ar an ngléas seo nár seoladh fós ({count}): nótaí Notepads, ríomhphoist sa scuaine nó uaslódálacha. Ní sheolann “Uaslódáil agus logáil amach” ach na nótaí, agus ní féidir leis fad a iarrann Notes filleadh ar shonraí an fhreastalaí: ní mór é sin a dhéanamh in Notes ar dtús. Seoltar an chuid eile nuair a osclaítear a aip le ceangal. Má chaitear i leataobh iad, scriostar na hathruithe sin ón ngléas seo; féadfaidh an méid a choinníonn aip eile fanacht inti, criptithe, go dtí go n-úsáideann an aip sin arís iad.',
   'account.signOutPending.upload': 'Uaslódáil agus logáil amach',
   'account.signOutPending.discard': 'Caith uait agus logáil amach',
   'presence.online': 'Ar líne',

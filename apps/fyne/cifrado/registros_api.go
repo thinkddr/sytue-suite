@@ -355,6 +355,11 @@ func (h *registros) decidido(life context.Context, owner auth.IdentitySnapshot, 
 // repite: soltar la de ahora sería perder lo escrito en ella sin que nadie lo haya visto.
 // Se vuelve a mirar, como la puerta de Drive (PuertaBoveda.soltarRetenida): la vista
 // enseña lo de ahora con la casilla sin marcar, o la API si ya está en `legacy`.
+//
+// Si una fusión tiene cerrada la organización (api.ErrFusionEnCurso), tampoco se soltó
+// nada, pero la fuente sigue como se vio: ni se repite (la fusión puede durar, y otro
+// intento es otro clic) ni se vuelve a mirar. Vuelve tal cual a la vista de la fuente
+// retenida, que lo dice sin tono de error (vault.releaseMerging).
 func (h *registros) soltarFuente(ctx context.Context) error {
 	if h.devolver == nil {
 		return ErrPrivateResources

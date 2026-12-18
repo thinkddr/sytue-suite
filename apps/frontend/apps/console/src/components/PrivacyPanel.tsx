@@ -36,7 +36,7 @@ import {
   ToastProvider,
   useToast,
 } from '@sytue/ui';
-import type { BadgeTone } from '@sytue/ui';
+import type { BadgeTone, ToastInput } from '@sytue/ui';
 import { formatDate, formatDateTime, type Locale } from '@sytue/i18n';
 import { useTPrivacidad, type TPrivacidad } from '../i18n/privacidad/index.js';
 import type { en } from '../i18n/privacidad/messages/en.js';
@@ -53,6 +53,7 @@ import {
   type DetalleRGPD,
   type EstadoSolicitud,
   type ListadoRGPD,
+  type RespuestaSupresion,
   type SolicitudRGPD,
   type TipoSolicitud,
 } from '../lib/privacidad.js';
@@ -497,6 +498,11 @@ function Detalle({
   const [confirmacion, setConfirmacion] = useState('');
   const [ocupado, setOcupado] = useState<'' | 'guardar' | 'prorrogar' | 'suprimir' | 'copia'>('');
   const [error, setError] = useState('');
+  // La supresión ya no espera a Rooms (D1): si Rooms no confirmó el corte, las
+  // sesiones de Rooms de la persona siguen abiertas hasta que vuelva. Se dice aquí
+  // además de en el aviso, que desaparece solo: es lo que quien administra tiene
+  // que saber para decidir si hacía falta suspender antes.
+  const [roomsPendiente, setRoomsPendiente] = useState(false);
 
   const leer = useCallback(async (): Promise<void> => {
     const res = await fetch(`/api/admin/privacy/requests/${encodeURIComponent(id)}`, {
@@ -522,7 +528,7 @@ function Detalle({
     ruta: string,
     metodo: string,
     cuerpo: unknown,
-    exito: string,
+    exito: string | ((respuesta: unknown) => ToastInput),
     errorGenerico: string,
   ): Promise<void> {
     setOcupado(que);
@@ -536,7 +542,11 @@ function Detalle({
     setOcupado('');
     if (res && (await pedirReautenticacion(res))) return;
     if (res?.ok) {
-      toast.notify({ tone: 'success', title: exito });
+      toast.notify(
+        typeof exito === 'string'
+          ? { tone: 'success', title: exito }
+          : exito(await res.json().catch(() => null)),
+      );
       onCambio();
       await leer();
       return;
@@ -705,6 +715,11 @@ function Detalle({
           {s.kind === 'erasure' ? (
             <section class="border-border flex flex-col gap-2 border-t pt-4">
               <h3 class="text-text text-sm font-semibold">{t('privacidad.supresion.titulo')}</h3>
+              {roomsPendiente ? (
+                <InlineHelp tone="warning" title={t('privacidad.supresion.roomsPendiente')}>
+                  {t('privacidad.supresion.roomsPendienteExplica')}
+                </InlineHelp>
+              ) : null}
               {d.erasure.available ? (
                 <>
                   <InlineHelp tone="warning" title={t('privacidad.supresion.titulo')}>
@@ -732,7 +747,18 @@ function Detalle({
                           `${base}/erase`,
                           'POST',
                           { confirm: confirmacion.trim() },
-                          t('privacidad.supresion.iniciada'),
+                          (respuesta) => {
+                            const pendiente =
+                              (respuesta as RespuestaSupresion | null)
+                                ?.matrix_revocation_pending === true;
+                            setRoomsPendiente(pendiente);
+                            return pendiente
+                              ? {
+                                  tone: 'warning',
+                                  title: t('privacidad.supresion.roomsPendiente'),
+                                }
+                              : { tone: 'success', title: t('privacidad.supresion.iniciada') };
+                          },
                           t('privacidad.supresion.error'),
                         )
                       }

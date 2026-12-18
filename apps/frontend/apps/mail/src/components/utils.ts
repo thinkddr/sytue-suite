@@ -608,18 +608,23 @@ export function atajoDeTriaje(
  * búsqueda y los contadores. Las dos listas perdieron los movidos de forma
  * optimista; si solo se pidiera la carpeta, en una búsqueda lo devuelto no volvía
  * hasta repetirla (la búsqueda vacía no consulta, así que pedirla siempre es gratis).
- * Devuelve si todas las carpetas aceptaron el movimiento.
+ *
+ * Devuelve `null` si todas las carpetas aceptaron el movimiento y, si no, el porqué
+ * del primer rechazo. Antes devolvía un booleano y se tragaba el error: si una fusión
+ * de la organización empezaba entre mover y deshacer, el aviso era «No se pudo
+ * devolver a donde estaba» en rojo, cuando no había fallado nada y bastaba esperar.
+ * Con el error, quien llama lo dice como el resto (`avisoDeFallo`).
  */
 export async function deshacerMovimiento(
   origenes: Map<string, string[]>,
   mover: (ids: string[], carpeta: string) => Promise<unknown>,
   refrescar: { carpeta: () => void; busqueda: () => void; contadores: () => void },
-): Promise<boolean> {
+): Promise<{ error: unknown } | null> {
   try {
     await Promise.all(Array.from(origenes, ([carpeta, ids]) => mover(ids, carpeta)));
-    return true;
-  } catch {
-    return false;
+    return null;
+  } catch (error) {
+    return { error };
   } finally {
     refrescar.carpeta();
     refrescar.busqueda();

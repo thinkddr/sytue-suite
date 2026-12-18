@@ -267,7 +267,7 @@ export async function abrirPdfDeBoveda(
 }
 
 export type MotivoFirmaLocal =
-  'contrasena' | 'certificado' | MotivoPdf | 'entrar' | 'pendiente' | 'fallo';
+  'contrasena' | 'certificado' | MotivoPdf | 'entrar' | 'pendiente' | 'fusion' | 'fallo';
 
 export function motivoFirmaLocal(error: unknown): MotivoFirmaLocal {
   if (error instanceof ErrorSello) return 'fallo';
@@ -275,5 +275,13 @@ export function motivoFirmaLocal(error: unknown): MotivoFirmaLocal {
     return error.motivo === 'contrasena' ? 'contrasena' : 'certificado';
   if (error instanceof ErrorPdf) return error.motivo;
   const boveda = consumerPrivateDriveFailure(error);
-  return boveda === 'signin' ? 'entrar' : boveda === 'pending' ? 'pendiente' : 'fallo';
+  // `fusion`: la organización se está fusionando y la bóveda no deja escribir la
+  // copia firmada hasta que acabe. No es un fallo de la firma.
+  return boveda === 'signin'
+    ? 'entrar'
+    : boveda === 'pending'
+      ? 'pendiente'
+      : boveda === 'merging'
+        ? 'fusion'
+        : 'fallo';
 }

@@ -19,47 +19,66 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
-func setupRetainedOutbound(t *testing.T, state, hold string, attempts *int) (*importFixture, []byte, time.Time) {
+func setupRetainedOutbound(t testing.TB, state, hold string, attempts *int) (*importFixture, []byte, time.Time) {
 	t.Helper()
 	return setupRetainedOutboundMIME(t, state, hold, attempts, revisionMIME(t, "Retained original with exact Message-ID"))
 }
 
 // setupRetainedOutboundMIME es setupRetainedOutbound con el MIME retenido que se le dé.
-func setupRetainedOutboundMIME(t *testing.T, state, hold string, attempts *int, raw []byte) (*importFixture, []byte, time.Time) {
+func setupRetainedOutboundMIME(t testing.TB, state, hold string, attempts *int, raw []byte) (*importFixture, []byte, time.Time) {
 	t.Helper()
 	f := setupImport(t)
 	release := time.Now().UTC().Add(-time.Hour)
-	put := func(kind, id string, raw []byte) {
-		replaced := false
-		row := storage.StreamSourceRow{Kind: kind, ID: id, Size: int64(len(raw)), SHA256: digest(raw)}
-		for i := range f.source.rows {
-			if f.source.rows[i].Kind == kind && f.source.rows[i].ID == id {
-				f.source.rows[i] = row
-				replaced = true
-			}
+	f.cuentaDeEnvios()
+	f.ponerEnvio("held", state, hold, attempts, release, raw)
+	f.importarFuente(t)
+	return f, raw, release
+}
+
+// ponerFuente añade (o sustituye) una fila de la fuente retenida, antes de importarla.
+func (f *importFixture) ponerFuente(kind, id string, raw []byte) {
+	replaced := false
+	row := storage.StreamSourceRow{Kind: kind, ID: id, Size: int64(len(raw)), SHA256: digest(raw)}
+	for i := range f.source.rows {
+		if f.source.rows[i].Kind == kind && f.source.rows[i].ID == id {
+			f.source.rows[i] = row
+			replaced = true
 		}
-		if !replaced {
-			f.source.rows = append(f.source.rows, row)
-			if privateBody(row) {
-				f.source.state.Blobs++
-			} else {
-				f.source.state.Rows++
-			}
-		}
-		f.source.bodies[storage.LegacySourceCursor{Kind: kind, ID: id}] = raw
 	}
-	put("account", "account", []byte(`{"id":"account","address":"writing@example.test","signature":""}`))
+	if !replaced {
+		f.source.rows = append(f.source.rows, row)
+		if privateBody(row) {
+			f.source.state.Blobs++
+		} else {
+			f.source.state.Rows++
+		}
+	}
+	f.source.bodies[storage.LegacySourceCursor{Kind: kind, ID: id}] = raw
+}
+
+// cuentaDeEnvios pone la cuenta y los buzones que piden los envíos retenidos.
+func (f *importFixture) cuentaDeEnvios() {
+	f.ponerFuente("account", "account", []byte(`{"id":"account","address":"writing@example.test","signature":""}`))
 	for _, role := range []string{"drafts", "sent", "scheduled"} {
 		value, _ := json.Marshal(map[string]string{"id": role, "name": role, "role": role})
-		put("mailbox", role, value)
+		f.ponerFuente("mailbox", role, value)
 	}
-	metadata := map[string]any{"id": "held", "mail_from": "writing@example.test", "recipients": []string{"recipient@external.test"}, "state": state, "hold": hold, "next_retry_at": release}
+}
+
+// ponerEnvio añade un envío de la tabla outbound del servidor, con su MIME.
+func (f *importFixture) ponerEnvio(id, state, hold string, attempts *int, release time.Time, raw []byte) {
+	metadata := map[string]any{"id": id, "mail_from": "writing@example.test", "recipients": []string{"recipient@external.test"}, "state": state, "hold": hold, "next_retry_at": release}
 	if attempts != nil {
 		metadata["attempts"] = *attempts
 	}
 	value, _ := json.Marshal(metadata)
-	put("outbound", "held", value)
-	put("mime_outbound", "held", raw)
+	f.ponerFuente("outbound", id, value)
+	f.ponerFuente("mime_outbound", id, raw)
+}
+
+// importarFuente importa la fuente retenida como queda.
+func (f *importFixture) importarFuente(t testing.TB) {
+	t.Helper()
 	slices.SortFunc(f.source.rows, func(a, b storage.StreamSourceRow) int {
 		if n := strings.Compare(a.Kind, b.Kind); n != 0 {
 			return n
@@ -71,7 +90,6 @@ func setupRetainedOutboundMIME(t *testing.T, state, hold string, attempts *int, 
 	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err != nil {
 		t.Fatal(err)
 	}
-	return f, raw, release
 }
 
 func TestPrivateMailRetainedOutboundNeedsFreshConsentAndKeepsStableExactMIME(t *testing.T) {
@@ -280,17 +298,20 @@ func TestRetenidoQueElRelevoYaConoceNoSePrepara(t *testing.T) {
 		nombre string
 		recibo func(string) (model.SubmissionReceipt, error)
 		quiere error
+		// motivo: lo que ve la web. Lo cancelado no «ya se pidió»: se quitó
+		// (TestEnviarLoQueOtroQuitoDiceQueSeQuito).
+		motivo string
 	}{
 		{"ya enviado", func(op string) (model.SubmissionReceipt, error) {
 			return model.SubmissionReceipt{Operation: op, States: []string{"accepted"}}, nil
-		}, model.ErrSubmissionStarted},
+		}, model.ErrSubmissionStarted, "envio_empezado"},
 		{"cancelado", func(op string) (model.SubmissionReceipt, error) {
 			return model.SubmissionReceipt{Operation: op, States: []string{"ready"}, Canceled: true}, nil
-		}, model.ErrSubmissionStarted},
-		{"sin red", func(string) (model.SubmissionReceipt, error) { return model.SubmissionReceipt{}, sinRed }, sinRed},
+		}, model.ErrSubmissionStarted, "envio_quitado"},
+		{"sin red", func(string) (model.SubmissionReceipt, error) { return model.SubmissionReceipt{}, sinRed }, sinRed, ""},
 		{"relevo caído", func(string) (model.SubmissionReceipt, error) {
 			return model.SubmissionReceipt{}, &api.Error{Status: http.StatusServiceUnavailable}
-		}, nil},
+		}, nil, ""},
 	} {
 		t.Run(caso.nombre, func(t *testing.T) {
 			f, raw, _ := setupRetainedOutbound(t, "queued", "scheduled", &zero)
@@ -304,7 +325,7 @@ func TestRetenidoQueElRelevoYaConoceNoSePrepara(t *testing.T) {
 				t.Fatal("sin red se preparó a ciegas:", err)
 			case caso.quiere != nil && !errors.Is(err, caso.quiere):
 				t.Fatal("no devuelve lo que contestó el relevo:", err)
-			case errors.Is(caso.quiere, model.ErrSubmissionStarted) && fallo.Motivo(err) != "envio_empezado":
+			case errors.Is(caso.quiere, model.ErrSubmissionStarted) && fallo.Motivo(err) != caso.motivo:
 				// La web solo ve `crypto_rejected` y este motivo: sin él dice «no se pudo».
 				t.Fatalf("la web no sabe que ya se pidió: motivo %q", fallo.Motivo(err))
 			}

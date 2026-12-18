@@ -549,7 +549,16 @@ export const fr: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Date et heure',
   'compose.scheduleFuture': 'Choisissez une date et une heure dans le futur',
   'compose.scheduled': 'Envoi programmé',
+  'compose.sendAfterMerge':
+    'L’organisation est en cours de fusion. L’envoi est demandé et le message partira une fois la fusion terminée. Cet appareil continuera d’essayer tant que votre messagerie est ouverte.',
+  'compose.scheduleAfterMerge':
+    'L’organisation est en cours de fusion. L’envoi est demandé pour cette heure et sera programmé une fois la fusion terminée. Cet appareil continuera d’essayer tant que votre messagerie est ouverte.',
   'compose.scheduleFailed': 'Impossible de programmer l’envoi',
+  'compose.sendUnconfirmed': 'L’envoi n’a pas pu être confirmé',
+  'compose.sendUnconfirmedBody':
+    'Le message est peut-être déjà parti. Si vous réessayez, il ne sera pas envoyé deux fois.',
+  'compose.scheduleUnconfirmedBody':
+    'L’envoi est peut-être déjà programmé. Si vous réessayez, il ne sera pas programmé deux fois.',
 
   // --- Editor de texto enriquecido ----------------------------------------
   'editor.toolbar': 'Mise en forme du message',
@@ -686,6 +695,8 @@ export const fr: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Annulation en cours : il ne part pas d’ici, et il sera annulé dès que le serveur d’envoi répondra.',
   'scheduled.skippedNoVale': 'Ne peut pas partir d’ici.',
+  'scheduled.skippedSalio':
+    'Il est parti avant de pouvoir être annulé. Inutile de le rédiger à nouveau.',
   'scheduled.skippedDiscard': 'Retirer de la liste',
   'scheduled.skippedDiscardError': 'Impossible de le retirer de la liste. Réessayez plus tard.',
   'scheduled.skippedNotice': 'Des envois sont à vérifier dans Envois programmés.',
@@ -700,6 +711,18 @@ export const fr: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'Son envoi a déjà été demandé, d’ici ou depuis un autre appareil, et ne peut pas être demandé à nouveau.',
   'scheduled.retainedError': 'Impossible de l’envoyer. Réessayez plus tard.',
+  'scheduled.retainedNoLlego':
+    'Il ne leur est pas parvenu, même s’il figure dans les messages envoyés, et il ne sera pas réessayé. S’il est encore nécessaire, rédigez-le à nouveau.',
+  'scheduled.retainedDudoso':
+    'On ne sait pas s’il leur est parvenu : sa présence dans les messages envoyés ne veut pas dire qu’il est parti. Au besoin, demandez-leur avant de le rédiger à nouveau.',
+  'scheduled.retainedDiscardStarted':
+    'Son envoi a déjà été demandé, il ne peut donc pas être retiré. S’il figure encore dans la liste ci-dessus, annulez-le là.',
+  'scheduled.retainedPending':
+    'Son envoi est demandé, mais n’a pas encore pu être confirmé. Cet appareil continuera d’essayer tant que votre messagerie est ouverte. Vous le verrez dans la liste ci-dessus, où vous pouvez l’annuler.',
+  'scheduled.retainedRemoved':
+    'Il a été retiré ou annulé sur un autre appareil et ne partira pas. S’il est encore nécessaire, écrivez-le à nouveau.',
+  'scheduled.retainedRemovedDraft':
+    'Il a été retiré ou annulé sur un autre appareil et ne partira pas. Il se trouve dans les Brouillons si vous en avez encore besoin.',
 
   // --- Etiquetas -------------------------------------------------------------
   'labels.title': 'Libellés',

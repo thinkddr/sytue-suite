@@ -11,6 +11,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/fallo"
 	"git.sytue.eu/sytue/one/apps/nucleo/ingress"
 	privateMail "git.sytue.eu/sytue/one/apps/nucleo/mail"
+	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	contract "git.sytue.eu/sytue/one/apps/nucleo/storage/ingress"
@@ -36,6 +37,7 @@ type Source interface {
 	privateMail.Source
 	ProvisionAndBeginPrivateStorageMigration(context.Context, storage.Scope, string) (storage.LegacyMigrationState, error)
 	PrivateSubmissions(storage.Scope, string) (api.PrivateMailSubmissionTransport, error)
+	PrivateStorageUnfinishedOutbound(context.Context, storage.Scope, string) (model.EnviosSinTerminar, error)
 }
 type Rooms interface {
 	transfer.CutoverService
@@ -277,7 +279,13 @@ func (r *Application) configuration(caps storage.AppMigrationState, state storag
 	if crypto.StorageIdentityVersion() != storage.IsolatedIdentity {
 		publication = nil
 	}
-	return privateMail.Config{Metadata: r.cfg.Metadata, Usage: r.cfg.Usage, BindPublicationContext: publication, Context: r.life, Scope: r.scope, Crypto: crypto, Gateway: r.cfg.Gateway, Files: files, Journal: r.cfg.Journal, WorkLease: r.resources.WorkLease(), MigrationState: state, MaxMessageBytes: caps.MaxBodyBytes, Submission: submission, AuthorizeSubmission: r.resources.Revalidate, DestinoPropio: r.destinoPropio(crypto)}
+	// Lo que la captura no tenía terminado se pregunta al mismo services/mail que la
+	// sirvió, con su época: el núcleo lee de la bóveda solo esos envíos.
+	source, scope, epoch := r.cfg.Source, r.scope, state.Epoch
+	sinTerminar := func(ctx context.Context) (model.EnviosSinTerminar, error) {
+		return source.PrivateStorageUnfinishedOutbound(ctx, scope, epoch)
+	}
+	return privateMail.Config{Metadata: r.cfg.Metadata, Usage: r.cfg.Usage, BindPublicationContext: publication, Context: r.life, Scope: r.scope, Crypto: crypto, Gateway: r.cfg.Gateway, Files: files, Journal: r.cfg.Journal, WorkLease: r.resources.WorkLease(), MigrationState: state, MaxMessageBytes: caps.MaxBodyBytes, Submission: submission, AuthorizeSubmission: r.resources.Revalidate, EnviosSinTerminar: sinTerminar, DestinoPropio: r.destinoPropio(crypto)}
 }
 
 // destinoPropio es el destino de publicación de la bóveda, solo para el repositorio

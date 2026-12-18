@@ -66,6 +66,7 @@ describe('«Del servidor, sin enviar»', () => {
             hold: 'scheduled',
             release_at: '2026-12-08T09:00:00Z',
             eligible: true,
+            situation: 'enviar',
             prepared: false,
             unconfirmed: true,
           },
@@ -84,6 +85,7 @@ describe('«Del servidor, sin enviar»', () => {
         state: 'queued',
         releaseAt: '2026-12-08T09:00:00Z',
         eligible: true,
+        situation: 'enviar',
         prepared: false,
         unconfirmed: true,
       },
@@ -118,6 +120,100 @@ describe('«Del servidor, sin enviar»', () => {
       'retained.outbound.prepare',
       'retained.outbound.prepare',
     ]);
+  });
+
+  // Lo que le pasó a cada retenido llega del núcleo; una situación que esta versión no
+  // conoce se dice como la que no se sabe, nunca como «se puede enviar».
+  //
+  // VISTO EN ROJO (2026-12-13), sin leer `situation`: «expect(received).toEqual
+  // (expected)» con `situation` de menos en las tres filas.
+  test('cada retenido dice qué le pasó', async () => {
+    const fila = (id: string, eligible: boolean, situation?: string) => ({
+      source: { id },
+      from: 'yo@ejemplo.eu',
+      recipients: ['ana@ejemplo.eu'],
+      state: 'deferred',
+      release_at: '2026-12-08T09:00:00Z',
+      eligible,
+      ...(situation ? { situation } : {}),
+    });
+    const { cliente: c } = cliente(() => [
+      fila('a', false, 'no_llego'),
+      fila('b', false, 'otra'),
+      fila('c', true),
+    ]);
+    const situaciones = (await createPrivateMailApi(c).listRetainedOutbound()).map((r) => [
+      r.id,
+      r.situation,
+    ]);
+    expect(situaciones).toEqual([
+      ['a', 'no_llego'],
+      ['b', 'dudoso'],
+      ['c', 'enviar'],
+    ]);
+  });
+
+  // Si se preparó y la confirmación falla, ya está pedido: el núcleo lo sigue intentando.
+  // No es «no se pudo enviar».
+  //
+  // VISTO EN ROJO (2026-12-13), dejando pasar el error de la confirmación: «expect
+  // (received).toMatchObject(expected)» con `se cortó` donde se esperaba el código
+  // `retained_pending_confirmation`.
+  test('lo preparado que no se pudo confirmar se dice pedido', async () => {
+    const { cliente: c } = cliente((accion) => {
+      if (accion === 'retained.outbound.prepare') return intento;
+      throw new Error('se cortó');
+    });
+    await expect(createPrivateMailApi(c).sendRetained('fila-1')).rejects.toMatchObject({
+      code: mailApi.RETAINED_PENDING,
+    });
+  });
+
+  // Lo que otro dispositivo quitó o canceló no «ya se pidió»: no salió ni saldrá. Si se
+  // llegó a preparar aquí, el núcleo lo da por cancelado al confirmar y lo devuelve a
+  // Borradores, y decir «saldrá a su hora» era falso.
+  //
+  // VISTO EN ROJO (2026-12-13), sin mirar `envio_quitado`: «expect(received).
+  // toMatchObject(expected)» con `crypto_rejected` donde se esperaba
+  // `retained_removed_elsewhere`; y sin mirar el recibo de la confirmación, «Expected
+  // promise that rejects» porque se resolvió con su hora.
+  test('lo quitado en otro dispositivo se dice quitado, no pedido', async () => {
+    const { cliente: quitado } = cliente((accion) => {
+      if (accion === 'retained.outbound.prepare') throw rechazo('envio_quitado');
+      return {};
+    });
+    await expect(createPrivateMailApi(quitado).sendRetained('fila-1')).rejects.toMatchObject({
+      status: 409,
+      code: mailApi.RETAINED_REMOVED,
+    });
+    const { cliente: cancelado } = cliente((accion) => {
+      if (accion === 'retained.outbound.prepare') return intento;
+      return {
+        Attempt: intento,
+        ReleaseAt: '2026-12-08T09:00:00Z',
+        Queued: false,
+        Receipt: { operation: 'op-retenida', states: ['canceled'], canceled: true },
+      };
+    });
+    await expect(createPrivateMailApi(cancelado).sendRetained('fila-1')).rejects.toMatchObject({
+      status: 409,
+      code: mailApi.RETAINED_REMOVED_DRAFT,
+    });
+  });
+
+  // «Quitar» lo que ya se pidió enviar no lo quita: el núcleo dice `envio_empezado`, y la
+  // pantalla lo dice aparte.
+  //
+  // VISTO EN ROJO (2026-12-13), sin mirar el motivo: «expect(received).toMatchObject
+  // (expected)» con `crypto_rejected` donde se esperaba `retained_already_requested`.
+  test('quitar lo que ya se pidió enviar se dice aparte', async () => {
+    const { cliente: c } = cliente(() => {
+      throw rechazo('envio_empezado');
+    });
+    await expect(createPrivateMailApi(c).discardRetained('fila-1')).rejects.toMatchObject({
+      status: 409,
+      code: mailApi.RETAINED_ALREADY,
+    });
   });
 
   // Quitar uno de la lista es del núcleo, y sin la bóveda no pide nada.

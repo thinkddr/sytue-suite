@@ -230,6 +230,9 @@ export const da: AppCatalog<typeof en> = {
     'Opretter en app-adgangskode kun til dette program, kopierer den og viser den for dig én gang.',
   'devices.oneClick.failTitle': 'App-adgangskoden kunne ikke oprettes',
   'devices.oneClick.failBody': 'Prøv igen om et øjeblik. Du kan også oprette en under Min konto.',
+  'devices.reauth.body':
+    'Det opretter en ny app-adgangskode, og det er kun muligt inden for fem minutter efter login. Log ind igen, og prøv en gang til.',
+  'devices.reauth.action': 'Log ind igen',
   'devices.oneClick.onceTitle': 'Kopieret. Den vises kun denne ene gang',
   'devices.oneClick.onceBody':
     'Indsæt den, hvor programmet beder om adgangskoden. Mister du den, så tilbagekald den under Min konto og opret en ny.',

@@ -46,6 +46,7 @@ export const pl: Catalog = {
   'vault.releaseSignIn':
     'Aby potwierdzić tożsamość, Sytue ID najpierw poprosi o ponowne zalogowanie.',
   'vault.releaseFailed': 'Nie udało się wrócić do danych z serwera. Spróbuj ponownie.',
+  'vault.releaseMerging': 'Trwa scalanie organizacji. Spróbuj ponownie po jego zakończeniu.',
   'vault.retiredBody':
     'Dane tej aplikacji zostały zaszyfrowane w aplikacji na komputer lub telefon, a aplikacje nie używają już tego szyfrowania. Aby kontynuować, wróć do kopii zachowanej wtedy przez serwer. Wszystko, co zapisano później na dowolnym urządzeniu, zostanie utracone bez możliwości odzyskania.',
   'vault.releaseElsewhere':
@@ -73,7 +74,12 @@ export const pl: Catalog = {
   'vault.releaseNotice':
     'Dane tej aplikacji zostały zaszyfrowane w aplikacji na komputer lub telefon, a aplikacje nie używają już tego szyfrowania. Tutaj widać kopię zachowaną wtedy przez serwer. Aby móc ją zmieniać, wróć do danych z serwera.',
   'notifications.kind.security.storage.released': '{name}: powrót do danych z serwera',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: administracja organizacji przywróciła dane z serwera',
   'vault.signInAgain': 'Zaloguj się ponownie do Sytue ID',
+  'vault.addPasskey': 'Dodaj klucz dostępu',
+  'vault.addPasskeyBody':
+    'Twoje konto nie ma hasła Sytue: Twoje zaszyfrowane dane otwiera klucz dostępu, który to obsługuje. Dodaj go w przeglądarce; zwykle wystarczy klucz tego urządzenia (odcisk palca, twarz lub blokada ekranu). Po zakończeniu wrócisz tutaj, a Twoje dane się otworzą.',
   'vault.empty': 'Opróżnij zaszyfrowane dane',
   'vault.emptyTitle': 'Opróżnij zaszyfrowane dane tej aplikacji',
   'vault.emptyBody':
@@ -387,7 +393,7 @@ export const pl: Catalog = {
   'account.signOutPending.body':
     'Notepads ma na tym urządzeniu notatki, które nie zostały jeszcze wysłane ({count}). Wylogowanie usuwa je z niego.',
   'account.signOutPending.bodyMixed':
-    'Na tym urządzeniu są zmiany, które nie zostały jeszcze wysłane ({count}): notatki z Notepads, e-maile w kolejce lub przesyłane pliki. „Wyślij i wyloguj się” wysyła tylko notatki i nie może tego zrobić, dopóki Notes prosi o powrót do danych z serwera: najpierw trzeba to zrobić w Notes. Reszta zostanie wysłana po otwarciu jej aplikacji z połączeniem. Odrzucenie usuwa wszystko z tego urządzenia.',
+    'Na tym urządzeniu są zmiany, które nie zostały jeszcze wysłane ({count}): notatki z Notepads, e-maile w kolejce lub przesyłane pliki. „Wyślij i wyloguj się” wysyła tylko notatki i nie może tego zrobić, dopóki Notes prosi o powrót do danych z serwera: najpierw trzeba to zrobić w Notes. Reszta zostanie wysłana po otwarciu jej aplikacji z połączeniem. Odrzucenie usuwa te zmiany z tego urządzenia; te, które przechowuje inna aplikacja, mogą w niej pozostać zaszyfrowane, dopóki ta aplikacja znów ich nie użyje.',
   'account.signOutPending.upload': 'Wyślij i wyloguj się',
   'account.signOutPending.discard': 'Odrzuć i wyloguj się',
   'presence.online': 'Online',

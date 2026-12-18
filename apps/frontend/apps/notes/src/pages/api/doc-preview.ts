@@ -34,6 +34,10 @@ const env = serverEnv(import.meta.env);
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
+  // El único 401 sin sesión de Notes que NO es `respuestaSinSesion` (D25), a propósito:
+  // esto lo pinta un `<iframe>` dentro de la nota, que no lee códigos, y el sobre saldría
+  // como texto JSON en mitad de la tarjeta. En blanco no se enseña nada falso; el código
+  // lo leen las llamadas de la app a sus rutas (`pedir`, con `codigoDeError`).
   if (!session) return new Response('', { status: 401 });
 
   const id = new URL(ctx.request.url).searchParams.get('id')?.trim();

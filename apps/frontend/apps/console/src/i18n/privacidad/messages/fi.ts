@@ -95,6 +95,9 @@ export const fi: AppCatalog<typeof en> = {
     'Tili suljetaan heti eikä sitä voi palauttaa, ja sen kirjautumistavat poistetaan. Muutamassa minuutissa profiili anonymisoidaan ja poistetaan se, mitä muut palvelut säilyttävät henkilöstä. Se, mitä henkilö loi organisaatiolle (postilaatikko, tiedostot, tapahtumat), jää organisaatiolle.',
   'privacidad.supresion.confirmar': 'Vahvista kirjoittamalla {correo}',
   'privacidad.supresion.iniciada': 'Poisto aloitettu. Se valmistuu muutamassa minuutissa.',
+  'privacidad.supresion.roomsPendiente': 'Poisto aloitettu. Rooms ei ole vielä vahvistanut sitä.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Henkilön Rooms-istunnot pysyvät auki, kunnes Rooms palaa; silloin ne suljetaan ja poisto valmistuu. Kun pääsy on katkaistava heti, jäädytä tili ennen sen poistamista.',
   'privacidad.supresion.enCurso': 'Poisto on käynnissä.',
   'privacidad.supresion.hecha': 'Tili on poistettu.',
   'privacidad.supresion.sinCuenta':

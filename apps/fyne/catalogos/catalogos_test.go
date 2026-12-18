@@ -381,6 +381,7 @@ var literalesQueNoSonClaves = map[string]bool{
 	// y van al registro; no se traducen.
 	"drive.not_ready":        true,
 	"drive.conflict":         true,
+	"drive.conflict.roots":   true,
 	"drive.source":           true,
 	"drive.closed":           true,
 	"drive.copy_in_progress": true,
@@ -394,6 +395,10 @@ var literalesQueNoSonClaves = map[string]bool{
 	// Soltar al vaciar: la fuente ya no estaba en la época que se vio (409
 	// private_storage_release_stale, api.ErrFuenteCambiada) y no se soltó nada.
 	"source.changed": true,
+	// Soltar al vaciar durante una fusión de la organización (503
+	// private_storage_admission_closed, api.ErrFusionEnCurso): no se soltó nada
+	// y basta con esperar a que termine.
+	"source.merging": true,
 	// La clave de firma que no es la activa en Sytue ID, sin más detalle (con él,
 	// `vault.unavailable.<check>` se compone y no es un literal).
 	"vault.unavailable.signing": true,

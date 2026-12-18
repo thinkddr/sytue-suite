@@ -62,7 +62,7 @@ func TestUnMiembroNoDecideLaDireccionLosDatosLegalesNiElCobro(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		return
+		return nombre, slug, titular, borrado, pasarelas
 	}
 
 	legal := `{"legal":{"holder_name":"Otra S.L.","tax_id":"B00000000","country":"ES"}}`

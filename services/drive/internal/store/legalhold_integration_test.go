@@ -28,7 +28,7 @@ import (
 
 // seedOwnedFile sube un fichero con owner_sub y una clave de blob única (dos
 // subidas del mismo nombre archivan una versión con blobs distintos).
-func seedOwnedFile(t *testing.T, ctx context.Context, st *store.Store, folderID uuid.UUID, name, owner string, size int64) domain.File {
+func seedOwnedFile(ctx context.Context, t *testing.T, st *store.Store, folderID uuid.UUID, name, owner string, size int64) domain.File {
 	t.Helper()
 	f, err := st.CreateFile(ctx, store.NewFileRecord{
 		FolderID:    folderID,
@@ -46,7 +46,7 @@ func seedOwnedFile(t *testing.T, ctx context.Context, st *store.Store, folderID 
 
 // backdateCreatedAt envejece created_at de un fichero (para el filtro de fechas de
 // eDiscovery). Escribe con el pool del harness (rol de test, tabla literal).
-func backdateCreatedAt(t *testing.T, ctx context.Context, h *pgtest.Harness, id uuid.UUID, when time.Time) {
+func backdateCreatedAt(ctx context.Context, t *testing.T, h *pgtest.Harness, id uuid.UUID, when time.Time) {
 	t.Helper()
 	if err := h.Pool.InTenantTx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT set_config('app.maintenance', 'on', true)"); err != nil {
@@ -61,7 +61,7 @@ func backdateCreatedAt(t *testing.T, ctx context.Context, h *pgtest.Harness, id 
 
 // countArchivedVersions cuenta las versiones ARCHIVADAS de un fichero (para probar
 // que las versiones sobreviven a un intento de purga bajo hold).
-func countArchivedVersions(t *testing.T, ctx context.Context, st *store.Store, fileID uuid.UUID) int {
+func countArchivedVersions(ctx context.Context, t *testing.T, st *store.Store, fileID uuid.UUID) int {
 	t.Helper()
 	vs, _, err := st.ListVersions(ctx, fileID, 0, 200)
 	if err != nil {
@@ -71,7 +71,7 @@ func countArchivedVersions(t *testing.T, ctx context.Context, st *store.Store, f
 }
 
 // ediscoveryCount cuenta cuántos ficheros (incl. preservados) del sujeto sobreviven.
-func ediscoveryCount(t *testing.T, ctx context.Context, st *store.Store, subject string) int {
+func ediscoveryCount(ctx context.Context, t *testing.T, st *store.Store, subject string) int {
 	t.Helper()
 	hits, err := st.EDiscoverySearch(ctx, subject, store.EDiscoveryFilter{})
 	if err != nil {
@@ -96,12 +96,12 @@ func TestLegalHoldPreservesFileAndVersionsThroughPurge(t *testing.T) {
 	rootBob, _ := st.EnsureRoot(ctxBob)
 
 	// Fichero de alice con UNA versión archivada (dos subidas del mismo nombre).
-	seedOwnedFile(t, ctxAlice, st, rootAlice.ID, "doc.pdf", "alice", 100)
-	held := seedOwnedFile(t, ctxAlice, st, rootAlice.ID, "doc.pdf", "alice", 120)
-	if countArchivedVersions(t, ctxAlice, st, held.ID) != 1 {
+	seedOwnedFile(ctxAlice, t, st, rootAlice.ID, "doc.pdf", "alice", 100)
+	held := seedOwnedFile(ctxAlice, t, st, rootAlice.ID, "doc.pdf", "alice", 120)
+	if countArchivedVersions(ctxAlice, t, st, held.ID) != 1 {
 		t.Fatalf("preparación: quiero 1 versión archivada")
 	}
-	free := seedOwnedFile(t, ctxBob, st, rootBob.ID, "libre.pdf", "bob", 50)
+	free := seedOwnedFile(ctxBob, t, st, rootBob.ID, "libre.pdf", "bob", 50)
 
 	if _, err := st.CreateHold(ctx, domain.LegalHold{Subject: "alice", Case: "C1", CreatedBy: "admin-1"}); err != nil {
 		t.Fatalf("CreateHold: %v", err)
@@ -123,13 +123,13 @@ func TestLegalHoldPreservesFileAndVersionsThroughPurge(t *testing.T) {
 		t.Fatalf("PurgeFile sin hold: %v", err)
 	}
 	// El fichero de alice y su versión sobreviven; el de bob no.
-	if countArchivedVersions(t, ctxAlice, st, held.ID) != 1 {
+	if countArchivedVersions(ctxAlice, t, st, held.ID) != 1 {
 		t.Fatal("la versión archivada del fichero retenido debe sobrevivir")
 	}
-	if got := ediscoveryCount(t, ctx, st, "alice"); got != 1 {
+	if got := ediscoveryCount(ctx, t, st, "alice"); got != 1 {
 		t.Fatalf("fichero retenido: %d supervivientes, quiero 1", got)
 	}
-	if got := ediscoveryCount(t, ctx, st, "bob"); got != 0 {
+	if got := ediscoveryCount(ctx, t, st, "bob"); got != 0 {
 		t.Fatalf("fichero libre: %d supervivientes, quiero 0 (purgado)", got)
 	}
 
@@ -144,7 +144,7 @@ func TestLegalHoldPreservesFileAndVersionsThroughPurge(t *testing.T) {
 	if _, err := st.PurgeFile(ctxAlice, held.ID); err != nil {
 		t.Fatalf("PurgeFile tras liberar: %v", err)
 	}
-	if got := ediscoveryCount(t, ctx, st, "alice"); got != 0 {
+	if got := ediscoveryCount(ctx, t, st, "alice"); got != 0 {
 		t.Fatalf("tras liberar: %d supervivientes, quiero 0", got)
 	}
 }
@@ -173,8 +173,8 @@ func TestLegalHoldRefusesFolderCascade(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateFolder sub: %v", err)
 	}
-	seedOwnedFile(t, ctxAlice, st, sub.ID, "caso.pdf", "alice", 100) // profundo en el subárbol
-	seedOwnedFile(t, ctxAlice, st, dir.ID, "otro.pdf", "alice", 40)
+	seedOwnedFile(ctxAlice, t, st, sub.ID, "caso.pdf", "alice", 100) // profundo en el subárbol
+	seedOwnedFile(ctxAlice, t, st, dir.ID, "otro.pdf", "alice", 40)
 
 	if _, err := st.CreateHold(ctx, domain.LegalHold{Subject: "alice", Case: "C2", CreatedBy: "admin-1"}); err != nil {
 		t.Fatalf("CreateHold: %v", err)
@@ -186,13 +186,13 @@ func TestLegalHoldRefusesFolderCascade(t *testing.T) {
 	if _, err := st.PurgeFolder(ctxAlice, dir.ID); !errors.Is(err, domain.ErrLegalHold) {
 		t.Fatalf("PurgeFolder bajo hold = %v, quiero ErrLegalHold", err)
 	}
-	if got := ediscoveryCount(t, ctx, st, "alice"); got != 2 {
+	if got := ediscoveryCount(ctx, t, st, "alice"); got != 2 {
 		t.Fatalf("los ficheros del subárbol retenido deben seguir vivos: %d", got)
 	}
 
 	// Sin hold (otra carpeta solo con fichero de bob): la purga de carpeta funciona.
 	dir2, _ := st.CreateFolder(ctxBob, rootBob.ID, "Temp", "bob", false)
-	seedOwnedFile(t, ctxBob, st, dir2.ID, "borrable.pdf", "bob", 30)
+	seedOwnedFile(ctxBob, t, st, dir2.ID, "borrable.pdf", "bob", 30)
 	if _, err := st.DeleteFolder(ctxBob, dir2.ID); err != nil {
 		t.Fatalf("DeleteFolder Temp: %v", err)
 	}
@@ -216,10 +216,10 @@ func TestLegalHoldAutoPurgeSkipsHeld(t *testing.T) {
 	rootAlice, _ := st.EnsureRoot(ctxAlice)
 	rootBob, _ := st.EnsureRoot(ctxBob)
 
-	held := seedOwnedFile(t, ctxAlice, st, rootAlice.ID, "retenido.pdf", "alice", 100) // top-level
-	free := seedOwnedFile(t, ctxBob, st, rootBob.ID, "caduco.pdf", "bob", 60)          // top-level
+	held := seedOwnedFile(ctxAlice, t, st, rootAlice.ID, "retenido.pdf", "alice", 100) // top-level
+	free := seedOwnedFile(ctxBob, t, st, rootBob.ID, "caduco.pdf", "bob", 60)          // top-level
 	dir, _ := st.CreateFolder(ctxAlice, rootAlice.ID, "Carpeta", "alice", false)       // subárbol con retenido
-	seedOwnedFile(t, ctxAlice, st, dir.ID, "dentro.pdf", "alice", 70)
+	seedOwnedFile(ctxAlice, t, st, dir.ID, "dentro.pdf", "alice", 70)
 
 	hold, err := st.CreateHold(ctx, domain.LegalHold{Subject: "alice", Case: "C3", CreatedBy: "admin-1"})
 	if err != nil {
@@ -230,16 +230,16 @@ func TestLegalHoldAutoPurgeSkipsHeld(t *testing.T) {
 	if _, err := st.DeleteFile(ctxAlice, held.ID); err != nil {
 		t.Fatalf("DeleteFile held: %v", err)
 	}
-	backdateDeletedAt(t, ctxAlice, h, "files", held.ID, 40*24*time.Hour)
+	backdateDeletedAt(ctxAlice, t, h, "files", held.ID, 40*24*time.Hour)
 	if _, err := st.DeleteFile(ctxBob, free.ID); err != nil {
 		t.Fatalf("DeleteFile free: %v", err)
 	}
-	backdateDeletedAt(t, ctxBob, h, "files", free.ID, 40*24*time.Hour)
+	backdateDeletedAt(ctxBob, t, h, "files", free.ID, 40*24*time.Hour)
 	if _, err := st.DeleteFolder(ctxAlice, dir.ID); err != nil {
 		t.Fatalf("DeleteFolder: %v", err)
 	}
-	backdateDeletedAt(t, ctxAlice, h, "folders", dir.ID, 40*24*time.Hour)
-	backdateDeletedAt(t, ctxAlice, h, "files", dir.ID, 40*24*time.Hour) // no-op sobre files; inocuo
+	backdateDeletedAt(ctxAlice, t, h, "folders", dir.ID, 40*24*time.Hour)
+	backdateDeletedAt(ctxAlice, t, h, "files", dir.ID, 40*24*time.Hour) // no-op sobre files; inocuo
 
 	cutoff := time.Now().Add(-30 * 24 * time.Hour)
 	claimed, _, err := st.ClaimAndPurgeExpiredTrash(context.Background(), cutoff, 100)
@@ -251,10 +251,10 @@ func TestLegalHoldAutoPurgeSkipsHeld(t *testing.T) {
 	if claimed != 1 {
 		t.Fatalf("auto-purga reclamó %d, quiero 1 (solo el no retenido)", claimed)
 	}
-	if got := ediscoveryCount(t, ctx, st, "alice"); got != 2 {
+	if got := ediscoveryCount(ctx, t, st, "alice"); got != 2 {
 		t.Fatalf("ficheros de alice tras auto-purga = %d, quiero 2 (ambos preservados)", got)
 	}
-	if got := ediscoveryCount(t, ctx, st, "bob"); got != 0 {
+	if got := ediscoveryCount(ctx, t, st, "bob"); got != 0 {
 		t.Fatalf("fichero de bob tras auto-purga = %d, quiero 0 (purgado)", got)
 	}
 
@@ -265,7 +265,7 @@ func TestLegalHoldAutoPurgeSkipsHeld(t *testing.T) {
 	if _, _, err := st.ClaimAndPurgeExpiredTrash(context.Background(), cutoff, 100); err != nil {
 		t.Fatalf("ClaimAndPurgeExpiredTrash tras liberar: %v", err)
 	}
-	if got := ediscoveryCount(t, ctx, st, "alice"); got != 0 {
+	if got := ediscoveryCount(ctx, t, st, "alice"); got != 0 {
 		t.Fatalf("tras liberar, ficheros de alice = %d, quiero 0", got)
 	}
 }
@@ -280,14 +280,14 @@ func TestPurgeNoHoldUnchanged(t *testing.T) {
 		t.Fatalf("EnsureQuota: %v", err)
 	}
 	root, _ := st.EnsureRoot(ctx)
-	f := seedOwnedFile(t, ctx, st, root.ID, "efimero.pdf", "alice", 100)
+	f := seedOwnedFile(ctx, t, st, root.ID, "efimero.pdf", "alice", 100)
 	if _, err := st.DeleteFile(ctx, f.ID); err != nil {
 		t.Fatalf("DeleteFile: %v", err)
 	}
 	if _, err := st.PurgeFile(ctx, f.ID); err != nil {
 		t.Fatalf("PurgeFile sin hold: %v", err)
 	}
-	if got := ediscoveryCount(t, ctx, st, "alice"); got != 0 {
+	if got := ediscoveryCount(ctx, t, st, "alice"); got != 0 {
 		t.Fatalf("sin hold la purga debe llevarse el fichero: %d", got)
 	}
 }
@@ -303,8 +303,8 @@ func TestEDiscoveryFindsPreservedAndFilters(t *testing.T) {
 	}
 	root, _ := st.EnsureRoot(ctx)
 
-	old := seedOwnedFile(t, ctx, st, root.ID, "Factura antigua.pdf", "sue", 100)
-	recent := seedOwnedFile(t, ctx, st, root.ID, "Factura reciente.pdf", "sue", 100)
+	old := seedOwnedFile(ctx, t, st, root.ID, "Factura antigua.pdf", "sue", 100)
+	recent := seedOwnedFile(ctx, t, st, root.ID, "Factura reciente.pdf", "sue", 100)
 	// Un .txt de sue (para confirmar que el filtro por content_type lo excluye).
 	if _, err := st.CreateFile(ctx, store.NewFileRecord{
 		FolderID: root.ID, Name: "Reunion.txt", StorageKey: "files/" + uuid.NewString(),
@@ -312,8 +312,8 @@ func TestEDiscoveryFindsPreservedAndFilters(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("CreateFile txt: %v", err)
 	}
-	backdateCreatedAt(t, ctx, h, old.ID, time.Date(2020, 1, 5, 0, 0, 0, 0, time.UTC))
-	backdateCreatedAt(t, ctx, h, recent.ID, time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
+	backdateCreatedAt(ctx, t, h, old.ID, time.Date(2020, 1, 5, 0, 0, 0, 0, time.UTC))
+	backdateCreatedAt(ctx, t, h, recent.ID, time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
 
 	// Preservar (borrar) la reciente bajo hold: sigue encontrándose.
 	if _, err := st.CreateHold(ctx, domain.LegalHold{Subject: "sue", Case: "C4", CreatedBy: "admin-1"}); err != nil {
@@ -378,14 +378,14 @@ func TestComplianceOrgIsolation(t *testing.T) {
 		t.Fatalf("EnsureQuota B: %v", err)
 	}
 	rootB, _ := st.EnsureRoot(ctxB)
-	bFile := seedOwnedFile(t, ctxB, st, rootB.ID, "confidencial.pdf", "spy", 100)
+	bFile := seedOwnedFile(ctxB, t, st, rootB.ID, "confidencial.pdf", "spy", 100)
 
 	// Hold en A para el MISMO subject "spy" (org acme).
 	if _, err := st.CreateHold(ctxA, domain.LegalHold{Subject: "spy", Case: "X", CreatedBy: "admin-A"}); err != nil {
 		t.Fatalf("CreateHold A: %v", err)
 	}
 	// Búsqueda de A por "spy": 0 (el fichero de B no es visible para A).
-	if got := ediscoveryCount(t, ctxA, st, "spy"); got != 0 {
+	if got := ediscoveryCount(ctxA, t, st, "spy"); got != 0 {
 		t.Fatalf("admin de A ve %d ficheros de B, quiero 0", got)
 	}
 	// El hold de A NO preserva el fichero de B: la purga en B funciona.

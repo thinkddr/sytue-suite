@@ -458,7 +458,7 @@ func TestLaVueltaDePromptLoginNoLoRepite(t *testing.T) {
 
 // La página de cierre de sesión borra el almacén del desbloqueo antes de irse.
 func TestElCierreDeSesionOlvidaLaClaveDeDesbloqueo(t *testing.T) {
-	page := logoutSweepPage(nil, "https://www.sytue.eu/")
+	page := logoutSweepPage("es", nil, "https://www.sytue.eu/")
 	if !strings.Contains(page, "E.store.clear()") || !strings.Contains(page, "window.SytueE2E") {
 		t.Fatal("el cierre no borra el almacén del desbloqueo")
 	}
@@ -769,7 +769,7 @@ func TestLaPaginaDeLaPasskeyNuevaVuelveALaAutorizacion(t *testing.T) {
 	for _, c := range []struct {
 		primera, sinPRF bool
 	}{{true, false}, {true, true}, {false, false}} {
-		page := paginaPasskeyNueva("es", next, c.primera, c.sinPRF)
+		page := paginaPasskeyNueva("es", next, "", c.primera, c.sinPRF)
 		for _, want := range []string{
 			`id="pk-add" hidden`,
 			` data-back="` + html.EscapeString(next) + `"`,
@@ -876,6 +876,17 @@ func enlacesSeguir(page string) []string {
 // VISTO EN ROJO (2026-12-07): sin la marca, los cinco enlaces de las tres páginas
 // acababan en «pinta el relevo otra vez (runtime error: invalid memory address or
 // nil pointer dereference)».
+//
+// Y la vuelta a una app web lleva `#sytue_unlock_skip=1` (destinoSinDesbloquear),
+// con la que su puerta no vuelve sola aquí pasada su ventana de tres minutos; a una
+// nativa, el destino tal cual. El enlace del alta no lleva la marca de
+// reidentificación: como el del aviso del puente, vuelve sin pedir nada más.
+//
+// VISTO EN ROJO (2026-12-13): con entregarCodigo de antes, los cinco enlaces daban
+// «⇒ 302 "https://mail.sytue.eu/auth/callback?code=c0de&state=st"; quiero 302
+// "…&state=st#sytue_unlock_skip=1"»; y con seguirSinDesbloquear de antes, «el
+// enlace del alta tras reidentificarse pide el segundo factor:
+// "/oauth2/authorize?client_id=sytue-mail&state=st&sytue_reauth=1&…"».
 func TestSeguirSinDesbloquearDelAltaLlevaALaApp(t *testing.T) {
 	pub, err := ecdh.P256().GenerateKey(rand.Reader)
 	if err != nil {
@@ -892,8 +903,8 @@ func TestSeguirSinDesbloquearDelAltaLlevaALaApp(t *testing.T) {
 		t.Fatal(err)
 	}
 	paginas := map[string]string{
-		"/e2e/passkey/nueva":           paginaPasskeyNueva("es", next, true, false),
-		"/e2e/passkey/nueva?pk=sinprf": paginaPasskeyNueva("es", next, true, true),
+		"/e2e/passkey/nueva":           paginaPasskeyNueva("es", next, "", true, false),
+		"/e2e/passkey/nueva?pk=sinprf": paginaPasskeyNueva("es", next, "", true, true),
 		"/e2e/passkey":                 alta,
 	}
 	for nombre, page := range paginas {
@@ -917,8 +928,8 @@ func TestSeguirSinDesbloquearDelAltaLlevaALaApp(t *testing.T) {
 				rec := httptest.NewRecorder()
 				r := httptest.NewRequest(http.MethodGet, href, http.NoBody)
 				(&Server{}).entregarCodigo(rec, r, authzRequest{Unlock: true, UnlockKey: clave}, web, domain.Session{UserID: "u"}, destino)
-				if rec.Code != http.StatusFound || rec.Header().Get("Location") != destino {
-					t.Errorf("%s: %q ⇒ %d %q; quiero 302 %q", nombre, href, rec.Code, rec.Header().Get("Location"), destino)
+				if quiero := destino + "#sytue_unlock_skip=1"; rec.Code != http.StatusFound || rec.Header().Get("Location") != quiero {
+					t.Errorf("%s: %q ⇒ %d %q; quiero 302 %q", nombre, href, rec.Code, rec.Header().Get("Location"), quiero)
 				}
 			}()
 		}
@@ -932,10 +943,34 @@ func TestSeguirSinDesbloquearDelAltaLlevaALaApp(t *testing.T) {
 		t.Errorf("/e2e/passkey: la vuelta del guion lleva la marca: %q", m)
 	}
 	// Una vuelta que no es una autorización («Mi cuenta») se enlaza tal cual.
-	for _, href := range enlacesSeguir(paginaPasskeyNueva("es", "/account", true, false)) {
+	for _, href := range enlacesSeguir(paginaPasskeyNueva("es", "/account", "", true, false)) {
 		if href != "/account" {
 			t.Errorf("con la vuelta a «Mi cuenta», «Seguir sin desbloquear» = %q", href)
 		}
+	}
+	// A una app nativa, la vuelta tal cual: no vuelve sola a Sytue ID, y su esquema
+	// propio no leería el fragmento.
+	nativa := domain.Client{ID: "sytue-mail-desktop", Type: domain.ClientPublic}
+	vueltaNativa := "sytue-mail://auth/callback?code=c0de&state=st"
+	rec := httptest.NewRecorder()
+	(&Server{}).entregarCodigo(rec, httptest.NewRequest(http.MethodGet, seguirSinDesbloquear(next), http.NoBody),
+		authzRequest{UnlockKey: clave}, nativa, domain.Session{UserID: "u"}, vueltaNativa)
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != vueltaNativa {
+		t.Errorf("nativa: %d %q; quiero 302 %q", rec.Code, rec.Header().Get("Location"), vueltaNativa)
+	}
+	// Tras reidentificarse (`reauth=1` en la app), la vuelta del alta lleva la marca de
+	// reidentificación; «Seguir sin desbloquear» no, y la vuelta que crea la clave sí.
+	tras := "/oauth2/authorize?" + url.Values{
+		"client_id": {"sytue-mail"}, "state": {"st"}, "sytue_unlock": {"1"}, "sytue_unlock_key": {clave},
+		paramReidentificar: {"1"},
+	}.Encode()
+	for _, href := range enlacesSeguir(paginaPasskeyNueva("es", tras, "", true, false)) {
+		if u, err := url.Parse(href); err != nil || u.Query().Has(paramReidentificar) || u.Query().Get(paramSinDesbloquear) != "1" {
+			t.Errorf("el enlace del alta tras reidentificarse pide el segundo factor: %q", href)
+		}
+	}
+	if !strings.Contains(paginaPasskeyNueva("es", tras, "", true, false), ` data-back="`+html.EscapeString(tras)+`"`) {
+		t.Error("la vuelta que crea la clave perdió la marca de reidentificación")
 	}
 	// Y sin la marca, la autorización sigue pasando por el relevo.
 	func() {
@@ -961,7 +996,7 @@ func TestSeguirSinDesbloquearDelAltaLlevaALaApp(t *testing.T) {
 // "e2e.add_passkey_creates_key"», y la clave nueva sin texto en los 26 idiomas.
 func TestLaPasskeyNuevaSoloPrometeVolverALaAppSiVuelveAUnaApp(t *testing.T) {
 	texto := func(next string, primera bool) string {
-		page := paginaPasskeyNueva("es", next, primera, false)
+		page := paginaPasskeyNueva("es", next, "", primera, false)
 		for _, clave := range []string{"e2e.add_passkey_body", "e2e.add_passkey_creates_key", "passkeys.hint"} {
 			if strings.Contains(page, `<p class="sub">`+html.EscapeString(i18n.T("es", clave))+`</p>`) {
 				return clave
@@ -995,5 +1030,66 @@ func TestLaPasskeyNuevaSoloPrometeVolverALaAppSiVuelveAUnaApp(t *testing.T) {
 		if got == i18n.T(loc, "e2e.add_passkey_body") {
 			t.Errorf("%s: el texto nuevo es el que promete volver a la app", loc)
 		}
+	}
+}
+
+// «Seguir sin desbloquear» del propio relevo —el aviso del puente (e2e-failed) y el de
+// empezar de cero (e2e-lost)— lleva a una app web la marca de que la persona eligió no
+// desbloquear (destinoSinDesbloquear): sin ella, pasados los tres minutos de su
+// ventana, la puerta de la app volvía sola aquí, a otro inicio de sesión y al mismo
+// aviso. A una nativa, el destino tal cual.
+//
+// VISTO EN ROJO (2026-12-13): con relevoPage de antes, «web=true: «Seguir sin
+// desbloquear» = "https://mail.sytue.eu/auth/callback?code=c0de&state=st"; quiero
+// "…&state=st#sytue_unlock_skip=1"» en las dos secciones.
+func TestSeguirSinDesbloquearDelRelevoMarcaLaVuelta(t *testing.T) {
+	destino := "https://mail.sytue.eu/auth/callback?code=c0de&state=st"
+	login := "/oauth2/authorize?client_id=sytue-mail&prompt=login"
+	for _, web := range []bool{true, false} {
+		page, err := relevoPage("es", destino, login, relevoSalidas{}, relevoDatos{Sub: "u", Next: destino, Login: login, Web: web})
+		if err != nil {
+			t.Fatal(err)
+		}
+		quiero := destino
+		if web {
+			quiero += "#sytue_unlock_skip=1"
+		}
+		enlaces := enlacesSeguir(page)
+		if len(enlaces) != 2 {
+			t.Fatalf("web=%v: %d enlaces «Seguir sin desbloquear»; quiero 2 (e2e-failed y e2e-lost)", web, len(enlaces))
+		}
+		for _, href := range enlaces {
+			if href != quiero {
+				t.Errorf("web=%v: «Seguir sin desbloquear» = %q; quiero %q", web, href, quiero)
+			}
+		}
+		// «Volver a la aplicación» (la salida a mano mientras el guion trabaja) no es
+		// elegir no desbloquear: sigue siendo el destino tal cual.
+		if !strings.Contains(page, `id="e2e-next" href="`+html.EscapeString(destino)+`"`) {
+			t.Errorf("web=%v: «Volver a la aplicación» cambió de destino", web)
+		}
+	}
+}
+
+// El PUT de un sobre de contraseña lleva al store la contraseña que la cuenta tenía al
+// llegar la petición y la sesión que lo manda: con eso el store lo guarda marcado si
+// alguien la cambió entretanto. El de una passkey no lleva nada (no caduca).
+//
+// VISTO EN ROJO (2026-12-14): devolviendo nil también para el de contraseña, fallaban
+// los dos casos de contraseña («<nil>»); sin pasar la sesión, los dos también
+// («SesionID:» vacío).
+func TestElSobreDeContrasenaLlevaLaContrasenaYLaSesionDeLaPeticion(t *testing.T) {
+	u := domain.User{ID: "u-1", PasswordHash: "$argon2id$de-ahora"}
+	if v := vigenciaDelSobre(recoverywrap.KindPassword, u, "sesion-1"); v == nil ||
+		*v != (store.VigenciaDeContrasena{Hash: "$argon2id$de-ahora", SesionID: "sesion-1"}) {
+		t.Errorf("contraseña: %+v", v)
+	}
+	sinContrasena := domain.User{ID: "u-2"}
+	if v := vigenciaDelSobre(recoverywrap.KindPassword, sinContrasena, "sesion-2"); v == nil ||
+		*v != (store.VigenciaDeContrasena{SesionID: "sesion-2"}) {
+		t.Errorf("cuenta sin contraseña: %+v", v)
+	}
+	if v := vigenciaDelSobre(recoverywrap.KindPasskey, u, "sesion-1"); v != nil {
+		t.Errorf("passkey: %+v", v)
 	}
 }

@@ -451,6 +451,41 @@ func TestRegistrosSoltarConLaEpocaCambiadaVuelveAMirar(t *testing.T) {
 	}
 }
 
+// Si una fusión tiene cerrada la organización (api.ErrFusionEnCurso), no se soltó nada
+// y no se repite: la fusión puede durar, y soltar es algo que la persona confirma. El
+// error vuelve tal cual a la vista de la fuente retenida, que dice vault.releaseMerging
+// (TestFuenteRetenidaDuranteUnaFusionLoDiceSinError), y la vista no se cambia: tratarlo
+// como ErrFuenteCambiada la montaba otra vez, con la casilla sin marcar y sin aviso.
+//
+// VISTO EN ROJO (2026-12-13) tratándola como la época cambiada: «error <nil>, quería
+// api: se está fusionando la organización (1 peticiones)».
+func TestRegistrosSoltarDuranteUnaFusionNoRepiteNiVuelveAMirar(t *testing.T) {
+	b := nuevoBancoRegistros(t)
+	b.modos["persona-a"] = "frozen"
+	llamadas := 0
+	b.host.devolver = func(context.Context, api.Session, storage.Scope) error {
+		llamadas++
+		if llamadas == 1 {
+			return api.ErrFusionEnCurso
+		}
+		return nil
+	}
+	b.host.reidentificar = func(context.Context) error {
+		t.Fatal("una fusión no se arregla identificándose otra vez")
+		return nil
+	}
+	b.host.adoptar()
+	b.esperar()
+	antes := b.enseña()
+	if err := b.host.soltarFuente(context.Background()); !errors.Is(err, api.ErrFusionEnCurso) || llamadas != 1 {
+		t.Fatalf("error %v, quería %v (%d peticiones)", err, api.ErrFusionEnCurso, llamadas)
+	}
+	b.sinDecision("volvió a mirar o soltó durante la fusión")
+	if b.enseña() != antes {
+		t.Fatal("la vista de la fuente retenida cambió durante la fusión")
+	}
+}
+
 // La época que suelta SoltarEn la fija la primera petición de la pulsación. Si el
 // servicio pide identificarse otra vez y, mientras tanto, otro dispositivo soltó esa época
 // y empezó otra, la segunda petición no suelta la nueva: ErrFuenteCambiada sin pedir nada.

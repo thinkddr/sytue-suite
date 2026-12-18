@@ -10,7 +10,7 @@
  * nunca sale al cliente. Sytue ID hace la validación dura (elegibilidad, duración máxima).
  */
 import type { APIRoute } from 'astro';
-import { requireSession } from '@sytue/auth/server';
+import { requireSession, respuestaSinSesion } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../server/bff.js';
 import { activatePim, deactivatePim, loadMyPim, proxyStatus } from '../../../lib/admin.js';
 import type { PimActivateInput } from '../../../lib/types.js';
@@ -41,14 +41,14 @@ function sanitizeActivate(b: Record<string, unknown>): PimActivateInput | null {
 
 export const GET: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx));
-  if (guard instanceof Response) return json({ error: 'unauthenticated' }, 401);
+  if (guard instanceof Response) return respuestaSinSesion();
   const { live, data } = await loadMyPim(guard.session);
   return json({ live, ...data });
 };
 
 export const POST: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx));
-  if (guard instanceof Response) return json({ error: 'unauthenticated' }, 401);
+  if (guard instanceof Response) return respuestaSinSesion();
   const b = (await ctx.request.json().catch(() => null)) as Record<string, unknown> | null;
   const action = b?.action;
   try {

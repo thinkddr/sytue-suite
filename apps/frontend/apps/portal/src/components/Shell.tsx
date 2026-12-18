@@ -46,13 +46,7 @@ export function Shell({ user, hubBaseUrl, locale, children }: ShellProps) {
       >
         <IndicadorRefrescoTactil estado={refresco} fijo />
         <div class="sytue-sheet sytue-sheet-page">
-          <MatrixStorageGate
-            actor={user.id}
-            tenant={user.tenant}
-            locale={locale}
-            product="hub"
-            deviceName="Sytue One · Web"
-          >
+          <MatrixStorageGate actor={user.id} tenant={user.tenant} locale={locale} product="hub">
             {children}
           </MatrixStorageGate>
         </div>

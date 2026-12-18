@@ -9,6 +9,7 @@
  * ellos sale el `REPORT` tal cual (los maestros, sin expandir).
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { calDavClient, fallo, json, rest, rutaDav } from '../../lib/caldav.js';
 import {
@@ -21,7 +22,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const calendarUrl = rutaDav(ctx.url.searchParams.get('calendarUrl'));
   if (!calendarUrl) return json({ error: 'missing_calendarUrl' }, 400);

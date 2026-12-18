@@ -557,7 +557,16 @@ export const cs: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Datum a čas',
   'compose.scheduleFuture': 'Vyberte datum a čas v budoucnosti',
   'compose.scheduled': 'Odeslání naplánováno',
+  'compose.sendAfterMerge':
+    'Organizace se právě slučuje. Odeslání je vyžádáno a zpráva odejde, až sloučení skončí. Toto zařízení to bude dál zkoušet, dokud budete mít poštu otevřenou.',
+  'compose.scheduleAfterMerge':
+    'Organizace se právě slučuje. Odeslání je vyžádáno na tento čas a naplánuje se, až sloučení skončí. Toto zařízení to bude dál zkoušet, dokud budete mít poštu otevřenou.',
   'compose.scheduleFailed': 'Odeslání se nepodařilo naplánovat',
+  'compose.sendUnconfirmed': 'Odeslání se nepodařilo potvrdit',
+  'compose.sendUnconfirmedBody':
+    'Zpráva už možná odešla. Pokud to zkusíte znovu, neodejde dvakrát.',
+  'compose.scheduleUnconfirmedBody':
+    'Odeslání už možná je naplánované. Pokud to zkusíte znovu, nenaplánuje se dvakrát.',
   'editor.toolbar': 'Formátování zprávy',
   'editor.rule': 'Vodorovná čára',
   'editor.image': 'Vložit obrázek',
@@ -682,6 +691,8 @@ export const cs: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Ruší se: odsud neodejde a zruší se, jakmile server pro odesílání odpoví.',
   'scheduled.skippedNoVale': 'Odsud ji nelze odeslat.',
+  'scheduled.skippedSalio':
+    'Zpráva odešla dřív, než ji bylo možné zrušit. Není třeba ji psát znovu.',
   'scheduled.skippedDiscard': 'Odebrat ze seznamu',
   'scheduled.skippedDiscardError': 'Ze seznamu ji nelze odebrat. Zkuste to později.',
   'scheduled.skippedNotice': 'V části Naplánovaná odeslání je co zkontrolovat.',
@@ -696,6 +707,18 @@ export const cs: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'Odeslání už bylo vyžádáno, odsud nebo z jiného zařízení, a znovu ho vyžádat nelze.',
   'scheduled.retainedError': 'Zprávu se nepodařilo odeslat. Zkuste to později.',
+  'scheduled.retainedNoLlego':
+    'Nedorazila, i když je v odeslané poště, a znovu se odesílat nebude. Pokud je zpráva stále potřeba, napište ji znovu.',
+  'scheduled.retainedDudoso':
+    'Není známo, zda dorazila: to, že je v odeslané poště, neznamená, že odešla. V případě potřeby se zeptejte, než ji napíšete znovu.',
+  'scheduled.retainedDiscardStarted':
+    'Odeslání už bylo vyžádáno, proto ji nelze odebrat. Pokud je stále v seznamu výše, zrušte ji tam.',
+  'scheduled.retainedPending':
+    'Odeslání je vyžádáno, ale zatím se ho nepodařilo potvrdit. Toto zařízení to bude dál zkoušet, dokud budete mít poštu otevřenou. Uvidíte ho v seznamu výše, kde ho můžete zrušit.',
+  'scheduled.retainedRemoved':
+    'Bylo odebráno nebo zrušeno na jiném zařízení a neodejde. Pokud je stále potřeba, napište ho znovu.',
+  'scheduled.retainedRemovedDraft':
+    'Bylo odebráno nebo zrušeno na jiném zařízení a neodejde. Najdete ho v Konceptech, kdyby bylo ještě potřeba.',
   'labels.title': 'Štítky',
   'labels.whatTitle': 'Co je štítek',
   'labels.whatBody':

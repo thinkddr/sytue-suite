@@ -93,13 +93,25 @@ export const it: AppCatalog<typeof en> = {
     'La nuova password non soddisfa i requisiti. Controlla l’elenco e riprova.',
   'security.mfa.not_verified': 'Il codice o la password non sono corretti.',
   'security.mfa.already_on':
-    'La verifica in due passaggi è già attiva. Disattivala prima di configurarla di nuovo.',
+    'L’app di autenticazione è già attiva. Disattivala prima di configurarla di nuovo.',
   'security.mfa.code_wrong':
     'Questo codice non è corretto. Controlla l’ora del dispositivo e riprova.',
   'security.mfa.no_setup': 'Nessuna configurazione in corso. Ricomincia.',
-  'security.mfa.not_on': 'La verifica in due passaggi non è attiva.',
-  'security.passkeys.only_factor':
-    'Questa passkey è il tuo unico modo per completare la verifica in due passaggi. Configura prima un’app di autenticazione oppure disattiva la verifica in due passaggi.',
+  'security.mfa.not_on': 'L’app di autenticazione non è attiva.',
+  'security.session_expired': 'La sessione è terminata. Accedi di nuovo per continuare.',
+  'security.passkeys.only_way_in':
+    'Il tuo account non ha una password, quindi questa passkey è il tuo unico modo per accedere. Aggiungi un’altra passkey prima di rimuovere questa.',
+  'security.mfa.required_by_org':
+    'La tua organizzazione richiede la verifica in due passaggi, quindi devi sempre mantenere un modo per completarla: l’app di autenticazione o una passkey.',
+  'security.passkeys.last_unlocks':
+    'Se è questa passkey ad aprire i tuoi dati crittografati, smetteranno di aprirsi sui dispositivi dove non sono già aperti.',
+  'security.passkeys.remove_last_confirm':
+    'Non potrai più accedere con {name}. È la tua ultima passkey e non usi un’app di autenticazione: la verifica in due passaggi verrà disattivata e basterà di nuovo la sola password per aprire l’account.',
+  'security.mfa.passkeys_off_hint':
+    'Per disattivarla, rimuovi qui sotto le tue passkey. Senza nessuna, basterà di nuovo la sola password per aprire l’account.',
+  'security.mfa.disable_app_title': 'Rimuovere l’app di autenticazione?',
+  'security.mfa.disable_warning_passkeys':
+    'I codici di recupero smetteranno di valere. La verifica in due passaggi resta attiva con le tue passkey. Per le azioni che chiedono di confermare che sei tu, come eliminare l’account, ti servirà una passkey che chieda PIN, impronta o volto.',
   'security.password.title': 'Password',
   'security.password.warning': 'Cambiarla chiude la sessione ovunque, anche qui.',
   'security.password.current': 'Password attuale',
@@ -122,6 +134,8 @@ export const it: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Questa operazione richiede la verifica in due passaggi. Configurala qui sotto, poi accedi di nuovo.',
   'security.mfa.on': 'Attiva. All’accesso ti viene chiesto un codice.',
+  'security.mfa.on_passkeys':
+    'Attiva con le tue passkey. Puoi anche configurare un’app di autenticazione.',
   'security.mfa.enable': 'Configura',
   'security.mfa.scan': 'Inquadra questo con la tua app di autenticazione.',
   'security.mfa.qr_alt': 'Codice QR per configurare la verifica in due passaggi',
@@ -139,6 +153,8 @@ export const it: AppCatalog<typeof en> = {
   'security.codes.saved': 'Li ho salvati',
   'security.codes.regenerate_confirm':
     'I codici di recupero attuali smetteranno subito di funzionare, compresi quelli stampati o salvati.',
+  'security.codes.replaced':
+    'Sostituiscono i codici di recupero che avevi già: quelli precedenti non funzionano più, compresi quelli stampati o salvati.',
   'security.mfa.step.need': 'Prima di iniziare',
   'security.mfa.step.need.heading': 'Cosa ti serve',
   'security.mfa.step.need.desc':
@@ -211,6 +227,8 @@ export const it: AppCatalog<typeof en> = {
   'app_passwords.saved': 'L’ho copiata',
   'app_passwords.never_used': 'Mai usata',
   'app_passwords.last_used': 'Usata l’ultima volta il {date}',
+  'app_passwords.reautenticar':
+    "Creare una password per app è possibile solo nei cinque minuti successivi all'accesso. Accedi di nuovo e riprova.",
 
   // --- Perfil de configuración de Apple ---
   'profile.apple': 'Configura Mail e Calendario sui dispositivi Apple',
@@ -230,6 +248,9 @@ export const it: AppCatalog<typeof en> = {
     "Aggiungere o rimuovere una passkey è possibile solo nei cinque minuti successivi all'accesso. Accedi di nuovo e riprova.",
   'security.passkeys.sin_prf':
     "Passkey aggiunta. Serve per accedere, ma non può aprire i tuoi dati crittografati: questo autenticatore o questo browser non lo supportano. Aggiungine un'altra; quella di questo dispositivo di solito va bene.",
+  'security.passkeys.codes':
+    'La tua prima passkey include dei codici di recupero. Se perdi le tue passkey, inseriscine uno quando Sytue ID ti chiede di confermare la tua identità. Non sbloccano i tuoi dati crittografati.',
+  'security.passkeys.codes.continue': 'Continua',
 
   // --- Plan y almacenamiento (cuentas personales) ---
   'plan.title': 'Piano e spazio',

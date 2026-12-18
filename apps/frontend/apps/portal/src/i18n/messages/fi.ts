@@ -233,6 +233,9 @@ export const fi: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Sovellussalasanaa ei voitu luoda',
   'devices.oneClick.failBody':
     'Yritä hetken päästä uudelleen. Voit myös luoda sellaisen kohdassa Oma tili.',
+  'devices.reauth.body':
+    'Tämä luo uuden sovellussalasanan, ja sen voi tehdä vain viiden minuutin kuluessa kirjautumisesta. Kirjaudu uudelleen ja yritä uudestaan.',
+  'devices.reauth.action': 'Kirjaudu uudelleen',
   'devices.oneClick.onceTitle': 'Kopioitu. Se näytetään vain tämän kerran',
   'devices.oneClick.onceBody':
     'Liitä se kohtaan, jossa ohjelma kysyy salasanaa. Jos se katoaa, peru se kohdassa Oma tili ja luo uusi.',

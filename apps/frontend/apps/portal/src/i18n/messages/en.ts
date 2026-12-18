@@ -252,6 +252,9 @@ export const en = {
     'Creates an app password just for this program, copies it and shows it to you once.',
   'devices.oneClick.failTitle': 'The app password could not be created',
   'devices.oneClick.failBody': 'Try again in a moment. You can also create one in My account.',
+  'devices.reauth.body':
+    'This creates a new app password, which is only possible within five minutes of signing in. Sign in again and try once more.',
+  'devices.reauth.action': 'Sign in again',
   'devices.oneClick.onceTitle': 'Copied. It is shown only this once',
   'devices.oneClick.onceBody':
     'Paste it where the program asks for the password. If you lose it, revoke it in My account and create another.',

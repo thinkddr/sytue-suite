@@ -586,7 +586,16 @@ export const ga: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Dáta agus am',
   'compose.scheduleFuture': 'Roghnaigh dáta agus am sa todhchaí',
   'compose.scheduled': 'Sceidealaíodh an seoladh',
+  'compose.sendAfterMerge':
+    'Tá an eagraíocht á cumasc faoi láthair. Iarradh an teachtaireacht a sheoladh agus seolfar í nuair a bheidh an cumasc críochnaithe. Leanfaidh an gléas seo ag iarraidh fad atá do ríomhphost ar oscailt.',
+  'compose.scheduleAfterMerge':
+    'Tá an eagraíocht á cumasc faoi láthair. Iarradh an seoladh don am sin agus sceidealófar é nuair a bheidh an cumasc críochnaithe. Leanfaidh an gléas seo ag iarraidh fad atá do ríomhphost ar oscailt.',
   'compose.scheduleFailed': 'Níorbh fhéidir an seoladh a sceidealú',
+  'compose.sendUnconfirmed': 'Níorbh fhéidir an seoladh a dhearbhú',
+  'compose.sendUnconfirmedBody':
+    'B’fhéidir go bhfuil an teachtaireacht imithe cheana féin. Má dhéanann tú iarracht arís, ní sheolfar faoi dhó í.',
+  'compose.scheduleUnconfirmedBody':
+    'B’fhéidir go bhfuil an seoladh sceidealaithe cheana féin. Má dhéanann tú iarracht arís, ní sceidealófar faoi dhó é.',
   'editor.toolbar': 'Formáidiú na teachtaireachta',
   'editor.rule': 'Líne chothrománach',
   'editor.image': 'Cuir íomhá isteach',
@@ -715,6 +724,7 @@ export const ga: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Á chur ar ceal: ní sheoltar as seo é, agus cuirfear ar ceal é a luaithe a fhreagraíonn an freastalaí seolta.',
   'scheduled.skippedNoVale': 'Ní féidir é a sheoladh as seo.',
+  'scheduled.skippedSalio': 'Seoladh é sular féadadh é a chur ar ceal. Ní gá é a scríobh arís.',
   'scheduled.skippedDiscard': 'Bain den liosta',
   'scheduled.skippedDiscardError':
     'Níorbh fhéidir é a bhaint den liosta. Bain triail eile as ar ball.',
@@ -730,6 +740,18 @@ export const ga: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'Iarradh é a sheoladh cheana, as seo nó ó ghléas eile, agus ní féidir é a iarraidh arís.',
   'scheduled.retainedError': 'Níorbh fhéidir é a sheoladh. Bain triail eile as ar ball.',
+  'scheduled.retainedNoLlego':
+    'Níor shroich sé na faighteoirí, cé go bhfuil sé sa phost seolta, agus ní dhéanfar iarracht arís. Má tá gá leis fós, scríobh arís é.',
+  'scheduled.retainedDudoso':
+    'Níl a fhios an bhfuair na faighteoirí é: ní chiallaíonn sé gur seoladh é toisc go bhfuil sé sa phost seolta. Más gá, fiafraigh díobh sula scríobhann tú arís é.',
+  'scheduled.retainedDiscardStarted':
+    'Iarradh é a sheoladh cheana, mar sin ní féidir é a bhaint. Má tá sé fós sa liosta thuas, cuir ar ceal ansin é.',
+  'scheduled.retainedPending':
+    'Iarradh é a sheoladh, ach níorbh fhéidir é a dhearbhú fós. Leanfaidh an gléas seo ag iarraidh fad atá do ríomhphost ar oscailt. Feicfidh tú é sa liosta thuas, áit ar féidir leat é a chur ar ceal.',
+  'scheduled.retainedRemoved':
+    'Baineadh é nó cuireadh ar ceal é ar ghléas eile agus ní sheolfar é. Má tá gá leis fós, scríobh arís é.',
+  'scheduled.retainedRemovedDraft':
+    'Baineadh é nó cuireadh ar ceal é ar ghléas eile agus ní sheolfar é. Tá sé sna Dréachtaí ar eagla go mbeadh sé uait fós.',
   'labels.title': 'Lipéid',
   'labels.whatTitle': 'Cad is lipéad ann',
   'labels.whatBody':

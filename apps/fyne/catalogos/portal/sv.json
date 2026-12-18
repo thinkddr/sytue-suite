@@ -173,6 +173,8 @@
   "devices.platform.thunderbird.body": "Den konfigureras med bara din adress; kalender och kontakter läggs till separat.",
   "devices.platform.thunderbird.note": "Windows, Mac eller Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Logga in igen",
+  "devices.reauth.body": "Det här skapar ett nytt applösenord, och det går bara inom fem minuter efter inloggningen. Logga in igen och försök en gång till.",
   "devices.retry": "Försök igen",
   "devices.step1.description": "Välj en. Om du har flera, gör guiden för var och en.",
   "devices.step1.heading": "Var vill du ha ditt Sytue-konto?",

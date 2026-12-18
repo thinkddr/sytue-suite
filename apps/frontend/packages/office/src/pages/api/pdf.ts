@@ -26,6 +26,7 @@
  * same-origin, igual que el resto de BFF de la suite.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { DriveClient, bearer, cuerpoDeError } from '@sytue/api-clients';
 import { bff, toBffContext, docsBaseUrl, driveBaseUrl } from '../../lib/auth';
 import { base64ABytes } from '../../lib/base64';
@@ -92,7 +93,7 @@ interface Cuerpo {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let cuerpo: Cuerpo;
   try {

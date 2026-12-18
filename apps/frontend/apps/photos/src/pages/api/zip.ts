@@ -18,7 +18,7 @@
  * El permiso lo decide Drive por fichero (RLS): pedir un id ajeno no filtra nada.
  */
 import type { APIRoute } from 'astro';
-import { serverEnv } from '@sytue/auth/server';
+import { respuestaSinSesion, serverEnv } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../lib/bff.js';
 
 export const prerender = false;
@@ -40,7 +40,7 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const sesion = await bff.getSession(toBffContext(ctx));
-  if (!sesion) return json({ error: 'unauthenticated' }, 401);
+  if (!sesion) return respuestaSinSesion();
 
   const params = new URL(ctx.request.url).searchParams;
   const ficheros = params.get('file_ids')?.trim() ?? '';

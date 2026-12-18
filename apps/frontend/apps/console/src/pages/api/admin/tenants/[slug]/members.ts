@@ -19,6 +19,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../../server/rechazo-de-la-guarda.js';
 import { addOrgMember, proxyError, proxyStatus } from '../../../../../lib/admin.js';
 import type { SytueRole } from '../../../../../lib/types.js';
 
@@ -38,10 +39,7 @@ export const POST: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx), { roles: ['admin', 'owner'] });
   // Ruta XHR: JSON con el status, nunca la redirección HTML a /auth/login.
   if (guard instanceof Response) {
-    return json(
-      { error: guard.status === 403 ? 'forbidden' : 'unauthenticated' },
-      guard.status === 403 ? 403 : 401,
-    );
+    return rechazoDeLaGuarda(guard);
   }
   const slug = ctx.params.slug ?? '';
   const body = (await ctx.request.json().catch(() => null)) as {

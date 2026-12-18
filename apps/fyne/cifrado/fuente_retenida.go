@@ -17,12 +17,14 @@ package cifrado
 
 import (
 	"context"
+	"errors"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 // FuenteConstruyendose es el modo de una fuente cuya copia a Matrix empezó en un
@@ -72,9 +74,11 @@ type fuenteRetenida struct {
 	cfg      FuenteRetenidaConfig
 	raiz     *fyne.Container
 	dispatch func(func())
-	// marcada es la casilla de «Entiendo…»; ocupada, que la petición está en marcha; y
-	// fallo, que la última no salió. Viven aquí porque cada cambio vuelve a pintar.
-	marcada, ocupada, fallo bool
+	// marcada es la casilla de «Entiendo…»; ocupada, que la petición está en marcha;
+	// fallo, que la última no salió; y fusion, que no salió porque una fusión tiene
+	// cerrada la organización (api.ErrFusionEnCurso). Viven aquí porque cada cambio
+	// vuelve a pintar.
+	marcada, ocupada, fallo, fusion bool
 }
 
 func (f *fuenteRetenida) pintar() {
@@ -111,7 +115,13 @@ func (f *fuenteRetenida) pintar() {
 		soltar.Variante = ui.Peligro
 		soltar.Inerte = f.ocupada || !f.marcada
 		accion := container.NewVBox(entiendo, container.NewCenter(soltar))
-		if f.fallo {
+		switch {
+		case f.fusion:
+			// No es un fallo de nadie: basta con esperar a que acabe la fusión. Con el
+			// tono de un aviso, como la web (SourceReleaseNotice, `merging`).
+			variante := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+			accion.Add(ui.NuevoParrafo(t("vault.releaseMerging"), tema.TextoSM, ui.Normal, "text-muted", variante).A(ui.AnchoDescripcion))
+		case f.fallo:
 			variante := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 			accion.Add(ui.NuevoParrafo(t("vault.releaseFailed"), tema.TextoSM, ui.Normal, "danger-text", variante).A(ui.AnchoDescripcion))
 		}
@@ -148,12 +158,13 @@ func conAtajos(accion fyne.CanvasObject, atajos []AtajoRetenida) fyne.CanvasObje
 }
 
 // soltar pide al servidor volver a `legacy`. Corre fuera del hilo de la interfaz; un
-// segundo clic mientras tanto no manda otra petición.
+// segundo clic mientras tanto no manda otra petición. Nunca repite sola: ni tras un
+// fallo ni durante una fusión, que puede durar; otro intento es otro clic.
 func (f *fuenteRetenida) soltar() {
 	if f.ocupada || !f.marcada || f.cfg.Soltar == nil {
 		return
 	}
-	f.ocupada, f.fallo = true, false
+	f.ocupada, f.fallo, f.fusion = true, false, false
 	f.pintar()
 	ctx := f.cfg.Contexto
 	if ctx == nil {
@@ -165,7 +176,8 @@ func (f *fuenteRetenida) soltar() {
 		f.dispatch(func() {
 			f.ocupada = false
 			if err != nil {
-				f.fallo = true
+				f.fusion = errors.Is(err, api.ErrFusionEnCurso)
+				f.fallo = !f.fusion
 				f.pintar()
 			}
 		})

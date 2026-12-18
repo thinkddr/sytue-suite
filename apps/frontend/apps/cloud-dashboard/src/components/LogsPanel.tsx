@@ -29,6 +29,7 @@ import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
 import { appendCapped, runtimeLine, takeLines } from '../lib/logstream.js';
 import { r } from '../lib/rutas.js';
+import { codigoDelBff } from '../lib/bff-client.js';
 import DemoBanner from './DemoBanner.js';
 import { contiene, rangos } from '@sytue/i18n';
 
@@ -198,7 +199,7 @@ function LiveLogs({
         if (!res.ok || !res.body) {
           const code = await res
             .json()
-            .then((b: { error?: string }) => b.error ?? 'backend_error')
+            .then(codigoDelBff)
             .catch(() => 'backend_error');
           if (!cancelled) {
             setFailure({ status: res.status, code });

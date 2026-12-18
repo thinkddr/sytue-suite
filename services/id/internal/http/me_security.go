@@ -20,12 +20,56 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/platform/pkg/qr"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
+	"git.sytue.eu/sytue/one/services/id/internal/i18n"
+	"git.sytue.eu/sytue/one/services/id/internal/store"
 	"git.sytue.eu/sytue/one/services/id/internal/totp"
 )
 
 // errWrongCurrentPassword: la contraseña actual aportada no verifica (o la cuenta
 // no tiene contraseña, p. ej. solo-SSO). Mensaje genérico al usuario.
 var errWrongCurrentPassword = errors.New("id: contraseña actual incorrecta")
+
+// Los dos 401 que dicen que lo tecleado no vale, con un código propio. `unauthorized`
+// a secas es también lo que contesta el middleware a un token caducado, a una cuenta
+// no activa o a una petición sin Bearer: con el mismo código, «Mi cuenta» no podía
+// distinguirlos y a quien se le había caducado la sesión le decía que su contraseña
+// no era correcta, y la reescribía hasta el 429. El estado sigue siendo 401 y el
+// mensaje el mismo: quien solo mira el estado no nota nada.
+var (
+	errContrasenaIncorrecta = httpx.ErrUnauthorized.WithCode("wrong_password").
+				WithMessage("The current password is not correct.")
+	errPruebaDelSegundoFactor = httpx.ErrUnauthorized.WithCode("mfa_not_verified").
+					WithMessage("Your identity could not be verified.")
+)
+
+// Cada negativa de la seguridad de la cuenta lleva su código (D25). Con los de httpx
+// el mismo `conflict` era «ya está activa» al empezar el TOTP, «no hay alta en curso»
+// al confirmarlo y «no está activa» al apagarlo, y «Mi cuenta» tenía que saber qué
+// significaba en cada ruta copiando el mapa a mano de estos handlers. Con un código
+// por motivo, la prueba `codigosDeSytueId.test.ts` de «Mi cuenta» une los de aquí con
+// los que la web traduce, y falla si uno de los dos lados se queda atrás.
+//
+// El estado y el mensaje no cambian: quien solo los mira (ninguna app nativa lee
+// estos códigos) sigue igual.
+var (
+	errTOTPYaActivo = httpx.ErrConflict.WithCode("totp_already_on").
+			WithMessage("App verification is already on; turn it off before setting it up again.")
+	errTOTPSinAlta = httpx.ErrConflict.WithCode("totp_no_setup").
+			WithMessage("There is no verification setup in progress. Start again.")
+	errTOTPCodigoMal = httpx.ErrBadRequest.WithCode("totp_code_wrong").
+				WithMessage("That code is not correct. Check your device clock and try again.")
+	errTOTPNoActivo = httpx.ErrConflict.WithCode("totp_not_on").
+			WithMessage("App verification is not on.")
+	errContrasenaPocoVariada = httpx.ErrBadRequest.WithCode("password_complexity").
+					WithMessage("The password must include letters and at least one number.")
+	errContrasenaDebil = httpx.ErrBadRequest.WithCode("password_weak").
+				WithMessage("The password is shorter than the required minimum and must differ from the current one.")
+	// errExigidoPorLaOrganizacion: apagar el último segundo paso (el TOTP o la última
+	// passkey) a quien una política de su organización se lo exige (apagarSeNiega).
+	// Lo leen también las apps nativas, que enseñan el mensaje tal cual: dice la salida.
+	errExigidoPorLaOrganizacion = httpx.ErrConflict.WithCode("mfa_required_by_org").
+					WithMessage("Your organization requires two-step verification, so you must keep a way to complete it. Set up an authenticator app or add another passkey first.")
+)
 
 // changeUserPassword es el núcleo del cambio de contraseña, compartido por el
 // endpoint JSON (/api/v1/me/password) y el formulario de /account. Verifica la
@@ -34,41 +78,42 @@ var errWrongCurrentPassword = errors.New("id: contraseña actual incorrecta")
 // la MISMA transacción revoca sesiones y refresh tokens para invalidar cualquier
 // credencial robada (modelo Okta). keepSessionID != "" conserva esa sesión (el
 // dispositivo desde el que se cambia, caso navegador); "" revoca TODAS (caso API
-// bearer, sin sesión de navegador asociada). Devuelve cuántas sesiones cerró.
-func (s *Server) changeUserPassword(r *http.Request, userID, current, newPassword, keepSessionID string) (int, error) {
+// bearer, sin sesión de navegador asociada). Devuelve cuántas sesiones cerró y el
+// hash que puso, con el que se guarda después el sobre de la contraseña nueva
+// (guardarSobreDeContrasena): si otro cambio llega entretanto, ese sobre no vale.
+func (s *Server) changeUserPassword(r *http.Request, userID, current, newPassword, keepSessionID string) (revoked int, hash string, err error) {
 	ctx := r.Context()
 	user, err := s.store.GetUserByID(ctx, userID)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	// Sin hash (cuenta solo-SSO/MFA) no hay "contraseña actual" que cambiar.
 	if user.PasswordHash == "" {
-		return 0, errWrongCurrentPassword
+		return 0, "", errWrongCurrentPassword
 	}
 	ok, err := domain.VerifyPassword(current, user.PasswordHash)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	if !ok {
-		return 0, errWrongCurrentPassword
+		return 0, "", errWrongCurrentPassword
 	}
 	policy, err := s.store.EffectivePasswordPolicyForUser(ctx, userID)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	if err := domain.ValidatePassword(policy, newPassword); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	// La nueva debe diferir de la actual (higiene básica; ambas son entradas del
 	// propio usuario, no hay canal de temporización que proteger).
 	if newPassword == current {
-		return 0, domain.ErrWeakPassword
+		return 0, "", domain.ErrWeakPassword
 	}
-	hash, err := domain.HashPassword(newPassword)
+	hash, err = domain.HashPassword(newPassword)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
-	var revoked int
 	err = s.store.InTx(ctx, func(q pg.Querier) error {
 		if e := s.store.SetPassword(ctx, q, userID, hash); e != nil {
 			return e
@@ -81,7 +126,10 @@ func (s *Server) changeUserPassword(r *http.Request, userID, current, newPasswor
 		}
 		return e
 	})
-	return revoked, err
+	if err != nil {
+		return 0, "", err
+	}
+	return revoked, hash, nil
 }
 
 type changePasswordRequest struct {
@@ -107,7 +155,7 @@ func (s *Server) handleMePassword(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, err)
 		return
 	}
-	revoked, err := s.changeUserPassword(r, c.Subject, req.CurrentPassword, req.NewPassword, "")
+	revoked, hash, err := s.changeUserPassword(r, c.Subject, req.CurrentPassword, req.NewPassword, "")
 	if err != nil {
 		httpx.Fail(w, r, mapPasswordErr(err))
 		if errors.Is(err, errWrongCurrentPassword) {
@@ -116,7 +164,7 @@ func (s *Server) handleMePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = s.store.Audit(r.Context(), nil, auditEntry(c.Subject, c.Tenant, "user.password.changed", "", r))
-	s.guardarSobreDeContrasena(r, c.Subject, c.Tenant, req.UnlockEnvelope)
+	s.guardarSobreDeContrasena(r, c.Subject, c.Tenant, req.UnlockEnvelope, store.VigenciaDeContrasena{Hash: hash})
 	s.avisarSeguridad(r.Context(), c.Tenant, c.Subject, "security.password.changed", nil)
 	httpx.JSON(w, r, http.StatusOK, map[string]any{"sessions_revoked": revoked})
 }
@@ -191,14 +239,16 @@ var errSegundoFactorReautenticar = httpx.ErrForbidden.WithCode("mfa_reauth").
 // y los formularios de /account. Confirmar el TOTP tiene el margen del alta
 // (identificadoParaAcabarElAlta).
 //
-// Por qué. El paso del segundo factor (/login/mfa) abre una sesión NUEVA, con
-// `auth_time` de ahora y `mfa`, probando solo el código: es el step-up de la consola
-// y del Acceso Condicional sobre la sesión que ya hay. Con una sesión vieja robada
-// el código se conseguía sin tenerlo: se activaba un TOTP propio, o se sacaban
-// códigos de recuperación nuevos, que ese paso acepta. Con esa sesión fresca se
-// registraba una passkey, se empezaba de cero o se borraba la cuenta: la frescura
-// se fabricaba sin volver a identificarse. Ahora conseguir el código pide lo mismo
-// que lo que protege.
+// Por qué. El paso del segundo factor (/login/mfa) abre una sesión NUEVA con `mfa`
+// probando solo el código: es el step-up de la consola y del Acceso Condicional
+// sobre la sesión que ya hay. Con una sesión vieja robada el código se conseguía
+// sin tenerlo: se activaba un TOTP propio, o se sacaban códigos de recuperación
+// nuevos, que ese paso acepta. Hasta la mig 0132 esa sesión salía además con
+// `auth_time` de ahora, y con ella se registraba una passkey, se empezaba de cero
+// o se borraba la cuenta: la frescura se fabricaba sin volver a identificarse.
+// Ahora el paso conserva el `auth_time` de su origen (sesionTrasElCodigo), y
+// conseguir el código pide lo mismo que lo que protege: las dos cosas a la vez,
+// para que un fallo en una no reabra el camino.
 //
 // Solo FRESCURA, como las passkeys (verjaPasskeys): quien no tiene segundo factor
 // tiene que poder activar el primero justo después de entrar, y volver a entrar
@@ -244,7 +294,7 @@ func (s *Server) handleMFATOTPEnroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := s.store.GetTOTPSecret(r.Context(), user.ID); err == nil {
-		httpx.Fail(w, r, httpx.ErrConflict.WithMessage("App verification is already on; turn it off before setting it up again."))
+		httpx.Fail(w, r, errTOTPYaActivo)
 		return
 	} else if !errors.Is(err, domain.ErrNotFound) {
 		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
@@ -307,7 +357,7 @@ func (s *Server) handleMFATOTPConfirm(w http.ResponseWriter, r *http.Request) {
 	secret, err := s.store.GetPendingTOTPSecret(r.Context(), c.Subject)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			httpx.Fail(w, r, httpx.ErrConflict.WithMessage("There is no verification setup in progress. Start again."))
+			httpx.Fail(w, r, errTOTPSinAlta)
 			return
 		}
 		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
@@ -315,10 +365,10 @@ func (s *Server) handleMFATOTPConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	if !totp.Validate(secret, req.Code, time.Now()) {
 		_ = s.store.Audit(r.Context(), nil, auditEntry(c.Subject, c.Tenant, "mfa.totp.confirm_failed", "", r))
-		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("That code is not correct. Check your device clock and try again."))
+		httpx.Fail(w, r, errTOTPCodigoMal)
 		return
 	}
-	codes, err := s.activateTOTP(r, c.Subject)
+	codes, sustituidos, err := s.activateTOTP(r, c.Subject)
 	if err != nil {
 		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 		return
@@ -327,19 +377,41 @@ func (s *Server) handleMFATOTPConfirm(w http.ResponseWriter, r *http.Request) {
 	s.avisarSeguridad(r.Context(), c.Tenant, c.Subject, "security.mfa.enabled", nil)
 	// Los códigos de recuperación se devuelven UNA vez (el llamante los muestra y no
 	// vuelven a poder consultarse: solo se guarda su hash).
-	httpx.JSON(w, r, http.StatusOK, map[string]any{"mfa_enabled": true, "recovery_codes": codes})
+	httpx.JSON(w, r, http.StatusOK, respuestaTOTPActivada(codes, sustituidos))
+}
+
+// respuestaTOTPActivada es la respuesta de la confirmación del TOTP. Con
+// `replaced_recovery_codes` dice que el lote nuevo SUSTITUYE a uno que ya había:
+// el de la primera passkey de una cuenta SSO (D4), que la persona pudo imprimir y
+// guardar. Sin decirlo, esos códigos dejaban de valer en silencio y se descubría
+// al ir a usarlos, que es justo cuando ya no queda otra forma de entrar.
+func respuestaTOTPActivada(codes []string, sustituidos bool) map[string]any {
+	out := map[string]any{"mfa_enabled": true, "recovery_codes": codes}
+	if sustituidos {
+		out["replaced_recovery_codes"] = true
+	}
+	return out
 }
 
 // activateTOTP marca confirmado el enrolamiento, eleva mfa_enabled y genera el lote
 // de códigos de recuperación (de un solo uso), todo en una tx. Devuelve los códigos
-// en claro para mostrarlos UNA sola vez (solo se persiste su hash). Compartido por
-// el endpoint JSON y el formulario de /account.
-func (s *Server) activateTOTP(r *http.Request, userID string) ([]string, error) {
+// en claro para mostrarlos UNA sola vez (solo se persiste su hash), y si sustituyen
+// a otros que ya había. Compartido por el endpoint JSON y el formulario de /account.
+//
+// Los que ya había son los de la primera passkey de una cuenta SSO (D4): el lote
+// es uno por cuenta y el nuevo los borra. Se cuentan antes de la tx porque solo
+// deciden un aviso; una carrera con otra alta a la vez dejaría sin aviso, no sin
+// códigos.
+func (s *Server) activateTOTP(r *http.Request, userID string) ([]string, bool, error) {
 	display, hashes, err := domain.NewRecoveryCodes()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	ctx := r.Context()
+	previos, err := s.store.CountRecoveryCodes(ctx, userID)
+	if err != nil {
+		return nil, false, err
+	}
 	err = s.store.InTx(ctx, func(q pg.Querier) error {
 		if _, e := s.store.ConfirmTOTPSecret(ctx, q, userID); e != nil {
 			return e
@@ -350,9 +422,9 @@ func (s *Server) activateTOTP(r *http.Request, userID string) ([]string, error) 
 		return s.store.InsertRecoveryCodes(ctx, q, userID, hashes)
 	})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return display, nil
+	return display, previos > 0, nil
 }
 
 // consumeRecoveryCode intenta gastar (un solo uso, atómico) un código de
@@ -393,7 +465,7 @@ func (s *Server) handleMFARecoveryRegenerate(w http.ResponseWriter, r *http.Requ
 	}
 	if _, err := s.store.GetTOTPSecret(r.Context(), c.Subject); err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			httpx.Fail(w, r, httpx.ErrConflict.WithMessage("App verification is not on."))
+			httpx.Fail(w, r, errTOTPNoActivo)
 			return
 		}
 		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
@@ -416,8 +488,8 @@ type totpDisableRequest struct {
 // handleMFATOTPDisable — DELETE /api/v1/me/mfa/totp — desactiva el TOTP exigiendo
 // una prueba de identidad: un código TOTP vigente O la contraseña de la cuenta
 // (evita que una sesión secuestrada apague el segundo factor sin más). Solo baja
-// mfa_enabled si NO quedan passkeys WebAuthn (que también elevan el login); si las
-// hay, se conserva el step-up.
+// mfa_enabled si NO quedan passkeys WebAuthn (que también cumplen el segundo paso);
+// si las hay, se conserva, y la respuesta lo dice (`mfa_enabled`).
 func (s *Server) handleMFATOTPDisable(w http.ResponseWriter, r *http.Request) {
 	c, ok := claimsFrom(r.Context())
 	if !ok {
@@ -437,7 +509,7 @@ func (s *Server) handleMFATOTPDisable(w http.ResponseWriter, r *http.Request) {
 	secret, err := s.store.GetTOTPSecret(r.Context(), user.ID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			httpx.Fail(w, r, httpx.ErrConflict.WithMessage("App verification is not on."))
+			httpx.Fail(w, r, errTOTPNoActivo)
 			return
 		}
 		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
@@ -445,16 +517,23 @@ func (s *Server) handleMFATOTPDisable(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.verifyTOTPDisable(user, secret, req) {
 		_ = s.store.Audit(r.Context(), nil, auditEntry(user.ID, c.Tenant, "mfa.totp.disable_failed", "", r))
-		httpx.Fail(w, r, httpx.ErrUnauthorized.WithMessage("Your identity could not be verified."))
+		httpx.Fail(w, r, errPruebaDelSegundoFactor)
 		return
 	}
-	if err := s.disableTOTP(r, user.ID); err != nil {
+	sigue, err := s.disableTOTP(r, user.ID)
+	if errors.Is(err, errSegundoPasoObligatorio) {
+		httpx.Fail(w, r, errExigidoPorLaOrganizacion)
+		return
+	}
+	if err != nil {
 		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 		return
 	}
 	_ = s.store.Audit(r.Context(), nil, auditEntry(user.ID, c.Tenant, "mfa.totp.disabled", "", r))
-	s.avisarSeguridad(r.Context(), c.Tenant, user.ID, "security.mfa.disabled", nil)
-	httpx.JSON(w, r, http.StatusOK, map[string]any{"mfa_enabled": false})
+	if !sigue {
+		s.avisarSeguridad(r.Context(), c.Tenant, user.ID, "security.mfa.disabled", nil)
+	}
+	httpx.JSON(w, r, http.StatusOK, map[string]any{"mfa_enabled": sigue})
 }
 
 // verifyTOTPDisable confirma la identidad para desactivar el TOTP: un código
@@ -471,15 +550,24 @@ func (s *Server) verifyTOTPDisable(user domain.User, secret []byte, req totpDisa
 	return false
 }
 
-// disableTOTP borra el secreto TOTP y baja mfa_enabled en una tx. Hoy el step-up
-// del login SOLO valida TOTP (la ceremonia de login WebAuthn es follow-up): dejar
-// mfa_enabled=true sin secreto TOTP dejaría al usuario sin poder superar el segundo
-// paso (lockout), por eso se baja siempre.
-// ponytail: cuando exista el login por passkey, recomputar mfa_enabled = "queda
-// algún factor" (TOTP o WebAuthn) en vez de bajarlo incondicionalmente.
-func (s *Server) disableTOTP(r *http.Request, userID string) error {
+// disableTOTP borra el secreto TOTP y sus códigos de recuperación y deja mfa_enabled
+// en lo que queda (store.RecalcularSegundoPaso), en una tx. Devuelve si el segundo
+// paso sigue encendido. Si lo apagaría a quien su organización se lo exige, no hace
+// nada y devuelve errSegundoPasoObligatorio (apagarSeNiega).
+//
+// Antes lo bajaba siempre, de cuando el paso del login solo aceptaba el código: hoy
+// acepta también cualquier passkey (passkeyBlockHTML), así que quien tenía passkeys
+// las seguía teniendo pero entraba sin segundo paso, y la tarjeta le decía que ya no
+// tenía la verificación activada. Dejarlo encendido sin nada detrás sería el paso
+// imposible, y eso es lo que el recálculo no permite.
+func (s *Server) disableTOTP(r *http.Request, userID string) (bool, error) {
 	ctx := r.Context()
-	return s.store.InTx(ctx, func(q pg.Querier) error {
+	var sigue bool
+	err := s.store.InTx(ctx, func(q pg.Querier) error {
+		antes, e := s.store.BloquearFactores(ctx, q, userID)
+		if e != nil {
+			return e
+		}
 		if e := s.store.DeleteTOTPSecret(ctx, q, userID); e != nil {
 			return e
 		}
@@ -488,30 +576,41 @@ func (s *Server) disableTOTP(r *http.Request, userID string) error {
 		if e := s.store.DeleteRecoveryCodes(ctx, q, userID); e != nil {
 			return e
 		}
-		return s.store.SetMFAEnabled(ctx, q, userID, false)
+		f, e := s.store.RecalcularSegundoPaso(ctx, q, userID)
+		if e != nil {
+			return e
+		}
+		if e := apagarSeNiega(antes, f, func() (bool, error) { return s.segundoPasoExigido(ctx, userID) }); e != nil {
+			return e
+		}
+		sigue = f.SegundoPaso()
+		return nil
 	})
+	return sigue, err
 }
 
-// passwordErrMsg da un mensaje HTML del error de política, distinguiendo el
-// requisito incumplido sin filtrar la contraseña. Usado por los flujos HTML de
-// invitación y reset.
-func passwordErrMsg(err error) string {
+// passwordErrMsg da el aviso del error de política en el idioma de la persona,
+// distinguiendo el requisito incumplido sin filtrar la contraseña. Usado por los
+// flujos HTML de invitación y reset. Antes devolvía uno en inglés y otro en
+// castellano, fuera cual fuera el idioma de la página.
+func passwordErrMsg(loc string, err error) string {
 	if errors.Is(err, domain.ErrPasswordComplexity) {
-		return "The password must include letters and at least one number."
+		return i18n.T(loc, "password.complexity")
 	}
-	return "La contraseña no cumple la longitud mínima requerida."
+	return i18n.T(loc, "password.too_short")
 }
 
 // mapPasswordErr traduce los errores del cambio/reset de contraseña a HTTP. La
-// contraseña actual incorrecta es 401 con mensaje genérico; la política, 400.
+// contraseña actual incorrecta es 401 con su código (errContrasenaIncorrecta); la
+// política, 400 con el suyo (errContrasenaPocoVariada, errContrasenaDebil).
 func mapPasswordErr(err error) error {
 	switch {
 	case errors.Is(err, errWrongCurrentPassword):
-		return httpx.ErrUnauthorized.WithMessage("The current password is not correct.")
+		return errContrasenaIncorrecta
 	case errors.Is(err, domain.ErrPasswordComplexity):
-		return httpx.ErrBadRequest.WithMessage("The password must include letters and at least one number.")
+		return errContrasenaPocoVariada
 	case errors.Is(err, domain.ErrWeakPassword):
-		return httpx.ErrBadRequest.WithMessage("The password is shorter than the required minimum and must differ from the current one.")
+		return errContrasenaDebil
 	default:
 		return mapDomainErr(err)
 	}

@@ -42,7 +42,7 @@ func TestSizingAlertDedupeIntegration(t *testing.T) {
 	ctx := context.Background()
 
 	acme := tenantCtx("acme")
-	p := seedProject(t, acme, st, "tienda")
+	p := seedProject(acme, t, st, "tienda")
 	const sinEnfriamiento = time.Duration(0)
 
 	t.Run("el primer aviso se emite", func(t *testing.T) {
@@ -93,7 +93,7 @@ func TestSizingAlertDedupeIntegration(t *testing.T) {
 
 	t.Run("cada proyecto tiene su propio aviso", func(t *testing.T) {
 		otra := tenantCtx("otra")
-		po := seedProject(t, otra, st, "blog")
+		po := seedProject(otra, t, st, "blog")
 		sent, err := st.PublishSizingAlert(ctx, "otra", po.ID, sinEnfriamiento, aviso("standard", "basic"))
 		if err != nil {
 			t.Fatalf("PublishSizingAlert(otro proyecto): %v", err)
@@ -107,7 +107,7 @@ func TestSizingAlertDedupeIntegration(t *testing.T) {
 	// INSERT ... ON CONFLICT, varias verían «aún no avisado» y el cliente recibiría
 	// un webhook por réplica.
 	t.Run("con 8 réplicas simultáneas solo una emite", func(t *testing.T) {
-		pc := seedProject(t, acme, st, "carrera")
+		pc := seedProject(acme, t, st, "carrera")
 		const replicas = 8
 		var wg sync.WaitGroup
 		results := make([]bool, replicas)
@@ -161,7 +161,7 @@ func TestListSizingCandidatesIntegration(t *testing.T) {
 	ctx := context.Background()
 
 	acme := tenantCtx("acme")
-	p := seedProject(t, acme, st, "tienda")
+	p := seedProject(acme, t, st, "tienda")
 	base := time.Date(2026, 7, 29, 10, 0, 0, 0, time.UTC)
 	desde := base.Add(-time.Hour)
 
@@ -205,7 +205,7 @@ func TestListSizingCandidatesIntegration(t *testing.T) {
 	// El barrido es cross-tenant a propósito (política de mantenimiento): un
 	// evaluador por inquilino no escalaría.
 	otra := tenantCtx("otra")
-	po := seedProject(t, otra, st, "blog")
+	po := seedProject(otra, t, st, "blog")
 	muestrear(po.ID, "otra", domain.MinSamplesForAdvice+1)
 	got, err = st.ListSizingCandidates(ctx, desde, 100)
 	if err != nil {

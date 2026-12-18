@@ -47,6 +47,40 @@ export const bg: AppCatalog<typeof en> = {
   'gestion.bajas.reactivar':
     'Спрян е: активирайте го отново в директорията, за да върнете достъпа.',
   'gestion.bajas.fallo': 'Акаунтът не можа да се възстанови',
+  'gestion.retenidas.titulo': 'Задържани приложения на хора, които са напуснали',
+  'gestion.retenidas.ayuda':
+    'Когато някой е преместил приложение в личния си трезор, копието на данните му в него на сървъра е замразено. Ако човекът вече не е тук, за да го освободи, можете да го върнете към данните на сървъра. Mail никога не се освобождава оттук.',
+  'gestion.retenidas.personales':
+    '{drive} и {hub} принадлежат на човека: тук могат да се освободят само когато акаунтът вече не може да се върне.',
+  'gestion.retenidas.situacion.former_member': 'Вече не е член',
+  'gestion.retenidas.situacion.deleted': 'Акаунтът е изтрит',
+  'gestion.retenidas.situacion.erasing': 'Акаунтът се изтрива',
+  'gestion.retenidas.situacion.closed': 'Акаунтът е закрит',
+  'gestion.retenidas.situacion.restorable': 'Закрит, още може да се възстанови',
+  'gestion.retenidas.situacion.unknown': 'Непознат акаунт',
+  'gestion.retenidas.desde': 'замразено от {when}',
+  'gestion.retenidas.noSoltable': 'не може да се освободи оттук',
+  'gestion.retenidas.salio': 'Напусна организацията {when}.',
+  'gestion.retenidas.salioAntes': 'Напусна организацията преди {date}.',
+  'gestion.retenidas.gracia':
+    'Ако лицето се върне преди {date}, ще намери приложенията си такива, каквито ги е оставило. Освобождаването сега не чака този ден и не може да бъде отменено.',
+  'gestion.retenidas.soltar': 'Освобождаване',
+  'gestion.retenidas.confirmarTitulo':
+    'Да се върнат ли приложенията на {name} към данните на сървъра?',
+  'gestion.retenidas.confirmar':
+    'Връщат се към данните на сървъра такива, каквито са били при замразяването: {products}. Човекът получава известие, ако акаунтът му още е отворен и принадлежи към друга организация.',
+  'gestion.retenidas.entiendo': 'Разбирам, че се губи написаното само в трезора след замразяването',
+  'gestion.retenidas.resultado.released': 'Отново към данните на сървъра: {products}',
+  'gestion.retenidas.resultado.stale':
+    'Променено след зареждането на списъка; нищо не е направено: {products}',
+  'gestion.retenidas.resultado.not_releasable': 'Не може да се освободи за този акаунт: {products}',
+  'gestion.retenidas.resultado.merging':
+    'Организацията се обединява; нищо не е освободено. Опитайте отново, когато приключи: {products}',
+  'gestion.retenidas.resultado.error': 'Не можа да се освободи; опитайте отново: {products}',
+  'gestion.retenidas.nada': 'Този човек вече няма нищо задържано тук',
+  'gestion.retenidas.esMiembro': 'Отново е член: само той може да освободи приложенията си',
+  'gestion.retenidas.fallo':
+    'Освобождаването не завърши: проверете в списъка какво остава задържано.',
   'gestion.directorio.exportar': 'Експорт в CSV',
   'gestion.dispositivos.buscar': 'Търсене на човек, устройство или IP',
   'gestion.dispositivos.confianza': 'Филтриране по доверие',
@@ -82,6 +116,8 @@ export const bg: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'акаунтът е закрит',
   'gestion.lote.codigo.last_owner': 'последният собственик на организацията',
   'gestion.lote.codigo.last_admin': 'последният администратор на организацията',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'Rooms не го потвърди; нищо не е променено, опитайте отново, когато Rooms се върне',
   'gestion.lote.codigo.error': 'неочаквана грешка; опитайте отново',
   'gestion.lote.seleccionarVisibles': 'Избор на всички видими ({count})',
   'gestion.lote.recortado':

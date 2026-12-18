@@ -20,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/fallo"
 	"git.sytue.eu/sytue/one/apps/nucleo/mail/limits"
+	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/filesdk"
@@ -64,6 +65,10 @@ type Config struct {
 	MaxMessageBytes     int64 // authenticated capability; historical import may need a larger explicit limit
 	Submission          api.PrivateMailSubmissionTransport
 	AuthorizeSubmission func(context.Context) error
+	// EnviosSinTerminar pregunta a services/mail qué envíos de la fuente retenida no
+	// estaban terminados al congelar (retained_outbound.go, soloSinTerminar). Sin él, o
+	// si no contesta lo que cuadra, «Del servidor, sin enviar» lee los metadatos de todos.
+	EnviosSinTerminar func(context.Context) (model.EnviosSinTerminar, error)
 	// DestinoPropio es el destino de publicación de la bóveda que abre este
 	// repositorio, y solo si lo abre con la autoridad de la bóveda
 	// (mail/application). Sin él (Matrix, o la bóveda no lo pudo dar) no se cancela
@@ -81,10 +86,16 @@ type Repository struct {
 	readers       map[*bodyReader]struct{}
 	// documentos: lo ya leído del almacén, para no pedirlo en cada listado.
 	documentos documentos
+	// recibo: el recibo de la importación ya leído, que en una cuenta grande es un
+	// fichero y documentos no lo recuerda (reciboRecordado).
+	recibo reciboRecordado
 	// catalogo es el de la última operación (bajo mu). La siguiente lo vuelve a cargar
 	// entero —el historial se recorre siempre—, pero no valida ni descodifica otra vez
 	// las entradas que siguen siendo las mismas (LoadAtomicCatalogFrom). Solo se lee.
 	catalogo storage.AtomicCatalogSnapshot
+	// sinPedir: los envíos retenidos que el relevo acaba de decir que no conoce
+	// (retained_outbound.go). Con su propio cerrojo: se consulta sin mu.
+	sinPedir sinPedirEnElRelevo
 }
 
 type header struct {
@@ -145,8 +156,12 @@ func (r *Repository) Close() {
 	for reader := range readers {
 		_ = reader.Close()
 	}
-	r.documentos.vaciar()
 	r.gate.Close()
+	// Después de esperar a lo que estaba en marcha: la lista de lo retenido lee
+	// documentos sin r.mu (retenidosPendientes), y uno que acabara tarde los dejaba
+	// recordados en un repositorio ya cerrado.
+	r.documentos.vaciar()
+	r.recibo.olvidar()
 }
 
 func (r *Repository) Initialize(parent context.Context) error {
@@ -280,16 +295,32 @@ func (r *Repository) loadImportReceipt(ctx context.Context, s storage.AtomicCata
 	if len(versions) != 1 {
 		return ImportReceipt{}, fallo.En("recibos_varios", ErrConflict)
 	}
+	// El recibo no cambia en su referencia: el ya leído y entendido no se baja otra vez
+	// (reciboRecordado). Lo que sí se mira cada vez es cuál es la cabeza del catálogo.
+	clave, recordable := claveDeRecibo(versions[0])
+	if recordable {
+		if receipt, ok := r.recibo.leer(clave); ok && r.reciboDeLaEpoca(receipt) {
+			return receipt, nil
+		}
+	}
 	value, err := r.readDocument(ctx, versions[0])
 	if err != nil {
 		return ImportReceipt{}, err
 	}
 	defer clear(value)
 	var receipt ImportReceipt
-	if json.Unmarshal(value, &receipt) != nil || (receipt.Kind != migrationKind && receipt.Kind != migrationKindV2) || receipt.Epoch != r.cfg.MigrationState.Epoch || len(receipt.Records) == 0 {
+	if json.Unmarshal(value, &receipt) != nil || !r.reciboDeLaEpoca(receipt) {
 		return receipt, ErrNotReady
 	}
+	if recordable {
+		r.recibo.guardar(clave, receipt)
+	}
 	return receipt, nil
+}
+
+// reciboDeLaEpoca: un recibo que se entiende y es de la época de este repositorio.
+func (r *Repository) reciboDeLaEpoca(receipt ImportReceipt) bool {
+	return (receipt.Kind == migrationKind || receipt.Kind == migrationKindV2) && receipt.Epoch == r.cfg.MigrationState.Epoch && len(receipt.Records) > 0
 }
 
 func (r *Repository) receiptInventory(s storage.AtomicCatalogSnapshot, receipt ImportReceipt) ([]storage.ObjectVersion, map[storage.Reference]bool, map[string]bool, error) {

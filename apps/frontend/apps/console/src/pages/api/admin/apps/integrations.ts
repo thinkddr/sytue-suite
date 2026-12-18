@@ -13,6 +13,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession, type GuardOptions } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../server/rechazo-de-la-guarda.js';
 import {
   loadBuiltinIntegrations,
   setBuiltinIntegration,
@@ -32,16 +33,14 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx), ADMIN);
-  if (guard instanceof Response)
-    return json({ error: 'forbidden' }, guard.status === 403 ? 403 : 401);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const res = await loadBuiltinIntegrations(guard.session);
   return json({ live: res.live, items: res.data });
 };
 
 export const PUT: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx), ADMIN);
-  if (guard instanceof Response)
-    return json({ error: 'forbidden' }, guard.status === 403 ? 403 : 401);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const provider = new URL(ctx.request.url).searchParams.get('provider')?.trim() ?? '';
   const body = (await ctx.request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!provider || typeof body?.enabled !== 'boolean') return json({ error: 'bad_request' }, 400);

@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -176,6 +177,62 @@ func TestLaColaAvisaUnaVezDelRetraso(t *testing.T) {
 	}
 }
 
+// Un mensaje a dos dominios son dos filas en la cola, y su retraso es UN aviso que
+// nombra las dos direcciones (D22, H4); el aplazamiento de la otra fila no da un
+// segundo aviso. Antes llegaban dos avisos iguales, uno por dominio.
+func TestLaColaAvisaDelRetrasoUnaVezPorMensaje(t *testing.T) {
+	c := nuevaColaDePrueba(t)
+	sender, _ := emisorContraSMTPDePrueba(t, smtptest.Config{RCPT: func(string) string { return "451 4.7.0 greylisted, try again later" }})
+	q := NewQueueWorker(c.st, c.almacen, sender, slog.New(slog.DiscardHandler),
+		QueueConfig{BaseBackoff: time.Minute, DelayNoticeAfter: 4 * time.Hour})
+
+	// Las dos filas de un mensaje enviado hace 5 h, que el destino ya ha aplazado
+	// antes: como las deja Submit (una por dominio) tras unos cuantos intentos.
+	acta := c.encolar("Acta", 5*time.Hour, false, "bea@example.test")
+	var hermana uuid.UUID
+	if err := c.pool.InTenantTx(c.acme, func(tx pgx.Tx) error {
+		return tx.QueryRow(c.acme, `
+			INSERT INTO outbound (tenant, account_id, message_id, mail_from, recipients, blob_key, subject, auto_submitted, state, created_at)
+			SELECT tenant, account_id, message_id, mail_from, ARRAY['eva@otro.example.test'], blob_key, subject, auto_submitted, 'queued', created_at
+			FROM outbound WHERE tenant = 'acme' AND id = $1
+			RETURNING id`, acta).Scan(&hermana)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c.sql(`UPDATE outbound SET state = 'deferred', attempts = 3, last_error = 'todos los MX fallaron: SMTP error 451: greylisted', next_retry_at = now()
+		WHERE tenant = 'acme' AND id = ANY($1)`, []uuid.UUID{acta, hermana})
+
+	for vez := 1; vez <= 2; vez++ {
+		if n, err := q.drainBatch(context.Background()); err != nil || n != 1 {
+			t.Fatalf("intento %d: drainBatch = %d, %v", vez, n, err)
+		}
+	}
+	avisos := c.avisos()
+	if len(avisos) != 1 {
+		t.Fatalf("avisos de retraso en la Entrada de Ana: %d; quiero 1 por mensaje", len(avisos))
+	}
+	for _, quiero := range []string{
+		"Subject: Todavía no se ha entregado: Acta",
+		"Final-Recipient: rfc822; bea@example.test",
+		"Final-Recipient: rfc822; eva@otro.example.test",
+	} {
+		if !bytes.Contains(avisos[0], []byte(quiero)) {
+			t.Fatalf("el aviso de retraso no dice %q:\n%s", quiero, avisos[0])
+		}
+	}
+	// En el texto, en una sola línea de «Direcciones», con la fila que avisó delante;
+	// cuál de las dos se intenta antes no está fijado.
+	texto := enUnaLinea(string(avisos[0]))
+	if !strings.Contains(texto, "bea@example.test, eva@otro.example.test") && !strings.Contains(texto, "eva@otro.example.test, bea@example.test") {
+		t.Fatalf("el texto del aviso no nombra las dos direcciones juntas:\n%s", avisos[0])
+	}
+	for _, id := range []uuid.UUID{acta, hermana} {
+		if estado, _ := c.estado(id); estado != "deferred" {
+			t.Fatalf("la fila %s queda %s; quiero deferred, que se sigue intentando", id, estado)
+		}
+	}
+}
+
 // Al vencer el plazo, el rebote dice que quien lo iba a recibir espera a pasar su
 // correo a la bóveda solo si es verdad: el 450 4.2.1 lo dio nuestro MX a una cuenta
 // de esta instalación. El mismo 450 4.2.1 de un servidor de fuera rebota con el
@@ -211,10 +268,10 @@ func TestElReboteDiceQueQuienLoIbaARecibirEsperaLaBoveda(t *testing.T) {
 			deCarl = a
 		}
 	}
-	if !bytes.Contains(deBea, []byte("pendiente de pasarlo a la bóveda")) || !bytes.Contains(deBea, []byte("Status: 4.4.7")) {
+	if !strings.Contains(enUnaLinea(string(deBea)), "pendiente de pasarlo a la bóveda") || !bytes.Contains(deBea, []byte("Status: 4.4.7")) {
 		t.Fatalf("el rebote a Bea no dice que espera a pasar su correo a la bóveda:\n%s", deBea)
 	}
-	if bytes.Contains(deCarl, []byte("bóveda")) || !bytes.Contains(deCarl, []byte("lo ha ido\r\naplazando")) {
+	if bytes.Contains(deCarl, []byte("bóveda")) || !strings.Contains(enUnaLinea(string(deCarl)), "lo ha ido aplazando") {
 		t.Fatalf("el rebote a Carl, de fuera, no es el del plazo:\n%s", deCarl)
 	}
 }
@@ -254,8 +311,17 @@ func TestUnMensajeQueTumbaLaEntregaRebotaALaTercera(t *testing.T) {
 		}
 	}
 	avisos := c.avisos()
-	if len(avisos) != 1 || !bytes.Contains(avisos[0], []byte("se ha interrumpido 3 veces")) || !bytes.Contains(avisos[0], []byte("Adjunto enorme")) {
-		t.Fatalf("el aviso del mensaje envenenado no dice que se interrumpió 3 veces (%d avisos):\n%s", len(avisos), bytes.Join(avisos, []byte("\n---\n")))
+	if len(avisos) != 1 {
+		t.Fatalf("avisos en la Entrada de Ana: %d; quiero 1, el del mensaje envenenado", len(avisos))
+	}
+	// Desde que los avisos van en el idioma de la cuenta, el número va en la fila
+	// «Interrupciones» y no dentro de la frase, que tendría que concordar con él en
+	// 26 idiomas.
+	texto := enUnaLinea(textoParaLaPersona(avisos[0]))
+	for _, quiero := range []string{"se ha interrumpido una y otra vez", "Interrupciones: 3", "Adjunto enorme"} {
+		if !strings.Contains(texto, quiero) {
+			t.Fatalf("el aviso del mensaje envenenado no dice %q:\n%s", quiero, avisos[0])
+		}
 	}
 }
 
@@ -284,5 +350,32 @@ func TestLasRecogidasCuentanSoloLasSeguidas(t *testing.T) {
 	c.seQuedaAMedias(q, id)
 	if estado, recogidas := c.estado(id); estado != "deferred" || recogidas != 2 {
 		t.Fatalf("cuatro recogidas, pero no seguidas: la fila queda %s con %d recogidas; quiero deferred y 2", estado, recogidas)
+	}
+}
+
+// El aviso sale en el idioma de la cuenta que escribió (D22, H6): el que el último
+// envío apuntó en accounts.locale. El worker lo lee al resolver a Ana, en la misma
+// consulta, y la parte para los programas no cambia.
+func TestElAvisoDeLaColaSaleEnElIdiomaDeLaCuenta(t *testing.T) {
+	c := nuevaColaDePrueba(t)
+	if err := c.st.GuardarIdioma(c.acme, c.ana.ID, "de"); err != nil {
+		t.Fatal(err)
+	}
+	sender, _ := emisorContraSMTPDePrueba(t, smtptest.Config{RCPT: func(string) string { return "550 5.1.1 unknown recipient" }})
+	q := NewQueueWorker(c.st, c.almacen, sender, slog.New(slog.DiscardHandler), QueueConfig{BaseBackoff: time.Minute})
+
+	c.encolar("Protokoll", time.Minute, false, "bea@example.test")
+	if n, err := q.drainBatch(context.Background()); err != nil || n != 1 {
+		t.Fatalf("drainBatch = %d, %v", n, err)
+	}
+	avisos := c.avisos()
+	if len(avisos) != 1 {
+		t.Fatalf("avisos en la Entrada de Ana: %d; quiero 1", len(avisos))
+	}
+	texto := enUnaLinea(string(avisos[0]))
+	for _, quiero := range []string{"Subject: Zustellung nicht möglich: Protokoll", "Der Zielserver hat sie abgelehnt", "Betreff: Protokoll", "Grund:", "Action: failed", "Status: 5.1.1"} {
+		if !strings.Contains(texto, quiero) {
+			t.Fatalf("el aviso a una cuenta en alemán no dice %q:\n%s", quiero, avisos[0])
+		}
 	}
 }

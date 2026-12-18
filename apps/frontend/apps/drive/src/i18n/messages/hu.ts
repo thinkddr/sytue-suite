@@ -247,6 +247,7 @@ export const hu: AppCatalog<typeof en> = {
   'files.loadMore': 'Továbbiak betöltése',
   'files.loadMoreFailed': 'További fájlokat nem sikerült betölteni.',
   'files.retry': 'Újra',
+  'files.waiting.hide': 'Elrejtés',
   'files.refresh': 'Frissítés',
   'files.cancel': 'Mégse',
   'files.create': 'Létrehozás',

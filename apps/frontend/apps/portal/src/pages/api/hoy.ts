@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { CalendarClient, JmapClient, bearer, type Event, type Mailbox } from '@sytue/api-clients';
-import { serverEnv } from '@sytue/auth/server';
+import { respuestaSinSesion, serverEnv } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/auth';
 import { recortarAgenda, type EventoDeHoy } from '../../lib/hoy';
 
@@ -21,7 +21,7 @@ const JMAP_SESSION_URL = env.SYTUE_JMAP_SESSION_URL ?? 'https://mail.sytue.eu/.w
  */
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const from = ctx.url.searchParams.get('from') ?? '';
   const to = ctx.url.searchParams.get('to') ?? '';
   if (!esInstante(from) || !esInstante(to)) return json({ error: 'invalid_range' }, 400);

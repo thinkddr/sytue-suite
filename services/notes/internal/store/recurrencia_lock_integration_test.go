@@ -131,11 +131,11 @@ func TestUndoRepeatPreservesCopyMovedToAnotherNotebook(t *testing.T) {
 	if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: siBool(true)}); err != nil {
 		t.Fatal(err)
 	}
-	copy, err := st.RepetirAlCompletar(ctx, note.ID, now)
-	if err != nil || copy == nil {
-		t.Fatal("repeat", copy, err)
+	repeated, err := st.RepetirAlCompletar(ctx, note.ID, now)
+	if err != nil || repeated == nil {
+		t.Fatal("repeat", repeated, err)
 	}
-	if err := st.MoveNoteToNotebook(ctx, copy.ID, "ada", destination.ID); err != nil {
+	if err := st.MoveNoteToNotebook(ctx, repeated.ID, "ada", destination.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: siBool(false)}); err != nil {
@@ -146,7 +146,7 @@ func TestUndoRepeatPreservesCopyMovedToAnotherNotebook(t *testing.T) {
 		t.Fatal("removed a moved occurrence", removed, err)
 	}
 	got, err := st.ListNotes(ctx, destination.ID, "ada")
-	if err != nil || len(got) != 1 || got[0].ID != copy.ID {
+	if err != nil || len(got) != 1 || got[0].ID != repeated.ID {
 		t.Fatal("lost moved occurrence", got, err)
 	}
 }
@@ -179,9 +179,9 @@ func TestUndoRepeatRejectsChangedReferenceWhileWaiting(t *testing.T) {
 			if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: siBool(true)}); err != nil {
 				t.Fatal(err)
 			}
-			copy, err := st.RepetirAlCompletar(ctx, note.ID, now)
-			if err != nil || copy == nil {
-				t.Fatal("repeat", copy, err)
+			repeated, err := st.RepetirAlCompletar(ctx, note.ID, now)
+			if err != nil || repeated == nil {
+				t.Fatal("repeat", repeated, err)
 			}
 			if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: siBool(false)}); err != nil {
 				t.Fatal(err)
@@ -229,15 +229,15 @@ func TestUndoRepeatRejectsChangedReferenceWhileWaiting(t *testing.T) {
 			if err := db.MarkWriteTransaction(ctx, write); err != nil {
 				t.Fatal(err)
 			}
-			wanted := copy.ID
+			wanted := repeated.ID
 			switch change {
 			case "reference":
 				wanted = uuid.New()
 				_, err = write.Exec(ctx, `UPDATE notes SET data=jsonb_set(data,'{repeated_into}',to_jsonb($2::text)) WHERE id=$1`, note.ID, wanted.String())
 			case "move":
-				_, err = write.Exec(ctx, `UPDATE notes SET notebook_id=$2 WHERE id=$1`, copy.ID, destination.ID)
+				_, err = write.Exec(ctx, `UPDATE notes SET notebook_id=$2 WHERE id=$1`, repeated.ID, destination.ID)
 			case "delete":
-				_, err = write.Exec(ctx, `DELETE FROM notes WHERE id=$1`, copy.ID)
+				_, err = write.Exec(ctx, `DELETE FROM notes WHERE id=$1`, repeated.ID)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -299,11 +299,11 @@ func TestUndoAndEditCopyCompleteInBothNotebookOrders(t *testing.T) {
 			if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: siBool(true)}); err != nil {
 				t.Fatal(err)
 			}
-			copy, err := st.RepetirAlCompletar(ctx, note.ID, now)
-			if err != nil || copy == nil {
-				t.Fatal("repeat", copy, err)
+			repeated, err := st.RepetirAlCompletar(ctx, note.ID, now)
+			if err != nil || repeated == nil {
+				t.Fatal("repeat", repeated, err)
 			}
-			if err := st.MoveNoteToNotebook(ctx, copy.ID, "ada", second.ID); err != nil {
+			if err := st.MoveNoteToNotebook(ctx, repeated.ID, "ada", second.ID); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := st.UpdateNote(ctx, note.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "original", Checked: siBool(false)}); err != nil {
@@ -332,7 +332,7 @@ func TestUndoAndEditCopyCompleteInBothNotebookOrders(t *testing.T) {
 			}
 			edited := make(chan error, 1)
 			go func() {
-				_, err := st.UpdateNote(ctx, copy.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "edited"})
+				_, err := st.UpdateNote(ctx, repeated.ID, "ada", domain.NoteInput{Kind: domain.KindTodo, Title: "edited"})
 				edited <- err
 			}()
 			if err := waitBlockedCount(ctx, block, blocker, 1, ""); err != nil {
@@ -367,7 +367,7 @@ func TestUndoAndEditCopyCompleteInBothNotebookOrders(t *testing.T) {
 				t.Fatal(ctx.Err())
 			}
 			got, err := st.ListNotes(ctx, second.ID, "ada")
-			if err != nil || len(got) != 1 || got[0].ID != copy.ID || got[0].Title != "edited" {
+			if err != nil || len(got) != 1 || got[0].ID != repeated.ID || got[0].Title != "edited" {
 				t.Fatal("edited copy lost", got, err)
 			}
 		})

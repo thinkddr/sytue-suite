@@ -20,6 +20,7 @@
  * llega al cliente y no se guarda nada — se dibuja y se devuelve.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext, driveClientFor, driveFetch, docsBaseUrl } from '../../lib/auth';
 
 export const prerender = false;
@@ -38,7 +39,7 @@ const MAX_PAGINAS = 5;
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let path = '';
   let paginas = '';
@@ -77,12 +78,12 @@ export const POST: APIRoute = async (ctx) => {
   if (share) {
     const qs = subpath ? `?subpath=${encodeURIComponent(subpath)}` : '';
     const res = await driveFetch(ctx, `/api/v1/shared/${encodeURIComponent(share)}/content${qs}`);
-    if (!res) return json({ error: 'unauthenticated' }, 401);
+    if (!res) return respuestaSinSesion();
     if (!res.ok) return json({ error: 'download_failed' }, res.status >= 500 ? 502 : res.status);
     original = await res.blob();
   } else {
     const client = await driveClientFor(ctx);
-    if (!client) return json({ error: 'unauthenticated' }, 401);
+    if (!client) return respuestaSinSesion();
     try {
       original = await client.download(path);
     } catch {

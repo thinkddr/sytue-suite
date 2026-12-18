@@ -10,7 +10,6 @@ export function PrivateNotesApp(props: ComponentProps<typeof NotesApp>): JSX.Ele
       tenant={props.user.tenant}
       locale={props.locale}
       product="notes"
-      deviceName="Sytue Notepads · Web"
     >
       <NotesApp {...props} />
     </MatrixStorageGate>

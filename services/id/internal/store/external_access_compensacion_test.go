@@ -30,6 +30,9 @@ type bdFalsa struct {
 	outbox bool
 	// anonimizar es el UPDATE con el que PurgarCuentaPropia anonimizó la ficha.
 	anonimizar string
+	// estado es el de la cuenta que lee suspendExternalAccount con la fila
+	// bloqueada. Vacío: activa si vigentes, suspendida si no.
+	estado domain.Status
 }
 
 // eventoFalso es un cambio de acceso publicado en el outbox, con su tipo.
@@ -72,6 +75,8 @@ func (t *txFalsa) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 	case strings.Contains(sql, "nextval('matrix_access_version_seq')"):
 		t.bd.version++
 		return filaFalsa{t.bd.version}
+	case strings.Contains(sql, "SELECT status FROM users"):
+		return filaFalsa{t.bd.estadoDeLaCuenta()}
 	case strings.Contains(sql, "status='active'"):
 		// La compensación mira, con el cerrojo tomado, si sigue vigente.
 		return filaFalsa{t.bd.vigentes}
@@ -81,6 +86,16 @@ func (t *txFalsa) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 		return filaFalsa{t.bd.outbox}
 	}
 	panic("consulta inesperada: " + sql)
+}
+
+func (b *bdFalsa) estadoDeLaCuenta() domain.Status {
+	switch {
+	case b.estado != "":
+		return b.estado
+	case b.vigentes:
+		return domain.StatusActive
+	}
+	return domain.StatusSuspended
 }
 
 // Query no devuelve filas: lo justo para que la purga siga adelante (no hay
@@ -103,6 +118,8 @@ func (f filaFalsa) Scan(dest ...any) error {
 		*d = f.v.(int64)
 	case *string:
 		*d = f.v.(string)
+	case *domain.Status:
+		*d = f.v.(domain.Status)
 	case *bool:
 		*d = f.v.(bool)
 	default:

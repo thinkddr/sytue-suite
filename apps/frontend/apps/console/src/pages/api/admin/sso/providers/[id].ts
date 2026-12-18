@@ -13,6 +13,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../../server/rechazo-de-la-guarda.js';
 import { deleteSsoProvider, proxyStatus, updateSsoProvider } from '../../../../../lib/admin.js';
 import type { SsoProviderInput } from '../../../../../lib/types.js';
 
@@ -25,16 +26,12 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function guardStatus(s: number): Response {
-  return json({ error: s === 403 ? 'forbidden' : 'unauthenticated' }, s === 403 ? 403 : 401);
-}
-
 export const PATCH: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx), {
     roles: ['admin', 'owner'],
     perms: ['sso.manage'],
   });
-  if (guard instanceof Response) return guardStatus(guard.status);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const id = ctx.params.id ?? '';
   const body = (await ctx.request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return json({ error: 'bad_request' }, 400);
@@ -77,7 +74,7 @@ export const DELETE: APIRoute = async (ctx) => {
     roles: ['admin', 'owner'],
     perms: ['sso.manage'],
   });
-  if (guard instanceof Response) return guardStatus(guard.status);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const id = ctx.params.id ?? '';
   try {
     await deleteSsoProvider(guard.session, id);

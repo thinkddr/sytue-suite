@@ -362,6 +362,7 @@ func (a *API) Mount(r chi.Router, verifier *authn.Verifier) {
 			ar.Get("/private-storage/migration", a.privateStorageState)
 			ar.Post("/private-storage/migration", a.beginPrivateStorage)
 			ar.Get("/private-storage/migration/{epoch}/rows", a.privateStoragePage)
+			ar.Get("/private-storage/migration/{epoch}/unfinished-outbound", a.privateStorageUnfinishedOutbound)
 			ar.Get("/private-storage/migration/{epoch}/source/{kind}/{source}", a.privateStorageBody)
 			ar.Get("/messages/search", a.searchMessages)
 			// «Trae tus datos»: un .eml por petición, al buzón en claro o sellado para

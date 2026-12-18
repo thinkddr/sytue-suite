@@ -1,0 +1,25 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- LA PURGA VE Y BORRA LA ENTRADA PRIVADA DE CALENDAR (tanda 9, 2026-12-14).
+--
+-- Las nueve tablas private_ingress_* (0018, 0020 y 0022 a 0026, con la DDL
+-- compartida del Hub y de Mail) solo las ve su dueña, y su guardián rechaza todo
+-- DELETE. La purga del tenant (pg.PurgarTenant) arma la llave común de la entrada,
+-- pero sin la puerta en esta base no abría nada: las recorría con la fusión
+-- apagada, contaba cero y daba la base por vacía. Las claves públicas, los
+-- aparatos y lo que se inscribió en `legacy` mientras Calendar montaba su entrada
+-- sobrevivían a la organización. Y la supresión de una persona no tenía forma de
+-- borrar los suyos.
+--
+-- La pieza común (platform/pkg/pg/private_ingress_purge_v1.sql), la misma que
+-- expanden la 0021 del Hub y la 0047 de Mail, deja verlas y borrarlas a quien arma
+-- su llave —la purga del tenant, para todo el tenant; la supresión, para una
+-- persona en el producto `calendar`— y a nadie más, y solo con el tenant abierto en
+-- la admisión de ámbito. Lo que quede bajo el nombre retirado del origen de una
+-- fusión, o con una fusión en curso, sigue retenido con su motivo
+-- («private_ingress_purge_scope_not_open»). Las políticas nuevas solo dejan leer y
+-- borrar: nadie gana una escritura que no tuviera.
+--
+-- Antes de tocar nada en cada tabla, la pieza comprueba que sus guardianes siguen
+-- como los dejó la DDL compartida (si no, para la migración) y que ninguna se queda
+-- sin guardián de borrado.
+-- sytue:private-ingress-purge-v1

@@ -5,7 +5,6 @@ package merge
 
 import (
 	"errors"
-	"io/fs"
 	"slices"
 	"testing"
 
@@ -13,21 +12,7 @@ import (
 
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/platform/pkg/pgtest"
-	analyticsdb "git.sytue.eu/sytue/one/services/analytics/db"
-	basesdb "git.sytue.eu/sytue/one/services/bases/db"
-	calendardb "git.sytue.eu/sytue/one/services/calendar/db"
-	castdb "git.sytue.eu/sytue/one/services/cast/db"
-	clouddb "git.sytue.eu/sytue/one/services/cloud/db"
-	contactsdb "git.sytue.eu/sytue/one/services/contacts/db"
-	docsdb "git.sytue.eu/sytue/one/services/docs/db"
 	drivedb "git.sytue.eu/sytue/one/services/drive/db"
-	hubdb "git.sytue.eu/sytue/one/services/hub/db"
-	integrationsdb "git.sytue.eu/sytue/one/services/integrations/db"
-	maildb "git.sytue.eu/sytue/one/services/mail/db"
-	notesdb "git.sytue.eu/sytue/one/services/notes/db"
-	pagesdb "git.sytue.eu/sytue/one/services/pages/db"
-	roomsdb "git.sytue.eu/sytue/one/services/rooms/db"
-	erpdb "git.sytue.eu/sytue/one/services/syerp/db"
 	photosdb "git.sytue.eu/sytue/one/services/syphotos/db"
 )
 
@@ -41,19 +26,7 @@ import (
 // Sin la 0017 del Hub sale en rojo con «Missing [private_ingress_actions
 // private_ingress_devices private_ingress_key_plans private_ingress_tasks]».
 func TestScopeAdmissionCoversEveryRetainedScopeInEveryMergeService(t *testing.T) {
-	schemas := map[string]struct {
-		fs  fs.FS
-		dir string
-	}{
-		"mail": {maildb.Migrations, maildb.MigrationsDir}, "drive": {drivedb.Migrations, drivedb.MigrationsDir},
-		"docs": {docsdb.Migrations, docsdb.MigrationsDir}, "calendar": {calendardb.Migrations, calendardb.MigrationsDir},
-		"contacts": {contactsdb.Migrations, contactsdb.MigrationsDir}, "rooms": {roomsdb.Migrations, roomsdb.MigrationsDir},
-		"hub": {hubdb.Migrations, hubdb.MigrationsDir}, "integrations": {integrationsdb.Migrations, integrationsdb.MigrationsDir},
-		"cloud": {clouddb.Migrations, clouddb.MigrationsDir}, "analytics": {analyticsdb.Migrations, analyticsdb.MigrationsDir},
-		"notes": {notesdb.Migrations, notesdb.MigrationsDir}, "syphotos": {photosdb.Migrations, photosdb.MigrationsDir},
-		"syerp": {erpdb.Migrations, erpdb.MigrationsDir}, "cast": {castdb.Migrations, castdb.MigrationsDir},
-		"pages": {pagesdb.Migrations, pagesdb.MigrationsDir}, "bases": {basesdb.Migrations, basesdb.MigrationsDir},
-	}
+	schemas := esquemasDeServicios
 	// Los que guardan una fuente privada o datos ligados al ámbito. Que uno deje de
 	// tenerlos es una pérdida de marcadores, no una limpieza.
 	retained := map[string]bool{

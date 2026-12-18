@@ -257,6 +257,7 @@ export const mt: AppCatalog<typeof en> = {
   'files.loadMore': 'Illowdja aktar',
   'files.loadMoreFailed': 'Ma setgħux jiġu llowdjati aktar fajls.',
   'files.retry': "Erġa' pprova",
+  'files.waiting.hide': 'Aħbi',
   'files.refresh': 'Aġġorna',
   'files.cancel': 'Ikkanċella',
   'files.create': 'Oħloq',

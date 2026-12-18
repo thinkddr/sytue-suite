@@ -79,8 +79,32 @@ function parts(path: string): string[] {
 }
 
 /** Per-presenter data port. Unsupported content operations never reach a BFF. */
+/** Un fichero que una fusión dejó sin subir y la carpeta en que se pidió subirlo. */
+export type SubidaEnEspera = {
+  readonly base: string;
+  readonly entry: { readonly file: File; readonly dir: string };
+};
 export class PrivateDriveBrowser {
   readonly api: DriveBrowserAPI;
+  /**
+   * Lo que una fusión de la organización dejó sin subir, esperando a que la persona lo
+   * reintente cuando acabe (la franja de `PrivateFileBrowser`). Vive aquí, con la
+   * bóveda abierta, y no en el explorador: el explorador se vuelve a montar en cada
+   * clic del menú (`key` de Shell), y lo que esperaba desaparecía sin decir nada al ir
+   * a Recientes y volver. Con la bóveda cerrada se va con ella: los originales siguen
+   * en el disco, y el que chocó con la fusión, en el diario de la bóveda.
+   */
+  get subidasEnEspera(): readonly SubidaEnEspera[] {
+    return this.enEspera;
+  }
+  /** Cambia lo que espera y devuelve cómo queda (para volver a pintar la franja). */
+  cambiarSubidasEnEspera(
+    cambio: (antes: readonly SubidaEnEspera[]) => readonly SubidaEnEspera[],
+  ): readonly SubidaEnEspera[] {
+    this.enEspera = cambio(this.enEspera);
+    return this.enEspera;
+  }
+  private enEspera: readonly SubidaEnEspera[] = [];
   private readonly lifetime = new AbortController();
   private readonly urls = new Set<string>();
   private readonly signal: AbortSignal;

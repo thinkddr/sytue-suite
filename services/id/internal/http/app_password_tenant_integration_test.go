@@ -152,7 +152,7 @@ func TestAppPasswordTenantMigracionLegacy(t *testing.T) {
 	// Las políticas de RLS de 0127 leen app_passwords.org_id: para volver al esquema
 	// de antes de 0119 hay que quitarlas primero, en el orden en que se bajaría de
 	// verdad, y ponerlas de nuevo al final. Antes que 0127 bajan las que usan sus
-	// funciones de ámbito en sus propias políticas (0129 y 0130).
+	// funciones de ámbito en sus propias políticas (0129, 0130 y 0133).
 	migracion := func(nombre string) {
 		t.Helper()
 		sql, err := db.Migrations.ReadFile("migrations/" + nombre)
@@ -163,6 +163,7 @@ func TestAppPasswordTenantMigracionLegacy(t *testing.T) {
 			t.Fatalf("%s: %v", nombre, err)
 		}
 	}
+	migracion("0133_salidas_de_membresia.down.sql")
 	migracion("0130_solicitudes_rgpd.down.sql")
 	migracion("0129_purga_de_tenants.down.sql")
 	migracion("0127_rls_ambito_declarado.down.sql")
@@ -176,6 +177,7 @@ func TestAppPasswordTenantMigracionLegacy(t *testing.T) {
 	migracion("0127_rls_ambito_declarado.up.sql")
 	migracion("0129_purga_de_tenants.up.sql")
 	migracion("0130_solicitudes_rgpd.up.sql")
+	migracion("0133_salidas_de_membresia.up.sql")
 	if rr, out := l.canjearAppPassword(t, single.Email, "legacy-"+single.ID, false); rr.Code != http.StatusOK || out["tenant"] != a.Slug {
 		t.Fatalf("legacy inequívoca: %d %v", rr.Code, out)
 	}
@@ -224,6 +226,30 @@ func TestAppPasswordTenantFormularioYPerfilApple(t *testing.T) {
 	for _, row := range rows {
 		if row.OrgID != b.ID || row.Tenant != b.Slug {
 			t.Fatalf("%s ligada a otra org: %+v", row.Label, row)
+		}
+	}
+}
+
+// La verificación de una contraseña de aplicación devuelve el idioma que la persona
+// guardó en su perfil (users.locale), que Sytue Mail apunta al enviar por SMTP para
+// escribirle en él los avisos de su cola (ADR 0087, D22). Lee el de la base, no uno
+// fijo: se cambia el perfil y la siguiente verificación dice el nuevo.
+func TestAppPasswordVerificadaDiceElIdiomaDelPerfil(t *testing.T) {
+	l := newLiveServer(t)
+	org := l.orgAppPassword(t, "password-idioma")
+	u := l.addMember(t, org, "idioma@id.test", domain.RoleMember)
+	rr, out := l.do(t, http.MethodPost, "/api/v1/me/app-passwords", l.token(t, u.ID, org.Slug, nil), map[string]string{"label": "Thunderbird"})
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("alta: %d %s", rr.Code, rr.Body)
+	}
+	password, _ := out["password"].(string)
+	for _, idioma := range []string{"de", "fr"} {
+		if _, err := l.st.SetProfile(l.ctx, nil, u.ID, domain.ProfileEdit{Name: u.Name, Locale: idioma}); err != nil {
+			t.Fatal(err)
+		}
+		rr, verificada := l.canjearAppPassword(t, u.Email, password, false)
+		if rr.Code != http.StatusOK || verificada["locale"] != idioma {
+			t.Fatalf("con el perfil en %q la verificación dice %d %v", idioma, rr.Code, verificada)
 		}
 	}
 }

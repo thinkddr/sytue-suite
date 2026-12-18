@@ -92,7 +92,7 @@ func TestLosEnvoltoriosVanPorCuentaYRetiranLaCustodiaConKEK(t *testing.T) {
 	}); err != nil || visible != 0 {
 		t.Fatalf("fuera de mantenimiento se ven %d filas (%v)", visible, err)
 	}
-	if err := st.ApplyMatrixAccountAccess(acme, "alice", "deleted", 1, func(context.Context) error { return nil }); err != nil {
+	if err := st.ApplyMatrixAccountAccess(acme, "alice", "deleted", 1, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	for _, account := range []store.MatrixRecoveryAccount{rooms, drive} {

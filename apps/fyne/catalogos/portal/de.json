@@ -173,6 +173,8 @@
   "devices.platform.thunderbird.body": "Es konfiguriert sich allein aus Ihrer Adresse; Kalender und Kontakte kommen dazu.",
   "devices.platform.thunderbird.note": "Windows, Mac oder Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Erneut anmelden",
+  "devices.reauth.body": "Dabei wird ein neues App-Passwort erstellt, und das können Sie nur in den ersten fünf Minuten nach der Anmeldung. Melden Sie sich erneut an und versuchen Sie es noch einmal.",
   "devices.retry": "Erneut versuchen",
   "devices.step1.description": "Wählen Sie eines aus. Bei mehreren wiederholen Sie den Assistenten für jedes.",
   "devices.step1.heading": "Wo möchten Sie Ihr Sytue-Konto?",

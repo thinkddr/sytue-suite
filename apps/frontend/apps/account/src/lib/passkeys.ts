@@ -24,7 +24,7 @@ function aBuffer(s: string): ArrayBuffer {
 }
 
 import { paginaDeLaPasskeyNueva } from './desbloqueo.js';
-import { pideVolverAEntrar } from './volverAEntrar.js';
+import { pideVolverAEntrar, sesionCaida } from '@sytue/auth';
 
 /** ArrayBuffer → base64url (lo que devuelve el autenticador). */
 function aBase64Url(buf: ArrayBuffer): string {
@@ -47,7 +47,19 @@ export type FalloPasskey =
    * Repetirlo no lo arregla: hay que volver a entrar, y la tarjeta lo ofrece.
    */
   | 'reautenticar'
+  /**
+   * La sesión se ha caído (401 sin sesión, `sesionCaida`): tampoco es «no se ha
+   * podido», es volver a entrar, y la tarjeta lo dice arriba como en lo demás (D25).
+   */
+  | 'sesion'
   | 'error';
+
+/** Por qué contestó mal Sytue ID al alta: lo que se arregla volviendo a entrar, o no. */
+async function falloDelServicio(res: Response): Promise<FalloPasskey> {
+  if (await pideVolverAEntrar(res)) return 'reautenticar';
+  if (await sesionCaida(res)) return 'sesion';
+  return 'error';
+}
 
 /**
  * El alta salió bien, pero hay algo que decir (D4). `sin_prf`: el autenticador (o el
@@ -55,6 +67,31 @@ export type FalloPasskey =
  * datos cifrados, ni ahora ni en su primer uso.
  */
 export type AvisoPasskey = 'sin_prf';
+
+/**
+ * D4: la primera passkey de una cuenta que entra por el SSO trae códigos de
+ * recuperación en la respuesta del alta (codigosConLaPrimeraPasskey en Sytue ID), y no
+ * se vuelven a ver: el servicio solo guarda su hash, y sin aplicación de autenticación
+ * no se pueden pedir otros. Por eso el alta no se va a Sytue ID con ellos en el aire:
+ * los devuelve con lo que habría hecho, y la tarjeta los enseña antes.
+ */
+export interface CodigosDelAlta {
+  codigos: string[];
+  /** `sin_prf` si la passkey no abrirá los datos cifrados, como el alta sin códigos. */
+  aviso: AvisoPasskey | null;
+  /** La página de Sytue ID que le hace su sobre (con PRF), a la que se sigue después. */
+  destino: string | null;
+}
+
+/** Lo que devuelve el alta: un fallo, un aviso, los códigos o `null` si fue bien. */
+export type ResultadoAlta = FalloPasskey | AvisoPasskey | CodigosDelAlta | null;
+
+/** Los códigos de la respuesta del alta, si los trae; cualquier otra cosa, ninguno. */
+async function codigosDeLaRespuesta(res: Response): Promise<string[]> {
+  const cuerpo = (await res.json().catch(() => null)) as { recovery_codes?: unknown } | null;
+  const codigos = cuerpo?.recovery_codes;
+  return Array.isArray(codigos) ? codigos.filter((c): c is string => typeof c === 'string') : [];
+}
 
 export function soportaPasskeys(): boolean {
   return (
@@ -65,18 +102,19 @@ export function soportaPasskeys(): boolean {
 }
 
 /**
- * Da de alta una passkey. Devuelve `null` si fue bien, el motivo si no, o
- * `sin_prf` si se dio de alta pero no abrirá los datos cifrados.
+ * Da de alta una passkey. Devuelve `null` si fue bien, el motivo si no, `sin_prf` si
+ * se dio de alta pero no abrirá los datos cifrados, o los códigos de recuperación de
+ * la primera passkey de una cuenta SSO (CodigosDelAlta) sin haber salido de aquí.
  *
  * Los motivos se distinguen por el `name` de la excepción del navegador: sin eso,
  * cancelar el diálogo, tener la llave ya registrada y que fallara el servidor se
  * leen igual, y la persona no sabe si volver a intentarlo.
  */
-export async function altaPasskey(nombre: string): Promise<FalloPasskey | AvisoPasskey | null> {
+export async function altaPasskey(nombre: string): Promise<ResultadoAlta> {
   if (!soportaPasskeys()) return 'no_soportado';
   try {
     const res = await fetch('/api/passkeys/begin', { method: 'POST' });
-    if (!res.ok) return (await pideVolverAEntrar(res)) ? 'reautenticar' : 'error';
+    if (!res.ok) return falloDelServicio(res);
     const o = (await res.json()) as {
       challenge: string;
       rp: PublicKeyCredentialRpEntity;
@@ -128,15 +166,20 @@ export async function altaPasskey(nombre: string): Promise<FalloPasskey | AvisoP
       }),
     });
     // También aquí: el reto vive cinco minutos y la ventana puede vencer en medio.
-    if (!fin.ok) return (await pideVolverAEntrar(fin)) ? 'reautenticar' : 'error';
+    if (!fin.ok) return falloDelServicio(fin);
     // ADR 0085: una passkey con PRF desbloquea desde ya. Sytue ID le hace su sobre
     // en su página (pide la passkey una vez) y vuelve aquí.
     const extensiones = (cred.getClientExtensionResults?.() ?? {}) as {
       prf?: { enabled?: boolean };
     };
     // Sin PRF no hay sobre que hacerle: no viaja a ninguna parte, y se dice.
-    if (extensiones.prf?.enabled !== true) return 'sin_prf';
-    const destino = paginaDeLaPasskeyNueva(aBase64Url(cred.rawId), window.location.href);
+    const sinPrf = extensiones.prf?.enabled !== true;
+    const destino = sinPrf
+      ? null
+      : paginaDeLaPasskeyNueva(aBase64Url(cred.rawId), window.location.href);
+    const codigos = await codigosDeLaRespuesta(fin);
+    if (codigos.length > 0) return { codigos, aviso: sinPrf ? 'sin_prf' : null, destino };
+    if (sinPrf) return 'sin_prf';
     if (destino) window.location.assign(destino);
     return null;
   } catch (e) {

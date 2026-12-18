@@ -13,7 +13,7 @@
  * encima de ese tope habría que pedir por sub a Sytue ID.
  */
 import type { APIRoute } from 'astro';
-import { serverEnv } from '@sytue/auth/server';
+import { serverEnv, respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 
 export const prerender = false;
@@ -29,7 +29,7 @@ interface MiembroDelDirectorio {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const base = (serverEnv(import.meta.env).SYTUE_ID_BASE_URL ?? 'https://id.sytue.eu').replace(
     /\/$/,
     '',

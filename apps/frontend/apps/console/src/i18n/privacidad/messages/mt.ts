@@ -94,6 +94,9 @@ export const mt: AppCatalog<typeof en> = {
     'Il-kont jingħalaq minnufih u b’mod irriversibbli, u l-metodi tad-dħul tiegħu jitħassru. Fi ftit minuti l-profil isir anonimu u jitħassar dak li servizzi oħra jżommu dwar il-persuna. Dak li l-persuna ħolqot għall-organizzazzjoni (kaxxa postali, fajls, avvenimenti) jibqa’ tal-organizzazzjoni.',
   'privacidad.supresion.confirmar': 'Ikteb {correo} biex tikkonferma',
   'privacidad.supresion.iniciada': 'It-tħassir beda. Jintemm fi ftit minuti.',
+  'privacidad.supresion.roomsPendiente': 'It-tħassir beda. Rooms għadu ma kkonfermahx.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Is-sessjonijiet ta’ Rooms tal-persuna jibqgħu miftuħa sakemm Rooms jerġa’ jkun disponibbli; imbagħad jingħalqu u t-tħassir jintemm. Meta l-aċċess irid jinqata’ minnufih, issospendi l-kont qabel ma tħassru.',
   'privacidad.supresion.enCurso': 'It-tħassir għaddej.',
   'privacidad.supresion.hecha': 'Il-kont tħassar.',
   'privacidad.supresion.sinCuenta':

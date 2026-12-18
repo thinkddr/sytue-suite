@@ -178,6 +178,10 @@ type ResolvedAddress struct {
 	AccountID uuid.UUID
 	Subject   string
 	Address   string
+	// Locale es el idioma de la cuenta (accounts.locale, migración 0049): el que su
+	// persona eligió en Sytue ID, apuntado al enviar (GuardarIdioma). Vacío si no se
+	// sabe. Es el idioma de los avisos de la cola de salida.
+	Locale string
 }
 
 // LookupAddress resuelve una dirección (principal o alias) a su cuenta/tenant.
@@ -186,17 +190,35 @@ type ResolvedAddress struct {
 // PERMISSIVE cross-tenant, en lugar de depender de un rol BYPASSRLS. Devuelve
 // ErrNoSuchUser si no existe.
 func (s *Store) LookupAddress(ctx context.Context, address string) (ResolvedAddress, error) {
+	return s.lookupAddress(ctx, address, false)
+}
+
+// LookupRecipient es LookupAddress para quien RECIBE (el RCPT del MX y la entrega):
+// una cuenta suprimida (accounts.erased_at, mail 0047) es una dirección desconocida.
+// Sin esto, la cuenta que estaba congelada volvía a `legacy` con el primer correo
+// después de la supresión: se guardaba en claro y, con sus vacaciones activas,
+// contestaba con su dirección y su texto. Así quien escribe recibe un 550 y su aviso
+// de no entrega. Lo que envía la cuenta sigue resolviéndose con LookupAddress: si
+// el remitente pareciera desconocido, el envío intentaría aprovisionar otra cuenta
+// con la misma dirección.
+func (s *Store) LookupRecipient(ctx context.Context, address string) (ResolvedAddress, error) {
+	return s.lookupAddress(ctx, address, true)
+}
+
+// lookupAddress resuelve una dirección (principal o alias) a su cuenta; con
+// soloSinSuprimir, solo entre las cuentas que no se han suprimido.
+func (s *Store) lookupAddress(ctx context.Context, address string, soloSinSuprimir bool) (ResolvedAddress, error) {
 	var r ResolvedAddress
 	err := s.pool.InMaintenanceTx(ctx, func(tx pgx.Tx) error {
 		row := tx.QueryRow(ctx, `
-			SELECT a.tenant, a.id AS account_id, a.subject, u.addr FROM (
+			SELECT a.tenant, a.id AS account_id, a.subject, u.addr, a.locale FROM (
 				SELECT tenant, id AS account_id, lower(address) AS addr FROM accounts
 				UNION ALL
 				SELECT tenant, account_id, lower(address) AS addr FROM aliases
 			) u
 			JOIN accounts a ON a.tenant = u.tenant AND a.id = u.account_id
-			WHERE u.addr = lower($1) LIMIT 1`, address)
-		return row.Scan(&r.Tenant, &r.AccountID, &r.Subject, &r.Address)
+			WHERE u.addr = lower($1) AND (NOT $2::boolean OR a.erased_at IS NULL) LIMIT 1`, address, soloSinSuprimir)
+		return row.Scan(&r.Tenant, &r.AccountID, &r.Subject, &r.Address, &r.Locale)
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -205,6 +227,28 @@ func (s *Store) LookupAddress(ctx context.Context, address string) (ResolvedAddr
 		return ResolvedAddress{}, fmt.Errorf("store: lookup address: %w", err)
 	}
 	return r, nil
+}
+
+// GuardarIdioma apunta en la cuenta `accountID` el idioma que su persona eligió en
+// Sytue ID (accounts.locale, migración 0049), para que los avisos de la cola de
+// salida, que se escriben horas o días después sin ninguna petición delante, salgan
+// en ese idioma. Solo escribe si cambia: lo llama cada envío
+// (delivery.Outbound.prepare) solo cuando el idioma del token no es el guardado, y
+// así tampoco deja una tupla muerta si dos envíos se cruzan.
+//
+// Va en la transacción del tenant, como el resto de lo que escribe un envío. El
+// guardián de la bóveda deja cambiar esta columna en una cuenta congelada (no es
+// contenido privado, como la dirección o la cuota), así que no puede tumbar nada.
+func (s *Store) GuardarIdioma(ctx context.Context, accountID uuid.UUID, idioma string) error {
+	return s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `
+			UPDATE accounts SET locale = $2
+			WHERE tenant = current_setting('app.tenant', true) AND id = $1 AND locale IS DISTINCT FROM $2`,
+			accountID, idioma); err != nil {
+			return fmt.Errorf("store: guardar el idioma de la cuenta: %w", err)
+		}
+		return nil
+	})
 }
 
 // ---------------------------------------------------------------------------

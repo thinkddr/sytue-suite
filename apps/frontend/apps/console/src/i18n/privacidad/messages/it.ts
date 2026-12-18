@@ -94,6 +94,9 @@ export const it: AppCatalog<typeof en> = {
     "L'account viene chiuso subito, senza possibilità di ripristino, e i suoi metodi di accesso vengono eliminati. In pochi minuti il profilo viene anonimizzato e si elimina ciò che gli altri servizi conservano sulla persona. Ciò che la persona ha creato per l'organizzazione (casella di posta, file, eventi) resta all'organizzazione.",
   'privacidad.supresion.confirmar': 'Scrivi {correo} per confermare',
   'privacidad.supresion.iniciada': 'Cancellazione avviata. Termina in pochi minuti.',
+  'privacidad.supresion.roomsPendiente': 'Cancellazione avviata. Rooms non l’ha ancora confermata.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Le sessioni Rooms della persona restano aperte finché Rooms non torna disponibile; poi vengono chiuse e la cancellazione termina. Quando l’accesso va interrotto subito, sospendi l’account prima di cancellarlo.',
   'privacidad.supresion.enCurso': 'La cancellazione è in corso.',
   'privacidad.supresion.hecha': "L'account è stato cancellato.",
   'privacidad.supresion.sinCuenta':

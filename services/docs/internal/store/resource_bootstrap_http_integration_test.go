@@ -28,7 +28,7 @@ import (
 // Actual Docs Main mount + internal-only auth + SDK signature + shared Provider
 // + ORIGINAL normal-RLS source SQL. The public SDK registry/directory witness is
 // synthetic here; the production Rooms HTTP/Registry proof is separate.
-func exerciseOriginalBootstrapHTTP(t testing.TB, ctx context.Context, st *store.Store, want resource.BootstrapSourceSnapshot) {
+func exerciseOriginalBootstrapHTTP(ctx context.Context, t testing.TB, st *store.Store, want resource.BootstrapSourceSnapshot) {
 	t.Helper()
 	fixtureSecret := strings.Repeat("a", 64)
 	chain := matrixprooftest.NewUser(t, want.OwnerScope, "matrix.test", id.UserID("@sytue_"+want.OwnerScope.Subject+":matrix.test"), "DOCS_SOURCE_QUERY")

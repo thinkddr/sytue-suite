@@ -39,15 +39,17 @@ import type { ConsumerPrivateDrive } from '@sytue/offline/vault/drive';
 import { docsT, type DocsKey } from '../i18n';
 import { r } from '../lib/rutas';
 import { abrirRepositorioCifrado, driveEnBoveda } from '../editor/state/driveCifrado';
-import { abrirPdfDeBoveda, motivoFirmaLocal, type PdfDeBoveda } from './dispositivo/firmarEnBoveda';
+import { abrirPdfDeBoveda, type PdfDeBoveda } from './dispositivo/firmarEnBoveda';
 import { DocumentoPdf } from './dispositivo/pdfObjetos';
 import { motorDelNavegador, type MotorPdf } from './dispositivo/motorPdf';
 import { fuenteLocal, type FuenteLocal } from './dispositivo/fuenteLocal';
 import {
   DialogoFirmar,
-  MENSAJE_FIRMA_LOCAL,
+  FalloDeFirma,
+  avisoDeFirma,
   mensajeFirmado,
   rutaDelEstudio,
+  type AvisoDeFirma,
   type PdfProtegido,
 } from './FirmarEnDispositivo';
 import { ErrorPDF, pideCertificado, pideContrasena, type Contenido } from './api';
@@ -134,7 +136,7 @@ export function EstudioBoveda({
   const [sinMotor, setSinMotor] = useState(false);
   const [noEsta, setNoEsta] = useState(false);
   const [abriendo, setAbriendo] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<AvisoDeFirma | null>(null);
   const [firmando, setFirmando] = useState<Firmando | null>(null);
   const [hecho, setHecho] = useState<Hecho | null>(null);
   const [vida] = useState(() => new AbortController());
@@ -143,7 +145,7 @@ export function EstudioBoveda({
   // visor del navegador o lo que impide abrir el PDF, ya en pantalla. Sin ella, la puerta
   // de la bóveda esperaba 5 s.
   useEffect(() => {
-    if (visor !== null || noEsta || error !== '') marcarAppLista();
+    if (visor !== null || noEsta || error !== null) marcarAppLista();
   }, [visor, noEsta, error]);
   // Al salir se suelta la bóveda, el motor (su worker y su memoria) y lo que haya en claro.
   useEffect(
@@ -171,7 +173,7 @@ export function EstudioBoveda({
   const abrir = async () => {
     if (abriendo) return;
     setAbriendo(true);
-    setError('');
+    setError(null);
     setNoEsta(false);
     try {
       const d = await (
@@ -225,7 +227,8 @@ export function EstudioBoveda({
         // Sin motor, el visor del navegador: verlo, bajarlo y firmarlo. Si el motor
         // cargó pero no abre ESTE PDF (un formato raro), se dice eso; si no cargó, que
         // no hay motor.
-        if (e instanceof ErrorPDF) setError(mensajeDeError(e, t, 'pdf.error.open'));
+        if (e instanceof ErrorPDF)
+          setError({ texto: mensajeDeError(e, t, 'pdf.error.open'), fusion: false });
         else setSinMotor(true);
         const url = URL.createObjectURL(new Blob([datos], { type: 'application/pdf' }));
         const paginas = await DocumentoPdf.abrir(datos)
@@ -235,7 +238,7 @@ export function EstudioBoveda({
         setVisor({ pdf: elegido, datos, url, paginas });
       }
     } catch (e) {
-      if (!vida.signal.aborted) setError(t(MENSAJE_FIRMA_LOCAL[motivoFirmaLocal(e)]));
+      if (!vida.signal.aborted) setError(avisoDeFirma(t, e));
     } finally {
       setAbriendo(false);
     }
@@ -325,11 +328,7 @@ export function EstudioBoveda({
               </span>
             </FieldHint>
           )}
-          {error && (
-            <FieldHint tone="danger">
-              <span role="alert">{error}</span>
-            </FieldHint>
-          )}
+          <FalloDeFirma aviso={error} />
           {sinMotor && (
             <InlineHelp tone="warning" class="max-w-2xl" live="off">
               {t('pdf.vault.engineUnavailable')}

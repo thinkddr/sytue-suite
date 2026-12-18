@@ -44,6 +44,8 @@ export const sk: Catalog = {
     'Beriem na vedomie, že všetko zapísané po prechode na šifrovanie sa stratí',
   'vault.releaseSignIn': 'Na overenie totožnosti vás Sytue ID najprv požiada o nové prihlásenie.',
   'vault.releaseFailed': 'Návrat k údajom na serveri sa nepodaril. Skúste to znova.',
+  'vault.releaseMerging':
+    'Organizácia sa práve zlučuje. Skúste to znova, keď sa zlučovanie skončí.',
   'vault.retiredBody':
     'Údaje tejto aplikácie boli zašifrované v aplikácii pre počítač alebo mobil a aplikácie už toto šifrovanie nepoužívajú. Ak chcete pokračovať, vráťte sa ku kópii, ktorú si server v tej chvíli ponechal. Všetko, čo bolo zapísané neskôr na akomkoľvek zariadení, sa stratí a nedá sa obnoviť.',
   'vault.releaseElsewhere':
@@ -70,7 +72,12 @@ export const sk: Catalog = {
   'vault.releaseNotice':
     'Údaje tejto aplikácie boli zašifrované v aplikácii pre počítač alebo mobil a aplikácie už toto šifrovanie nepoužívajú. Tu vidíte kópiu, ktorú si server v tej chvíli ponechal. Ak ju chcete upravovať, vráťte sa k údajom na serveri.',
   'notifications.kind.security.storage.released': '{name}: návrat k vašim údajom na serveri',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: správa organizácie vrátila údaje na server',
   'vault.signInAgain': 'Znova sa prihlásiť do Sytue ID',
+  'vault.addPasskey': 'Pridať prístupový kľúč',
+  'vault.addPasskeyBody':
+    'Váš účet nemá heslo Sytue: vaše šifrované údaje otvára prístupový kľúč, ktorý to podporuje. Pridajte ho v prehliadači; kľúč tohto zariadenia (odtlačok prsta, tvár alebo zámka obrazovky) zvyčajne stačí. Keď skončíte, vrátite sa sem a vaše údaje sa otvoria.',
   'vault.empty': 'Vyprázdniť šifrované údaje',
   'vault.emptyTitle': 'Vyprázdniť šifrované údaje tejto aplikácie',
   'vault.emptyBody':
@@ -383,7 +390,7 @@ export const sk: Catalog = {
   'account.signOutPending.body':
     'Notepads má v tomto zariadení poznámky, ktoré ešte neboli nahraté ({count}). Odhlásením sa z neho vymažú.',
   'account.signOutPending.bodyMixed':
-    'V tomto zariadení sú zmeny, ktoré ešte neboli odoslané ({count}): poznámky z Notepads, e-maily vo fronte alebo nahrávania. „Nahrať a odhlásiť sa“ odošle len poznámky a nejde to, kým Notes žiada návrat k údajom na serveri: to treba najprv urobiť v Notes. Zvyšok sa odošle po otvorení jeho aplikácie s pripojením. Zahodením sa z tohto zariadenia vymaže všetko.',
+    'V tomto zariadení sú zmeny, ktoré ešte neboli odoslané ({count}): poznámky z Notepads, e-maily vo fronte alebo nahrávania. „Nahrať a odhlásiť sa“ odošle len poznámky a nejde to, kým Notes žiada návrat k údajom na serveri: to treba najprv urobiť v Notes. Zvyšok sa odošle po otvorení jeho aplikácie s pripojením. Zahodením sa tieto zmeny z tohto zariadenia vymažú; tie, ktoré uchováva iná aplikácia, v nej môžu zostať zašifrované, kým ich znova nepoužije.',
   'account.signOutPending.upload': 'Nahrať a odhlásiť sa',
   'account.signOutPending.discard': 'Zahodiť a odhlásiť sa',
   'presence.online': 'Online',

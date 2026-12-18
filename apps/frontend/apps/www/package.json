@@ -10,7 +10,7 @@
     "build": "astro build",
     "preview": "astro preview --port 4324",
     "test": "bun test",
-    "typecheck": "astro check && tsc -p tsconfig.json --noEmit"
+    "typecheck": "astro sync && tsc -p tsconfig.json --noEmit --runExternalCode"
   },
   "dependencies": {
     "@sytue/config": "workspace:*",
@@ -19,14 +19,14 @@
     "@astrojs/preact": "catalog:",
     "@astrojs/sitemap": "catalog:",
     "astro": "catalog:",
-    "preact": "10.29.8",
+    "preact": "catalog:",
     "sharp": "0.35.5"
   },
   "devDependencies": {
-    "@astrojs/check": "catalog:",
-    "@tailwindcss/vite": "4.3.3",
+    "@astrojs/ts-content-mapper": "catalog:",
+    "@tailwindcss/vite": "catalog:",
     "@types/node": "catalog:",
-    "tailwindcss": "4.3.3",
-    "typescript": "6.0.3"
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:"
   }
 }

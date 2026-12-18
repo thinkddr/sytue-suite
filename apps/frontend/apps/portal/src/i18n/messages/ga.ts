@@ -258,6 +258,9 @@ export const ga: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Níorbh fhéidir an pasfhocal aipe a chruthú',
   'devices.oneClick.failBody':
     'Bain triail eile as i gceann nóiméid. Is féidir leat ceann a chruthú i Mo chuntas freisin.',
+  'devices.reauth.body':
+    'Cruthaíonn sé seo pasfhocal aipe nua, agus ní féidir é sin a dhéanamh ach laistigh de chúig nóiméad ón logáil isteach. Logáil isteach arís agus bain triail eile as.',
+  'devices.reauth.action': 'Logáil isteach arís',
   'devices.oneClick.onceTitle': 'Cóipeáladh é. Ní thaispeántar é ach an uair seo',
   'devices.oneClick.onceBody':
     'Greamaigh é áit a n-iarrann an ríomhchlár an pasfhocal. Má chailleann tú é, cúlghair é i Mo chuntas agus cruthaigh ceann eile.',

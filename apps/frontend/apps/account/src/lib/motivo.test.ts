@@ -29,12 +29,12 @@ const negativa = (status: number, code: string, message: string): Response =>
   Response.json({ error: { code, message, params: {} }, request_id: 'r-1' }, { status });
 
 describe('el motivo de Sytue ID', () => {
-  const enroll: TextosDelServicio = { conflict: 'security.mfa.already_on' };
+  const enroll: TextosDelServicio = { totp_already_on: 'security.mfa.already_on' };
 
   test('se traduce por código, con el texto de ESA petición', async () => {
     const res = negativa(
       409,
-      'conflict',
+      'totp_already_on',
       'App verification is already on; turn it off before setting it up again.',
     );
     expect(await motivoDelServicio(res, t, enroll)).toBe(es['security.mfa.already_on']);
@@ -79,7 +79,12 @@ describe('el motivo de Sytue ID', () => {
       'security.mfa.code_wrong',
       'security.mfa.no_setup',
       'security.mfa.not_on',
-      'security.passkeys.only_factor',
+      'security.passkeys.only_way_in',
+      'security.passkeys.remove_last_confirm',
+      'security.mfa.passkeys_off_hint',
+      'security.mfa.disable_app_title',
+      'security.mfa.disable_warning_passkeys',
+      'security.session_expired',
     ] as const;
     for (const locale of LOCALES) {
       const tl = traductor(locale);

@@ -15,6 +15,7 @@
  * Astro (como /api/folders); es una mutación con cuerpo.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 import { toVersion, type RawVersion } from '../../lib/versions';
 
@@ -39,7 +40,7 @@ export const GET: APIRoute = async (ctx) => {
   const suffix = qs.toString() ? `?${qs}` : '';
 
   const res = await driveFetch(ctx, `/api/v1/files/${encodeURIComponent(id)}/versions${suffix}`);
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'versions_failed' }, res.status >= 500 ? 502 : res.status);
   const body = (await res.json()) as { versions?: RawVersion[]; next_cursor?: string };
   const versions = (body.versions ?? []).map(toVersion);
@@ -64,7 +65,7 @@ export const POST: APIRoute = async (ctx) => {
     `/api/v1/files/${encodeURIComponent(id)}/versions/${version}/restore`,
     { method: 'POST', headers: { 'content-type': 'application/json' } },
   );
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'restore_failed' }, res.status >= 500 ? 502 : res.status);
   // El cliente solo recarga la carpeta tras restaurar; el fichero devuelto no se usa.
   return json({ ok: true }, 200);

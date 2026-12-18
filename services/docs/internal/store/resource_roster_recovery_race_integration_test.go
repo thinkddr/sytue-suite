@@ -88,7 +88,7 @@ func prepareOriginalCaptureRecoveryCase(t *testing.T) originalCaptureRecoveryCas
 		t.Fatal(err)
 	}
 	currentB, _ := resourcetest.EnrolledSession(t, bChain, bLeaf)
-	cancellation := prepareOriginalCaptureBCancellation(t, ctx, capture, pending, currentB, bChain, source)
+	cancellation := prepareOriginalCaptureBCancellation(ctx, t, capture, pending, currentB, bChain, source)
 	return originalCaptureRecoveryCase{ctx: ctx, key: key, pending: pending, capture: capture, provider: provider, cancellation: cancellation, registry: registry, currentB: currentB, bChain: bChain, original: source, inspect: func(fn func(pgx.Tx) error) error { return h.Pool.InTenantTx(ctx, fn) }}
 }
 
@@ -147,7 +147,7 @@ func TestOfficeResourcePendingCaptureCurrentBCancelsAfterProducerRetirement(t *t
 	if err := c.pending.Revalidate(c.ctx); err == nil {
 		t.Fatal("fixture old producer did not retire")
 	}
-	cancellation := prepareOriginalCaptureBCancellation(t, c.ctx, c.capture, c.pending, c.currentB, c.bChain, c.original)
+	cancellation := prepareOriginalCaptureBCancellation(c.ctx, t, c.capture, c.pending, c.currentB, c.bChain, c.original)
 	if err := c.capture.CancelRecovered(c.ctx, cancellation); err != nil {
 		t.Fatal("current B required retired producer A to cancel pre-epoch capture", err)
 	}

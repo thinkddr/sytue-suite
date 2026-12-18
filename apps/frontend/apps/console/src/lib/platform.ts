@@ -73,6 +73,20 @@ export interface OrgMerge {
   status: 'pending' | 'running' | 'completed' | 'failed' | 'aborted';
   services: Record<string, string>;
   error: string;
+  /**
+   * Código de la causa de una fusión parada, cuando Sytue ID la conoce
+   * (`matrix_revocation_unconfirmed`: Rooms no confirmó al mover la identidad;
+   * `call_revocation_unconfirmed`: Rooms no confirmó el cierre de las llamadas).
+   * Opcional: un Sytue ID anterior no lo manda. Ver `motivoDeFusionParada`.
+   */
+  error_code?: string;
+  /**
+   * Por qué y cuándo se canceló (`aborted`, con `id cancel-merge`; migración 0136
+   * de Sytue ID). Opcionales: un Sytue ID anterior no los manda. Ver
+   * `motivoDeFusion`.
+   */
+  cancel_reason?: string;
+  cancelled_at?: string;
   requested_by: string;
   created_at: string;
 }
@@ -169,14 +183,17 @@ export async function platformFetch<T>(
       // «no puedes acceder» en vez del botón para elevarse.
       //
       // Se acepta también la forma plana porque el BFF reenvía así sus propios
-      // errores, y este módulo lo usan los dos caminos.
+      // errores, y este módulo lo usan los dos caminos. Y en la plana `error`
+      // puede ser una CADENA: el 409 `approval_required` («queda esperando a
+      // otra persona») lo es. Tomarla por el sobre perdía el código, y el panel
+      // enseñaba «No se pudo» de algo que sí se había pedido.
       const body = (await res.json().catch(() => ({}))) as {
-        error?: { code?: string; message?: string; params?: Record<string, unknown> };
+        error?: string | { code?: string; message?: string; params?: Record<string, unknown> };
         code?: string;
         message?: string;
         params?: Record<string, unknown>;
       };
-      const err = body.error ?? body;
+      const err = typeof body.error === 'object' && body.error !== null ? body.error : body;
       return {
         ok: false,
         status: res.status,

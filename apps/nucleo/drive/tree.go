@@ -56,7 +56,7 @@ func (r *Repository) resourceTree(ctx context.Context) (privateTree, error) {
 		}
 	}
 	if roots > 1 {
-		return privateTree{}, ErrConflict
+		return privateTree{}, ErrRootsConflict
 	}
 	if roots != 1 {
 		return privateTree{}, ErrSource

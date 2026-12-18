@@ -255,6 +255,7 @@ export const sl: AppCatalog<typeof en> = {
   'files.loadMore': 'Naloži več',
   'files.loadMoreFailed': 'Več datotek ni bilo mogoče naložiti.',
   'files.retry': 'Poskusi znova',
+  'files.waiting.hide': 'Skrij',
   'files.refresh': 'Osveži',
   'files.cancel': 'Prekliči',
   'files.create': 'Ustvari',

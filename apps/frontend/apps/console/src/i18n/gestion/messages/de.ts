@@ -47,6 +47,42 @@ export const de: AppCatalog<typeof en> = {
   'gestion.bajas.reactivar':
     'Es ist gesperrt: Reaktiviere es im Verzeichnis, um den Zugriff zurückzugeben.',
   'gestion.bajas.fallo': 'Das Konto konnte nicht wiederhergestellt werden',
+  'gestion.retenidas.titulo': 'Zurückgehaltene Apps ausgeschiedener Personen',
+  'gestion.retenidas.ayuda':
+    'Als jemand eine App in seinen privaten Tresor verschoben hat, wurde die Serverkopie seiner Daten darin eingefroren. Ist die Person nicht mehr da, um sie freizugeben, kannst du sie zu den Daten auf dem Server zurückführen. Mail wird hier nie freigegeben.',
+  'gestion.retenidas.personales':
+    '{drive} und {hub} gehören der Person: Sie können hier erst freigegeben werden, wenn das Konto nicht mehr zurückkommen kann.',
+  'gestion.retenidas.situacion.former_member': 'Kein Mitglied mehr',
+  'gestion.retenidas.situacion.deleted': 'Konto gelöscht',
+  'gestion.retenidas.situacion.erasing': 'Konto wird gelöscht',
+  'gestion.retenidas.situacion.closed': 'Konto geschlossen',
+  'gestion.retenidas.situacion.restorable': 'Geschlossen, noch wiederherstellbar',
+  'gestion.retenidas.situacion.unknown': 'Unbekanntes Konto',
+  'gestion.retenidas.desde': 'eingefroren seit {when}',
+  'gestion.retenidas.noSoltable': 'kann hier nicht freigegeben werden',
+  'gestion.retenidas.salio': 'Hat die Organisation {when} verlassen.',
+  'gestion.retenidas.salioAntes': 'Hat die Organisation vor dem {date} verlassen.',
+  'gestion.retenidas.gracia':
+    'Kommt die Person vor dem {date} zurück, findet sie ihre Apps so vor, wie sie sie verlassen hat. Eine Freigabe jetzt wartet nicht auf diesen Tag und lässt sich nicht rückgängig machen.',
+  'gestion.retenidas.soltar': 'Freigeben',
+  'gestion.retenidas.confirmarTitulo': 'Die Apps von {name} zu den Serverdaten zurückführen?',
+  'gestion.retenidas.confirmar':
+    'Sie kehren zu den Daten auf dem Server zurück, wie sie beim Einfrieren waren: {products}. Die Person wird benachrichtigt, wenn ihr Konto noch offen ist und sie einer anderen Organisation angehört.',
+  'gestion.retenidas.entiendo':
+    'Mir ist klar, dass verloren geht, was nach dem Einfrieren nur im Tresor geschrieben wurde',
+  'gestion.retenidas.resultado.released': 'Zurück bei den Serverdaten: {products}',
+  'gestion.retenidas.resultado.stale':
+    'Seit dem Laden der Liste geändert; nichts wurde getan: {products}',
+  'gestion.retenidas.resultado.not_releasable': 'Für dieses Konto nicht freigebbar: {products}',
+  'gestion.retenidas.resultado.merging':
+    'Die Organisation wird zusammengeführt; nichts wurde freigegeben. Versuche es erneut, wenn das abgeschlossen ist: {products}',
+  'gestion.retenidas.resultado.error':
+    'Konnte nicht freigegeben werden; versuche es erneut: {products}',
+  'gestion.retenidas.nada': 'Diese Person hat hier nichts mehr zurückgehalten',
+  'gestion.retenidas.esMiembro':
+    'Die Person ist wieder Mitglied: Nur sie selbst kann ihre Apps freigeben',
+  'gestion.retenidas.fallo':
+    'Die Freigabe wurde nicht abgeschlossen: Prüfe in der Liste, was noch zurückgehalten wird.',
   'gestion.directorio.exportar': 'CSV exportieren',
   'gestion.dispositivos.buscar': 'Person, Gerät oder IP suchen',
   'gestion.dispositivos.confianza': 'Nach Vertrauen filtern',
@@ -81,6 +117,8 @@ export const de: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'das Konto ist geschlossen',
   'gestion.lote.codigo.last_owner': 'letzter Eigentümer der Organisation',
   'gestion.lote.codigo.last_admin': 'letzter Administrator der Organisation',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'Rooms hat es nicht bestätigt; nichts geändert, erneut versuchen, wenn Rooms wieder da ist',
   'gestion.lote.codigo.error': 'unerwarteter Fehler; erneut versuchen',
   'gestion.lote.seleccionarVisibles': 'Alle sichtbaren auswählen ({count})',
   'gestion.lote.recortado':

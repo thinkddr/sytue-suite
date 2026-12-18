@@ -43,6 +43,8 @@ export const cs: Catalog = {
   'vault.releaseUnderstood': 'Beru na vědomí, že vše zapsané po přechodu na šifrování se ztratí',
   'vault.releaseSignIn': 'Pro ověření totožnosti vás Sytue ID nejprve požádá o nové přihlášení.',
   'vault.releaseFailed': 'Návrat k datům na serveru se nezdařil. Zkuste to prosím znovu.',
+  'vault.releaseMerging':
+    'Organizace se právě slučuje. Zkuste to prosím znovu, až sloučení skončí.',
   'vault.retiredBody':
     'Data této aplikace byla zašifrována v aplikaci pro počítač nebo mobil a aplikace už toto šifrování nepoužívají. Chcete-li pokračovat, vraťte se ke kopii, kterou si server v té chvíli ponechal. Vše, co bylo zapsáno později na jakémkoli zařízení, se ztratí a nelze to obnovit.',
   'vault.releaseElsewhere':
@@ -69,7 +71,12 @@ export const cs: Catalog = {
   'vault.releaseNotice':
     'Data této aplikace byla zašifrována v aplikaci pro počítač nebo mobil a aplikace už toto šifrování nepoužívají. Zde vidíte kopii, kterou si server v té chvíli ponechal. Chcete-li ji upravovat, vraťte se k datům na serveru.',
   'notifications.kind.security.storage.released': '{name}: návrat k vašim datům na serveru',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: správa organizace vrátila data na server',
   'vault.signInAgain': 'Znovu se přihlásit do Sytue ID',
+  'vault.addPasskey': 'Přidat přístupový klíč',
+  'vault.addPasskeyBody':
+    'Váš účet nemá heslo Sytue: vaše šifrovaná data otevírá přístupový klíč, který to podporuje. Přidejte ho v prohlížeči; klíč tohoto zařízení (otisk prstu, obličej nebo zámek obrazovky) obvykle stačí. Až skončíte, vrátíte se sem a vaše data se otevřou.',
   'vault.empty': 'Vyprázdnit šifrovaná data',
   'vault.emptyTitle': 'Vyprázdnit šifrovaná data této aplikace',
   'vault.emptyBody':
@@ -380,7 +387,7 @@ export const cs: Catalog = {
   'account.signOutPending.body':
     'Notepads má na tomto zařízení poznámky, které ještě nebyly nahrány ({count}). Odhlášením se z něj smažou.',
   'account.signOutPending.bodyMixed':
-    'Na tomto zařízení jsou změny, které ještě nebyly odeslány ({count}): poznámky z Notepads, e-maily ve frontě nebo nahrávání. „Nahrát a odhlásit se“ odešle jen poznámky a nejde to, dokud Notes žádá návrat k datům na serveru: to je třeba nejdřív udělat v Notes. Zbytek se odešle po otevření jeho aplikace s připojením. Zahozením se z tohoto zařízení smaže vše.',
+    'Na tomto zařízení jsou změny, které ještě nebyly odeslány ({count}): poznámky z Notepads, e-maily ve frontě nebo nahrávání. „Nahrát a odhlásit se“ odešle jen poznámky a nejde to, dokud Notes žádá návrat k datům na serveru: to je třeba nejdřív udělat v Notes. Zbytek se odešle po otevření jeho aplikace s připojením. Zahozením se tyto změny z tohoto zařízení smažou; ty, které uchovává jiná aplikace, v ní mohou zůstat zašifrované, dokud je znovu nepoužije.',
   'account.signOutPending.upload': 'Nahrát a odhlásit se',
   'account.signOutPending.discard': 'Zahodit a odhlásit se',
   'presence.online': 'Online',

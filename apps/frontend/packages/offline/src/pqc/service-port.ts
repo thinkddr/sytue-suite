@@ -48,6 +48,9 @@ const operations = new Set([
   'mail.source.begin',
   'mail.source.page',
   'mail.source.open',
+  // Qué envíos de la captura no estaban terminados: sin ella «Del servidor, sin enviar»
+  // lee los metadatos de todos en cada sesión (retained_outbound.go del núcleo).
+  'mail.source.unfinished',
   'mail.ingress.challenge',
   'mail.ingress.apply',
   'mail.ingress.pending',
@@ -159,6 +162,10 @@ export function privateServiceRoute(
         'GET',
         '/private-storage/migration/' + encoded[0] + '/blobs/' + encoded[1] + '/' + encoded[2],
       ];
+    case 'mail.source.unfinished':
+      epoch(args[0]);
+      if (args.length !== 1) return reject();
+      return ['GET', '/private-storage/migration/' + encoded[0] + '/unfinished-outbound'];
     case 'mail.submission.receipt':
       epoch(args[0]);
       if (args.length !== 2 || !/^[A-Za-z0-9._:-]{1,256}$/u.test(args[1] ?? '')) return reject();

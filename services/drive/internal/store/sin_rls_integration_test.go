@@ -63,7 +63,7 @@ func montarAmbitos(t *testing.T) ambitos {
 	if a.raiz, _, err = a.st.EnsureBase(a.ctx, 1<<30, false); err != nil {
 		t.Fatal(err)
 	}
-	a.personal = seedFile(t, a.ctx, a.st, a.raiz.ID, "personal.txt", 10)
+	a.personal = seedFile(a.ctx, t, a.st, a.raiz.ID, "personal.txt", 10)
 	if a.legal, err = a.st.CreateTeamDrive(a.ctx, "Legal", "ana"); err != nil {
 		t.Fatal(err)
 	}

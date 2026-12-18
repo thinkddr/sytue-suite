@@ -245,6 +245,7 @@ export const nl: AppCatalog<typeof en> = {
   'files.loadMore': 'Meer laden',
   'files.loadMoreFailed': 'Er konden geen bestanden meer worden geladen.',
   'files.retry': 'Opnieuw proberen',
+  'files.waiting.hide': 'Verbergen',
   'files.refresh': 'Vernieuwen',
   'files.cancel': 'Annuleren',
   'files.create': 'Maken',

@@ -6,6 +6,7 @@
 package store_test
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -67,6 +68,13 @@ func TestPrivateStorageReleaseReturnsDriveToTheFrozenServerData(t *testing.T) {
 		t.Fatal("legacy writes still fenced after release", err)
 	}
 
+	// Una época soltada no se vuelve a usar (D2, tanda 2): antes chocaba con la
+	// clave primaria de sus capturas y salía un 23505 crudo; la fusión ya puede
+	// haberlas borrado, y entonces congelaba con ella como si nada.
+	if _, err := st.BeginPrivateStorageMigration(ctx, first); !errors.Is(err, domain.ErrPrivateStorageEpoch) {
+		t.Fatalf("Begin with a released epoch: %v", err)
+	}
+
 	// La bóveda nueva congela otra vez y recibe los mismos datos.
 	second := uuid.New()
 	again, err := st.BeginPrivateStorageMigration(ctx, second)
@@ -81,5 +89,84 @@ func TestPrivateStorageReleaseReturnsDriveToTheFrozenServerData(t *testing.T) {
 	}
 	if _, err := st.PrivateStorageSourcePage(ctx, first, store.PrivateSourceCursor{}, 10); !errors.Is(err, domain.ErrPrivateStorageEpoch) {
 		t.Fatalf("released epoch still exported: %v", err)
+	}
+}
+
+// Vaciar la bóveda del Drive suelta la fuente en la misma transacción (ADR 0091,
+// D17): o pasan los dos o ninguno. Una época que ya no está no vacía la bóveda, una
+// bóveda que cambió no suelta la fuente, y con las dos como se vieron la fuente
+// vuelve a legacy y la bóveda se estrena.
+//
+// Sin VISTO EN ROJO: necesita PostgreSQL, que no hay donde se escribió; corre en
+// ci-integration.
+func TestPQVaultResetReleasesTheSourceAtomically(t *testing.T) {
+	_, st, ctx, _, _ := privateDriveFixture(t)
+	scope := storage.Scope{Tenant: "acme", Subject: "alice", Product: "drive"}
+	soltar := func(epoch uuid.UUID) *store.PQVaultRelease {
+		return &store.PQVaultRelease{Scope: scope, Release: pg.PrivateStorageRelease{Epoch: epoch, AuthTime: time.Now(), AMR: []string{"pwd"}}}
+	}
+	epoch := uuid.New()
+	if _, err := st.BeginPrivateStorageMigration(ctx, epoch); err != nil {
+		t.Fatal(err)
+	}
+	bovedaVieja, err := st.PutPQVaultKey(ctx, "drive", testPQWrapper(t, "acme", "drive", "alice"), true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AppendPQVaultRecord(ctx, "drive", bovedaVieja.VaultID, "r-1", json.RawMessage(`{"org.sytue.storage_pq":{"n":1}}`)); err != nil {
+		t.Fatal(err)
+	}
+	visto, err := st.GetPQVault(ctx, "drive")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vaciar := func(release *store.PQVaultRelease, expect store.PQVaultExpect) (store.PQVaultState, error) {
+		expect.Release = release
+		return st.PutPQVaultKey(ctx, "drive", testPQWrapper(t, "acme", "drive", "alice"), true, &expect)
+	}
+	sigueIgual := func(motivo string) {
+		t.Helper()
+		if state, err := st.PrivateStorageState(ctx); err != nil || state.Mode != "frozen" || state.Epoch != epoch.String() {
+			t.Fatalf("%s: la fuente cambió: %+v %v", motivo, state, err)
+		}
+		if ahora, err := st.GetPQVault(ctx, "drive"); err != nil || ahora.VaultID != visto.VaultID || ahora.Version != visto.Version {
+			t.Fatalf("%s: la bóveda cambió: %+v %v", motivo, ahora, err)
+		}
+	}
+
+	// Otra época: ni se suelta ni se vacía.
+	if _, err := vaciar(soltar(uuid.New()), store.PQVaultExpect{VaultID: visto.VaultID, Version: visto.Version}); !errors.Is(err, pg.ErrPrivateStorageReleaseStale) {
+		t.Fatalf("vaciar con otra época: %v", err)
+	}
+	sigueIgual("otra época")
+	// La bóveda no es la que se vio: tampoco se suelta la fuente.
+	if _, err := vaciar(soltar(epoch), store.PQVaultExpect{VaultID: visto.VaultID, Version: visto.Version - 1}); !errors.Is(err, domain.ErrPQVaultChanged) {
+		t.Fatalf("vaciar otra bóveda: %v", err)
+	}
+	sigueIgual("bóveda cambiada")
+	// Sin expectativa (un cliente anterior) o con el ámbito de otro, no hay soltar.
+	if _, err := vaciar(soltar(epoch), store.PQVaultExpect{Unchecked: true}); !errors.Is(err, pg.ErrPrivateStorageScope) {
+		t.Fatalf("soltar sin lo visto: %v", err)
+	}
+	ajeno := soltar(epoch)
+	ajeno.Scope.Subject = "bob"
+	if _, err := vaciar(ajeno, store.PQVaultExpect{VaultID: visto.VaultID, Version: visto.Version}); !errors.Is(err, pg.ErrPrivateStorageScope) {
+		t.Fatalf("soltar con el ámbito de otro: %v", err)
+	}
+	sigueIgual("ámbito ajeno")
+
+	nueva, err := vaciar(soltar(epoch), store.PQVaultExpect{VaultID: visto.VaultID, Version: visto.Version})
+	if err != nil || nueva.VaultID == visto.VaultID || nueva.Version != visto.Version+1 {
+		t.Fatalf("vaciar y soltar: %+v %v", nueva, err)
+	}
+	if state, err := st.PrivateStorageState(ctx); err != nil || state.Mode != "legacy" || state.Epoch != "" {
+		t.Fatalf("la fuente no volvió a legacy: %+v %v", state, err)
+	}
+	if page, err := st.ListPQVaultRecords(ctx, "drive", nueva.VaultID, 0, 10); err != nil || len(page.Entries) != 0 {
+		t.Fatalf("la bóveda nueva no está vacía: %+v %v", page, err)
+	}
+	// Repetirlo con la misma época ya no suelta nada (ni vacía la bóveda nueva).
+	if _, err := vaciar(soltar(epoch), store.PQVaultExpect{VaultID: nueva.VaultID, Version: nueva.Version}); !errors.Is(err, pg.ErrPrivateStorageReleaseStale) {
+		t.Fatalf("repetir el vaciado con la época ya soltada: %v", err)
 	}
 }

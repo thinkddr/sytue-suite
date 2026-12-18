@@ -246,6 +246,7 @@ export const is: AppCatalog<typeof en> = {
   'files.loadMore': 'Hlaða fleiri',
   'files.loadMoreFailed': 'Ekki tókst að hlaða fleiri skrám.',
   'files.retry': 'Reyna aftur',
+  'files.waiting.hide': 'Fela',
   'files.refresh': 'Uppfæra',
   'files.cancel': 'Hætta við',
   'files.create': 'Búa til',

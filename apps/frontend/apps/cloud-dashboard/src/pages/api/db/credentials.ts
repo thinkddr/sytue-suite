@@ -9,6 +9,7 @@
  * `no-store` y nada de logs: lo que devuelve es la llave de la base entera.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../../lib/auth.js';
 import { dbConnectionString, httpErrorInfo } from '../../../lib/cloud.js';
 
@@ -16,7 +17,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const project = new URL(ctx.request.url).searchParams.get('project')?.trim();
   if (!project) return json({ error: 'missing_project' }, 400);

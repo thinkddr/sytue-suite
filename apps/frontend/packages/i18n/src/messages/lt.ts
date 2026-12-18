@@ -44,6 +44,8 @@ export const lt: Catalog = {
     'Suprantu, kad viskas, kas parašyta perėjus prie šifravimo, bus prarasta',
   'vault.releaseSignIn': 'Tapatybei patvirtinti Sytue ID pirmiausia paprašys prisijungti iš naujo.',
   'vault.releaseFailed': 'Grįžti prie serverio duomenų nepavyko. Bandykite dar kartą.',
+  'vault.releaseMerging':
+    'Šiuo metu organizacija sujungiama. Bandykite dar kartą, kai sujungimas bus baigtas.',
   'vault.retiredBody':
     'Šios programos duomenys buvo užšifruoti kompiuterio ar mobiliojoje programoje, o programos šio šifravimo nebenaudoja. Norėdami tęsti, grįžkite prie kopijos, kurią serveris tuo metu išsaugojo. Viskas, kas parašyta vėliau bet kuriame įrenginyje, prarandama ir negali būti atkurta.',
   'vault.releaseElsewhere':
@@ -70,7 +72,12 @@ export const lt: Catalog = {
   'vault.releaseNotice':
     'Šios programos duomenys buvo užšifruoti kompiuterio ar mobiliojoje programoje, o programos šio šifravimo nebenaudoja. Čia matote kopiją, kurią serveris tuo metu išsaugojo. Kad galėtumėte ją keisti, grįžkite prie serverio duomenų.',
   'notifications.kind.security.storage.released': '{name}: grįžta prie jūsų duomenų serveryje',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: organizacijos administracija grąžino duomenis į serverį',
   'vault.signInAgain': 'Vėl prisijungti prie Sytue ID',
+  'vault.addPasskey': 'Pridėti prieigos raktą',
+  'vault.addPasskeyBody':
+    'Jūsų paskyra neturi Sytue slaptažodžio: jūsų šifruotus duomenis atveria tai palaikantis prieigos raktas. Pridėkite jį naršyklėje; paprastai tinka šio įrenginio raktas (piršto atspaudas, veidas ar ekrano užraktas). Kai baigsite, grįšite čia ir jūsų duomenys atsivers.',
   'vault.empty': 'Išvalyti šifruotus duomenis',
   'vault.emptyTitle': 'Išvalyti šios programos šifruotus duomenis',
   'vault.emptyBody':
@@ -387,7 +394,7 @@ export const lt: Catalog = {
   'account.signOutPending.body':
     'Notepads šiame įrenginyje turi dar neįkeltų užrašų ({count}). Atsijungus jie iš jo ištrinami.',
   'account.signOutPending.bodyMixed':
-    'Šiame įrenginyje yra dar neišsiųstų pakeitimų ({count}): Notepads užrašų, eilėje laukiančių el. laiškų ar įkėlimų. „Įkelti ir atsijungti“ išsiunčia tik užrašus ir negali to padaryti, kol Notes prašo grįžti prie serverio duomenų: tai pirmiausia reikia padaryti Notes. Kita išsiunčiama, kai jo programa atidaroma su ryšiu. Atmetus viskas ištrinama iš šio įrenginio.',
+    'Šiame įrenginyje yra dar neišsiųstų pakeitimų ({count}): Notepads užrašų, eilėje laukiančių el. laiškų ar įkėlimų. „Įkelti ir atsijungti“ išsiunčia tik užrašus ir negali to padaryti, kol Notes prašo grįžti prie serverio duomenų: tai pirmiausia reikia padaryti Notes. Kita išsiunčiama, kai jo programa atidaroma su ryšiu. Atmetus šie pakeitimai ištrinami iš šio įrenginio; tie, kuriuos saugo kita programa, gali joje likti užšifruoti, kol ta programa juos vėl panaudos.',
   'account.signOutPending.upload': 'Įkelti ir atsijungti',
   'account.signOutPending.discard': 'Atmesti ir atsijungti',
   'presence.online': 'Tinkle',

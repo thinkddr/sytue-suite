@@ -173,6 +173,8 @@
   "devices.platform.thunderbird.body": "Настройва се сам само с адреса ви; календарът и контактите се добавят след това.",
   "devices.platform.thunderbird.note": "Windows, Mac или Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Влезте отново",
+  "devices.reauth.body": "Това създава нова парола за приложение, което е възможно само в рамките на пет минути след влизане. Влезте отново и опитайте пак.",
   "devices.retry": "Опитайте отново",
   "devices.step1.description": "Изберете едно. Ако имате няколко, повторете съветника за всяко.",
   "devices.step1.heading": "Къде искате акаунта си в Sytue?",

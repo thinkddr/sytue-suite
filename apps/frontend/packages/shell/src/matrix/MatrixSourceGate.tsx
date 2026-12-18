@@ -1,22 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import type { ComponentChildren, JSX } from 'preact';
-import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
-import type { MatrixStorageProduct } from '@sytue/config/matrix';
-import { prefijoDeApp } from '@sytue/config/tokens';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Locale } from '@sytue/i18n';
-import { MatrixBrowserAuth } from '@sytue/offline/matrix/auth';
 import type { SuiteMatrix } from '@sytue/offline/matrix';
-import {
-  CifradoDesactivado,
-  MatrixSecurityError,
-  type MatrixBootstrap,
-} from '@sytue/offline/matrix/types';
+import { MatrixSecurityError, type MatrixBootstrap } from '@sytue/offline/matrix/types';
 import type { MatrixGateHost } from './MatrixDeviceGate.js';
-// La rama de Matrix baja al pintarse: este módulo lo importan las apps de la bóveda.
+// La rama de Matrix baja al pintarse: este módulo lo importa Mail desde `@sytue/shell/vault`.
 import { MatrixDeviceGate, openSuiteMatrix } from './matrix-lazy.js';
-import { PqVaultGate } from './PqVaultGate.js';
-import { SourceReleaseNotice } from './SourceReleaseNotice.js';
-import { MatrixStorageFixtureContext } from './storage-fixture-context.js';
 
 export type MatrixLegacyResolver = (signal: AbortSignal) => Promise<SuiteMatrix>;
 export interface MatrixSourceGateHost extends Omit<MatrixGateHost, 'prepare'> {
@@ -245,139 +235,5 @@ export function MatrixSourceGate({
         </div>
       )}
     </>
-  );
-}
-
-/**
- * Puerta compartida de almacenamiento cifrado para los productos de la suite.
- *
- * ADR 0086: las pantallas de producto usan la bóveda post-cuántica directa
- * (`PqVaultGate`, `age-MLKEM768-X25519-v1`) sin Synapse/Matrix. Solo se conserva
- * la vía Matrix si un llamador explícito pide `(client: SuiteMatrix)`.
- */
-export function MatrixStorageGate({
-  actor,
-  tenant,
-  locale,
-  product,
-  basePath,
-  deviceName,
-  children,
-}: {
-  actor: string;
-  tenant?: string | undefined;
-  locale: Locale;
-  product: MatrixStorageProduct;
-  basePath?: string | undefined;
-  deviceName?: string | undefined;
-  children: ComponentChildren | ((client: SuiteMatrix) => ComponentChildren);
-}): JSX.Element {
-  if (typeof children !== 'function') {
-    // La salida de «soltar la fuente» va fuera de la puerta: se ve aunque la
-    // bóveda no abra, que es justo cuando hace falta.
-    return (
-      <>
-        <SourceReleaseNotice
-          actor={actor}
-          tenant={tenant}
-          locale={locale}
-          product={product}
-          basePath={basePath ?? prefijoDeApp(product === 'hub' ? 'one' : product) ?? '/'}
-        />
-        {/* Sus hijos nunca reciben la bóveda: la app se pinta ya y la bóveda se abre
-            en segundo plano (ADR 0086, «La puerta no bloquea la app»). */}
-        <PqVaultGate
-          actor={actor}
-          tenant={tenant}
-          locale={locale}
-          product={product}
-          basePath={basePath}
-          background
-        >
-          {children}
-        </PqVaultGate>
-      </>
-    );
-  }
-  return (
-    <MatrixStorageFunctionGate
-      actor={actor}
-      tenant={tenant}
-      locale={locale}
-      product={product}
-      basePath={basePath}
-      deviceName={deviceName}
-    >
-      {children}
-    </MatrixStorageFunctionGate>
-  );
-}
-
-function MatrixStorageFunctionGate({
-  actor,
-  tenant,
-  locale,
-  product,
-  basePath,
-  deviceName,
-  children,
-}: {
-  actor: string;
-  tenant?: string | undefined;
-  locale: Locale;
-  product: MatrixStorageProduct;
-  basePath?: string | undefined;
-  deviceName?: string | undefined;
-  children: ComponentChildren | ((client: SuiteMatrix) => ComponentChildren);
-}): JSX.Element {
-  // Development benches only (MatrixStorageFixture): a synthetic homeserver half.
-  const fixture = useContext(MatrixStorageFixtureContext);
-  const host = useMemo(() => {
-    const resolvedBasePath = basePath ?? prefijoDeApp(product === 'hub' ? 'one' : product) ?? '/';
-    const label = deviceName ?? `Sytue ${product} · Web`;
-    const canonical = new MatrixBrowserAuth({
-      storageProduct: product,
-      identityVersion: 2,
-      deviceName: label,
-    });
-    const synthetic = fixture?.({ actor, tenant, product });
-    const deviceHost: MatrixGateHost = {
-      bootstrap: canonical.refreshBootstrap,
-      begin: (value) => canonical.begin(value),
-      session: canonical,
-      ...synthetic,
-      prepare: async (suite, signal) => {
-        if (
-          suite.bootstrap.actor !== actor ||
-          (tenant !== undefined && suite.bootstrap.tenant !== tenant) ||
-          suite.bootstrap.storage_product !== product ||
-          suite.bootstrap.storage_identity_version !== 2
-        )
-          throw new MatrixSecurityError('identity');
-        await suite.prepareDeviceStorage({ basePath: resolvedBasePath }, signal);
-      },
-    };
-    return deviceHost;
-  }, [actor, tenant, product, basePath, deviceName, fixture]);
-  const [cifrado, setCifrado] = useState<'comprobando' | 'activado' | 'desactivado'>(
-    fixture ? 'activado' : 'comprobando',
-  );
-  useEffect(() => {
-    if (fixture) return;
-    let vigente = true;
-    host.bootstrap().then(
-      () => vigente && setCifrado('activado'),
-      (error: unknown) =>
-        vigente && setCifrado(error instanceof CifradoDesactivado ? 'desactivado' : 'activado'),
-    );
-    return () => {
-      vigente = false;
-    };
-  }, [host, fixture]);
-  if (cifrado === 'comprobando') return <></>;
-  return (
-    <MatrixDeviceGate actor={actor} tenant={tenant} locale={locale} host={host}>
-      {children}
-    </MatrixDeviceGate>
   );
 }

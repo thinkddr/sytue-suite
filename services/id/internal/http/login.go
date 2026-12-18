@@ -11,6 +11,7 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -453,7 +454,9 @@ func (s *Server) handleLoginSubmit(w http.ResponseWriter, r *http.Request) {
 	// solo entonces se abre la sesión con amr elevado. La contraseña ya verificada NO
 	// abre sesión por sí sola.
 	if user.MFAEnabled || forceMFA {
-		if err := s.beginMFAStepUp(w, r, user.ID, orgID, returnTo); err != nil {
+		// Sin sesión de origen: el primer factor es la contraseña que acaba de dar, y
+		// la identificación será la del código (auth_time a cero).
+		if err := s.beginMFAStepUp(w, r, user.ID, orgID, returnTo, amr, time.Time{}); err != nil {
 			httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 			return
 		}
@@ -558,14 +561,14 @@ func (s *Server) accesoCondicional(w http.ResponseWriter, r *http.Request, user 
 	switch caDecision.Action {
 	case domain.AccessBlock:
 		s.auditAccessDecision(r.Context(), r, user.ID, orgID, "auth.ca.blocked", caDecision)
-		s.loginFail(w, r, msgAccessBlocked)
+		s.loginFail(w, r, "login.access_blocked")
 		return false, false
 	case domain.AccessRequireMFA:
 		if !user.MFAEnabled {
 			// No se puede enrolar un segundo factor antes de abrir sesión: se deniega
 			// (un admin excluido de la política entra igual: break-glass).
 			s.auditAccessDecision(r.Context(), r, user.ID, orgID, "auth.ca.mfa_unenrolled", caDecision)
-			s.loginFail(w, r, msgMFAEnrollRequired)
+			s.loginFail(w, r, "login.mfa_enroll_required")
 			return false, false
 		}
 		return true, true
@@ -604,7 +607,11 @@ func (s *Server) userByLogin(ctx context.Context, ident string) (domain.User, er
 // beginMFAStepUp emite y persiste un token de continuación MFA (paso 1→2): un
 // solo uso, corta vida (cfg.MFAContinuationTTL) y ligado a IP/UA. Lo entrega en
 // una cookie httpOnly acotada a /login. Solo se persiste el hash del token.
-func (s *Server) beginMFAStepUp(w http.ResponseWriter, r *http.Request, userID, orgID, returnTo string) error {
+//
+// primerFactor y authTime son el origen (mig 0132): el `amr` y el `auth_time` de
+// la sesión sobre la que se pide el código, o `pwd` y cero en el login con
+// contraseña. La sesión que abre el código los conserva (sesionTrasElCodigo).
+func (s *Server) beginMFAStepUp(w http.ResponseWriter, r *http.Request, userID, orgID, returnTo string, primerFactor []string, authTime time.Time) error {
 	token, err := domain.GenerateToken(32)
 	if err != nil {
 		return err
@@ -618,12 +625,28 @@ func (s *Server) beginMFAStepUp(w http.ResponseWriter, r *http.Request, userID, 
 		IP:        clientIP(r),
 		UserAgent: r.UserAgent(),
 		ExpiresAt: exp,
+		AuthTime:  authTime,
+		AMR:       primerFactor,
 	}
 	if err := s.store.InsertMFAContinuation(r.Context(), nil, cont); err != nil {
 		return err
 	}
 	s.setMFACookie(w, token, exp)
 	return nil
+}
+
+// tomarContinuacion consume (un solo uso, atómico: anti-replay) la continuación de
+// la cookie del paso del segundo factor y borra la cookie. ok=false si no hay
+// cookie o el almacén ya no la tiene viva. La vigencia y el navegador los
+// comprueba quien llama (MFAContinuation.Valid), que decide qué hacer si no valen.
+func (s *Server) tomarContinuacion(w http.ResponseWriter, r *http.Request) (domain.MFAContinuation, bool) {
+	c, err := s.requestCookie(r, mfaCookieName)
+	if err != nil || c.Value == "" {
+		return domain.MFAContinuation{}, false
+	}
+	cont, err := s.store.ConsumeMFAContinuation(r.Context(), nil, domain.HashToken(c.Value), time.Now())
+	s.clearMFACookie(w)
+	return cont, err == nil
 }
 
 // handleMFAVerify verifica el segundo factor (TOTP) y eleva la sesión (amr mfa).
@@ -641,16 +664,9 @@ func (s *Server) handleMFAVerify(w http.ResponseWriter, r *http.Request) {
 	}
 	code := strings.TrimSpace(r.Form.Get("code"))
 
-	c, err := s.requestCookie(r, mfaCookieName)
-	if err != nil || c.Value == "" {
-		s.loginFail(w, r, msgMFAFailed)
-		return
-	}
-
 	// Consumir la continuación de forma atómica (anti-replay) y validar binding.
-	cont, err := s.store.ConsumeMFAContinuation(r.Context(), nil, domain.HashToken(c.Value), time.Now())
-	s.clearMFACookie(w)
-	if err != nil {
+	cont, ok := s.tomarContinuacion(w, r)
+	if !ok {
 		s.loginFail(w, r, msgMFAFailed)
 		return
 	}
@@ -681,13 +697,36 @@ func (s *Server) handleMFAVerify(w http.ResponseWriter, r *http.Request) {
 		_ = s.store.Audit(r.Context(), nil, auditEntry(cont.UserID, cont.OrgID, "auth.mfa.recovery_used", "", r))
 	}
 
-	// Segundo factor superado: crear sesión con amr elevado (pwd + mfa).
-	if err := s.createSession(w, r, cont.UserID, cont.OrgID, []string{"pwd", "mfa"}); err != nil {
+	// Segundo factor superado: la sesión dice cómo se identificó de verdad (el
+	// primer factor de su origen y `mfa`) y desde cuándo (sesionTrasElCodigo).
+	amr, authTime := sesionTrasElCodigo(cont)
+	if err := s.createSessionDesde(w, r, cont.UserID, cont.OrgID, amr, authTime); err != nil {
 		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 		return
 	}
 	_ = s.store.Audit(r.Context(), nil, auditEntry(cont.UserID, cont.OrgID, "auth.mfa.success", "", r))
 	redirectAfterLogin(w, r, cont.ReturnTo)
+}
+
+// sesionTrasElCodigo es cómo se identificó quien acaba de dar el código: el primer
+// factor de la continuación más `mfa`, y el `auth_time` de su origen (cero: el de
+// ahora, que createSessionDesde pone).
+//
+// Antes la sesión salía siempre con `pwd`+`mfa` y la hora del código. Sobre una
+// sesión SSO de hace días eso FABRICABA una identificación reciente con solo el
+// código —el `auth_time` es lo que miran soltar una fuente, vaciar la bóveda o
+// borrar la cuenta—, y el `amr` decía contraseña a quien había entrado por el SSO
+// de su organización. El código prueba el segundo factor ahora; el primero se dio
+// cuando se dio.
+//
+// Una continuación sin primer factor es de antes de la mig 0132 (vive cinco
+// minutos): su sesión dice solo `mfa`, que es lo único que se sabe.
+func sesionTrasElCodigo(cont domain.MFAContinuation) (amr []string, authTime time.Time) {
+	amr = slices.Clone(cont.AMR)
+	if !slices.Contains(amr, "mfa") {
+		amr = append(amr, "mfa")
+	}
+	return amr, cont.AuthTime
 }
 
 // Mensajes de fallo de autenticación (genéricos: no enumeran usuarios).

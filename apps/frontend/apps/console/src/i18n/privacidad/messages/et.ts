@@ -93,6 +93,9 @@ export const et: AppCatalog<typeof en> = {
     'Konto suletakse kohe ja tagasivõtmatult ning selle sisselogimisviisid kustutatakse. Mõne minuti jooksul profiil anonüümitakse ja kustutatakse, mida teised teenused isiku kohta hoiavad. See, mille isik organisatsiooni jaoks lõi (postkast, failid, sündmused), jääb organisatsioonile.',
   'privacidad.supresion.confirmar': 'Kinnitamiseks kirjuta {correo}',
   'privacidad.supresion.iniciada': 'Kustutamine alustatud. See lõpeb mõne minuti jooksul.',
+  'privacidad.supresion.roomsPendiente': 'Kustutamine alustatud. Rooms pole seda veel kinnitanud.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Isiku Roomsi seansid jäävad avatuks, kuni Rooms on tagasi; siis need suletakse ja kustutamine lõpeb. Kui juurdepääs tuleb kohe katkestada, peata konto enne selle kustutamist.',
   'privacidad.supresion.enCurso': 'Kustutamine on pooleli.',
   'privacidad.supresion.hecha': 'Konto on kustutatud.',
   'privacidad.supresion.sinCuenta':

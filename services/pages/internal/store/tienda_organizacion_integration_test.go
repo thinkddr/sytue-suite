@@ -114,12 +114,16 @@ func TestLaTiendaDeUnSitioNoEsDeOtraOrganizacion(t *testing.T) {
 			"ListarProductos":  func() error { _, err := s.ListarProductos(ctx, yo, v.sitio); return err },
 			"ObtenerProducto":  func() error { _, err := s.ObtenerProducto(ctx, yo, v.sitio, v.producto); return err },
 			"CrearProducto": func() error {
-				return s.CrearProducto(ctx, yo, &domain.Product{SiteID: v.sitio, Name: map[string]string{"es": "Colado"}, VATRate: 21,
-					Variants: []domain.Variant{{SKU: "COLADO", PriceCents: 1}}})
+				return s.CrearProducto(ctx, yo, &domain.Product{
+					SiteID: v.sitio, Name: map[string]string{"es": "Colado"}, VATRate: 21,
+					Variants: []domain.Variant{{SKU: "COLADO", PriceCents: 1}},
+				})
 			},
 			"ActualizarProducto": func() error {
-				return s.ActualizarProducto(ctx, yo, &domain.Product{ID: v.producto, SiteID: v.sitio, VATRate: 21,
-					Variants: []domain.Variant{{SKU: "PAN-1", PriceCents: precio}}})
+				return s.ActualizarProducto(ctx, yo, &domain.Product{
+					ID: v.producto, SiteID: v.sitio, VATRate: 21,
+					Variants: []domain.Variant{{SKU: "PAN-1", PriceCents: precio}},
+				})
 			},
 			"EliminarProducto": func() error { return s.EliminarProducto(ctx, yo, v.sitio, v.producto) },
 			"ListarPasarelas":  func() error { _, err := s.ListarPasarelas(ctx, yo, v.sitio); return err },
@@ -129,8 +133,10 @@ func TestLaTiendaDeUnSitioNoEsDeOtraOrganizacion(t *testing.T) {
 				return err
 			},
 			"GuardarPasarela": func() error {
-				return s.GuardarPasarela(ctx, yo, &domain.Gateway{SiteID: v.sitio, Provider: "mollie", Mode: "test",
-					CredentialsEnc: "encv1:del-atacante", Active: true, CheckedAt: ahora, CreatedBy: "sub-a"})
+				return s.GuardarPasarela(ctx, yo, &domain.Gateway{
+					SiteID: v.sitio, Provider: "mollie", Mode: "test",
+					CredentialsEnc: "encv1:del-atacante", Active: true, CheckedAt: ahora, CreatedBy: "sub-a",
+				})
 			},
 			"DesactivarPasarela":      func() error { return s.DesactivarPasarela(ctx, yo, v.sitio, "mollie") },
 			"ContarPedidosPendientes": func() error { _, err := s.ContarPedidosPendientes(ctx, yo, v.sitio); return err },
@@ -138,8 +144,10 @@ func TestLaTiendaDeUnSitioNoEsDeOtraOrganizacion(t *testing.T) {
 			"ObtenerPedidoPorNumero":  func() error { _, err := s.ObtenerPedidoPorNumero(ctx, yo, v.sitio, "P-000001"); return err },
 			"CrearPedidoYReservar": func() error {
 				_, _, err := s.CrearPedidoYReservar(ctx, yo, v.sitio,
-					&domain.Order{ID: uuid.New(), CheckoutToken: uuid.New(), AccessTokenHash: []byte{0}, Status: domain.OrderStatusPendingPayment,
-						Currency: "EUR", BuyerEmail: "x@example.test", Language: "es", TermsVersion: 1, TermsAcceptedAt: ahora, ReservedUntil: ahora.Add(time.Hour), ERPStatus: "none"},
+					&domain.Order{
+						ID: uuid.New(), CheckoutToken: uuid.New(), AccessTokenHash: []byte{0}, Status: domain.OrderStatusPendingPayment,
+						Currency: "EUR", BuyerEmail: "x@example.test", Language: "es", TermsVersion: 1, TermsAcceptedAt: ahora, ReservedUntil: ahora.Add(time.Hour), ERPStatus: "none",
+					},
 					lineas, nil)
 				return err
 			},
@@ -149,12 +157,16 @@ func TestLaTiendaDeUnSitioNoEsDeOtraOrganizacion(t *testing.T) {
 			"ObtenerPago":                      func() error { _, err := s.ObtenerPago(ctx, yo, v.pago); return err },
 			"ObtenerUltimoPagoPorOrden":        func() error { _, err := s.ObtenerUltimoPagoPorOrden(ctx, yo, v.pedido); return err },
 			"CrearSiguienteIntentoPago(pedido ajeno)": func() error {
-				return s.CrearSiguienteIntentoPago(ctx, yo, &domain.Payment{ID: uuid.New(), OrderID: v.pedido, GatewayID: a.pasarela, Attempt: 2,
-					Provider: "mollie", Status: domain.PaymentStatusCreated, AmountCents: 1, IdempotencyKey: "x"})
+				return s.CrearSiguienteIntentoPago(ctx, yo, &domain.Payment{
+					ID: uuid.New(), OrderID: v.pedido, GatewayID: a.pasarela, Attempt: 2,
+					Provider: "mollie", Status: domain.PaymentStatusCreated, AmountCents: 1, IdempotencyKey: "x",
+				})
 			},
 			"CrearSiguienteIntentoPago(pasarela ajena)": func() error {
-				return s.CrearSiguienteIntentoPago(ctx, yo, &domain.Payment{ID: uuid.New(), OrderID: a.pedido, GatewayID: v.pasarela, Attempt: 2,
-					Provider: "mollie", Status: domain.PaymentStatusCreated, AmountCents: 1, IdempotencyKey: "y"})
+				return s.CrearSiguienteIntentoPago(ctx, yo, &domain.Payment{
+					ID: uuid.New(), OrderID: a.pedido, GatewayID: v.pasarela, Attempt: 2,
+					Provider: "mollie", Status: domain.PaymentStatusCreated, AmountCents: 1, IdempotencyKey: "y",
+				})
 			},
 			"MarcarPedidoPagado": func() error { _, _, _, err := s.MarcarPedidoPagado(ctx, yo, v.pedido, v.pago, "tr_x", 1); return err },
 			"CrearReembolso": func() error {
@@ -162,15 +174,19 @@ func TestLaTiendaDeUnSitioNoEsDeOtraOrganizacion(t *testing.T) {
 			},
 			"ObtenerDefinicionFormulario": func() error { _, err := s.ObtenerDefinicionFormulario(ctx, yo, v.sitio, "contacto00"); return err },
 			"GuardarFormulario": func() error {
-				return s.GuardarFormulario(ctx, yo, &domain.FormSubmission{ID: uuid.New(), SiteID: v.sitio, FormID: "contacto00",
-					Data: map[string]any{"x": 1}, Language: "es", ConsentAt: ahora})
+				return s.GuardarFormulario(ctx, yo, &domain.FormSubmission{
+					ID: uuid.New(), SiteID: v.sitio, FormID: "contacto00",
+					Data: map[string]any{"x": 1}, Language: "es", ConsentAt: ahora,
+				})
 			},
 			// Dominios y trabajos de IA cuelgan igual de un sitio.
 			"ListarDominiosPorSitio": func() error { _, err := s.ListarDominiosPorSitio(ctx, yo, v.sitio); return err },
 			"ContarGruposDominios":   func() error { _, err := s.ContarGruposDominios(ctx, yo, v.sitio); return err },
 			"CrearDominio": func() error {
-				return s.CrearDominio(ctx, &domain.Domain{Tenant: yo, SiteID: v.sitio, Host: "www.colado.example",
-					Token: "0123456789abcdef0123456789abcdef", CreatedBy: "sub-a"})
+				return s.CrearDominio(ctx, &domain.Domain{
+					Tenant: yo, SiteID: v.sitio, Host: "www.colado.example",
+					Token: "0123456789abcdef0123456789abcdef", CreatedBy: "sub-a",
+				})
 			},
 			"CrearTrabajoAI": func() error {
 				_, err := s.CrearTrabajoAI(ctx, &domain.AIJob{Tenant: yo, SiteID: v.sitio, Kind: domain.AIJobKindDesign, Input: []byte(`{}`), Provider: "scaleway", CreatedBy: "sub-a"})
@@ -210,15 +226,19 @@ func TestLaTiendaDeUnSitioNoEsDeOtraOrganizacion(t *testing.T) {
 		if ps, err := s.ListarPedidos(ctx, "victima", v.sitio, 10); err != nil || len(ps) != 1 || len(ps[0].Lines) != 1 {
 			t.Fatalf("la víctima no lee sus pedidos: %v", err)
 		}
-		if err := s.GuardarPasarela(ctx, "victima", &domain.Gateway{SiteID: v.sitio, Provider: "mollie", Mode: "test",
-			CredentialsEnc: "encv1:nueva", Active: true, CheckedAt: ahora, CreatedBy: "sub"}); err != nil {
+		if err := s.GuardarPasarela(ctx, "victima", &domain.Gateway{
+			SiteID: v.sitio, Provider: "mollie", Mode: "test",
+			CredentialsEnc: "encv1:nueva", Active: true, CheckedAt: ahora, CreatedBy: "sub",
+		}); err != nil {
 			t.Fatalf("la víctima no cambia su pasarela: %v", err)
 		}
 		if _, _, dup, err := s.MarcarPedidoPagado(ctx, "victima", v.pedido, v.pago, "", 250); err != nil || dup {
 			t.Fatalf("la víctima no cobra su pedido: dup=%v err=%v", dup, err)
 		}
-		if err := s.CrearSiguienteIntentoPago(ctx, "atacante", &domain.Payment{ID: uuid.New(), OrderID: a.pedido, GatewayID: a.pasarela, Attempt: 2,
-			Provider: "mollie", Status: domain.PaymentStatusCreated, AmountCents: 250, IdempotencyKey: "z"}); err != nil {
+		if err := s.CrearSiguienteIntentoPago(ctx, "atacante", &domain.Payment{
+			ID: uuid.New(), OrderID: a.pedido, GatewayID: a.pasarela, Attempt: 2,
+			Provider: "mollie", Status: domain.PaymentStatusCreated, AmountCents: 250, IdempotencyKey: "z",
+		}); err != nil {
 			t.Fatalf("un segundo intento legítimo no se crea: %v", err)
 		}
 		if err := s.RegistrarDesistimiento(ctx, "atacante", &domain.Withdrawal{ID: uuid.New(), OrderID: a.pedido, Email: "x@example.test", Source: "form"}); err != nil {

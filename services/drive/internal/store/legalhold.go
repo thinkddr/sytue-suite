@@ -149,8 +149,17 @@ func (s *Store) SujetoRetenido(ctx context.Context, sub string) (bool, error) {
 }
 
 func subjectUnderHoldTx(ctx context.Context, tx pgx.Tx, tenant, subject string) (bool, error) {
+	return retencionActivaTx(ctx, tx, []string{tenant}, subject)
+}
+
+// retencionActivaTx dice si hay una retención ACTIVA sobre `subject` o sobre toda
+// la organización en alguno de los nombres `tenants`: los que una organización ha
+// tenido, para quien guarda el nombre viejo de algo que la fusión no movió (el
+// barrido de huérfanos, con pg.SucesoresDelAmbito). Un `subject` vacío solo
+// encuentra la de toda la organización.
+func retencionActivaTx(ctx context.Context, tx pgx.Tx, tenants []string, subject string) (bool, error) {
 	var held bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM legal_holds WHERE tenant=$1 AND released_at IS NULL AND (subject IS NULL OR subject=$2))`, tenant, subject).Scan(&held)
+	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM legal_holds WHERE tenant=ANY($1) AND released_at IS NULL AND (subject IS NULL OR subject=$2))`, tenants, subject).Scan(&held)
 	return held, err
 }
 

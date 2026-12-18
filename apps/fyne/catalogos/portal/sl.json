@@ -175,6 +175,8 @@
   "devices.platform.thunderbird.body": "Nastavi se samo z vašim naslovom; koledar in stike dodate posebej.",
   "devices.platform.thunderbird.note": "Windows, Mac ali Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Znova se prijavite",
+  "devices.reauth.body": "S tem se ustvari novo geslo za aplikacijo, kar je mogoče le v petih minutah po prijavi. Znova se prijavite in poskusite še enkrat.",
   "devices.retry": "Poskusi znova",
   "devices.step1.description": "Izberite eno. Če imate več naprav, čarovnika ponovite za vsako.",
   "devices.step1.heading": "Kje želite imeti račun Sytue?",

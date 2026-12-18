@@ -10,6 +10,7 @@
  * export que puede ser de decenas de miles de filas.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../lib/auth.js';
 import { exportAuditCsv, httpErrorInfo, loadAudit, type AuditQuery } from '../../lib/cloud.js';
 
@@ -17,7 +18,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const p = new URL(ctx.request.url).searchParams;
   const limit = Number(p.get('limit'));

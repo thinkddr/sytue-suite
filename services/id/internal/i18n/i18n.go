@@ -59,20 +59,35 @@ func Normalize(v string) string {
 // idioma aunque su navegador esté en otro, que es justo el caso de quien usa un
 // ordenador prestado o un sistema operativo en un idioma que no domina.
 func From(r *http.Request) string {
+	l, _ := Pedido(r)
+	return l
+}
+
+// Pedido es From diciendo además si la petición eligió de verdad un idioma del
+// catálogo: una cookie con uno que tengamos, o una etiqueta de Accept-Language que
+// lo sea. Si no (sin cabecera, «*», un idioma sin traducción, una cookie vacía),
+// devuelve el inglés de reserva y false.
+//
+// Existe para quien tiene un idioma mejor que el inglés al que recurrir cuando la
+// petición no dice nada, como el perfil de Apple con el guardado en la cuenta: que
+// la cabecera exista no basta, porque el fetch de Node manda «*» por su cuenta y un
+// iPhone en catalán manda un idioma que no tenemos, y ninguno de los dos ha elegido
+// el inglés.
+func Pedido(r *http.Request) (string, bool) {
 	if c, err := r.Cookie(CookieName); err == nil && c.Value != "" {
 		if l := Normalize(c.Value); l != Default || strings.HasPrefix(strings.ToLower(c.Value), "en") {
-			return l
+			return l, true
 		}
 	}
 	return fromAcceptLanguage(r.Header.Get("Accept-Language"))
 }
 
 // fromAcceptLanguage escoge el primer idioma soportado de la cabecera, honrando
-// los factores de calidad. No implementa RFC 4647 entero: ordena por q y coge el
-// primero que conocemos, que es todo lo que hace falta con cinco idiomas.
-func fromAcceptLanguage(header string) string {
+// los factores de calidad, y dice si había alguno. No implementa RFC 4647 entero:
+// ordena por q y coge el primero que conocemos, que es todo lo que hace falta.
+func fromAcceptLanguage(header string) (string, bool) {
 	if header == "" {
-		return Default
+		return Default, false
 	}
 	mejor, mejorQ := Default, -1.0
 	for _, parte := range strings.Split(header, ",") {
@@ -98,7 +113,7 @@ func fromAcceptLanguage(header string) string {
 			mejor, mejorQ = l, q
 		}
 	}
-	return mejor
+	return mejor, mejorQ >= 0
 }
 
 // soportado dice si la etiqueta corresponde a un idioma del catálogo (mirando

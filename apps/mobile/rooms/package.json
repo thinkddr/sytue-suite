@@ -1,28 +1,28 @@
 {
   "name": "@sytue/mobile-rooms",
   "version": "0.1.0",
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "private": true,
   "description": "Sytue Rooms — app movil (Capacitor 8, MIT). Shell nativo iOS/Android que envuelve la misma web de Rooms (apps/frontend/apps/rooms, rooms.sytue.eu) sin reimplementar la UI. Standalone a proposito fuera del workspace Bun del frontend: solo necesita la CLI de Capacitor + plugins.",
   "license": "Apache-2.0",
   "engines": {
-    "node": ">=26.12.1 <27",
-    "bun": ">=1.4.4"
+    "node": ">=26.15.1 <27",
+    "bun": ">=1.4.5"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/selfcheck.cjs",
-    "check": "node --check www/native.js && bun run typecheck && bun run test",
-    "sync": "node ../scripts/cap.mjs sync",
-    "add:ios": "node ../scripts/cap.mjs add ios",
-    "add:android": "node ../scripts/cap.mjs add android",
-    "open:ios": "node ../scripts/cap.mjs open ios",
-    "open:android": "node ../scripts/cap.mjs open android",
-    "run:ios": "node ../scripts/cap.mjs run ios",
-    "run:android": "node ../scripts/cap.mjs run android",
+    "test": "bun scripts/selfcheck.cjs",
+    "check": "bun -e 'new Bun.Transpiler({loader:\"js\"}).transformSync(await Bun.file(\"www/native.js\").text())' && bun run typecheck && bun run test",
+    "sync": "bun ../scripts/cap.mjs sync",
+    "add:ios": "bun ../scripts/cap.mjs add ios",
+    "add:android": "bun ../scripts/cap.mjs add android",
+    "open:ios": "bun ../scripts/cap.mjs open ios",
+    "open:android": "bun ../scripts/cap.mjs open android",
+    "run:ios": "bun ../scripts/cap.mjs run ios",
+    "run:android": "bun ../scripts/cap.mjs run android",
     "assets": "capacitor-assets generate --iconBackgroundColor '#0A0A0A' --splashBackgroundColor '#faf9f6' --splashBackgroundColorDark '#0c0e10'",
     "deeplinks": "bash scripts/setup-deeplinks.sh",
-    "cap": "node ../scripts/cap.mjs"
+    "cap": "bun ../scripts/cap.mjs"
   },
   "dependencies": {
     "@capacitor/android": "8.5.2",
@@ -38,8 +38,8 @@
   "devDependencies": {
     "@capacitor/assets": "3.0.5",
     "@capacitor/cli": "8.5.2",
-    "@types/node": "26.6.5",
-    "typescript": "6.0.3"
+    "@types/node": "26.6.9",
+    "typescript": "7.1.2"
   },
   "overrides": {
     "cross-spawn": "7.1.2",
@@ -53,6 +53,7 @@
     "brace-expansion": "5.0.12",
     "glob@13": "14.0.6",
     "minimatch": "11.0.10",
+    "semver@7": "7.8.6",
     "tar": "8.0.2",
     "uuid": "14.0.2"
   }

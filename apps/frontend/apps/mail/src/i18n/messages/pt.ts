@@ -507,7 +507,16 @@ export const pt: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Data e hora',
   'compose.scheduleFuture': 'Escolha uma data e hora futuras',
   'compose.scheduled': 'Envio agendado',
+  'compose.sendAfterMerge':
+    'A fusão da organização está em curso. O envio está pedido e a mensagem sairá quando terminar. Este dispositivo continuará a tentar enquanto tiver o correio aberto.',
+  'compose.scheduleAfterMerge':
+    'A fusão da organização está em curso. O envio está pedido para essa hora e ficará agendado quando terminar. Este dispositivo continuará a tentar enquanto tiver o correio aberto.',
   'compose.scheduleFailed': 'Não foi possível agendar o envio',
+  'compose.sendUnconfirmed': 'Não foi possível confirmar o envio',
+  'compose.sendUnconfirmedBody':
+    'A mensagem pode já ter saído. Se tentar novamente, não será enviada duas vezes.',
+  'compose.scheduleUnconfirmedBody':
+    'O envio pode já estar agendado. Se tentar novamente, não será agendado duas vezes.',
   'editor.toolbar': 'Formatação da mensagem',
   'editor.rule': 'Linha horizontal',
   'editor.image': 'Inserir imagem',
@@ -634,6 +643,7 @@ export const pt: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'A cancelar: daqui não é enviado, e fica cancelado assim que o servidor de envio responder.',
   'scheduled.skippedNoVale': 'Não pode ser enviado a partir daqui.',
+  'scheduled.skippedSalio': 'Saiu antes de poder ser cancelado. Não é preciso escrevê-lo de novo.',
   'scheduled.skippedDiscard': 'Retirar da lista',
   'scheduled.skippedDiscardError':
     'Não foi possível retirá-lo da lista. Tente novamente mais tarde.',
@@ -649,6 +659,18 @@ export const pt: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'O envio já foi pedido, daqui ou de outro dispositivo, e não pode ser pedido outra vez.',
   'scheduled.retainedError': 'Não foi possível enviar. Tente novamente mais tarde.',
+  'scheduled.retainedNoLlego':
+    'Não chegou ao destino, mesmo que esteja nos enviados, e não voltará a ser tentado. Se ainda for necessário, escreva-o de novo.',
+  'scheduled.retainedDudoso':
+    'Não se sabe se chegou ao destino: estar nos enviados não quer dizer que tenha saído. Se for preciso, pergunte antes de o escrever de novo.',
+  'scheduled.retainedDiscardStarted':
+    'O envio já foi pedido, por isso não pode ser removido. Se ainda estiver na lista acima, cancele-o aí.',
+  'scheduled.retainedPending':
+    'O envio está pedido, mas ainda não foi possível confirmá-lo. Este dispositivo continuará a tentar enquanto tiver o correio aberto. Vê-lo-á na lista acima, onde o pode cancelar.',
+  'scheduled.retainedRemoved':
+    'Foi removido ou cancelado noutro dispositivo e não será enviado. Se ainda for necessário, escreva-o de novo.',
+  'scheduled.retainedRemovedDraft':
+    'Foi removido ou cancelado noutro dispositivo e não será enviado. Está nos Rascunhos, caso ainda precise dele.',
   'labels.title': 'Etiquetas',
   'labels.whatTitle': 'O que é uma etiqueta',
   'labels.whatBody':

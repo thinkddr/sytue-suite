@@ -5,8 +5,12 @@
  * token de la sesión (que nunca llega al navegador) y pasa el cuerpo TAL CUAL, en
  * streaming. Leerlo entero aquí sería meter en la memoria del pod una copia que
  * puede pesar gigas.
+ *
+ * Sin sesión, el 401 de `respuestaSinSesion` (D25): es una descarga por navegación y
+ * nadie lee el código, pero el 401 sin sesión de la suite se dice de una forma.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession, hubInternalUrl } from '../../lib/auth';
 
 export const prerender = false;
@@ -15,7 +19,7 @@ const FORMATOS = new Set(['json', 'csv', 'xml']);
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return new Response(null, { status: 401 });
+  if (!session) return respuestaSinSesion();
 
   const pedido = ctx.url.searchParams.get('format') ?? 'json';
   const formato = FORMATOS.has(pedido) ? pedido : 'json';

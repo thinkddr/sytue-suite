@@ -96,6 +96,9 @@ export const nl: AppCatalog<typeof en> = {
     'Het account wordt direct en onherroepelijk gesloten en de aanmeldmethoden worden verwijderd. Binnen enkele minuten wordt het profiel geanonimiseerd en wordt verwijderd wat andere diensten over de persoon bewaren. Wat de persoon voor de organisatie heeft gemaakt (mailbox, bestanden, afspraken) blijft bij de organisatie.',
   'privacidad.supresion.confirmar': 'Typ {correo} om te bevestigen',
   'privacidad.supresion.iniciada': 'Wissing gestart. Die is binnen enkele minuten klaar.',
+  'privacidad.supresion.roomsPendiente': 'Wissing gestart. Rooms heeft die nog niet bevestigd.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'De Rooms-sessies van de persoon blijven open tot Rooms terug is; dan worden ze gesloten en is de wissing klaar. Moet de toegang meteen worden afgesloten, schors het account dan voordat je het wist.',
   'privacidad.supresion.enCurso': 'De wissing loopt.',
   'privacidad.supresion.hecha': 'Het account is gewist.',
   'privacidad.supresion.sinCuenta':

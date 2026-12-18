@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -85,50 +86,141 @@ func sumarReferencia(ctx context.Context, tx pgx.Tx, key string) error {
 	return nil
 }
 
-// soltarBlobs decide, para las claves de mensajes ya borrados, cuáles se pueden
-// borrar de S3: las compartidas cuando su contador llega a cero; las propias
-// del tenant (anteriores a la deduplicación) cuando ninguna otra fila de la
-// organización —una copia entre buzones comparte clave— las referencia.
+// sumarReferenciaDeCopia cuenta la referencia de una copia (IMAP COPY) a un .eml
+// compartido, en la misma transacción que la inserta. Sin ella, cada copia dejaba
+// el contador una unidad por debajo de los mensajes que lo usan, y purgar el
+// original con su copia podía dejarlo en cero con el mensaje de otra persona
+// apuntando aún al objeto.
+//
+// A diferencia de sumarReferencia, si no hay fila en blob_refs la copia entra
+// igual: el original ya apunta a ese objeto sin contabilidad, la copia no lo
+// empeora, y sin fila nadie lo borra por contador (en la duda, se queda). Negarse
+// rompería IMAP COPY de ese mensaje.
+func sumarReferenciaDeCopia(ctx context.Context, tx pgx.Tx, key string) error {
+	if !BlobCompartido(key) {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `UPDATE blob_refs SET refs = refs + 1 WHERE key = $1`, key); err != nil {
+		return fmt.Errorf("store: sumar referencia de la copia: %w", err)
+	}
+	return nil
+}
+
+// claveASoltar es una clave de los mensajes purgados y cuántos de ellos la usaban.
+type claveASoltar struct {
+	clave string
+	veces int
+}
+
+// clavesASoltar agrupa las claves de los mensajes purgados: cada clave una sola
+// vez, con cuántos mensajes la usaban, y en orden. Un .eml compartido cuenta una
+// referencia por mensaje (como resta la purga del tenant, 0041): dos copias del
+// mismo boletín purgadas juntas son dos. Las copias IMAP de antes del 2026-12-14 no
+// sumaron la suya (sumarReferenciaDeCopia), así que restar una por mensaje puede
+// llevar a cero un .eml que otro mensaje usa: por eso un cero no se borra aquí
+// (soltarCompartida). Y el orden es el de los cerrojos de blob_refs que toma
+// también el disparador de la captura (0048): siempre el mismo, sin interbloqueos.
+func clavesASoltar(claves []string) []claveASoltar {
+	veces := map[string]int{}
+	for _, k := range claves {
+		if k != "" {
+			veces[k]++
+		}
+	}
+	out := make([]claveASoltar, 0, len(veces))
+	for k, n := range veces {
+		out = append(out, claveASoltar{clave: k, veces: n})
+	}
+	slices.SortFunc(out, func(a, b claveASoltar) int { return strings.Compare(a.clave, b.clave) })
+	return out
+}
+
+// soltarBlobs resta las referencias de los .eml compartidos de mensajes ya
+// borrados y dice cuáles de sus claves PROPIAS del tenant (anteriores a la
+// deduplicación) se pueden borrar de S3: las que ninguna otra fila de la
+// organización —una copia entre buzones comparte clave— referencia.
+//
+// Las compartidas nunca se devuelven: la que se queda en cero va a la cola del
+// trabajador de Mail (soltarCompartida), que cuenta los mensajes de todas las
+// organizaciones antes de borrarla. Quien purga solo ve los de la suya.
+//
+// Lo que retiene la captura del almacenamiento privado de alguien no se suelta: su
+// objeto tiene que seguir ahí. De una compartida, la referencia que no se resta se
+// anota como pendiente (blob_refs_retenidas) y la resta el disparador de la captura
+// cuando la última que la retiene se borra (0048). Una propia que ya no usa nadie
+// de la organización se anota en mail_claves_propias_retenidas
+// (mail_clave_propia_retenida, 0050), y el trabajador de Mail la borra cuando
+// ninguna captura la retenga: antes se olvidaba, y su objeto se quedaba en el
+// almacén después de borrar la captura.
 func soltarBlobs(ctx context.Context, tx pgx.Tx, claves []string) ([]string, error) {
-	vistas := map[string]bool{}
 	var huerfanas []string
-	for _, key := range claves {
-		if key == "" || vistas[key] {
-			continue
-		}
-		vistas[key] = true
-		var retained bool
-		if err := tx.QueryRow(ctx, `SELECT mail_private_storage_retains_blob($1)`, key).Scan(&retained); err != nil {
-			return nil, err
-		}
-		if retained {
-			continue
-		}
-		if BlobCompartido(key) {
-			var refs int
-			err := tx.QueryRow(ctx, `
-				UPDATE blob_refs SET refs = GREATEST(refs - 1, 0) WHERE key = $1 RETURNING refs`, key).Scan(&refs)
-			if errors.Is(err, pgx.ErrNoRows) {
-				continue // sin contabilidad: no se toca, lo mirará el barrido de huérfanos
-			}
-			if err != nil {
-				return nil, fmt.Errorf("store: restar referencia: %w", err)
-			}
-			if refs == 0 {
-				if _, err := tx.Exec(ctx, `DELETE FROM blob_refs WHERE key = $1 AND refs = 0`, key); err != nil {
-					return nil, fmt.Errorf("store: cerrar blob: %w", err)
-				}
-				huerfanas = append(huerfanas, key)
+	for _, c := range clavesASoltar(claves) {
+		if BlobCompartido(c.clave) {
+			if err := soltarCompartida(ctx, tx, c); err != nil {
+				return nil, err
 			}
 			continue
 		}
+		// Primero si alguien la usa: anotar como retenida una clave que otra fila
+		// de la organización sigue usando solo daría trabajo al trabajador.
 		var referenciada bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM messages WHERE blob_key = $1)`, key).Scan(&referenciada); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM messages WHERE blob_key = $1)`, c.clave).Scan(&referenciada); err != nil {
 			return nil, fmt.Errorf("store: comprobar referencia: %w", err)
 		}
-		if !referenciada {
-			huerfanas = append(huerfanas, key)
+		if referenciada {
+			continue
+		}
+		var retenida bool
+		if err := tx.QueryRow(ctx, `SELECT mail_clave_propia_retenida($1)`, c.clave).Scan(&retenida); err != nil {
+			return nil, fmt.Errorf("store: anotar clave propia retenida: %w", err)
+		}
+		if !retenida {
+			huerfanas = append(huerfanas, c.clave)
 		}
 	}
 	return huerfanas, nil
+}
+
+// soltarCompartida resta las referencias de un .eml compartido. Bloquea antes su
+// fila de blob_refs, y solo después mira si la captura la retiene: el disparador de
+// la captura toma ese mismo cerrojo antes de leer lo pendiente, así que una baja
+// pendiente nunca se queda sin nadie que la reste.
+//
+// Si el contador llega a cero, la fila se queda en cero y la clave va a la cola del
+// trabajador (mail_blob_compartido_sin_referencias, 0048): un cero puede ir corto
+// —una copia IMAP de antes del 2026-12-14 no sumaba— y otro mensaje, de esta
+// organización o de otra, seguir usando el objeto. El trabajador los cuenta todos,
+// con la fila bloqueada, antes de borrar; un mensaje nuevo con el mismo contenido,
+// mientras, encuentra la fila y suma.
+func soltarCompartida(ctx context.Context, tx pgx.Tx, c claveASoltar) error {
+	var refs int
+	err := tx.QueryRow(ctx, `SELECT refs FROM blob_refs WHERE key = $1 FOR UPDATE`, c.clave).Scan(&refs)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // sin contabilidad: no se toca, lo mirará el barrido de huérfanos
+	}
+	if err != nil {
+		return fmt.Errorf("store: bloquear blob: %w", err)
+	}
+	var retained bool
+	if err := tx.QueryRow(ctx, `SELECT mail_private_storage_retains_blob($1)`, c.clave).Scan(&retained); err != nil {
+		return err
+	}
+	if retained {
+		if _, err := tx.Exec(ctx, `INSERT INTO blob_refs_retenidas (key, bajas) VALUES ($1, $2)
+			ON CONFLICT (key) DO UPDATE SET bajas = blob_refs_retenidas.bajas + excluded.bajas`, c.clave, c.veces); err != nil {
+			return fmt.Errorf("store: anotar baja retenida: %w", err)
+		}
+		return nil
+	}
+	if err := tx.QueryRow(ctx, `
+		UPDATE blob_refs SET refs = GREATEST(refs - $2, 0) WHERE key = $1 RETURNING refs`, c.clave, c.veces).Scan(&refs); err != nil {
+		return fmt.Errorf("store: restar referencia: %w", err)
+	}
+	if refs > 0 {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `SELECT mail_blob_compartido_sin_referencias($1)`, c.clave); err != nil {
+		return fmt.Errorf("store: encolar blob sin referencias: %w", err)
+	}
+	return nil
 }

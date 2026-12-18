@@ -179,11 +179,18 @@ func (s *Store) admit(ctx context.Context, recipient ResolvedAddress, legacy fun
 	var result *PrivateInboundPlan
 	err = s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
 		var owner, kind string
-		if err := tx.QueryRow(ctx, `SELECT subject,kind FROM accounts WHERE tenant=$1 AND id=$2 FOR UPDATE`, tenant.Slug, recipient.AccountID).Scan(&owner, &kind); err != nil {
+		var suprimida bool
+		if err := tx.QueryRow(ctx, `SELECT subject,kind,erased_at IS NOT NULL FROM accounts WHERE tenant=$1 AND id=$2 FOR UPDATE`, tenant.Slug, recipient.AccountID).Scan(&owner, &kind, &suprimida); err != nil {
 			return err
 		}
 		if owner != recipient.Subject {
 			return domain.ErrNotFound
+		}
+		// Suprimida entre el RCPT y la entrega (mail 0047): sin esto, el guardián
+		// volvería a crear su fila en `legacy` y el correo entraría en claro. La
+		// dirección ya es desconocida; el remitente reintenta y recibe el 550.
+		if suprimida {
+			return domain.ErrNoSuchUser
 		}
 		if kind != "user" {
 			return legacy(&InboundLegacyAdmission{tx: tx, recipient: recipient})

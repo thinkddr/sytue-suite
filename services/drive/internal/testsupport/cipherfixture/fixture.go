@@ -45,7 +45,9 @@ func New(t *testing.T) *Fixture {
 		t.Fatal("object store must be an explicitly disposable local or minio service")
 	}
 	bucket := "sytue-private-" + strings.ToLower(rand.Text())
-	cfg := objectstore.Config{Endpoint: endpoint, Region: "fr-par", AccessKey: "sytue-test-user", SecretKey: "sytue-test-password", Bucket: bucket}
+	// Las credenciales del MinIO desechable de la prueba, el mismo que exige arriba
+	// (loopback o «minio», SYTUE_TEST_S3_EPHEMERAL=1): no son de ningún entorno real.
+	cfg := objectstore.Config{Endpoint: endpoint, Region: "fr-par", AccessKey: "sytue-test-user", SecretKey: "sytue-test-password", Bucket: bucket} //nolint:gosec // G101: credencial de un MinIO desechable de prueba
 	raw, err := minio.New(endpoint, &minio.Options{Creds: credentials.NewStaticV4(cfg.AccessKey, cfg.SecretKey, ""), Region: cfg.Region})
 	if err != nil {
 		t.Fatal(err)

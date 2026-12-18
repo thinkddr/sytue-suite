@@ -17,9 +17,14 @@ import { cumpleFiltro, type FiltroUsuarios } from './filtros-usuarios.js';
 import { csvCell } from './audit-siem.js';
 import {
   csvDirectorio,
+  personasConFuentes,
+  resultadosDeSoltar,
   type AccesoEfectivo,
   type CuentaCerrada,
   type FilaDirectorio,
+  type PersonaConFuentes,
+  type PeticionSoltarFuentes,
+  type ResultadoSoltarFuente,
   type TrabajoLote,
 } from './gestion.js';
 
@@ -2439,6 +2444,42 @@ export function restoreUser(
     method: 'POST',
     path: `/users/${encodeURIComponent(userId)}/restore`,
   });
+}
+
+/**
+ * Las apps con la copia del servidor congelada de quien ya no es miembro de la
+ * organización (D6). Sytue ID no lista a los miembros activos o suspendidos: sus
+ * fuentes solo las suelta la propia persona. Sin backend vivo LANZA: no hay
+ * demostración de esto que no se pudiera tomar por real.
+ */
+export async function loadRetainedSources(
+  session: SytueSession,
+): Promise<{ people: PersonaConFuentes[]; more: boolean }> {
+  const r = await adminHttp(session).json<{ people?: unknown; more?: unknown }>({
+    path: '/retained-sources',
+  });
+  // `more`: Sytue ID enseña como mucho 200 personas; las demás salen cuando se
+  // sueltan las primeras.
+  return { people: personasConFuentes(r?.people), more: r?.more === true };
+}
+
+/**
+ * Devuelve a los datos del servidor las apps elegidas de una persona que se fue.
+ * Sytue ID pide identificación reciente (su 401 viaja con el `code`) y contesta un
+ * resultado por producto; solo los `released` se han soltado.
+ */
+export async function releaseRetainedSources(
+  session: SytueSession,
+  peticion: PeticionSoltarFuentes,
+): Promise<{ subject: string; results: ResultadoSoltarFuente[] }> {
+  const r = await adminHttp(session).postJson<{ subject?: unknown; results?: unknown }>(
+    '/retained-sources/release',
+    peticion,
+  );
+  return {
+    subject: typeof r?.subject === 'string' ? r.subject : peticion.subject,
+    results: resultadosDeSoltar(r?.results),
+  };
 }
 
 /** Los lotes recientes de la organización (sin el detalle por persona). */

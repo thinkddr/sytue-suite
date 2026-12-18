@@ -6,14 +6,14 @@
  * docs/CONVENTIONS.md §1.
  */
 import type { APIRoute } from 'astro';
-import { serverEnv } from '@sytue/auth/server';
+import { serverEnv, respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 
 export const prerender = false;
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const env = serverEnv(import.meta.env);
   const wsUrl = env.SYTUE_ROOMS_WS_URL ?? env.SYTUE_CHAT_WS_URL ?? 'wss://rooms.sytue.eu/ws';

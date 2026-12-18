@@ -253,6 +253,9 @@ export const mt: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Il-password tal-app ma setgħetx tinħoloq',
   'devices.oneClick.failBody':
     'Erġa’ pprova fi ftit ħin. Tista’ toħloq waħda wkoll f’Il-kont tiegħi.',
+  'devices.reauth.body':
+    'Dan joħloq password tal-app ġdida, u dan jista’ jsir biss fi żmien ħames minuti mid-dħul. Erġa’ idħol u pprova mill-ġdid.',
+  'devices.reauth.action': 'Erġa’ idħol',
   'devices.oneClick.onceTitle': 'Ikkupjata. Tintwera din id-darba biss',
   'devices.oneClick.onceBody':
     'Waħħalha fejn il-programm jitlob il-password. Jekk tintilfilek, irrevokaha f’Il-kont tiegħi u oħloq oħra.',

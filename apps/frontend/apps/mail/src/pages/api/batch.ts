@@ -11,6 +11,7 @@
  *     ENTERA (también lo que la lista aún no ha paginado), sin ids.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { mailPost } from '../../lib/mailrest.js';
 
@@ -26,7 +27,7 @@ interface Payload {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => ({}))) as Payload;
   if (typeof body.readAllIn === 'string' && body.readAllIn.length > 0) {

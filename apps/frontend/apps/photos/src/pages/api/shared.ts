@@ -7,7 +7,7 @@
  * organización. Las imágenes sí van por el proxy (`/api/v1/shared/albums/…`).
  */
 import type { APIRoute } from 'astro';
-import { crearDirectorio, serverEnv } from '@sytue/auth/server';
+import { crearDirectorio, respuestaSinSesion, serverEnv } from '@sytue/auth/server';
 import { bff, getApiSession } from '../../lib/bff.js';
 
 export const prerender = false;
@@ -30,7 +30,7 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const sesion = await getApiSession(ctx);
-  if (!sesion) return json({ error: 'unauthenticated' }, 401);
+  if (!sesion) return respuestaSinSesion();
   const album = new URL(ctx.request.url).searchParams.get('album');
   const ruta = album ? `/shared/albums/${encodeURIComponent(album)}` : '/shared/albums';
   let res: Response;

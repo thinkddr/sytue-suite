@@ -267,6 +267,17 @@ final class SesionBoveda {
         return nueva;
     }
 
+    /** Deshace la pausa si este proceso la sostiene o es huérfana (SesionTrabajo.reanudar). */
+    synchronized SesionTrabajo.Marca trabajoReanudar(String cuenta, SesionTrabajo.Marca esperado,
+            SesionTrabajo.Arriendos arriendos, Object proceso, long ahora)
+            throws IOException, GeneralSecurityException, JSONException {
+        CambioTrabajo cambio = new CambioTrabajo(cuenta);
+        SesionTrabajo.Marca actual = marcaTrabajo(cambio.registro);
+        SesionTrabajo.Marca nueva = SesionTrabajo.reanudar(arriendos, cuenta, actual, esperado, proceso, ahora);
+        if (nueva != actual) { cambio.marca(nueva); cambio.confirmar(); }
+        return nueva;
+    }
+
     /** Levanta la pausa si es huérfana (SesionTrabajo.levantarHuerfana); si no, no escribe nada. */
     synchronized SesionTrabajo.Marca trabajoLevantar(String cuenta, SesionTrabajo.Marca esperado,
             SesionTrabajo.Arriendos arriendos, long ahora) throws IOException, GeneralSecurityException, JSONException {
@@ -347,7 +358,7 @@ final class SesionBoveda {
             throws IOException, GeneralSecurityException, JSONException {
         SesionTrabajo.Marca marca = trabajoLeer(cuenta);
         return SesionTrabajo.resumir(trabajos(registroTrabajo(estado, cuenta), producto, excluirPaquete),
-                marca.identidad, marca.cicloCierre);
+                marca.identidad, marca.cicloCierre, marca.revision);
     }
 
     synchronized SesionTrabajo.Marca trabajoDesechar(String cuenta, Object proceso, SesionTrabajo.Exclusiva permiso)
@@ -357,8 +368,7 @@ final class SesionBoveda {
         SesionTrabajo.exigirExclusiva(permiso, cuenta, marca, proceso);
         if (!marca.pausada) { throw new SecurityException("Pause and drain before requesting a discard"); }
         for (SesionTrabajo.Trabajo actual : trabajos(cambio.registro, "", "")) {
-            if (!actual.identidad.equals(marca.identidad) || (actual.pendientes == 0 && !actual.incierto())) { continue; }
-            if (!actual.desecho.equals(marca.cicloCierre)) {
+            if (SesionTrabajo.pideDesecho(actual, marca)) {
                 cambio.poner(SesionTrabajo.pedirDesecho(actual, cuenta, marca, proceso, permiso, marca.cicloCierre));
             }
         }
@@ -373,6 +383,30 @@ final class SesionBoveda {
         SesionTrabajo.Marca marca = marcaTrabajo(cambio.registro);
         SesionTrabajo.Trabajo actual = cambio.leer(marca.identidad, producto, ambito, paquete);
         SesionTrabajo.Trabajo nuevo = SesionTrabajo.confirmarDesecho(actual, cuenta, marca, proceso, permiso, desecho, restantes, fallo);
+        if (nuevo != actual) { cambio.poner(nuevo); cambio.confirmar(); }
+        return nuevo;
+    }
+
+    /**
+     * Los descartes que dejó en el sandbox de `paquete` la salida completada de otra
+     * identidad (SesionTrabajo.desechosAjenos), de `producto`. Solo lee.
+     */
+    synchronized List<SesionTrabajo.Trabajo> trabajoDesechosAjenos(String cuenta, String producto, String paquete,
+            java.util.function.Predicate<SesionTrabajo.Trabajo> mismaPersona)
+            throws IOException, GeneralSecurityException, JSONException {
+        SesionTrabajo.Marca marca = trabajoLeer(cuenta);
+        return SesionTrabajo.desechosAjenos(trabajos(registroTrabajo(estado, cuenta), producto, ""), marca, paquete,
+                producto, mismaPersona, SesionTrabajo.LIMITE_AJENOS);
+    }
+
+    /** La app dueña confirma que borró uno de esos descartes (SesionTrabajo.confirmarDesechoAjeno). */
+    synchronized SesionTrabajo.Trabajo trabajoConfirmarDesechoAjeno(String cuenta, String identidad, String producto,
+            String ambito, String paquete, Object proceso, SesionTrabajo.Exclusiva permiso, String desecho, int restantes,
+            boolean fallo) throws IOException, GeneralSecurityException, JSONException {
+        CambioTrabajo cambio = new CambioTrabajo(cuenta);
+        SesionTrabajo.Marca marca = marcaTrabajo(cambio.registro);
+        SesionTrabajo.Trabajo actual = cambio.leer(identidad, producto, ambito, paquete);
+        SesionTrabajo.Trabajo nuevo = SesionTrabajo.confirmarDesechoAjeno(actual, cuenta, marca, proceso, permiso, desecho, restantes, fallo);
         if (nuevo != actual) { cambio.poner(nuevo); cambio.confirmar(); }
         return nuevo;
     }

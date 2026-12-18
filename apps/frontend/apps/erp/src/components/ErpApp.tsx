@@ -184,7 +184,6 @@ export function ErpApp(props: ErpAppProps): JSX.Element {
       tenant={props.user.tenant}
       locale={props.locale}
       product="erp"
-      deviceName="Sytue ERP · Web"
     >
       <ErpAppBody {...props} />
     </MatrixStorageGate>

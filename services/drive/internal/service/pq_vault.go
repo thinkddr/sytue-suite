@@ -45,6 +45,7 @@ type (
 	PQVaultRecord     = store.PQVaultRecord
 	PQVaultRecordPage = store.PQVaultRecordPage
 	PQVaultExpect     = store.PQVaultExpect
+	PQVaultRelease    = store.PQVaultRelease
 	PQVaultCopyClaim  = store.PQVaultCopyClaim
 )
 
@@ -81,6 +82,11 @@ func (s *Service) PutPQVaultKey(ctx context.Context, product string, wrapper rec
 		return PQVaultState{}, domain.ErrInvalidName
 	}
 	if reset != nil && !reset.Unchecked && (reset.Version < 0 || reset.VaultID != "" && !pqVaultIDPattern.MatchString(reset.VaultID)) {
+		return PQVaultState{}, domain.ErrInvalidName
+	}
+	// Soltar al vaciar (D17) solo existe para el Drive, que es quien tiene la fuente
+	// en este servicio, y atado a lo que se vio de la bóveda.
+	if reset != nil && reset.Release != nil && (product != "drive" || reset.Unchecked || !s.PrivateStorageAvailable()) {
 		return PQVaultState{}, domain.ErrInvalidName
 	}
 	return s.pqVault.PutPQVaultKey(ctx, product, wrapper, setActive, reset)

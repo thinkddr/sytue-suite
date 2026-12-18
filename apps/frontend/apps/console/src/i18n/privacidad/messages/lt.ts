@@ -94,6 +94,9 @@ export const lt: AppCatalog<typeof en> = {
     'Paskyra uždaroma iš karto ir negrįžtamai, o jos prisijungimo būdai ištrinami. Per kelias minutes profilis anonimizuojamas ir ištrinama tai, ką kitos paslaugos saugo apie asmenį. Tai, ką asmuo sukūrė organizacijai (pašto dėžutė, failai, įvykiai), lieka organizacijai.',
   'privacidad.supresion.confirmar': 'Patvirtinkite įvesdami {correo}',
   'privacidad.supresion.iniciada': 'Ištrynimas pradėtas. Jis baigsis per kelias minutes.',
+  'privacidad.supresion.roomsPendiente': 'Ištrynimas pradėtas. Rooms jo dar nepatvirtino.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Asmens Rooms seansai lieka atviri, kol Rooms vėl veiks; tada jie uždaromi ir ištrynimas baigiamas. Kai prieigą reikia nutraukti nedelsiant, prieš ištrindami paskyrą ją sustabdykite.',
   'privacidad.supresion.enCurso': 'Ištrynimas vyksta.',
   'privacidad.supresion.hecha': 'Paskyra ištrinta.',
   'privacidad.supresion.sinCuenta':

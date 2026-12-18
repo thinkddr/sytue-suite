@@ -78,6 +78,8 @@ type RouterOptions struct {
 	RequestTimeout time.Duration
 	// RequestTimeoutFor permite ampliar el plazo de una operación concreta.
 	// Un valor no positivo conserva RequestTimeout; no desactiva su protección.
+	// Amplía también el plazo de escritura de esa respuesta, que si no se queda en
+	// el WriteTimeout del servidor (30 s por defecto, ver NewServer).
 	RequestTimeoutFor func(*http.Request) time.Duration
 	// MaxBodyBytes limita el tamaño del cuerpo de cada petición (0 = 1 MiB).
 	MaxBodyBytes int64
@@ -181,6 +183,10 @@ func NewRouter(opts RouterOptions) *chi.Mux {
 	return r
 }
 
+// margenDeEscritura: lo que el plazo de escritura va por detrás del de la
+// petición, para que el 504 de un plazo vencido todavía se pueda escribir.
+const margenDeEscritura = 5 * time.Second
+
 func requestTimeout(fallback time.Duration, resolve func(*http.Request) time.Duration) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -188,6 +194,12 @@ func requestTimeout(fallback time.Duration, resolve func(*http.Request) time.Dur
 			if resolve != nil {
 				if specific := resolve(r); specific > 0 {
 					timeout = specific
+					// Sin esto el plazo ampliado no servía: el WriteTimeout del
+					// servidor cerraba la conexión a los 30 s y el cliente recibía un
+					// corte, no la respuesta (el informe de fusión de una organización
+					// grande, segunda revisión de D2). Un ResponseWriter que no lo
+					// soporta se queda como estaba.
+					_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(specific + margenDeEscritura))
 				}
 			}
 			if timeout > 0 {

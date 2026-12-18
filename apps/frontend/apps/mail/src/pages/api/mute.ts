@@ -5,6 +5,7 @@
  * estado y cuántos mensajes salieron de Recibidos al silenciar.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { mailPut } from '../../lib/mailrest.js';
 import { json, rechazoDelServicio } from '../../lib/bffRespuestas.js';
@@ -15,7 +16,7 @@ const UUID = /^[0-9a-f-]{36}$/i;
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const body = (await ctx.request.json().catch(() => ({}))) as {
     threadId?: string;
     muted?: boolean;

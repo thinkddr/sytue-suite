@@ -46,14 +46,14 @@ serviceMonitor:
 # config.go. Sustituye a Kaniko, que Google archivó en junio de 2025: sin
 # versiones nuevas ni parches, y esto compila código de terceros.
 buildkit:
-  image: ghcr.io/thinkddr/upstream-buildkit-rootless:v0.35.1-rootless-sytue.2@sha256:a2895569fff712e97d79b12bdd78c9b773afcfd69b2efd125d16b111d8aa000d
+  image: docker.io/moby/buildkit:v0.35.2-rootless@sha256:0d706fe3ed5604c894881c3c2b15a15f786f90520c3e40d3954b93c03db52585
 
 crane:
   image: ghcr.io/thinkddr/upstream-crane:v0.22.1-sytue.1@sha256:5454663a99fbfdbec0e5d007f3d51c848280d21d03d0e7794ad3033bce7d4f7f
 
 # Cloud Native Buildpacks (deploy sin Dockerfile). CNB_* en config.go; pinneadas por tag.
 cnb:
-  builderImage: paketobuildpacks/builder-jammy-base:0.4.702@sha256:7c071a4c9acea364c3f2867e2c7c5941a90f21242a96b63a786ebb3bb1e43eea
+  builderImage: paketobuildpacks/builder-jammy-base:0.4.714@sha256:3988aafd36db8bb2027131646e88b45ce1b5bb499b2959a30f8479845723c0a4
   gitImage: alpine/git:2.56.1@sha256:e4b3f90659bd0bb4f68a3ebbefe976ec5d7b65e9299ec7f11448ecb876b719ec
   # Base de ejecución fijada junto con el builder, sin depender de latest.
   runImage: "paketobuildpacks/run-jammy-base:0.1.312@sha256:21f14c99275faa65042a4f421fa6584c188f5ae8909ca1c4c824472b372f13d4"

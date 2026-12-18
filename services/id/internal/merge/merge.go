@@ -31,6 +31,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"git.sytue.eu/sytue/one/platform/pkg/callaccess"
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
@@ -93,6 +94,15 @@ type ServiceResult struct {
 	// (pg.JuntarEstadoSinHistoria). No llevan nada de nadie, pero se cuentan y se
 	// auditan igual: que no se pierda nada no quiere decir que no haya pasado nada.
 	Joined map[string]int `json:"joined,omitempty"`
+	// Purged es lo que la purga de lo muerto ha borrado del origen antes de mover
+	// (pg.PurgeDeadScopeBound): por tabla, cuántas filas y de cuántas personas, sin
+	// quiénes. Son capturas de una época que nadie puede leer ya, y aun así se
+	// cuentan y se auditan.
+	Purged []pg.PurgedRows `json:"purged,omitempty"`
+	// Releases son, por tabla de estado, cuántas entradas de la historia de soltar
+	// viajan al destino con las filas movidas. Solo el número: la historia va entera
+	// en su fila y no se copia a ningún otro sitio.
+	Releases map[string]int `json:"releases,omitempty"`
 }
 
 // PrepareFunc es el gancho OPCIONAL que una base puede definir para arreglar,
@@ -200,11 +210,6 @@ func identSafe(s string) bool {
 	return s[0] < '0' || s[0] > '9'
 }
 
-// tenantTables devuelve las tablas con tenant y las que no podrían moverse. La
-// consulta vive en platform/pkg/pg para que el guardián de cada servicio
-// (pgtest.ExigirPoliticaDeFusion) compruebe EXACTAMENTE lo mismo que este preflight.
-var tenantTables = pg.ConsultaTablasConTenant
-
 // MoveService reescribe el tenant de todas las tablas de UNA base lógica, en una
 // sola transacción: o se mueve el servicio entero o no se mueve nada de él. Es
 // idempotente porque el criterio es `tenant = origen`: repetirlo tras un éxito
@@ -221,7 +226,40 @@ var tenantTables = pg.ConsultaTablasConTenant
 // que no tiene sentido mover, lo dice en prosa (ServiceResult.Prepared) y ocurre
 // en esta misma transacción. La decisión la escribe quien conoce esos datos, no
 // este bucle.
+//
+// UNA CLAVE REPETIDA SE REINTENTA, DOS VECES COMO MUCHO. Mientras dura la fusión las
+// dos organizaciones siguen en uso, y hay filas que los servicios crean solos (la
+// cuota y la raíz de Drive, el calendario por defecto, la presencia del Hub). Si una
+// nace entre el gancho y el UPDATE, el UPDATE choca con 23505 y el servicio entero
+// vuelve atrás. Repetirlo vuelve a pasar por el gancho, que es quien sabe juntarla.
+// Una colisión de verdad (dos ficheros con el mismo nombre en la misma carpeta)
+// falla igual las tres veces y sale con su error, como siempre.
 func MoveService(ctx context.Context, pool pg.Database, source, target string, revokers ...callaccess.Revoker) (ServiceResult, error) {
+	var (
+		res ServiceResult
+		err error
+	)
+	for intento := 1; intento <= intentosPorServicio; intento++ {
+		res, err = moverServicio(ctx, pool, source, target, revokers...)
+		if !esClaveRepetida(err) || ctx.Err() != nil {
+			break
+		}
+	}
+	return res, err
+}
+
+// intentosPorServicio: el primero y dos más. Una fila que nace en la ventana de
+// microsegundos entre el gancho y el UPDATE no vuelve a nacer en la siguiente.
+const intentosPorServicio = 3
+
+// esClaveRepetida: el servidor rechazó una sentencia por una clave única (23505). Es
+// un PgError, así que la transacción del servicio se deshizo entera.
+func esClaveRepetida(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+func moverServicio(ctx context.Context, pool pg.Database, source, target string, revokers ...callaccess.Revoker) (ServiceResult, error) {
 	res := ServiceResult{Rows: map[string]int{}}
 	if source == target {
 		return res, nil
@@ -232,29 +270,81 @@ func MoveService(ctx context.Context, pool pg.Database, source, target string, r
 		if err := notesdb.MarkWriteTransaction(ctx, tx); err != nil {
 			return fmt.Errorf("merge: notes write contract: %w", err)
 		}
-		inventory, err := pg.ConsultaInventarioDeFusion(ctx, tx)
-		tables, sinPolitica := inventory.Movable, inventory.Missing
-		if err != nil {
+		if err := recorrerPasos(pasosEnLaBase(ctx, tx, source, target), &res); err != nil {
 			return err
-		}
-		if len(sinPolitica) > 0 {
-			return fmt.Errorf("merge: sin política de fusión en %s: la reescritura sería muda",
-				strings.Join(sinPolitica, ", "))
-		}
-		if err := pg.CheckScopeBoundMerge(ctx, tx, inventory, source, target); err != nil {
-			return err
-		}
-		if res.Prepared, err = prepare(ctx, tx, source, target); err != nil {
-			return err
-		}
-		for _, table := range tables {
-			if err := moverTabla(ctx, tx, &res, table, slices.Contains(inventory.PrivateStates, table), source, target); err != nil {
-				return err
-			}
 		}
 		return callaccess.Flush(ctx, tx, "", firstCallRevoker(revokers))
 	})
 	return res, err
+}
+
+// pasosDeServicio son los pasos de MoveService en la base de un servicio, por
+// separado para poder probar su orden sin base de datos.
+type pasosDeServicio struct {
+	inventario   func() (pg.TenantMergeInventory, error)
+	inspeccionar func(pg.TenantMergeInventory) (pg.ScopeMergeInspection, error)
+	purgar       func(pg.ScopeMergeInspection) ([]pg.PurgedRows, error)
+	preparar     func() (string, error)
+	mover        func(res *ServiceResult, table string, estado bool) error
+}
+
+func pasosEnLaBase(ctx context.Context, tx pgx.Tx, source, target string) pasosDeServicio {
+	return pasosDeServicio{
+		inventario: func() (pg.TenantMergeInventory, error) { return pg.ConsultaInventarioDeFusion(ctx, tx) },
+		inspeccionar: func(inventory pg.TenantMergeInventory) (pg.ScopeMergeInspection, error) {
+			return pg.InspectScopeBoundMerge(ctx, tx, inventory, source, target)
+		},
+		purgar: func(inspection pg.ScopeMergeInspection) ([]pg.PurgedRows, error) {
+			return pg.PurgeDeadScopeBound(ctx, tx, inspection, source, target)
+		},
+		preparar: func() (string, error) { return prepare(ctx, tx, source, target) },
+		mover: func(res *ServiceResult, table string, estado bool) error {
+			return moverTabla(ctx, tx, res, table, estado, source, target)
+		},
+	}
+}
+
+// recorrerPasos es el orden de MoveService dentro de la transacción del servicio:
+//
+//  1. inventario, y si falta el contrato de alguna tabla, nada más;
+//  2. lo que bloquea, en las dos organizaciones: si hay algo vivo, nada más;
+//  3. la purga de las capturas muertas del origen (lo muerto no bloquea, D2 tanda
+//     2): su FK sin cascada no deja mover la fila de estado si se quedan;
+//  4. el gancho platform_merge_prepare de la base;
+//  5. tabla a tabla, juntar las filas de estado sin historia y reetiquetar.
+//
+// La purga va DESPUÉS de la comprobación y ANTES del gancho: con algo vivo no se
+// borra nada, y el gancho ya ve el origen sin lo muerto. Juntar las filas de estado
+// sigue justo antes de cada UPDATE (pg.JuntarEstadoSinHistoria explica por qué).
+// Todo en una transacción: si un paso falla, lo borrado vuelve.
+func recorrerPasos(p pasosDeServicio, res *ServiceResult) error {
+	inventory, err := p.inventario()
+	if err != nil {
+		return err
+	}
+	if len(inventory.Missing) > 0 {
+		return fmt.Errorf("merge: sin política de fusión en %s: la reescritura sería muda",
+			tablasSinPolitica(inventory))
+	}
+	inspection, err := p.inspeccionar(inventory)
+	if err != nil {
+		return err
+	}
+	if len(inspection.Blockers) > 0 {
+		return &pg.ScopeBoundError{Blockers: inspection.Blockers}
+	}
+	if res.Purged, err = p.purgar(inspection); err != nil {
+		return err
+	}
+	if res.Prepared, err = p.preparar(); err != nil {
+		return err
+	}
+	for _, table := range inventory.Movable {
+		if err := p.mover(res, table, slices.Contains(inventory.PrivateStates, table)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // moverTabla reetiqueta una tabla y lo anota en el resultado. Si es de estado,
@@ -273,6 +363,16 @@ func moverTabla(ctx context.Context, tx pgx.Tx, res *ServiceResult, table string
 			}
 			res.Joined[table] = n
 		}
+		historia, err := historiaQueViaja(ctx, tx, table, source)
+		if err != nil {
+			return err
+		}
+		if historia > 0 {
+			if res.Releases == nil {
+				res.Releases = map[string]int{}
+			}
+			res.Releases[table] = historia
+		}
 	}
 	// El nombre de tabla viene del catálogo del propio esquema y se cita con
 	// pgx.Identifier; los valores de tenant van SIEMPRE parametrizados.
@@ -287,6 +387,18 @@ func moverTabla(ctx context.Context, tx pgx.Tx, res *ServiceResult, table string
 		res.Total += n
 	}
 	return nil
+}
+
+// historiaQueViaja cuenta las entradas de `releases` de las filas de estado del
+// origen que el UPDATE va a llevar al destino. Sin la columna (Mail no suelta), cero.
+func historiaQueViaja(ctx context.Context, tx pgx.Tx, table, source string) (int, error) {
+	sql := fmt.Sprintf("SELECT coalesce(sum(jsonb_array_length(coalesce(to_jsonb(s)->'releases','[]'::jsonb))),0) FROM %s s WHERE s.tenant = $1",
+		pgx.Identifier{table}.Sanitize())
+	var n int64
+	if err := tx.QueryRow(ctx, sql, source).Scan(&n); err != nil {
+		return 0, fmt.Errorf("merge: historia de soltar en %s: %w", table, err)
+	}
+	return int(n), nil
 }
 
 // Leftover es una fila que TODAVÍA pertenece al origen después de mover.
@@ -346,14 +458,12 @@ func verify(ctx context.Context, idDSN string, owner *Ownership, source string) 
 func LeftoversIn(ctx context.Context, pool pg.Database, service, source string) ([]Leftover, error) {
 	var restos []Leftover
 	err := pool.InMergeTx(ctx, func(tx pgx.Tx) error {
-		tables, _, err := tenantTables(ctx, tx)
+		inventory, err := pg.ConsultaInventarioDeFusion(ctx, tx)
 		if err != nil {
 			return err
 		}
-		for _, table := range tables {
-			// Nombre del catálogo, citado; el tenant siempre parametrizado.
-			sql := fmt.Sprintf("SELECT count(*) FROM %s WHERE tenant = $1",
-				pgx.Identifier{table}.Sanitize())
+		for _, table := range inventory.Tables {
+			sql := consultaDeRestos(table, slices.Contains(inventory.PrivateStates, table))
 			var n int
 			if err := tx.QueryRow(ctx, sql, source).Scan(&n); err != nil {
 				return fmt.Errorf("merge: contar %s: %w", table, err)
@@ -365,6 +475,26 @@ func LeftoversIn(ctx context.Context, pool pg.Database, service, source string) 
 		return nil
 	})
 	return restos, err
+}
+
+// consultaDeRestos es el recuento de LeftoversIn en una tabla: el nombre del
+// catálogo, citado, y el tenant siempre parametrizado.
+//
+// LO VACÍO QUE RENACE NO ES UN RESTO (decisión D2, cabos de la tanda 9). En una
+// tabla de estado (PrivateStates) no cuenta la fila en `legacy` y sin historia
+// (pg.EstadoVacio): no lleva nada de nadie, y el Hub la vuelve a crear en el origen
+// con cada aviso, Docs al abrir, Drive con cada escritura. Contarla dejaba un aviso
+// `platform.merge.leftover` por ronda del barrido y, con alguien conectado, paraba
+// la fusión tras la última ronda (LeftoversError) por una fila vacía. Mientras siga
+// vacía se queda con el nombre retirado del origen, como la entrada muerta del Hub;
+// con historia o fuera de `legacy` cuenta, y lo que cuelgue de ella (capturas,
+// entradas, avisos) cuenta en su propia tabla.
+func consultaDeRestos(table string, deEstado bool) string {
+	sql := fmt.Sprintf("SELECT count(*) FROM %s r WHERE r.tenant = $1", pgx.Identifier{table}.Sanitize())
+	if deEstado {
+		sql += " AND NOT " + pg.EstadoVacio("r")
+	}
+	return sql
 }
 
 // LeftoversError describe los restos en una frase para el operador y para el
@@ -398,7 +528,9 @@ func PreflightOwned(ctx context.Context, owner *Ownership, source, target string
 // dentro de la admisión, no se separa a las personas sin cuenta: eso lo hace el
 // informe completo (ComprobarFusion), que se pide antes de la firma.
 func preflight(ctx context.Context, idDSN string, owner *Ownership, source, target string) error {
-	bloqueos, problemas := recorrer(ctx, idDSN, owner, source, target)
+	// Lo muerto no se dice aquí: no bloquea, y el informe completo ya lo enseñó
+	// antes de pedir la firma.
+	bloqueos, problemas, _ := recorrer(ctx, idDSN, owner, source, target)
 	if len(bloqueos)+len(problemas) > 0 {
 		return &PreflightError{nuevoInforme(bloqueos, problemas)}
 	}

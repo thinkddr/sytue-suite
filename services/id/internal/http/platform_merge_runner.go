@@ -155,58 +155,21 @@ func (s *mergeExecution) settleFailedMergeAdmission(ctx context.Context, admissi
 		return errors.Join(cause, fmt.Errorf("merge: identity outcome unknown; admission remains closed: %w", err))
 	}
 	if committed {
-		err = admission.Complete(cleanup)
-	} else {
-		err = admission.Abort(cleanup)
+		return errors.Join(cause, admission.Complete(cleanup))
 	}
-	return errors.Join(cause, err)
+	// Sin identidad confirmada: se reabre solo si no se ha movido nada. Con datos ya
+	// en el destino se queda cerrada hasta reanudar (merge.ErrFusionDetenida).
+	return admission.Detener(cleanup, cause)
 }
 
 func (s *mergeExecution) executePreparedMerge(ctx context.Context, mergeID, sourceSlug, targetSlug, sourceOrgID, targetOrgID string, admission *merge.Admission) error {
+	mover := func(ctx context.Context, svc string) error {
+		return s.moverServicio(ctx, mergeID, svc, sourceSlug, targetSlug, sourceOrgID, admission)
+	}
 	for _, svc := range merge.Services {
-		if err := s.store.MarkMergeService(ctx, mergeID, svc, "running"); err != nil {
+		if err := mover(ctx, svc); err != nil {
 			return err
 		}
-		database := s.owner.Service(svc)
-		if database == nil {
-			return fmt.Errorf("merge: service %s not owned", svc)
-		}
-		res, err := merge.MoveService(ctx, database, sourceSlug, targetSlug, s.documentCallRevoker())
-		if err != nil {
-			_ = s.store.MarkMergeService(ctx, mergeID, svc, "failed")
-			return err
-		}
-		if err := s.store.MarkMergeService(ctx, mergeID, svc, "completed"); err != nil {
-			return err
-		}
-		// Lo que el gancho de la base decidió descartar se registra con nombre y
-		// motivo. Es material de un cliente: que la decisión sea correcta no la
-		// hace invisible.
-		if res.Prepared != "" {
-			s.log.Warn("merge: material descartado antes de mover", "merge_id", mergeID,
-				"servicio", svc, "detalle", res.Prepared)
-			s.auditMerge(ctx, mergeID, sourceOrgID, "platform.merge.discarded", svc,
-				map[string]any{"reason": res.Prepared})
-		}
-		// Las filas de estado sin historia que sobraban porque la persona ya tenía
-		// la suya en el destino. No llevan nada, pero la fusión las ha borrado y eso
-		// queda escrito: solo recuentos, sin quién.
-		if len(res.Joined) > 0 {
-			s.auditMerge(ctx, mergeID, sourceOrgID, "platform.merge.states_joined", svc,
-				map[string]any{"rows": res.Joined})
-		}
-		// QUÉ se movió y CUÁNDO, tabla a tabla, en el registro de plataforma y no
-		// solo en el log de la aplicación. El log rota y no es consultable desde la
-		// consola; a quien fusiona le van a preguntar meses después cuántas filas de
-		// qué se reetiquetaron, y `org_merges` solo guarda un estado por servicio.
-		//
-		// Se escribe también cuando no se movió nada: un cero es la prueba de que el
-		// servicio se visitó, y es justo lo que hay que poder distinguir de «no se
-		// intentó» cuando se investiga una fusión reanudada.
-		s.auditMerge(ctx, mergeID, sourceOrgID, "platform.merge.moved", svc,
-			map[string]any{"rows": res.Rows, "total": res.Total})
-		s.log.Info("merge: servicio movido", "merge_id", mergeID, "servicio", svc,
-			"filas", res.Total)
 	}
 	// VERIFICACIÓN ANTES DE LA IDENTIDAD, que es el punto de no retorno.
 	//
@@ -220,23 +183,35 @@ func (s *mergeExecution) executePreparedMerge(ctx context.Context, mergeID, sour
 	// Que los diez MoveService no dieran error no demuestra que no quede nada:
 	// declaran movido lo que vieron al abrir su transacción, y el origen estuvo
 	// escribiendo todo el rato. Por eso se cuenta, y por eso se cuenta aquí.
-	restos, err := merge.VerifyOwned(ctx, s.owner, sourceSlug)
+	verificar := func(ctx context.Context) ([]merge.Leftover, error) {
+		return merge.VerifyOwned(ctx, s.owner, sourceSlug)
+	}
+	restos, err := verificar(ctx)
+	if err != nil {
+		return err
+	}
+	// Lo que llegó tarde se barre antes de parar (merge.Barrer): se vuelven a mover
+	// solo los servicios con restos, con su gancho platform_merge_prepare, que junta
+	// lo que el servicio crea solo (la cuota y la raíz de Drive, el calendario por
+	// defecto, la presencia del Hub), y se vuelve a verificar entero. Cada ronda
+	// queda en el registro con lo que encontró.
+	restos, err = merge.Barrer(ctx, restos, mover, verificar, func(ronda int, restos []merge.Leftover) {
+		s.auditMerge(ctx, mergeID, sourceOrgID, "platform.merge.leftover", "verify",
+			map[string]any{"leftovers": detalleDeRestos(restos), "sweep": ronda})
+	})
 	if err != nil {
 		return err
 	}
 	if len(restos) > 0 {
-		detalle := make([]map[string]any, 0, len(restos))
-		for _, r := range restos {
-			detalle = append(detalle, map[string]any{
-				"service": r.Service, "table": r.Table, "rows": r.Rows,
-			})
-		}
 		s.auditMerge(ctx, mergeID, sourceOrgID, "platform.merge.leftover", "verify",
-			map[string]any{"leftovers": detalle})
-		// Se para SIN tocar la identidad. Reanudar vuelve a mover los servicios
-		// —el criterio es `tenant = origen`, así que barre lo que llegó tarde— y
-		// vuelve a verificar. Si insiste, hay algo escribiendo en el origen y eso
-		// lo tiene que mirar una persona, no un reintento.
+			map[string]any{"leftovers": detalleDeRestos(restos)})
+		// Se para SIN tocar la identidad, y con la admisión cerrada: ya se han movido
+		// datos (merge.ErrFusionDetenida). Reanudar vuelve a mover los servicios —el
+		// criterio es `tenant = origen`—, a barrer y a verificar. Lo que choca y
+		// ningún gancho sabe juntar lo dice el preflight de la reanudación, como
+		// choque, antes de mover nada. Y si tras las rondas del barrido sigue
+		// habiendo restos, hay algo escribiendo en el origen todo el rato: eso lo
+		// tiene que mirar una persona, no un reintento.
 		return merge.LeftoversError(restos)
 	}
 	s.auditMerge(ctx, mergeID, sourceOrgID, "platform.merge.verified", "verify",
@@ -257,4 +232,93 @@ func (s *mergeExecution) executePreparedMerge(ctx context.Context, mergeID, sour
 	s.auditMerge(ctx, mergeID, sourceOrgID, "platform.merge.moved", "identity",
 		map[string]any{"members": moved})
 	return s.store.MarkMergeService(ctx, mergeID, "identity", "completed")
+}
+
+// moverServicio mueve UN servicio y deja constancia: es el paso de la pasada
+// principal y el de cada ronda del barrido, que tienen que anotar, marcar el
+// progreso y auditar exactamente igual.
+func (s *mergeExecution) moverServicio(ctx context.Context, mergeID, svc, sourceSlug, targetSlug, sourceOrgID string, admission *merge.Admission) error {
+	if err := s.store.MarkMergeService(ctx, mergeID, svc, "running"); err != nil {
+		return err
+	}
+	database := s.owner.Service(svc)
+	if database == nil {
+		return fmt.Errorf("merge: service %s not owned", svc)
+	}
+	res, err := merge.MoveService(ctx, database, sourceSlug, targetSlug, s.documentCallRevoker())
+	admission.Anotar(err)
+	if err != nil {
+		_ = s.store.MarkMergeService(ctx, mergeID, svc, "failed")
+		return err
+	}
+	if err := s.store.MarkMergeService(ctx, mergeID, svc, "completed"); err != nil {
+		return err
+	}
+	// Lo que el gancho de la base decidió descartar se registra con nombre y
+	// motivo. Es material de un cliente: que la decisión sea correcta no la
+	// hace invisible.
+	if res.Prepared != "" {
+		s.log.Warn("merge: material descartado antes de mover", "merge_id", mergeID,
+			"servicio", svc, "detalle", res.Prepared)
+		s.auditMerge(ctx, mergeID, sourceOrgID, "platform.merge.discarded", svc,
+			map[string]any{"reason": res.Prepared})
+	}
+	// Lo muerto del origen que la fusión ha borrado para poder mover la fila de
+	// estado: capturas de una época que ningún lector sirve ya. Nadie podía
+	// leerlas, pero eran material de un cliente y la fusión las ha borrado, así
+	// que queda escrito por tabla, con cuántas filas y de cuántas personas, y
+	// sin quién: el registro de plataforma no es sitio para identificadores
+	// de personas de una organización que deja de existir.
+	if len(res.Purged) > 0 {
+		purgadas := make([]map[string]any, 0, len(res.Purged))
+		for _, p := range res.Purged {
+			purgadas = append(purgadas, map[string]any{
+				"table": p.Table, "rows": p.Rows, "people": p.People,
+			})
+		}
+		s.log.Info("merge: borrado lo que nadie podía leer", "merge_id", mergeID,
+			"servicio", svc, "tablas", len(res.Purged))
+		s.auditMerge(ctx, mergeID, sourceOrgID, "platform.merge.purged", svc,
+			map[string]any{"tables": purgadas})
+	}
+	// Las filas de estado sin historia que sobraban porque la persona ya tenía
+	// la suya en el destino. No llevan nada, pero la fusión las ha borrado y eso
+	// queda escrito: solo recuentos, sin quién. El nombre de la acción dice lo
+	// que pasó (una fila de estado repetida que se quita) y no cómo.
+	if len(res.Joined) > 0 {
+		s.auditMerge(ctx, mergeID, sourceOrgID, "platform.merge.state_deduplicated", svc,
+			map[string]any{"rows": res.Joined})
+	}
+	// QUÉ se movió y CUÁNDO, tabla a tabla, en el registro de plataforma y no
+	// solo en el log de la aplicación. El log rota y no es consultable desde la
+	// consola; a quien fusiona le van a preguntar meses después cuántas filas de
+	// qué se reetiquetaron, y `org_merges` solo guarda un estado por servicio.
+	//
+	// Se escribe también cuando no se movió nada: un cero es la prueba de que el
+	// servicio se visitó, y es justo lo que hay que poder distinguir de «no se
+	// intentó» cuando se investiga una fusión reanudada.
+	//
+	// `releases` es cuántas constancias de «soltó la fuente» viajan con las
+	// filas de estado, por tabla: la historia se mueve con la persona y aquí
+	// consta que se movió, sin su contenido.
+	movido := map[string]any{"rows": res.Rows, "total": res.Total}
+	if len(res.Releases) > 0 {
+		movido["releases"] = res.Releases
+	}
+	s.auditMerge(ctx, mergeID, sourceOrgID, "platform.merge.moved", svc, movido)
+	s.log.Info("merge: servicio movido", "merge_id", mergeID, "servicio", svc,
+		"filas", res.Total)
+	return nil
+}
+
+// detalleDeRestos es lo que el registro guarda de unos restos: servicio, tabla y
+// cuántas filas, sin nada de dentro.
+func detalleDeRestos(restos []merge.Leftover) []map[string]any {
+	detalle := make([]map[string]any, 0, len(restos))
+	for _, r := range restos {
+		detalle = append(detalle, map[string]any{
+			"service": r.Service, "table": r.Table, "rows": r.Rows,
+		})
+	}
+	return detalle
 }

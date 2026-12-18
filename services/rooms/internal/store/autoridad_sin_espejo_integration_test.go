@@ -40,7 +40,7 @@ func TestAutoridadDelCorreoConElEspejoDeMatrixDenegado(t *testing.T) {
 		return f.st.MatrixStorageAuthority(ctx, f.scope.Subject, f.scope.Product)
 	}
 
-	if err := f.st.ApplyMatrixAccountAccess(ctx, f.scope.Subject, "suspended", 7, func(context.Context) error { return nil }); err != nil {
+	if err := f.st.ApplyMatrixAccountAccess(ctx, f.scope.Subject, "suspended", 7, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.st.MatrixActorAllowed(ctx, f.scope.Subject); !errors.Is(err, domain.ErrMatrixIdentityDenied) {
@@ -100,7 +100,7 @@ func TestBovedaNuevaConElEspejoDeMatrixDenegado(t *testing.T) {
 	ctx := tenantCtx(f.scope.Tenant)
 	sytue := &clavesDeSytueID{err: store.ErrSinClaveDeBoveda}
 	f.st.SetClavesBoveda(sytue)
-	if err := f.st.ApplyMatrixTenantAccess(ctx, f.scope.Subject, "removed", 3, func(context.Context) error { return nil }); err != nil {
+	if err := f.st.ApplyMatrixTenantAccess(ctx, f.scope.Subject, "removed", 3, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.st.MatrixStorageAuthority(ctx, f.scope.Subject, f.scope.Product); !errors.Is(err, matrixproof.ErrRootEnrollment) {

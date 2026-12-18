@@ -558,7 +558,15 @@ export const pl: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Data i godzina',
   'compose.scheduleFuture': 'Wybierz datę i godzinę w przyszłości',
   'compose.scheduled': 'Wysyłanie zaplanowane',
+  'compose.sendAfterMerge':
+    'Trwa scalanie organizacji. Wysłanie zlecono i wiadomość wyjdzie po jego zakończeniu. To urządzenie będzie ponawiać próby, dopóki poczta jest otwarta.',
+  'compose.scheduleAfterMerge':
+    'Trwa scalanie organizacji. Wysłanie na ten czas zlecono i zostanie zaplanowane po jego zakończeniu. To urządzenie będzie ponawiać próby, dopóki poczta jest otwarta.',
   'compose.scheduleFailed': 'Nie udało się zaplanować wysłania',
+  'compose.sendUnconfirmed': 'Nie udało się potwierdzić wysłania',
+  'compose.sendUnconfirmedBody': 'Wiadomość mogła już wyjść. Ponowna próba nie wyśle jej dwa razy.',
+  'compose.scheduleUnconfirmedBody':
+    'Wysyłka mogła już zostać zaplanowana. Ponowna próba nie zaplanuje jej dwa razy.',
   'editor.toolbar': 'Formatowanie wiadomości',
   'editor.rule': 'Linia pozioma',
   'editor.image': 'Wstaw obraz',
@@ -684,6 +692,8 @@ export const pl: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Trwa anulowanie: stąd nie zostanie wysłana i zostanie anulowana, gdy tylko serwer wysyłki odpowie.',
   'scheduled.skippedNoVale': 'Nie może zostać wysłana stąd.',
+  'scheduled.skippedSalio':
+    'Wiadomość wyszła, zanim można ją było anulować. Nie trzeba pisać jej ponownie.',
   'scheduled.skippedDiscard': 'Usuń z listy',
   'scheduled.skippedDiscardError': 'Nie udało się usunąć z listy. Spróbuj ponownie później.',
   'scheduled.skippedNotice': 'Sprawdź niektóre wysyłki w sekcji Zaplanowane wysyłki.',
@@ -698,6 +708,18 @@ export const pl: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'Wysłanie już zlecono, stąd lub z innego urządzenia, i nie można zlecić go ponownie.',
   'scheduled.retainedError': 'Nie udało się wysłać. Spróbuj ponownie później.',
+  'scheduled.retainedNoLlego':
+    'Nie dotarła, choć jest w wysłanych, i nie będzie ponawiana. Jeśli nadal jest potrzebna, napisz ją ponownie.',
+  'scheduled.retainedDudoso':
+    'Nie wiadomo, czy dotarła: to, że jest w wysłanych, nie znaczy, że wyszła. W razie potrzeby zapytaj, zanim napiszesz ją ponownie.',
+  'scheduled.retainedDiscardStarted':
+    'Wysłanie już zlecono, więc nie można jej usunąć. Jeśli nadal jest na liście powyżej, anuluj ją tam.',
+  'scheduled.retainedPending':
+    'Wysłanie zlecono, ale jeszcze nie udało się go potwierdzić. To urządzenie będzie ponawiać próby, dopóki poczta jest otwarta. Zobaczysz ją na liście powyżej, gdzie możesz ją anulować.',
+  'scheduled.retainedRemoved':
+    'Została usunięta lub anulowana na innym urządzeniu i nie zostanie wysłana. Jeśli jest jeszcze potrzebna, napisz ją ponownie.',
+  'scheduled.retainedRemovedDraft':
+    'Została usunięta lub anulowana na innym urządzeniu i nie zostanie wysłana. Znajdziesz ją w Wersjach roboczych, gdyby była jeszcze potrzebna.',
   'labels.title': 'Etykiety',
   'labels.whatTitle': 'Czym jest etykieta',
   'labels.whatBody':

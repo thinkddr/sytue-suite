@@ -15,6 +15,7 @@
  * llamar en nombre de un usuario cualquiera).
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../lib/auth.js';
 
 export const prerender = false;
@@ -28,7 +29,7 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   // El pseudo-grupo de tenancy (`org/<slug>` o `/org/<slug>`) no es un grupo con
   // el que se pueda compartir: es cómo se deriva a qué organización pertenece la
   // sesión (ver `userFromClaims` en @sytue/auth).

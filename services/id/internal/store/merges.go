@@ -6,6 +6,8 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -31,16 +33,25 @@ type OrgMerge struct {
 	StartedAt   *time.Time        `json:"started_at"`
 	FinishedAt  *time.Time        `json:"finished_at"`
 	CreatedAt   time.Time         `json:"created_at"`
+	// CancelReason y CancelledAt: por qué y cuándo se canceló (`aborted`, migración
+	// 0136). Vacíos en cualquier otro estado.
+	CancelReason string     `json:"cancel_reason,omitempty"`
+	CancelledAt  *time.Time `json:"cancelled_at,omitempty"`
+	// FirstMoveAt es cuándo se marcó el primer servicio en Services: desde entonces
+	// la fusión ha pasado el punto de no retorno y no se cancela. Lo pone la base
+	// (migración 0136) con la primera marca y no lo quita nadie, aunque Services se
+	// vaciara.
+	FirstMoveAt *time.Time `json:"first_move_at,omitempty"`
 }
 
 const mergeCols = `id, source_org_id, target_org_id, status, requested_by,
-	services, error, started_at, finished_at, created_at`
+	services, error, started_at, finished_at, created_at, cancel_reason, cancelled_at, first_move_at`
 
 func scanMerge(row pgx.Row) (OrgMerge, error) {
 	var m OrgMerge
 	var services []byte
 	err := row.Scan(&m.ID, &m.SourceOrgID, &m.TargetOrgID, &m.Status, &m.RequestedBy,
-		&services, &m.Error, &m.StartedAt, &m.FinishedAt, &m.CreatedAt)
+		&services, &m.Error, &m.StartedAt, &m.FinishedAt, &m.CreatedAt, &m.CancelReason, &m.CancelledAt, &m.FirstMoveAt)
 	if err != nil {
 		return OrgMerge{}, err
 	}
@@ -114,6 +125,9 @@ func (s *Store) StartOwnedOrgMerge(ctx context.Context, id string) error {
 	return s.startOrgMerge(ctx, id, true)
 }
 
+// startOrgMerge limpia el error del intento anterior y nada más: `services` se
+// conserva entre intentos, porque dice dónde se quedó y porque cancelar depende de
+// saber si alguno llegó a mover (first_move_at, que la base guarda aparte).
 func (s *Store) startOrgMerge(ctx context.Context, id string, recoverRunning bool) error {
 	const sql = `UPDATE org_merges
 	             SET status = 'running', started_at = coalesce(started_at, now()),
@@ -129,9 +143,38 @@ func (s *Store) startOrgMerge(ctx context.Context, id string, recoverRunning boo
 	return nil
 }
 
+// RequeueFailedOrgMerge devuelve a la cola (`pending`) una fusión detenida para que
+// el ejecutor la reanude. Hacía falta: el ejecutor solo descubre las `pending` y
+// `running` (RecoverableMergeIntentsPage), así que «reanudar» una `failed` solo lo
+// despertaba, no encontraba nada y la fusión seguía parada con la admisión cerrada.
+//
+// Solo desde `failed`: una cancelada no vuelve (la 0136 tampoco lo deja). Si
+// entretanto se abrió otra fusión con alguna de las dos organizaciones, el índice de
+// fusiones abiertas lo impide y devuelve domain.ErrConflict; si ya no está detenida,
+// domain.ErrNotFound. El error se conserva hasta que el ejecutor arranca, que lo
+// limpia (startOrgMerge); los servicios marcados no los limpia nadie: dicen dónde
+// se quedó. Y aunque alguien los vaciara, first_move_at (migración 0136) sigue
+// diciendo que ya se intentó mover, que es de lo que depende poder cancelar.
+func (s *Store) RequeueFailedOrgMerge(ctx context.Context, id string) error {
+	tag, err := s.DB().Exec(ctx, `UPDATE org_merges SET status = 'pending', updated_at = now()
+	                              WHERE id = $1 AND status = 'failed'`, id)
+	if err != nil {
+		return errf("RequeueFailedOrgMerge", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
 // MarkMergeService anota el estado de UN servicio dentro de la fusión. El JSONB
 // se actualiza con jsonb_set para no perder el progreso de los demás si dos
 // escrituras se solapan.
+//
+// Solo añade o sobrescribe la clave del servicio. La primera marca, sea la que
+// sea, deja puesto first_move_at (lo pone la base, migración 0136): desde ella la
+// fusión no se cancela, porque un MoveService que falla al confirmar puede haberse
+// confirmado.
 func (s *Store) MarkMergeService(ctx context.Context, id, service, status string) error {
 	const sql = `UPDATE org_merges
 	             SET services = jsonb_set(services, ARRAY[$2], to_jsonb($3::text), true),
@@ -152,6 +195,45 @@ func (s *Store) FinishOrgMerge(ctx context.Context, id, failure string) error {
 	             WHERE id = $1`
 	_, err := s.DB().Exec(ctx, sql, id, failure)
 	return errf("FinishOrgMerge", err)
+}
+
+// CancelOwnedOrgMerge deja la fusión en `aborted` con su motivo y lo audita, en la
+// misma transacción: o queda cancelada y escrito por qué, o nada. Solo desde la
+// sesión que tiene el trabajo (merge.AcquireOwnership), para que ningún ejecutor la
+// reanude a la vez, y solo si sigue detenida y nunca ha intentado mover un servicio
+// (sin first_move_at ni marcas en `services`, merge.PuedeCancelarse); el guardián
+// de la 0136 lo vuelve a comprobar. Si la condición ya no se cumple, devuelve
+// domain.ErrNotFound y no cambia nada.
+//
+// Va sin actor, como los pasos de la fusión: la ejecuta quien opera desde la
+// línea de órdenes, y quién pidió la fusión ya consta en `platform.merge.requested`
+// con el mismo identificador.
+func (s *Store) CancelOwnedOrgMerge(ctx context.Context, id, reason string) (OrgMerge, error) {
+	if err := s.requireOrganizationOperation(id); err != nil {
+		return OrgMerge{}, err
+	}
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return OrgMerge{}, fmt.Errorf("store: CancelOwnedOrgMerge: falta el motivo")
+	}
+	var m OrgMerge
+	err := s.InTx(ctx, func(q pg.Querier) error {
+		var err error
+		m, err = scanMerge(q.QueryRow(ctx, `UPDATE org_merges
+		    SET status = 'aborted', cancel_reason = $2, cancelled_at = now(), finished_at = now(), updated_at = now()
+		    WHERE id = $1 AND status = 'failed' AND services = '{}'::jsonb AND first_move_at IS NULL
+		    RETURNING `+mergeCols, id, reason))
+		if err != nil {
+			return err
+		}
+		return s.Audit(ctx, q, AuditEntry{
+			OrgID:  m.SourceOrgID,
+			Action: "platform.merge.cancelled",
+			Target: m.ID,
+			Detail: map[string]any{"reason": reason, "target_org_id": m.TargetOrgID, "via": "id cancel-merge"},
+		})
+	})
+	return m, errf("CancelOwnedOrgMerge", err)
 }
 
 // MergeIdentity mueve la IDENTIDAD del origen al destino en una transacción:
@@ -185,7 +267,15 @@ func (s *Store) MergeIdentity(ctx context.Context, sourceID, targetID string) (m
 		}
 		moved = int(tag.RowsAffected())
 
-		if _, err := q.Exec(ctx, `DELETE FROM memberships WHERE org_id = $1`, sourceID); err != nil {
+		// Quien viene del origen ya es miembro del destino: si se le había quitado de
+		// él, su gracia (D6) deja de contar, como en UpsertMembership.
+		if _, err := q.Exec(ctx, `DELETE FROM membership_departures d USING memberships ms
+			WHERE ms.org_id = $1 AND d.org_id = $2 AND d.user_id = ms.user_id`, sourceID, targetID); err != nil {
+			return errf("MergeIdentity salidas del destino", err)
+		}
+		// Y sale del origen con su salida anotada, como toda membresía que se quita:
+		// lo que quedara congelado en el tenant absorbido espera su gracia.
+		if err := quitarMembresias(ctx, q, `org_id = $1`, sourceID); err != nil {
 			return errf("MergeIdentity limpiar origen", err)
 		}
 		const sqlOrg = `

@@ -386,7 +386,7 @@ func TestAdjuntoLentoNoMuereEnLosPlazosDelServidor(t *testing.T) {
 	}
 	cuerpo, _ := io.ReadAll(res.Body)
 	_ = res.Body.Close()
-	if res.StatusCode != 201 {
+	if res.StatusCode != http.StatusCreated {
 		t.Fatalf("subida lenta: %d %s", res.StatusCode, cuerpo)
 	}
 	adj := string(cuerpo[bytes.Index(cuerpo, []byte(`"id":"`))+6:][:36])

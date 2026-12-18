@@ -47,6 +47,42 @@ export const fr: AppCatalog<typeof en> = {
   'gestion.bajas.reactivar':
     'Il est suspendu : réactivez-le dans l’annuaire pour lui rendre l’accès.',
   'gestion.bajas.fallo': 'Impossible de restaurer le compte',
+  'gestion.retenidas.titulo': 'Applications retenues des personnes parties',
+  'gestion.retenidas.ayuda':
+    'Quand quelqu’un a déplacé une application vers son coffre privé, la copie de ses données sur le serveur a été figée. Si cette personne n’est plus là pour la libérer, vous pouvez la ramener aux données du serveur. Mail n’est jamais libéré depuis ici.',
+  'gestion.retenidas.personales':
+    '{drive} et {hub} appartiennent à la personne : ils ne peuvent être libérés ici que lorsque le compte ne peut plus revenir.',
+  'gestion.retenidas.situacion.former_member': 'N’est plus membre',
+  'gestion.retenidas.situacion.deleted': 'Compte supprimé',
+  'gestion.retenidas.situacion.erasing': 'Compte en cours de suppression',
+  'gestion.retenidas.situacion.closed': 'Compte fermé',
+  'gestion.retenidas.situacion.restorable': 'Fermé, encore restaurable',
+  'gestion.retenidas.situacion.unknown': 'Compte inconnu',
+  'gestion.retenidas.desde': 'figée depuis {when}',
+  'gestion.retenidas.noSoltable': 'ne peut pas être libérée depuis ici',
+  'gestion.retenidas.salio': 'A quitté l’organisation {when}.',
+  'gestion.retenidas.salioAntes': 'A quitté l’organisation avant le {date}.',
+  'gestion.retenidas.gracia':
+    'Si cette personne revient avant le {date}, elle retrouve ses applications telles qu’elle les a laissées. Les libérer maintenant n’attend pas ce jour et ne peut pas être annulé.',
+  'gestion.retenidas.soltar': 'Libérer',
+  'gestion.retenidas.confirmarTitulo':
+    'Ramener les applications de {name} aux données du serveur ?',
+  'gestion.retenidas.confirmar':
+    'Elles reviennent aux données du serveur telles qu’elles étaient au moment du gel : {products}. La personne est avertie si son compte est toujours ouvert et qu’elle appartient à une autre organisation.',
+  'gestion.retenidas.entiendo':
+    'Je comprends que ce qui a été écrit uniquement dans le coffre après le gel est perdu',
+  'gestion.retenidas.resultado.released': 'De retour aux données du serveur : {products}',
+  'gestion.retenidas.resultado.stale':
+    'Modifié depuis le chargement de la liste ; rien n’a été fait : {products}',
+  'gestion.retenidas.resultado.not_releasable': 'Impossible de libérer pour ce compte : {products}',
+  'gestion.retenidas.resultado.merging':
+    'L’organisation est en cours de fusion ; rien n’a été libéré. Réessayez une fois la fusion terminée : {products}',
+  'gestion.retenidas.resultado.error': 'Impossible de libérer ; réessayez : {products}',
+  'gestion.retenidas.nada': 'Cette personne n’a plus rien de retenu ici',
+  'gestion.retenidas.esMiembro':
+    'Cette personne est de nouveau membre : elle seule peut libérer ses applications',
+  'gestion.retenidas.fallo':
+    'La libération ne s’est pas terminée : consultez la liste pour voir ce qui reste retenu.',
   'gestion.directorio.exportar': 'Exporter en CSV',
   'gestion.dispositivos.buscar': 'Rechercher une personne, un appareil ou une IP',
   'gestion.dispositivos.confianza': 'Filtrer par confiance',
@@ -82,6 +118,8 @@ export const fr: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'le compte est fermé',
   'gestion.lote.codigo.last_owner': 'dernier propriétaire de l’organisation',
   'gestion.lote.codigo.last_admin': 'dernier administrateur de l’organisation',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'Rooms ne l’a pas confirmé ; rien n’a changé, réessayez quand Rooms sera revenu',
   'gestion.lote.codigo.error': 'erreur inattendue ; réessayez',
   'gestion.lote.seleccionarVisibles': 'Tout sélectionner à l’écran ({count})',
   'gestion.lote.recortado':

@@ -45,6 +45,8 @@ export const lv: Catalog = {
   'vault.releaseSignIn':
     'Lai apstiprinātu identitāti, Sytue ID vispirms lūgs jums pierakstīties vēlreiz.',
   'vault.releaseFailed': 'Neizdevās atgriezties pie servera datiem. Mēģiniet vēlreiz.',
+  'vault.releaseMerging':
+    'Organizācija pašlaik tiek apvienota. Mēģiniet vēlreiz, kad apvienošana būs pabeigta.',
   'vault.retiredBody':
     'Šīs lietotnes dati tika šifrēti datora vai mobilajā lietotnē, un lietotnes šo šifrēšanu vairs neizmanto. Lai turpinātu, atgriezieties pie kopijas, ko serveris tajā brīdī saglabāja. Viss, kas rakstīts vēlāk jebkurā ierīcē, tiek zaudēts, un to nevar atjaunot.',
   'vault.releaseElsewhere':
@@ -71,7 +73,12 @@ export const lv: Catalog = {
   'vault.releaseNotice':
     'Šīs lietotnes dati tika šifrēti datora vai mobilajā lietotnē, un lietotnes šo šifrēšanu vairs neizmanto. Šeit redzama kopija, ko serveris tajā brīdī saglabāja. Lai to varētu mainīt, atgriezieties pie servera datiem.',
   'notifications.kind.security.storage.released': '{name}: atgriešanās pie jūsu datiem serverī',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: organizācijas administrācija atgrieza datus serverī',
   'vault.signInAgain': 'Pierakstīties Sytue ID vēlreiz',
+  'vault.addPasskey': 'Pievienot piekļuves atslēgu',
+  'vault.addPasskeyBody':
+    'Jūsu kontam nav Sytue paroles: jūsu šifrētos datus atver piekļuves atslēga, kas to atbalsta. Pievienojiet to pārlūkā; parasti der šīs ierīces atslēga (pirksta nospiedums, seja vai ekrāna bloķēšana). Kad pabeigsiet, atgriezīsieties šeit, un jūsu dati atvērsies.',
   'vault.empty': 'Iztukšot šifrētos datus',
   'vault.emptyTitle': 'Iztukšot šīs lietotnes šifrētos datus',
   'vault.emptyBody':
@@ -384,7 +391,7 @@ export const lv: Catalog = {
   'account.signOutPending.body':
     'Notepads šajā ierīcē ir piezīmes, kas vēl nav augšupielādētas ({count}). Izrakstoties tās tiek no tās izdzēstas.',
   'account.signOutPending.bodyMixed':
-    'Šajā ierīcē ir izmaiņas, kas vēl nav nosūtītas ({count}): Notepads piezīmes, rindā gaidoši e-pasti vai augšupielādes. “Augšupielādēt un izrakstīties” nosūta tikai piezīmes un to nevar izdarīt, kamēr Notes prasa atgriezties pie servera datiem: tas vispirms jāizdara Notes. Pārējais tiek nosūtīts, kad tā lietotne tiek atvērta ar savienojumu. Atmetot viss tiek izdzēsts no šīs ierīces.',
+    'Šajā ierīcē ir izmaiņas, kas vēl nav nosūtītas ({count}): Notepads piezīmes, rindā gaidoši e-pasti vai augšupielādes. “Augšupielādēt un izrakstīties” nosūta tikai piezīmes un to nevar izdarīt, kamēr Notes prasa atgriezties pie servera datiem: tas vispirms jāizdara Notes. Pārējais tiek nosūtīts, kad tā lietotne tiek atvērta ar savienojumu. Atmetot šīs izmaiņas tiek izdzēstas no šīs ierīces; tās, ko glabā cita lietotne, var tajā palikt šifrētas, līdz šī lietotne tās atkal izmantos.',
   'account.signOutPending.upload': 'Augšupielādēt un izrakstīties',
   'account.signOutPending.discard': 'Atmest un izrakstīties',
   'presence.online': 'Tiešsaistē',

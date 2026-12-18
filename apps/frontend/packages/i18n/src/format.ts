@@ -82,14 +82,19 @@ export function formatList(
   return new Intl.ListFormat(intlTag(locale), { type, style: 'long' }).format(items);
 }
 
+/**
+ * Tiempo relativo: «hace 12 d», «ayer». Corto por defecto, que es lo que cabe en una
+ * fila; `long` («hace 12 días») para cuando va dentro de una frase.
+ */
 export function formatRelativeTime(
   locale: Locale,
   value: number,
   unit: Intl.RelativeTimeFormatUnit,
+  style: Intl.RelativeTimeFormatStyle = 'short',
 ): string {
   return new Intl.RelativeTimeFormat(intlTag(locale), {
     numeric: 'auto',
-    style: 'short',
+    style,
   }).format(value, unit);
 }
 

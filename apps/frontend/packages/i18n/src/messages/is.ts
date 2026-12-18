@@ -45,6 +45,8 @@ export const is: Catalog = {
   'vault.releaseSignIn':
     'Til að staðfesta hver þú ert biður Sytue ID þig fyrst um að skrá þig inn aftur.',
   'vault.releaseFailed': 'Ekki tókst að fara aftur í gögn þjónsins. Reyndu aftur.',
+  'vault.releaseMerging':
+    'Verið er að sameina stofnunina. Reyndu aftur þegar sameiningunni er lokið.',
   'vault.retiredBody':
     'Gögn þessa forrits voru dulkóðuð úr tölvu- eða símaforriti og forritin nota ekki lengur þá dulkóðun. Til að halda áfram skaltu fara aftur í afritið sem þjónninn geymdi á þeirri stundu. Allt sem var skrifað eftir það, á hvaða tæki sem er, glatast og ekki er hægt að endurheimta það.',
   'vault.releaseElsewhere':
@@ -71,7 +73,12 @@ export const is: Catalog = {
   'vault.releaseNotice':
     'Gögn þessa forrits voru dulkóðuð úr tölvu- eða símaforriti og forritin nota ekki lengur þá dulkóðun. Hér sérðu afritið sem þjónninn geymdi á þeirri stundu. Til að geta breytt því skaltu fara aftur í gögn þjónsins.',
   'notifications.kind.security.storage.released': '{name} fór aftur í gögnin þín á þjóninum',
+  'notifications.kind.security.storage.released_by_admin':
+    'Stjórnendur fyrirtækis færðu {name} aftur í gögnin á þjóninum',
   'vault.signInAgain': 'Skrá aftur inn í Sytue ID',
+  'vault.addPasskey': 'Bæta við aðgangslykli',
+  'vault.addPasskeyBody':
+    'Reikningurinn þinn er ekki með Sytue-lykilorð: það sem opnar dulkóðuðu gögnin þín er aðgangslykill sem styður það. Bættu honum við í vafranum; sá sem er í þessu tæki (fingrafar, andlit eða skjálás) dugar yfirleitt. Að því loknu kemurðu hingað aftur og gögnin þín opnast.',
   'vault.empty': 'Tæma dulkóðuð gögn',
   'vault.emptyTitle': 'Tæma dulkóðuð gögn þessa forrits',
   'vault.emptyBody':
@@ -371,7 +378,7 @@ export const is: Catalog = {
   'account.signOutPending.body':
     'Notepads er með glósur á þessu tæki sem hefur ekki enn verið hlaðið upp ({count}). Þeim er eytt af því við útskráningu.',
   'account.signOutPending.bodyMixed':
-    'Á þessu tæki eru breytingar sem hafa ekki enn verið sendar ({count}): glósur úr Notepads, tölvupóstar í biðröð eða upphleðslur. „Hlaða upp og skrá út“ sendir aðeins glósurnar og getur það ekki á meðan Notes biður um að fara aftur í gögn þjónsins: það þarf fyrst að gera í Notes. Hitt er sent þegar forritið þess er opnað með tengingu. Ef þeim er hent er öllu eytt af þessu tæki.',
+    'Á þessu tæki eru breytingar sem hafa ekki enn verið sendar ({count}): glósur úr Notepads, tölvupóstar í biðröð eða upphleðslur. „Hlaða upp og skrá út“ sendir aðeins glósurnar og getur það ekki á meðan Notes biður um að fara aftur í gögn þjónsins: það þarf fyrst að gera í Notes. Hitt er sent þegar forritið þess er opnað með tengingu. Ef þeim er hent er þessum breytingum eytt af þessu tæki; þær sem annað forrit geymir geta verið þar áfram dulkóðaðar þar til það forrit notar þær aftur.',
   'account.signOutPending.upload': 'Hlaða upp og skrá út',
   'account.signOutPending.discard': 'Henda og skrá út',
   'presence.online': 'Á netinu',

@@ -44,6 +44,8 @@ export const it: Catalog = {
   'vault.releaseSignIn':
     'Per confermare la tua identità, Sytue ID ti chiederà prima di accedere di nuovo.',
   'vault.releaseFailed': 'Non è stato possibile tornare ai dati del server. Riprova.',
+  'vault.releaseMerging':
+    'È in corso la fusione dell’organizzazione. Riprova quando la fusione sarà terminata.',
   'vault.retiredBody':
     'I dati di questa app sono passati alla cifratura da un’app desktop o mobile, e le app non usano più quella cifratura. Per continuare, torna alla copia che il server ha conservato in quel momento. Tutto ciò che è stato scritto dopo, su qualsiasi dispositivo, va perso e non si può recuperare.',
   'vault.releaseElsewhere':
@@ -70,7 +72,12 @@ export const it: Catalog = {
   'vault.releaseNotice':
     'I dati di questa app sono passati alla cifratura da un’app desktop o mobile, e le app non usano più quella cifratura. Qui vedi la copia che il server ha conservato in quel momento. Per poterla modificare, torna ai dati del server.',
   'notifications.kind.security.storage.released': '{name} è tornato ai tuoi dati sul server',
+  'notifications.kind.security.storage.released_by_admin':
+    'L’amministrazione di un’organizzazione ha riportato {name} ai dati sul server',
   'vault.signInAgain': 'Accedi di nuovo a Sytue ID',
+  'vault.addPasskey': 'Aggiungi una passkey',
+  'vault.addPasskeyBody':
+    'Il tuo account non ha una password Sytue: ciò che apre i tuoi dati cifrati è una passkey che lo supporti. Aggiungila nel browser; quella di questo dispositivo (impronta, volto o blocco schermo) di solito va bene. Al termine torni qui e i tuoi dati si aprono.',
   'vault.empty': 'Svuota i dati cifrati',
   'vault.emptyTitle': 'Svuota i dati cifrati di questa app',
   'vault.emptyBody':
@@ -378,7 +385,7 @@ export const it: Catalog = {
   'account.signOutPending.body':
     'Notepads ha su questo dispositivo note non ancora caricate ({count}). Uscendo vengono eliminate da esso.',
   'account.signOutPending.bodyMixed':
-    'Su questo dispositivo ci sono modifiche non ancora inviate ({count}): note di Notepads, email in coda o caricamenti. «Carica ed esci» invia solo le note, e non può farlo finché Notes chiede di tornare ai dati del server: va fatto prima in Notes. Il resto viene inviato quando la sua app viene aperta con una connessione. Scartando, tutto viene eliminato da questo dispositivo.',
+    'Su questo dispositivo ci sono modifiche non ancora inviate ({count}): note di Notepads, email in coda o caricamenti. «Carica ed esci» invia solo le note, e non può farlo finché Notes chiede di tornare ai dati del server: va fatto prima in Notes. Il resto viene inviato quando la sua app viene aperta con una connessione. Scartando, queste modifiche vengono eliminate da questo dispositivo; quelle che conserva un’altra app possono restarvi, cifrate, finché quell’app non le riutilizza.',
   'account.signOutPending.upload': 'Carica ed esci',
   'account.signOutPending.discard': 'Scarta ed esci',
   'presence.online': 'Online',

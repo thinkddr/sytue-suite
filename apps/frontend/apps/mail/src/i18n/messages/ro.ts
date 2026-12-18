@@ -547,7 +547,16 @@ export const ro: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Data și ora',
   'compose.scheduleFuture': 'Alegeți o dată și o oră din viitor',
   'compose.scheduled': 'Trimitere programată',
+  'compose.sendAfterMerge':
+    'Organizația este în curs de fuzionare. Trimiterea a fost cerută, iar mesajul va pleca după ce fuzionarea se încheie. Acest dispozitiv va încerca în continuare cât timp ai poșta deschisă.',
+  'compose.scheduleAfterMerge':
+    'Organizația este în curs de fuzionare. Trimiterea a fost cerută pentru acea oră și va fi programată după ce fuzionarea se încheie. Acest dispozitiv va încerca în continuare cât timp ai poșta deschisă.',
   'compose.scheduleFailed': 'Trimiterea nu a putut fi programată',
+  'compose.sendUnconfirmed': 'Trimiterea nu a putut fi confirmată',
+  'compose.sendUnconfirmedBody':
+    'Este posibil ca mesajul să fi plecat deja. Dacă încerci din nou, nu va fi trimis de două ori.',
+  'compose.scheduleUnconfirmedBody':
+    'Este posibil ca trimiterea să fie deja programată. Dacă încerci din nou, nu va fi programată de două ori.',
   'editor.toolbar': 'Formatarea mesajului',
   'editor.rule': 'Linie orizontală',
   'editor.image': 'Inserează imagine',
@@ -673,6 +682,7 @@ export const ro: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Se anulează: de aici nu pleacă și va fi anulat imediat ce răspunde serverul de trimitere.',
   'scheduled.skippedNoVale': 'Nu poate pleca de aici.',
+  'scheduled.skippedSalio': 'A plecat înainte să poată fi anulat. Nu e nevoie să-l scrii din nou.',
   'scheduled.skippedDiscard': 'Scoate din listă',
   'scheduled.skippedDiscardError': 'Nu s-a putut scoate din listă. Încearcă din nou mai târziu.',
   'scheduled.skippedNotice': 'Ai trimiteri de verificat în Trimiteri programate.',
@@ -687,6 +697,18 @@ export const ro: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'Trimiterea a fost deja cerută, de aici sau de pe alt dispozitiv, și nu mai poate fi cerută din nou.',
   'scheduled.retainedError': 'Nu s-a putut trimite. Încearcă din nou mai târziu.',
+  'scheduled.retainedNoLlego':
+    'Nu a ajuns la destinație, chiar dacă apare în Trimise, și nu se va mai încerca. Dacă mai e nevoie de el, scrie-l din nou.',
+  'scheduled.retainedDudoso':
+    'Nu se știe dacă a ajuns la destinație: faptul că apare în Trimise nu înseamnă că a plecat. Dacă e nevoie, întreabă înainte să-l scrii din nou.',
+  'scheduled.retainedDiscardStarted':
+    'Trimiterea a fost deja cerută, așa că nu poate fi eliminat. Dacă e încă în lista de mai sus, anulează-l acolo.',
+  'scheduled.retainedPending':
+    'Trimiterea a fost cerută, dar încă nu s-a putut confirma. Acest dispozitiv va încerca în continuare cât timp ai poșta deschisă. Îl vei vedea în lista de mai sus, unde îl poți anula.',
+  'scheduled.retainedRemoved':
+    'A fost eliminat sau anulat pe alt dispozitiv și nu va pleca. Dacă mai e nevoie, scrie-l din nou.',
+  'scheduled.retainedRemovedDraft':
+    'A fost eliminat sau anulat pe alt dispozitiv și nu va pleca. Îl găsești în Ciorne, dacă mai ai nevoie de el.',
   'labels.title': 'Etichete',
   'labels.whatTitle': 'Ce este o etichetă',
   'labels.whatBody':

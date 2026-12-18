@@ -497,7 +497,16 @@ export const nb: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Dato og klokkeslett',
   'compose.scheduleFuture': 'Velg en dato og et klokkeslett fram i tid',
   'compose.scheduled': 'Sendingen er planlagt',
+  'compose.sendAfterMerge':
+    'Organisasjonen slås sammen nå. Sendingen er bedt om, og e-posten sendes når sammenslåingen er ferdig. Denne enheten fortsetter å prøve så lenge e-posten din er åpen.',
+  'compose.scheduleAfterMerge':
+    'Organisasjonen slås sammen nå. Sendingen er bedt om til det tidspunktet og blir planlagt når sammenslåingen er ferdig. Denne enheten fortsetter å prøve så lenge e-posten din er åpen.',
   'compose.scheduleFailed': 'Sendingen kunne ikke planlegges',
+  'compose.sendUnconfirmed': 'Sendingen kunne ikke bekreftes',
+  'compose.sendUnconfirmedBody':
+    'Meldingen kan allerede være sendt. Hvis du prøver igjen, blir den ikke sendt to ganger.',
+  'compose.scheduleUnconfirmedBody':
+    'Sendingen kan allerede være planlagt. Hvis du prøver igjen, blir den ikke planlagt to ganger.',
   'editor.toolbar': 'Formatering av meldingen',
   'editor.rule': 'Vannrett linje',
   'editor.image': 'Sett inn bilde',
@@ -622,6 +631,8 @@ export const nb: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Avbrytes: den sendes ikke herfra, og den avbrytes så snart sendingsserveren svarer.',
   'scheduled.skippedNoVale': 'Kan ikke sendes herfra.',
+  'scheduled.skippedSalio':
+    'Den ble sendt før den kunne avbrytes. Du trenger ikke skrive den på nytt.',
   'scheduled.skippedDiscard': 'Fjern fra listen',
   'scheduled.skippedDiscardError': 'Kunne ikke fjernes fra listen. Prøv igjen senere.',
   'scheduled.skippedNotice': 'Det er sendinger å sjekke i Planlagte sendinger.',
@@ -636,6 +647,18 @@ export const nb: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'Sendingen er allerede bedt om, herfra eller fra en annen enhet, og kan ikke bes om igjen.',
   'scheduled.retainedError': 'Den kunne ikke sendes. Prøv igjen senere.',
+  'scheduled.retainedNoLlego':
+    'Den nådde ikke fram til mottakerne, selv om den ligger i sendt e-post, og den blir ikke forsøkt igjen. Trenger du den fortsatt, skriv den på nytt.',
+  'scheduled.retainedDudoso':
+    'Det er ukjent om den nådde fram: at den ligger i sendt e-post, betyr ikke at den ble sendt. Spør mottakerne om nødvendig før du skriver den på nytt.',
+  'scheduled.retainedDiscardStarted':
+    'Sendingen er allerede bedt om, så den kan ikke fjernes. Står den fortsatt i listen ovenfor, avbryt den der.',
+  'scheduled.retainedPending':
+    'Sendingen er bedt om, men kunne ennå ikke bekreftes. Denne enheten fortsetter å prøve så lenge e-posten din er åpen. Du ser den i listen ovenfor, der du kan avbryte den.',
+  'scheduled.retainedRemoved':
+    'Den ble fjernet eller avbrutt på en annen enhet og blir ikke sendt. Hvis den fortsatt trengs, skriv den på nytt.',
+  'scheduled.retainedRemovedDraft':
+    'Den ble fjernet eller avbrutt på en annen enhet og blir ikke sendt. Den ligger i Utkast hvis du fortsatt trenger den.',
   'labels.title': 'Etiketter',
   'labels.whatTitle': 'Hva en etikett er',
   'labels.whatBody':

@@ -80,6 +80,11 @@ export interface MatrixKeyCustody {
   ) => Promise<boolean>;
   /** Migration only: the key the service still holds from before wrapping, or null. */
   legacyRecoveryKey: (signal?: AbortSignal) => Promise<string | null>;
-  /** Where to send the person to sign in to Sytue ID again to unlock this device. */
-  signInURL: (returnTo: string, older: string) => string;
+  /**
+   * The app's base path (`/rooms`): its BFF serves this account, and signing in to
+   * Sytue ID again to unlock this device goes through its `/auth/login`. The gate
+   * builds that URL with `rutaDeLogin` (@sytue/auth), which this package cannot
+   * import: it used to be written here by hand.
+   */
+  readonly base: string;
 }

@@ -240,6 +240,7 @@
   "files.viewGrid": "Gittervisning",
   "files.viewLabel": "Filvisning",
   "files.viewList": "Listevisning",
+  "files.waiting.hide": "Skjul",
   "files.zip.failed": "ZIP-filen kunne ikke klargøres.",
   "files.zip.tooLarge": "Markeringen fylder over 512 MB og kan ikke være i en ZIP, der laves i browseren. Den kan downloades i dele.",
   "label.applied": "Klassificeret som “{name}”.",

@@ -96,6 +96,10 @@ export const ga: AppCatalog<typeof en> = {
   'privacidad.supresion.confirmar': 'Clóscríobh {correo} chun deimhniú',
   'privacidad.supresion.iniciada':
     'Léirscriosadh tosaithe. Críochnóidh sé laistigh de chúpla nóiméad.',
+  'privacidad.supresion.roomsPendiente':
+    'Léirscriosadh tosaithe. Níor dheimhnigh Rooms é go fóill.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Fanann seisiúin Rooms an duine oscailte go dtí go mbeidh Rooms ar ais; ansin dúntar iad agus críochnaíonn an léirscriosadh. Nuair is gá an rochtain a ghearradh láithreach, cuir an cuntas ar fionraí sula léirscriosann tú é.',
   'privacidad.supresion.enCurso': 'Tá an léirscriosadh ar siúl.',
   'privacidad.supresion.hecha': 'Léirscriosadh an cuntas.',
   'privacidad.supresion.sinCuenta':

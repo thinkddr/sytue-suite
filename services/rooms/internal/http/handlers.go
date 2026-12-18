@@ -20,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
+	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/services/rooms/internal/config"
 	"git.sytue.eu/sytue/one/services/rooms/internal/domain"
 	"git.sytue.eu/sytue/one/services/rooms/internal/service"
@@ -45,8 +46,8 @@ type chatService interface {
 	MatrixRecoveryWrappers(context.Context, string, service.MatrixRecoveryAccount) (service.MatrixRecoveryWrappers, error)
 	PutMatrixRecoveryWrapper(context.Context, string, service.MatrixRecoveryAccount, recoverywrap.Wrapper) (string, error)
 	PutMatrixRecoveryWrapperRetiringOlder(context.Context, string, service.MatrixRecoveryAccount, recoverywrap.Wrapper) (string, error)
-	MatrixAccountAccess(context.Context, string, string, int64) error
-	MatrixTenantAccess(context.Context, string, string, string, int64) error
+	MatrixAccountAccess(context.Context, string, string, int64, store.OrigenOrden) error
+	MatrixTenantAccess(context.Context, string, string, string, int64, store.OrigenOrden) error
 	EditMatrixMessage(context.Context, uuid.UUID, string, string, domain.MatrixEventRef) (domain.Message, error)
 	ListTeams(ctx context.Context, sub string) ([]domain.Team, error)
 	EnsureDefaultTeams(ctx context.Context, sub, subName string) ([]domain.Team, error)
@@ -158,6 +159,16 @@ func toAPIError(err error) error {
 	switch {
 	case err == nil:
 		return nil
+	case pg.IsPrivateStorageAdmissionClosed(err):
+		// Una fusión tiene cerrada la organización (la valla de admisión de ámbitos,
+		// Rooms 0069 a 0081): la rechaza cualquier escritura en una tabla matrix_* bajo
+		// ella. Llega a la persona al abrir Rooms la primera vez (su sala de
+		// borradores), al arrancar el almacenamiento de un producto (su sala), al leer
+		// la autoridad de la bóveda del correo (que puede anotar el traspaso), y en el
+		// cambio de raíz, las publicaciones, el corte y el registro de recursos. No ha
+		// cambiado nada y basta con esperar: el mismo 503 que Drive y Mail, con la
+		// pieza común y sin copiarla. Antes salía como un 500 genérico.
+		return httpx.ErrPrivateStorageAdmissionClosed.Wrap(err)
 	case errors.Is(err, domain.ErrEncryptedRequired):
 		return httpx.ErrConflict.WithCode("encrypted_client_required").WithMessage("Open an encrypted Rooms client to perform this action.")
 	case errors.Is(err, domain.ErrRecoveryEscrowRetired):

@@ -40,6 +40,22 @@ func (s *Service) ReleasePrivateStorage(ctx context.Context, scope storage.Scope
 	return source.ReleasePrivateStorage(ctx, scope, release)
 }
 
+type capturaSinCompartidoStore interface {
+	FueraDeLaCaptura(context.Context, string, uuid.UUID) (bool, error)
+}
+
+// FueraDeLaCaptura dice si el fichero o la carpeta `id` de quien llama se quedó
+// fuera de una captura sin lo compartido (D7, fase 2): la puerta HTTP deja llegar
+// a la base sus escrituras de dueña (store.FueraDeLaCaptura). Sin almacén que lo
+// sepa, no: la puerta sigue cerrada.
+func (s *Service) FueraDeLaCaptura(ctx context.Context, kind string, id uuid.UUID) (bool, error) {
+	source, ok := s.store.(capturaSinCompartidoStore)
+	if !ok {
+		return false, nil
+	}
+	return source.FueraDeLaCaptura(ctx, kind, id)
+}
+
 func (s *Service) PrivateStorageState(ctx context.Context) (store.PrivateStorageState, error) {
 	source, ok := s.store.(privateStorageStore)
 	if !ok {

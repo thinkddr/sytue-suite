@@ -254,6 +254,7 @@ export const cs: AppCatalog<typeof en> = {
   'files.loadMore': 'Načíst další',
   'files.loadMoreFailed': 'Další soubory se nepodařilo načíst.',
   'files.retry': 'Zkusit znovu',
+  'files.waiting.hide': 'Skrýt',
   'files.refresh': 'Obnovit',
   'files.cancel': 'Zrušit',
   'files.create': 'Vytvořit',

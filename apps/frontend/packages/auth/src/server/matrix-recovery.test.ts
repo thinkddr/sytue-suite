@@ -3,6 +3,8 @@ import { expect, test } from 'bun:test';
 import type { APIContext } from 'astro';
 import type { Bff } from './bff.js';
 import { rutasRecuperacionMatrix } from './matrix-recovery.js';
+import { cuerpoDeError } from '@sytue/api-clients';
+import { SIN_SESION } from '../volver-a-entrar.js';
 
 const actor = '11111111-1111-4111-8111-111111111111';
 const wrapper = {
@@ -182,13 +184,18 @@ test('a checked sytue-id wrapper retires the ADR 0082 ones: only it, and only wh
   expect(new URL(f.state.requests[1]!.url).searchParams.has('retire_older')).toBe(false);
 });
 
+// VISTO EN ROJO (2026-12-14): con `{ error: 'unauthenticated' }` en la raíz, `cuerpoDeError`
+// no daba código («Expected "unauthenticated", Received undefined»).
 test('no session, no access', async () => {
   const f = fixture();
   f.state.session = null;
-  for (const route of [f.routes.wrappers.GET, f.routes.legacyKey.GET]) {
-    expect((await f.call(route, 'https://drive.sytue.invalid/drive/api/matrix/x')).status).toBe(
-      401,
-    );
+  for (const route of [f.routes.wrappers.GET, f.routes.wrappers.PUT, f.routes.legacyKey.GET]) {
+    const res = await f.call(route, 'https://drive.sytue.invalid/drive/api/matrix/x');
+    expect(res.status).toBe(401);
+    // El sobre de `respuestaSinSesion` (D25), sin perder las cabeceras de la ruta.
+    expect(cuerpoDeError(await res.text()).code).toBe(SIN_SESION);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('vary')).toBe('Cookie');
   }
   expect(f.state.requests).toHaveLength(0);
 });

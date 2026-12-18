@@ -47,6 +47,26 @@ type PrivateSourcePort interface {
 var ErrPrivateStorageMatrixRetired = NewError(http.StatusGone, "private_storage_matrix_retired",
 	"This app version copies your data to an encryption the apps no longer use. Update the app: your data stays on the server, unchanged.")
 
+// ErrPrivateStorageAdmissionClosed es la respuesta a una escritura de almacenamiento
+// privado mientras una fusión tiene cerrada la organización (la valla de admisión,
+// pg.IsPrivateStorageAdmissionClosed): soltar la fuente; registrar en la bóveda,
+// darle o vaciarle las claves, o su marca de copia; congelar el Drive o el correo para
+// la bóveda; y la cola de la entrada privada de Mail. (Los envíos privados de Mail
+// tienen su propio 503, `private_mail_submission_unavailable`.) No ha cambiado nada y,
+// cuando acabe la fusión, la misma petición sirve. 503 y no 409: no hay nada que la
+// persona tenga que mirar o decidir, solo esperar.
+//
+// Los clientes lo enseñan sin tono de error y sin repetir solos: en el núcleo es
+// api.ErrFusionEnCurso (falloDeSoltar al soltar, enFusion en lo demás) y la nativa lo
+// dice con vault.releaseMerging, en la puerta y en la app ya abierta (vacioDeFallo);
+// en la web, la puerta de la bóveda lo reconoce venga como `merging`, como el 503 del
+// cliente HTTP o dentro del rechazo del núcleo de cifrado (fusionEnCurso), y con la
+// app ya abierta Drive, Mail, Photos y Office lo dicen igual (avisoDeFallo de
+// @sytue/shell/vault, o el motivo `fusion` de su Drive de la bóveda), sin perder lo
+// que no se pudo guardar.
+var ErrPrivateStorageAdmissionClosed = NewError(http.StatusServiceUnavailable, "private_storage_admission_closed",
+	"The organisation is being merged; try again later.")
+
 // PrivateStorageMatrixRetired sustituye al comienzo de la copia a Matrix (ADR 0091).
 // Una versión antigua de una app nativa lo pedía al abrirse, con la fuente en
 // legacy: la congelaba, y desde ahí la web de esa persona ya no podía escribir.

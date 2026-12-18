@@ -6,6 +6,7 @@
  * Sondeo ligero (throttled por el cliente); cero escrituras. docs/CONVENTIONS.md §8.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { meetClient } from '../../lib/meet.js';
 
@@ -13,7 +14,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const channelId = ctx.url.searchParams.get('channelId')?.trim();
   if (!channelId) return json({ error: 'missing_channelId' }, 400);

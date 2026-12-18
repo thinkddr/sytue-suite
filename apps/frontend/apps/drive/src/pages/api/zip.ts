@@ -14,6 +14,7 @@
  * llega al cliente.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 
 export const prerender = false;
@@ -38,7 +39,7 @@ export const GET: APIRoute = async (ctx) => {
   if (name) qs.set('name', name);
 
   const res = await driveFetch(ctx, `/api/v1/batch/zip?${qs.toString()}`);
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok || !res.body)
     return json({ error: 'zip_failed' }, res.status >= 500 ? 502 : res.status);
 

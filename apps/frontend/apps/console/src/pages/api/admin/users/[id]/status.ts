@@ -6,13 +6,14 @@
  *
  * Proxya a Sytue ID (POST /api/v1/admin/users/:id/{suspend|reactivate}, Go) con
  * el access token httpOnly; exige rol admin/owner. Propaga el status del servicio
- * (403/404/409) para que la UI muestre el motivo real. El token nunca sale al
- * cliente.
+ * (403/404/409/503) con su código y su mensaje para que la UI muestre el motivo
+ * real. El token nunca sale al cliente.
  */
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../../server/bff.js';
-import { setUserStatus, proxyStatus } from '../../../../../lib/admin.js';
+import { rechazoDeLaGuarda } from '../../../../../server/rechazo-de-la-guarda.js';
+import { setUserStatus, proxyError, proxyStatus } from '../../../../../lib/admin.js';
 
 export const prerender = false;
 
@@ -29,10 +30,7 @@ export const POST: APIRoute = async (ctx) => {
     perms: ['users.manage'],
   });
   if (guard instanceof Response) {
-    return json(
-      { error: guard.status === 403 ? 'forbidden' : 'unauthenticated' },
-      guard.status === 403 ? 403 : 401,
-    );
+    return rechazoDeLaGuarda(guard);
   }
   const id = ctx.params.id;
   if (!id) return json({ error: 'bad_request' }, 400);
@@ -45,6 +43,10 @@ export const POST: APIRoute = async (ctx) => {
   try {
     return json(await setUserStatus(guard.session, id, status));
   } catch (e) {
-    return json({ error: 'upstream' }, proxyStatus(e));
+    // Con el código y el mensaje de Sytue ID (`proxyError`): suspender espera a
+    // Rooms (D1), y con Rooms caído es un 503 matrix_revocation_unconfirmed que la
+    // ficha tiene que poder nombrar. Aplanado a {error:'upstream'} solo le quedaba
+    // «Reintenta en unos segundos», que no es verdad mientras Rooms no vuelva.
+    return json(proxyError(e), proxyStatus(e));
   }
 };

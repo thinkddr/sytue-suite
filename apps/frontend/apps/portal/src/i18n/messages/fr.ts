@@ -262,6 +262,9 @@ export const fr: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Le mot de passe d’application n’a pas pu être créé',
   'devices.oneClick.failBody':
     'Réessayez dans un instant. Vous pouvez aussi en créer un dans Mon compte.',
+  'devices.reauth.body':
+    'Cela crée un nouveau mot de passe d’application, ce qui n’est possible que dans les cinq minutes qui suivent la connexion. Reconnectez-vous et réessayez.',
+  'devices.reauth.action': 'Se reconnecter',
   'devices.oneClick.onceTitle': 'Copié. Il n’est affiché que cette fois',
   'devices.oneClick.onceBody':
     'Collez-le là où le programme demande le mot de passe. Si vous le perdez, révoquez-le dans Mon compte et créez-en un autre.',

@@ -17,6 +17,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../server/bff.js';
+import { rechazoDeLaGuarda } from '../server/rechazo-de-la-guarda.js';
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -47,7 +48,7 @@ async function respuesta(res: Response): Promise<Response> {
 export function rutasDePolitica(ruta: () => string): { GET: APIRoute; POST: APIRoute } {
   const GET: APIRoute = async (ctx) => {
     const g = await guard(ctx);
-    if (g instanceof Response) return json({ error: 'forbidden' }, g.status);
+    if (g instanceof Response) return rechazoDeLaGuarda(g);
     const res = await fetch(ruta(), {
       headers: {
         authorization: `Bearer ${g.session.tokens.accessToken}`,
@@ -59,7 +60,7 @@ export function rutasDePolitica(ruta: () => string): { GET: APIRoute; POST: APIR
 
   const POST: APIRoute = async (ctx) => {
     const g = await guard(ctx);
-    if (g instanceof Response) return json({ error: 'forbidden' }, g.status);
+    if (g instanceof Response) return rechazoDeLaGuarda(g);
     const p = (await ctx.request.json().catch(() => null)) as {
       mode?: unknown;
       trusted?: unknown;

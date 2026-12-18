@@ -20,7 +20,7 @@
  * modos que razonan y cuesta la octava parte. Resumir no es deducir.
  */
 import type { APIRoute } from 'astro';
-import { serverEnv } from '@sytue/auth/server';
+import { serverEnv, respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { chatClient } from '../../lib/chat.js';
 
@@ -55,7 +55,7 @@ export const GET: APIRoute = () => json({ error: 'method_not_allowed' }, 405);
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const destino = urlDeAsistencia();
   if (!destino) return json({ error: 'ai_not_configured' }, 503);

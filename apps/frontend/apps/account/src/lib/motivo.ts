@@ -10,12 +10,13 @@
  * quien no traduce. «Mi cuenta» está en 26 idiomas, así que enseñarlo era poner una
  * frase en inglés en mitad de una pantalla en español. Lo que se traduce es el `code`.
  *
- * Los códigos de httpx son genéricos (`conflict`, `unauthorized`, `bad_request`) y
- * cada petición los usa para una cosa: el `conflict` de activar los dos pasos es
- * «ya está activa», y el de pedir códigos nuevos, «no está activa». Por eso el texto
- * de cada código lo da quien hace la petición, que sabe qué significa ahí; aquí solo
- * van los que significan lo mismo en todas. Un código sin texto dice el genérico: un
- * motivo que no sabemos decir en su idioma no se dice en otro.
+ * Cada negativa de la seguridad lleva su código propio (`totp_not_on`,
+ * `passkey_only_way_in`…), pero el texto lo sigue dando quien hace la petición, en un
+ * mapa por petición (`textosDeSeguridad.ts`): así cada tarjeta solo traduce lo que su
+ * petición puede contestar, y la guarda `codigosDeSytueId.test.ts` los compara con los
+ * que manda Sytue ID. Aquí solo van los que significan lo mismo en todas. Un código
+ * sin texto dice el genérico: un motivo que no sabemos decir en su idioma no se dice
+ * en otro.
  *
  * El sobre lo lee `cuerpoDeError`, el mismo de los BFF, que entiende el sobre y la raíz.
  */

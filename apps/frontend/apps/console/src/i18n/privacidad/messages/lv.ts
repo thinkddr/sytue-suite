@@ -95,6 +95,9 @@ export const lv: AppCatalog<typeof en> = {
     'Konts tiek nekavējoties un neatgriezeniski slēgts, un tā pieteikšanās veidi tiek dzēsti. Dažu minūšu laikā profils tiek anonimizēts un dzēsts tas, ko citi pakalpojumi glabā par personu. Tas, ko persona izveidoja organizācijai (pastkaste, faili, notikumi), paliek organizācijai.',
   'privacidad.supresion.confirmar': 'Lai apstiprinātu, ierakstiet {correo}',
   'privacidad.supresion.iniciada': 'Dzēšana sākta. Tā beigsies dažu minūšu laikā.',
+  'privacidad.supresion.roomsPendiente': 'Dzēšana sākta. Rooms to vēl nav apstiprinājis.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Personas Rooms sesijas paliek atvērtas, līdz Rooms atkal darbosies; tad tās tiek aizvērtas un dzēšana tiek pabeigta. Ja piekļuve jāpārtrauc nekavējoties, apturiet kontu, pirms to dzēšat.',
   'privacidad.supresion.enCurso': 'Notiek dzēšana.',
   'privacidad.supresion.hecha': 'Konts ir dzēsts.',
   'privacidad.supresion.sinCuenta': 'Personai nav konta organizācijā: šeit nav konta, ko dzēst.',

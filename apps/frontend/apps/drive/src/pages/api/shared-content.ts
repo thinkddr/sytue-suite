@@ -13,6 +13,7 @@
  * NUNCA llega al cliente.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 
 export const prerender = false;
@@ -38,7 +39,7 @@ export const GET: APIRoute = async (ctx) => {
 
   const qs = subpath ? `?subpath=${encodeURIComponent(subpath)}` : '';
   const res = await driveFetch(ctx, `/api/v1/shared/${encodeURIComponent(id)}/content${qs}`);
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'download_failed' }, res.status >= 500 ? 502 : res.status);
 
   // STREAMING: se reenvía el cuerpo sin leerlo (memoria O(1)). Antes se materializaba el

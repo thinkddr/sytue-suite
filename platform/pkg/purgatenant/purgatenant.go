@@ -58,7 +58,19 @@ type Trabajador struct {
 	// Prefijos son los prefijos COMPLETOS que, además de `tenants/<slug>/`, son
 	// de ese tenant (Mail: `shared/mensajes/<slug>/`). nil = ninguno.
 	Prefijos func(slug string) []string
-	Log      *slog.Logger
+	// PrefijosDeAbsorbido son los prefijos COMPLETOS, fuera de `tenants/<nombre>/`,
+	// de un nombre que el tenant absorbió por una fusión o un renombrado terminados
+	// y que la orden trae como `tenants/<nombre>/` (pg.encolarPurgaDeObjetos): la
+	// fusión mueve las filas y no los objetos, y esos prefijos se quedaban atrás
+	// (Cloud: las copias de sus Postgres, `backups/<nombre>/`). nil = ninguno.
+	//
+	// Va aparte de Prefijos a propósito: solo lo declara un servicio cuyo prefijo,
+	// con el nombre absorbido, no puede usarlo nadie más. Los deduplicados de Drive
+	// y de Mail (`shared/…/<slug>/`) no: una fila de otra organización podría
+	// apuntar a uno, y los suyos ya pasan por un barrido que mira el uso antes de
+	// borrar.
+	PrefijosDeAbsorbido func(nombre string) []string
+	Log                 *slog.Logger
 	// Lote y Reintento acotan cada pasada; cero = 10 órdenes y 15 minutos.
 	Lote      int
 	Reintento time.Duration
@@ -152,6 +164,13 @@ func (w Trabajador) cumplir(ctx context.Context, o pg.PurgaDeObjetos) (int, erro
 			n, err := w.Almacen.BorrarPrefijo(ctx, k)
 			total += n
 			errs = append(errs, err)
+			if nombre, ok := absorbidoDe(k, o.Slug); ok && w.PrefijosDeAbsorbido != nil {
+				for _, p := range w.PrefijosDeAbsorbido(nombre) {
+					n, err := w.Almacen.BorrarPrefijo(ctx, p)
+					total += n
+					errs = append(errs, err)
+				}
+			}
 			continue
 		}
 		if err := w.Almacen.BorrarClave(ctx, k); err != nil {
@@ -161,6 +180,21 @@ func (w Trabajador) cumplir(ctx context.Context, o pg.PurgaDeObjetos) (int, erro
 		total++
 	}
 	return total, errors.Join(errs...)
+}
+
+// absorbidoDe dice si la clave de una orden es el prefijo entero de otro nombre
+// (`tenants/<nombre>/`, uno que el tenant absorbió) y cuál. El propio tenant no:
+// su prefijo ya lo borra BorrarTenant.
+func absorbidoDe(clave, slug string) (string, bool) {
+	nombre, ok := strings.CutPrefix(clave, "tenants/")
+	if !ok {
+		return "", false
+	}
+	nombre, ok = strings.CutSuffix(nombre, "/")
+	if !ok || nombre == slug || !tenancy.ValidSlug(nombre) || (tenancy.Tenant{Slug: nombre}).StoragePrefix() != clave {
+		return "", false
+	}
+	return nombre, true
 }
 
 func (w Trabajador) log() *slog.Logger {

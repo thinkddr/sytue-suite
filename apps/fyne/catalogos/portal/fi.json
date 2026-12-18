@@ -173,6 +173,8 @@
   "devices.platform.thunderbird.body": "Määrittää itsensä pelkän osoitteesi perusteella; kalenteri ja yhteystiedot lisätään sen jälkeen.",
   "devices.platform.thunderbird.note": "Windows, Mac tai Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Kirjaudu uudelleen",
+  "devices.reauth.body": "Tämä luo uuden sovellussalasanan, ja sen voi tehdä vain viiden minuutin kuluessa kirjautumisesta. Kirjaudu uudelleen ja yritä uudestaan.",
   "devices.retry": "Yritä uudelleen",
   "devices.step1.description": "Valitse yksi. Jos sinulla on useita, toista ohjattu toiminto jokaiselle.",
   "devices.step1.heading": "Missä haluat käyttää Sytue-tiliäsi?",

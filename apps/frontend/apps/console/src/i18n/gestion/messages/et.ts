@@ -46,6 +46,40 @@ export const et: AppCatalog<typeof en> = {
   'gestion.bajas.restaurada': '{name} taastatud',
   'gestion.bajas.reactivar': 'See on peatatud: juurdepääsu tagastamiseks aktiveeri see kataloogis.',
   'gestion.bajas.fallo': 'Kontot ei õnnestunud taastada',
+  'gestion.retenidas.titulo': 'Lahkunud inimeste kinni hoitud rakendused',
+  'gestion.retenidas.ayuda':
+    'Kui keegi teisaldas rakenduse oma privaatsesse seifi, külmutati tema andmete serverikoopia selles. Kui teda pole enam siin, et see vabastada, saad selle serveri andmetele tagasi viia. Maili ei vabastata siit kunagi.',
+  'gestion.retenidas.personales':
+    '{drive} ja {hub} kuuluvad inimesele: neid saab siin vabastada alles siis, kui konto ei saa enam tagasi tulla.',
+  'gestion.retenidas.situacion.former_member': 'Pole enam liige',
+  'gestion.retenidas.situacion.deleted': 'Konto kustutatud',
+  'gestion.retenidas.situacion.erasing': 'Kontot kustutatakse',
+  'gestion.retenidas.situacion.closed': 'Konto suletud',
+  'gestion.retenidas.situacion.restorable': 'Suletud, saab veel taastada',
+  'gestion.retenidas.situacion.unknown': 'Tundmatu konto',
+  'gestion.retenidas.desde': 'külmutatud alates {when}',
+  'gestion.retenidas.noSoltable': 'siit ei saa vabastada',
+  'gestion.retenidas.salio': 'Lahkus organisatsioonist {when}.',
+  'gestion.retenidas.salioAntes': 'Lahkus organisatsioonist enne {date}.',
+  'gestion.retenidas.gracia':
+    'Kui inimene naaseb enne {date}, on rakendused samas seisus, nagu need jäid. Praegu vabastamine ei oota seda päeva ega ole tagasivõetav.',
+  'gestion.retenidas.soltar': 'Vabasta',
+  'gestion.retenidas.confirmarTitulo':
+    'Kas viia kasutaja {name} rakendused serveri andmetele tagasi?',
+  'gestion.retenidas.confirmar':
+    'Need naasevad serveri andmetele sellisena, nagu need olid külmutamise ajal: {products}. Inimest teavitatakse, kui tema konto on veel avatud ja ta kuulub mõnda teise organisatsiooni.',
+  'gestion.retenidas.entiendo':
+    'Saan aru, et kaob see, mis kirjutati pärast külmutamist ainult seifi',
+  'gestion.retenidas.resultado.released': 'Tagasi serveri andmetel: {products}',
+  'gestion.retenidas.resultado.stale':
+    'Muutunud pärast loendi laadimist; midagi ei tehtud: {products}',
+  'gestion.retenidas.resultado.not_releasable': 'Selle konto jaoks ei saa vabastada: {products}',
+  'gestion.retenidas.resultado.merging':
+    'Organisatsiooni ühendatakse; midagi ei vabastatud. Proovi uuesti, kui see on lõppenud: {products}',
+  'gestion.retenidas.resultado.error': 'Vabastamine ebaõnnestus; proovi uuesti: {products}',
+  'gestion.retenidas.nada': 'Sellel inimesel pole siin enam midagi kinni hoitud',
+  'gestion.retenidas.esMiembro': 'Ta on jälle liige: oma rakendusi saab vabastada ainult tema ise',
+  'gestion.retenidas.fallo': 'Vabastamine ei lõppenud: vaata loendist, mis on veel kinni hoitud.',
   'gestion.directorio.exportar': 'Ekspordi CSV',
   'gestion.dispositivos.buscar': 'Otsi isikut, seadet või IP-d',
   'gestion.dispositivos.confianza': 'Filtreeri usalduse järgi',
@@ -79,6 +113,8 @@ export const et: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'konto on suletud',
   'gestion.lote.codigo.last_owner': 'organisatsiooni viimane omanik',
   'gestion.lote.codigo.last_admin': 'organisatsiooni viimane administraator',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'Rooms ei kinnitanud seda; midagi ei muudetud, proovi uuesti, kui Rooms on tagasi',
   'gestion.lote.codigo.error': 'ootamatu viga; proovi uuesti',
   'gestion.lote.seleccionarVisibles': 'Vali kõik nähtavad ({count})',
   'gestion.lote.recortado':

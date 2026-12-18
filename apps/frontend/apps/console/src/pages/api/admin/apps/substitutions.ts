@@ -11,8 +11,9 @@
  * toda la organización al abrir el lanzador, no una preferencia personal.
  */
 import type { APIRoute } from 'astro';
-import { requireSession } from '@sytue/auth/server';
+import { requireSession, respuestaSinSesion } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../server/rechazo-de-la-guarda.js';
 import { loadProductChoices, setProductChoice, proxyStatus } from '../../../../lib/gateway.js';
 
 export const prerender = false;
@@ -26,7 +27,7 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx));
-  if (guard instanceof Response) return json({ error: 'unauthorized' }, 401);
+  if (guard instanceof Response) return respuestaSinSesion();
   const res = await loadProductChoices(guard.session);
   // `live: false` distingue «la pasarela no contesta» de «no hay nada que elegir»: la
   // UI enseña un aviso en el primer caso en vez de un mapa vacío que parece correcto.
@@ -38,8 +39,7 @@ export const PUT: APIRoute = async (ctx) => {
     roles: ['admin', 'owner'],
     perms: ['apps.manage'],
   });
-  if (guard instanceof Response)
-    return json({ error: 'forbidden' }, guard.status === 403 ? 403 : 401);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
 
   const product = new URL(ctx.request.url).searchParams.get('product')?.trim() ?? '';
   if (!product) return json({ error: 'bad_request', message: 'Falta el producto.' }, 400);

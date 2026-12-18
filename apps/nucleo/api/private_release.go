@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
@@ -16,7 +17,58 @@ var (
 	ErrReautenticacion = errors.New("api: hace falta volver a identificarse")
 	// ErrFuenteCambiada: la fuente ya no está en la época que se vio. No se soltó nada.
 	ErrFuenteCambiada = errors.New("api: la fuente del servidor ha cambiado")
+	// ErrFusionEnCurso: una fusión tiene cerrada la organización (503
+	// `private_storage_admission_closed`) y el servicio no admite cambios de
+	// almacenamiento privado hasta que acabe. No se soltó nada, y la misma petición
+	// sirve cuando termine. No es un fallo de nadie: quien lo muestre dice que se
+	// está fusionando la organización (`vault.releaseMerging`), no «no se ha podido».
+	ErrFusionEnCurso = errors.New("api: se está fusionando la organización")
 )
+
+// falloDeSoltar traduce los rechazos de soltar la fuente que quien llama distingue
+// (ErrReautenticacion, ErrFuenteCambiada, ErrFusionEnCurso); nil si es cualquier
+// otro. Lo usan soltar por su ruta (soltarFuente) y vaciar el Drive soltando en el
+// mismo paso (vaciadoQueSoltabaFallo), que contestan con los mismos códigos
+// (platform/pkg/soltarfuente.ErrorDeSoltar): si cada uno los traducía por su
+// cuenta, un código nuevo llegaba a uno y no al otro.
+func falloDeSoltar(err error) error {
+	var failure *Error
+	if !errors.As(err, &failure) {
+		return nil
+	}
+	switch {
+	case failure.Status == http.StatusUnauthorized && failure.Code() == "insufficient_user_authentication":
+		return ErrReautenticacion
+	case failure.Status == http.StatusConflict && failure.Code() == "private_storage_release_stale":
+		return ErrFuenteCambiada
+	case esFusionEnCurso(failure):
+		return ErrFusionEnCurso
+	}
+	return nil
+}
+
+// esFusionEnCurso dice si el servicio contestó que una fusión tiene cerrada la
+// organización (503 `private_storage_admission_closed`, la valla de admisión).
+func esFusionEnCurso(failure *Error) bool {
+	return failure.Status == http.StatusServiceUnavailable && failure.Code() == "private_storage_admission_closed"
+}
+
+// enFusion traduce a ErrFusionEnCurso el 503 de la valla de admisión en una
+// escritura que no suelta nada: registrar en la bóveda, darle o vaciarle las
+// claves (también la de firma que se añade al abrir) o poner y retirar su marca
+// de copia. Antes solo se traducía al soltar (falloDeSoltar), y en lo demás la
+// pantalla enseñaba un fallo genérico donde basta con esperar.
+//
+// Envuelve la respuesta, a diferencia de falloDeSoltar: quien ya miraba el *Error
+// (un 5xx que se vuelve a intentar más tarde, el código del registro) lo sigue
+// viendo igual, y quien lo enseña lo reconoce con errors.Is.
+func enFusion(err error) error {
+	var failure *Error
+	if errors.As(err, &failure) && esFusionEnCurso(failure) {
+		return fmt.Errorf("%w: %w", ErrFusionEnCurso, err)
+	}
+	return err
+}
 
 // FuentePrivada lee la fuente de `scope` en el servicio `servicio` (su raíz,
 // ServiceURL): su modo y, fuera de `legacy`, su época. Es la lectura con la que quien
@@ -51,7 +103,13 @@ func SoltarFuentePrivada(ctx context.Context, servicio string, s Session, scope 
 	if !scope.Valid() || vista != "" && !storage.MigrationEpoch(vista) {
 		return storage.ErrRecord
 	}
-	c := New(servicio+"/api/v1", s, nil)
+	return soltarFuente(ctx, New(servicio+"/api/v1", s, nil), scope, vista)
+}
+
+// soltarFuente es SoltarFuentePrivada sobre un cliente ya hecho (la raíz /api/v1 del
+// servicio): la usa también el vaciado del Drive contra un servicio anterior a D17
+// (PutPQVaultKey), que no sabe soltar en el mismo paso.
+func soltarFuente(ctx context.Context, c *Client, scope storage.Scope, vista string) error {
 	state, err := privateMigrationState(ctx, c, scope, scope.Product)
 	if err != nil {
 		return err
@@ -77,12 +135,10 @@ func SoltarFuentePrivada(ctx context.Context, servicio string, s Session, scope 
 	answer, err := JSON[struct {
 		Mode string `json:"mode"`
 	}](ctx, c, request)
-	var failure *Error
+	if fallo := falloDeSoltar(err); fallo != nil {
+		return fallo
+	}
 	switch {
-	case errors.As(err, &failure) && failure.Status == http.StatusUnauthorized && failure.Code() == "insufficient_user_authentication":
-		return ErrReautenticacion
-	case errors.As(err, &failure) && failure.Status == http.StatusConflict && failure.Code() == "private_storage_release_stale":
-		return ErrFuenteCambiada
 	case err != nil:
 		return err
 	case answer.Mode != "legacy":

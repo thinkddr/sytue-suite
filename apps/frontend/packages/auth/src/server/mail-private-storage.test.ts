@@ -247,6 +247,32 @@ test('Mail routes deny changed generation, account, cross-site and malformed tra
       expect(response.headers.get(sessionChangedHeader)).toBe('1');
   }
 });
+test('Mail pregunta qué envíos de la captura no estaban terminados: GET, con época y nada más', async () => {
+  // Sin esta ruta el núcleo vuelve a leer los metadatos de todos los envíos retenidos en
+  // cada sesión web, porque su índice vive en IndexedDB y se borra al cerrarla.
+  // VISTO EN ROJO (2026-12-13), sin la ruta: «Expected: 200, Received: 400».
+  const path = 'migration/' + epoch + '/unfinished-outbound';
+  const f = await fixture({ path }),
+    response = await f.route(f.context);
+  expect(response.status).toBe(200);
+  expect(f.calls).toHaveLength(1);
+  expect(new URL(f.calls[0]!.url).pathname).toBe('/api/v1/private-storage/' + path);
+  expect(new Headers(f.calls[0]!.init?.headers).get(storageScopeHeader)).toBe(
+    encodeStorageScopeHeader(scope),
+  );
+  for (const patch of [
+    { path, method: 'POST', body: '{}' },
+    { path, query: '?after=YWJj' },
+    { path: path + '/extra' },
+    { path: 'migration/no-es-una-epoca/unfinished-outbound' },
+    { path, scope: encodeStorageScopeHeader({ ...scope, subject: 'bob' }) },
+  ]) {
+    const g = await fixture(patch),
+      denied = await g.route(g.context);
+    if (denied.status < 400) throw new Error('accepted transport case ' + JSON.stringify(patch));
+    expect(g.calls).toHaveLength(0);
+  }
+});
 test('Matrix identity cutover uses its own fixed routes and keeps epochs distinct from SQL migration', async () => {
   for (const patch of [
     { cutover: true, path: '', method: 'GET' },

@@ -499,7 +499,16 @@ export const da: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Dato og klokkeslæt',
   'compose.scheduleFuture': 'Vælg en dato og et klokkeslæt i fremtiden',
   'compose.scheduled': 'Afsendelsen er planlagt',
+  'compose.sendAfterMerge':
+    'Organisationen er ved at blive lagt sammen. Afsendelsen er bestilt, og mailen sendes, når sammenlægningen er færdig. Denne enhed bliver ved med at forsøge, mens du har din mail åben.',
+  'compose.scheduleAfterMerge':
+    'Organisationen er ved at blive lagt sammen. Afsendelsen er bestilt til det tidspunkt og bliver planlagt, når sammenlægningen er færdig. Denne enhed bliver ved med at forsøge, mens du har din mail åben.',
   'compose.scheduleFailed': 'Afsendelsen kunne ikke planlægges',
+  'compose.sendUnconfirmed': 'Afsendelsen kunne ikke bekræftes',
+  'compose.sendUnconfirmedBody':
+    'Beskeden er måske allerede sendt. Hvis du prøver igen, bliver den ikke sendt to gange.',
+  'compose.scheduleUnconfirmedBody':
+    'Afsendelsen er måske allerede planlagt. Hvis du prøver igen, bliver den ikke planlagt to gange.',
   'editor.toolbar': 'Formatering af beskeden',
   'editor.rule': 'Vandret linje',
   'editor.image': 'Indsæt billede',
@@ -624,6 +633,8 @@ export const da: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Annulleres: den sendes ikke herfra, og den annulleres, så snart afsendelsesserveren svarer.',
   'scheduled.skippedNoVale': 'Kan ikke sendes herfra.',
+  'scheduled.skippedSalio':
+    'Den blev sendt, før den kunne annulleres. Du behøver ikke skrive den igen.',
   'scheduled.skippedDiscard': 'Fjern fra listen',
   'scheduled.skippedDiscardError': 'Den kunne ikke fjernes fra listen. Prøv igen senere.',
   'scheduled.skippedNotice': 'Der er afsendelser at tjekke i Planlagte afsendelser.',
@@ -638,6 +649,18 @@ export const da: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'Afsendelsen er allerede bestilt, herfra eller fra en anden enhed, og den kan ikke bestilles igen.',
   'scheduled.retainedError': 'Den kunne ikke sendes. Prøv igen senere.',
+  'scheduled.retainedNoLlego':
+    'Den nåede ikke frem til modtagerne, selvom den ligger i dine sendte mails, og den bliver ikke forsøgt igen. Hvis den stadig er nødvendig, så skriv den igen.',
+  'scheduled.retainedDudoso':
+    'Det vides ikke, om den nåede frem: at den ligger i dine sendte mails, betyder ikke, at den blev sendt. Spørg om nødvendigt modtagerne, før du skriver den igen.',
+  'scheduled.retainedDiscardStarted':
+    'Afsendelsen er allerede bestilt, så den kan ikke fjernes. Hvis den stadig står i listen ovenfor, så annuller den der.',
+  'scheduled.retainedPending':
+    'Afsendelsen er bestilt, men kunne endnu ikke bekræftes. Denne enhed bliver ved med at forsøge, mens du har din mail åben. Du ser den i listen ovenfor, hvor du kan annullere den.',
+  'scheduled.retainedRemoved':
+    'Den blev fjernet eller annulleret på en anden enhed og bliver ikke sendt. Hvis den stadig er nødvendig, så skriv den igen.',
+  'scheduled.retainedRemovedDraft':
+    'Den blev fjernet eller annulleret på en anden enhed og bliver ikke sendt. Den ligger i Kladder, hvis du stadig får brug for den.',
   'labels.title': 'Etiketter',
   'labels.whatTitle': 'Hvad en etiket er',
   'labels.whatBody':

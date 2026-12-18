@@ -47,6 +47,44 @@ export const ga: AppCatalog<typeof en> = {
   'gestion.bajas.reactivar':
     'Tá sé ar fionraí: athghníomhachtaigh san eolaire é chun rochtain a thabhairt ar ais.',
   'gestion.bajas.fallo': 'Níorbh fhéidir an cuntas a athchóiriú',
+  'gestion.retenidas.titulo': 'Aipeanna coinnithe ó dhaoine a d’imigh',
+  'gestion.retenidas.ayuda':
+    'Nuair a bhog duine aip go dtí a chruinneachán príobháideach, reodh cóip an fhreastalaí dá shonraí inti. Mura bhfuil an duine anseo a thuilleadh chun í a scaoileadh, is féidir leat í a thabhairt ar ais chuig na sonraí ar an bhfreastalaí. Ní scaoiltear Mail as seo riamh.',
+  'gestion.retenidas.personales':
+    'Is leis an duine {drive} agus {hub}: ní féidir iad a scaoileadh anseo ach nuair nach féidir leis an gcuntas teacht ar ais.',
+  'gestion.retenidas.situacion.former_member': 'Ní ball é a thuilleadh',
+  'gestion.retenidas.situacion.deleted': 'Cuntas scriosta',
+  'gestion.retenidas.situacion.erasing': 'Cuntas á scriosadh',
+  'gestion.retenidas.situacion.closed': 'Cuntas dúnta',
+  'gestion.retenidas.situacion.restorable': 'Dúnta, is féidir é a athchóiriú fós',
+  'gestion.retenidas.situacion.unknown': 'Cuntas anaithnid',
+  'gestion.retenidas.desde': 'reoite ó {when}',
+  'gestion.retenidas.noSoltable': 'ní féidir é a scaoileadh as seo',
+  'gestion.retenidas.salio': 'D’fhág an eagraíocht {when}.',
+  'gestion.retenidas.salioAntes': 'D’fhág an eagraíocht roimh {date}.',
+  'gestion.retenidas.gracia':
+    'Má fhilleann an duine roimh {date}, beidh na haipeanna mar a fágadh iad. Ní fhanann scaoileadh anois leis an lá sin agus ní féidir é a chealú.',
+  'gestion.retenidas.soltar': 'Scaoil',
+  'gestion.retenidas.confirmarTitulo':
+    'Aipeanna {name} a thabhairt ar ais chuig sonraí an fhreastalaí?',
+  'gestion.retenidas.confirmar':
+    'Filleann siad ar na sonraí ar an bhfreastalaí mar a bhí siad nuair a reodh iad: {products}. Cuirtear an duine ar an eolas má tá a chuntas fós oscailte agus má bhaineann sé le heagraíocht eile.',
+  'gestion.retenidas.entiendo':
+    'Tuigim go gcailltear a scríobhadh sa chruinneachán amháin tar éis an reoite',
+  'gestion.retenidas.resultado.released': 'Ar ais ar shonraí an fhreastalaí: {products}',
+  'gestion.retenidas.resultado.stale':
+    'Athraithe ó lódáladh an liosta; ní dhearnadh faic: {products}',
+  'gestion.retenidas.resultado.not_releasable':
+    'Ní féidir é a scaoileadh don chuntas seo: {products}',
+  'gestion.retenidas.resultado.merging':
+    'Tá an eagraíocht á cumasc; níor scaoileadh aon rud. Bain triail eile as nuair a bheidh sé críochnaithe: {products}',
+  'gestion.retenidas.resultado.error':
+    'Níorbh fhéidir é a scaoileadh; bain triail eile as: {products}',
+  'gestion.retenidas.nada': 'Níl aon rud coinnithe anseo ag an duine seo a thuilleadh',
+  'gestion.retenidas.esMiembro':
+    'Is ball arís é: is é an duine féin amháin atá in ann a chuid aipeanna a scaoileadh',
+  'gestion.retenidas.fallo':
+    'Níor críochnaíodh an scaoileadh: féach ar an liosta chun a fheiceáil cad atá fós coinnithe.',
   'gestion.directorio.exportar': 'Easpórtáil CSV',
   'gestion.dispositivos.buscar': 'Cuardaigh duine, gléas nó IP',
   'gestion.dispositivos.confianza': 'Scag de réir iontaobhais',
@@ -81,6 +119,8 @@ export const ga: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'tá an cuntas dúnta',
   'gestion.lote.codigo.last_owner': 'an t-úinéir deireanach den eagraíocht',
   'gestion.lote.codigo.last_admin': 'an riarthóir deireanach den eagraíocht',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'níor dheimhnigh Rooms é; níor athraíodh aon rud, bain triail eile as nuair a bheidh Rooms ar ais',
   'gestion.lote.codigo.error': 'earráid gan choinne; bain triail eile as',
   'gestion.lote.seleccionarVisibles': 'Roghnaigh gach ceann infheicthe ({count})',
   'gestion.lote.recortado':

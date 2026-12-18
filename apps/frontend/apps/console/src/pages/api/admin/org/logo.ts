@@ -16,7 +16,7 @@
  * Sytue ID (1 MiB), no este proxy, por lo mismo.
  */
 import type { APIRoute } from 'astro';
-import { requireSession } from '@sytue/auth/server';
+import { requireSession, respuestaSinSesion } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../server/bff.js';
 import { adminBaseUrl } from '../../../../lib/auth.js';
 
@@ -27,10 +27,13 @@ async function reenviar(ctx: Parameters<APIRoute>[0], method: 'PUT' | 'DELETE'):
   // No es duplicar la decisión, es no gastar un viaje al servicio para que rebote.
   const guard = await requireSession(getBff(), toBffContext(ctx), { roles: ['admin', 'owner'] });
   if (guard instanceof Response) {
+    // Sin sesión, el 401 de toda la suite; el 403 conserva su frase, que es la que
+    // enseña `OrgLogoCard`.
+    if (guard.status !== 403) return respuestaSinSesion();
     return new Response(
       JSON.stringify({ message: 'No tienes permiso para cambiar el logotipo.' }),
       {
-        status: guard.status === 403 ? 403 : 401,
+        status: 403,
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
       },
     );

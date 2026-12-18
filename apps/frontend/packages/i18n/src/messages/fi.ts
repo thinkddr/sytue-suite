@@ -45,6 +45,8 @@ export const fi: Catalog = {
   'vault.releaseSignIn':
     'Henkilöllisyyden vahvistamiseksi Sytue ID pyytää ensin kirjautumaan uudelleen.',
   'vault.releaseFailed': 'Palvelimen tietoihin palaaminen epäonnistui. Yritä uudelleen.',
+  'vault.releaseMerging':
+    'Organisaatiota yhdistetään parhaillaan. Yritä uudelleen, kun yhdistäminen on valmis.',
   'vault.retiredBody':
     'Tämän sovelluksen tiedot salattiin tietokone- tai mobiilisovelluksesta, eivätkä sovellukset enää käytä tätä salausta. Jatka palaamalla kopioon, jonka palvelin säilytti silloin. Kaikki myöhemmin millä tahansa laitteella kirjoitettu katoaa, eikä sitä voi palauttaa.',
   'vault.releaseElsewhere':
@@ -71,7 +73,12 @@ export const fi: Catalog = {
   'vault.releaseNotice':
     'Tämän sovelluksen tiedot salattiin tietokone- tai mobiilisovelluksesta, eivätkä sovellukset enää käytä tätä salausta. Tässä näkyy kopio, jonka palvelin säilytti silloin. Jotta voit muokata sitä, palaa palvelimen tietoihin.',
   'notifications.kind.security.storage.released': '{name} palasi palvelimella oleviin tietoihisi',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: organisaation ylläpito palautti tiedot palvelimelle',
   'vault.signInAgain': 'Kirjaudu uudelleen Sytue ID:hen',
+  'vault.addPasskey': 'Lisää pääsyavain',
+  'vault.addPasskeyBody':
+    'Tililläsi ei ole Sytue-salasanaa: salatut tietosi avaa pääsyavain, joka tukee sitä. Lisää se selaimessa; tämän laitteen avain (sormenjälki, kasvot tai näytön lukitus) yleensä käy. Kun olet valmis, palaat tänne ja tietosi avautuvat.',
   'vault.empty': 'Tyhjennä salatut tiedot',
   'vault.emptyTitle': 'Tyhjennä tämän sovelluksen salatut tiedot',
   'vault.emptyBody':
@@ -374,7 +381,7 @@ export const fi: Catalog = {
   'account.signOutPending.body':
     'Notepadsissa on tällä laitteella muistiinpanoja, joita ei ole vielä ladattu ({count}). Uloskirjautuminen poistaa ne siltä.',
   'account.signOutPending.bodyMixed':
-    'Tällä laitteella on muutoksia, joita ei ole vielä lähetetty ({count}): Notepadsin muistiinpanoja, jonossa olevia sähköposteja tai latauksia. ”Lataa ja kirjaudu ulos” lähettää vain muistiinpanot, eikä se onnistu niin kauan kuin Notes pyytää palaamaan palvelimen tietoihin: se on tehtävä ensin Notesissa. Muut lähtevät, kun niiden sovellus avataan verkkoyhteyden kanssa. Hylkääminen poistaa kaiken tältä laitteelta.',
+    'Tällä laitteella on muutoksia, joita ei ole vielä lähetetty ({count}): Notepadsin muistiinpanoja, jonossa olevia sähköposteja tai latauksia. ”Lataa ja kirjaudu ulos” lähettää vain muistiinpanot, eikä se onnistu niin kauan kuin Notes pyytää palaamaan palvelimen tietoihin: se on tehtävä ensin Notesissa. Muut lähtevät, kun niiden sovellus avataan verkkoyhteyden kanssa. Hylkääminen poistaa nämä muutokset tältä laitteelta; toisen sovelluksen tallentamat voivat jäädä siihen salattuina, kunnes se sovellus käyttää niitä uudelleen.',
   'account.signOutPending.upload': 'Lataa ja kirjaudu ulos',
   'account.signOutPending.discard': 'Hylkää ja kirjaudu ulos',
   'presence.online': 'Paikalla',

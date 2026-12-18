@@ -34,6 +34,7 @@ import { useT, type T } from '../i18n/index.js';
 import { r } from '../lib/rutas.js';
 import type { DirectoryUser, SytueRole, Tenant } from '../lib/types.js';
 import { useUserSearch } from '../lib/useUserSearch.js';
+import { motivoSinRooms, type CuerpoSinRooms } from '../lib/sin-rooms.js';
 
 // «info» y no «primary»: mismo par claro, pero con reasignación en modo oscuro.
 const planTone = { starter: 'neutral', business: 'info', enterprise: 'info' } as const;
@@ -241,27 +242,36 @@ function Inner({ tenants, nextCursor = '', locale, t }: TenantsPanelProps & { t:
         it.slug === target.slug ? { ...it, name: editName.trim(), status: editStatus } : it,
       ),
     );
+    // El motivo se lee aquí y no en el catch: suspender espera a Rooms (D1), y con
+    // Rooms caído «reintenta en unos segundos» mandaba a repetir algo que falla igual
+    // hasta que vuelva. El BFF ya propaga el código de Sytue ID.
+    const fallo = (description: string) => {
+      setItems(previous);
+      toast.notify({ tone: 'danger', title: t('tenants.toast.settingsFailed'), description });
+    };
     try {
       const res = await fetch(`/api/admin/tenants/${encodeURIComponent(target.slug)}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name: editName.trim(), status: editStatus }),
       });
-      if (!res.ok) throw new Error(String(res.status));
+      if (!res.ok) {
+        const cuerpo = (await res.json().catch(() => ({}))) as CuerpoSinRooms;
+        fallo(
+          res.status === 404
+            ? t('tenants.toast.noAccess')
+            : (motivoSinRooms(cuerpo, t) ?? t('common.tryAgain')),
+        );
+        return;
+      }
       setEditing(null);
       toast.notify({
         tone: 'success',
         title: t('tenants.toast.settingsSaved'),
         description: target.slug,
       });
-    } catch (err) {
-      setItems(previous);
-      const code = err instanceof Error ? err.message : '';
-      toast.notify({
-        tone: 'danger',
-        title: t('tenants.toast.settingsFailed'),
-        description: code === '404' ? t('tenants.toast.noAccess') : t('common.tryAgain'),
-      });
+    } catch {
+      fallo(t('common.tryAgain'));
     } finally {
       setSavingEdit(false);
     }

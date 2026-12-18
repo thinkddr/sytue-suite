@@ -14,6 +14,7 @@
 import type { APIRoute } from 'astro';
 import type { ProductKey } from '@sytue/config';
 import type { SearchResult } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/auth';
 import { hubClient } from '../../lib/hub';
 
@@ -21,7 +22,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const limit = clampInt(ctx.url.searchParams.get('limit'), 6, 1, 20);
 

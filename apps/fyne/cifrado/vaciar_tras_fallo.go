@@ -37,11 +37,14 @@ func conSalidaVaciar(vacio *ui.Vacio, translate func(string) string, pedir func(
 // vaciarArreglaDrive dice si el fallo de un Drive cuya bóveda abrió es de lo guardado,
 // que reintentar no cambia y vaciar sí: la fuente o el catálogo no cuadran con la
 // bóveda (ErrSource: begin_items tras soltar con restos, inventory, source_mode,
-// row_mismatch…) o una comprobación de la importación la paró (drive.ImportCheck:
-// recibos o filas en conflicto). Nada más.
+// row_mismatch…), una comprobación de la importación la paró (drive.ImportCheck:
+// recibos o filas en conflicto) o lo guardado tiene más de una raíz
+// (ErrRootsConflict: ninguna es «la» del Drive y no hay revisión que resolver; sin
+// vaciar era un callejón, y la web ya lo ofrecía). Nada más: un conflicto de
+// revisiones de un elemento se resuelve, no se vacía.
 //
 // Vaciar el Drive no es barato: suelta la fuente descartando lo escrito desde la
-// migración (AntesDeVaciar, discard_private_writes) y estrena la bóveda del Drive
+// migración (AlVaciar, discard_private_writes) y estrena la bóveda del Drive
 // entero —originales de Photos, PDF, adjuntos—. Ante un fallo pasajero (sin red, un
 // 5xx, un plazo vencido), uno de la sesión o uno que no se sabe de qué es, la salida es
 // reintentar, como antes de ofrecer vaciar aquí; ofrecerlo era invitar a borrarlo todo
@@ -53,7 +56,7 @@ func vaciarArreglaDrive(err error) bool {
 	if errors.Is(err, privateDrive.ErrNotReady) {
 		return false
 	}
-	return errors.Is(err, privateDrive.ErrSource) || privateDrive.ImportCheck(err) != ""
+	return errors.Is(err, privateDrive.ErrSource) || errors.Is(err, privateDrive.ErrRootsConflict) || privateDrive.ImportCheck(err) != ""
 }
 
 // conVaciarSiArregla pone «Vaciar» en el aviso de un Drive cuya bóveda abrió solo si el
@@ -99,9 +102,11 @@ func ConVaciarTrasFallo(vacio *ui.Vacio, err error, translate func(string) strin
 }
 
 // clavesDeVaciar son los textos de «Vaciar» de un producto: lo que dice la
-// confirmación, lo que marca su casilla y el aviso del fallo que la ofrece.
+// confirmación, lo que marca su casilla y el aviso del fallo que la ofrece. `soltar`
+// es la segunda casilla, la de lo que se pierde al soltar la fuente, en el producto
+// cuyo vaciado la suelta (Drive); vacía en los demás.
 type clavesDeVaciar struct {
-	cuerpo, casilla, fallo string
+	cuerpo, casilla, fallo, soltar string
 }
 
 // clavesVaciar dice qué se pierde al vaciar, según el producto. El texto común
@@ -110,25 +115,47 @@ type clavesDeVaciar struct {
 // copia de lo enviado, lo cambiado en Mail) y los programados que no han salido; lo
 // que guardó el servidor al pasar vuelve. Es la frase de la web (PqVaultGate,
 // `textosVaciar`), de las mismas claves.
+//
+// En el Drive, vaciar suelta también la fuente (AlVaciar): se vuelve a la copia del
+// servidor de cuando pasó al cifrado y se pierde lo escrito después, también lo que no
+// era de Matrix. Lo dice la casilla de soltar (`vault.releaseUnderstood`), la misma que
+// la de la fuente retenida, como en la web (PqVaultGate, `sueltaFuente`); la de vaciar
+// solo habla de la clave.
 func clavesVaciar(producto string) clavesDeVaciar {
-	if producto == "mail" {
+	switch producto {
+	case "mail":
 		return clavesDeVaciar{cuerpo: "vault.emptyMailBody", casilla: "vault.emptyMailUnderstood", fallo: "vault.failedMail"}
+	case "drive":
+		return clavesDeVaciar{cuerpo: "vault.emptyBody", casilla: "vault.emptyUnderstood", fallo: "vault.failed", soltar: "vault.releaseUnderstood"}
 	}
 	return clavesDeVaciar{cuerpo: "vault.emptyBody", casilla: "vault.emptyUnderstood", fallo: "vault.failed"}
 }
 
-// confirmacionVaciar es la confirmación de vaciar, con su casilla obligatoria:
-// `vaciar` solo se llama con la casilla marcada; `volver` vuelve al aviso. Lo que
-// dice depende del producto (clavesVaciar).
+// confirmacionVaciar es la confirmación de vaciar, con sus casillas obligatorias:
+// `vaciar` solo se llama con todas marcadas; `volver` vuelve al aviso. Lo que dice, y
+// si pide también la casilla de soltar la fuente, depende del producto (clavesVaciar).
 func confirmacionVaciar(translate func(string) string, producto string, vaciar, volver func()) fyne.CanvasObject {
 	claves := clavesVaciar(producto)
 	var accion *ui.Boton
-	entiendo := ui.NuevaCasilla(translate(claves.casilla), func(marcada bool) {
-		accion.Inerte = !marcada
+	var casillas []*ui.Eleccion
+	marcadas := func() bool {
+		for _, c := range casillas {
+			if !c.Marcada {
+				return false
+			}
+		}
+		return true
+	}
+	cambiar := func(bool) {
+		accion.Inerte = !marcadas()
 		accion.Refresh()
-	})
+	}
+	casillas = append(casillas, ui.NuevaCasilla(translate(claves.casilla), cambiar))
+	if claves.soltar != "" {
+		casillas = append(casillas, ui.NuevaCasilla(translate(claves.soltar), cambiar))
+	}
 	accion = ui.NuevoBoton(translate("vault.empty"), func() {
-		if entiendo.Marcada {
+		if marcadas() {
 			vaciar()
 		}
 	})
@@ -138,8 +165,12 @@ func confirmacionVaciar(translate func(string) string, producto string, vaciar, 
 	atras.Variante = ui.Secundario
 	cuerpo := widget.NewLabel(translate(claves.cuerpo))
 	cuerpo.Wrapping = fyne.TextWrapWord
-	return container.NewVBox(
+	objetos := []fyne.CanvasObject{
 		widget.NewLabelWithStyle(translate("vault.emptyTitle"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		cuerpo, entiendo, container.NewHBox(accion, atras),
-	)
+		cuerpo,
+	}
+	for _, c := range casillas {
+		objetos = append(objetos, c)
+	}
+	return container.NewVBox(append(objetos, container.NewHBox(accion, atras))...)
 }

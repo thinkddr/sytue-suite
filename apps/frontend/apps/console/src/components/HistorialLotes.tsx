@@ -26,6 +26,9 @@ const MOTIVO: Record<string, ClaveGestion> = {
   deleted: 'gestion.lote.codigo.deleted',
   last_owner: 'gestion.lote.codigo.last_owner',
   last_admin: 'gestion.lote.codigo.last_admin',
+  // Suspender sigue esperando a Rooms (D1): a esa persona no se le cambió nada y se
+  // puede repetir cuando vuelva. Sin esta entrada caía en «error inesperado».
+  matrix_revocation_unconfirmed: 'gestion.lote.codigo.matrix_revocation_unconfirmed',
 };
 
 export function motivoDeLote(code: string | undefined, tg: TGestion): string {

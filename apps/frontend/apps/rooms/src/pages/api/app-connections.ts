@@ -9,6 +9,7 @@ import {
   startAppConsent,
   upstreamStatus,
 } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session';
 import { appConnectionsClient } from '../../lib/app-connections';
 import { chatSdk } from '../../lib/chat';
@@ -24,7 +25,7 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   if (!session.user.roles.some((r) => r === 'owner' || r === 'admin')) {
     return json({ available: false, providers: [], items: [] }, 403);
   }
@@ -42,7 +43,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   if (!session.user.roles.some((r) => r === 'owner' || r === 'admin')) {
     return json({ error: 'forbidden' }, 403);
   }

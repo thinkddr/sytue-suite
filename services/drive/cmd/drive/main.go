@@ -137,6 +137,8 @@ func run() error {
 	// pregunta el roster a services/rooms (secreto compartido): sin configurar, esa
 	// superficie queda cerrada y el resto de Drive funciona igual.
 	st := service.NewStore(pool)
+	// D7, fase 2: la captura de la bóveda sin lo compartido, solo si se encendió.
+	st.CapturarSinCompartido(cfg.CapturaSinCompartido)
 	// Interfaz declarada aparte a propósito: un *ChatClient nil metido en una
 	// interfaz NO es nil (y el fail-closed del servicio compara contra nil).
 	var chatGate service.ChannelAuthorizer

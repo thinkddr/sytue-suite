@@ -48,6 +48,8 @@ export const en = {
     'I understand that everything written after the move to encryption will be lost',
   'vault.releaseSignIn': 'To confirm it’s you, Sytue ID will ask you to sign in again first.',
   'vault.releaseFailed': 'Could not go back to the server data. Try again.',
+  'vault.releaseMerging':
+    'The organisation is being merged. Try again once the merge has finished.',
   'vault.retiredBody':
     'This app’s data was moved to encryption from a desktop or mobile app, and the apps no longer use that encryption. To continue, go back to the copy the server kept at that moment. Everything written after the move, on any device, is lost and can’t be recovered.',
   'vault.releaseElsewhere':
@@ -75,7 +77,12 @@ export const en = {
   'vault.releaseNotice':
     'This app’s data was moved to encryption from a desktop or mobile app, and the apps no longer use that encryption. What you see here is the copy the server kept at that moment. To be able to change it, go back to the server data.',
   'notifications.kind.security.storage.released': '{name} went back to your data on the server',
+  'notifications.kind.security.storage.released_by_admin':
+    'An organisation’s administrators moved {name} back to the data on the server',
   'vault.signInAgain': 'Sign in to Sytue ID again',
+  'vault.addPasskey': 'Add a passkey',
+  'vault.addPasskeyBody':
+    'Your account has no Sytue password: what opens your encrypted data is a passkey that supports it. Add it in the browser; the one on this device (fingerprint, face or screen lock) usually does. When you finish, you come back here and your data opens.',
   'vault.empty': 'Empty encrypted data',
   'vault.emptyTitle': 'Empty this app’s encrypted data',
   'vault.emptyBody':
@@ -405,7 +412,7 @@ export const en = {
   'account.signOutPending.body':
     'Notepads has notes on this device that have not been uploaded yet ({count}). Signing out deletes them from it.',
   'account.signOutPending.bodyMixed':
-    'There are changes on this device that haven’t been sent yet ({count}): Notepads notes, queued emails or uploads. “Upload and sign out” only sends the notes, and can’t while Notes asks to go back to the server data: that has to be done in Notes first. The rest is sent when its app is opened with a connection. Discarding deletes all of it from this device.',
+    'There are changes on this device that haven’t been sent yet ({count}): Notepads notes, queued emails or uploads. “Upload and sign out” only sends the notes, and can’t while Notes asks to go back to the server data: that has to be done in Notes first. The rest is sent when its app is opened with a connection. Discarding deletes those changes from this device; those another app keeps may stay there, encrypted, until that app uses them again.',
   'account.signOutPending.upload': 'Upload and sign out',
   'account.signOutPending.discard': 'Discard and sign out',
   'presence.online': 'Online',

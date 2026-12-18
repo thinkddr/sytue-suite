@@ -173,6 +173,8 @@
   "devices.platform.thunderbird.body": "Pusztán a címe alapján beállítja magát; a naptár és a névjegyek ezután adhatók hozzá.",
   "devices.platform.thunderbird.note": "Windows, Mac vagy Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Bejelentkezés újra",
+  "devices.reauth.body": "Ez új alkalmazásjelszót hoz létre, ami csak a bejelentkezést követő öt percen belül lehetséges. Jelentkezzen be újra, és próbálja meg még egyszer.",
   "devices.retry": "Újra",
   "devices.step1.description": "Válasszon egyet. Ha több eszköze van, mindegyikhez futtassa le újra a varázslót.",
   "devices.step1.heading": "Hol szeretné használni a Sytue-fiókját?",

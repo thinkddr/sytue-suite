@@ -43,6 +43,7 @@ export const mt: Catalog = {
   'vault.releaseUnderstood': 'Nifhem li kull ma nkiteb wara l-qlib għall-encryption se jintilef',
   'vault.releaseSignIn': 'Biex tikkonferma li int, Sytue ID se jitolbok l-ewwel tidħol mill-ġdid.',
   'vault.releaseFailed': 'Ma kienx possibbli li terġa’ lura għad-data tas-server. Erġa’ pprova.',
+  'vault.releaseMerging': 'L-organizzazzjoni qed tingħaqad. Erġa’ pprova meta titlesta l-għaqda.',
   'vault.retiredBody':
     'Id-data ta’ din l-app għaddiet għall-encryption minn app tad-desktop jew tal-mowbajl, u l-apps m’għadhomx jużaw dik l-encryption. Biex tkompli, erġa’ lura għall-kopja li żamm is-server f’dak il-mument. Kull ma nkiteb wara, fuq kwalunkwe apparat, jintilef u ma jistax jiġi rkuprat.',
   'vault.releaseElsewhere':
@@ -70,7 +71,12 @@ export const mt: Catalog = {
     'Id-data ta’ din l-app għaddiet għall-encryption minn app tad-desktop jew tal-mowbajl, u l-apps m’għadhomx jużaw dik l-encryption. Dak li tara hawn hija l-kopja li żamm is-server f’dak il-mument. Biex tkun tista’ tibdilha, erġa’ lura għad-data tas-server.',
   'notifications.kind.security.storage.released':
     '{name} reġa’ lura għad-data tiegħek fuq is-server',
+  'notifications.kind.security.storage.released_by_admin':
+    'L-amministrazzjoni ta’ organizzazzjoni reġġgħet {name} lura għad-data fuq is-server',
   'vault.signInAgain': 'Erġa’ idħol f’Sytue ID',
+  'vault.addPasskey': 'Żid passkey',
+  'vault.addPasskeyBody':
+    'Il-kont tiegħek m’għandux password ta’ Sytue: dak li jiftaħ id-data kriptata tiegħek hija passkey li tappoġġjah. Żidha fil-browser; dik ta’ dan l-apparat (marka tas-saba’, wiċċ jew qfil tal-iskrin) normalment taħdem. Meta tlesti, terġa’ lura hawn u d-data tiegħek tinfetaħ.',
   'vault.empty': 'Battal id-data kriptata',
   'vault.emptyTitle': 'Battal id-data kriptata ta’ din l-app',
   'vault.emptyBody':
@@ -371,7 +377,7 @@ export const mt: Catalog = {
   'account.signOutPending.body':
     'Notepads għandu noti fuq dan l-apparat li għadhom ma tellgħux ({count}). Meta toħroġ jitħassru minnu.',
   'account.signOutPending.bodyMixed':
-    'Hemm bidliet fuq dan l-apparat li għadhom ma ntbagħtux ({count}): noti ta’ Notepads, emails fil-kju jew uploads. “Tella’ u oħroġ” jibgħat in-noti biss, u ma jistax sakemm Notes jitlob li terġa’ lura għad-data tas-server: dan irid isir l-ewwel f’Notes. Il-bqija jintbagħat meta l-app tiegħu tinfetaħ b’konnessjoni. Jekk jiġu skartati, kollox jitħassar minn dan l-apparat.',
+    'Hemm bidliet fuq dan l-apparat li għadhom ma ntbagħtux ({count}): noti ta’ Notepads, emails fil-kju jew uploads. “Tella’ u oħroġ” jibgħat in-noti biss, u ma jistax sakemm Notes jitlob li terġa’ lura għad-data tas-server: dan irid isir l-ewwel f’Notes. Il-bqija jintbagħat meta l-app tiegħu tinfetaħ b’konnessjoni. Jekk jiġu skartati, dawn il-bidliet jitħassru minn dan l-apparat; dawk li żżomm app oħra jistgħu jibqgħu fiha, ikkriptati, sakemm dik l-app terġa’ tużahom.',
   'account.signOutPending.upload': 'Tella’ u oħroġ',
   'account.signOutPending.discard': 'Armi u oħroġ',
   'presence.online': 'Online',

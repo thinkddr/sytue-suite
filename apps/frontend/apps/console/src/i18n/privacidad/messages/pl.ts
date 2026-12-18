@@ -94,6 +94,9 @@ export const pl: AppCatalog<typeof en> = {
     'Konto zostaje natychmiast i nieodwracalnie zamknięte, a jego metody logowania usunięte. W ciągu kilku minut profil zostaje zanonimizowany i usuwa się to, co inne usługi przechowują o tej osobie. To, co osoba utworzyła dla organizacji (skrzynka pocztowa, pliki, wydarzenia), pozostaje w organizacji.',
   'privacidad.supresion.confirmar': 'Wpisz {correo}, aby potwierdzić',
   'privacidad.supresion.iniciada': 'Rozpoczęto usuwanie. Zakończy się w ciągu kilku minut.',
+  'privacidad.supresion.roomsPendiente': 'Rozpoczęto usuwanie. Rooms jeszcze go nie potwierdził.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Sesje tej osoby w Rooms pozostają otwarte, dopóki Rooms nie wróci; wtedy zostaną zamknięte, a usuwanie się zakończy. Gdy dostęp trzeba odciąć natychmiast, zawieś konto przed jego usunięciem.',
   'privacidad.supresion.enCurso': 'Usuwanie jest w toku.',
   'privacidad.supresion.hecha': 'Konto zostało usunięte.',
   'privacidad.supresion.sinCuenta':

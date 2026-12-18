@@ -14,6 +14,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../server/rechazo-de-la-guarda.js';
 import { createSsoProvider, loadSsoProviders, proxyStatus } from '../../../../lib/admin.js';
 import type { SsoProviderInput } from '../../../../lib/types.js';
 
@@ -26,10 +27,6 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function guardStatus(s: number): Response {
-  return json({ error: s === 403 ? 'forbidden' : 'unauthenticated' }, s === 403 ? 403 : 401);
-}
-
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 export const GET: APIRoute = async (ctx) => {
@@ -37,7 +34,7 @@ export const GET: APIRoute = async (ctx) => {
     roles: ['admin', 'owner'],
     perms: ['sso.manage'],
   });
-  if (guard instanceof Response) return guardStatus(guard.status);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const { data } = await loadSsoProviders(guard.session);
   return json({ items: data });
 };
@@ -47,7 +44,7 @@ export const POST: APIRoute = async (ctx) => {
     roles: ['admin', 'owner'],
     perms: ['sso.manage'],
   });
-  if (guard instanceof Response) return guardStatus(guard.status);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const body = (await ctx.request.json().catch(() => null)) as Record<string, unknown> | null;
   const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
   const isSAML = body?.type === 'saml';

@@ -22,7 +22,7 @@ func (p originalBootstrapPages) BootstrapRosterPage(ctx context.Context, offset 
 
 // Live backend fixtures must pass through the complete CURRENT capture verifier;
 // retaining an owner-only historical plan can only exercise proof restoration.
-func completeOriginalBootstrapCurrent(t testing.TB, ctx context.Context, b resourcetest.BootstrapFixture, source resource.OriginalBootstrapSource, registry *resourcetest.SessionSource) resource.VerifiedBootstrapPlan {
+func completeOriginalBootstrapCurrent(ctx context.Context, t testing.TB, b resourcetest.BootstrapFixture, source resource.OriginalBootstrapSource, registry *resourcetest.SessionSource) resource.VerifiedBootstrapPlan {
 	t.Helper()
 	manifest, inputs, err := resource.PrepareBootstrapRosterManifest(b.Signed.BootstrapPlan, []resource.BootstrapRosterInput{{Member: b.Roster.Members()[0], Recipient: registry.Record.Recipient}})
 	if err != nil {

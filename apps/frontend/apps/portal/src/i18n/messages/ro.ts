@@ -248,6 +248,9 @@ export const ro: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Parola de aplicație nu a putut fi creată',
   'devices.oneClick.failBody':
     'Încercați din nou peste câteva momente. Puteți crea una și din Contul meu.',
+  'devices.reauth.body':
+    'Astfel se creează o parolă de aplicație nouă, lucru posibil doar în cele cinci minute de după autentificare. Autentificați-vă din nou și încercați încă o dată.',
+  'devices.reauth.action': 'Autentificați-vă din nou',
   'devices.oneClick.onceTitle': 'Copiată. Se afișează doar de această dată',
   'devices.oneClick.onceBody':
     'Lipiți-o acolo unde programul cere parola. Dacă o pierdeți, revocați-o din Contul meu și creați alta.',

@@ -21,6 +21,8 @@ import {
   type MatrixStorageProduct,
   type MatrixStorageScope,
 } from '@sytue/config/matrix';
+import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
+import { sessionOwnerHeader } from '@sytue/config/session-owner';
 import { EncryptedOfflineValues, type EncryptedOfflinePort } from '../encrypted-storage.js';
 import { VaultRecordMirror } from './record-mirror.js';
 import { vaultCoreModule } from '@sytue/config/client-core';
@@ -70,8 +72,51 @@ export type PqVaultReason =
   | 'unavailable'
   | 'copy'
   | 'changed'
+  /**
+   * Vaciar que suelta la fuente (`release`, ADR 0091 D17) pide una identificación
+   * reciente (`insufficient_user_authentication`): no se soltó ni se vació nada. Se
+   * vuelve a entrar con `reauth=1` y se repite con la MISMA época.
+   */
+  | 'source_reauth'
+  /**
+   * La fuente ya no está en la época que se vio (`private_storage_release_stale`):
+   * otro dispositivo la soltó o empezó otra. No se soltó ni se vació nada.
+   */
+  | 'source_changed'
+  /**
+   * Una fusión tiene cerrada la organización (503 `private_storage_admission_closed`):
+   * el servicio no deja escribir en la bóveda. Al vaciar soltando la fuente (`release`,
+   * D17), no se soltó ni se vació nada; al publicar un registro, crear la bóveda,
+   * darle la clave de firma o retirar una marca de copia, no se escribió nada. La
+   * misma petición sirve cuando acabe. No es un fallo de nadie: antes salía como
+   * `unavailable` o `record.invalid` y la puerta enseñaba «no se pudieron abrir», en rojo.
+   */
+  | 'merging'
   /** Con `existing`: la bóveda no existe todavía, y quien abre no puede crearla. */
   | 'missing';
+
+/**
+ * La fuente del Drive que suelta el mismo vaciado (ADR 0091, D17): la época que la
+ * persona vio al confirmar. El servidor la compara, con lo visto de la bóveda, en una
+ * sola transacción: o suelta y vacía, o no toca nada.
+ */
+export interface PqVaultRelease {
+  epoch: string;
+  /**
+   * La generación de la sesión con la que se leyó esa época. Va en
+   * `X-Sytue-Session-Generation`, como iba el POST de soltar: soltar la fuente queda
+   * atado a la sesión comprobada, y el BFF lo rechaza si la sesión cambió o si falta.
+   */
+  session: string;
+  /**
+   * Soltar esa época por su ruta de siempre (el POST de soltar), para un servicio de
+   * Drive anterior a D17: no conoce `release` y lo rechaza (400 `bad_request`) sin
+   * tocar nada. Con esto se suelta y se vacía en dos pasos, como antes de D17; sin
+   * esto, una web nueva frente a ese servicio (un despliegue a medias, una vuelta
+   * atrás) se quedaba sin «Vaciar» del Drive.
+   */
+  apart?: (signal?: AbortSignal) => Promise<'released' | 'reauth' | 'stale' | 'merging' | 'failed'>;
+}
 
 /** Lo que se vio de la bóveda: vaciarla solo vale si sigue así. */
 export interface PqVaultExpect {
@@ -105,7 +150,11 @@ export class PqVaultError extends Error {
   constructor(
     readonly reason: PqVaultReason,
     message?: string,
-    /** Con `wrong`: la bóveda tal como se vio, para vaciar solo esa. */
+    /**
+     * Con `wrong`, y en un vaciado confirmado que no llegó a vaciar porque hay que
+     * volver a entrar (`signin`, `reauth`, `source_reauth`): la bóveda tal como se
+     * vio, para que el vaciado que se repita a la vuelta vacíe solo esa.
+     */
     readonly expect?: PqVaultExpect,
   ) {
     super(message ?? `pq_vault_${reason}`);
@@ -201,6 +250,14 @@ export interface PqVaultOpenOptions {
    * de un PqVaultError `wrong`). Si ya no es esa, `changed` y no se vacía nada.
    */
   expect?: PqVaultExpect | undefined;
+  /**
+   * Solo con `reset`, y solo en Drive: suelta la fuente congelada en la MISMA
+   * petición que vacía (ADR 0091, D17). Antes se soltaba primero y se vaciaba
+   * después, y si el vaciado se negaba (otro dispositivo escribió en la bóveda) la
+   * fuente quedaba suelta y la bóveda llena. Sus rechazos: `source_reauth` y
+   * `source_changed`.
+   */
+  release?: PqVaultRelease | undefined;
   /**
    * Abrir solo una bóveda que ya existe (ADR 0086, «Photos sube a la bóveda de
    * Drive»): la usa una app que consume la bóveda de OTRO producto. Nunca la crea,
@@ -322,6 +379,18 @@ export async function fetchPqVaultBootstrap(options: {
   };
 }
 
+/**
+ * Lo visto de una bóveda que vuelve de fuera (la marca de un vaciado pendiente en
+ * sessionStorage), si tiene la forma de `PqVaultExpect`; si no, `null`.
+ */
+export function parsePqVaultExpect(value: unknown): PqVaultExpect | null {
+  if (!value || typeof value !== 'object') return null;
+  const { vault_id: vaultId, version } = value as { vault_id?: unknown; version?: unknown };
+  if (typeof vaultId !== 'string' || vaultId.length > 255) return null;
+  if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0) return null;
+  return { vault_id: vaultId, version };
+}
+
 function seenState(state: PqVaultStateResponse): PqVaultExpect {
   return {
     vault_id: typeof state.vault_id === 'string' ? state.vault_id : '',
@@ -336,44 +405,71 @@ function copyMarker(state: PqVaultStateResponse): PqVaultCopyMarker | null {
 }
 
 /**
- * El código de error de un servicio en el sobre de `platform/pkg/httpx`
- * (`{"error":{"code":…}}`: `services/drive` y Sytue ID), o "". Un `{"code"}` en la
- * raíz (lo que contesta el propio BFF) vale igual.
+ * El código de error de una respuesta (el sobre de `platform/pkg/httpx` de
+ * `services/drive` y Sytue ID, el `{"error":"…"}` del BFF o un `code` en la raíz), o "".
+ * La regla es la de `codigoDeError`: aquí había una copia que tomaba el `error` de texto
+ * antes que el `code` de la raíz, al revés que ella.
  */
 async function errorCode(res: Response): Promise<string> {
   try {
-    const body = (await res.json()) as { error?: unknown; code?: unknown } | null;
-    const inner = body?.error;
-    if (inner && typeof inner === 'object') {
-      const code = (inner as { code?: unknown }).code;
-      return typeof code === 'string' ? code : '';
-    }
-    if (typeof inner === 'string') return inner;
-    return typeof body?.code === 'string' ? body.code : '';
+    return codigoDeError(await res.json()) ?? '';
   } catch {
     return '';
   }
 }
 
-/** Un registro que el servicio rechazó, con la operación, el estado y su código. */
+/**
+ * El 503 de la valla de admisión (`private_storage_admission_closed`): una fusión
+ * tiene cerrada la organización y el servicio no deja escribir en la bóveda. No es un
+ * fallo de nadie ni de lo guardado: basta con esperar a que acabe. Antes solo se
+ * reconocía al vaciar soltando la fuente; en un registro, en la clave de firma o en la
+ * marca de copia salía como un fallo más (`record.invalid.post_503_…`, en rojo).
+ */
+function admissionClosed(status: number, code: string): boolean {
+  return status === 503 && code === 'private_storage_admission_closed';
+}
+
+/** `merging` si es la valla de una fusión (`admissionClosed`); si no, `unavailable`. */
+function unavailableOrMerging(where: string, status: number, code: string): PqVaultError {
+  return admissionClosed(status, code)
+    ? new PqVaultError('merging')
+    : pqVaultUnavailable(where, status, code);
+}
+
+/**
+ * Un registro que el servicio rechazó, con la operación, el estado y su código. La
+ * valla de una fusión no es un registro mal hecho: es `merging`, que la puerta enseña
+ * sin tono de error y sin repetir sola.
+ */
 function recordHttpError(
   op: 'post' | 'get' | 'list' | 'find',
   status: number,
   code: string,
-): StorageRecordError {
+): StorageRecordError | PqVaultError {
+  if (admissionClosed(status, code)) return new PqVaultError('merging');
   const error = new StorageRecordError();
   error.check = `${op}_${status}` + (/^[a-z0-9_]{1,40}$/u.test(code) ? `_${code}` : '');
   return error;
 }
 
-/** Los dos rechazos de la bóveda que el cliente distingue; si no, `unavailable`. */
-async function pqVaultFailure(res: Response, where = 'keys_put'): Promise<PqVaultError> {
+/** Los rechazos de la bóveda que el cliente distingue (los de vaciar soltando la
+ * fuente incluidos); si no, `unavailable`. `seen` es lo visto de la bóveda en un
+ * vaciado: va con `source_reauth`, para repetirlo a la vuelta contra lo mismo. */
+async function pqVaultFailure(
+  res: Response,
+  where = 'keys_put',
+  seen?: PqVaultExpect,
+): Promise<PqVaultError> {
   const code = await errorCode(res);
   if (res.status === 409) {
     if (code === 'pq_vault_copy_in_progress') return new PqVaultError('copy');
     if (code === 'pq_vault_changed') return new PqVaultError('changed');
+    if (code === 'private_storage_release_stale') return new PqVaultError('source_changed');
   }
-  return pqVaultUnavailable(where, res.status, code);
+  if (res.status === 401 && code === 'insufficient_user_authentication')
+    return new PqVaultError('source_reauth', undefined, seen);
+  // El mismo 503 que ya distingue soltar por su ruta (source-release.ts, `merging`).
+  return unavailableOrMerging(where, res.status, code);
 }
 
 async function copyRequest(
@@ -402,7 +498,7 @@ async function readCopy(
     headers: { [storageScopeHeader]: scopeHeader },
     ...(signal ? { signal } : {}),
   });
-  if (!res.ok) throw pqVaultUnavailable('copy_keys_get', res.status, await errorCode(res));
+  if (!res.ok) throw unavailableOrMerging('copy_keys_get', res.status, await errorCode(res));
   return copyMarker((await res.json()) as PqVaultStateResponse);
 }
 
@@ -551,7 +647,7 @@ async function addSigningKey(o: {
   });
   if (!wrapped.ok) throw new PqVaultError(wrapped.error);
   const res = await o.put(wrapped.wrapper);
-  if (!res.ok) throw pqVaultUnavailable('signing_keys_put', res.status, await errorCode(res));
+  if (!res.ok) throw unavailableOrMerging('signing_keys_put', res.status, await errorCode(res));
   return next;
 }
 
@@ -995,25 +1091,53 @@ export class PqVault {
           secret,
         });
         options.signal?.throwIfAborted();
-        if (!wrapped.ok) throw new PqVaultError(wrapped.error);
-        const putRes = await f(`${base}/api/pq-vault/keys`, {
-          method: 'PUT',
-          credentials: 'same-origin',
-          headers: {
-            'content-type': 'application/json',
-            [storageScopeHeader]: scopeHeader,
-          },
-          // Vaciar va con lo visto: si alguien publicó algo después (el recibo de
-          // una importación, por ejemplo), el servidor no vacía nada.
-          body: JSON.stringify({
-            wrapper: wrapped.wrapper,
-            set_active: true,
-            reset,
-            ...(reset ? { expect: seen } : {}),
-          }),
-          ...(options.signal ? { signal: options.signal } : {}),
-        });
-        if (!putRes.ok) throw await pqVaultFailure(putRes);
+        // En un vaciado confirmado, con lo visto: si hay que volver a entrar, la
+        // vuelta repite el vaciado contra esa misma bóveda, no contra la que haya.
+        if (!wrapped.ok)
+          throw new PqVaultError(wrapped.error, undefined, forceReset ? seen : undefined);
+        // Con `release`, el mismo vaciado suelta la fuente del Drive (D17).
+        const release = reset && forceReset ? options.release : undefined;
+        const putKeys = (releasing: PqVaultRelease | undefined) =>
+          f(`${base}/api/pq-vault/keys`, {
+            method: 'PUT',
+            credentials: 'same-origin',
+            headers: {
+              'content-type': 'application/json',
+              [storageScopeHeader]: scopeHeader,
+              ...(releasing ? { [sessionOwnerHeader]: releasing.session } : {}),
+            },
+            // Vaciar va con lo visto: si alguien publicó algo después (el recibo de
+            // una importación, por ejemplo), el servidor no vacía nada.
+            body: JSON.stringify({
+              wrapper: wrapped.wrapper,
+              set_active: true,
+              reset,
+              ...(reset ? { expect: seen } : {}),
+              ...(releasing
+                ? { release: { epoch: releasing.epoch, discard_private_writes: true } }
+                : {}),
+            }),
+            ...(options.signal ? { signal: options.signal } : {}),
+          });
+        let putRes = await putKeys(release);
+        // Un servicio anterior a D17 no conoce `release` (400 `bad_request`, sin tocar
+        // nada): a un vaciado con `release` bien formado no le da ese 400 nadie más.
+        // Se suelta por la ruta de siempre y se vacía después, con lo mismo visto.
+        if (
+          release?.apart &&
+          putRes.status === 400 &&
+          (await errorCode(putRes.clone())) === 'bad_request'
+        ) {
+          const outcome = await release.apart(options.signal);
+          options.signal?.throwIfAborted();
+          if (outcome === 'reauth') throw new PqVaultError('source_reauth', undefined, seen);
+          if (outcome === 'stale') throw new PqVaultError('source_changed');
+          if (outcome === 'merging') throw new PqVaultError('merging');
+          if (outcome !== 'released') throw pqVaultUnavailable('source_release_apart');
+          putRes = await putKeys(undefined);
+        }
+        if (!putRes.ok)
+          throw await pqVaultFailure(putRes, 'keys_put', forceReset ? seen : undefined);
         const saved = (await putRes.json()) as PqVaultStateResponse;
         if (!saved.vault_id) throw pqVaultUnavailable('keys_put_no_vault');
         // La bóveda anterior ya no existe (se vació): lo que este equipo guardaba de

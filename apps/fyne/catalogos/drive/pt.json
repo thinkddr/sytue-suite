@@ -240,6 +240,7 @@
   "files.viewGrid": "Vista de grelha",
   "files.viewLabel": "Vista dos ficheiros",
   "files.viewList": "Vista de lista",
+  "files.waiting.hide": "Ocultar",
   "files.zip.failed": "Não foi possível preparar o ZIP.",
   "files.zip.tooLarge": "A seleção ultrapassa 512 MB e não cabe num ZIP preparado no navegador. Pode ser transferida por partes.",
   "label.applied": "Classificado como «{name}».",

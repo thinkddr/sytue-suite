@@ -39,19 +39,28 @@ CREATE POLICY `+tabla+`_merge ON `+tabla+` USING(current_setting('app.merge',tru
 // choquesDe ensaya el preflight de claves sobre la base, como hace el informe.
 func choquesDe(t *testing.T, pool *pg.Pool) []pg.ScopeBoundBlocker {
 	t.Helper()
+	out, sinComprobar := ensayoDeClaves(t, pool)
+	if len(sinComprobar) > 0 {
+		t.Fatalf("índices sin comprobar inesperados: %v", sinComprobar)
+	}
+	return out
+}
+
+// ensayoDeClaves es choquesDe con los índices que no se saben comprobar.
+func ensayoDeClaves(t *testing.T, pool *pg.Pool) (out []pg.ScopeBoundBlocker, sinComprobar []string) {
+	t.Helper()
 	ctx := t.Context()
-	var out []pg.ScopeBoundBlocker
 	if err := pool.InTx(ctx, func(tx pgx.Tx) error {
 		inventory, err := pg.ConsultaInventarioDeFusion(ctx, tx)
 		if err != nil {
 			return err
 		}
-		out, err = clavesQueChocarian(ctx, tx, inventory, origen, destino)
+		out, sinComprobar, err = clavesQueChocarian(ctx, tx, inventory, origen, destino)
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return out
+	return out, sinComprobar
 }
 
 // Una fila por organización (los ajustes de Photos) y una por persona y
@@ -117,10 +126,10 @@ func TestElGanchoQueResuelveElChoqueNoBloqueaNiSeQueda(t *testing.T) {
 	}
 }
 
-// La tabla de estado de Notes trae «soltar» (el guardián v2) y sus capturas no
-// están ligadas al ámbito: soltada en el destino, la fuente deja de bloquear. El
-// informe se lo dice así al operador.
-func TestLaFuenteDeNotesEnElDestinoSeDesbloqueaAlSoltar(t *testing.T) {
+// La tabla de estado de Notes trae «soltar» (el guardián v2) y su captura tiene
+// regla de «lo muerto no bloquea» (0024): soltada, la fuente deja de bloquear en las
+// dos organizaciones. El informe se lo dice así al operador.
+func TestLaFuenteDeNotesSeDesbloqueaAlSoltar(t *testing.T) {
 	h := pgtest.New(t, notesdb.Migrations, notesdb.MigrationsDir)
 	inventory, err := pg.ConsultaInventarioDeFusion(t.Context(), h.Pool)
 	if err != nil {
@@ -129,7 +138,55 @@ func TestLaFuenteDeNotesEnElDestinoSeDesbloqueaAlSoltar(t *testing.T) {
 	if !slices.Contains(inventory.Releasable, "notes_private_storage_states") {
 		t.Fatalf("la tabla de estado de Notes no sale como soltable: %+v", inventory.Releasable)
 	}
-	if !soltarDesbloqueaEnDestino(inventory)["notes_private_storage_states"] {
-		t.Fatalf("soltar en el destino de Notes no desbloquea según el inventario: %+v", inventory.ScopeBound)
+	if got := soltarDesbloquea(inventory)["notes_private_storage_states"]; got != soltableEnLasDos {
+		t.Fatalf("soltar en Notes desbloquea en %q según el inventario, quiero en las dos: %+v", got, inventory.DeadRules)
+	}
+}
+
+// Tercera revisión de D2: un gancho que se niega no tapa lo demás. El ensayo devuelve
+// con el rechazo las claves que ya chocaban antes del gancho y los índices que no se
+// saben comprobar, y el informe enseña las tres cosas.
+func TestUnGanchoQueSeNiegaDevuelveTambienLoQueChocabaYLoNoComprobable(t *testing.T) {
+	h := pgtest.New(t, notesdb.Migrations, notesdb.MigrationsDir)
+	ctx := t.Context()
+	admin := h.PoolSinRLS(t)
+	tablaMovible(t, admin, `CREATE TABLE fusion_ajustes(tenant text PRIMARY KEY, valor text NOT NULL)`, "fusion_ajustes")
+	tablaMovible(t, admin, `CREATE TABLE fusion_buzones(tenant text NOT NULL, local text NOT NULL);
+	    CREATE UNIQUE INDEX fusion_buzones_direccion ON fusion_buzones (lower(tenant || '/' || local))`, "fusion_buzones")
+	if _, err := admin.Exec(ctx, `INSERT INTO fusion_ajustes VALUES($1,'del origen'),($2,'del destino')`, origen, destino); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctx, `CREATE FUNCTION `+PrepareFunc+`(source text, target text) RETURNS text LANGUAGE plpgsql AS $f$
+	    BEGIN RAISE EXCEPTION 'el origen tiene un plan de pago'; END $f$`); err != nil {
+		t.Fatal(err)
+	}
+	var (
+		choques      []pg.ScopeBoundBlocker
+		sinComprobar []string
+		errEnsayo    error
+	)
+	if err := h.Pool.InTx(ctx, func(tx pgx.Tx) error {
+		inventory, err := pg.ConsultaInventarioDeFusion(ctx, tx)
+		if err != nil {
+			return err
+		}
+		choques, sinComprobar, errEnsayo = clavesQueChocarian(ctx, tx, inventory, origen, destino)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var rechazo *rechazoDelGancho
+	if !errors.As(errEnsayo, &rechazo) || rechazo.motivo() != "el origen tiene un plan de pago" {
+		t.Fatalf("quiero el rechazo del gancho: %v", errEnsayo)
+	}
+	if len(choques) != 0 || len(rechazo.pendientes) != 1 || rechazo.pendientes[0].Constraint != "fusion_ajustes_pkey" {
+		t.Fatalf("choques %+v, pendientes %+v: lo que chocaba antes del gancho va con el rechazo", choques, rechazo.pendientes)
+	}
+	if len(sinComprobar) != 1 || !strings.HasPrefix(sinComprobar[0], "fusion_buzones.fusion_buzones_direccion") {
+		t.Fatalf("sin comprobar %v: el índice de expresión se dice aunque el gancho se niegue", sinComprobar)
+	}
+	r := clasificarComprobacion("notes", nil, nil, sinComprobar, errEnsayo)
+	if len(r.rechazos) != 1 || len(r.problemas) != 2 {
+		t.Fatalf("rechazos %+v, problemas %+v", r.rechazos, r.problemas)
 	}
 }

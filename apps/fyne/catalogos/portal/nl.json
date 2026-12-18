@@ -173,6 +173,8 @@
   "devices.platform.thunderbird.body": "Het stelt zich in op basis van alleen je adres; agenda en contacten voeg je apart toe.",
   "devices.platform.thunderbird.note": "Windows, Mac of Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Opnieuw aanmelden",
+  "devices.reauth.body": "Hiermee wordt een nieuw app-wachtwoord gemaakt, en dat kan alleen binnen vijf minuten na het aanmelden. Meld je opnieuw aan en probeer het nog eens.",
   "devices.retry": "Opnieuw proberen",
   "devices.step1.description": "Kies er één. Heb je er meer, doorloop de wizard dan voor elk apparaat.",
   "devices.step1.heading": "Waar wil je je Sytue-account hebben?",

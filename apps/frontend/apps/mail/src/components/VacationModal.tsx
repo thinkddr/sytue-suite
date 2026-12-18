@@ -27,6 +27,7 @@ import { usePrivateMailApi } from '../client/privateMailApi.js';
 import type { Vacation } from '../client/mailApi.js';
 import { formatDate, type Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
+import { avisoDeFallo } from '@sytue/shell/vault';
 
 interface Props {
   /** Idioma ya negociado en el servidor; llega por props desde la isla raíz. */
@@ -175,8 +176,11 @@ export function VacationModal({ locale, open, onClose }: Props): JSX.Element | n
       });
       toast.notify({ tone: 'success', title: t('vacation.saved') });
       onClose();
-    } catch {
-      toast.notify({ tone: 'danger', title: t('vacation.saveFailed') });
+    } catch (error) {
+      // Sigue abierto con lo escrito: con una fusión en curso, para guardarlo al acabar.
+      toast.notify(
+        avisoDeFallo(error, locale, { tone: 'danger', title: t('vacation.saveFailed') }),
+      );
     } finally {
       setSaving(false);
     }

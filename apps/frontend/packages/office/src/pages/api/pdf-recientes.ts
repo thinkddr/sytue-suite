@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { DriveClient, bearer, type DriveResource } from '@sytue/api-clients';
 import { bff, toBffContext, driveBaseUrl } from '../../lib/auth';
 
@@ -23,7 +24,7 @@ export interface PdfReciente {
  */
 export const GET: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const client = new DriveClient({
     baseUrl: driveBaseUrl(),
     auth: bearer(session.tokens.accessToken),

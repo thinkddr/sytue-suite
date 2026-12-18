@@ -9,6 +9,8 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -45,11 +47,33 @@ type cryptoFixture struct {
 	// lecturas cuenta, por registro, las veces que se pidió al almacén: listar un buzón
 	// leía otra vez cada documento de cada mensaje.
 	lecturas map[storage.Reference]int
+	// contadores guarda lecturas, downloads y commitments: la lista de lo retenido lee
+	// a la vez (leerRetenidos), y un mapa escrito desde varias gorrutinas rompe la prueba.
+	// Puntero: una copia del fixture (freshOutboundRepository) comparte los mapas.
+	contadores *sync.Mutex
+	// historias cuenta las páginas del historial pedidas: una por carga del catálogo
+	// (LoadAtomicCatalogFrom). Puntero, como contadores.
+	historias *atomic.Int32
+	// alLeer, si está, se llama antes de leer un registro o bajar un fichero, sin
+	// cerrojos del fixture: las pruebas meten ahí latencia, un fallo o una comprobación.
+	// Si devuelve un error, la lectura falla con él.
+	alLeer   func(lecturaFixture) error
 	identity storage.IdentityVersion
 }
 
+// lecturaFixture es una lectura del almacén del fixture (cryptoFixture.alLeer).
+type lecturaFixture struct {
+	// Fichero: una bajada (DownloadStorageFile). Info: lo que se sabe de un fichero sin
+	// bajarlo (StorageFileInfo o StorageFileCommitment), que también es un viaje. Sin
+	// ninguno de los dos, un registro (ReadStorageRecord).
+	Fichero bool
+	Info    bool
+	Objeto  string
+	Rol     string
+}
+
 func newCryptoFixture() *cryptoFixture {
-	return &cryptoFixture{binding: storage.Binding{Scope: testScope, Target: storage.PublicationTarget{RoomID: "!mail:test", DeviceID: "MAIL"}, Rooms: []string{"!mail:test"}}, records: map[storage.Reference]storage.Record{}, transactions: map[string]storage.Reference{}, files: map[storage.Reference]fileFixture{}, identity: storage.IsolatedIdentity}
+	return &cryptoFixture{binding: storage.Binding{Scope: testScope, Target: storage.PublicationTarget{RoomID: "!mail:test", DeviceID: "MAIL"}, Rooms: []string{"!mail:test"}}, records: map[storage.Reference]storage.Record{}, transactions: map[string]storage.Reference{}, files: map[storage.Reference]fileFixture{}, contadores: &sync.Mutex{}, historias: &atomic.Int32{}, identity: storage.IsolatedIdentity}
 }
 func (c *cryptoFixture) StorageIdentityVersion() storage.IdentityVersion { return c.identity }
 func (c *cryptoFixture) PrepareStorage(_ context.Context, scope storage.Scope) (storage.Binding, error) {
@@ -67,6 +91,7 @@ func (c *cryptoFixture) StorageObjectHistory(_ context.Context, room, cursor str
 	if room != c.binding.Target.RoomID || cursor != "" {
 		return storage.ObjectPage{}, ErrRecord
 	}
+	c.historias.Add(1)
 	out := storage.ObjectPage{}
 	for ref, record := range c.records {
 		if record.Role == "index" {
@@ -86,14 +111,21 @@ func (c *cryptoFixture) CheckStoragePublicationTarget(target storage.Publication
 }
 
 func (c *cryptoFixture) ReadStorageRecord(_ context.Context, ref storage.Reference, object, role string) (storage.Record, error) {
+	if c.alLeer != nil {
+		if err := c.alLeer(lecturaFixture{Objeto: object, Rol: role}); err != nil {
+			return storage.Record{}, err
+		}
+	}
 	record, ok := c.records[ref]
 	if !ok || record.ObjectID != object || record.Role != role {
 		return storage.Record{}, ErrRecord
 	}
+	c.contadores.Lock()
 	if c.lecturas == nil {
 		c.lecturas = map[storage.Reference]int{}
 	}
 	c.lecturas[ref]++
+	c.contadores.Unlock()
 	record.Payload = bytes.Clone(record.Payload)
 	record.Previous = slices.Clone(record.Previous)
 	return record, nil
@@ -150,6 +182,17 @@ func (c *cryptoFixture) PutStorageObjectAt(ctx context.Context, target storage.P
 }
 
 func (c *cryptoFixture) StorageFileInfo(_ context.Context, ref storage.Reference, object, revision string) (storage.FileRequest, error) {
+	if c.alLeer != nil {
+		if err := c.alLeer(lecturaFixture{Info: true, Objeto: object}); err != nil {
+			return storage.FileRequest{}, err
+		}
+	}
+	return c.fileInfo(ref, object, revision)
+}
+
+// fileInfo es StorageFileInfo sin contar como un viaje: lo que el almacén sabe del
+// fichero que se está bajando.
+func (c *cryptoFixture) fileInfo(ref storage.Reference, object, revision string) (storage.FileRequest, error) {
 	value, ok := c.files[ref]
 	if !ok || value.request.ObjectID != object || value.request.RevisionID != revision {
 		return storage.FileRequest{}, ErrRecord
@@ -157,15 +200,22 @@ func (c *cryptoFixture) StorageFileInfo(_ context.Context, ref storage.Reference
 	return value.request, nil
 }
 
-func (c *cryptoFixture) DownloadStorageFile(ctx context.Context, _ *api.Drive, ref storage.Reference, object, revision string, out io.Writer) (storage.FileRequest, error) {
-	request, err := c.StorageFileInfo(ctx, ref, object, revision)
+func (c *cryptoFixture) DownloadStorageFile(_ context.Context, _ *api.Drive, ref storage.Reference, object, revision string, out io.Writer) (storage.FileRequest, error) {
+	request, err := c.fileInfo(ref, object, revision)
 	if err != nil {
 		return request, err
 	}
+	if c.alLeer != nil {
+		if err := c.alLeer(lecturaFixture{Fichero: true, Objeto: object}); err != nil {
+			return request, err
+		}
+	}
+	c.contadores.Lock()
 	if c.downloads == nil {
 		c.downloads = map[storage.Reference]int{}
 	}
 	c.downloads[ref]++
+	c.contadores.Unlock()
 	_, err = out.Write(c.files[ref].data)
 	return request, err
 }
@@ -436,7 +486,9 @@ func (c *cryptoFixture) StorageFileCommitment(ctx context.Context, ref storage.R
 	if err != nil {
 		return request, "", err
 	}
+	c.contadores.Lock()
 	c.commitments++
+	c.contadores.Unlock()
 	return request, digest(c.files[ref].data), nil
 }
 

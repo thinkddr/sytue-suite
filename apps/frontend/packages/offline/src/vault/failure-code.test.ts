@@ -6,7 +6,13 @@ import { DriveImportError } from '../matrix/private-drive-migration.js';
 import { PrivateDriveError } from '../matrix/private-drive.js';
 import { StorageRecordError } from '../matrix/storage.js';
 import { MatrixSecurityError } from '../matrix/types.js';
-import { falloAjenoALoGuardado, vaciarArreglaDrive, vaultFailureCode } from './failure-code.js';
+import {
+  falloAjenoALoGuardado,
+  fusionEnCurso,
+  rechazoDelServidor,
+  vaciarArreglaDrive,
+  vaultFailureCode,
+} from './failure-code.js';
 import { PqVaultError, pqVaultUnavailable } from './pq-vault.js';
 
 const secret = 'https://drive.example/api/matrix/storage/migration/7f1e?nombre=informe.pdf';
@@ -168,6 +174,10 @@ test('la red, el servidor, la sesión, el acceso y el plazo no vienen de lo guar
     new PqVaultError('closed'),
     new PqVaultError('changed'),
     new PqVaultError('copy'),
+    // Una fusión tiene cerrada la organización: se arregla esperando, no vaciando.
+    // VISTO EN ROJO (2026-12-13) sin `merging` en motivosAjenos: «- "ajeno": true, +
+    // "ajeno": false, "error": [PqVaultError: pq_vault_merging]».
+    new PqVaultError('merging'),
     pqVaultUnavailable('keys_get', 502, ''),
     pqVaultUnavailable('bootstrap', 401, ''),
     pqVaultUnavailable('signing_put', 403, 'vault_key_proof'),
@@ -241,6 +251,26 @@ test('lo que el servidor contestó al núcleo, o su plazo, tampoco viene de lo g
   ];
   for (const error of deLoGuardado)
     expect({ error, ajeno: falloAjenoALoGuardado(error) }).toEqual({ error, ajeno: false });
+});
+
+// La sesión que hay que renovar y la identidad que cambió, dichas por el núcleo de Mail
+// (`sin_sesion` e `identidad_cambiada`, que registra cmd/mail-wasm), tampoco vienen de
+// lo guardado: el nativo no ofrece vaciar ante `auth.ErrLoginRequired` ni
+// `auth.ErrAuthorizationChanged` (D16). Como los demás centinelas, solo al final.
+//
+// VISTO EN ROJO (2026-12-07), sin ellos en `centinelasAjenos`: «- "ajeno": true, +
+// "ajeno": false» con `abrir.autoridad.sin_sesion`.
+test('la sesión o la identidad que dice el núcleo de Mail no vienen de lo guardado', () => {
+  for (const motivo of ['abrir.autoridad.sin_sesion', 'abrir.preparar.identidad_cambiada'])
+    expect({ motivo, ajeno: falloAjenoALoGuardado(rechazoDelNucleo(motivo)) }).toEqual({
+      motivo,
+      ajeno: true,
+    });
+  for (const motivo of ['sin_sesion.registro', 'identidad_cambiada.registro_correo'])
+    expect({ motivo, ajeno: falloAjenoALoGuardado(rechazoDelNucleo(motivo)) }).toEqual({
+      motivo,
+      ajeno: false,
+    });
 });
 
 // VISTO EN ROJO (2026-12-06), contando a mano lo que no se reconoce como ajeno: «-
@@ -321,4 +351,94 @@ test('en el Drive, vaciar solo cuando lo guardado no cuadra', () => {
       error,
       vaciar: false,
     });
+});
+
+// Una fusión tiene cerrada la organización (503 `private_storage_admission_closed`): la
+// puerta lo dice sin tono de error, venga por donde venga. Por la bóveda ya traducida,
+// por el cliente HTTP al congelar el Drive para la bóveda, y por el núcleo de Mail, que
+// la recibe de un puerto del anfitrión (`hostFailure`) o del servicio a través de su
+// puerto (`coreReason`, `http_503.admission_closed`). Otro 503, el mismo código con
+// otro estado, o el código en otro sitio del motivo, no lo son.
+//
+// VISTO EN ROJO (2026-12-14), quitando a mano cada camino de `fusionEnCurso`: sin el de
+// `HttpError`, «- "fusion": true, + "fusion": false» con «[HttpError: HTTP 503 …]»; sin
+// `hostFailure`, lo mismo con «[Error: crypto_rejected]» (el registro que la bóveda no
+// dejó escribir); y sin `coreReason`, con el del traspaso (`…http_503.admission_closed`).
+test('la valla de una fusión se reconoce por la bóveda, el cliente HTTP y el núcleo', () => {
+  const valla = '{"error":{"code":"private_storage_admission_closed"}}';
+  const fusion: unknown[] = [
+    new PqVaultError('merging'),
+    pqVaultUnavailable('signing_put', 503, 'private_storage_admission_closed'),
+    Object.assign(new StorageRecordError(), {
+      check: 'post_503_private_storage_admission_closed',
+    }),
+    new HttpError(503, 'Service Unavailable', secret, valla),
+    // El núcleo de Mail dijo «no» porque la bóveda no dejó escribir un registro o el
+    // secreto de la entrada privada (los puertos del anfitrión).
+    rechazoDelNucleo('abrir.preparar', new PqVaultError('merging')),
+    Object.defineProperty(new Error('crypto_rejected'), 'hostFailure', {
+      value: { method: 'ingress.secret.write', error: new PqVaultError('merging') },
+    }),
+    // O porque el servicio se la contestó por el puerto de servicio (congelar el
+    // correo para el traspaso): `api.Error.MotivoFallo`, sin `private_storage_`.
+    rechazoDelNucleo('abrir.traspaso.congelar.http_503.admission_closed'),
+    new AggregateError([new PqVaultError('merging'), new TypeError('Failed to fetch')]),
+  ];
+  for (const error of fusion)
+    expect({ error, fusion: fusionEnCurso(error) }).toEqual({ error, fusion: true });
+  const otros: unknown[] = [
+    new PqVaultError('unavailable'),
+    new PqVaultError('signin'),
+    pqVaultUnavailable('keys_get', 503, ''),
+    pqVaultUnavailable('keys_get', 409, 'private_storage_admission_closed'),
+    new HttpError(503, 'Service Unavailable', secret),
+    new HttpError(503, 'Service Unavailable', secret, '{"error":{"code":"unavailable"}}'),
+    new HttpError(409, 'Conflict', secret, valla),
+    new Error('crypto_rejected'),
+    rechazoDelNucleo('abrir.autoridad.http_503'),
+    rechazoDelNucleo('abrir.admission_closed'),
+    rechazoDelNucleo('abrir.http_503.admission_closed.registro'),
+    rechazoDelNucleo('abrir.http_409.admission_closed'),
+    rechazoDelNucleo(secret + '.http_503.admission_closed'),
+    rechazoDelNucleo('abrir.preparar', new HttpError(503, 'Service Unavailable', secret)),
+    new AggregateError([new TypeError('Failed to fetch'), new PqVaultError('merging')]),
+    'private_storage_admission_closed',
+  ];
+  for (const error of otros)
+    expect({ error, fusion: fusionEnCurso(error) }).toEqual({ error, fusion: false });
+});
+
+// Lo que un servidor rechazó tal cual (enviar desde un «De» que ya no vale, un mensaje
+// demasiado grande): el correo de la bóveda no lo dice «sin confirmar» y lo cancela. La
+// sesión (401) y lo que pide esperar (408, 425, 429) no: reintentar sí lo arregla.
+//
+// VISTO EN ROJO (2026-12-14), con la función sin la exclusión de la sesión ni la de
+// esperar: «expect(received).toEqual(expected)» con `rechazo: 401` donde se esperaba
+// `undefined`.
+test('el rechazo de un servidor se reconoce por el estado que dice el núcleo', () => {
+  const rechazos: [unknown, number][] = [
+    [rechazoDelNucleo('outbound.commit.http_403'), 403],
+    [rechazoDelNucleo('http_400.message_too_large'), 400],
+    [rechazoDelNucleo('enviar.http_409.mail_ingress_required'), 409],
+    [rechazoDelNucleo('http_404'), 404],
+  ];
+  for (const [error, estado] of rechazos)
+    expect({ error, rechazo: rechazoDelServidor(error) }).toEqual({ error, rechazo: estado });
+  const otros: unknown[] = [
+    rechazoDelNucleo('http_401'),
+    rechazoDelNucleo('http_408'),
+    rechazoDelNucleo('http_425'),
+    rechazoDelNucleo('http_429.rate_limited'),
+    rechazoDelNucleo('http_503.admission_closed'),
+    rechazoDelNucleo('http_500'),
+    rechazoDelNucleo('no_listo'),
+    rechazoDelNucleo('http_403.uno.dos'),
+    rechazoDelNucleo(secret + '.http_403'),
+    new HttpError(403, 'Forbidden', secret),
+    new Error('crypto_rejected'),
+    'http_403',
+    null,
+  ];
+  for (const error of otros)
+    expect({ error, rechazo: rechazoDelServidor(error) }).toEqual({ error, rechazo: undefined });
 });

@@ -344,6 +344,48 @@ describe('contraseñas de aplicación', () => {
     await esperar(() => alertas().includes(en['security.failed']));
     expect(alertas().some((a) => a.includes(en['app_passwords.failed']))).toBe(false);
   });
+
+  // Crear una pide haberse identificado hace menos de cinco minutos
+  // (`app_password_reauth`, D21): entra en el correo sin segundo factor. Con una
+  // sesión de hace horas la tarjeta no dice «no se ha podido», sino el motivo y el
+  // botón de volver a entrar, con `reauth=1` y de vuelta a esta página.
+  // VISTO EN ROJO (2026-12-13): sin el código en la lista de `pideVolverAEntrar`, la
+  // tarjeta decía «no se ha podido» y no había botón de volver a entrar.
+  test('crear una con la sesión vieja manda a volver a entrar', async () => {
+    respuestas['GET /api/app-passwords'] = [200, { app_passwords: [] }];
+    respuestas['POST /api/app-passwords'] = [
+      403,
+      {
+        error: {
+          code: 'app_password_reauth',
+          message: 'Creating an app password needs a fresh sign-in.',
+        },
+      },
+    ];
+    await montar(<AppPasswordsCard t={t} locale="en" />);
+    await esperar(() => !!document.querySelector('form'));
+
+    await act(async () => {
+      document.querySelector('form')!.requestSubmit();
+    });
+    await esperar(() => alertas().some((a) => a.includes(en['app_passwords.reautenticar'])));
+    expect(alertas().some((a) => a.includes(en['security.failed']))).toBe(false);
+    const ir = spyOn(window.location, 'assign').mockImplementation(() => undefined);
+    try {
+      const volver = botonPorNombre(en['security.password.signin_again']);
+      expect(volver).toBeDefined();
+      await act(async () => {
+        volver!.click();
+      });
+      expect(ir).toHaveBeenCalledTimes(1);
+      const destino = new URL(String(ir.mock.calls[0]![0]), window.location.origin);
+      expect(destino.pathname.endsWith('/auth/login')).toBe(true);
+      expect(destino.searchParams.get('reauth')).toBe('1');
+      expect(destino.searchParams.get('returnTo')).toBe(window.location.pathname);
+    } finally {
+      ir.mockRestore();
+    }
+  });
 });
 
 describe('seguridad', () => {
@@ -632,6 +674,11 @@ describe('seguridad', () => {
   // VISTO EN ROJO (2026-12-07): con el lector que enseñaba `message`, esta prueba y las
   // dos siguientes esperaban el texto en español y acababan en «Expected: true
   // Received: false».
+  // VISTO EN ROJO (2026-12-13): con el mapa que leía la contraseña en `unauthorized`,
+  // el `wrong_password` de Sytue ID salía con el genérico: «Expected: true Received:
+  // false» esperando `recovery.wrong_password`. Y con la tarjeta sin `sesionCaida`, el
+  // `unauthorized` no llegaba al aviso de volver a entrar («Expected: true Received:
+  // false»).
   test('si Sytue ID rechaza la contraseña, la tarjeta dice su motivo en su idioma', async () => {
     const tEs = traductor('es');
     respuestas['GET /api/me'] = [200, { mfa_enabled: false, id: 'ana-sub' }];
@@ -639,13 +686,19 @@ describe('seguridad', () => {
     await montar(<SeguridadCard t={tEs} sobreDeSeguridad={async () => null} />);
     await esperar(() => document.body.textContent?.includes(es['security.mfa.off']) ?? false);
     for (const [estado, code, message, clave] of [
-      [401, 'unauthorized', 'The current password is not correct.', 'recovery.wrong_password'],
+      [401, 'wrong_password', 'The current password is not correct.', 'recovery.wrong_password'],
+      // Un 401 sin más (token caducado, cuenta no activa) o el del BFF sin sesión no es
+      // la contraseña: decir que no es correcta la hacía reescribir hasta el 429. Es
+      // volver a entrar, con su botón.
+      [401, 'unauthorized', 'Unauthorized.', 'security.session_expired'],
+      [401, 'unauthenticated', 'Sign in again.', 'security.session_expired'],
       [
         400,
-        'bad_request',
+        'password_complexity',
         'The password must include letters and at least one number.',
         'security.password.not_valid',
       ],
+      [400, 'password_weak', 'The password is too weak.', 'security.password.not_valid'],
       [429, 'too_many_requests', 'Too many requests.', 'security.too_many'],
       [500, 'internal', 'Internal server error.', 'security.failed'],
     ] as const) {
@@ -656,37 +709,50 @@ describe('seguridad', () => {
         botonPorNombre(es['security.password.submit'])!.click();
       });
       await esperar(() => alertas().some((a) => a.includes(es[clave])));
-      expect({ code, ingles: alertas().some((a) => a.includes(message)) }).toEqual({
+      expect({
         code,
-        ingles: false,
-      });
+        ingles: alertas().some((a) => a.includes(message)),
+        contrasena:
+          clave !== 'recovery.wrong_password' &&
+          alertas().some((a) => a.includes(es['recovery.wrong_password'])),
+      }).toEqual({ code, ingles: false, contrasena: false });
     }
   });
 
+  // VISTO EN ROJO (2026-12-13): con el mapa del `conflict` genérico, el
+  // `passkey_only_way_in` salía con el genérico («Expected: true Received: false»).
   test('si Sytue ID no deja quitar la última passkey, la tarjeta dice por qué en su idioma', async () => {
     const tEs = traductor('es');
     const message =
-      'This is your only way to complete two-step verification. Set up an authenticator app first, or turn two-step verification off.';
-    respuestas['GET /api/me'] = [200, { mfa_enabled: true }];
+      'Your account has no password, so this passkey is your only way to sign in. Add another passkey before removing this one.';
+    respuestas['GET /api/me'] = [
+      200,
+      { mfa_enabled: true, totp_enabled: false, has_password: false },
+    ];
     respuestas['GET /api/passkeys'] = [200, { credentials: [{ id: 'k1', name: 'YubiKey' }] }];
-    respuestas['DELETE /api/passkeys/k1'] = [409, { error: { code: 'conflict', message } }];
+    respuestas['DELETE /api/passkeys/k1'] = [
+      409,
+      { error: { code: 'passkey_only_way_in', message } },
+    ];
     await montar(<SeguridadCard t={tEs} />);
     const nombre = tEs('security.passkeys.remove_named', { name: 'YubiKey' });
     await esperar(() => !!botonPorNombre(nombre));
 
     await pulsar(nombre);
     await contestar(es['security.passkeys.remove']);
-    await esperar(() => alertas().some((a) => a.includes(es['security.passkeys.only_factor'])));
+    await esperar(() => alertas().some((a) => a.includes(es['security.passkeys.only_way_in'])));
     expect(alertas().some((a) => a.includes(message))).toBe(false);
   });
 
+  // VISTO EN ROJO (2026-12-13): con el mapa del `conflict` genérico, el `totp_not_on`
+  // salía con el genérico («Expected: true Received: false»).
   test('si Sytue ID no da códigos nuevos, la tarjeta dice por qué en su idioma', async () => {
     const tEs = traductor('es');
     respuestas['GET /api/me'] = [200, { mfa_enabled: true }];
     respuestas['GET /api/passkeys'] = [200, { credentials: [] }];
     respuestas['POST /api/mfa/recovery-codes'] = [
       409,
-      { error: { code: 'conflict', message: 'App verification is not on.' } },
+      { error: { code: 'totp_not_on', message: 'App verification is not on.' } },
     ];
     await montar(<SeguridadCard t={tEs} />);
     await esperar(() => !!botonPorNombre(es['security.mfa.new_codes']));
@@ -695,6 +761,294 @@ describe('seguridad', () => {
     await contestar(es['security.mfa.new_codes']);
     await esperar(() => alertas().some((a) => a.includes(es['security.mfa.not_on'])));
     expect(alertas().some((a) => a.includes('App verification is not on.'))).toBe(false);
+  });
+
+  // D25: registrar una passkey enciende el segundo paso (`mfa_enabled`) sin aplicación
+  // de autenticación. La tarjeta decía «Activada. Se te pide un código al entrar» y
+  // ofrecía «Códigos nuevos» y «Desactivar», que contestan 409 porque no hay TOTP: la
+  // alerta «no está activada» salía bajo «Activada». Ahora dice que va con las passkeys
+  // y ofrece configurar la aplicación, que el servicio admite (solo rechaza un TOTP ya
+  // confirmado) y que es una de las salidas para poder quitar la última passkey.
+  // VISTO EN ROJO (2026-12-13): con la tarjeta de antes salían las cuatro al revés
+  // («Expected - 4 / Received + 4»): «Desactivar» y «Códigos nuevos» estaban, el texto
+  // era el de `security.mfa.on` y no el de las passkeys.
+  test('con el segundo paso solo por passkey no ofrece desactivar ni códigos, sí configurar la aplicación', async () => {
+    const tEs = traductor('es');
+    respuestas['GET /api/me'] = [200, { mfa_enabled: true, totp_enabled: false }];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [{ id: 'k1', name: 'YubiKey' }] }];
+    await montar(<SeguridadCard t={tEs} />);
+    await esperar(
+      () => !!botonPorNombre(tEs('security.passkeys.remove_named', { name: 'YubiKey' })),
+    );
+
+    const texto = () => document.body.textContent ?? '';
+    expect({
+      desactivar: !!botonPorNombre(es['security.mfa.disable']),
+      codigos: !!botonPorNombre(es['security.mfa.new_codes']),
+      pideCodigo: texto().includes(es['security.mfa.on']),
+      conPasskeys: texto().includes(es['security.mfa.on_passkeys']),
+    }).toEqual({ desactivar: false, codigos: false, pideCodigo: false, conPasskeys: true });
+
+    const configurar = botonPorNombre(es['security.mfa.enable']);
+    expect(configurar).toBeDefined();
+    await act(async () => {
+      configurar!.click();
+    });
+    await esperar(() => texto().includes(es['security.mfa.step.need.heading']));
+  });
+
+  /*
+   * D25: el segundo paso es lo que la cuenta tiene. Solo por passkeys se apaga
+   * quitándolas, y la tarjeta lo dice; quitar la última lo apaga, y eso se avisa ANTES,
+   * en el diálogo, y después la tarjeta lo enseña apagado. Sin contraseña no se
+   * promete, porque Sytue ID no deja quitar la última.
+   */
+  // VISTO EN ROJO (2026-12-13): con la tarjeta de antes no salía cómo apagarlo
+  // («Expected: true Received: false» esperando `security.mfa.passkeys_off_hint`).
+  test('solo por passkeys dice cómo apagarlo, y quitar la última avisa antes de que lo apaga', async () => {
+    const tEs = traductor('es');
+    respuestas['GET /api/me'] = [
+      200,
+      { mfa_enabled: true, totp_enabled: false, has_password: true },
+    ];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [{ id: 'k1', name: 'YubiKey' }] }];
+    respuestas['DELETE /api/passkeys/k1'] = [200, {}];
+    await montar(<SeguridadCard t={tEs} />);
+    const nombre = tEs('security.passkeys.remove_named', { name: 'YubiKey' });
+    await esperar(() => !!botonPorNombre(nombre));
+    const texto = () => document.body.textContent ?? '';
+    expect(texto().includes(es['security.mfa.passkeys_off_hint'])).toBe(true);
+
+    await pulsar(nombre);
+    expect(dialogo()?.textContent).toContain(
+      tEs('security.passkeys.remove_last_confirm', { name: 'YubiKey' }),
+    );
+    // Lo que contesta Sytue ID tras quitarla: ni passkeys ni segundo paso.
+    respuestas['GET /api/me'] = [
+      200,
+      { mfa_enabled: false, totp_enabled: false, has_password: true },
+    ];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [] }];
+    await contestar(es['security.passkeys.remove']);
+    await esperar(() => texto().includes(es['security.mfa.off']));
+    expect(texto().includes(es['security.mfa.on_passkeys'])).toBe(false);
+  });
+
+  // VISTO EN ROJO (2026-12-13): enseñando la pista sin mirar `has_password` salía
+  // («Expected: false Received: true»); y avisando de que se apaga sin mirarlo, el
+  // diálogo decía que volvería a bastar la contraseña a una cuenta que no la tiene.
+  test('sin contraseña no dice que se apague quitándolas, ni avisa de que lo apaga', async () => {
+    const tEs = traductor('es');
+    respuestas['GET /api/me'] = [
+      200,
+      { mfa_enabled: true, totp_enabled: false, has_password: false },
+    ];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [{ id: 'k1', name: 'YubiKey' }] }];
+    await montar(<SeguridadCard t={tEs} />);
+    const nombre = tEs('security.passkeys.remove_named', { name: 'YubiKey' });
+    await esperar(() => !!botonPorNombre(nombre));
+    expect(document.body.textContent?.includes(es['security.mfa.passkeys_off_hint'])).toBe(false);
+    await pulsar(nombre);
+    expect(dialogo()?.textContent).toContain(
+      tEs('security.passkeys.remove_confirm', { name: 'YubiKey' }),
+    );
+    expect(dialogo()?.textContent).not.toContain(
+      tEs('security.passkeys.remove_last_confirm', { name: 'YubiKey' }),
+    );
+  });
+
+  // Con passkeys, desactivar quita la aplicación pero el segundo paso sigue (D25): el
+  // diálogo no puede decir que volverá a bastar la contraseña.
+  // VISTO EN ROJO (2026-12-13): con el diálogo de antes salían las tres al revés
+  // («Expected - 3 / Received + 3»): ni el título de quitar la aplicación ni que el
+  // segundo paso sigue, y sí que volvería a bastar la contraseña.
+  test('con passkeys, desactivar la aplicación dice que el segundo paso sigue', async () => {
+    const tEs = traductor('es');
+    respuestas['GET /api/me'] = [
+      200,
+      { mfa_enabled: true, totp_enabled: true, has_password: true },
+    ];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [{ id: 'k1', name: 'YubiKey' }] }];
+    await montar(<SeguridadCard t={tEs} />);
+    await esperar(() => !!botonPorNombre(es['security.mfa.disable']));
+    await pulsar(es['security.mfa.disable']);
+    const enDialogo = dialogo()?.textContent ?? '';
+    expect({
+      titulo: enDialogo.includes(es['security.mfa.disable_app_title']),
+      sigue: enDialogo.includes(es['security.mfa.disable_warning_passkeys']),
+      bastaLaContrasena: enDialogo.includes(es['security.mfa.disable_warning']),
+    }).toEqual({ titulo: true, sigue: true, bastaLaContrasena: false });
+  });
+
+  /*
+   * D25, revisión: con una política `require_mfa` el login deniega a quien no tiene el
+   * segundo paso, y antes de entrar no se puede dar de alta. Sytue ID no deja apagarlo
+   * (`mfa_required_by_org`) y /me lo dice: la tarjeta no ofrece apagarlo ni explica cómo,
+   * dice por qué, y no pregunta por quitar la última passkey para luego negarse.
+   */
+  // VISTO EN ROJO (2026-12-13): con la tarjeta sin `mfa_required_by_org`, «Expected - 4 /
+  // Received + 4»: salía la pista de quitarlas, no salía el motivo, el diálogo se abría y
+  // no había alerta.
+  test('si la organización exige el segundo paso, no ofrece apagarlo y dice por qué', async () => {
+    const tEs = traductor('es');
+    respuestas['GET /api/me'] = [
+      200,
+      { mfa_enabled: true, totp_enabled: false, has_password: true, mfa_required_by_org: true },
+    ];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [{ id: 'k1', name: 'YubiKey' }] }];
+    await montar(<SeguridadCard t={tEs} />);
+    const nombre = tEs('security.passkeys.remove_named', { name: 'YubiKey' });
+    await esperar(() => !!botonPorNombre(nombre));
+    const texto = () => document.body.textContent ?? '';
+    const pista = texto().includes(es['security.mfa.passkeys_off_hint']);
+    const motivo = texto().includes(es['security.mfa.required_by_org']);
+    await act(async () => {
+      botonPorNombre(nombre)!.click();
+    });
+    expect({
+      pista,
+      motivo,
+      dialogo: dialogo() !== null,
+      alerta: alertas().some((a) => a.includes(es['security.mfa.required_by_org'])),
+    }).toEqual({ pista: false, motivo: true, dialogo: false, alerta: true });
+    expect(borrados()).toEqual([]);
+  });
+
+  // Con la aplicación como único segundo paso, «Desactivar» lo apagaría: no se ofrece.
+  // Con una passkey, desactivarla no apaga nada, y sí.
+  // VISTO EN ROJO (2026-12-13): con la tarjeta sin `mfa_required_by_org`, «Expected:
+  // false Received: true» en el botón de desactivar sin passkeys.
+  test('si la organización lo exige, solo ofrece desactivar la aplicación cuando quedan passkeys', async () => {
+    respuestas['GET /api/me'] = [
+      200,
+      { mfa_enabled: true, totp_enabled: true, has_password: true, mfa_required_by_org: true },
+    ];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [] }];
+    await montar(<SeguridadCard t={t} />);
+    await esperar(() => !!botonPorNombre(en['security.mfa.new_codes']));
+    expect(!!botonPorNombre(en['security.mfa.disable'])).toBe(false);
+    expect(document.body.textContent?.includes(en['security.mfa.required_by_org'])).toBe(true);
+
+    act(() => render(null, document.body));
+    respuestas['GET /api/passkeys'] = [200, { credentials: [{ id: 'k1', name: 'YubiKey' }] }];
+    olvidarLecturas();
+    await montar(<SeguridadCard t={t} />);
+    await esperar(() => !!botonPorNombre(en['security.mfa.disable']));
+  });
+
+  // Si /me aún no lo dice (un Sytue ID de antes), la negativa llega con su código y la
+  // tarjeta la dice en su idioma, no el `message` en inglés.
+  // VISTO EN ROJO (2026-12-13): sin `mfa_required_by_org` en el mapa de quitar una
+  // passkey, salía el genérico («Expected: true Received: false»).
+  test('si Sytue ID no deja apagarlo por la organización, la tarjeta dice por qué en su idioma', async () => {
+    const tEs = traductor('es');
+    const message =
+      'Your organization requires two-step verification, so you must keep a way to complete it. Set up an authenticator app or add another passkey first.';
+    respuestas['GET /api/me'] = [
+      200,
+      { mfa_enabled: true, totp_enabled: false, has_password: true },
+    ];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [{ id: 'k1', name: 'YubiKey' }] }];
+    respuestas['DELETE /api/passkeys/k1'] = [
+      409,
+      { error: { code: 'mfa_required_by_org', message } },
+    ];
+    await montar(<SeguridadCard t={tEs} />);
+    const nombre = tEs('security.passkeys.remove_named', { name: 'YubiKey' });
+    await esperar(() => !!botonPorNombre(nombre));
+    await pulsar(nombre);
+    await contestar(es['security.passkeys.remove']);
+    await esperar(() => alertas().some((a) => a.includes(es['security.mfa.required_by_org'])));
+    expect(alertas().some((a) => a.includes(message))).toBe(false);
+  });
+
+  // La última passkey se lleva su sobre de la clave de los datos cifrados (ADR 0084): si
+  // era lo que los abría, dejan de abrirse donde no estén ya abiertos. Se dice antes, en
+  // cualquier cuenta; con otra passkey, no hace falta.
+  // VISTO EN ROJO (2026-12-13): con el diálogo de antes, «Expected - 1 / Received + 1»:
+  // el de la última no lo decía.
+  test('quitar la última passkey avisa antes de los datos cifrados', async () => {
+    const tEs = traductor('es');
+    respuestas['GET /api/me'] = [
+      200,
+      { mfa_enabled: true, totp_enabled: true, has_password: true },
+    ];
+    respuestas['GET /api/passkeys'] = [
+      200,
+      {
+        credentials: [
+          { id: 'k1', name: 'YubiKey' },
+          { id: 'k2', name: 'Portátil' },
+        ],
+      },
+    ];
+    await montar(<SeguridadCard t={tEs} />);
+    const yubi = tEs('security.passkeys.remove_named', { name: 'YubiKey' });
+    await esperar(() => !!botonPorNombre(yubi));
+    await pulsar(yubi);
+    const conDos = dialogo()?.textContent ?? '';
+
+    act(() => render(null, document.body));
+    respuestas['GET /api/passkeys'] = [200, { credentials: [{ id: 'k1', name: 'YubiKey' }] }];
+    olvidarLecturas();
+    await montar(<SeguridadCard t={tEs} />);
+    await esperar(() => !!botonPorNombre(yubi));
+    await pulsar(yubi);
+    expect({
+      conDos: conDos.includes(es['security.passkeys.last_unlocks']),
+      laUltima: (dialogo()?.textContent ?? '').includes(es['security.passkeys.last_unlocks']),
+    }).toEqual({ conDos: false, laUltima: true });
+  });
+
+  // Tras «olvidé mi contraseña» el sobre de contraseña queda caducado (Sytue ID, mig
+  // 0135) y la única passkey con sobre es lo último que abre los datos cifrados, aunque
+  // la cuenta tenga otra passkey sin sobre. Sytue ID lo dice por passkey
+  // (`last_unlock_way`) y la tarjeta avisa al quitar ESA, no solo la última de la lista.
+  // Sin el campo (un Sytue ID de antes) se avisa como antes.
+  // VISTO EN ROJO (2026-12-14): avisando solo en la última de la lista, «laQueAbre»
+  // salía false («Expected - 1 / Received + 1»).
+  test('avisa al quitar la passkey que es lo último que abre los datos cifrados', async () => {
+    const tEs = traductor('es');
+    respuestas['GET /api/me'] = [
+      200,
+      { mfa_enabled: true, totp_enabled: true, has_password: true },
+    ];
+    respuestas['GET /api/passkeys'] = [
+      200,
+      {
+        credentials: [
+          { id: 'k1', name: 'YubiKey', last_unlock_way: true },
+          { id: 'k2', name: 'Portátil', last_unlock_way: false },
+        ],
+      },
+    ];
+    await montar(<SeguridadCard t={tEs} />);
+    const yubi = tEs('security.passkeys.remove_named', { name: 'YubiKey' });
+    const portatil = tEs('security.passkeys.remove_named', { name: 'Portátil' });
+    await esperar(() => !!botonPorNombre(yubi));
+    await pulsar(yubi);
+    const laQueAbre = dialogo()?.textContent ?? '';
+
+    act(() => render(null, document.body));
+    olvidarLecturas();
+    await montar(<SeguridadCard t={tEs} />);
+    await esperar(() => !!botonPorNombre(portatil));
+    await pulsar(portatil);
+    const laOtra = dialogo()?.textContent ?? '';
+    expect({
+      laQueAbre: laQueAbre.includes(es['security.passkeys.last_unlocks']),
+      laOtra: laOtra.includes(es['security.passkeys.last_unlocks']),
+    }).toEqual({ laQueAbre: true, laOtra: false });
+  });
+
+  // Con la aplicación activa (`totp_enabled: true`) todo sigue como estaba.
+  test('con la aplicación de autenticación activa ofrece códigos nuevos y desactivar', async () => {
+    respuestas['GET /api/me'] = [200, { mfa_enabled: true, totp_enabled: true }];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [] }];
+    await montar(<SeguridadCard t={t} />);
+    await esperar(() => !!botonPorNombre(en['security.mfa.new_codes']));
+    expect(!!botonPorNombre(en['security.mfa.disable'])).toBe(true);
+    expect(document.body.textContent?.includes(en['security.mfa.on'])).toBe(true);
   });
 
   // D4: una passkey cuyo autenticador no da PRF sirve para entrar, pero no abrirá los
@@ -740,6 +1094,74 @@ describe('seguridad', () => {
       await esperar(() => alertas().some((a) => a.includes(en['security.passkeys.sin_prf'])));
       expect(pedidas).toContain('POST /api/passkeys/finish');
       expect(ir).not.toHaveBeenCalled();
+    } finally {
+      ir.mockRestore();
+      delete w.PublicKeyCredential;
+      if (antes) Object.defineProperty(navigator, 'credentials', antes);
+      else delete (navigator as unknown as { credentials?: unknown }).credentials;
+    }
+  });
+
+  // D4: la primera passkey de una cuenta SSO trae códigos de recuperación, que solo se
+  // ven esa vez. La tarjeta los enseña con el mismo bloque que los del TOTP y no sigue
+  // a Sytue ID (el sobre de la passkey) hasta que la persona marca que los ha guardado.
+  // VISTO EN ROJO (2026-12-14): con la tarjeta de antes, el alta se iba a Sytue ID sin
+  // enseñar los códigos (`window.location.assign` llamado una vez, ninguna lista).
+  test('la primera passkey de una cuenta SSO enseña sus códigos y sigue al guardarlos', async () => {
+    const CODIGOS = ['AAAAA-BBBBB', 'CCCCC-DDDDD'];
+    respuestas['GET /api/me'] = [200, { mfa_enabled: false, has_password: false }];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [] }];
+    respuestas['POST /api/passkeys/begin'] = [
+      200,
+      {
+        challenge: 'AAAA',
+        rp: { id: 'sytue.eu', name: 'Sytue' },
+        user: { id: 'AAAA', name: 'ana', displayName: 'Ana' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+      },
+    ];
+    respuestas['POST /api/passkeys/finish'] = [
+      201,
+      { credential_id: 'oKGio6Sl', name: 'Llave', recovery_codes: CODIGOS },
+    ];
+    const antes = Object.getOwnPropertyDescriptor(navigator, 'credentials');
+    Object.defineProperty(navigator, 'credentials', {
+      configurable: true,
+      value: {
+        create: async () => ({
+          id: 'oKGio6Sl',
+          rawId: new Uint8Array([0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5]).buffer,
+          type: 'public-key',
+          response: { attestationObject: new ArrayBuffer(4), clientDataJSON: new ArrayBuffer(4) },
+          getClientExtensionResults: () => ({ prf: { enabled: true } }),
+        }),
+      },
+    });
+    const w = window as unknown as { PublicKeyCredential?: unknown };
+    w.PublicKeyCredential = function () {};
+    const ir = spyOn(window.location, 'assign').mockImplementation(() => undefined);
+    try {
+      await montar(<SeguridadCard t={t} />);
+      await esperar(() => !!botonPorNombre(en['security.passkeys.add']));
+      await act(async () => {
+        botonPorNombre(en['security.passkeys.add'])!.click();
+      });
+      await esperar(() => CODIGOS.every((c) => document.body.textContent?.includes(c)));
+      expect(document.body.textContent).toContain(en['security.passkeys.codes']);
+      expect(ir).not.toHaveBeenCalled();
+      const seguir = botonPorNombre(en['security.passkeys.codes.continue']);
+      expect(seguir?.disabled).toBe(true);
+      const casilla = [
+        ...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+      ].find((c) => c.closest('label')?.textContent?.includes(en['security.codes.saved']));
+      await act(async () => {
+        casilla!.click();
+      });
+      await act(async () => {
+        botonPorNombre(en['security.passkeys.codes.continue'])!.click();
+      });
+      expect(ir).toHaveBeenCalledTimes(1);
+      expect(new URL(String(ir.mock.calls[0]![0])).pathname).toBe('/e2e/passkey');
     } finally {
       ir.mockRestore();
       delete w.PublicKeyCredential;

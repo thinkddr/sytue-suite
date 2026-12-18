@@ -172,7 +172,7 @@ func (s *Server) handleSAMLIdPMetadata(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSAMLIdPSSO(w http.ResponseWriter, r *http.Request) {
 	info, err := saml.DecodeAuthnRequest(r)
 	if err != nil {
-		federatedError(w, r, http.StatusBadRequest, "La solicitud de inicio de sesión no es válida.")
+		federatedError(w, r, http.StatusBadRequest, i18n.T(i18n.From(r), "saml.bad_authn_request"))
 		return
 	}
 
@@ -182,7 +182,7 @@ func (s *Server) handleSAMLIdPSSO(w http.ResponseWriter, r *http.Request) {
 		// (normaliza POST→GET, pues el cuerpo POST se pierde en el rebote al login).
 		enc, e := saml.DeflateBase64(info.Raw)
 		if e != nil {
-			federatedError(w, r, http.StatusInternalServerError, "No se pudo iniciar el flujo. Reinténtalo.")
+			federatedError(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "federated.start_failed"))
 			return
 		}
 		resume := "/saml/idp/sso?" + url.Values{"SAMLRequest": {enc}, "RelayState": {info.RelayState}}.Encode()
@@ -195,23 +195,23 @@ func (s *Server) handleSAMLIdPSSO(w http.ResponseWriter, r *http.Request) {
 	sp, err := s.store.GetSAMLServiceProviderByEntityID(r.Context(), sess.OrgID, info.SPEntityID)
 	if err != nil || !sp.Enabled || !sp.Configured() {
 		_ = s.store.Audit(r.Context(), nil, auditEntry(sess.UserID, sess.OrgID, "saml.idp.sso.denied", info.SPEntityID, r))
-		federatedError(w, r, http.StatusForbidden, "Esta aplicación no está autorizada para tu organización.")
+		federatedError(w, r, http.StatusForbidden, i18n.T(i18n.From(r), "saml.app_not_allowed"))
 		return
 	}
 	// El ACS solicitado (si el AuthnRequest lo trae) DEBE casar el registrado: la
 	// Assertion solo se envía al ACS registrado (anti redirección de la Assertion).
 	if info.ACSURL != "" && info.ACSURL != sp.ACSURL {
-		federatedError(w, r, http.StatusBadRequest, "La URL de retorno de la aplicación no coincide con la registrada.")
+		federatedError(w, r, http.StatusBadRequest, i18n.T(i18n.From(r), "saml.acs_mismatch"))
 		return
 	}
 
 	form, err := s.emitAssertion(r, sess, sp, info.RequestID, info.RelayState)
 	if err != nil {
-		federatedError(w, r, http.StatusInternalServerError, "No se pudo completar el inicio de sesión. Reinténtalo.")
+		federatedError(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "saml.issue_failed"))
 		return
 	}
 	_ = s.store.Audit(r.Context(), nil, auditEntry(sess.UserID, sess.OrgID, "saml.idp.sso.issued", sp.EntityID, r))
-	s.writeSAMLResponseForm(w, form)
+	s.writeSAMLResponseForm(w, r, form)
 }
 
 // handleSAMLIdPInitiate atiende el SSO IdP-initiated (1-click del portal): exige sesión
@@ -219,7 +219,7 @@ func (s *Server) handleSAMLIdPSSO(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSAMLIdPInitiate(w http.ResponseWriter, r *http.Request) {
 	spID := chi.URLParam(r, "spID")
 	if _, err := uuid.Parse(spID); err != nil {
-		federatedError(w, r, http.StatusNotFound, "Aplicación desconocida.")
+		federatedError(w, r, http.StatusNotFound, i18n.T(i18n.From(r), "saml.unknown_app"))
 		return
 	}
 	sess, ok := s.currentSession(r)
@@ -231,7 +231,7 @@ func (s *Server) handleSAMLIdPInitiate(w http.ResponseWriter, r *http.Request) {
 	// Aislamiento tenant: solo la org de la sesión, habilitado y con IdP-initiated.
 	if err != nil || sp.OrgID != sess.OrgID || !sp.Enabled || !sp.Configured() || !sp.IDPInitiated {
 		_ = s.store.Audit(r.Context(), nil, auditEntry(sess.UserID, sess.OrgID, "saml.idp.initiate.denied", spID, r))
-		federatedError(w, r, http.StatusNotFound, "Esta aplicación no está disponible.")
+		federatedError(w, r, http.StatusNotFound, i18n.T(i18n.From(r), "saml.app_unavailable"))
 		return
 	}
 	relayState := r.URL.Query().Get("RelayState")
@@ -240,11 +240,11 @@ func (s *Server) handleSAMLIdPInitiate(w http.ResponseWriter, r *http.Request) {
 	}
 	form, err := s.emitAssertion(r, sess, sp, "", relayState) // unsolicited (InResponseTo vacío)
 	if err != nil {
-		federatedError(w, r, http.StatusInternalServerError, "No se pudo completar el inicio de sesión. Reinténtalo.")
+		federatedError(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "saml.issue_failed"))
 		return
 	}
 	_ = s.store.Audit(r.Context(), nil, auditEntry(sess.UserID, sess.OrgID, "saml.idp.initiate.issued", sp.EntityID, r))
-	s.writeSAMLResponseForm(w, form)
+	s.writeSAMLResponseForm(w, r, form)
 }
 
 // handleSAMLIdPSLO atiende el Single Logout (mínimo): consume el LogoutRequest, revoca
@@ -253,35 +253,43 @@ func (s *Server) handleSAMLIdPSLO(w http.ResponseWriter, r *http.Request) {
 	loc := i18n.From(r)
 	info, err := saml.DecodeLogoutRequest(r)
 	if err != nil {
-		federatedError(w, r, http.StatusBadRequest, "La solicitud de cierre de sesión no es válida.")
+		federatedError(w, r, http.StatusBadRequest, i18n.T(i18n.From(r), "saml.bad_logout_request"))
 		return
 	}
 	sess, ok := s.currentSession(r)
 	s.clearSessionCookie(w)
 	if !ok {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte(loginPage(loc, "Sesión cerrada", `<p class="sub">Tu sesión ya estaba cerrada.</p>`)))
+		_, _ = w.Write([]byte(samlLoggedOutPage(loc, "saml.already_logged_out")))
 		return
 	}
 	_ = s.store.RevokeSession(r.Context(), nil, sess.TokenHash)
 	sp, err := s.store.GetSAMLServiceProviderByEntityID(r.Context(), sess.OrgID, info.SPEntityID)
 	if err != nil || !sp.Configured() {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte(loginPage(loc, "Sesión cerrada", `<p class="sub">Tu sesión se ha cerrado.</p>`)))
+		_, _ = w.Write([]byte(samlLoggedOutPage(loc, "saml.logged_out")))
 		return
 	}
 	idp, err := s.idpFor(r.Context(), sess.OrgID)
 	if err != nil {
-		federatedError(w, r, http.StatusInternalServerError, "No se pudo completar el cierre de sesión.")
+		federatedError(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "saml.logout_failed"))
 		return
 	}
 	form, err := idp.MakeLogoutResponse(sp, info.RequestID, r.PostFormValue("RelayState"))
 	if err != nil {
-		federatedError(w, r, http.StatusInternalServerError, "No se pudo completar el cierre de sesión.")
+		federatedError(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "saml.logout_failed"))
 		return
 	}
 	_ = s.store.Audit(r.Context(), nil, auditEntry(sess.UserID, sess.OrgID, "saml.idp.slo", sp.EntityID, r))
-	s.writeSAMLResponseForm(w, form)
+	s.writeSAMLResponseForm(w, r, form)
+}
+
+// samlLoggedOutPage es el aviso de sesión cerrada del cierre SAML cuando no hay
+// respuesta que devolver a la aplicación: o ya no había sesión, o la aplicación no
+// está registrada. clave dice cuál de los dos.
+func samlLoggedOutPage(loc, clave string) string {
+	return loginPage(loc, i18n.T(loc, "saml.logged_out_title"),
+		`<p class="sub">`+html.EscapeString(i18n.T(loc, clave))+`</p>`)
 }
 
 // emitAssertion construye la Response firmada para un SP a partir del sujeto de la
@@ -308,7 +316,8 @@ func (s *Server) emitAssertion(r *http.Request, sess domain.Session, sp domain.S
 
 // writeSAMLResponseForm renderiza el formulario POST autoenviable hacia el ACS del SP
 // con una CSP ACOTADA (form-action al origen del SP; script de autoenvío por hash).
-func (s *Server) writeSAMLResponseForm(w http.ResponseWriter, form saml.ResponseForm) {
+func (s *Server) writeSAMLResponseForm(w http.ResponseWriter, r *http.Request, form saml.ResponseForm) {
+	loc := i18n.From(r)
 	origin := "https:"
 	if u, err := url.Parse(form.ACSURL); err == nil && u.Host != "" {
 		origin = u.Scheme + "://" + u.Host
@@ -316,16 +325,16 @@ func (s *Server) writeSAMLResponseForm(w http.ResponseWriter, form saml.Response
 	w.Header().Set("Content-Security-Policy",
 		"default-src 'none'; script-src '"+idpPostScriptHash+"'; form-action "+origin+"; base-uri 'none'; frame-ancestors 'none'")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	doc := `<!doctype html><html lang="es"><head><meta charset="utf-8">` +
+	doc := `<!doctype html><html lang="` + html.EscapeString(loc) + `"><head><meta charset="utf-8">` +
 		`<meta name="viewport" content="width=device-width, initial-scale=1">` +
 		`<link rel="icon" href="/favicon.svg" type="image/svg+xml">` +
 		`<link rel="apple-touch-icon" href="/apple-touch-icon.png">` +
-		`<title>Redirigiendo a la aplicación…</title></head><body>` +
-		`<noscript><p>Continúa hacia la aplicación:</p></noscript>` +
+		`<title>` + html.EscapeString(i18n.T(loc, "saml.redirecting")) + `</title></head><body>` +
+		`<noscript><p>` + html.EscapeString(i18n.T(loc, "saml.continue_to_app")) + `</p></noscript>` +
 		`<form method="post" action="` + html.EscapeString(form.ACSURL) + `" id="samlpost">` +
 		`<input type="hidden" name="SAMLResponse" value="` + html.EscapeString(form.SAMLResponse) + `">` +
 		`<input type="hidden" name="RelayState" value="` + html.EscapeString(form.RelayState) + `">` +
-		`<noscript><button type="submit">Continuar</button></noscript>` +
+		`<noscript><button type="submit">` + html.EscapeString(i18n.T(loc, "common.continue")) + `</button></noscript>` +
 		`</form><script>` + idpPostScriptJS + `</script></body></html>`
 	_, _ = w.Write([]byte(doc))
 }

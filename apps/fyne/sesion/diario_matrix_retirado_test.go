@@ -115,13 +115,16 @@ func TestElIntermediarioNoCuentaElDiarioMatrixRetirado(t *testing.T) {
 		}
 	}
 	metadata := metadatosPrivadosUID()
-	if n, err := metadata.Contar(anaDrive); err != nil || n != 0 {
-		t.Fatal("el diario de Matrix de Drive sigue contando para el intermediario", n, err)
+	// Avise o no el intermediario de la bóveda (D10), el diario de Matrix cuenta igual.
+	for _, avisado := range []bool{false, true} {
+		if n, err := metadata.Contar(anaDrive, avisado); err != nil || n != 0 {
+			t.Fatal("el diario de Matrix de Drive sigue contando para el intermediario", avisado, n, err)
+		}
+		if n, err := metadata.Contar(storage.Scope{Tenant: "acme", Subject: "ana", Product: "mail"}, avisado); err != nil || n != 1 {
+			t.Fatal("el de Mail dejó de contar", avisado, n, err)
+		}
 	}
-	if n, err := metadata.Contar(storage.Scope{Tenant: "acme", Subject: "ana", Product: "mail"}); err != nil || n != 1 {
-		t.Fatal("el de Mail dejó de contar", n, err)
-	}
-	if err := metadata.Desechar(t.Context(), anaDrive); err != nil {
+	if err := metadata.Desechar(t.Context(), anaDrive, false); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := work.journal.CountOwner(duenoAnaDrive, storage.PendingUploadsNamespace); err != nil || n != 0 {

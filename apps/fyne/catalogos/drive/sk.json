@@ -262,6 +262,7 @@
   "files.viewGrid": "Zobrazenie mriežky",
   "files.viewLabel": "Zobrazenie súborov",
   "files.viewList": "Zobrazenie zoznamu",
+  "files.waiting.hide": "Skryť",
   "files.zip.failed": "ZIP sa nepodarilo pripraviť.",
   "files.zip.tooLarge": "Výber má viac ako 512 MB a nezmestí sa do ZIP pripraveného v prehliadači. Dá sa stiahnuť po častiach.",
   "label.applied": "Klasifikované ako „{name}“.",

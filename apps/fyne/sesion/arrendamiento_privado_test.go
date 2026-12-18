@@ -72,10 +72,12 @@ func TestPrivateWorkMetadataCountsOneOwnerAndDiscardsStagingFromMetadata(t *test
 	}
 	scope := storage.Scope{Tenant: "acme", Subject: "ana", Product: "mail"}
 	metadata := metadatosPrivadosUID()
-	if count, err := metadata.Contar(scope); err != nil || count != 2 {
-		t.Fatal("staging blocks inflated pending operations", count, err)
+	for _, avisado := range []bool{false, true} {
+		if count, err := metadata.Contar(scope, avisado); err != nil || count != 2 {
+			t.Fatal("staging blocks inflated pending operations", avisado, count, err)
+		}
 	}
-	if err := metadata.Desechar(t.Context(), scope); err != nil {
+	if err := metadata.Desechar(t.Context(), scope, false); err != nil {
 		t.Fatal(err)
 	}
 	namespaces := append(storage.PrivateJournalNamespaces("mail"), storage.PrivateStagingNamespaces("mail")...)

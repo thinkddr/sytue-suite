@@ -26,6 +26,9 @@ import {
 import { useI18n } from '@sytue/i18n/preact';
 import type { DriveResource } from '@sytue/api-clients';
 import { MatrixSecurityError, PrivateDriveError } from '@sytue/offline/matrix';
+import { fusionEnCurso } from '@sytue/offline/vault';
+import type { SubidaPendiente } from '@sytue/offline/vault/drive';
+import { avisoDeFallo, avisoDeFusion } from '@sytue/shell/vault';
 import { usePrivateDrive, ZipDemasiadoGrande } from '../client/private-browser.js';
 import { useT, type DriveMessageKey } from '../i18n/index.js';
 import { accionDeEvento, gruposDeAtajos, type AccionAtajo } from '../lib/atajos.js';
@@ -79,6 +82,33 @@ const ROTULO_TIPO: Record<FiltroTipo, DriveMessageKey> = {
   media: 'files.type.media',
 };
 
+/** Un fichero que subir y la carpeta en que se pidió (la abierta al elegirlo). */
+type Subida = { readonly base: string; readonly entry: UploadEntry };
+/** El nombre de lo que no se subió, con su subcarpeta si venía de una carpeta. */
+const nombreDe = ({ entry }: Subida): string =>
+  (entry.dir ? entry.dir + '/' : '') + entry.file.name;
+const nombresDe = (lote: readonly Subida[]): string => lote.map(nombreDe).join(', ');
+/**
+ * Lo del diario que no es ya una de las subidas que esperan. La que chocó con la fusión
+ * está en los dos sitios y se nombra una vez; pero el diario solo guarda el nombre del
+ * fichero, sin la carpeta, así que emparejar por el nombre escondía otra subida que se
+ * llamara igual. Se empareja por nombre y tamaño, y cada una de las que esperan se
+ * empareja con una sola del diario: en la duda, se nombra dos veces antes que ninguna.
+ */
+function soloEnElDiario(
+  enEspera: readonly Subida[],
+  delDiario: readonly SubidaPendiente[],
+): SubidaPendiente[] {
+  const libres = [...enEspera];
+  return delDiario.filter((p) => {
+    const i = libres.findIndex(
+      ({ entry }) => entry.file.name === p.nombre && entry.file.size === p.tamano,
+    );
+    if (i < 0) return true;
+    libres.splice(i, 1);
+    return false;
+  });
+}
 const parent = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/';
 const join = (path: string, name: string) => (path === '/' ? '/' + name : path + '/' + name);
 function remember(item: DriveResource) {
@@ -218,6 +248,45 @@ function PrivateFilesContent({
   const [subida, setSubida] = useState<{ current: number; total: number; name: string } | null>(
     null,
   );
+  // Lo que no se pudo subir porque una fusión tiene cerrada la organización: espera, con
+  // su carpeta, a que la persona lo reintente cuando acabe, sin volver a elegirlo. Antes
+  // era «No se pudo subir el archivo» en rojo y lo que faltaba se perdía. Se guarda en
+  // los datos de la bóveda abierta (`subidasEnEspera`), que siguen al cambiar de sección;
+  // el estado de aquí solo es para volver a pintar.
+  const [enEspera, pintarEnEspera] = useState<readonly Subida[]>(() => data.subidasEnEspera);
+  const setEnEspera = (cambio: (antes: readonly Subida[]) => readonly Subida[]) =>
+    pintarEnEspera(data.cambiarSubidasEnEspera(cambio));
+  // Y lo que sigue en el diario de la bóveda tras reanudarlo (`session.pendientes`): al
+  // abrir Drive se reanuda solo, y lo que no terminaba se devolvía sin que nadie lo
+  // mirara, así que la franja no decía nada de ello. Lo que paró la fusión espera con lo
+  // de arriba, sin rojo (el que chocó está en los dos sitios: se nombra una vez); lo que
+  // paró otra cosa es un fallo y se dice en rojo, con sus nombres. Nada sale del diario.
+  const delDiario = data.session.pendientes;
+  const nombresEnEspera = [
+    ...enEspera.map(nombreDe),
+    ...soloEnElDiario(
+      enEspera,
+      delDiario.filter((p) => p.fusion && p.nombre),
+    ).map((p) => p.nombre),
+  ].join(', ');
+  const fallidosDelDiario = delDiario.filter((p) => !p.fusion);
+  const nombresFallidos = fallidosDelDiario
+    .filter((p) => p.nombre)
+    .map((p) => p.nombre)
+    .join(', ');
+  // «Ocultar» quita la franja de la vista y no toca lo que espera: una fusión puede durar
+  // y antes la franja no se podía quitar. Se guarda con qué esperaba al ocultarla: si eso
+  // cambia (algo más se pone a esperar, o una parte sube), vuelve. Y vuelve al montar
+  // otra vez el explorador (otra sección y de vuelta): nadie se queda sin saber que algo
+  // sigue sin subir.
+  const [ocultaCon, setOcultaCon] = useState<string | null>(null);
+  // Lo mismo con el rojo: una entrada del diario que no puede terminar nunca (una que no
+  // se deja leer, o de otro dispositivo) lo dejaba puesto para siempre. «Ocultar» lo
+  // quita sin tocar el diario, y vuelve si falla otra cosa o al volver a montar el
+  // explorador. La clave cuenta las entradas: con dos del mismo nombre, o sin nombre,
+  // que falle una más también se ve.
+  const claveDelFallo = `${fallidosDelDiario.length}|${nombresFallidos}`;
+  const [falloOcultoCon, setFalloOcultoCon] = useState<string | null>(null);
   // `sytue:app-ready`: la carpeta ya enseña sus archivos (o por qué no).
   useEffect(() => {
     if (items !== null || failed) marcarAppLista();
@@ -514,7 +583,11 @@ function PrivateFilesContent({
     void data.api
       .setFavorite(item, !favoriteIds.has(item.id))
       .then(reload)
-      .catch(() => toast.notify({ tone: 'danger', title: t('files.favorite.failed') }))
+      .catch((error: unknown) =>
+        toast.notify(
+          avisoDeFallo(error, locale, { tone: 'danger', title: t('files.favorite.failed') }),
+        ),
+      )
       .finally(() => setBusy(false));
   };
   const remove = (item: DriveResource) => {
@@ -534,12 +607,27 @@ function PrivateFilesContent({
                 void data.api
                   .restore(item.id, item.isDirectory ? 'folder' : 'file')
                   .then(reload)
-                  .catch(() => toast.notify({ tone: 'danger', title: t('files.delete.failed') }));
+                  .catch((error: unknown) =>
+                    // Con la fusión, debajo, que no se deshizo: el aviso con «Deshacer»
+                    // ya se fue y sin esto parecía que había vuelto a su sitio.
+                    toast.notify(
+                      avisoDeFallo(
+                        error,
+                        locale,
+                        { tone: 'danger', title: t('files.delete.failed') },
+                        t('files.batch.restorePartial', { count: 1 }),
+                      ),
+                    ),
+                  );
             },
           },
         });
       })
-      .catch(() => toast.notify({ tone: 'danger', title: t('files.delete.failed') }))
+      .catch((error: unknown) =>
+        toast.notify(
+          avisoDeFallo(error, locale, { tone: 'danger', title: t('files.delete.failed') }),
+        ),
+      )
       .finally(() => setBusy(false));
   };
   // Los atajos de la hoja de Drive que tienen sentido aquí: buscar, subir, nueva carpeta,
@@ -573,14 +661,22 @@ function PrivateFilesContent({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [alPulsarAtajo]);
-  async function upload(entries: UploadEntry[]) {
-    if (busy || !initialized || section !== 'my' || !entries.length) return;
+  /**
+   * Sube `lote` en orden, cada fichero a su carpeta (`base`, la abierta al elegirlo). Si
+   * una fusión en curso lo para (`fusionEnCurso`), no es un fallo: lo que quedaba, desde
+   * el que chocó, pasa a `enEspera` y se dice sin rojo. El que chocó ya está cifrado en
+   * el diario de la bóveda, y al reintentarlo se completa desde ahí sin cifrarlo otra vez.
+   */
+  async function upload(lote: readonly Subida[]): Promise<boolean> {
+    if (busy || !initialized || section !== 'my' || !lote.length) return false;
     setBusy(true);
+    let actual = 0;
     try {
       const made = new Set<string>();
-      for (const [i, entry] of entries.entries()) {
-        setSubida({ current: i + 1, total: entries.length, name: entry.file.name });
-        let target = path;
+      for (const [i, { base, entry }] of lote.entries()) {
+        actual = i;
+        setSubida({ current: i + 1, total: lote.length, name: entry.file.name });
+        let target = base;
         for (const part of entry.dir.split('/').filter(Boolean)) {
           if (part === '.' || part === '..') throw new MatrixSecurityError('reference');
           target = join(target, part);
@@ -599,15 +695,59 @@ function PrivateFilesContent({
         }
         await data.api.upload(join(target, entry.file.name), entry.file);
       }
+      setEnEspera((antes) => antes.filter((x) => !lote.includes(x)));
       reload();
-      toast.notify({ tone: 'success', title: t('files.upload.done', { count: entries.length }) });
-    } catch {
-      toast.notify({ tone: 'danger', title: t('shared.uploadFailed') });
+      toast.notify({ tone: 'success', title: t('files.upload.done', { count: lote.length }) });
+      return true;
+    } catch (error) {
+      // Lo que ya subió sale de la espera pase lo que pase: si se quedaba, cada
+      // «Reintentar» lo volvía a subir como una versión nueva del mismo fichero. Lo que
+      // falta solo espera si lo paró la fusión, sin repetir nada solo (puede durar, y lo
+      // reintenta la persona). Con otro fallo la franja diría algo falso: se dice el
+      // fallo, con lo que no se subió.
+      const fusion = fusionEnCurso(error);
+      const faltan = lote.slice(actual);
+      setEnEspera((antes) => [
+        ...antes.filter((x) => !lote.includes(x)),
+        ...(fusion ? faltan : []),
+      ]);
+      if (!fusion)
+        toast.notify({
+          tone: 'danger',
+          title: t('shared.uploadFailed'),
+          description: nombresDe(faltan),
+        });
       reload();
+      return false;
     } finally {
       setSubida(null);
       setBusy(false);
     }
+  }
+  /**
+   * Reanuda lo que hay en el diario de la bóveda. Lo que quede, y por qué, lo dice la
+   * sesión (`pendientes`, `uploadFailed`) y se pinta con su evento: aquí no se avisa
+   * de nada más, y con la fusión todavía en curso no hay rojo.
+   */
+  async function reanudar() {
+    setBusy(true);
+    try {
+      await data.session.resume();
+    } catch {
+      // Lo dice la sesión.
+    } finally {
+      setBusy(false);
+    }
+  }
+  /**
+   * «Reintentar» de la franja: primero lo que espera con su fichero (el que chocó se
+   * completa desde el diario por su misma identidad, sin cifrarlo otra vez) y, si eso
+   * subió, lo que solo está en el diario. En ese orden: reanudar primero completaría el
+   * del diario y la subida lo volvería a subir como una versión nueva.
+   */
+  async function reintentarEspera() {
+    if (enEspera.length > 0 && !(await upload(enEspera))) return;
+    if (data.session.pendientes.length > 0) await reanudar();
   }
   // «Papelera» con varios marcados (confirmado antes): de uno en uno, con el «Deshacer»
   // de siempre para lo que llegó a irse.
@@ -615,13 +755,22 @@ function PrivateFilesContent({
     const lote = seleccionados;
     if (busy || lote.length === 0) return;
     setBusy(true);
-    const { hechos, fallidos } = await enTandas(lote, (it) => data.api.remove(it.path), 1);
+    const { hechos, fallidos, errores } = await enTandas(lote, (it) => data.api.remove(it.path), 1);
     setBusy(false);
     setLotePapelera(false);
     limpiarSeleccion();
     reload();
     if (fallidos.length > 0) {
-      toast.notify({ tone: 'danger', title: t('files.batch.trashFailed') });
+      // Si la fusión empezó a mitad del lote, lo que llegó a la papelera se cuenta debajo
+      // del aviso: sin eso parecía que no se había movido nada.
+      toast.notify(
+        avisoDeFallo(
+          errores[0],
+          locale,
+          { tone: 'danger', title: t('files.batch.trashFailed') },
+          hechos.length > 0 ? t('files.batch.trashDone', { count: hechos.length }) : undefined,
+        ),
+      );
       return;
     }
     const devolver = hechos.filter((it) => it.id);
@@ -640,7 +789,7 @@ function PrivateFilesContent({
     });
   }
   async function deshacerLote(lote: DriveResource[]) {
-    const { hechos, fallidos } = await enTandas(
+    const { hechos, fallidos, errores } = await enTandas(
       lote,
       (it) => data.api.restore(it.id!, it.isDirectory ? 'folder' : 'file'),
       1,
@@ -648,7 +797,17 @@ function PrivateFilesContent({
     toast.notify(
       fallidos.length === 0
         ? { tone: 'success', title: t('files.batch.restored', { count: hechos.length }) }
-        : { tone: 'danger', title: t('files.batch.restorePartial', { count: fallidos.length }) },
+        : // Con la fusión, debajo, cuántos siguen en la papelera: el «Deshacer» ya se usó
+          // y no hay otro sitio donde decirlo.
+          avisoDeFallo(
+            errores[0],
+            locale,
+            {
+              tone: 'danger',
+              title: t('files.batch.restorePartial', { count: fallidos.length }),
+            },
+            t('files.batch.restorePartial', { count: fallidos.length }),
+          ),
     );
     reload();
   }
@@ -660,11 +819,14 @@ function PrivateFilesContent({
       else if (edit.item) await data.api.rename(edit.item.path, name);
       setEdit(null);
       reload();
-    } catch {
-      toast.notify({
-        tone: 'danger',
-        title: t(edit.kind === 'create' ? 'files.newFolder.failed' : 'files.rename.failed'),
-      });
+    } catch (error) {
+      // El diálogo sigue abierto con el nombre escrito: con una fusión, para cuando acabe.
+      toast.notify(
+        avisoDeFallo(error, locale, {
+          tone: 'danger',
+          title: t(edit.kind === 'create' ? 'files.newFolder.failed' : 'files.rename.failed'),
+        }),
+      );
     } finally {
       setBusy(false);
     }
@@ -745,7 +907,7 @@ function PrivateFilesContent({
         if (!event.dataTransfer?.types.includes('Files')) return;
         event.preventDefault();
         void collectDropEntries(event.dataTransfer)
-          .then(upload)
+          .then((entries) => upload(entries.map((entry) => ({ base: path, entry }))))
           .catch(() => toast.notify({ tone: 'danger', title: t('shared.uploadFailed') }));
       }}
     >
@@ -983,22 +1145,51 @@ function PrivateFilesContent({
         onChange={(event) => {
           const files = Array.from(event.currentTarget.files ?? []);
           event.currentTarget.value = '';
-          void upload(files.map((file) => ({ file, dir: '' })));
+          void upload(files.map((file) => ({ base: path, entry: { file, dir: '' } })));
         }}
       />
-      {data.session.uploadFailed ? (
-        <p class="text-danger-text px-4 text-sm" role="alert">
-          {t('shared.uploadFailed')}{' '}
-          <Button
-            variant="ghost"
-            disabled={busy}
-            onClick={() => {
-              void data.session.resume().catch(() => {});
-            }}
-          >
-            {t('files.retry')}
-          </Button>
-        </p>
+      {/* Lo que una fusión dejó sin subir: el texto de la puerta, sin tono de error, qué
+          espera, «Reintentar» para cuando acabe y «Ocultar» (no borra nada). No se
+          repite solo. Solo en «Mi unidad», que es donde se sube. */}
+      {section === 'my' && nombresEnEspera !== '' && ocultaCon !== nombresEnEspera ? (
+        <div class="text-text-muted px-4 text-sm" role="status" data-drive-en-espera>
+          <p>
+            {avisoDeFusion(locale).title}{' '}
+            {/* Hasta que la carpeta abre (`initialized`), subir no hace nada: al volver
+                de otra sección, el botón no puede parecer que funciona y no hacer nada. */}
+            <Button
+              variant="ghost"
+              disabled={busy || !initialized}
+              onClick={() => void reintentarEspera()}
+            >
+              {t('files.retry')}
+            </Button>{' '}
+            <Button variant="ghost" onClick={() => setOcultaCon(nombresEnEspera)}>
+              {t('files.waiting.hide')}
+            </Button>
+          </p>
+          <p class="truncate" title={nombresEnEspera} data-drive-en-espera-nombres>
+            {nombresEnEspera}
+          </p>
+        </div>
+      ) : null}
+      {data.session.uploadFailed && falloOcultoCon !== claveDelFallo ? (
+        <div class="text-danger-text px-4 text-sm" role="alert" data-drive-subida-fallida>
+          <p>
+            {t('shared.uploadFailed')}{' '}
+            <Button variant="ghost" disabled={busy} onClick={() => void reanudar()}>
+              {t('files.retry')}
+            </Button>{' '}
+            <Button variant="ghost" onClick={() => setFalloOcultoCon(claveDelFallo)}>
+              {t('files.waiting.hide')}
+            </Button>
+          </p>
+          {nombresFallidos ? (
+            <p class="truncate" title={nombresFallidos} data-drive-subida-fallida-nombres>
+              {nombresFallidos}
+            </p>
+          ) : null}
+        </div>
       ) : null}
       {failed ? (
         <EmptyState

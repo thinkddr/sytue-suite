@@ -46,6 +46,41 @@ export const pl: AppCatalog<typeof en> = {
   'gestion.bajas.restaurada': 'Przywrócono {name}',
   'gestion.bajas.reactivar': 'Jest zawieszone: aktywuj je w katalogu, aby zwrócić dostęp.',
   'gestion.bajas.fallo': 'Nie udało się przywrócić konta',
+  'gestion.retenidas.titulo': 'Zatrzymane aplikacje osób, które odeszły',
+  'gestion.retenidas.ayuda':
+    'Gdy ktoś przeniósł aplikację do swojego prywatnego sejfu, kopia jego danych w niej na serwerze została zamrożona. Jeśli tej osoby nie ma już, by ją zwolnić, możesz przywrócić ją do danych na serwerze. Mail nigdy nie jest zwalniany stąd.',
+  'gestion.retenidas.personales':
+    '{drive} i {hub} należą do tej osoby: można je tu zwolnić dopiero wtedy, gdy konto nie może już wrócić.',
+  'gestion.retenidas.situacion.former_member': 'Nie jest już członkiem',
+  'gestion.retenidas.situacion.deleted': 'Konto usunięte',
+  'gestion.retenidas.situacion.erasing': 'Konto w trakcie usuwania',
+  'gestion.retenidas.situacion.closed': 'Konto zamknięte',
+  'gestion.retenidas.situacion.restorable': 'Zamknięte, można jeszcze przywrócić',
+  'gestion.retenidas.situacion.unknown': 'Nieznane konto',
+  'gestion.retenidas.desde': 'zamrożona od {when}',
+  'gestion.retenidas.noSoltable': 'nie można zwolnić stąd',
+  'gestion.retenidas.salio': 'Odejście z organizacji: {when}.',
+  'gestion.retenidas.salioAntes': 'Odejście z organizacji: przed {date}.',
+  'gestion.retenidas.gracia':
+    'Jeśli ta osoba wróci przed {date}, zastanie swoje aplikacje bez zmian. Zwolnienie teraz nie czeka do tego dnia i nie da się go cofnąć.',
+  'gestion.retenidas.soltar': 'Zwolnij',
+  'gestion.retenidas.confirmarTitulo': 'Przywrócić aplikacje osoby {name} do danych na serwerze?',
+  'gestion.retenidas.confirmar':
+    'Wracają do danych na serwerze w stanie z chwili zamrożenia: {products}. Osoba dostaje powiadomienie, jeśli jej konto jest nadal otwarte i należy do innej organizacji.',
+  'gestion.retenidas.entiendo':
+    'Rozumiem, że przepada to, co po zamrożeniu zapisano tylko w sejfie',
+  'gestion.retenidas.resultado.released': 'Z powrotem przy danych na serwerze: {products}',
+  'gestion.retenidas.resultado.stale':
+    'Zmieniło się od wczytania listy; nic nie zrobiono: {products}',
+  'gestion.retenidas.resultado.not_releasable': 'Nie można zwolnić dla tego konta: {products}',
+  'gestion.retenidas.resultado.merging':
+    'Trwa scalanie organizacji; nic nie zostało zwolnione. Spróbuj ponownie po jego zakończeniu: {products}',
+  'gestion.retenidas.resultado.error': 'Nie udało się zwolnić; spróbuj ponownie: {products}',
+  'gestion.retenidas.nada': 'Ta osoba nie ma tu już nic zatrzymanego',
+  'gestion.retenidas.esMiembro':
+    'Ta osoba znów jest członkiem: tylko ona może zwolnić swoje aplikacje',
+  'gestion.retenidas.fallo':
+    'Zwalnianie się nie zakończyło: sprawdź na liście, co jest nadal zatrzymane.',
   'gestion.directorio.exportar': 'Eksportuj CSV',
   'gestion.dispositivos.buscar': 'Szukaj osoby, urządzenia lub IP',
   'gestion.dispositivos.confianza': 'Filtruj według zaufania',
@@ -80,6 +115,8 @@ export const pl: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'konto jest zamknięte',
   'gestion.lote.codigo.last_owner': 'ostatni właściciel organizacji',
   'gestion.lote.codigo.last_admin': 'ostatni administrator organizacji',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'Rooms tego nie potwierdził; nic nie zmieniono, spróbuj ponownie, gdy Rooms wróci',
   'gestion.lote.codigo.error': 'nieoczekiwany błąd; spróbuj ponownie',
   'gestion.lote.seleccionarVisibles': 'Zaznacz wszystkie widoczne ({count})',
   'gestion.lote.recortado':

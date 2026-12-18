@@ -15,6 +15,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../server/rechazo-de-la-guarda.js';
 import { platformFetch } from '../../../lib/platform.js';
 
 export const prerender = false;
@@ -85,10 +86,7 @@ async function proxy(ctx: Parameters<APIRoute>[0], method: string): Promise<Resp
   // verdad, y de hecho divergía.
   const guard = await requireSession(getBff(), toBffContext(ctx));
   if (guard instanceof Response) {
-    return json(
-      { error: guard.status === 403 ? 'forbidden' : 'unauthenticated' },
-      guard.status === 403 ? 403 : 401,
-    );
+    return rechazoDeLaGuarda(guard);
   }
   const path = String(ctx.params.path ?? '');
   if (!rutaPermitida(path)) return json({ error: 'not_found' }, 404);

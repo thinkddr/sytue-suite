@@ -45,6 +45,8 @@ export const sv: Catalog = {
     'Jag förstår att allt som skrevs efter övergången till kryptering går förlorat',
   'vault.releaseSignIn': 'För att bekräfta att det är du ber Sytue ID dig först att logga in igen.',
   'vault.releaseFailed': 'Det gick inte att gå tillbaka till serverns data. Försök igen.',
+  'vault.releaseMerging':
+    'Organisationen slås ihop just nu. Försök igen när sammanslagningen är klar.',
   'vault.retiredBody':
     'Den här appens data krypterades från en dator- eller mobilapp, och apparna använder inte längre den krypteringen. Gå tillbaka till kopian som servern sparade just då för att fortsätta. Allt som skrevs efteråt, på vilken enhet som helst, går förlorat och kan inte återställas.',
   'vault.releaseElsewhere':
@@ -72,7 +74,12 @@ export const sv: Catalog = {
     'Den här appens data krypterades från en dator- eller mobilapp, och apparna använder inte längre den krypteringen. Det du ser här är kopian som servern sparade just då. För att kunna ändra den, gå tillbaka till serverns data.',
   'notifications.kind.security.storage.released':
     '{name} har gått tillbaka till dina data på servern',
+  'notifications.kind.security.storage.released_by_admin':
+    'Administratörerna för en organisation har flyttat tillbaka {name} till data på servern',
   'vault.signInAgain': 'Logga in på Sytue ID igen',
+  'vault.addPasskey': 'Lägg till en nyckel',
+  'vault.addPasskeyBody':
+    'Ditt konto har inget Sytue-lösenord: det som öppnar dina krypterade data är en nyckel för inloggning som stöder det. Lägg till den i webbläsaren; den på den här enheten (fingeravtryck, ansikte eller skärmlås) brukar fungera. När du är klar kommer du tillbaka hit och dina data öppnas.',
   'vault.empty': 'Töm krypterade data',
   'vault.emptyTitle': 'Töm den här appens krypterade data',
   'vault.emptyBody':
@@ -370,7 +377,7 @@ export const sv: Catalog = {
   'account.signOutPending.body':
     'Notepads har anteckningar på den här enheten som inte har laddats upp än ({count}). När du loggar ut raderas de från den.',
   'account.signOutPending.bodyMixed':
-    'Det finns ändringar på den här enheten som inte har skickats än ({count}): anteckningar från Notepads, e-post i kö eller uppladdningar. ”Ladda upp och logga ut” skickar bara anteckningarna och kan inte det så länge Notes ber om att gå tillbaka till serverns data: det måste göras i Notes först. Resten skickas när dess app öppnas med anslutning. Kastas de raderas allt från den här enheten.',
+    'Det finns ändringar på den här enheten som inte har skickats än ({count}): anteckningar från Notepads, e-post i kö eller uppladdningar. ”Ladda upp och logga ut” skickar bara anteckningarna och kan inte det så länge Notes ber om att gå tillbaka till serverns data: det måste göras i Notes först. Resten skickas när dess app öppnas med anslutning. Kastas de raderas ändringarna från den här enheten; de som en annan app sparar kan ligga kvar krypterade i den tills den appen använder dem igen.',
   'account.signOutPending.upload': 'Ladda upp och logga ut',
   'account.signOutPending.discard': 'Släng och logga ut',
   'presence.online': 'Online',

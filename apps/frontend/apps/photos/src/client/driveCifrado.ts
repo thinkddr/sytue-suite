@@ -56,13 +56,21 @@ export const MAXIMO_A_LA_VISTA = 64 * 1024 * 1024;
 /**
  * Por qué no se pudo usar el Drive cifrado: `entrar` es volver a entrar para
  * desbloquearlo; `pendiente`, que Drive aún no ha terminado de pasar a la bóveda (o
- * no la tiene); `fallo`, cualquier otra cosa.
+ * no la tiene); `fusion`, que la organización se está fusionando y la bóveda no
+ * admite escrituras hasta que acabe (no es un fallo: se dice como la puerta);
+ * `fallo`, cualquier otra cosa.
  */
-export type MotivoDriveCifrado = 'entrar' | 'pendiente' | 'fallo';
+export type MotivoDriveCifrado = 'entrar' | 'pendiente' | 'fusion' | 'fallo';
 
 export function motivoDriveCifrado(error: unknown): MotivoDriveCifrado {
   const motivo = consumerPrivateDriveFailure(error);
-  return motivo === 'signin' ? 'entrar' : motivo === 'pending' ? 'pendiente' : 'fallo';
+  return motivo === 'signin'
+    ? 'entrar'
+    : motivo === 'pending'
+      ? 'pendiente'
+      : motivo === 'merging'
+        ? 'fusion'
+        : 'fallo';
 }
 
 /** Lo que la galería usa del repositorio de Drive de la bóveda. */

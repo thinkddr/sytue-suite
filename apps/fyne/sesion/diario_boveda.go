@@ -20,12 +20,35 @@ package sesion
 import (
 	"context"
 	"path/filepath"
+	"slices"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
+
+// productosConDiarioBoveda son los productos cuyo trabajo guarda una app en su diario
+// de la bóveda (DiarioBoveda): Drive, el de la app Drive y el de sus consumidoras
+// (Photos, PDF, la ofimática, «Guardar en Drive» y «Adjuntar de Drive» de Mail), y
+// Mail, que va sobre la bóveda desde la 0087. Es la lista que el intermediario de
+// Android cuenta, con la de Matrix, en SesionTrabajo.PRODUCTOS_CON_DIARIO.
+var productosConDiarioBoveda = []string{"drive", "mail"}
+
+// ProductoConDiarioBoveda dice si las apps nativas guardan trabajo de `product` en su
+// diario de la bóveda. DiarioBoveda no abre el de ningún otro: lo que escribiera no lo
+// contaría ni lo borraría el intermediario de Android al salir desde otra app.
+func ProductoConDiarioBoveda(product string) bool {
+	return storage.Product(product) && slices.Contains(productosConDiarioBoveda, product)
+}
+
+// ProductoConDiario dice si las apps nativas de `product` escriben un diario en el
+// dispositivo, el de Matrix o el de la bóveda: lo que el intermediario de Android cuenta
+// antes de dejar salir (SesionTrabajo.PRODUCTOS_CON_DIARIO, que
+// TestElIntermediarioCuentaLosMismosDiariosQueGo compara con esta).
+func ProductoConDiario(product string) bool {
+	return ProductoConMatrix(product) || ProductoConDiarioBoveda(product)
+}
 
 // directorioDiarioBoveda es el diario de la bóveda de una app instalada.
 func directorioDiarioBoveda(app string) (string, error) {

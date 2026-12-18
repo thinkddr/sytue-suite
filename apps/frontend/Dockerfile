@@ -20,7 +20,7 @@
 # el runner ARM64 y hacer `crane rebase` solo sobre `oven/bun` dejaba
 # `/bin/busybox` (/bin/sh) y OpenSSL de ARM64 encima de la base amd64 y todos
 # los pods de frontend morían con `exec format error` (v4.0.16–v4.0.29).
-FROM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS base
+FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS base
 # El Alpine de la imagen de Bun trae busybox 1.37.0-r31 (CVE-2026-140044, también
 # en busybox-binsh y ssl_client) y libcrypto3/libssl3 3.5.9 (CVE-2026-107494,
 # CVE-2026-124709), ya arreglados en Alpine. Ni la 1.4.5-alpine los trae
@@ -39,7 +39,7 @@ ENV DO_NOT_TRACK=1
 # `--cpu "$CPU_DESTINO" --os linux` y `build` genera JS independiente de la CPU.
 # Así solo la pequeña capa `apk upgrade` de `base` corre bajo emulación al
 # publicar amd64 desde `sytue-arm64`, y BuildKit la cachea para las 13+ apps.
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS base-build
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS base-build
 WORKDIR /app
 ENV ASTRO_TELEMETRY_DISABLED=1
 ENV DO_NOT_TRACK=1

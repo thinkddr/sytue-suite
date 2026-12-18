@@ -37,7 +37,7 @@ func tenantCtx(slug string) context.Context {
 }
 
 // seedFile sube un metadato de fichero a la carpeta dada, reservando cuota.
-func seedFile(t *testing.T, ctx context.Context, st *store.Store, folderID uuid.UUID, name string, size int64) domain.File {
+func seedFile(ctx context.Context, t *testing.T, st *store.Store, folderID uuid.UUID, name string, size int64) domain.File {
 	t.Helper()
 	f, err := st.CreateFile(ctx, store.NewFileRecord{
 		FolderID:    folderID,
@@ -72,7 +72,7 @@ func TestDriveMigrationsAndQuota(t *testing.T) {
 		t.Fatal("EnsureRoot no devolvio la raiz")
 	}
 
-	seedFile(t, ctx, st, root.ID, "a.txt", 300)
+	seedFile(ctx, t, st, root.ID, "a.txt", 300)
 	q2, _ := st.GetQuota(ctx)
 	if q2.UsedBytes != 300 {
 		t.Fatalf("used_bytes tras subir=%d, quiero 300", q2.UsedBytes)
@@ -105,7 +105,7 @@ func TestListFilesPageKeyset(t *testing.T) {
 
 	const total = 25
 	for i := 0; i < total; i++ {
-		seedFile(t, ctx, st, root.ID, fmt.Sprintf("file-%02d.txt", i), 1)
+		seedFile(ctx, t, st, root.ID, fmt.Sprintf("file-%02d.txt", i), 1)
 	}
 
 	// Recorrer en paginas de 7; acumular y verificar cobertura completa.
@@ -157,9 +157,10 @@ func TestListFilesPageOrden(t *testing.T) {
 	}
 	// Nombres en un orden distinto del de creación (fecha) y del de tamaño, con
 	// tamaños repetidos para que el desempate por id cuente.
-	var todos []domain.File
-	for i, n := range []string{"Mango.txt", "abeto.txt", "Zorro.txt", "kiwi.txt", "boj.txt", "Pera.txt", "cedro.txt"} {
-		todos = append(todos, seedFile(t, ctx, st, root.ID, n, int64(10*(i%3))))
+	nombres := []string{"Mango.txt", "abeto.txt", "Zorro.txt", "kiwi.txt", "boj.txt", "Pera.txt", "cedro.txt"}
+	todos := make([]domain.File, 0, len(nombres))
+	for i, n := range nombres {
+		todos = append(todos, seedFile(ctx, t, st, root.ID, n, int64(10*(i%3))))
 	}
 
 	recorrer := func(o store.OrdenFicheros) []uuid.UUID {
@@ -240,7 +241,7 @@ func TestDriveTrashFileRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureRoot: %v", err)
 	}
-	file := seedFile(t, ctx, st, root.ID, "informe.txt", 500)
+	file := seedFile(ctx, t, st, root.ID, "informe.txt", 500)
 
 	// Soft delete: fuera del listado activo, pero la cuota se mantiene (blob vivo)
 	// y aparece en la papelera.
@@ -303,7 +304,7 @@ func TestDriveTrashFolderSubtree(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateFolder: %v", err)
 	}
-	child := seedFile(t, ctx, st, dir.ID, "dentro.txt", 300)
+	child := seedFile(ctx, t, st, dir.ID, "dentro.txt", 300)
 
 	if _, err := st.DeleteFolder(ctx, dir.ID); err != nil {
 		t.Fatalf("DeleteFolder: %v", err)
@@ -363,8 +364,8 @@ func TestDriveRecentAndFavorites(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateFolder: %v", err)
 	}
-	a := seedFile(t, ctx, st, root.ID, "a.txt", 1)
-	b := seedFile(t, ctx, st, docs.ID, "b.txt", 2)
+	a := seedFile(ctx, t, st, root.ID, "a.txt", 1)
+	b := seedFile(ctx, t, st, docs.ID, "b.txt", 2)
 	// Renombrar a.txt bumpea su updated_at → debe encabezar «Recientes».
 	if _, err := st.RenameFile(ctx, a.ID, "a2.txt"); err != nil {
 		t.Fatalf("RenameFile: %v", err)
@@ -618,8 +619,8 @@ func TestDriveBatchMove(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateFolder movida: %v", err)
 	}
-	a := seedFile(t, ctx, st, root.ID, "a.txt", 1)
-	b := seedFile(t, ctx, st, root.ID, "b.txt", 1)
+	a := seedFile(ctx, t, st, root.ID, "a.txt", 1)
+	b := seedFile(ctx, t, st, root.ID, "b.txt", 1)
 
 	// Mover a.txt + b.txt + la carpeta «Movida» a «Destino» en una operación.
 	res, err := st.BatchMove(ctx, []uuid.UUID{a.ID, b.ID}, []uuid.UUID{moved.ID}, dst.ID)
@@ -655,7 +656,7 @@ func TestDriveBatchMove(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateFolder otra: %v", err)
 	}
-	dupe := seedFile(t, ctx, st, other.ID, "a.txt", 1)
+	dupe := seedFile(ctx, t, st, other.ID, "a.txt", 1)
 	if _, err := st.BatchMove(ctx, []uuid.UUID{dupe.ID}, nil, dst.ID); !errors.Is(err, domain.ErrConflict) {
 		t.Fatalf("choque de nombre en el destino => %v, quiero ErrConflict", err)
 	}
@@ -685,9 +686,9 @@ func TestDriveBatchTrashAndZip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateFolder sub: %v", err)
 	}
-	inner := seedFile(t, ctx, st, docs.ID, "a.txt", 10)    // Docs/a.txt
-	deep := seedFile(t, ctx, st, sub.ID, "b.txt", 20)      // Docs/sub/b.txt
-	loose := seedFile(t, ctx, st, root.ID, "loose.txt", 5) // /loose.txt
+	inner := seedFile(ctx, t, st, docs.ID, "a.txt", 10)    // Docs/a.txt
+	deep := seedFile(ctx, t, st, sub.ID, "b.txt", 20)      // Docs/sub/b.txt
+	loose := seedFile(ctx, t, st, root.ID, "loose.txt", 5) // /loose.txt
 
 	// --- ZIP: carpeta Docs (subárbol) + fichero suelto loose.txt ---
 	entries, err := st.CollectZip(ctx, []uuid.UUID{loose.ID}, []uuid.UUID{docs.ID}, 100)
@@ -769,7 +770,7 @@ func TestDriveTenantIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("A EnsureRoot: %v", err)
 	}
-	fileA := seedFile(t, ctxA, st, rootA.ID, "confidencial-a.txt", 10)
+	fileA := seedFile(ctxA, t, st, rootA.ID, "confidencial-a.txt", 10)
 
 	// Tenant B no ve el fichero de A ni por su ID (RLS).
 	if _, err := st.GetFile(ctxB, fileA.ID); !errors.Is(err, domain.ErrNotFound) {
@@ -800,7 +801,7 @@ func TestDriveSharePasswordAndResolve(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureRoot: %v", err)
 	}
-	file := seedFile(t, ctx, st, root.ID, "secreto.txt", 10)
+	file := seedFile(ctx, t, st, root.ID, "secreto.txt", 10)
 
 	hash, err := domain.HashPassword("hunter2")
 	if err != nil {
@@ -872,7 +873,7 @@ func TestDriveSharedWithMe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateFolder: %v", err)
 	}
-	file := seedFile(t, ctx, st, dir.ID, "plan.pdf", 100)
+	file := seedFile(ctx, t, st, dir.ID, "plan.pdf", 100)
 
 	mkShare := func(rec store.NewShareRecord) {
 		t.Helper()
@@ -965,8 +966,8 @@ func TestDriveGetFileByNameAndSearch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureRoot: %v", err)
 	}
-	seedFile(t, ctx, st, root.ID, "Factura-2026.pdf", 10)
-	seedFile(t, ctx, st, root.ID, "notas.txt", 5)
+	seedFile(ctx, t, st, root.ID, "Factura-2026.pdf", 10)
+	seedFile(ctx, t, st, root.ID, "notas.txt", 5)
 
 	// GetFileByName: case-insensitive, por (carpeta, nombre).
 	got, err := st.GetFileByName(ctx, root.ID, "factura-2026.pdf")
@@ -996,7 +997,7 @@ func TestDriveGetFileByNameAndSearch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateFolder: %v", err)
 	}
-	seedFile(t, ctx, st, sub.ID, "Factura-2027.pdf", 7)
+	seedFile(ctx, t, st, sub.ID, "Factura-2027.pdf", 7)
 	res, err = st.SearchFiles(ctx, "factura-2027", 10)
 	if err != nil {
 		t.Fatalf("SearchFiles anidada: %v", err)
@@ -1113,8 +1114,8 @@ func TestDriveCopyFolderRecursive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateFolder Sub: %v", err)
 	}
-	a := seedFile(t, ctx, st, proj.ID, "a.txt", 10)
-	b := seedFile(t, ctx, st, sub.ID, "b.txt", 20)
+	a := seedFile(ctx, t, st, proj.ID, "a.txt", 10)
+	b := seedFile(ctx, t, st, sub.ID, "b.txt", 20)
 
 	usedBefore, _ := st.GetQuota(ctx)
 
@@ -1173,7 +1174,7 @@ func TestGetFileByStorageKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureRoot: %v", err)
 	}
-	f := seedFile(t, ctx, st, root.ID, "big.bin", 500) // StorageKey = files/big.bin
+	f := seedFile(ctx, t, st, root.ID, "big.bin", 500) // su StorageKey es files/big.bin
 
 	got, err := st.GetFileByStorageKey(ctx, f.StorageKey)
 	if err != nil {

@@ -215,6 +215,46 @@ func (s *Store) CuentasPropiasPendientes(ctx context.Context, borrarDesde, antes
 	return out, errf("CuentasPropiasPendientes.rows", rows.Err())
 }
 
+// CuentaQueNoVuelve es una cuenta dada de baja por su titular o suprimida por una
+// solicitud RGPD: las únicas cuyo lo muerto se borra fuera de la purga del tenant
+// (merge.DecidirPurgaDeLoMuerto, que vuelve a decidir con la cuenta bloqueada).
+type CuentaQueNoVuelve struct {
+	ID         string
+	BajaPropia bool
+	Supresion  bool
+	Purgada    bool
+}
+
+// CuentasQueNoVuelven lista, por orden de id y después de `despues` ("" es el
+// principio), hasta `lote` cuentas borradas por su titular (closed_by = la cuenta)
+// o suprimidas (erasure_request_id), estén o no anonimizadas. La usa el relleno de
+// lo muerto (`id purge-departed-dead`), un trabajo de una vez: por páginas y con
+// cursor, como EncolarBorradoMatrixDePurgadas, para que una cuenta cuyo borrado
+// falla no se vuelva a leer sin fin.
+func (s *Store) CuentasQueNoVuelven(ctx context.Context, despues string, lote int) ([]CuentaQueNoVuelve, error) {
+	if despues == "" {
+		despues = "00000000-0000-0000-0000-000000000000"
+	}
+	rows, err := s.DB().Query(ctx, `
+		SELECT id::text, coalesce(closed_by = id, false), erasure_request_id IS NOT NULL, purged_at IS NOT NULL
+		FROM users
+		WHERE status = 'deleted' AND (closed_by = id OR erasure_request_id IS NOT NULL) AND id > $1::uuid
+		ORDER BY id LIMIT $2`, despues, lote)
+	if err != nil {
+		return nil, errf("CuentasQueNoVuelven", err)
+	}
+	defer rows.Close()
+	var out []CuentaQueNoVuelve
+	for rows.Next() {
+		var c CuentaQueNoVuelve
+		if err := rows.Scan(&c.ID, &c.BajaPropia, &c.Supresion, &c.Purgada); err != nil {
+			return nil, errf("CuentasQueNoVuelven.scan", err)
+		}
+		out = append(out, c)
+	}
+	return out, errf("CuentasQueNoVuelven.rows", rows.Err())
+}
+
 // MarcarDatosPersonalesBorrados deja escrito que los otros servicios ya no
 // guardan nada personal de esta cuenta.
 func (s *Store) MarcarDatosPersonalesBorrados(ctx context.Context, userID string) error {
@@ -332,6 +372,9 @@ func (s *Store) PurgarCuentaPropia(ctx context.Context, userID string, antes tim
 			// purga suelta el @usuario para que otra persona pueda elegirlo.
 			`DELETE FROM usernames_retirados WHERE user_id = $1`,
 			`DELETE FROM phone_change_codes WHERE user_id = $1`,
+			// Sin anotar su salida, y borrando las que tuviera (D6): la gracia es para
+			// quien puede volver, y esta cuenta no vuelve.
+			`DELETE FROM membership_departures WHERE user_id = $1`,
 			`DELETE FROM memberships WHERE user_id = $1`,
 		) {
 			if _, err := q.Exec(ctx, sql, userID); err != nil {

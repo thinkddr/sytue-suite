@@ -257,6 +257,7 @@ export const lt: AppCatalog<typeof en> = {
   'files.loadMore': 'Įkelti daugiau',
   'files.loadMoreFailed': 'Nepavyko įkelti daugiau failų.',
   'files.retry': 'Bandyti dar kartą',
+  'files.waiting.hide': 'Slėpti',
   'files.refresh': 'Atnaujinti',
   'files.cancel': 'Atšaukti',
   'files.create': 'Sukurti',

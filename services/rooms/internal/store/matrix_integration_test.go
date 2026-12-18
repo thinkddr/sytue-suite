@@ -24,6 +24,9 @@ type matrixGate struct {
 	members            [][]string
 	readOnly           []bool
 	invite             []bool
+	// retirando, si está, corre dentro de RevokeStorageAccess antes de contestar:
+	// es la llamada a Synapse, y deja a la prueba mirar qué hay tomado mientras.
+	retirando func()
 }
 
 func (g *matrixGate) Reconcile(_ context.Context, room string, subjects []string, readOnly, invite bool) error {
@@ -35,6 +38,9 @@ func (g *matrixGate) Reconcile(_ context.Context, room string, subjects []string
 }
 
 func (g *matrixGate) RevokeStorageAccess(_ context.Context, subject, tenant string) error {
+	if g.retirando != nil {
+		g.retirando()
+	}
 	g.storageRevocations = append(g.storageRevocations, [2]string{subject, tenant})
 	return g.err
 }
@@ -129,10 +135,10 @@ func TestMatrixLifecycleRejectsStaleActivationAndRetainsDenial(t *testing.T) {
 	ctx := tenantCtx("acme")
 	calls := 0
 	apply := func(context.Context) error { calls++; return nil }
-	if err := st.ApplyMatrixAccountAccess(ctx, "alice", "suspended", 20, apply); err != nil {
+	if err := st.ApplyMatrixAccountAccess(ctx, "alice", "suspended", 20, store.OrdenDecidida, apply); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ApplyMatrixAccountAccess(ctx, "alice", "active", 19, apply); err != nil {
+	if err := st.ApplyMatrixAccountAccess(ctx, "alice", "active", 19, store.OrdenDecidida, apply); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.WithMatrixIdentity(ctx, "alice", func(context.Context) error { t.Fatal("denied identity callback executed"); return nil }); !errors.Is(err, domain.ErrForbidden) {
@@ -141,16 +147,16 @@ func TestMatrixLifecycleRejectsStaleActivationAndRetainsDenial(t *testing.T) {
 	if calls != 1 {
 		t.Fatalf("stale remote operation ran: %d", calls)
 	}
-	if err := st.ApplyMatrixAccountAccess(ctx, "alice", "active", 21, apply); err != nil {
+	if err := st.ApplyMatrixAccountAccess(ctx, "alice", "active", 21, store.OrdenDecidida, apply); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.WithMatrixIdentity(ctx, "alice", apply); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ApplyMatrixTenantAccess(ctx, "alice", "removed", 30, apply); err != nil {
+	if err := st.ApplyMatrixTenantAccess(ctx, "alice", "removed", 30, store.OrdenDecidida, apply); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ApplyMatrixTenantAccess(ctx, "alice", "active", 29, func(context.Context) error { t.Fatal("stale proof executed"); return nil }); err != nil {
+	if err := st.ApplyMatrixTenantAccess(ctx, "alice", "active", 29, store.OrdenDecidida, func(context.Context) error { t.Fatal("stale proof executed"); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	err := h.Pool.InTenantTx(ctx, func(tx pgx.Tx) error {

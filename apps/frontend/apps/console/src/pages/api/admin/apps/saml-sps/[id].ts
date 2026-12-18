@@ -11,6 +11,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../../server/rechazo-de-la-guarda.js';
 import { deleteSamlSp, proxyStatus, setSamlSpEnabled } from '../../../../../lib/admin.js';
 
 export const prerender = false;
@@ -27,8 +28,7 @@ export const PATCH: APIRoute = async (ctx) => {
     roles: ['admin', 'owner'],
     perms: ['apps.manage'],
   });
-  if (guard instanceof Response)
-    return json({ error: 'forbidden' }, guard.status === 403 ? 403 : 401);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const body = (await ctx.request.json().catch(() => null)) as { enabled?: unknown } | null;
   if (typeof body?.enabled !== 'boolean') {
     return json({ error: 'bad_request', message: 'enabled debe ser booleano.' }, 400);
@@ -45,8 +45,7 @@ export const DELETE: APIRoute = async (ctx) => {
     roles: ['admin', 'owner'],
     perms: ['apps.manage'],
   });
-  if (guard instanceof Response)
-    return json({ error: 'forbidden' }, guard.status === 403 ? 403 : 401);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const id = ctx.params.id ?? '';
   try {
     await deleteSamlSp(guard.session, id);

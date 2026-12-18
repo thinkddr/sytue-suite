@@ -7,6 +7,7 @@
  * mutaciones tienen efecto económico: nunca se simulan sin control-plane.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../lib/auth.js';
 import { addMember, removeMember, httpErrorInfo } from '../../lib/cloud.js';
 
@@ -18,7 +19,7 @@ export const GET: APIRoute = () => json({ error: 'method_not_allowed' }, 405);
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let body: { sub?: unknown; role?: unknown; delete?: unknown };
   try {

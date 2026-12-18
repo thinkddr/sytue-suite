@@ -199,7 +199,10 @@ func (s *Server) handleAdminUpdateTenant(w http.ResponseWriter, r *http.Request)
 	}
 	updated, err := s.store.UpdateOrgSettings(r.Context(), nil, org.ID, name, status)
 	if err != nil {
-		httpx.Fail(w, r, mapDomainErr(err))
+		// Suspender la propia organización espera a Rooms igual que desde la
+		// plataforma (D1 no lo cambia): con Rooms caído es el 503 con la causa y
+		// no un 500. Tampoco se aplica el nombre: va en la misma transacción.
+		httpx.Fail(w, r, errorDeEstadoOrg(err))
 		return
 	}
 	_ = s.store.Audit(r.Context(), nil, auditEntry(c.Subject, org.ID, "org.settings_updated", org.Slug, r))

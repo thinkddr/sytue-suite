@@ -753,8 +753,9 @@ func (h *anfitrionCorreo) fallar(err error) {
 	h.decidirDestino(correoSinDecidir, auth.IdentitySnapshot{})
 	h.soltarBoveda()
 	// Con el código corto, como Drive y la puerta (CodigoFallo): sin él, en producción
-	// no había forma de saber qué contestó Sytue ID.
-	vacio := ui.NuevoVacioError(h.translate("matrix.failed"), avisarFallo("el correo de la bóveda", err)) // DS-06: es un fallo, no una lista vacía
+	// no había forma de saber qué contestó Sytue ID. Una fusión en curso no es un
+	// fallo: se dice sin rojo (vacioDeFallo).
+	vacio := vacioDeFallo(h.translate, "el correo de la bóveda", err)
 	vacio.Accion = ui.NuevoBoton(h.translate("action.retry"), h.reintentar)
 	h.enseñar(vacio)
 	if h.estado != nil {

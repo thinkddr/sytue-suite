@@ -2,14 +2,14 @@
   "name": "@sytue/app-console",
   "version": "1.0.0",
   "private": true,
-  "description": "Sytue Admin \u2014 administracion de tenants, usuarios y grupos consumiendo la API de administracion de Sytue ID y Sytue Hub. Astro 7 + Preact 10. Producto Sytue-native, propietario. Monta @sytue/shell y usa @sytue/ui. admin.sytue.eu.",
+  "description": "Sytue Admin — administracion de tenants, usuarios y grupos consumiendo la API de administracion de Sytue ID y Sytue Hub. Astro 7 + Preact 10. Producto Sytue-native, propietario. Monta @sytue/shell y usa @sytue/ui. admin.sytue.eu.",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "dev": "bun --bun astro dev --port 4322",
     "build": "bun --bun astro build",
     "preview": "bun --bun astro preview --port 4322",
-    "typecheck": "bun --bun astro check && bun --bun tsc -p tsconfig.json --noEmit",
+    "typecheck": "astro sync && tsc -p tsconfig.json --noEmit --runExternalCode",
     "test": "bun test src/lib src/components src/i18n"
   },
   "dependencies": {
@@ -22,14 +22,14 @@
     "@astrojs/node": "catalog:",
     "@astrojs/preact": "catalog:",
     "astro": "catalog:",
-    "preact": "10.29.8"
+    "preact": "catalog:"
   },
   "devDependencies": {
-    "@astrojs/check": "catalog:",
-    "@happy-dom/global-registrator": "21.0.4",
-    "@tailwindcss/vite": "4.3.3",
-    "@types/bun": "1.4.4",
-    "tailwindcss": "4.3.3",
-    "typescript": "6.0.3"
+    "@astrojs/ts-content-mapper": "catalog:",
+    "@happy-dom/global-registrator": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "@types/bun": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:"
   }
 }

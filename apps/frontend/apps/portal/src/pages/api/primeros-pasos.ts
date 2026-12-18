@@ -8,6 +8,7 @@
  * lento), y para quien los quiera releer sin recargar. El token no sale de aquí.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession, idBaseUrl } from '../../lib/auth';
 import { cargarPrimerosPasos } from '../../lib/primeros-pasos';
 
@@ -15,7 +16,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const pasos = await cargarPrimerosPasos(idBaseUrl(), session.accessToken, ctx.request.signal);
   if (!pasos) return json({ error: 'unavailable' }, 502);
   return json({ pasos });

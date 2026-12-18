@@ -178,3 +178,139 @@ func TestConjuntoVaultJournalIsIsolatedFromStandaloneApp(t *testing.T) {
 		}
 	}
 }
+
+// En Android, el intermediario de la sesión pregunta a cada app cuánto le queda
+// (metadatosPrivadosUID) y es la app quien borra lo suyo cuando se descarta: las demás
+// no ven su carpeta. Contaba solo el diario de Matrix, así que las subidas pendientes de
+// la bóveda de Photos, PDF, la ofimática, Mail o la app Drive no avisaban al salir desde
+// otra app, y «Descartar» no las quitaba (D10). Cuenta y borra también los diarios de la
+// bóveda de esta app, los sueltos y los de un conjunto, solo de esa cuenta y ese
+// producto; lo que se guarda de paso no es una subida más, pero se borra con ella.
+//
+// Solo si el intermediario avisa de ello (`avisado`, ajustes.MetadatosTrabajoNativo):
+// uno de v4.0.27 a v4.0.32 no avisa de Drive al salir, pero pone el aviso de descarte
+// en todo registro con algo pendiente, y Photos borraba subidas de las que nadie había
+// avisado. Sin aviso, la app cuenta y borra lo mismo que antes de D10.
+//
+// VISTO EN ROJO (2026-12-14), con el código de antes: «el intermediario no cuenta las
+// subidas de la bóveda de Drive 0 <nil>»; contando la bóveda sin mirar el aviso: «se
+// cuentan las subidas de la bóveda a un intermediario que no avisa de ellas 2 <nil>»;
+// y borrándola sin mirarlo: «un descarte que no avisó de la bóveda borró sus subidas
+// 0 <nil>».
+func TestElIntermediarioCuentaYDescartaElDiarioDeLaBoveda(t *testing.T) {
+	privateSuiteFixture(t)
+	base, err := ajustes.Carpeta()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const anaMail, beaDrive = "acme\x00ana\x00mail", "acme\x00bea\x00drive"
+	abrir := func(partes ...string) *offline.Store {
+		t.Helper()
+		journal, err := offline.OpenWithSecrets(filepath.Join(append([]string{base, "private-work"}, partes...)...), new(authtest.Secrets))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return journal
+	}
+	escribir := func(journal *offline.Store, owner, namespace, id string) {
+		t.Helper()
+		if err := journal.Write(owner, namespace, id, "x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Photos suelta, y Docus dentro de Sytue One, con una subida de ana a Drive cada una.
+	photos, docus, mail := abrir("photos", "pq-vault"), abrir("hub", "pq-vault-docs"), abrir("mail", "pq-vault")
+	escribir(photos, duenoAnaDrive, storage.PendingUploadsNamespace, "foto")
+	escribir(photos, duenoAnaDrive, storage.PrivateStagingNamespaces("drive")[0], "bloques-de-la-foto")
+	escribir(docus, duenoAnaDrive, storage.PendingUploadsNamespace, "documento")
+	escribir(photos, beaDrive, storage.PendingUploadsNamespace, "foto-de-bea")
+	escribir(mail, anaMail, storage.MailOutboundNamespace, "correo-en-cola")
+
+	metadata := metadatosPrivadosUID()
+	anaCorreo := storage.Scope{Tenant: "acme", Subject: "ana", Product: "mail"}
+	for _, ambito := range []storage.Scope{anaDrive, anaCorreo} {
+		if n, err := metadata.Contar(ambito, false); err != nil || n != 0 {
+			t.Fatal("se cuentan las subidas de la bóveda a un intermediario que no avisa de ellas", n, err)
+		}
+	}
+	if n, err := metadata.Contar(anaDrive, true); err != nil || n != 2 {
+		t.Fatal("el intermediario no cuenta las subidas de la bóveda de Drive", n, err)
+	}
+	if n, err := metadata.Contar(anaCorreo, true); err != nil || n != 1 {
+		t.Fatal("el intermediario no cuenta el correo en cola de la bóveda de Mail", n, err)
+	}
+	if err := metadata.Desechar(t.Context(), anaDrive, false); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := metadata.Contar(anaDrive, true); err != nil || n != 2 {
+		t.Fatal("un descarte que no avisó de la bóveda borró sus subidas", n, err)
+	}
+	if err := metadata.Desechar(t.Context(), anaDrive, true); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := metadata.Contar(anaDrive, true); err != nil || n != 0 {
+		t.Fatal("desechar dejó subidas de la bóveda de Drive", n, err)
+	}
+	for _, journal := range []*offline.Store{photos, docus} {
+		if n, err := journal.CountOwner(duenoAnaDrive, espaciosDiarioPrivado("drive")...); err != nil || n != 0 {
+			t.Fatal("desechar dejó algo de ana en el diario de la bóveda", n, err)
+		}
+	}
+	if n, err := photos.CountOwner(beaDrive, storage.PendingUploadsNamespace); err != nil || n != 1 {
+		t.Fatal("desechar borró la subida de otra cuenta", n, err)
+	}
+	if n, err := metadata.Contar(anaCorreo, true); err != nil || n != 1 {
+		t.Fatal("desechar Drive borró el correo en cola de Mail", n, err)
+	}
+}
+
+// Solo abren diario de la bóveda los productos que el intermediario de Android cuenta
+// (ProductoConDiarioBoveda). Uno que lo abriera sin estar en la lista escribiría subidas
+// que, salido desde otra app, nadie avisaría ni borraría: se niega, y quien lo necesite
+// tiene que añadirlo a la lista, que TestElIntermediarioCuentaLosMismosDiariosQueGo
+// compara con la de Java.
+//
+// VISTO EN ROJO (2026-12-14), con el código de antes: «calendar abrió un diario de la
+// bóveda que el intermediario no cuenta».
+func TestSoloAbrenDiarioDeLaBovedaLosProductosQueSeCuentan(t *testing.T) {
+	suite, _, _ := privateSuiteFixture(t)
+	suite.app = consentApp{App: suite.app, metadata: fyne.AppMetadata{Custom: map[string]string{"esquema": "sytue-calendar"}}}
+	witness, err := suite.TestigoTrabajo(t.Context(), storage.Scope{Tenant: "acme", Subject: "ana", Product: "calendar"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := suite.DiarioBoveda(t.Context(), "calendar", witness); err == nil {
+		t.Fatal("calendar abrió un diario de la bóveda que el intermediario no cuenta")
+	}
+	if _, err := suite.DiarioBoveda(t.Context(), "drive", witness); err != nil {
+		t.Fatal("calendar ya no abre el Drive de la bóveda", err)
+	}
+}
+
+// Una app solo abre el diario de la bóveda de su producto o el de Drive si lo consume
+// (storage.NativeReturnApp). Si Photos, o el Hub sin sección, abriera el de Mail,
+// escribiría en su carpeta trabajo de Mail que contarAmbitoPrivadoUID y
+// descartarAmbitoPrivadoUID no miran (en esa carpeta solo buscan los productos de esa
+// app, productosDeApp), así que no avisaría al salir desde otra app ni se borraría al
+// descartar. La lista de productos con diario no lo frena, porque Mail está en ella: lo
+// frena esta guarda, que se quedó sin prueba al añadir la lista.
+//
+// VISTO EN ROJO (2026-12-14), con la guarda anulada: «photos abrió el diario de la
+// bóveda de mail».
+func TestUnaConsumidoraNoAbreElDiarioDeLaBovedaDeOtroProducto(t *testing.T) {
+	suite, _, _ := privateSuiteFixture(t)
+	suite.app = consentApp{App: suite.app, metadata: fyne.AppMetadata{Custom: map[string]string{"esquema": "sytue-photos"}}}
+	for _, product := range []string{"mail", "drive"} {
+		witness, err := suite.TestigoTrabajo(t.Context(), storage.Scope{Tenant: "acme", Subject: "ana", Product: product})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = suite.DiarioBoveda(t.Context(), product, witness)
+		if product == "mail" && err == nil {
+			t.Fatal("photos abrió el diario de la bóveda de mail")
+		}
+		if product == "drive" && err != nil {
+			t.Fatal("photos ya no abre el Drive de la bóveda", err)
+		}
+	}
+}

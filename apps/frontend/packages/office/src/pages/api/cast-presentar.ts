@@ -20,6 +20,7 @@
  * No es un proxy abierto a Cast: dos operaciones, con sus campos validados.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext, castBaseUrl } from '../../lib/auth';
 import { esUuid, json } from '../../lib/docsProxy';
 
@@ -70,7 +71,7 @@ async function leerCuerpo(request: Request): Promise<Record<string, unknown> | n
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const o = await leerCuerpo(ctx.request);
   if (!o) return json({ error: 'bad_request' }, 400);
   const title = typeof o['title'] === 'string' ? o['title'].replace(/\s+/g, ' ').trim() : '';
@@ -96,7 +97,7 @@ export const POST: APIRoute = async (ctx) => {
 
 export const PUT: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const live = new URL(ctx.request.url).searchParams.get('live') ?? '';
   if (!esUuid(live)) return json({ error: 'bad_live' }, 400);
   const o = await leerCuerpo(ctx.request);

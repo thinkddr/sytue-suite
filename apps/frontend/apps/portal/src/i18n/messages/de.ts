@@ -264,6 +264,9 @@ export const de: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Das App-Passwort konnte nicht erstellt werden',
   'devices.oneClick.failBody':
     'Versuchen Sie es gleich noch einmal. Sie können auch eines unter Mein Konto erstellen.',
+  'devices.reauth.body':
+    'Dabei wird ein neues App-Passwort erstellt, und das können Sie nur in den ersten fünf Minuten nach der Anmeldung. Melden Sie sich erneut an und versuchen Sie es noch einmal.',
+  'devices.reauth.action': 'Erneut anmelden',
   'devices.oneClick.onceTitle': 'Kopiert. Es wird nur dieses eine Mal angezeigt',
   'devices.oneClick.onceBody':
     'Fügen Sie es dort ein, wo das Programm nach dem Passwort fragt. Wenn Sie es verlieren, widerrufen Sie es unter Mein Konto und erstellen Sie ein neues.',

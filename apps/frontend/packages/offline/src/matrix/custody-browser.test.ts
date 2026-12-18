@@ -12,6 +12,7 @@ import { BrowserKeyCustody } from './custody-browser.js';
 import { MatrixCustodyError } from './custody.js';
 import { fromBase64, type RecoveryWrapper } from './recovery-wrap.js';
 import {
+  bridgeHandoffKey,
   forgetLegacyMaterial,
   takeHandoff,
   unwrapInBridge,
@@ -277,10 +278,11 @@ test('without an unlock key in this browser it asks for the Sytue ID sign-in, ne
     custody.wrap(key, { account: '@sytue_0f3c:sytue.eu', subject, keyID: 'K1' }),
   ).rejects.toEqual(new MatrixCustodyError('signin'));
   expect(s.requests).toEqual([]);
-  // With the bridge's one-time key, for the relay to send the unlock key back sealed for it.
-  expect(custody.signInURL('/rooms/?id=1', '')).toMatch(
-    /^\/rooms\/auth\/login\?unlock=1&returnTo=%2Frooms%2F%3Fid%3D1&key=[A-Za-z0-9_-]{87}$/,
-  );
+  // The gate sends the person to sign in through this app's BFF (`base`), with the
+  // bridge's one-time key, for the relay to send the unlock key back sealed for it. The
+  // URL itself is built by `rutaDeLogin` in the gate (@sytue/shell), not here.
+  expect(custody.base).toBe('/rooms');
+  expect(bridgeHandoffKey()).toMatch(/^[A-Za-z0-9_-]{87}$/);
 });
 
 // Production (v3.21.0, Safari): the bridge iframe inside calcus.sytue.eu does not see what
@@ -299,8 +301,7 @@ test('the unlock key comes back to the bridge of THIS app even when its storage 
   });
   const target = { account: '@sytue_0f3c:sytue.eu', subject, keyID: 'K1' };
   await expect(custody.wrap(key, target)).rejects.toEqual(new MatrixCustodyError('signin'));
-  const signIn = new URL(custody.signInURL('/calcus/', ''), 'https://calcus.sytue.eu');
-  const appKey = signIn.searchParams.get('key')!;
+  const appKey = bridgeHandoffKey();
   expect(appKey).toMatch(/^[A-Za-z0-9_-]{87}$/);
 
   // Sytue ID's own window: a storage apart, where this browser already holds the key.

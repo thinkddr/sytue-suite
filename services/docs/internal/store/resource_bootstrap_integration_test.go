@@ -74,7 +74,7 @@ func TestOfficeResourceBootstrapDurablePlanSlotsAndAtomicActivation(t *testing.T
 	if _, err := relay.BootstrapOriginSource(ctx, historicalPlan); err == nil {
 		t.Fatal("owner-only historical plan reached Origin source")
 	}
-	plan, capture := persistOriginalBootstrapCurrent(t, ctx, st, bootstrap, source, currentRegistry)
+	plan, capture := persistOriginalBootstrapCurrent(ctx, t, st, bootstrap, source, currentRegistry)
 	bootstrap.Verified = plan
 	value := plan.Value()
 	initial, err := relay.BeginBootstrap(ctx, plan)
@@ -104,7 +104,7 @@ func TestOfficeResourceBootstrapDurablePlanSlotsAndAtomicActivation(t *testing.T
 		}
 	}
 	other := resourcetest.NewBootstrap(t, ctx, f, current, source, key)
-	if _, err = relay.BeginBootstrap(ctx, completeOriginalBootstrapCurrent(t, ctx, other, source, currentRegistry)); !errors.Is(err, resource.ErrConflict) {
+	if _, err = relay.BeginBootstrap(ctx, completeOriginalBootstrapCurrent(ctx, t, other, source, currentRegistry)); !errors.Is(err, resource.ErrConflict) {
 		t.Fatal("concurrent plan silently replaced original", err)
 	}
 	baseline := bootstrap.OpaqueCandidate(t, resource.BootstrapBaseline, nil)
@@ -123,7 +123,7 @@ func TestOfficeResourceBootstrapDurablePlanSlotsAndAtomicActivation(t *testing.T
 	if err != nil || slot.State != "prepared" {
 		t.Fatal("stage", err)
 	}
-	originSource := bootstrapOriginPreparedDenied(t, ctx, relay, f, plan, current, baseline, baselineVerified)
+	originSource := bootstrapOriginPreparedDenied(ctx, t, relay, f, plan, current, baseline, baselineVerified)
 	// Rebuild the product relay exactly as after a crash. No local slot state is
 	// needed to recover the original immutable SDK bytes or transaction.
 	relay, err = store.NewResourceRelay(st, gate, f.Scope.Subject)
@@ -168,7 +168,7 @@ func TestOfficeResourceBootstrapDurablePlanSlotsAndAtomicActivation(t *testing.T
 	if err != nil || fresh || held.State != "ambiguous" {
 		t.Fatal("ambiguous attempt became fresh send", err)
 	}
-	originPermit := bootstrapOriginAmbiguousAllowed(t, ctx, originSource, f, plan, current, baseline, baselineVerified)
+	originPermit := bootstrapOriginAmbiguousAllowed(ctx, t, originSource, f, plan, current, baseline, baselineVerified)
 	for _, query := range []string{`UPDATE resource_e2e_bootstraps SET source_seq=1 WHERE tenant=$1 AND resource_id=$2`, `UPDATE resource_e2e_bootstrap_slots SET state='prepared' WHERE tenant=$1 AND resource_id=$2`, `UPDATE resource_e2e_bootstrap_slots SET encrypted_event=convert_to('{}','UTF8')WHERE tenant=$1 AND resource_id=$2`, `DELETE FROM resource_e2e_bootstrap_slots WHERE tenant=$1 AND resource_id=$2`} {
 		if err = h.Pool.InTenantTx(ctx, func(tx pgx.Tx) error { _, err := tx.Exec(ctx, query, key.Tenant, key.ID); return err }); !e2eFenceBlocked(err) {
 			t.Fatal("bootstrap evidence mutable/released without proof", err)
@@ -234,8 +234,8 @@ func TestOfficeResourceBootstrapDurablePlanSlotsAndAtomicActivation(t *testing.T
 	gate.f.SignedEpoch = signed
 	gate.f.Epoch = activation.Epoch()
 	member := bootstrap.Roster.Members()[0]
-	cap := resource.Capability{Version: 1, Domain: "org.sytue.resource.capability.v1", Resource: key, RoomID: value.RoomID, Epoch: value.Epoch, Generation: "1", MembershipSHA256: bootstrap.Roster.SHA256(), PolicySHA256: activation.Epoch().SHA256(), Subject: member.Scope.Subject, UserID: member.UserID, ProductKeyID: member.ProductKeyID, Role: member.Role, Actions: member.Actions, From: member.From, Issuer: value.Creator}
-	gate.f.SignedCap = resource.SignedCapability{Capability: cap, Signatures: bootstrap.Sign(cap)}
+	capability := resource.Capability{Version: 1, Domain: "org.sytue.resource.capability.v1", Resource: key, RoomID: value.RoomID, Epoch: value.Epoch, Generation: "1", MembershipSHA256: bootstrap.Roster.SHA256(), PolicySHA256: activation.Epoch().SHA256(), Subject: member.Scope.Subject, UserID: member.UserID, ProductKeyID: member.ProductKeyID, Role: member.Role, Actions: member.Actions, From: member.From, Issuer: value.Creator}
+	gate.f.SignedCap = resource.SignedCapability{Capability: capability, Signatures: bootstrap.Sign(capability)}
 	if err = relay.Bootstrap(ctx, signed); !e2eFenceBlocked(err) {
 		t.Fatal("epoch-only path bypassed pre-reference phase", err)
 	}
@@ -271,7 +271,7 @@ func TestOfficeResourceBootstrapDurablePlanSlotsAndAtomicActivation(t *testing.T
 	if _, err = relay.BootstrapOriginSource(ctx, plan); err == nil {
 		t.Fatal("finalized plan became origin authority")
 	}
-	exerciseAcceptedPolicyRecovery(t, ctx, h.Pool, capture, bootstrap, activation, gate.f.SignedCap, currentRegistry)
+	exerciseAcceptedPolicyRecovery(ctx, t, h.Pool, capture, bootstrap, activation, gate.f.SignedCap, currentRegistry)
 	currentRegistry.Retire()
 	if err = originPermit.Revalidate(ctx); err == nil {
 		t.Fatal("retired original producer revived from hold")

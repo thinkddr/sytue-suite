@@ -12,6 +12,7 @@
  * navegador (etag + ?v=<etag>). El access token nunca llega al navegador.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { restJson, RestError } from '../../lib/rest.js';
 import { CONTACTS_BASE_URL } from '../../lib/carddav.js';
@@ -20,7 +21,9 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return new Response(null, { status: 401 });
+  // Lo pide un `<img>`, que no lee el cuerpo; pero el 401 sin sesión de la suite se dice
+  // de una forma (D25), y quien lo pida por programa tiene el código.
+  if (!session) return respuestaSinSesion();
 
   const uid = ctx.url.searchParams.get('uid');
   if (!uid) return new Response(null, { status: 400 });
@@ -56,7 +59,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => ({}))) as {
     uid?: string;

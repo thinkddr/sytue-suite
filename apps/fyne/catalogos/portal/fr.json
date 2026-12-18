@@ -173,6 +173,8 @@
   "devices.platform.thunderbird.body": "Il se configure à partir de votre seule adresse ; l’agenda et les contacts s’ajoutent ensuite.",
   "devices.platform.thunderbird.note": "Windows, Mac ou Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Se reconnecter",
+  "devices.reauth.body": "Cela crée un nouveau mot de passe d’application, ce qui n’est possible que dans les cinq minutes qui suivent la connexion. Reconnectez-vous et réessayez.",
   "devices.retry": "Réessayer",
   "devices.step1.description": "Choisissez-en un. Si vous en avez plusieurs, refaites l’assistant pour chacun.",
   "devices.step1.heading": "Où voulez-vous votre compte Sytue ?",

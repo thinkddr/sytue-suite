@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/fallo"
 	"git.sytue.eu/sytue/one/apps/nucleo/mail/limits"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
@@ -178,8 +179,18 @@ func (r *Repository) verifyArchive(ctx context.Context, s storage.AtomicCatalogS
 	if err != nil {
 		return nil, err
 	}
+	return r.verifyArchiveVersion(ctx, version, row)
+}
+
+// verifyArchiveVersion es verifyArchive con la versión ya resuelta (archiveVersion). No
+// mira el catálogo, así que se puede llamar sin el repositorio cogido: la lista de lo
+// retenido resuelve las versiones dentro y lee fuera (retenidosPendientes).
+func (r *Repository) verifyArchiveVersion(ctx context.Context, version storage.ObjectVersion, row storage.StreamSourceRow) ([]byte, error) {
 	if privateBody(row) {
 		return nil, r.verifyArchiveStream(ctx, version, row)
+	}
+	if pointer := version.Commit.Content; pointer != nil && pointer.Kind == "file" && version.Commit.State == "live" {
+		return r.bajarArchivoDeFila(ctx, version, row)
 	}
 	raw, err := r.readDocument(ctx, version)
 	if err != nil {
@@ -190,6 +201,48 @@ func (r *Repository) verifyArchive(ctx context.Context, s storage.AtomicCatalogS
 		return nil, ErrRecord
 	}
 	return raw, nil
+}
+
+// bajarArchivoDeFila baja el archivo de una fila de la fuente que no es un MIME con
+// un solo viaje al almacén. readDocument pide antes su Info para saber cuánto ocupa y
+// comprobar que no cambia al bajarlo; aquí lo dice el recibo, que es autenticado: el
+// tamaño y el SHA-256 de la fila. Se baja hasta ese tamaño, y lo bajado tiene que ser
+// exactamente eso. La lista de lo retenido lee así los metadatos de cada envío del
+// historial (en la web, una cuenta con miles), y también la importación y la
+// validación del recibo.
+func (r *Repository) bajarArchivoDeFila(ctx context.Context, version storage.ObjectVersion, row storage.StreamSourceRow) ([]byte, error) {
+	if _, err := decodeHeader(version); err != nil {
+		return nil, err
+	}
+	if row.Size > r.messageLimit() {
+		return nil, api.ErrMailTooLarge
+	}
+	pointer := version.Commit.Content
+	var out bytes.Buffer
+	actual, err := r.cfg.Files.Download(ctx, pointer.Reference, version.ObjectID, pointer.RevisionID, filaAcotada{buffer: &out, limit: row.Size})
+	if err != nil {
+		clear(out.Bytes())
+		return nil, err
+	}
+	if actual.Validate(r.cfg.Scope) != nil || actual.ObjectID != version.ObjectID || actual.RevisionID != pointer.RevisionID || actual.SizeBytes != row.Size || int64(out.Len()) != row.Size || digest(out.Bytes()) != row.SHA256 {
+		clear(out.Bytes())
+		return nil, ErrRecord
+	}
+	return out.Bytes(), nil
+}
+
+// filaAcotada guarda lo bajado hasta el tamaño de la fila: un byte más no es la fila
+// (ErrRecord, como cualquier otro desacuerdo con el recibo).
+type filaAcotada struct {
+	buffer *bytes.Buffer
+	limit  int64
+}
+
+func (w filaAcotada) Write(data []byte) (int, error) {
+	if int64(w.buffer.Len()) > w.limit-int64(len(data)) {
+		return 0, ErrRecord
+	}
+	return w.buffer.Write(data)
 }
 
 type sourceHashWriter struct {

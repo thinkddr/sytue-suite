@@ -95,13 +95,25 @@ export const fr: AppCatalog<typeof en> = {
     'Le nouveau mot de passe ne remplit pas les conditions. Vérifiez la liste et réessayez.',
   'security.mfa.not_verified': 'Le code ou le mot de passe est incorrect.',
   'security.mfa.already_on':
-    'La validation en deux étapes est déjà activée. Désactivez-la avant de la configurer à nouveau.',
+    "L'application d'authentification est déjà activée. Désactivez-la avant de la configurer à nouveau.",
   'security.mfa.code_wrong':
     "Ce code est incorrect. Vérifiez l'heure de votre appareil et réessayez.",
   'security.mfa.no_setup': "Aucune configuration n'est en cours. Recommencez.",
-  'security.mfa.not_on': "La validation en deux étapes n'est pas activée.",
-  'security.passkeys.only_factor':
-    "Cette clé d'accès est votre seul moyen de terminer la validation en deux étapes. Configurez d'abord une application d'authentification, ou désactivez la validation en deux étapes.",
+  'security.mfa.not_on': "L'application d'authentification n'est pas activée.",
+  'security.session_expired': 'Votre session a pris fin. Reconnectez-vous pour continuer.',
+  'security.passkeys.only_way_in':
+    "Votre compte n'a pas de mot de passe : cette clé d'accès est votre seul moyen de vous connecter. Ajoutez une autre clé d'accès avant de supprimer celle-ci.",
+  'security.mfa.required_by_org':
+    "Votre organisation exige la validation en deux étapes : vous devez toujours garder un moyen de l'effectuer, l'application d'authentification ou une clé d'accès.",
+  'security.passkeys.last_unlocks':
+    "Si c'est cette clé qui ouvre vos données chiffrées, elles ne s'ouvriront plus sur les appareils où elles ne sont pas déjà ouvertes.",
+  'security.passkeys.remove_last_confirm':
+    "Vous ne pourrez plus vous connecter avec {name}. C'est votre dernière clé d'accès et vous n'utilisez pas d'application d'authentification : la validation en deux étapes sera désactivée et votre mot de passe suffira de nouveau pour ouvrir le compte.",
+  'security.mfa.passkeys_off_hint':
+    "Pour la désactiver, supprimez vos clés d'accès ci-dessous. Sans aucune, votre mot de passe suffira de nouveau pour ouvrir le compte.",
+  'security.mfa.disable_app_title': "Supprimer l'application d'authentification ?",
+  'security.mfa.disable_warning_passkeys':
+    "Les codes de secours ne seront plus valables. La validation en deux étapes reste activée avec vos clés d'accès. Pour les actions qui demandent de confirmer votre identité, comme supprimer le compte, il vous faudra une clé qui demande un code PIN, une empreinte ou votre visage.",
   'security.password.title': 'Mot de passe',
   'security.password.warning': 'Le changer ferme la session partout, ici compris.',
   'security.password.current': 'Mot de passe actuel',
@@ -124,6 +136,8 @@ export const fr: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Cette opération nécessite la validation en deux étapes. Configurez-la ci-dessous, puis reconnectez-vous.',
   'security.mfa.on': 'Activée. Un code vous est demandé à la connexion.',
+  'security.mfa.on_passkeys':
+    "Activée avec vos clés d'accès. Vous pouvez aussi configurer une application d'authentification.",
   'security.mfa.enable': 'Configurer',
   'security.mfa.scan': "Scannez ceci avec votre application d'authentification.",
   'security.mfa.qr_alt': 'Code QR de configuration de la validation en deux étapes',
@@ -143,6 +157,8 @@ export const fr: AppCatalog<typeof en> = {
   'security.codes.saved': 'Je les ai enregistrés',
   'security.codes.regenerate_confirm':
     'Vos codes de secours actuels cesseront de fonctionner immédiatement, y compris ceux que vous avez imprimés ou enregistrés.',
+  'security.codes.replaced':
+    'Ils remplacent les codes de secours que vous aviez déjà : les précédents ne fonctionnent plus, y compris ceux que vous avez imprimés ou enregistrés.',
   'security.mfa.step.need': 'Avant de commencer',
   'security.mfa.step.need.heading': 'Ce dont vous avez besoin',
   'security.mfa.step.need.desc':
@@ -217,6 +233,8 @@ export const fr: AppCatalog<typeof en> = {
   'app_passwords.saved': "Je l'ai copié",
   'app_passwords.never_used': 'Jamais utilisé',
   'app_passwords.last_used': 'Dernière utilisation le {date}',
+  'app_passwords.reautenticar':
+    "Créer un mot de passe d'application n'est possible que dans les cinq minutes qui suivent la connexion. Reconnectez-vous et réessayez.",
 
   // --- Perfil de configuración de Apple ---
   'profile.apple': 'Configurer Mail et Calendrier sur les appareils Apple',
@@ -236,6 +254,9 @@ export const fr: AppCatalog<typeof en> = {
     "Ajouter ou retirer une clé d'accès n'est possible que dans les cinq minutes qui suivent la connexion. Reconnectez-vous et réessayez.",
   'security.passkeys.sin_prf':
     "Clé d'accès ajoutée. Elle permet de se connecter, mais elle ne peut pas ouvrir vos données chiffrées : cet authentificateur ou ce navigateur ne le permet pas. Ajoutez-en une autre ; celle de cet appareil convient généralement.",
+  'security.passkeys.codes':
+    'Votre première clé d’accès s’accompagne de codes de récupération. Si vous perdez vos clés d’accès, saisissez l’un d’eux quand Sytue ID vous demande de confirmer votre identité. Ils ne déverrouillent pas vos données chiffrées.',
+  'security.passkeys.codes.continue': 'Continuer',
 
   // --- Plan y almacenamiento (cuentas personales) ---
   'plan.title': 'Forfait et stockage',

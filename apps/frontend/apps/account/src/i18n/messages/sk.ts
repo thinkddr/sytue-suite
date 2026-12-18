@@ -87,13 +87,25 @@ export const sk: AppCatalog<typeof en> = {
     'Nové heslo nespĺňa požiadavky. Skontrolujte zoznam a skúste to znova.',
   'security.mfa.not_verified': 'Kód alebo heslo nie sú správne.',
   'security.mfa.already_on':
-    'Dvojkrokové overenie je už zapnuté. Pred opätovným nastavením ho vypnite.',
+    'Overovacia aplikácia je už zapnutá. Pred opätovným nastavením ju vypnite.',
   'security.mfa.code_wrong':
     'Tento kód nie je správny. Skontrolujte čas v zariadení a skúste to znova.',
   'security.mfa.no_setup': 'Neprebieha žiadne nastavenie. Začnite znova.',
-  'security.mfa.not_on': 'Dvojkrokové overenie nie je zapnuté.',
-  'security.passkeys.only_factor':
-    'Tento prístupový kľúč je váš jediný spôsob, ako dokončiť dvojkrokové overenie. Najprv nastavte overovaciu aplikáciu alebo dvojkrokové overenie vypnite.',
+  'security.mfa.not_on': 'Overovacia aplikácia nie je zapnutá.',
+  'security.session_expired': 'Vaša relácia sa skončila. Ak chcete pokračovať, prihláste sa znova.',
+  'security.passkeys.only_way_in':
+    'Váš účet nemá heslo, takže tento prístupový kľúč je vaším jediným spôsobom prihlásenia. Skôr ako ho odstránite, pridajte ďalší prístupový kľúč.',
+  'security.mfa.required_by_org':
+    'Vaša organizácia vyžaduje dvojkrokové overenie, preto vám musí vždy zostať spôsob, ako ho vykonať: overovacia aplikácia alebo prístupový kľúč.',
+  'security.passkeys.last_unlocks':
+    'Ak vaše šifrované údaje otvára práve tento kľúč, prestanú sa otvárať na zariadeniach, kde ešte nie sú otvorené.',
+  'security.passkeys.remove_last_confirm':
+    'Pomocou {name} sa už nebudete môcť prihlásiť. Je to váš posledný prístupový kľúč a nepoužívate overovaciu aplikáciu, takže sa dvojkrokové overenie vypne a na otvorenie účtu bude opäť stačiť samotné heslo.',
+  'security.mfa.passkeys_off_hint':
+    'Ak ho chcete vypnúť, odstráňte nižšie svoje prístupové kľúče. Bez nich bude na otvorenie účtu opäť stačiť samotné heslo.',
+  'security.mfa.disable_app_title': 'Odstrániť overovaciu aplikáciu?',
+  'security.mfa.disable_warning_passkeys':
+    'Kódy na obnovenie prestanú platiť. Dvojkrokové overenie zostane zapnuté s vašimi prístupovými kľúčmi. Na akcie, ktoré vyžadujú potvrdiť, že ste to vy, napríklad odstránenie účtu, budete potrebovať kľúč, ktorý žiada PIN, odtlačok prsta alebo tvár.',
   'security.password.title': 'Heslo',
   'security.password.warning': 'Zmena vás odhlási všade, aj tu.',
   'security.password.current': 'Aktuálne heslo',
@@ -117,6 +129,8 @@ export const sk: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Táto akcia vyžaduje dvojstupňové overenie. Nastavte ho nižšie a potom sa znova prihláste.',
   'security.mfa.on': 'Zapnuté. Pri prihlásení sa od vás žiada kód.',
+  'security.mfa.on_passkeys':
+    'Zapnuté pomocou vašich prístupových kľúčov. Môžete si nastaviť aj overovaciu aplikáciu.',
   'security.mfa.enable': 'Nastaviť',
   'security.mfa.scan': 'Naskenujte to overovacou aplikáciou.',
   'security.mfa.qr_alt': 'QR kód na nastavenie dvojkrokového overenia',
@@ -135,6 +149,8 @@ export const sk: AppCatalog<typeof en> = {
   'security.codes.saved': 'Uložil som ich',
   'security.codes.regenerate_confirm':
     'Vaše súčasné kódy na obnovenie okamžite prestanú platiť, aj tie vytlačené alebo uložené.',
+  'security.codes.replaced':
+    'Nahrádzajú vaše doterajšie kódy na obnovenie: predchádzajúce už neplatia, ani tie vytlačené alebo uložené.',
   'security.mfa.step.need': 'Skôr než začnete',
   'security.mfa.step.need.heading': 'Čo potrebujete',
   'security.mfa.step.need.desc':
@@ -200,6 +216,8 @@ export const sk: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Skopíroval som ho',
   'app_passwords.never_used': 'Nikdy nepoužité',
   'app_passwords.last_used': 'Naposledy použité {date}',
+  'app_passwords.reautenticar':
+    'Vytvoriť heslo aplikácie sa dá len do piatich minút od prihlásenia. Prihláste sa znova a skúste to ešte raz.',
   'profile.apple': 'Nastaviť Mail a Kalendár na zariadeniach Apple',
   'profile.apple.hint': 'Stiahne konfiguračný profil pre iPhone, iPad a Mac.',
   'security.passkeys.hint':
@@ -215,6 +233,9 @@ export const sk: AppCatalog<typeof en> = {
     'Pridať alebo odstrániť prístupový kľúč sa dá len do piatich minút od prihlásenia. Prihláste sa znova a skúste to ešte raz.',
   'security.passkeys.sin_prf':
     'Prístupový kľúč bol pridaný. Slúži na prihlásenie, ale nemôže otvoriť vaše šifrované údaje: tento overovač alebo tento prehliadač to nepodporuje. Pridajte ďalší; kľúč tohto zariadenia zvyčajne stačí.',
+  'security.passkeys.codes':
+    'S prvým prístupovým kľúčom dostávate kódy na obnovenie. Ak prídete o svoje prístupové kľúče, zadajte jeden z nich, keď vás Sytue ID požiada o potvrdenie totožnosti. Vaše šifrované údaje neodomykajú.',
+  'security.passkeys.codes.continue': 'Pokračovať',
   'plan.title': 'Plán a úložisko',
   'plan.loading': 'Načítava sa váš plán…',
   'plan.free': 'Bezplatný plán',

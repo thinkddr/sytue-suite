@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -224,5 +223,5 @@ func TestMessageMetadataRealPostgresPreservesACLRepliesTiesAndRevocation(t *test
 	if err != nil || len(page.Messages) != 0 {
 		t.Fatal("revoked external channel survived scan", page, err)
 	}
-	t.Log(fmt.Sprintf("opaque real PG scan preserved %d same-time rows and %d replies; public team, private ACL, save/pin, guest, hide/cut and revocation verified", len(seen), replies))
+	t.Logf("opaque real PG scan preserved %d same-time rows and %d replies; public team, private ACL, save/pin, guest, hide/cut and revocation verified", len(seen), replies)
 }

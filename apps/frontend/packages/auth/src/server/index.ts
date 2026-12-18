@@ -4,6 +4,7 @@ export { crearBffDeApp, sesionApi, toBffContext } from './app-bff.js';
 export type { BffDeApp, ServerSession } from './app-bff.js';
 export { rutaDeRetornoDeApp } from './consentimiento.js';
 export { rutasDeServiciosVinculados } from './linked-services.js';
+export { respuestaSinSesion } from './bff.js';
 export type { Bff, BffContext, BffOptions, CookieJar } from './bff.js';
 export { rutasDeAuth } from './rutas.js';
 export { requireSession, hasAnyRole, hasAnyPerm, vieneDeOtroSitio } from './guard.js';

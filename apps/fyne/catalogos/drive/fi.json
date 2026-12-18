@@ -240,6 +240,7 @@
   "files.viewGrid": "Ruudukkonäkymä",
   "files.viewLabel": "Tiedostonäkymä",
   "files.viewList": "Luettelonäkymä",
+  "files.waiting.hide": "Piilota",
   "files.zip.failed": "ZIP-tiedostoa ei voitu valmistella.",
   "files.zip.tooLarge": "Valinta on yli 512 Mt eikä mahdu selaimessa tehtyyn ZIP-tiedostoon. Sen voi ladata osissa.",
   "label.applied": "Luokiteltu: ”{name}”.",

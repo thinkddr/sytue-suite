@@ -50,14 +50,18 @@ import type {
   SeatGrant,
 } from '../lib/platform.js';
 import {
+  estadoDeAprobacion,
   estadoDelInforme,
   lineasDelInforme,
   motivoDeAprobacion,
+  motivoDeFusion,
+  muertasDelInforme,
   problemasDelInforme,
   rutaDelInforme,
   type ErrorDeFusion,
   type InformeDeFusion,
 } from '../lib/fusion.js';
+import { motivoSinRooms } from '../lib/sin-rooms.js';
 import { contiene } from '@sytue/i18n';
 
 interface Props {
@@ -616,9 +620,12 @@ async function quedoEsperando(res: Response, t: T, toast: Toast): Promise<boolea
   return true;
 }
 
-function approvalTone(s: PlatformApproval['effective_status']): 'warning' | 'success' | 'neutral' {
+function approvalTone(
+  s: ReturnType<typeof estadoDeAprobacion>,
+): 'warning' | 'success' | 'danger' | 'neutral' {
   if (s === 'pending') return 'warning';
   if (s === 'executed') return 'success';
+  if (s === 'failed') return 'danger';
   return 'neutral';
 }
 
@@ -716,11 +723,14 @@ function ApprovalsPanel({
               {
                 key: 'status',
                 header: t('platform.col.status'),
-                cell: (a) => (
-                  <Badge tone={approvalTone(a.effective_status)}>
-                    {t(`platform.approval.state.${a.effective_status}`)}
-                  </Badge>
-                ),
+                cell: (a) => {
+                  const estado = estadoDeAprobacion(a);
+                  return (
+                    <Badge tone={approvalTone(estado)}>
+                      {t(`platform.approval.state.${estado}`)}
+                    </Badge>
+                  );
+                },
               },
               {
                 key: 'actions',
@@ -1038,7 +1048,15 @@ function Inner({
       window.location.reload();
       return;
     }
-    toast.notify({ title: t('platform.toast.failed'), tone: 'danger' });
+    // Con un solo admin global van directos, y siguen esperando a Rooms (D1): si no
+    // confirma, no cambia nada y se dice, para que nadie repita en bucle algo que
+    // falla igual hasta que Rooms vuelva.
+    const motivo = motivoSinRooms((await res.json().catch(() => ({}))) as ErrorDeFusion, t);
+    toast.notify({
+      title: t('platform.toast.failed'),
+      ...(motivo ? { description: motivo } : {}),
+      tone: 'danger',
+    });
   }
 
   return (
@@ -1313,7 +1331,17 @@ function Inner({
                               {Object.entries(m.services)
                                 .map(([svc, st]) => `${svc}:${st}`)
                                 .join(' · ') || '—'}
-                              {m.error ? <em class="sy-merge-error"> {m.error}</em> : null}
+                              {/* El porqué en el idioma de quien mira cuando Sytue ID
+                                  manda su código; el texto guardado queda a mano en
+                                  el title, que es el que lleva la causa técnica. Una
+                                  cancelada dice por qué y cuándo, no lo de la parada
+                                  (motivoDeFusion). */}
+                              {m.error || m.status === 'aborted' ? (
+                                <em class="sy-merge-error" title={m.error || undefined}>
+                                  {' '}
+                                  {motivoDeFusion(m, t, locale)}
+                                </em>
+                              ) : null}
                             </span>
                           ),
                         },
@@ -1907,6 +1935,18 @@ function MergeModal({
               ))}
               {problemasDelInforme(informe, t).map((p, i) => (
                 <li key={`p${i}`}>{p}</li>
+              ))}
+            </ul>
+          </InlineHelp>
+        )}
+        {informe && (informe.dead?.length ?? 0) > 0 && (
+          <InlineHelp tone="neutral">
+            <strong>{t('platform.merge.dead.title')}</strong>
+            <ul>
+              {muertasDelInforme(informe, t).map((l, i) => (
+                <li key={`m${i}`}>
+                  <strong>{l.titulo}</strong>: {l.cuantos}. {l.queHacer}
+                </li>
               ))}
             </ul>
           </InlineHelp>

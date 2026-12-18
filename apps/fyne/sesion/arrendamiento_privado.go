@@ -4,6 +4,7 @@ package sesion
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -94,38 +95,96 @@ func namespacesPrivadosUID(scope storage.Scope, staging bool) []string {
 	return append(namespaces, storage.PendingUploadsNamespace)
 }
 
-func contarAmbitoPrivadoUID(scope storage.Scope) (int, error) {
+// diariosAmbitoPrivadoUID son los diarios de esta app donde puede haber trabajo de
+// `product`, para el intermediario de Android. En Android cada app tiene su carpeta, así
+// que los de las demás apps no existen aquí y cuentan como vacíos; lo de cada una lo
+// cuenta y lo borra ella.
+//
+//   - El de Matrix, al contar, solo si el producto sigue en él: lo de uno que ya no lo
+//     usa no se enviará nunca, y para el intermediario no está pendiente, igual que para
+//     pendientesPrivados (diario_matrix_retirado.go). Al desechar, siempre.
+//   - Los de la bóveda directa, sueltos y de un conjunto (diario_boveda.go), solo con
+//     `avisado` (D10) y si el producto la usa (ProductoConDiarioBoveda): al contar, si el
+//     intermediario avisa de ese producto en cualquier salida; al desechar, si el
+//     descarte lo pidió una salida que avisó de él y llegó a cerrarse
+//     (ajustes.MetadatosTrabajoNativo). Uno anterior a D10 no avisa de Drive: contarle
+//     las subidas de Photos dejaría que «Descartar» las borrara sin haber avisado.
+func diariosAmbitoPrivadoUID(product string, avisado, desechar bool) ([]string, error) {
+	var dirs []string
+	if desechar || ProductoConMatrix(product) {
+		dir, err := directorioAlmacen()
+		if err != nil {
+			return nil, err
+		}
+		dirs = append(dirs, dir)
+	}
+	if !avisado || !ProductoConDiarioBoveda(product) {
+		return dirs, nil
+	}
+	boveda, err := directoriosDiarioBoveda()
+	if err != nil {
+		return nil, err
+	}
+	for _, diario := range boveda {
+		if slices.Contains(diario.productos, product) {
+			dirs = append(dirs, diario.ruta)
+		}
+	}
+	return dirs, nil
+}
+
+// contarDiariosUID suma lo de `owner` en esos diarios. Lee solo rutas cifradas; un
+// error es un error, nunca un cero.
+func contarDiariosUID(dirs []string, owner string, namespaces []string) (int, error) {
+	total := 0
+	for _, dir := range dirs {
+		count, err := offline.CountDirectoryOwner(dir, owner, namespaces...)
+		if err != nil {
+			return total, err
+		}
+		total += count
+	}
+	return total, nil
+}
+
+// contarAmbitoPrivadoUID es lo que esta app tiene pendiente de `scope`, para el
+// intermediario de Android: su diario de Matrix y, si el intermediario avisa de ese
+// producto (D10), los de la bóveda. Hasta D10 solo contaba el de Matrix, y las subidas
+// de la bóveda de Photos, PDF, la ofimática, Mail o la app Drive no avisaban al salir
+// desde otra app.
+func contarAmbitoPrivadoUID(scope storage.Scope, avisado bool) (int, error) {
 	if !scope.Valid() {
 		return 0, auth.ErrTrabajoSesion
 	}
-	// Este diario es el de Matrix. Lo de un producto que ya no lo usa no se enviará
-	// nunca: para el intermediario de Android no está pendiente, igual que para
-	// pendientesPrivados (diario_matrix_retirado.go). Desechar sigue borrándolo.
-	if !ProductoConMatrix(scope.Product) {
-		return 0, nil
-	}
-	dir, err := directorioAlmacen()
+	dirs, err := diariosAmbitoPrivadoUID(scope.Product, avisado, false)
 	if err != nil {
 		return 0, err
 	}
 	owner := scope.Tenant + "\x00" + scope.Subject + "\x00" + scope.Product
-	return offline.CountDirectoryOwner(dir, owner, namespacesPrivadosUID(scope, false)...)
+	return contarDiariosUID(dirs, owner, namespacesPrivadosUID(scope, false))
 }
 
-func descartarAmbitoPrivadoUID(ctx context.Context, scope storage.Scope) error {
+// descartarAmbitoPrivadoUID borra lo de `scope` de los diarios de esta app, también lo
+// que guarda de paso, y comprueba que no queda nada. En Android lo llama la propia app
+// al aplicar el descarte que pidió una salida desde otra (ajustes.PrepararAmbito), con
+// `avisado` según lo que esa salida avisó; y al salir ella descartando, con todo, que su
+// propio aviso cuenta sus diarios (pendientesPrivados).
+func descartarAmbitoPrivadoUID(ctx context.Context, scope storage.Scope, avisado bool) error {
 	if !scope.Valid() {
 		return auth.ErrTrabajoSesion
 	}
-	dir, err := directorioAlmacen()
+	dirs, err := diariosAmbitoPrivadoUID(scope.Product, avisado, true)
 	if err != nil {
 		return err
 	}
 	owner := scope.Tenant + "\x00" + scope.Subject + "\x00" + scope.Product
 	namespaces := namespacesPrivadosUID(scope, true)
-	if err := offline.DiscardDirectoryOwnerContext(ctx, dir, owner, namespaces...); err != nil {
-		return err
+	for _, dir := range dirs {
+		if err := offline.DiscardDirectoryOwnerContext(ctx, dir, owner, namespaces...); err != nil {
+			return err
+		}
 	}
-	count, err := offline.CountDirectoryOwner(dir, owner, namespaces...)
+	count, err := contarDiariosUID(dirs, owner, namespaces)
 	if err != nil || count != 0 {
 		return errors.Join(ErrTrabajoPendiente, err)
 	}

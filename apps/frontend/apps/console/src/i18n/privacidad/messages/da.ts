@@ -94,6 +94,10 @@ export const da: AppCatalog<typeof en> = {
     'Kontoen lukkes straks og uigenkaldeligt, og dens login-metoder slettes. Inden for få minutter anonymiseres profilen, og det, andre tjenester gemmer om personen, slettes. Det, personen har oprettet for organisationen (postkasse, filer, begivenheder), forbliver i organisationen.',
   'privacidad.supresion.confirmar': 'Skriv {correo} for at bekræfte',
   'privacidad.supresion.iniciada': 'Sletningen er startet. Den er færdig om få minutter.',
+  'privacidad.supresion.roomsPendiente':
+    'Sletningen er startet. Rooms har ikke bekræftet den endnu.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Personens sessioner i Rooms forbliver åbne, indtil Rooms er tilbage; så lukkes de, og sletningen gøres færdig. Når adgangen skal afbrydes med det samme, så suspender kontoen, før du sletter den.',
   'privacidad.supresion.enCurso': 'Sletningen er i gang.',
   'privacidad.supresion.hecha': 'Kontoen er slettet.',
   'privacidad.supresion.sinCuenta':

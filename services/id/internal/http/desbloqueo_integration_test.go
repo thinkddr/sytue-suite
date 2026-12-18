@@ -717,3 +717,49 @@ func TestLaCuentaSinContrasenaCreaSuClaveConLaPrimeraPasskey(t *testing.T) {
 		t.Fatalf("con contraseña, el aviso ofrece crear la clave con una passkey: %s", aviso)
 	}
 }
+
+// El `auth_age` del relevo es el de la sesión de este navegador, que la base guarda
+// en `created_at` (edadParaElRelevo). La sesión que abre el paso del segundo factor
+// conserva el `auth_time` de su origen (D20): con un SSO de hace tres días y el
+// código de ahora, el relevo la cuenta como recién abierta y no pide otro SSO y otro
+// código. Una sesión que de verdad es de hace tres días sigue contando tres días.
+func TestElRelevoCuentaLaSesionDeEsteNavegador(t *testing.T) {
+	l := newLiveServer(t)
+	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme-relevo", Name: "Acme Relevo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := caOrgUser(t, l, org, "ana-relevo@acme.example")
+	c := l.sesionBorrado(t, u.ID, org.ID, 72*time.Hour, "federated", "mfa")
+	relevo := func() relevoDatos {
+		t.Helper()
+		sum := sha256.Sum256([]byte("verificador-de-prueba-con-longitud-suficiente"))
+		q := url.Values{
+			"client_id": {"sytue-contacts"}, "redirect_uri": {"https://contacts.sytue.eu/contacts/auth/callback"},
+			"response_type": {"code"}, "scope": {"openid"}, "state": {"st"}, "sytue_unlock": {"1"},
+			"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"},
+		}
+		req := httptest.NewRequest(http.MethodGet, "/oauth2/authorize?"+q.Encode(), http.NoBody)
+		req.AddCookie(c)
+		rec := httptest.NewRecorder()
+		l.mux.ServeHTTP(rec, req)
+		m := datosDelRelevo.FindStringSubmatch(rec.Body.String())
+		if rec.Code != http.StatusOK || m == nil {
+			t.Fatalf("relevo: %d %s", rec.Code, rec.Header().Get("Location"))
+		}
+		var datos relevoDatos
+		if err := json.Unmarshal([]byte(m[1]), &datos); err != nil {
+			t.Fatal(err)
+		}
+		return datos
+	}
+	if d := relevo(); d.AuthAge > 120_000 {
+		t.Fatalf("la sesión abierta ahora (auth_time de hace tres días) cuenta %d ms para el relevo", d.AuthAge)
+	}
+	if _, err := l.st.DB().Exec(l.ctx, `UPDATE sessions SET created_at = auth_time WHERE token_hash = $1`, domain.HashToken(c.Value)); err != nil {
+		t.Fatal(err)
+	}
+	if d := relevo(); d.AuthAge < (72 * time.Hour).Milliseconds() {
+		t.Fatalf("una sesión abierta hace tres días cuenta %d ms para el relevo", d.AuthAge)
+	}
+}

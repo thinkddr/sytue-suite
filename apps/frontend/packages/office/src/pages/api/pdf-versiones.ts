@@ -12,17 +12,11 @@
  */
 import type { APIRoute } from 'astro';
 import { DriveClient, bearer } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext, driveBaseUrl } from '../../lib/auth';
 import { listarOAbrir, restaurar } from '../../lib/pdfVersiones';
 
 export const prerender = false;
-
-function sinSesion(): Response {
-  return new Response(JSON.stringify({ error: 'unauthenticated' }), {
-    status: 401,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-  });
-}
 
 async function cliente(ctx: Parameters<APIRoute>[0]): Promise<DriveClient | null> {
   const sesion = await bff.getSession(toBffContext(ctx));
@@ -32,10 +26,10 @@ async function cliente(ctx: Parameters<APIRoute>[0]): Promise<DriveClient | null
 
 export const GET: APIRoute = async (ctx) => {
   const c = await cliente(ctx);
-  return c ? listarOAbrir(new URL(ctx.request.url), c) : sinSesion();
+  return c ? listarOAbrir(new URL(ctx.request.url), c) : respuestaSinSesion();
 };
 
 export const POST: APIRoute = async (ctx) => {
   const c = await cliente(ctx);
-  return c ? restaurar(ctx.request, c) : sinSesion();
+  return c ? restaurar(ctx.request, c) : respuestaSinSesion();
 };

@@ -763,3 +763,22 @@ test('el receptor de correo puede inspeccionar una entrega, y solo eso de más',
   ])
     expect(() => privateServiceRoute(fuera)).toThrow();
 });
+test('Mail pregunta qué envíos de la captura no estaban terminados, con la época y nada más', () => {
+  // Sin esta operación, el núcleo leía en cada sesión los metadatos de todos los envíos
+  // del historial para saber cuáles enseñar en «Del servidor, sin enviar».
+  // VISTO EN ROJO (2026-12-13), sin la operación en la lista: «service_port_rejected».
+  const epoch = '11111111-1111-4111-8111-111111111111';
+  expect(privateServiceRoute('mail.source.unfinished', [epoch])).toEqual([
+    'GET',
+    '/private-storage/migration/' + epoch + '/unfinished-outbound',
+  ]);
+  expect(() => privateServiceRoute('mail.source.unfinished')).toThrow();
+  expect(() => privateServiceRoute('mail.source.unfinished', [epoch, 'otro'])).toThrow();
+  expect(() => privateServiceRoute('mail.source.unfinished', ['no-es-una-época'])).toThrow();
+  expect(() =>
+    privateServiceRoute('mail.source.unfinished', ['00000000-0000-0000-0000-000000000000']),
+  ).toThrow();
+  for (const product of ['notes', 'calendar', 'contacts'] as const)
+    expect(() => privateServiceRoute('mail.source.unfinished', [epoch], product)).toThrow();
+  expect(() => privateServiceRoute('notes.source.unfinished', [epoch], 'notes')).toThrow();
+});

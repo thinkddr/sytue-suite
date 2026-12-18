@@ -13,6 +13,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../../../server/rechazo-de-la-guarda.js';
 import { proxyError, proxyStatus } from '../../../../../../lib/admin.js';
 import { pedirCopia } from '../../../../../../lib/privacidad-api.js';
 
@@ -28,10 +29,7 @@ function json(body: unknown, status = 200): Response {
 export const POST: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx), { roles: ['admin', 'owner'] });
   if (guard instanceof Response) {
-    return json(
-      { error: guard.status === 403 ? 'forbidden' : 'unauthenticated' },
-      guard.status === 403 ? 403 : 401,
-    );
+    return rechazoDeLaGuarda(guard);
   }
   const id = ctx.params.id;
   if (!id) return json({ error: 'bad_request' }, 400);

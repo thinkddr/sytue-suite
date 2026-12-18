@@ -11,6 +11,7 @@
  * aplicando el servicio recurso a recurso.
  */
 import type { APIContext, APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { apiUrl, getApiSession } from '../../lib/bff.js';
 
 export const prerender = false;
@@ -35,7 +36,7 @@ const RUTA_VALIDA = /^[a-z0-9][a-z0-9_-]*(\/[a-zA-Z0-9_-]+)*$/;
 
 async function reenviar(ctx: APIContext): Promise<Response> {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const ruta = (ctx.params.ruta ?? '').replace(/^\/+|\/+$/g, '');
   if (!RUTA_VALIDA.test(ruta)) return json({ error: 'bad_path' }, 400);

@@ -288,6 +288,13 @@ func classifySourceMigrationPieces(service string, pieces []string, query url.Va
 		var err error
 		out, err = classifySourceOpen(service, pieces[0], pieces[2], pieces[3], out)
 		return out, query, err
+	case len(pieces) == 2 && pieces[1] == "unfinished-outbound" && service == "mail":
+		// Qué envíos de la captura no estaban terminados (services/mail,
+		// privateStorageUnfinishedOutbound): sin ella «Del servidor, sin enviar» lee los
+		// metadatos de todos, en cada sesión. Solo de Mail: los demás no tienen cola.
+		out.Operation = "mail.source.unfinished"
+		out.Arguments = []string{pieces[0]}
+		return out, query, nil
 	default:
 		return out, query, webport.ErrRejected
 	}

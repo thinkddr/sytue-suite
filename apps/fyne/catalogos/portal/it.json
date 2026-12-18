@@ -173,6 +173,8 @@
   "devices.platform.thunderbird.body": "Si configura da solo con il tuo indirizzo; calendario e contatti si aggiungono dopo.",
   "devices.platform.thunderbird.note": "Windows, Mac o Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Accedi di nuovo",
+  "devices.reauth.body": "Così si crea una nuova password per app, ed è possibile solo nei cinque minuti successivi all’accesso. Accedi di nuovo e riprova.",
   "devices.retry": "Riprova",
   "devices.step1.description": "Scegline uno. Se ne hai più di uno, ripeti la procedura per ciascuno.",
   "devices.step1.heading": "Dove vuoi il tuo account Sytue?",

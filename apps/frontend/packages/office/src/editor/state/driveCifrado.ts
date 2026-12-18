@@ -73,9 +73,11 @@ export const FORMATO_POR_EXTENSION: Readonly<Record<string, ExportFormat>> = {
 /**
  * Por qué no se pudo guardar en el Drive de la bóveda: `entrar`, volver a entrar
  * para desbloquearlo; `pendiente`, Drive aún no ha terminado de pasar a la bóveda;
- * `formato`, el fichero anclado no tiene ida y vuelta; `fallo`, cualquier otra cosa.
+ * `formato`, el fichero anclado no tiene ida y vuelta; `fusion`, la organización se
+ * está fusionando y la bóveda no admite escrituras hasta que acabe (no es un fallo);
+ * `fallo`, cualquier otra cosa.
  */
-export type MotivoDriveCifrado = 'entrar' | 'pendiente' | 'formato' | 'fallo';
+export type MotivoDriveCifrado = 'entrar' | 'pendiente' | 'formato' | 'fusion' | 'fallo';
 
 /** El fichero anclado no se puede reescribir con su formato. */
 export class FormatoSinVuelta extends Error {
@@ -88,7 +90,13 @@ export class FormatoSinVuelta extends Error {
 export function motivoDriveCifrado(error: unknown): MotivoDriveCifrado {
   if (error instanceof FormatoSinVuelta) return 'formato';
   const motivo = consumerPrivateDriveFailure(error);
-  return motivo === 'signin' ? 'entrar' : motivo === 'pending' ? 'pendiente' : 'fallo';
+  return motivo === 'signin'
+    ? 'entrar'
+    : motivo === 'pending'
+      ? 'pendiente'
+      : motivo === 'merging'
+        ? 'fusion'
+        : 'fallo';
 }
 
 /** Lo que guardar usa del repositorio de Drive de la bóveda. */

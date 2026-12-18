@@ -271,10 +271,17 @@ func (r *Repository) resolverAjenoBloqueado(ctx context.Context, s storage.Atomi
 // retira, o lo deja como está si el relevo no contesta (y entonces devuelve el
 // error). Lo que el relevo contesta y no se puede arreglar desde aquí se retira
 // como «dudoso»: nunca queda una fila atascada para siempre.
+//
+// Lo que ya salió se retira con su registro («salió») y su MIME, no en silencio.
+// Mientras el relevo no contestaba, la fila estaba en «No saldrán» como «se está
+// cancelando», y otro dispositivo con el trabajo pudo enviarlo entretanto. La bóveda
+// no lee lo enviado de ese catálogo: retirarla sin más la hacía desaparecer de la
+// lista que prometía cancelarla, y quien lo diera por no enviado lo escribiría otra
+// vez.
 func (r *Repository) cancelarAjeno(ctx context.Context, work *outboundIntent) error {
 	// Un recibo final ya guardado no cambia: lo que salió, salió.
 	if work.Receipt != nil && work.Receipt.Accepted() {
-		return r.retirarAjeno(work, "")
+		return r.retirarAjeno(work, api.MotivoSaltadoSalio)
 	}
 	if err := r.cfg.AuthorizeSubmission(ctx); err != nil {
 		return err
@@ -297,7 +304,7 @@ func (r *Repository) cancelarAjeno(ctx context.Context, work *outboundIntent) er
 		case receipt.Canceled:
 			return r.retirarAjeno(work, r.motivoCancelado(work))
 		case receipt.Accepted():
-			return r.retirarAjeno(work, "")
+			return r.retirarAjeno(work, api.MotivoSaltadoSalio)
 		case receipt.Generation <= 0 || !soloListoOFallido(receipt.States):
 			// Alguien ya lo está enviando, o lo envió a una parte: puede que haya salido.
 			return r.retirarAjeno(work, api.MotivoSaltadoDudoso)
@@ -503,8 +510,9 @@ func clasificarRelevo(err error) claseRelevo {
 
 // retirarAjeno retira la fila: primero el registro (si hay motivo), después la
 // fila. Con registro, el MIME preparado se queda (es la única copia accesible);
-// sin él no lo va a ver nadie y se borra. Un registro que ya existe no se
-// reescribe: su motivo se decidió cuando se canceló.
+// sin él no lo va a ver nadie y se borra. Sin motivo solo se retira lo que otro
+// canceló (motivoCancelado): no salió, que es lo que se había dicho de él. Un
+// registro que ya existe no se reescribe: su motivo se decidió cuando se canceló.
 func (r *Repository) retirarAjeno(work *outboundIntent, motivo string) error {
 	owner := r.outboundOwner()
 	op := work.Attempt.Operation

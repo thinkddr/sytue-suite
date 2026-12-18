@@ -14,6 +14,7 @@
  */
 import type { APIRoute } from 'astro';
 import type { DriveResource } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 import { toResource, type RawNode } from '../../lib/nodes';
 
@@ -36,7 +37,7 @@ export const GET: APIRoute = async (ctx) => {
   const suffix = qs.toString() ? `?${qs}` : '';
 
   const res = await driveFetch(ctx, `/api/v1/recent${suffix}`);
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'recent_failed' }, res.status >= 500 ? 502 : res.status);
   const body = (await res.json()) as { items?: RawNode[]; next_cursor?: string };
   const items: DriveResource[] = (body.items ?? []).map(toResource);

@@ -13,6 +13,7 @@
  * token de la sesión httpOnly va server-side (driveFetch); NUNCA llega al cliente.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 
 export const prerender = false;
@@ -55,7 +56,7 @@ export const POST: APIRoute = async (ctx) => {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: `${op}_failed` }, res.status >= 500 ? 502 : res.status);
   // Reenvía el JSON de contadores del servicio (moved_*/trashed_*) tal cual.
   const text = await res.text();

@@ -46,6 +46,40 @@ export const en = {
   'gestion.bajas.restaurada': '{name} restored',
   'gestion.bajas.reactivar': 'It is suspended: reactivate it in the directory to give access back.',
   'gestion.bajas.fallo': 'The account could not be restored',
+  'gestion.retenidas.titulo': 'Apps held for people who left',
+  'gestion.retenidas.ayuda':
+    'When someone moved an app to their private vault, the server copy of their data in it was frozen. If they are no longer here to release it, you can return it to the data on the server. Mail is never released from here.',
+  'gestion.retenidas.personales':
+    '{drive} and {hub} belong to the person: they can only be released here once the account can no longer come back.',
+  'gestion.retenidas.situacion.former_member': 'No longer a member',
+  'gestion.retenidas.situacion.deleted': 'Account deleted',
+  'gestion.retenidas.situacion.erasing': 'Account being deleted',
+  'gestion.retenidas.situacion.closed': 'Account closed',
+  'gestion.retenidas.situacion.restorable': 'Closed, can still be restored',
+  'gestion.retenidas.situacion.unknown': 'Unknown account',
+  'gestion.retenidas.desde': 'frozen since {when}',
+  'gestion.retenidas.noSoltable': 'cannot be released from here',
+  'gestion.retenidas.salio': 'Left the organisation {when}.',
+  'gestion.retenidas.salioAntes': 'Left the organisation before {date}.',
+  'gestion.retenidas.gracia':
+    'If they come back before {date}, they find their apps as they left them. Releasing now does not wait for that day and cannot be undone.',
+  'gestion.retenidas.soltar': 'Release',
+  'gestion.retenidas.confirmarTitulo': 'Return the apps of {name} to the server data?',
+  'gestion.retenidas.confirmar':
+    'They go back to the data on the server as it was when it was frozen: {products}. The person is notified if their account is still open and they belong to another organisation.',
+  'gestion.retenidas.entiendo':
+    'I understand that anything written only in the vault after the freeze is lost',
+  'gestion.retenidas.resultado.released': 'Back to the server data: {products}',
+  'gestion.retenidas.resultado.stale':
+    'Changed since the list was loaded; nothing was done: {products}',
+  'gestion.retenidas.resultado.not_releasable': 'Cannot be released for this account: {products}',
+  'gestion.retenidas.resultado.merging':
+    'The organisation is being merged; nothing was released. Try again once it has finished: {products}',
+  'gestion.retenidas.resultado.error': 'Could not be released; try again: {products}',
+  'gestion.retenidas.nada': 'This person no longer has anything held here',
+  'gestion.retenidas.esMiembro': 'They are a member again: only they can release their apps',
+  'gestion.retenidas.fallo':
+    'The release did not finish: check the list to see what is still held.',
   'gestion.directorio.exportar': 'Export CSV',
   'gestion.dispositivos.buscar': 'Search person, device or IP',
   'gestion.dispositivos.confianza': 'Filter by trust',
@@ -80,6 +114,8 @@ export const en = {
   'gestion.lote.codigo.deleted': 'the account is closed',
   'gestion.lote.codigo.last_owner': "they are the organisation's last owner",
   'gestion.lote.codigo.last_admin': "they are the organisation's last administrator",
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'Rooms did not confirm it; nothing changed, try again when Rooms is back',
   'gestion.lote.codigo.error': 'unexpected error; try again',
   'gestion.lote.seleccionarVisibles': 'Select all visible ({count})',
   'gestion.lote.recortado':

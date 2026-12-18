@@ -445,6 +445,7 @@ type privateShutdown struct {
 	works     []offline.PrivateWork
 	committed bool
 	native    *ajustes.TrabajoNativo
+	cierre    *ajustes.CierreNativo
 	scopes    []storage.Scope
 	discard   bool
 }
@@ -522,10 +523,20 @@ func (s *Suite) salirProtegidoConTestigo(ctx context.Context, discard bool, witn
 	if err := s.revocarCierrePrivado(ctx, witness, identity); err != nil {
 		return err
 	}
+	// En Android, el descarte se pide al intermediario ahora y no al preparar: una
+	// revocación fallida abandona la salida con la sesión abierta, y un aviso de descarte
+	// pedido antes no se puede anular (la primera operación de cualquier app de la cuenta
+	// lo aplicaría). El intermediario no deja borrar la sesión sin él.
+	if err := shutdown.cierre.Desechar(ctx); err != nil {
+		if errors.Is(err, ajustes.ErrTrabajoNativoPendiente) {
+			return errors.Join(ErrTrabajoPendiente, err)
+		}
+		return err
+	}
 	if err := s.Sesion.LogoutConTestigoConLimpieza(ctx, s.almacen, witness, func() error {
 		if discard && shutdown.native != nil {
 			for _, scope := range shutdown.scopes {
-				if err := descartarAmbitoPrivadoUID(ctx, scope); err != nil {
+				if err := descartarAmbitoPrivadoUID(ctx, scope, true); err != nil {
 					return err
 				}
 			}
@@ -583,11 +594,15 @@ func (shutdown *privateShutdown) prepare(ctx context.Context) (func(), error) {
 	}
 	shutdown.native = control
 	shutdown.scopes = shutdown.ambitosPropios()
-	release, err := control.PrepararCierre(ctx, shutdown.scopes, metadatosPrivadosUID(), shutdown.discard)
+	cierre, err := control.PrepararCierre(ctx, shutdown.scopes, metadatosPrivadosUID(), shutdown.discard)
 	if errors.Is(err, ajustes.ErrTrabajoNativoPendiente) {
 		return nil, errors.Join(ErrTrabajoPendiente, err)
 	}
-	return release, err
+	if err != nil {
+		return nil, err
+	}
+	shutdown.cierre = cierre
+	return cierre.Soltar, nil
 }
 
 func (shutdown *privateShutdown) ambitosPropios() []storage.Scope {

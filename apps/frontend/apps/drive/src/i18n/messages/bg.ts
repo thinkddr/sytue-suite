@@ -246,6 +246,7 @@ export const bg: AppCatalog<typeof en> = {
   'files.loadMore': 'Зареждане на още',
   'files.loadMoreFailed': 'Не можаха да бъдат заредени още файлове.',
   'files.retry': 'Опитайте отново',
+  'files.waiting.hide': 'Скриване',
   'files.refresh': 'Опресняване',
   'files.cancel': 'Отказ',
   'files.create': 'Създаване',

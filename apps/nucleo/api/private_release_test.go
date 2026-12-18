@@ -16,7 +16,7 @@ func TestSoltarFuentePrivadaPideLaEpocaVistaConConfirmacion(t *testing.T) {
 	scope := storage.Scope{Tenant: "acme", Subject: "alice", Product: "notes"}
 	const epoch = "12345678-1234-4234-8234-123456789abc"
 	now := time.Now()
-	mode, answer := "frozen", http.StatusOK
+	mode, answer, code := "frozen", http.StatusOK, ""
 	var released []map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if storage.ValidateRequestScope(r.Header, scope) != nil {
@@ -40,6 +40,9 @@ func TestSoltarFuentePrivadaPideLaEpocaVistaConConfirmacion(t *testing.T) {
 			case http.StatusConflict:
 				w.WriteHeader(answer)
 				_, _ = w.Write([]byte(`{"error":{"code":"private_storage_release_stale"}}`))
+			case http.StatusServiceUnavailable:
+				w.WriteHeader(answer)
+				_, _ = w.Write([]byte(`{"error":{"code":"` + code + `"}}`))
 			default:
 				_, _ = w.Write([]byte(`{"mode":"legacy","released_epoch":"` + epoch + `"}`))
 			}
@@ -56,6 +59,20 @@ func TestSoltarFuentePrivadaPideLaEpocaVistaConConfirmacion(t *testing.T) {
 	answer = http.StatusConflict
 	if err := SoltarFuentePrivada(t.Context(), server.URL, nil, scope, epoch); !errors.Is(err, ErrFuenteCambiada) {
 		t.Fatal("época vieja:", err)
+	}
+	// Una fusión tiene cerrada la organización: su propio error, que la app dice como
+	// «se está fusionando», no como un fallo. Otro 503 sigue siendo el fallo de siempre.
+	// VISTO EN ROJO (2026-12-13) sin traducir el 503: «fusión en curso: HTTP 503
+	// Service Unavailable en …/api/v1/private-storage/migration/release»; y tomando
+	// cualquier 503 por una fusión: «un 503 cualquiera no es una fusión: api: se está
+	// fusionando la organización».
+	answer, code = http.StatusServiceUnavailable, "private_storage_admission_closed"
+	if err := SoltarFuentePrivada(t.Context(), server.URL, nil, scope, epoch); !errors.Is(err, ErrFusionEnCurso) {
+		t.Fatal("fusión en curso:", err)
+	}
+	answer, code = http.StatusServiceUnavailable, "unavailable"
+	if err := SoltarFuentePrivada(t.Context(), server.URL, nil, scope, epoch); err == nil || errors.Is(err, ErrFusionEnCurso) {
+		t.Fatal("un 503 cualquiera no es una fusión:", err)
 	}
 	answer = http.StatusOK
 	if err := SoltarFuentePrivada(t.Context(), server.URL, nil, scope, epoch); err != nil {

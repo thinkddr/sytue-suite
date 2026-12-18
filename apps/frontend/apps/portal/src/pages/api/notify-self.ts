@@ -14,6 +14,7 @@
  */
 import type { APIRoute } from 'astro';
 import type { NewNotification } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/auth';
 import { hubClient } from '../../lib/hub';
 
@@ -35,7 +36,7 @@ export const POST: APIRoute = async (ctx) => {
   if (!import.meta.env.DEV) return json({ error: 'not_found' }, 404);
 
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const raw = (await ctx.request.json().catch(() => ({}))) as Record<string, unknown>;
   const notif: NewNotification = {

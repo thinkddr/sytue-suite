@@ -279,6 +279,28 @@ type Config struct {
 	// suscripción de pago, y no relaja ninguna otra guarda: cifrado, SMTP y
 	// TLS siguen exigiéndose igual que en la suite de pago.
 	SelfHosted bool
+	// ReleaseDepartedSources deja a Sytue ID SOLTAR las fuentes de quien se va
+	// (D6, SYTUE_ID_RELEASE_DEPARTED_SOURCES) por cualquiera de sus tres vías: el
+	// barrido (BarrerFuentesDeBajas), la purga de un tenant y el «soltar» de la
+	// consola. Apagado por defecto: el barrido cuenta y lo escribe en el log
+	// (modo=contar_salvo_supresiones), la consola lista sin dejar marcar nada (409
+	// retained_source_release_disabled al POST) y la purga no suelta nada, para
+	// revisar los recuentos de producción antes de que se suelte nada («medir
+	// antes de tocar»).
+	//
+	// Salvo la suelta de una supresión RGPD (merge.SueltaSinInterruptor,
+	// 2026-12-13), que no lo espera: es una petición legal de la persona, que no
+	// vuelve, y con él apagado sus fuentes congeladas se quedaban ahí con la
+	// supresión dada por terminada. La hacen BarrerCuentasBorradas, antes de darla
+	// por terminada, y el barrido, con las que ya lo estaban; respeta las
+	// retenciones legales.
+	//
+	// No gobierna el borrado de lo muerto (D2, tanda 2), que no suelta nada: la
+	// purga del tenant y la baja propia o la supresión RGPD borran las capturas
+	// que ya no lee nadie con el interruptor encendido o apagado
+	// (lo_muerto_de_bajas.go). Solo el borrado que va justo después de una suelta
+	// depende de él, porque sin él no hay suelta (la de una supresión, tampoco).
+	ReleaseDepartedSources bool
 	// SignupEnabled publica el alta autoservicio (`/signup`): cuentas personales
 	// gratuitas, con 5 GB, sin organización propia. Apagado, la página no existe
 	// y el enlace desaparece del login; las cuentas ya creadas siguen entrando.
@@ -397,6 +419,7 @@ func Load() (Config, error) {
 		TenantDNSProxied:        l.GetBoolDefault("TENANT_DNS_PROXIED", true),
 		RequirePaidSubscription: l.GetBoolDefault("REQUIRE_PAID_SUBSCRIPTION", base.Env.IsProd()),
 		SelfHosted:              l.GetBoolDefault("SELF_HOSTED", false),
+		ReleaseDepartedSources:  l.GetBoolDefault("RELEASE_DEPARTED_SOURCES", false),
 		SignupEnabled:           l.GetBoolDefault("SIGNUP_ENABLED", true),
 		SignupCaptchaEnabled:    l.GetBoolDefault("SIGNUP_CAPTCHA_ENABLED", true),
 		LoginCaptchaEnabled:     l.GetBoolDefault("LOGIN_CAPTCHA_ENABLED", true),

@@ -8,7 +8,9 @@ import {
   startStorageConsent,
   upstreamStatus,
 } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, driveFetch, integrationsBaseUrl, toBffContext } from '../../lib/auth';
+import { rechazoDeLaPuerta } from '../../lib/puerta-almacenamiento-externo';
 
 export const prerender = false;
 
@@ -21,12 +23,14 @@ function json(body: unknown, status = 200): Response {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   // La misma puerta de permisos (owner/admin) que Drive y Hub. `available` NO se
   // exige: solo dice si hay KEK para sellar secretos, y Google Drive, OneDrive y
   // Dropbox no guardan ninguno aquí (la credencial vive en la pasarela).
-  const access = await driveFetch(ctx, '/api/v1/storage/external');
-  if (!access?.ok) return json({ error: 'forbidden' }, access?.status === 401 ? 401 : 403);
+  // Sin sesión o con el token revocado, el 401 de la suite; sin permiso, el 403 (ver
+  // `rechazoDeLaPuerta`).
+  const rechazo = rechazoDeLaPuerta(await driveFetch(ctx, '/api/v1/storage/external'));
+  if (rechazo) return rechazo;
   const body = (await ctx.request.json().catch(() => null)) as {
     kind?: unknown;
     instance_id?: unknown;

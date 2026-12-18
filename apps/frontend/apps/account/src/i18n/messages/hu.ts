@@ -88,12 +88,24 @@ export const hu: AppCatalog<typeof en> = {
     'Az új jelszó nem felel meg a követelményeknek. Nézze át a listát, és próbálja újra.',
   'security.mfa.not_verified': 'A kód vagy a jelszó nem helyes.',
   'security.mfa.already_on':
-    'A kétlépcsős ellenőrzés már be van kapcsolva. Kapcsolja ki, mielőtt újra beállítja.',
+    'A hitelesítő alkalmazás már be van kapcsolva. Kapcsolja ki, mielőtt újra beállítja.',
   'security.mfa.code_wrong': 'Ez a kód nem helyes. Ellenőrizze az eszköz óráját, és próbálja újra.',
   'security.mfa.no_setup': 'Nincs folyamatban beállítás. Kezdje elölről.',
-  'security.mfa.not_on': 'A kétlépcsős ellenőrzés nincs bekapcsolva.',
-  'security.passkeys.only_factor':
-    'Ez a hozzáférési kulcs az egyetlen módja a kétlépcsős ellenőrzés teljesítésének. Előbb állítson be egy hitelesítő alkalmazást, vagy kapcsolja ki a kétlépcsős ellenőrzést.',
+  'security.mfa.not_on': 'A hitelesítő alkalmazás nincs bekapcsolva.',
+  'security.session_expired': 'A munkamenete lejárt. A folytatáshoz jelentkezzen be újra.',
+  'security.passkeys.only_way_in':
+    'A fiókjához nincs jelszó, ezért ez a hozzáférési kulcs az egyetlen módja a bejelentkezésnek. Mielőtt eltávolítja, adjon hozzá egy másik hozzáférési kulcsot.',
+  'security.mfa.required_by_org':
+    'A szervezete megköveteli a kétlépcsős ellenőrzést, ezért mindig maradnia kell egy módnak a teljesítésére: a hitelesítő alkalmazásnak vagy egy hozzáférési kulcsnak.',
+  'security.passkeys.last_unlocks':
+    'Ha éppen ez a kulcs nyitja meg a titkosított adatait, azok nem nyílnak meg többé azokon az eszközökön, ahol még nincsenek megnyitva.',
+  'security.passkeys.remove_last_confirm':
+    'Többé nem tud bejelentkezni ezzel: {name}. Ez az utolsó hozzáférési kulcsa, és nem használ hitelesítő alkalmazást, ezért a kétlépcsős ellenőrzés kikapcsol, és ismét a jelszó egyedül is megnyitja a fiókot.',
+  'security.mfa.passkeys_off_hint':
+    'A kikapcsolásához távolítsa el lent a hozzáférési kulcsait. Ha egy sem marad, ismét a jelszó egyedül is megnyitja a fiókot.',
+  'security.mfa.disable_app_title': 'Eltávolítja a hitelesítő alkalmazást?',
+  'security.mfa.disable_warning_passkeys':
+    'A helyreállítási kódok érvényüket vesztik. A kétlépcsős ellenőrzés a hozzáférési kulcsaival bekapcsolva marad. Azokhoz a műveletekhez, amelyekhez meg kell erősítenie, hogy Ön az, például a fiók törléséhez, olyan kulcsra lesz szüksége, amely PIN-kódot, ujjlenyomatot vagy arcot kér.',
   'security.password.title': 'Jelszó',
   'security.password.warning': 'A módosítás mindenhol kijelentkezteti, itt is.',
   'security.password.current': 'Jelenlegi jelszó',
@@ -115,6 +127,8 @@ export const hu: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Ehhez a művelethez kétlépcsős azonosítás szükséges. Állítsd be alább, majd jelentkezz be újra.',
   'security.mfa.on': 'Bekapcsolva. Bejelentkezéskor kódot kérünk.',
+  'security.mfa.on_passkeys':
+    'Bekapcsolva a hozzáférési kulcsaival. Hitelesítő alkalmazást is beállíthat.',
   'security.mfa.enable': 'Beállítás',
   'security.mfa.scan': 'Olvassa be ezt a hitelesítő alkalmazással.',
   'security.mfa.qr_alt': 'QR-kód a kétlépcsős ellenőrzés beállításához',
@@ -133,6 +147,8 @@ export const hu: AppCatalog<typeof en> = {
   'security.codes.saved': 'Elmentettem őket',
   'security.codes.regenerate_confirm':
     'A jelenlegi helyreállítási kódjaid azonnal érvényüket vesztik, a kinyomtatottak és mentettek is.',
+  'security.codes.replaced':
+    'Ezek felváltják a korábbi helyreállítási kódjaidat: a régiek már nem érvényesek, a kinyomtatottak és mentettek sem.',
   'security.mfa.step.need': 'Mielőtt elkezdené',
   'security.mfa.step.need.heading': 'Amire szüksége lesz',
   'security.mfa.step.need.desc':
@@ -200,6 +216,8 @@ export const hu: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Kimásoltam',
   'app_passwords.never_used': 'Soha nem használt',
   'app_passwords.last_used': 'Utoljára használva: {date}',
+  'app_passwords.reautenticar':
+    'Alkalmazásjelszót csak a bejelentkezést követő öt percen belül lehet létrehozni. Jelentkezzen be újra, és próbálja meg még egyszer.',
   'profile.apple': 'Mail és Naptár beállítása Apple-eszközökön',
   'profile.apple.hint': 'Letölt egy konfigurációs profilt iPhone-ra, iPadre és Macre.',
   'security.passkeys.hint':
@@ -215,6 +233,9 @@ export const hu: AppCatalog<typeof en> = {
     'Hozzáférési kulcsot csak a bejelentkezést követő öt percen belül lehet hozzáadni vagy eltávolítani. Jelentkezzen be újra, és próbálja meg még egyszer.',
   'security.passkeys.sin_prf':
     'A hozzáférési kulcs hozzáadva. Be lehet vele jelentkezni, de a titkosított adatait nem tudja megnyitni: ez a hitelesítő vagy ez a böngésző nem támogatja. Adjon hozzá egy másikat; ennek az eszköznek a kulcsa általában megfelel.',
+  'security.passkeys.codes':
+    'Az első hozzáférési kulcsához helyreállítási kódok tartoznak. Ha elveszíti a hozzáférési kulcsait, írja be valamelyiküket, amikor a Sytue ID arra kéri, hogy igazolja a személyazonosságát. A titkosított adatait nem oldják fel.',
+  'security.passkeys.codes.continue': 'Tovább',
   'plan.title': 'Csomag és tárhely',
   'plan.loading': 'A csomag betöltése…',
   'plan.free': 'Ingyenes csomag',

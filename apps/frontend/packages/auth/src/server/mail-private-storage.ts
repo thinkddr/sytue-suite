@@ -59,7 +59,9 @@ export function rutaMailPrivado(options: PrivateRouteOptions): APIRoute {
         parts[0] === 'migration' &&
         isMigrationEpoch(parts[1]) &&
         parts.length === 3 &&
-        parts[2] === 'rows'
+        // `unfinished-outbound` dice qué envíos de la captura no estaban terminados, para
+        // que la web no relea en cada sesión los metadatos de todo el historial de envíos.
+        (parts[2] === 'rows' || parts[2] === 'unfinished-outbound')
       ) {
         if (method !== 'GET') return fail(405, 'method_not_allowed');
       } else if (

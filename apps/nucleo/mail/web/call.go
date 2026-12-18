@@ -674,8 +674,9 @@ func invokeScheduledAndRetained(ctx context.Context, r *privateMail.Repository, 
 		value, err := r.PrepareRetainedOutbound(ctx, input.ID, input.Consent)
 		return value, nil, err
 	case "retained.outbound.discard":
-		// Quitarlo de «Del servidor, sin enviar» en este dispositivo: no se envía, y el
-		// aviso al cargar deja de contarlo.
+		// Quitarlo de «Del servidor, sin enviar» en todos los dispositivos (se cancela en
+		// el relevo): no se envía, y el aviso al cargar deja de contarlo. Lo que ya se
+		// pidió enviar no se quita (motivo envio_empezado): está en «Programados».
 		input, err := parameters[struct {
 			ID string `json:"id"`
 		}](call.Params)

@@ -13,7 +13,11 @@ import { migrationSourceFixture } from '../matrix/private-drive-migration-fixtur
 import { driveItemKind, json } from '../matrix/private-drive-codec.js';
 import { digest } from '../matrix/storage-file-codec.js';
 import { encodeStorageJSON, storageJSONBytes } from '../matrix/storage.js';
-import { createPrivateDriveGate, type PrivateDriveSource } from './drive.js';
+import {
+  consumerPrivateDriveFailure,
+  createPrivateDriveGate,
+  type PrivateDriveSource,
+} from './drive.js';
 import { PqVault } from './pq-vault.js';
 import { createHarness, createMockCore } from './pq-vault-fixture.js';
 
@@ -103,7 +107,9 @@ async function bench() {
       await gate.host.close(vault);
       await vault.closeAndDrain();
     };
-    return { vault, open, close };
+    /** Lo que ve la app: la sesión de la puerta, con lo que sigue esperando. */
+    const session = () => gate.current(vault);
+    return { vault, open, close, session };
   };
   /** Las filas de Drive con más de una cabeza en la bóveda. */
   const duplicated = async () => {
@@ -211,5 +217,88 @@ test('los turnos exclusivos de la bóveda que se solapan esperan su turno, sin b
   ]);
   expect(order).toEqual(['first', 'second']);
   expect(third).toBe('third');
+  await c.close();
+});
+
+// Con Drive ya abierto, una fusión cierra la organización: services/drive contesta el
+// 503 de la valla a cualquier escritura en la bóveda (los registros), aunque los bloques
+// cifrados sí suben. Crear, renombrar, borrar y subir fallan con `merging`, que las apps
+// consumidoras reconocen como tal (`consumerPrivateDriveFailure`) y no como un fallo
+// suyo. Y la subida que choca no se pierde: queda en el diario de la bóveda y, cuando la
+// fusión acaba, reanudarla la publica sin volver a elegir el fichero.
+//
+// VISTO EN ROJO (2026-12-14), sin `fusionEnCurso` en `consumerPrivateDriveFailure`:
+// «- "motivo": "merging", + "motivo": "failed"» ya en la primera escritura (`crear`).
+test('con Drive abierto, una fusión para cada escritura como `merging` y la subida espera en el diario', async () => {
+  const b = await bench();
+  const c = await b.client();
+  const drive = await c.open();
+  b.server.setAdmissionClosed(true);
+  const escrituras: [string, Promise<unknown>][] = [
+    ['crear', drive.createFolder(root, 'Nueva')],
+    ['subir', drive.upload(root, 'acta.txt', 'text/plain', new Blob(['acta de la junta']))],
+    ['renombrar', drive.rename('file', files[0]!.id, 'otro.bin')],
+    ['borrar', drive.delete('file', files[1]!.id)],
+  ];
+  for (const [que, escritura] of escrituras) {
+    const fallo = await escritura.then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect({ que, motivo: consumerPrivateDriveFailure(fallo) }).toEqual({ que, motivo: 'merging' });
+  }
+  expect((await drive.children(root)).files.map((f) => f.name)).toEqual([
+    'f0.bin',
+    'f1.bin',
+    'f2.bin',
+  ]);
+  b.server.setAdmissionClosed(false);
+  await drive.resumeUploads();
+  expect((await drive.children(root)).files.map((f) => f.name)).toEqual([
+    'acta.txt',
+    'f0.bin',
+    'f1.bin',
+    'f2.bin',
+  ]);
+  await c.close();
+});
+
+// Reanudar devolvía lo que no terminaba y nadie lo miraba: con la fusión en curso la
+// subida seguía en el diario sin que la app pudiera decir qué esperaba, y un fallo de
+// otra clase dejaba `uploadFailed` en falso, sin rojo. Ahora la sesión dice qué sigue
+// en el diario y por qué; la fusión no es un fallo y lo demás sí, con su nombre.
+//
+// Con su tamaño: el nombre no lleva la carpeta, y la app lo necesita para no tomar por
+// la misma dos subidas que solo se llaman igual.
+//
+// VISTO EN ROJO (2026-12-14), con `resume` sin mirar `failed`: `pendientes` llegaba
+// `undefined` en la primera reanudación y, sin mirar eso, el fallo que no es la fusión
+// dejaba «uploadFailed — Expected: true, Received: false». Y sin pasar el tamaño a
+// `pendientes`: «expect(received).toEqual(expected)» sin el `tamano: 16`.
+test('reanudar con la fusión en curso dice qué sigue esperando sin rojo; otro fallo, en rojo y con su nombre', async () => {
+  const b = await bench();
+  const c = await b.client();
+  const drive = await c.open();
+  b.server.setAdmissionClosed(true);
+  await expect(
+    drive.upload(root, 'acta.txt', 'text/plain', new Blob(['acta de la junta'])),
+  ).rejects.toThrow();
+  const sesion = c.session();
+  await sesion.resume();
+  expect(sesion.pendientes).toEqual([{ nombre: 'acta.txt', tamano: 16, fusion: true }]);
+  expect(sesion.uploadFailed).toBe(false);
+
+  b.server.setAdmissionClosed(false);
+  b.failAt(1);
+  await sesion.resume();
+  expect(sesion.pendientes).toEqual([{ nombre: 'acta.txt', tamano: 16, fusion: false }]);
+  expect(sesion.uploadFailed).toBe(true);
+
+  // Nada se perdió por el camino: sin fallos, la misma entrada del diario se publica.
+  b.failAt(-1);
+  await sesion.resume();
+  expect(sesion.pendientes).toEqual([]);
+  expect(sesion.uploadFailed).toBe(false);
+  expect((await drive.children(root)).files.map((f) => f.name)).toContain('acta.txt');
   await c.close();
 });

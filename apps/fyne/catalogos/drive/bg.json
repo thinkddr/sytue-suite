@@ -240,6 +240,7 @@
   "files.viewGrid": "Изглед като мрежа",
   "files.viewLabel": "Изглед на файловете",
   "files.viewList": "Изглед като списък",
+  "files.waiting.hide": "Скриване",
   "files.zip.failed": "ZIP файлът не можа да бъде подготвен.",
   "files.zip.tooLarge": "Избраното надхвърля 512 MB и не се побира в ZIP, подготвен в браузъра. Може да се изтегли на части.",
   "label.applied": "Класифициран като „{name}“.",

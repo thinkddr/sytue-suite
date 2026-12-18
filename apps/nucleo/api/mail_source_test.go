@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
@@ -154,5 +155,33 @@ func TestPrivateMailFacadeCannotReopenTheRetainedSource(t *testing.T) {
 	}
 	if calls != 0 {
 		t.Fatal("private facade reached original source server")
+	}
+}
+
+// El cliente pide lo que no estaba terminado en la ruta de la época, con el ámbito, y
+// no da por buena una respuesta de otra época: quien la pide leería solo esas filas de
+// una captura que no es la suya.
+//
+// VISTO EN ROJO (2026-12-13), sin Validate: «se aceptó una respuesta de otra época».
+func TestMailSinTerminarEsDeLaEpocaPedida(t *testing.T) {
+	scope := storage.Scope{Tenant: "acme", Subject: "alice", Product: "mail"}
+	const epoch = "12345678-1234-1234-1234-123456789abc"
+	respuesta := model.EnviosSinTerminar{Epoch: epoch, Total: 5000, IDs: []string{"a", "b"}}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got, err := storage.DecodeScopeHeader(r.Header.Get(storage.ScopeHeader))
+		if err != nil || got != scope || r.Method != http.MethodGet || r.URL.Path != "/api/v1/private-storage/migration/"+epoch+"/unfinished-outbound" {
+			t.Error("petición", r.Method, r.URL.Path, got, err)
+		}
+		_ = json.NewEncoder(w).Encode(respuesta)
+	}))
+	defer server.Close()
+	client := NewMail(server.URL, &sesionFalsa{tokens: []string{"synthetic"}}, server.Client())
+	value, err := client.PrivateStorageUnfinishedOutbound(t.Context(), scope, epoch)
+	if err != nil || value.Total != 5000 || len(value.IDs) != 2 {
+		t.Fatal(value, err)
+	}
+	respuesta.Epoch = "87654321-1234-1234-1234-123456789abc"
+	if _, err := client.PrivateStorageUnfinishedOutbound(t.Context(), scope, epoch); err == nil {
+		t.Fatal("se aceptó una respuesta de otra época")
 	}
 }

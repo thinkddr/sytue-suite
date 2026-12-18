@@ -3,10 +3,18 @@ import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
 import { type PrivateMailClient } from './privateMail.js';
 import { toEmailSummary, type RawMessage } from './mailPresentation.js';
+import { fusionEnCurso, rechazoDelServidor } from '@sytue/offline/vault';
 import * as legacyMailApi from './mailApi.js';
 import {
   MailHttpError,
   RETAINED_ALREADY,
+  RETAINED_PENDING,
+  RETAINED_REMOVED,
+  RETAINED_REMOVED_DRAFT,
+  SEND_AFTER_MERGE,
+  SEND_CANCELED,
+  SEND_REJECTED,
+  SEND_UNCONFIRMED,
   TEMPLATE_BODY_MAX_BYTES,
   TEMPLATE_NAME_MAX,
   TEMPLATES_MAX,
@@ -31,6 +39,7 @@ import type {
   RetainedSend,
   ScheduledItem,
   SendInput,
+  SituacionRetenido,
   SkippedSend,
   StorageQuota,
   Vacation,
@@ -108,9 +117,17 @@ interface RawRetained {
   state: string;
   release_at: string;
   eligible: boolean;
+  situation?: string;
   prepared?: boolean;
   unconfirmed?: boolean;
 }
+/** Una situación que esta versión no conoce se dice como la que no se sabe. */
+const situacionRetenido = (v: RawRetained): SituacionRetenido =>
+  v.situation === 'enviar' || v.situation === 'no_llego' || v.situation === 'dudoso'
+    ? v.situation
+    : v.eligible
+      ? 'enviar'
+      : 'dudoso';
 const retenido = (v: RawRetained): RetainedSend => ({
   id: v.source.id,
   from: v.from,
@@ -119,21 +136,26 @@ const retenido = (v: RawRetained): RetainedSend => ({
   state: v.state,
   releaseAt: v.release_at,
   eligible: v.eligible,
+  situation: situacionRetenido(v),
   prepared: v.prepared ?? false,
   unconfirmed: v.unconfirmed ?? false,
 });
+/** El motivo fijo de un rechazo del núcleo: solo trae `crypto_rejected` y ese motivo. */
+const motivoDelNucleo = (error: unknown): string | undefined => {
+  const motivo = (error as { coreReason?: unknown } | null)?.coreReason;
+  return typeof motivo === 'string' ? motivo.split('.').at(-1) : undefined;
+};
 /**
  * El núcleo dice «ya está programado o ya salió» con el motivo fijo `envio_empezado`
- * (`retenidoYaPedido` en Go): el rechazo solo trae `crypto_rejected` y ese motivo, y sin
- * mirarlo la pantalla diría «no se pudo enviar» de algo que ya salió.
+ * (`retenidoYaPedido` en Go): sin mirarlo la pantalla diría «no se pudo enviar» de algo
+ * que ya salió.
  */
-const yaPedido = (error: unknown): boolean => {
-  const motivo = (error as { coreReason?: unknown } | null)?.coreReason;
-  return typeof motivo === 'string' && motivo.split('.').at(-1) === 'envio_empezado';
-};
+const yaPedido = (error: unknown): boolean => motivoDelNucleo(error) === 'envio_empezado';
+/** Otro dispositivo lo quitó o lo canceló: el núcleo lo dice con `envio_quitado`. */
+const quitadoFuera = (error: unknown): boolean => motivoDelNucleo(error) === 'envio_quitado';
 /** Un motivo que esta versión no conoce se enseña como el genérico («No sale desde aquí»). */
 const motivoSaltado = (v: string | undefined): SkippedSend['motivo'] =>
-  v === 'traspaso' || v === 'dudoso' || v === 'cancelando' ? v : '';
+  v === 'traspaso' || v === 'dudoso' || v === 'cancelando' || v === 'salio' ? v : '';
 interface DraftAttempt {
   scope: Record<string, string>;
   epoch: string;
@@ -150,6 +172,11 @@ interface OutgoingStatus {
   Attempt: OutgoingAttempt;
   ReleaseAt: string;
   Queued: boolean;
+  /**
+   * El recibo del servidor de envío: `canceled`, no sale y volvió a Borradores; con
+   * todos sus `states` en `failed`, todos los destinos lo rechazaron (`Failed` en Go).
+   */
+  Receipt?: { canceled?: boolean; states?: string[] | null };
 }
 export interface DraftIntent {
   readonly editor: string;
@@ -157,6 +184,31 @@ export interface DraftIntent {
 }
 export interface SendIntent {
   readonly operation: string;
+}
+
+/**
+ * Si dos envíos piden lo mismo: los mismos campos y los mismos adjuntos. El redactor
+ * reintenta con la MISMA operación solo si lo que pide no ha cambiado; si cambió, es
+ * otra operación (`SendIntent`), porque el núcleo rechaza para siempre la misma con otro
+ * contenido. Los adjuntos van aparte para no serializar su contenido entero en cada
+ * comparación: las cadenas se comparan por valor.
+ */
+export function mismoEnvio(a: SendInput, b: SendInput): boolean {
+  const { attachments: x = [], ...restoA } = a;
+  const { attachments: y = [], ...restoB } = b;
+  return (
+    JSON.stringify(restoA) === JSON.stringify(restoB) &&
+    x.length === y.length &&
+    x.every((v, i) => {
+      const w = y[i]!;
+      return (
+        v.name === w.name &&
+        v.type === w.type &&
+        v.contentId === w.contentId &&
+        v.contentBase64 === w.contentBase64
+      );
+    })
+  );
 }
 interface RawTemplate {
   id: string;
@@ -342,6 +394,12 @@ export function createPrivateMailApi(client: PrivateMailClient) {
       release: string;
     }
   >();
+  const soltarEnvio = (intent: SendIntent): void => {
+    const entry = outboundEntries.get(intent.operation);
+    outboundEntries.delete(intent.operation);
+    if (entry?.composed) client.releaseBody(entry.composed.body);
+    if (entry) delete entry.composed;
+  };
   const api = {
     listMailboxes: async () => {
       return { mailboxes: ((await call<RawMailbox[] | null>('mailboxes')) ?? []).map(box) };
@@ -696,27 +754,71 @@ export function createPrivateMailApi(client: PrivateMailClient) {
         };
         outboundEntries.set(intent.operation, entry);
       }
-      if (!entry.composed && !entry.attempt)
-        entry.composed = await client.compose(composeInput(entry.input, false));
       try {
         if (!entry.attempt) {
-          const composed = entry.composed;
-          if (!composed) throw new Error('mail_private_intent');
-          entry.attempt = await call<OutgoingAttempt>(
-            'outbound.prepare',
-            {
-              operation: intent.operation,
-              draft_id: entry.input.draftId ?? '',
-              from: composed.from,
-              recipients: composed.recipients,
-              consent: 'smtp-transit-v1',
-              release_at: entry.release,
-            },
-            composed.body,
-          );
+          try {
+            entry.composed ??= await client.compose(composeInput(entry.input, false));
+            entry.attempt = await call<OutgoingAttempt>(
+              'outbound.prepare',
+              {
+                operation: intent.operation,
+                draft_id: entry.input.draftId ?? '',
+                from: entry.composed.from,
+                recipients: entry.composed.recipients,
+                consent: 'smtp-transit-v1',
+                release_at: entry.release,
+              },
+              entry.composed.body,
+            );
+          } catch (error) {
+            // Una fusión no deja ni empezar a preparar (la valla está antes de escribir
+            // nada en el diario): no hay nada pedido, y lo compuesto se suelta.
+            if (fusionEnCurso(error)) soltarEnvio(intent);
+            // Con otro fallo, el núcleo pudo dejar la intención escrita en su diario
+            // antes de fallar (`prepareOutboundLocked` la escribe antes de guardar el
+            // mensaje). Esa operación solo se completa con los MISMOS bytes y la MISMA
+            // hora de salida: compuesto otra vez lleva otra fecha y otro Message-ID, y el
+            // núcleo la rechazaba para siempre (`ErrConflict`). Así que se quedan aquí
+            // mientras viva la operación; si el redactor cambia lo escrito, usa otra y
+            // suelta esta (`forgetSend`).
+            throw error;
+          }
         }
-        const status = await call<OutgoingStatus>('outbound.commit', { attempt: entry.attempt });
-        outboundEntries.delete(intent.operation);
+        let status: OutgoingStatus;
+        try {
+          status = await call<OutgoingStatus>('outbound.commit', { attempt: entry.attempt });
+        } catch (error) {
+          // Preparado ya está pedido: el diario del núcleo lo tiene y `RunOutbound` lo
+          // confirma solo cuando la fusión deja escribir. No es «inténtalo luego»:
+          // repetirlo con otra operación lo mandaría dos veces.
+          if (fusionEnCurso(error)) {
+            soltarEnvio(intent);
+            throw new MailHttpError(202, SEND_AFTER_MERGE);
+          }
+          // Un servidor lo rechazó tal cual (el «De» que ya no vale, un mensaje demasiado
+          // grande): repetirlo no lo arregla, y decir «puede que ya haya salido» era
+          // falso y no dejaba corregirlo. Lo preparado se queda: el redactor lo cancela,
+          // y solo si se cancela dice que no salió (el rechazo pudo llegar después de
+          // salir, al apuntarlo en Enviados).
+          const rechazo = rechazoDelServidor(error);
+          if (rechazo !== undefined) throw new MailHttpError(rechazo, SEND_REJECTED);
+          // Con otro fallo también está pedido, y `RunOutbound` lo puede confirmar por su
+          // cuenta: puede que ya haya salido. Lo preparado se queda aquí, y el redactor
+          // reintenta con la misma operación, que solo vuelve a confirmar.
+          throw new MailHttpError(202, SEND_UNCONFIRMED);
+        }
+        // Cancelado mientras tanto (desde «Programados» o desde otro dispositivo): el
+        // núcleo lo devolvió a Borradores. Decir «Enviado» era falso.
+        if (status.Receipt?.canceled) {
+          soltarEnvio(intent);
+          throw new MailHttpError(409, SEND_CANCELED);
+        }
+        // Todos los destinos lo rechazaron: no salió. Como el rechazo de arriba, el
+        // redactor lo cancela antes de dejar corregirlo.
+        const estados = status.Receipt?.states ?? [];
+        if (estados.length > 0 && estados.every((estado) => estado === 'failed'))
+          throw new MailHttpError(422, SEND_REJECTED);
+        soltarEnvio(intent);
         return {
           ok: true,
           id: status.Attempt.operation,
@@ -730,6 +832,12 @@ export function createPrivateMailApi(client: PrivateMailClient) {
         }
       }
     },
+    /**
+     * Suelta lo que este API guarda de un envío (lo compuesto, su hora de salida, lo
+     * preparado): el redactor ya no lo va a reintentar, porque acabó o porque lo escrito
+     * cambió y el siguiente intento es otra operación. No toca el diario del núcleo.
+     */
+    forgetSend: (intent: SendIntent): void => soltarEnvio(intent),
     listScheduled: async (_cursor?: string) => {
       return {
         scheduled: ((await call<RawScheduled[] | null>('scheduled')) ?? []).map(programado),
@@ -761,16 +869,33 @@ export function createPrivateMailApi(client: PrivateMailClient) {
           consent: 'smtp-transit-v1',
         });
       } catch (error) {
+        if (quitadoFuera(error)) throw new MailHttpError(409, RETAINED_REMOVED);
         if (yaPedido(error)) throw new MailHttpError(409, RETAINED_ALREADY);
         throw error;
       }
-      const status = await call<OutgoingStatus>('outbound.commit', { attempt });
+      // Preparado ya está pedido: si la confirmación falla, el núcleo lo sigue intentando.
+      // Se dice así, no como un envío fallido.
+      let status: OutgoingStatus;
+      try {
+        status = await call<OutgoingStatus>('outbound.commit', { attempt });
+      } catch {
+        throw new MailHttpError(202, RETAINED_PENDING);
+      }
+      // Otro dispositivo lo quitó mientras estaba preparado aquí: no sale, y el núcleo
+      // lo devolvió a Borradores. Decir «saldrá a su hora» era falso.
+      if (status.Receipt?.canceled) throw new MailHttpError(409, RETAINED_REMOVED_DRAFT);
       return { releaseAt: status.ReleaseAt };
     },
-    // Quitar uno de la lista sin enviarlo. Es de este dispositivo: el original sigue en
-    // el servidor, y en otro dispositivo (o aquí tras cerrar sesión) vuelve a salir.
+    // Quitar uno de la lista sin enviarlo, en todos los dispositivos: el núcleo lo
+    // cancela en el servidor de envío. Lo que ya se pidió enviar no se quita: está en
+    // «Programados», y se cancela allí.
     discardRetained: async (id: string): Promise<void> => {
-      await call('retained.outbound.discard', { id });
+      try {
+        await call('retained.outbound.discard', { id });
+      } catch (error) {
+        if (yaPedido(error)) throw new MailHttpError(409, RETAINED_ALREADY);
+        throw error;
+      }
     },
     // Cancelar no tira el mensaje: el núcleo lo devuelve entero a Borradores y dice
     // cuál es, para que «Deshacer» reabra ESE borrador (`handleUndoSend` en MailApp).

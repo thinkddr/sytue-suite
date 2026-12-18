@@ -17,13 +17,14 @@
  * suite porque una petición falló.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession, hubInternalUrl } from '../../lib/auth';
 
 export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   try {
     const res = await fetch(`${hubInternalUrl().replace(/\/$/, '')}/api/v1/apps`, {

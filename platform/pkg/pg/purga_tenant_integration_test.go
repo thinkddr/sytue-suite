@@ -244,3 +244,176 @@ END $$;`
 		t.Fatal("un slug inválido no se purga")
 	}
 }
+
+// Una RESTRICTIVE que esconde filas con `app.merge='on'` se las esconde también al
+// DELETE y al count(*) de la purga: la tabla daría 0 filas y la purga se daría por
+// completa con filas dentro, y se mandaría borrar sus objetos. Con el juicio de la
+// fusión, la tabla no se toca y sale retenida con el nombre de la política; el resto
+// de la base se purga igual.
+func TestPurgarTenantNoSeDaPorCompletaConUnaRestrictivaQueEscondeFilas(t *testing.T) {
+	h, admin := purgaHarness(t, `
+CREATE TABLE g_restringida (tenant text NOT NULL, consumidor text NOT NULL DEFAULT '');
+ALTER TABLE g_restringida ENABLE ROW LEVEL SECURITY;
+ALTER TABLE g_restringida FORCE ROW LEVEL SECURITY;
+CREATE POLICY g_restringida_aislamiento ON g_restringida
+    USING (tenant = current_setting('app.tenant', true)) WITH CHECK (tenant = current_setting('app.tenant', true));
+CREATE POLICY g_restringida_platform_merge ON g_restringida
+    USING (current_setting('app.merge', true) = 'on') WITH CHECK (current_setting('app.merge', true) = 'on');
+CREATE POLICY g_restringida_contrato ON g_restringida AS RESTRICTIVE
+    USING (consumidor = '' OR current_setting('app.contrato', true) = '1')
+    WITH CHECK (consumidor = '' OR current_setting('app.contrato', true) = '1');`)
+	ctx := context.Background()
+	// Sin el asiento inmutable, lo único que puede retener la purga es la política.
+	if _, err := admin.Exec(ctx, `ALTER TABLE c_inmutable DISABLE TRIGGER c_inmutable_guardia`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctx, `INSERT INTO g_restringida VALUES ('p-se-va', 'mail'), ('p-se-va', '')`); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := pg.PurgarTenant(ctx, h.Pool, "p-se-va")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Completa() || res.ObjetosEncolados {
+		t.Fatalf("con una política que esconde filas, la purga no se da por completa: %+v", res)
+	}
+	if len(res.Retenidas) != 1 || res.Retenidas[0].Tabla != "g_restringida" || !strings.Contains(res.Retenidas[0].Motivo, "g_restringida_contrato") {
+		t.Fatalf("retenidas = %+v; quiero g_restringida con el nombre de su política", res.Retenidas)
+	}
+	// Ni la fila que la política deja ver se borra: la tabla se queda entera.
+	if n := filasDe(t, admin, "g_restringida", "p-se-va"); n != 2 {
+		t.Fatalf("g_restringida: quedan %d filas, quiero las 2", n)
+	}
+	// El resto de la base, purgado.
+	for _, tabla := range []string{"a_padre", "b_hija", "c_inmutable", "e_ligada", "f_por_org"} {
+		if n := filasDe(t, admin, tabla, "p-se-va"); n != 0 {
+			t.Errorf("%s: quedan %d filas del tenant purgado", tabla, n)
+		}
+	}
+}
+
+// Una tabla ligada al ámbito que solo ve su dueño, como las de autoridad,
+// publicaciones o recursos de Rooms (matrix_storage_device_fences y compañía): el
+// DELETE de la purga, con la fusión apagada y `app.tenant`, no ve sus filas, y antes
+// el recuento tampoco: la purga se daba por completa con ellas dentro y mandaba
+// borrar los objetos. Contada como la lee el ensayo de la fusión, sale retenida con
+// sus filas y su motivo, y sin orden de objetos. Una organización que nunca la usó
+// no se queda retenida por ella.
+//
+// Sin VISTO EN ROJO: necesita PostgreSQL, que no había donde se escribió (la parte
+// de unidad, TestLaPurgaCuentaUnaLigadaComoElEnsayoDeLaFusion, sí se vio en rojo).
+func TestPurgarTenantRetieneLaLigadaQueSoloVeSuDueno(t *testing.T) {
+	h, admin := purgaHarness(t, `
+CREATE TABLE h_del_dueno (tenant text NOT NULL, subject text NOT NULL, prueba text);
+ALTER TABLE h_del_dueno ENABLE ROW LEVEL SECURITY;
+ALTER TABLE h_del_dueno FORCE ROW LEVEL SECURITY;
+CREATE POLICY h_del_dueno_owner ON h_del_dueno
+    USING (tenant = current_setting('app.tenant', true) AND subject = current_setting('app.matrix_authority_owner', true))
+    WITH CHECK (tenant = current_setting('app.tenant', true) AND subject = current_setting('app.matrix_authority_owner', true));
+CREATE FUNCTION h_del_dueno_guardia() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'storage device fence is retained' USING ERRCODE = '55000'; END $$;
+CREATE TRIGGER h_del_dueno_guardia BEFORE DELETE ON h_del_dueno FOR EACH ROW EXECUTE FUNCTION h_del_dueno_guardia();
+SELECT sytue_scope_merge_register('h_del_dueno'::regclass);`)
+	ctx := context.Background()
+	// Sin el asiento inmutable, lo único que puede retener la purga es la ligada.
+	if _, err := admin.Exec(ctx, `ALTER TABLE c_inmutable DISABLE TRIGGER c_inmutable_guardia`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctx, `INSERT INTO h_del_dueno VALUES ('p-se-va', 'ana', 'a'), ('p-se-va', 'bea', 'b'), ('se-queda', 'eva', 'c')`); err != nil {
+		t.Fatal(err)
+	}
+	sembrarPurga(t, admin, "sin-nada")
+
+	res, err := pg.PurgarTenant(ctx, h.Pool, "p-se-va")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Completa() || res.ObjetosEncolados {
+		t.Fatalf("con filas que la purga no alcanza, no se da por completa: %+v", res)
+	}
+	if len(res.Retenidas) != 1 || res.Retenidas[0].Tabla != "h_del_dueno" || res.Retenidas[0].Filas != 2 ||
+		!strings.Contains(res.Retenidas[0].Motivo, "dueño") {
+		t.Fatalf("retenidas = %+v; quiero h_del_dueno con sus 2 filas y el motivo", res.Retenidas)
+	}
+	if n := filasDe(t, admin, "h_del_dueno", "p-se-va"); n != 2 {
+		t.Fatalf("h_del_dueno: quedan %d filas, quiero las 2", n)
+	}
+	// El resto de la base, purgado; la entrada de las demás, intacta.
+	for _, tabla := range []string{"a_padre", "b_hija", "c_inmutable", "e_ligada", "f_por_org"} {
+		if n := filasDe(t, admin, tabla, "p-se-va"); n != 0 {
+			t.Errorf("%s: quedan %d filas del tenant purgado", tabla, n)
+		}
+	}
+	if n := filasDe(t, admin, "h_del_dueno", "se-queda"); n != 1 {
+		t.Fatalf("h_del_dueno de otra organización: %d filas, quiero 1", n)
+	}
+
+	// Sin filas suyas en la ligada, la purga termina y encola los objetos.
+	limpia, err := pg.PurgarTenant(ctx, h.Pool, "sin-nada")
+	if err != nil || !limpia.Completa() || !limpia.ObjetosEncolados {
+		t.Fatalf("sin filas en la ligada: %+v, %v", limpia, err)
+	}
+}
+
+// La orden de borrar objetos lleva también el prefijo de cada nombre que el tenant
+// absorbió por una fusión terminada, y de los que esos absorbieron antes: una
+// fusión mueve las filas y no los objetos. No lleva el de una fusión en curso ni el
+// de una abortada (sus organizaciones siguen vivas), ni el de lo que absorbió otra
+// organización. Y una orden ya cumplida que la purga no reabre no gana claves.
+//
+// Sin VISTO EN ROJO: necesita PostgreSQL, que no había donde se escribió.
+func TestPurgarTenantBarreLosPrefijosDeLoQueAbsorbio(t *testing.T) {
+	fsys := pg.WithScopeAdmissionDDL(pg.WithTenantPurgeDDL(pg.WithScopeBoundMergeDDL(fstest.MapFS{
+		"migrations/0001_fixture.up.sql":   {Data: []byte(purgaFixtureDDL)},
+		"migrations/0002_admission.up.sql": {Data: []byte("-- sytue:scope-admission-v1\n")},
+	})))
+	h := pgtest.New(t, fsys, "migrations")
+	admin := h.PoolSinRLS(t)
+	ctx := context.Background()
+	sembrarPurga(t, admin, "p-se-va")
+	if _, err := admin.Exec(ctx, `ALTER TABLE c_inmutable DISABLE TRIGGER c_inmutable_guardia`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctx, `
+		INSERT INTO private_scope_admission_control (scope_key, state, generation, merge_id, merge_role, peer, transition_xid)
+		SELECT k, e, 1, gen_random_uuid(), r, p, pg_current_xact_id() FROM (VALUES
+		    ('p-se-va',   'open',    'target', 'viejo'),
+		    ('viejo',     'retired', 'source', 'p-se-va'),
+		    ('mas-viejo', 'retired', 'source', 'viejo'),
+		    ('en-curso',  'closed',  'source', 'p-se-va'),
+		    ('abortado',  'open',    'source', 'p-se-va'),
+		    ('ajeno',     'retired', 'source', 'se-queda')
+		) AS v(k, e, r, p)`); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := pg.PurgarTenant(ctx, h.Pool, "p-se-va")
+	if err != nil || !res.Completa() || !res.ObjetosEncolados {
+		t.Fatalf("purga completa: %+v, %v", res, err)
+	}
+	quiero := []string{"mas-viejo", "viejo"}
+	if strings.Join(res.Absorbidos, ",") != strings.Join(quiero, ",") {
+		t.Fatalf("absorbidos = %v; quiero %v", res.Absorbidos, quiero)
+	}
+	reclamadas, err := pg.ReclamarPurgasDeObjetos(ctx, h.Pool, 10, time.Minute)
+	if err != nil || len(reclamadas) != 1 {
+		t.Fatalf("reclamar: %+v, %v", reclamadas, err)
+	}
+	if got := strings.Join(reclamadas[0].Claves, ","); got != "tenants/mas-viejo/,tenants/viejo/" {
+		t.Fatalf("claves de la orden = %s; quiero los dos prefijos absorbidos", got)
+	}
+	if err := pg.MarcarObjetosPurgados(ctx, h.Pool, reclamadas[0]); err != nil {
+		t.Fatal(err)
+	}
+
+	// Repetirla sin filas nuevas no reabre la orden ni le añade claves.
+	otra, err := pg.PurgarTenant(ctx, h.Pool, "p-se-va")
+	if err != nil || otra.Total != 0 || len(otra.Absorbidos) != 0 {
+		t.Fatalf("repetir: %+v, %v", otra, err)
+	}
+	var claves int
+	if err := admin.QueryRow(ctx, `SELECT count(*) FROM platform_tenant_purge_keys`).Scan(&claves); err != nil || claves != 0 {
+		t.Fatalf("claves en una orden cumplida: %d, %v", claves, err)
+	}
+}

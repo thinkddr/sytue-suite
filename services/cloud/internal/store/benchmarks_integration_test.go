@@ -89,7 +89,7 @@ func TestCollectCohortUsageIntegration(t *testing.T) {
 	ctx := context.Background()
 
 	acme := tenantCtx("acme")
-	p := seedProject(t, acme, st, "tienda")
+	p := seedProject(acme, t, st, "tienda")
 
 	base := time.Date(2026, 7, 29, 10, 0, 0, 0, time.UTC)
 	muestrear := func(pid uuid.UUID, tenant string, n int, mem int64) {
@@ -145,7 +145,7 @@ func TestCollectCohortUsageIntegration(t *testing.T) {
 	// Un segundo inquilino entra en la misma llamada: es cross-tenant a propósito
 	// (va bajo la política de mantenimiento).
 	otra := tenantCtx("otra")
-	po := seedProject(t, otra, st, "blog")
+	po := seedProject(otra, t, st, "blog")
 	muestrear(po.ID, "otra", domain.MinCohortSamples+1, 300<<20)
 	got, err = st.CollectCohortUsage(ctx, base.Add(-time.Hour))
 	if err != nil {

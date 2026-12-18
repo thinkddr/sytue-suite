@@ -35,6 +35,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
@@ -88,8 +89,9 @@ func pideReidentificarse(req authzRequest) bool {
 // llave, que es lo que dice el relevo (errEmpezarDeCeroVerificar). Quien entra por
 // SSO no tenía esa salida, y es a quien le falta este paso.
 //
-// La frescura no se mira aquí: la resuelve `max_age` antes de llegar, y la marca
-// solo la lleva la vuelta de un login recién hecho.
+// La frescura no se mira aquí: la resuelven antes `max_age` y, sin él, la marca
+// (pideIdentificarseOtraVez): una sesión que llega hasta aquí es reciente, y el
+// paso conserva su `auth_time` (sesionTrasElCodigo).
 func faltaSegundoFactor(ctx context.Context, req authzRequest, sess domain.Session, cuentaConMFA func(context.Context) (bool, error)) (bool, error) {
 	if !pideReidentificarse(req) || hasMFA(sess.AMR) {
 		return false, nil
@@ -123,8 +125,14 @@ func (s *Server) desviarAlSegundoFactor(w http.ResponseWriter, r *http.Request, 
 // existe (no se vuelve a pedir el primero: lo que falta es el segundo). Emite el
 // token de continuación que consume el formulario del paso 2; `volver` es a donde
 // lleva el código correcto, y la salida «Volver a iniciar sesión» del formulario.
+//
+// La continuación lleva el `amr` y el `auth_time` de esta sesión: la que abre el
+// código los conserva y añade `mfa` (sesionTrasElCodigo). El paso prueba el
+// segundo factor, no vuelve a identificar a nadie, así que una sesión de hace días
+// sigue siendo de hace días: para una identificación reciente hay que volver a
+// entrar (pideIdentificarseOtraVez, queFaltaParaReidentificarse).
 func (s *Server) pedirSegundoFactor(w http.ResponseWriter, r *http.Request, sess domain.Session, clientID, volver string) error {
-	if err := s.beginMFAStepUp(w, r, sess.UserID, sess.OrgID, volver); err != nil {
+	if err := s.beginMFAStepUp(w, r, sess.UserID, sess.OrgID, volver, sess.AMR, sess.AuthTime); err != nil {
 		return err
 	}
 	_ = s.store.Audit(r.Context(), nil, auditEntry(sess.UserID, sess.OrgID, "auth.mfa.challenge", clientID, r))
@@ -180,12 +188,24 @@ func (s *Server) reidentificarEnLaPagina(w http.ResponseWriter, r *http.Request,
 		// La página lee la cuenta otra vez y dice que no pudo cargarla.
 		return false
 	}
+	return s.llevarAReidentificarse(w, r, sess, u, ruta, func() bool { return s.totpConfirmed(r, sess.UserID) })
+}
+
+// llevarAReidentificarse es reidentificarEnLaPagina con la cuenta ya leída y la
+// consulta del código TOTP aparte (conCodigo, que solo se hace con una llave sin
+// PIN): así se prueba sin base de datos que una llave sin PIN y sin código no va al
+// paso del segundo factor, donde daría vueltas sin fin.
+func (s *Server) llevarAReidentificarse(w http.ResponseWriter, r *http.Request, sess domain.Session, u domain.User, ruta string, conCodigo func() bool) bool {
 	vuelta := conReidentificar(ruta)
 	switch queFaltaParaReidentificarse(sess, u, time.Now()) {
 	case faltaEntrar:
 		http.Redirect(w, r, withReturnTo("/login/", vuelta), http.StatusFound)
 		return true
 	case faltaElSegundoFactor:
+		if pasoSinSalida(sess.AMR, conCodigo) {
+			// La página dice qué falta y cómo conseguirlo (pintarBorrarCuenta).
+			return false
+		}
 		if err := s.pedirSegundoFactor(w, r, sess, "", vuelta); err != nil {
 			s.log.WarnContext(r.Context(), "reidentificar: no se pudo pedir el segundo factor", "error", err)
 			return false
@@ -194,4 +214,28 @@ func (s *Server) reidentificarEnLaPagina(w http.ResponseWriter, r *http.Request,
 	case yaReidentificada:
 	}
 	return false
+}
+
+// pasoSinSalida dice si mandar al paso del segundo factor sería dar vueltas: la
+// sesión entró con una passkey que no verificó a la persona (llaveSinVerificar) y
+// la cuenta no tiene código TOTP. El formulario del paso ofrece el código, que no
+// existe, y la passkey, que vuelve a ser la misma llave sin PIN: otra sesión igual
+// y otra vez al paso, sin fin. Lo que falta no se arregla ahí sino fuera —ponerle
+// un PIN a la llave, añadir en Mi cuenta una passkey que verifique o activar allí
+// el código TOTP (las dos piden solo frescura, que esta sesión tiene)—, y eso es lo
+// que la página tiene que decir. Entrar con la contraseña no lo arregla: la cuenta
+// tiene passkey, así que pide el segundo factor y vuelve a ofrecer la misma llave.
+//
+// conCodigo lee la cuenta y solo se llama con una llave sin PIN: es una consulta
+// que el resto de sesiones no necesita. Si falla, cuenta como sin código: lo peor
+// es enseñar la explicación con su enlace a entrar, que no deja a nadie dentro de
+// un bucle.
+func pasoSinSalida(amr []string, conCodigo func() bool) bool {
+	return llaveSinVerificar(amr) && !conCodigo()
+}
+
+// llaveSinVerificar dice si la sesión entró con una passkey sin verificación de
+// usuario: `webauthn` sin un segundo factor que verifique (authn.SegundoFactor).
+func llaveSinVerificar(amr []string) bool {
+	return slices.Contains(amr, "webauthn") && !authn.SegundoFactor(amr)
 }

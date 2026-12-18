@@ -9,6 +9,7 @@ import {
   PqVaultError,
   pqVaultProfile,
   pqVaultUnavailable,
+  takeHandoff,
   type PqVault,
 } from '@sytue/offline/vault';
 import { PqVaultGate } from './PqVaultGate.js';
@@ -245,6 +246,64 @@ test('sin clave aquí, con otra o con Sytue ID pidiendo identificarse, la puerta
   sessionStorage.clear();
 });
 
+// «Seguir sin desbloquear» en Sytue ID (el aviso del relevo o el alta de una passkey
+// sin PRF) vuelve con `#sytue_unlock_skip=1`. La ventana de tres minutos no bastaba:
+// el alta y leer el aviso pasan de ahí, y la puerta volvía sola a Sytue ID, a otro
+// inicio de sesión y al mismo aviso. Con la marca no vuelve sola en esta pestaña,
+// tampoco al recargar, hasta que la persona pulsa el botón.
+//
+// VISTO EN ROJO (2026-12-13): sin la espera, con la vuelta automática de hace cuatro
+// minutos, la primera vuelta navegaba sola: pasos = ["/mail/auth/login?unlock=1&returnTo=blank"].
+test('tras «Seguir sin desbloquear», la puerta no vuelve sola a Sytue ID pasada la ventana, hasta pulsar el botón', async () => {
+  sessionStorage.clear();
+  // La vuelta automática anterior fue hace más de tres minutos: sin la marca, tocaría otra.
+  sessionStorage.setItem('sytue.vault-auto-signin.mail', String(Date.now() - 4 * 60 * 1000));
+  takeHandoff({ hash: '#sytue_unlock_skip=1', pathname: '/mail/', search: '' }, undefined);
+  const pasos: string[] = [];
+  const montar = (root: HTMLElement) =>
+    render(
+      <PqVaultGate
+        actor={actor}
+        tenant="acme"
+        locale="es"
+        product="mail"
+        basePath="/mail"
+        openVault={async () => {
+          throw new PqVaultError('signin');
+        }}
+        navigate={(url) => pasos.push(url)}
+      >
+        <p data-secret="true">correo</p>
+      </PqVaultGate>,
+      root,
+    );
+  const es = catalogs.es as Record<string, string>;
+  const boton = (root: HTMLElement) =>
+    [...root.querySelectorAll('button')].find((b) => b.textContent === es['matrix.signIn']);
+  for (const vez of ['vuelta', 'recarga']) {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    try {
+      await act(() => montar(root));
+      await until(() => boton(root) !== undefined || pasos.length > 0);
+      expect({ vez, pasos }).toEqual({ vez, pasos: [] });
+      expect(boton(root)).toBeDefined();
+      expect(root.querySelector('[data-secret]')).toBeNull();
+      if (vez === 'recarga') {
+        // El botón sí va, y levanta la espera.
+        await act(() => boton(root)!.click());
+        expect(pasos.length).toBe(1);
+        expect(new URL(pasos[0]!, 'https://mail.test').searchParams.get('unlock')).toBe('1');
+        expect(sessionStorage.getItem('sytue.vault-auto-signin.mail')).not.toBe('held');
+      }
+    } finally {
+      await act(() => render(null, root));
+      root.remove();
+    }
+  }
+  sessionStorage.clear();
+});
+
 test('PqVaultGate mounts static children when encryption is disabled or inside MatrixStorageFixture', async () => {
   const root = document.createElement('div');
   document.body.appendChild(root);
@@ -391,6 +450,7 @@ async function confirmarVaciar(): Promise<void> {
 }
 
 const epoca = '0d3f5a1e-6b2c-4c1d-9e8f-7a6b5c4d3e2f';
+const sesion = 'a'.repeat(64);
 
 // Vaciar Drive suelta antes la fuente (ADR 0091): vuelve a la copia del servidor de
 // cuando pasó al cifrado y se pierde lo escrito después, también lo que no era de
@@ -426,10 +486,9 @@ test('Drive: vaciar pide también la casilla de lo que se pierde al soltar la fu
             } as Partial<PqVault>);
           }}
           sourceReleaser={{
-            frozen: async () => ({ mode: 'private', epoch: epoca }),
-            release: async () => {
-              pasos.push('soltar');
-              return 'released';
+            frozen: async () => {
+              pasos.push('fuente');
+              return { mode: 'private', epoch: epoca, session: sesion };
             },
           }}
         >
@@ -466,7 +525,14 @@ test('Drive: vaciar pide también la casilla de lo que se pierde al soltar la fu
   }
 });
 
-test('Drive: vaciar suelta antes la fuente congelada, y la bóveda nueva puede importar', async () => {
+// D17: el mismo vaciado suelta la fuente. Antes se soltaba con una petición y se
+// vaciaba con otra: si el vaciado se negaba (otro dispositivo escribió en la bóveda),
+// la fuente quedaba suelta y la bóveda llena. Ahora la puerta solo lee la época y la
+// pasa a la bóveda con la sesión comprobada; el servidor compara las dos cosas.
+//
+// VISTO EN ROJO (2026-12-13) sin pasar `release` a la bóveda: «- "vaciar:0d3f…:aaaa…",
+// + "vaciar:-"».
+test('Drive: vaciar suelta la fuente congelada en la misma petición', async () => {
   sessionStorage.clear();
   const root = document.createElement('div');
   document.body.appendChild(root);
@@ -484,19 +550,18 @@ test('Drive: vaciar suelta antes la fuente congelada, y la bóveda nueva puede i
           openVault={async () => {
             throw new PqVaultError('unavailable');
           }}
-          resetVault={async () => {
-            pasos.push('vaciar:' + (mode ?? 'legacy'));
+          resetVault={async (options) => {
+            pasos.push(
+              'vaciar:' +
+                (options.release ? options.release.epoch + ':' + options.release.session : '-'),
+            );
+            mode = null;
             return fakeVault({
               scope: Object.freeze({ tenant: 'acme', subject: actor, product: 'drive' }),
             } as Partial<PqVault>);
           }}
           sourceReleaser={{
-            frozen: async () => (mode ? { mode, epoch: epoca } : null),
-            release: async (epoch) => {
-              pasos.push('soltar:' + epoch);
-              mode = null;
-              return 'released';
-            },
+            frozen: async () => (mode ? { mode, epoch: epoca, session: sesion } : null),
           }}
           navigate={() => pasos.push('navegar')}
         >
@@ -507,8 +572,7 @@ test('Drive: vaciar suelta antes la fuente congelada, y la bóveda nueva puede i
     });
     await confirmarVaciar();
     await until(() => root.querySelector('[data-secret]') !== null);
-    // Primero se suelta la fuente; con ella ya en legacy, se vacía la bóveda.
-    expect(pasos).toEqual(['soltar:' + epoca, 'vaciar:legacy']);
+    expect(pasos).toEqual(['vaciar:' + epoca + ':' + sesion]);
   } finally {
     await act(() => {
       render(null, root);
@@ -517,11 +581,115 @@ test('Drive: vaciar suelta antes la fuente congelada, y la bóveda nueva puede i
   }
 });
 
-test('Drive: si soltar pide identificarse, a la vuelta suelta esa época y vacía sin volver a preguntar', async () => {
+// Con un servicio de Drive anterior a D17, el vaciado suelta por la ruta de siempre: la
+// puerta le pasa a PqVault cómo (`release.apart`), con la misma época que leyó.
+//
+// VISTO EN ROJO (2026-12-13) sin pasarlo: «- "soltar:0d3f…", - "vaciar:released",
+// + "vaciar:-"».
+test('Drive: el vaciado sabe soltar por la ruta de siempre si el servicio es anterior', async () => {
+  sessionStorage.clear();
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const pasos: string[] = [];
+  try {
+    await act(() => {
+      render(
+        <PqVaultGate
+          autoSignIn={false}
+          actor={actor}
+          tenant="acme"
+          locale="es"
+          product="drive"
+          openVault={async () => {
+            throw new PqVaultError('unavailable');
+          }}
+          resetVault={async (options) => {
+            const apart = options.release?.apart;
+            pasos.push('vaciar:' + (apart ? await apart() : '-'));
+            return fakeVault({
+              scope: Object.freeze({ tenant: 'acme', subject: actor, product: 'drive' }),
+            } as Partial<PqVault>);
+          }}
+          sourceReleaser={{
+            frozen: async () => ({ mode: 'frozen', epoch: epoca, session: sesion }),
+            release: async (epoch) => {
+              pasos.push('soltar:' + epoch);
+              return 'released';
+            },
+          }}
+        >
+          <p data-secret="true">datos</p>
+        </PqVaultGate>,
+        root,
+      );
+    });
+    await confirmarVaciar();
+    await until(() => root.querySelector('[data-secret]') !== null);
+    expect(pasos).toEqual(['soltar:' + epoca, 'vaciar:released']);
+  } finally {
+    await act(() => {
+      render(null, root);
+    });
+    root.remove();
+  }
+});
+
+// VISTO EN ROJO (2026-12-13) mandando siempre una época, aunque la fuente no tuviera:
+// «- "vaciar:-", + "vaciar:"».
+test('Drive: con la fuente ya en legacy, vaciar no suelta nada', async () => {
+  sessionStorage.clear();
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const pasos: string[] = [];
+  try {
+    await act(() => {
+      render(
+        <PqVaultGate
+          autoSignIn={false}
+          actor={actor}
+          tenant="acme"
+          locale="es"
+          product="drive"
+          openVault={async () => {
+            throw new PqVaultError('unavailable');
+          }}
+          resetVault={async (options) => {
+            pasos.push('vaciar:' + (options.release ? options.release.epoch : '-'));
+            return fakeVault({
+              scope: Object.freeze({ tenant: 'acme', subject: actor, product: 'drive' }),
+            } as Partial<PqVault>);
+          }}
+          sourceReleaser={{ frozen: async () => null }}
+        >
+          <p data-secret="true">datos</p>
+        </PqVaultGate>,
+        root,
+      );
+    });
+    await confirmarVaciar();
+    await until(() => root.querySelector('[data-secret]') !== null);
+    expect(pasos).toEqual(['vaciar:-']);
+  } finally {
+    await act(() => {
+      render(null, root);
+    });
+    root.remove();
+  }
+});
+
+// Soltar la fuente pide haberse identificado hace poco: el servidor contesta antes de
+// tocar nada, y la puerta manda a identificarse y, a la vuelta, repite el vaciado con
+// la MISMA época (la sesión ya es la nueva). Si hay que volver a entrar sin más
+// (`signin`), también se repite con la época, no como un vaciado sin fuente.
+//
+// VISTO EN ROJO (2026-12-13) sin repetir con la época confirmada a la vuelta: «-
+// "vaciar:0d3f…:bbbb…", + "vaciar:-"» (vaciaba la bóveda dejando la fuente congelada).
+test('Drive: si soltar pide identificarse, a la vuelta vacía soltando esa época sin volver a preguntar', async () => {
   sessionStorage.clear();
   const pasos: string[] = [];
   let mode: 'frozen' | null = 'frozen';
   let reautenticado = false;
+  let generacion = sesion;
   const puerta = (root: HTMLElement) =>
     render(
       <PqVaultGate
@@ -535,20 +703,20 @@ test('Drive: si soltar pide identificarse, a la vuelta suelta esa época y vací
           pasos.push('abrir');
           throw new PqVaultError('unavailable');
         }}
-        resetVault={async () => {
-          pasos.push('vaciar:' + (mode ?? 'legacy'));
+        resetVault={async (options) => {
+          if (!options.release) {
+            pasos.push('vaciar:-');
+          } else {
+            if (!reautenticado) throw new PqVaultError('source_reauth');
+            pasos.push('vaciar:' + options.release.epoch + ':' + options.release.session);
+            mode = null;
+          }
           return fakeVault({
             scope: Object.freeze({ tenant: 'acme', subject: actor, product: 'drive' }),
           } as Partial<PqVault>);
         }}
         sourceReleaser={{
-          frozen: async () => (mode ? { mode, epoch: epoca } : null),
-          release: async (epoch) => {
-            if (!reautenticado) return 'reauth';
-            pasos.push('soltar:' + epoch);
-            mode = null;
-            return 'released';
-          },
+          frozen: async () => (mode ? { mode, epoch: epoca, session: generacion } : null),
         }}
         navigate={(url) => pasos.push('navegar:' + url)}
       >
@@ -571,15 +739,16 @@ test('Drive: si soltar pide identificarse, a la vuelta suelta esa época y vací
     await act(() => render(null, primera));
     primera.remove();
   }
-  // De vuelta de Sytue ID, con la identificación reciente.
+  // De vuelta de Sytue ID, con la identificación reciente y otra sesión.
   reautenticado = true;
+  generacion = 'b'.repeat(64);
   pasos.length = 0;
   const vuelta = document.createElement('div');
   document.body.appendChild(vuelta);
   try {
     await act(() => puerta(vuelta));
     await until(() => vuelta.querySelector('[data-secret]') !== null);
-    expect(pasos).toEqual(['soltar:' + epoca, 'vaciar:legacy']);
+    expect(pasos).toEqual(['vaciar:' + epoca + ':' + generacion]);
     // La marca se gasta: otra vuelta abre sin vaciar.
     expect(sessionStorage.getItem('sytue.vault-empty.drive')).toBeNull();
   } finally {
@@ -588,6 +757,450 @@ test('Drive: si soltar pide identificarse, a la vuelta suelta esa época y vací
   }
 });
 
+// «Vaciar» con Drive que pide identificarse (`source_reauth`) es un viaje que pidió la
+// persona, como el botón: levanta la espera de «Seguir sin desbloquear» (D4). Si no,
+// la vuelta que falla con `signin` se quedaba en el botón en vez de ir sola a por la
+// clave, al revés de lo que dice D14 («sin esperar a autoSignIn»).
+//
+// VISTO EN ROJO (2026-12-13): sin rememberAutoSignIn en la rama de `source_reauth`, la
+// marca seguía en «held» tras navegar a identificarse.
+test('Drive: «Vaciar» que pide identificarse levanta la espera de «Seguir sin desbloquear»', async () => {
+  sessionStorage.clear();
+  // La espera que deja la vuelta de «Seguir sin desbloquear» (holdAutoSignIn).
+  sessionStorage.setItem('sytue.vault-auto-signin.drive', 'held');
+  const pasos: string[] = [];
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    await act(() =>
+      render(
+        <PqVaultGate
+          autoSignIn={false}
+          actor={actor}
+          tenant="acme"
+          locale="es"
+          product="drive"
+          basePath="/drive"
+          openVault={async () => {
+            throw new PqVaultError('unavailable');
+          }}
+          resetVault={async (options) => {
+            if (options.release) throw new PqVaultError('source_reauth');
+            return fakeVault({
+              scope: Object.freeze({ tenant: 'acme', subject: actor, product: 'drive' }),
+            } as Partial<PqVault>);
+          }}
+          sourceReleaser={{
+            frozen: async () => ({ mode: 'frozen' as const, epoch: epoca, session: sesion }),
+          }}
+          navigate={(url) => pasos.push(url)}
+        >
+          <p data-secret="true">datos</p>
+        </PqVaultGate>,
+        root,
+      ),
+    );
+    await confirmarVaciar();
+    await until(() => pasos.length > 0);
+    expect(new URL(pasos[0]!, 'https://drive.test').searchParams.get('reauth')).toBe('1');
+    expect(sessionStorage.getItem('sytue.vault-auto-signin.drive')).not.toBe('held');
+  } finally {
+    await act(() => render(null, root));
+    root.remove();
+    sessionStorage.clear();
+  }
+});
+
+// D17 ata soltar a la época Y a lo visto de la bóveda. La vuelta de identificarse
+// vacía contra la bóveda que vio el primer intento (el `expect` del `source_reauth`),
+// no contra la que haya entonces: lo que otro dispositivo publique mientras la persona
+// se identifica no lo vio nadie al confirmar.
+//
+// VISTO EN ROJO (2026-12-13) sin guardar lo visto en la marca: «- "vaciar:0d3f…
+// :!pq_vista@7", + "vaciar:0d3f…:-"».
+test('Drive: la vuelta de identificarse para soltar vacía la bóveda que se vio', async () => {
+  sessionStorage.clear();
+  const pasos: string[] = [];
+  let reautenticado = false;
+  const puerta = (root: HTMLElement) =>
+    render(
+      <PqVaultGate
+        autoSignIn={false}
+        actor={actor}
+        tenant="acme"
+        locale="es"
+        product="drive"
+        basePath="/drive"
+        openVault={async () => {
+          throw new PqVaultError('unavailable');
+        }}
+        resetVault={async (options) => {
+          if (!reautenticado)
+            throw new PqVaultError('source_reauth', undefined, {
+              vault_id: '!pq_vista',
+              version: 7,
+            });
+          const visto = options.expect
+            ? options.expect.vault_id + '@' + options.expect.version
+            : '-';
+          pasos.push('vaciar:' + (options.release?.epoch ?? '-') + ':' + visto);
+          return fakeVault({
+            scope: Object.freeze({ tenant: 'acme', subject: actor, product: 'drive' }),
+          } as Partial<PqVault>);
+        }}
+        sourceReleaser={{
+          frozen: async () => ({ mode: 'frozen', epoch: epoca, session: sesion }),
+        }}
+        navigate={(url) => pasos.push('navegar:' + url)}
+      >
+        <p data-secret="true">datos</p>
+      </PqVaultGate>,
+      root,
+    );
+  const primera = document.createElement('div');
+  document.body.appendChild(primera);
+  try {
+    await act(() => puerta(primera));
+    await confirmarVaciar();
+    await until(() => pasos.some((p) => p.startsWith('navegar:')));
+  } finally {
+    await act(() => render(null, primera));
+    primera.remove();
+  }
+  reautenticado = true;
+  pasos.length = 0;
+  const vuelta = document.createElement('div');
+  document.body.appendChild(vuelta);
+  try {
+    await act(() => puerta(vuelta));
+    await until(() => vuelta.querySelector('[data-secret]') !== null);
+    expect(pasos).toEqual(['vaciar:' + epoca + ':!pq_vista@7']);
+  } finally {
+    await act(() => render(null, vuelta));
+    vuelta.remove();
+  }
+});
+
+// «Vaciar» del Drive suelta la fuente en el mismo paso (D17); si una fusión tiene
+// cerrada la organización, el servidor no suelta ni vacía nada (503
+// `private_storage_admission_closed`, `merging`). No es un fallo: se dice en el tono
+// de un aviso, sin «no se pudieron abrir» en rojo, y no se repite solo. «Vaciar» sigue
+// a mano para cuando acabe, y vacía la bóveda que se vio cuando la clave no la abrió.
+//
+// VISTO EN ROJO (2026-12-13): sin la rama de `merging`, «timeout waiting for
+// condition» esperando el aviso (salía el fallo genérico `open/vault.merging`); sin
+// guardar lo visto, «- "vaciar:0d3f…:!pq_vista@7", + "vaciar:0d3f…:-"»; y repitiendo
+// el vaciado solo, «Received + 2» vaciados de más.
+test('Drive: vaciar durante una fusión lo dice sin error, no repite solo y deja vaciar luego', async () => {
+  sessionStorage.clear();
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const pasos: string[] = [];
+  let fusion = true;
+  try {
+    await act(() => {
+      render(
+        <PqVaultGate
+          autoSignIn={false}
+          actor={actor}
+          tenant="acme"
+          locale="es"
+          product="drive"
+          openVault={async () => {
+            throw new PqVaultError('wrong', undefined, { vault_id: '!pq_vista', version: 7 });
+          }}
+          resetVault={async (options) => {
+            const visto = options.expect
+              ? options.expect.vault_id + '@' + options.expect.version
+              : '-';
+            pasos.push('vaciar:' + (options.release?.epoch ?? '-') + ':' + visto);
+            if (fusion) throw new PqVaultError('merging');
+            return fakeVault({
+              scope: Object.freeze({ tenant: 'acme', subject: actor, product: 'drive' }),
+            } as Partial<PqVault>);
+          }}
+          sourceReleaser={{
+            frozen: async () => ({ mode: 'frozen', epoch: epoca, session: sesion }),
+          }}
+        >
+          <p data-secret="true">datos</p>
+        </PqVaultGate>,
+        root,
+      );
+    });
+    await confirmarVaciar();
+    const aviso = catalogs.es['vault.releaseMerging'];
+    await until(() => root.textContent?.includes(aviso) === true);
+    const estado = [...root.querySelectorAll('[role="status"]')].find((n) =>
+      n.textContent?.includes(aviso),
+    );
+    expect(estado?.className).toContain('text-text-muted');
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    expect(root.querySelector('.text-danger-text')).toBeNull();
+    // No se repite solo.
+    await new Promise((r) => setTimeout(r, 100));
+    expect(pasos).toEqual(['vaciar:' + epoca + ':!pq_vista@7']);
+    // Acabada la fusión, «Vaciar» otra vez, contra la misma bóveda vista.
+    fusion = false;
+    await confirmarVaciar();
+    await until(() => root.querySelector('[data-secret]') !== null);
+    expect(pasos).toEqual(['vaciar:' + epoca + ':!pq_vista@7', 'vaciar:' + epoca + ':!pq_vista@7']);
+  } finally {
+    await act(() => {
+      render(null, root);
+    });
+    root.remove();
+  }
+});
+
+// La fusión también puede llegar a una apertura que nadie pidió vaciar (crear la
+// bóveda la primera vez escribe sus claves con el mismo PUT). Ahí «Vaciar» no
+// arregla nada —la fusión no es de lo guardado— y ofrecerlo sería un vaciado que la
+// persona no ha pedido ante una bóveda que no ha fallado (D14): solo «Reintentar».
+//
+// VISTO EN ROJO (2026-12-13) ofreciendo «Vaciar» siempre en la rama de `merging`:
+// «expect(received).toBeUndefined() … Received: HTMLButtonElement» (el de «Vaciar»).
+test('una fusión al abrir sin vaciar lo dice sin error y no ofrece vaciar', async () => {
+  sessionStorage.clear();
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const pasos: string[] = [];
+  let fusion = true;
+  try {
+    await act(() => {
+      render(
+        <PqVaultGate
+          autoSignIn={false}
+          actor={actor}
+          tenant="acme"
+          locale="es"
+          product="mail"
+          openVault={async () => {
+            pasos.push('abrir');
+            if (fusion) throw new PqVaultError('merging');
+            return fakeVault({
+              scope: Object.freeze({ tenant: 'acme', subject: actor, product: 'mail' }),
+            } as Partial<PqVault>);
+          }}
+          resetVault={async () => {
+            pasos.push('vaciar');
+            throw new Error('nadie pidió vaciar');
+          }}
+        >
+          <p data-secret="true">datos</p>
+        </PqVaultGate>,
+        root,
+      );
+    });
+    const aviso = catalogs.es['vault.releaseMerging'];
+    await until(() => root.textContent?.includes(aviso) === true);
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    const botones = [...root.querySelectorAll('button')];
+    expect(
+      botones.find((b) => b.textContent?.trim() === catalogs.es['vault.empty']),
+    ).toBeUndefined();
+    const reintentar = botones.find((b) => b.textContent?.trim() === catalogs.es['action.retry']);
+    expect(reintentar).toBeDefined();
+    // Acabada la fusión, «Reintentar» abre sin vaciar nada.
+    fusion = false;
+    await act(() => {
+      reintentar!.click();
+    });
+    await until(() => root.querySelector('[data-secret]') !== null);
+    expect(pasos).toEqual(['abrir', 'abrir']);
+  } finally {
+    await act(() => {
+      render(null, root);
+    });
+    root.remove();
+  }
+});
+
+// Una marca de vaciado pendiente con lo visto deformado no vale: vaciar sin ello
+// vaciaría la bóveda que hubiera, que nadie confirmó. Se abre sin vaciar.
+//
+// VISTO EN ROJO (2026-12-13) aceptando la marca sin lo visto: «- "abrir", + "vaciar"».
+test('Drive: una marca de vaciado pendiente con lo visto deformado no vacía', async () => {
+  sessionStorage.clear();
+  sessionStorage.setItem(
+    'sytue.vault-empty.drive',
+    JSON.stringify({
+      actor,
+      tenant: 'acme',
+      product: 'drive',
+      epoch: epoca,
+      expect: { vault_id: 5, version: 'siete' },
+      at: Date.now(),
+    }),
+  );
+  const pasos: string[] = [];
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    await act(() =>
+      render(
+        <PqVaultGate
+          autoSignIn={false}
+          actor={actor}
+          tenant="acme"
+          locale="es"
+          product="drive"
+          openVault={async () => {
+            pasos.push('abrir');
+            return fakeVault({
+              scope: Object.freeze({ tenant: 'acme', subject: actor, product: 'drive' }),
+            } as Partial<PqVault>);
+          }}
+          resetVault={async () => {
+            pasos.push('vaciar');
+            return fakeVault({
+              scope: Object.freeze({ tenant: 'acme', subject: actor, product: 'drive' }),
+            } as Partial<PqVault>);
+          }}
+          sourceReleaser={{
+            frozen: async () => ({ mode: 'frozen', epoch: epoca, session: sesion }),
+          }}
+        >
+          <p data-secret="true">datos</p>
+        </PqVaultGate>,
+        root,
+      ),
+    );
+    await until(() => root.querySelector('[data-secret]') !== null);
+    expect(pasos).toEqual(['abrir']);
+    expect(sessionStorage.getItem('sytue.vault-empty.drive')).toBeNull();
+  } finally {
+    await act(() => render(null, root));
+    root.remove();
+  }
+});
+
+// Si a la vuelta de identificarse el servicio vuelve a pedirlo (una identificación que
+// nunca le basta: una passkey sin verificación de usuario en una cuenta con segundo
+// factor, un reloj desfasado), la puerta no manda otra vez a Sytue ID: se para en el
+// aviso con «Vaciar», y otro viaje es otro clic de la persona.
+//
+// VISTO EN ROJO (2026-12-13) sin `returnedFromReauth`: «timeout waiting for
+// condition» esperando el botón «Vaciar»: la vuelta volvía a mandar a identificarse
+// y la puerta se quedaba ocupada.
+test('Drive: si a la vuelta soltar sigue pidiendo identificarse, no vuelve a mandar a Sytue ID', async () => {
+  sessionStorage.clear();
+  const pasos: string[] = [];
+  const puerta = (root: HTMLElement) =>
+    render(
+      <PqVaultGate
+        autoSignIn={false}
+        actor={actor}
+        tenant="acme"
+        locale="es"
+        product="drive"
+        basePath="/drive"
+        openVault={async () => {
+          throw new PqVaultError('unavailable');
+        }}
+        resetVault={async (options) => {
+          pasos.push('vaciar:' + (options.release ? options.release.epoch : '-'));
+          throw new PqVaultError('source_reauth');
+        }}
+        sourceReleaser={{
+          frozen: async () => ({ mode: 'frozen', epoch: epoca, session: sesion }),
+        }}
+        navigate={(url) => pasos.push('navegar:' + url)}
+      >
+        <p data-secret="true">datos</p>
+      </PqVaultGate>,
+      root,
+    );
+  const primera = document.createElement('div');
+  document.body.appendChild(primera);
+  try {
+    await act(() => puerta(primera));
+    await confirmarVaciar();
+    await until(() => pasos.some((p) => p.startsWith('navegar:')));
+  } finally {
+    await act(() => render(null, primera));
+    primera.remove();
+  }
+  pasos.length = 0;
+  const vuelta = document.createElement('div');
+  document.body.appendChild(vuelta);
+  try {
+    await act(() => puerta(vuelta));
+    await until(() =>
+      [...vuelta.querySelectorAll('button')].some(
+        (b) => b.textContent?.trim() === 'Vaciar los datos cifrados',
+      ),
+    );
+    expect(pasos).toEqual(['vaciar:' + epoca]);
+    expect(pasos.some((p) => p.startsWith('navegar:'))).toBe(false);
+    expect(sessionStorage.getItem('sytue.vault-empty.drive')).toBeNull();
+  } finally {
+    await act(() => render(null, vuelta));
+    vuelta.remove();
+  }
+});
+
+// VISTO EN ROJO (2026-12-13) recordando el vaciado como uno sin fuente
+// (`rememberResetIntent`): la marca `sytue.vault-empty.drive` no llegaba a ponerse.
+test('Drive: si hay que volver a entrar al vaciar, a la vuelta vacía soltando la época', async () => {
+  sessionStorage.clear();
+  const pasos: string[] = [];
+  let sesionViva = false;
+  const puerta = (root: HTMLElement) =>
+    render(
+      <PqVaultGate
+        autoSignIn={false}
+        actor={actor}
+        tenant="acme"
+        locale="es"
+        product="drive"
+        openVault={async () => {
+          throw new PqVaultError('unavailable');
+        }}
+        resetVault={async (options) => {
+          if (!sesionViva) throw new PqVaultError('signin');
+          pasos.push('vaciar:' + (options.release ? options.release.epoch : '-'));
+          return fakeVault({
+            scope: Object.freeze({ tenant: 'acme', subject: actor, product: 'drive' }),
+          } as Partial<PqVault>);
+        }}
+        sourceReleaser={{
+          frozen: async () => ({ mode: 'frozen', epoch: epoca, session: sesion }),
+        }}
+      >
+        <p data-secret="true">datos</p>
+      </PqVaultGate>,
+      root,
+    );
+  const primera = document.createElement('div');
+  document.body.appendChild(primera);
+  try {
+    await act(() => puerta(primera));
+    await confirmarVaciar();
+    await until(() => sessionStorage.getItem('sytue.vault-empty.drive') !== null);
+    expect(sessionStorage.getItem('sytue.vault-reset.drive')).toBeNull();
+  } finally {
+    await act(() => render(null, primera));
+    primera.remove();
+  }
+  sesionViva = true;
+  const vuelta = document.createElement('div');
+  document.body.appendChild(vuelta);
+  try {
+    await act(() => puerta(vuelta));
+    await until(() => vuelta.querySelector('[data-secret]') !== null);
+    expect(pasos).toEqual(['vaciar:' + epoca]);
+  } finally {
+    await act(() => render(null, vuelta));
+    vuelta.remove();
+  }
+});
+
+// La vuelta vacía la bóveda que se vio al confirmar (el `expect` del fallo `wrong`), no
+// la que haya entonces: lo publicado mientras la persona se identificaba no lo vio nadie.
+//
+// VISTO EN ROJO (2026-12-13) sin guardar lo visto en la marca: «- "vaciar:!pqv_v@1",
+// + "vaciar:-"» a la vuelta.
 test('vaciar que pide identificarse antes de tocar la bóveda vacía a la vuelta, una sola vez', async () => {
   sessionStorage.clear();
   const calendario = () =>
@@ -609,8 +1222,11 @@ test('vaciar que pide identificarse antes de tocar la bóveda vacía a la vuelta
           if (falta) throw new PqVaultError('wrong', undefined, { vault_id: '!pqv_v', version: 1 });
           return calendario();
         }}
-        resetVault={async () => {
-          pasos.push('vaciar');
+        resetVault={async (options) => {
+          const visto = options.expect
+            ? options.expect.vault_id + '@' + options.expect.version
+            : '-';
+          pasos.push('vaciar:' + visto);
           // A este navegador le falta la clave de desbloqueo: no se ha vaciado nada.
           if (falta) throw new PqVaultError('signin');
           return calendario();
@@ -630,7 +1246,7 @@ test('vaciar que pide identificarse antes de tocar la bóveda vacía a la vuelta
         (b.textContent ?? '').includes('Iniciar sesión'),
       ),
     );
-    expect(pasos).toEqual(['abrir', 'vaciar']);
+    expect(pasos).toEqual(['abrir', 'vaciar:!pqv_v@1']);
   } finally {
     await act(() => render(null, primera));
     primera.remove();
@@ -642,8 +1258,8 @@ test('vaciar que pide identificarse antes de tocar la bóveda vacía a la vuelta
   try {
     await act(() => puerta(vuelta));
     await until(() => vuelta.querySelector('[data-secret]') !== null);
-    // A la vuelta vacía directamente, sin abrir la bóveda de antes.
-    expect(pasos).toEqual(['vaciar']);
+    // A la vuelta vacía directamente, sin abrir la bóveda de antes, y la que se vio.
+    expect(pasos).toEqual(['vaciar:!pqv_v@1']);
   } finally {
     await act(() => render(null, vuelta));
     vuelta.remove();
@@ -858,7 +1474,7 @@ test('un fallo genérico lleva en «Más información» y en la consola su códi
  * Devuelve qué se ve tras cada fallo: los botones y si «Vaciar» está.
  */
 async function fallosSeguidos(opciones: {
-  product: 'drive' | 'mail';
+  product: 'drive' | 'mail' | 'notes';
   donde: 'open' | 'prepare';
   fallos: unknown[];
 }): Promise<{
@@ -900,13 +1516,7 @@ async function fallosSeguidos(opciones: {
           }}
           sourceReleaser={
             opciones.product === 'drive'
-              ? {
-                  frozen: async () => ({ mode: 'private', epoch: epoca }),
-                  release: async () => {
-                    pasos.push('soltar');
-                    return 'released';
-                  },
-                }
+              ? { frozen: async () => ({ mode: 'private', epoch: epoca, session: sesion }) }
               : null
           }
           prepare={async () => {
@@ -986,8 +1596,9 @@ test('Drive: un fallo pasajero al preparar el Drive deja reintentar, y vaciar so
   expect(pasos).toEqual([]);
 });
 
-// Abrir la bóveda del Drive sigue ofreciendo vaciar, como la puerta nativa: es la
-// salida de una bóveda que no abre, y la confirmación pide las dos casillas.
+// Abrir la bóveda del Drive, y la de las demás apps, sigue ofreciendo vaciar cuando el
+// fallo puede venir de lo guardado o no se sabe de dónde viene: es la salida de una
+// bóveda que no abre, y la confirmación pide las dos casillas.
 //
 // VISTO EN ROJO (2026-12-06), aplicando a mano la regla del Drive abierto también al
 // abrir: «"codigo": "open/vault.unavailable", - "vaciar": true, + "vaciar": false».
@@ -1000,6 +1611,104 @@ test('Drive: si lo que falla es abrir la bóveda, vaciar sigue ahí', async () =
   expect(vistos.map(({ codigo, vaciar }) => ({ codigo, vaciar }))).toEqual([
     { codigo: 'open/vault.unavailable', vaciar: true },
   ]);
+});
+
+// Un fallo pasajero al ABRIR la bóveda —sin red, un 5xx, un 429, la sesión o el acceso
+// (401, 403), un plazo— deja reintentar y volver a entrar, y ya no vaciar (D14), en el
+// Drive y en las demás apps como en Mail: vaciar el Drive suelta la fuente y estrena el
+// Drive entero, y en las demás apps borra lo que solo está en la bóveda, por un corte de
+// red. Es la regla de la puerta nativa (`BovedaFallo` con `vaciable`).
+//
+// VISTO EN ROJO (2026-12-07), con la puerta ofreciendo vaciar al abrir fuera de Mail:
+// «- "vaciar": false, + "vaciar": true» en los seis pasajeros, en Drive y en Notes.
+test('un fallo pasajero al abrir la bóveda no ofrece vaciar, en Drive ni en las demás apps', async () => {
+  for (const product of ['drive', 'notes'] as const) {
+    const { vistos, pasos } = await fallosSeguidos({
+      product,
+      donde: 'open',
+      fallos: [
+        new TypeError('Failed to fetch'),
+        pqVaultUnavailable('keys_get', 503, ''),
+        pqVaultUnavailable('keys_get', 429, ''),
+        pqVaultUnavailable('keys_get', 401, ''),
+        pqVaultUnavailable('keys_get', 403, ''),
+        new DOMException('Timed out', 'TimeoutError'),
+        pqVaultUnavailable('keys_put_no_vault'),
+      ],
+    });
+    expect(
+      vistos.map(({ codigo, vaciar, reintentar }) => ({ codigo, vaciar, reintentar })),
+    ).toEqual([
+      { codigo: 'open/network', vaciar: false, reintentar: true },
+      { codigo: 'open/vault.unavailable.keys_get_503', vaciar: false, reintentar: true },
+      { codigo: 'open/vault.unavailable.keys_get_429', vaciar: false, reintentar: true },
+      { codigo: 'open/vault.unavailable.keys_get_401', vaciar: false, reintentar: true },
+      { codigo: 'open/vault.unavailable.keys_get_403', vaciar: false, reintentar: true },
+      { codigo: 'open/aborted', vaciar: false, reintentar: true },
+      // Lo que puede venir de lo guardado sigue dejando vaciar.
+      { codigo: 'open/vault.unavailable.keys_put_no_vault', vaciar: true, reintentar: true },
+    ]);
+    // Sin «Vaciar», el aviso tampoco lo promete.
+    expect(vistos[0]!.texto).toBe('No se pudo configurar el cifrado. Vuelve a intentarlo.');
+    expect(pasos).toEqual([]);
+  }
+});
+
+// Si lo que falla es el vaciado ya confirmado, «Vaciar» sigue aunque el fallo sea
+// pasajero: no se tocó nada y es repetir lo que la persona pidió, confirmándolo otra
+// vez, como al soltar la fuente (`release`) y como la puerta nativa (`vaciando`).
+//
+// VISTO EN ROJO (2026-12-07), sin `vaciando`: «expect(received).toBeDefined() Received:
+// undefined» al buscar «Vaciar» tras el 503 del vaciado.
+test('un vaciado que falla por un fallo pasajero deja repetirlo, confirmándolo otra vez', async () => {
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const warn = console.warn;
+  console.warn = () => {};
+  let resets = 0;
+  const boton = (text: string): HTMLButtonElement | undefined =>
+    [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
+  try {
+    await act(() => {
+      render(
+        <PqVaultGate
+          autoSignIn={false}
+          actor={actor}
+          tenant="acme"
+          locale="es"
+          product="notes"
+          openVault={async () => {
+            throw new PqVaultError('wrong', undefined, { vault_id: '!pqv_vista', version: 4 });
+          }}
+          resetVault={async () => {
+            resets++;
+            if (resets === 1) throw pqVaultUnavailable('keys_put', 503, '');
+            return fakeVault();
+          }}
+        >
+          <p data-secret="true">datos</p>
+        </PqVaultGate>,
+        root,
+      );
+    });
+    await confirmarVaciar();
+    await until(() => root.querySelector('[data-sytue-boveda-fallo]') !== null);
+    expect(root.querySelector('[data-sytue-boveda-fallo]')?.textContent).toBe(
+      'open/vault.unavailable.keys_put_503',
+    );
+    expect(resets).toBe(1);
+    expect(boton('Vaciar los datos cifrados')).toBeDefined();
+    expect(boton('Reintentar')).toBeDefined();
+    await confirmarVaciar();
+    await until(() => root.querySelector('[data-secret]') !== null);
+    expect(resets).toBe(2);
+  } finally {
+    console.warn = warn;
+    await act(() => {
+      render(null, root);
+    });
+    root.remove();
+  }
 });
 
 // Con la autoridad del correo en la bóveda, vaciar borra el correo recibido desde el
@@ -1186,4 +1895,129 @@ test('Mail: vaciar dice lo que se pierde del correo, y Drive sigue con el texto 
   expect(drive.dialogo).toContain(es['vault.emptyBody']);
   expect(drive.dialogo).not.toContain(es['vault.emptyMailBody']);
   expect(drive.casilla).toBe(es['vault.emptyUnderstood']);
+});
+
+/**
+ * Pinta la puerta de `product` con `fallo` al preparar mientras dure la fusión, y
+ * devuelve lo que se ve: el aviso, si hay alerta, código o «Vaciar», cuántas veces se
+ * preparó sola, y si «Reintentar» abre cuando acaba.
+ */
+async function fusionAlPreparar(
+  product: 'drive' | 'mail',
+  fallo: unknown,
+): Promise<{
+  aviso: boolean;
+  alerta: boolean;
+  codigo: string | null;
+  vaciar: boolean;
+  preparadas: number;
+  abreAlAcabar: boolean;
+}> {
+  sessionStorage.clear();
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const warn = console.warn;
+  console.warn = () => {};
+  const scope = Object.freeze({ tenant: 'acme', subject: actor, product });
+  const boton = (text: string): HTMLButtonElement | undefined =>
+    [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
+  let fusion = true;
+  let preparadas = 0;
+  try {
+    await act(() => {
+      render(
+        <PqVaultGate
+          autoSignIn={false}
+          actor={actor}
+          tenant="acme"
+          locale="es"
+          product={product}
+          openVault={async () => fakeVault({ scope } as Partial<PqVault>)}
+          resetVault={async () => {
+            throw new Error('nadie pidió vaciar');
+          }}
+          sourceReleaser={
+            product === 'drive'
+              ? { frozen: async () => ({ mode: 'frozen', epoch: epoca, session: sesion }) }
+              : null
+          }
+          prepare={async () => {
+            preparadas++;
+            if (fusion) throw fallo;
+          }}
+          navigate={() => {}}
+        >
+          {() => <p data-ready="true">dentro</p>}
+        </PqVaultGate>,
+        root,
+      );
+    });
+    const texto = catalogs.es['vault.releaseMerging'];
+    await until(
+      () =>
+        root.textContent?.includes(texto) === true ||
+        root.querySelector('[data-sytue-boveda-fallo]') !== null,
+    );
+    // Sin repetir sola: la fusión puede durar.
+    await new Promise((r) => setTimeout(r, 100));
+    const visto = {
+      aviso: root.textContent?.includes(texto) === true,
+      alerta: root.querySelector('[role="alert"]') !== null,
+      codigo: root.querySelector('[data-sytue-boveda-fallo]')?.textContent ?? null,
+      vaciar: boton(catalogs.es['vault.empty']) !== undefined,
+      preparadas,
+    };
+    fusion = false;
+    await act(() => {
+      boton(catalogs.es['action.retry'])?.click();
+    });
+    let abreAlAcabar = true;
+    await until(() => root.querySelector('[data-ready]') !== null).catch(() => {
+      abreAlAcabar = false;
+    });
+    return { ...visto, abreAlAcabar };
+  } finally {
+    console.warn = warn;
+    await act(() => {
+      render(null, root);
+    });
+    root.remove();
+  }
+}
+
+// La fusión también llega con la bóveda ya abierta, al preparar la app, y no siempre
+// como `PqVaultError('merging')`:
+// - En Mail escribe el núcleo de cifrado: la bóveda no le deja publicar un registro ni
+//   el secreto de la entrada (su puerto falla con `merging`, `hostFailure`), o el
+//   servicio le contesta la valla al congelar el correo para el traspaso (`coreReason`).
+// - En Drive, con la fuente aún en `legacy`, congelarla para la bóveda es lo PRIMERO
+//   que se escribe, y su cliente HTTP lanza el 503 tal cual.
+// En los tres casos la puerta lo dice como la fusión que es: sin rojo, sin código, sin
+// «Vaciar» (no arregla nada) y sin repetir sola; «Reintentar» abre cuando acaba.
+//
+// VISTO EN ROJO (2026-12-14) mirando solo `PqVaultError('merging')`: «- "aviso": true,
+// + "aviso": false» con «+ "alerta": true» y el código
+// `prepare/error.Error.crypto_rejected.host.ingress.secret.write.vault.merging`.
+test('una fusión al preparar Mail o Drive lo dice sin error, venga del núcleo o del servicio', async () => {
+  const sinError = {
+    aviso: true,
+    alerta: false,
+    codigo: null,
+    vaciar: false,
+    preparadas: 1,
+    abreAlAcabar: true,
+  };
+  const porElPuerto = Object.defineProperty(new Error('crypto_rejected'), 'hostFailure', {
+    value: { method: 'ingress.secret.write', error: new PqVaultError('merging') },
+  });
+  expect(await fusionAlPreparar('mail', porElPuerto)).toEqual(sinError);
+  const porElServicio = Object.defineProperty(new Error('crypto_rejected'), 'coreReason', {
+    value: 'abrir.traspaso.congelar.http_503.admission_closed',
+  });
+  expect(await fusionAlPreparar('mail', porElServicio)).toEqual(sinError);
+  const alCongelarElDrive = conNombre('HttpError', {
+    status: 503,
+    body: '{"error":{"code":"private_storage_admission_closed"}}',
+  });
+  expect(await fusionAlPreparar('drive', alCongelarElDrive)).toEqual(sinError);
 });

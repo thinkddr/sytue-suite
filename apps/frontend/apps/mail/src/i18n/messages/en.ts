@@ -607,7 +607,16 @@ export const en = {
   'compose.scheduleDateTime': 'Date and time',
   'compose.scheduleFuture': 'Pick a date and time in the future',
   'compose.scheduled': 'Send scheduled',
+  'compose.sendAfterMerge':
+    'The organisation is being merged. Your message has been requested and will go out once the merge has finished. This device will keep trying while you have your mail open.',
+  'compose.scheduleAfterMerge':
+    'The organisation is being merged. The send has been requested for that time and will be scheduled once the merge has finished. This device will keep trying while you have your mail open.',
   'compose.scheduleFailed': 'The send could not be scheduled',
+  'compose.sendUnconfirmed': 'The send could not be confirmed',
+  'compose.sendUnconfirmedBody':
+    'It may already have gone out. If you try again, it will not be sent twice.',
+  'compose.scheduleUnconfirmedBody':
+    'It may already be scheduled. If you try again, it will not be scheduled twice.',
 
   // --- Editor de texto enriquecido ----------------------------------------
   'editor.toolbar': 'Message formatting',
@@ -742,6 +751,8 @@ export const en = {
   'scheduled.skippedCancelando':
     'Being cancelled: it isn’t sent from here, and it will be cancelled as soon as the sending server responds.',
   'scheduled.skippedNoVale': 'Can’t be sent from here.',
+  'scheduled.skippedSalio':
+    'It went out before it could be cancelled. There’s no need to write it again.',
   'scheduled.skippedDiscard': 'Remove from list',
   'scheduled.skippedDiscardError': 'It couldn’t be removed from the list. Try again later.',
   'scheduled.skippedNotice': 'Some sends need checking in Scheduled sends.',
@@ -756,6 +767,18 @@ export const en = {
   'scheduled.retainedAlready':
     'Sending it was already requested, from here or another device, and it can’t be requested again.',
   'scheduled.retainedError': 'It couldn’t be sent. Try again later.',
+  'scheduled.retainedNoLlego':
+    'It didn’t reach them, even if it’s in your sent mail, and it won’t be retried. If it’s still needed, write it again.',
+  'scheduled.retainedDudoso':
+    'It’s not known whether it reached them: being in your sent mail doesn’t mean it went out. If needed, ask them before writing it again.',
+  'scheduled.retainedDiscardStarted':
+    'Sending it was already requested, so it can’t be removed. If it’s still in the list above, cancel it there.',
+  'scheduled.retainedPending':
+    'It has been requested but couldn’t be confirmed yet. This device will keep trying while you have your mail open. You’ll see it in the list above, where you can cancel it.',
+  'scheduled.retainedRemoved':
+    'It was removed or cancelled on another device and won’t be sent. If it’s still needed, write it again.',
+  'scheduled.retainedRemovedDraft':
+    'It was removed or cancelled on another device and won’t be sent. It’s in Drafts in case you still need it.',
 
   // --- Etiquetas -------------------------------------------------------------
   'labels.title': 'Labels',

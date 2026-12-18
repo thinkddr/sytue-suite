@@ -372,3 +372,35 @@ func TestCalendarPrivateWorkersSkipFrozenOwnersWithoutStoppingLegacyWork(t *test
 		t.Fatal("empty legacy subscription")
 	}
 }
+
+// Los alias van por época (0033). Soltar deja los de la época soltada, y volver a
+// congelar con otra época captura las mismas direcciones: con la clave sin época
+// chocaba con un 23505 y la persona ya no podía volver a congelar. Se quedan los
+// dos juegos, cada uno con su época.
+func TestCalendarAliasesDeOtraEpocaNoChocanAlVolverACongelar(t *testing.T) {
+	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
+	ctx := tenantCtx("acme")
+	freezeCalendarFixture(ctx, t, h, "alice")
+	if err := h.Pool.InTenantTx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.owner_sub','alice',true)`); err != nil {
+			return err
+		}
+		var epoch uuid.UUID
+		if err := tx.QueryRow(ctx, `SELECT epoch FROM calendar_private_storage_states WHERE tenant='acme' AND owner_sub='alice'`).Scan(&epoch); err != nil {
+			return err
+		}
+		_, err := pg.ReleasePrivateStorageState(ctx, tx, "calendar_private_storage_states", "acme", "alice",
+			pg.PrivateStorageRelease{Epoch: epoch, AuthTime: time.Now().Add(-time.Minute), AMR: []string{"pwd"}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	freezeCalendarFixture(ctx, t, h, "alice")
+	var epocas int
+	if err := h.PoolSinRLS(t).QueryRow(ctx, `SELECT count(DISTINCT epoch) FROM calendar_private_storage_aliases WHERE tenant='acme' AND owner_sub='alice' AND address='alice@example.invalid'`).Scan(&epocas); err != nil {
+		t.Fatal(err)
+	}
+	if epocas != 2 {
+		t.Fatalf("la misma dirección en %d épocas, se esperaban 2", epocas)
+	}
+}

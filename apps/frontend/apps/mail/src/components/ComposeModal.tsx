@@ -29,9 +29,15 @@ import {
   type SendInput,
   type ReplyTemplate,
   MailHttpError,
+  SEND_AFTER_MERGE,
+  SEND_CANCELED,
+  SEND_REJECTED,
+  SEND_UNCONFIRMED,
 } from '../client/mailApi.js';
-import { usePrivateMailApi } from '../client/privateMailApi.js';
+import { mismoEnvio, usePrivateMailApi, type SendIntent } from '../client/privateMailApi.js';
 import { claveDelMotivo, motivoDe, useDriveDeLaBoveda } from '../client/driveDeLaBoveda.js';
+import { fusionEnCurso } from '@sytue/offline/vault';
+import { avisoDeFallo, avisoDeFusion } from '@sytue/shell/vault';
 import type { PaginaDeFicheros, PickerItem } from '@sytue/shell';
 import { restaurarZoomDelViewport } from '@sytue/ui/browser/zoom';
 import type { Locale } from '@sytue/i18n';
@@ -51,6 +57,15 @@ export function motivoDeEnvio(
   if (error.status === 403) return 'compose.sendForbidden';
   if (error.status === 400 || error.status === 422) return 'compose.sendInvalid';
   return null;
+}
+/**
+ * Los segundos enteros que faltan hasta `releaseAt`, la hora de salida que devuelve el
+ * envío; 0 si ya pasó o no se sabe. Al volver a confirmar un envío preparado, la
+ * ventana de deshacer es lo que queda de la que se pidió, no la entera otra vez.
+ */
+export function segundosHasta(releaseAt: string | undefined, ahora = Date.now()): number {
+  const hora = releaseAt ? Date.parse(releaseAt) : Number.NaN;
+  return Number.isFinite(hora) ? Math.max(0, Math.floor((hora - ahora) / 1000)) : 0;
 }
 import {
   cargarRichText,
@@ -110,7 +125,15 @@ const MAX_IMAGEN_EMBEBIDA = MAX_ATTACHMENT_BYTES;
  */
 export const ATAJO_ENVIAR = atajoDelSistema('Ctrl+↵');
 
-type DraftSaveResult = 'server' | 'device' | null;
+/**
+ * Dónde quedó el borrador: en Borradores (`server`), solo en este dispositivo por estar
+ * sin conexión (`device`), o en ninguna parte más que en pantalla porque la organización
+ * se está fusionando y la bóveda no admite escrituras hasta que acabe (`fusion`). Con
+ * `fusion` el redactor NO se cierra: la copia del dispositivo es un único hueco por
+ * persona que pisa el siguiente redactor y borra el siguiente guardado en Borradores,
+ * así que no vale como sitio donde dejar lo escrito.
+ */
+type DraftSaveResult = 'server' | 'device' | 'fusion' | null;
 
 /**
  * Una fila de la cabecera de redacción: rótulo a la izquierda, campo desnudo a la
@@ -342,7 +365,7 @@ function Redactor({
   onEnviarYArchivar,
 }: Props): JSX.Element | null {
   const t = useT(locale);
-  const { sendEmail, saveDraft, deleteDraft } = usePrivateMailApi();
+  const { sendEmail, saveDraft, deleteDraft, cancelScheduled, forgetSend } = usePrivateMailApi();
   const toast = useToast();
   // Dirección «De»: por defecto la primera opción (la primaria). El selector solo
   // aparece si hay alias (más de una opción). `primaryFrom` es un primitivo estable
@@ -427,6 +450,37 @@ function Redactor({
   // Si el envío en curso es «Enviar y archivar»: sobrevive a la pregunta de «¿sin
   // adjuntos?», que vuelve a llamar a `handleSend` por su cuenta.
   const archivarTrasEnviar = useRef(false);
+  // El envío de ESTE redactor: la misma operación en todos los reintentos de LO MISMO,
+  // como la app de Fyne (`privateOutgoingEditor` en envio_privado.go). Con una nueva en
+  // cada pulsación, un envío que se preparó y no se pudo confirmar salía dos veces: el
+  // núcleo confirma lo preparado por su cuenta (`RunOutbound`) y el reintento era otro
+  // correo. Si lo que se pide cambia antes de quedar preparado (se corrigió tras un
+  // fallo), es otra operación: el núcleo rechaza para siempre la misma con otro
+  // contenido. Nace con el primer intento y se olvida al reabrir o cuando acaba.
+  const intentoDeEnvio = useRef<{ intent: SendIntent; envio: SendInput } | null>(null);
+  // Lo que quedó preparado sin confirmar (`SEND_UNCONFIRMED`), o rechazado sin poder
+  // cancelarlo: lo que se pidió y cómo reabrirlo si se deshace. Mientras esté, enviar
+  // solo vuelve a confirmar ESO, y lo escrito no se puede tocar (`inert`): lo preparado
+  // ya no cambia, y lo que se corrigiera se perdía al confirmar sin que nadie lo dijera.
+  // Es estado y no una ref porque decide lo que se pinta.
+  const [preparado, setPreparado] = useState<{ input: SendInput; reopen: ComposeDraft } | null>(
+    null,
+  );
+  /** La operación de `envio`: la de antes si pide lo mismo; si no, otra (y suelta aquella). */
+  const intentoPara = (envio: SendInput): { intent: SendIntent; reintento: boolean } => {
+    const actual = intentoDeEnvio.current;
+    if (actual && mismoEnvio(actual.envio, envio))
+      return { intent: actual.intent, reintento: true };
+    if (actual) forgetSend(actual.intent);
+    const nuevo = { intent: { operation: crypto.randomUUID() }, envio };
+    intentoDeEnvio.current = nuevo;
+    return { intent: nuevo.intent, reintento: false };
+  };
+  const olvidarIntento = (): void => {
+    if (intentoDeEnvio.current) forgetSend(intentoDeEnvio.current.intent);
+    intentoDeEnvio.current = null;
+    setPreparado(null);
+  };
   // Las fechas fijas de «Programar envío» (las de posponer: más tarde hoy, mañana, el
   // fin de semana, la semana que viene). Se calculan al ABRIR el panel: el render no
   // lee el reloj, y un redactor abierto desde la mañana no debe ofrecer «más tarde hoy»
@@ -458,11 +512,19 @@ function Redactor({
       } catch (error) {
         // «Reintentar» vuelve a abrir el Drive si fue eso lo que falló.
         listado = null;
+        // Abrir el Drive de la bóveda en un dispositivo nuevo escribe su clave, y una
+        // fusión en curso no lo deja: se dice como la puerta y no como un fallo
+        // (`aviso`, ver `SelectorDeFicheros`); «Reintentar» sirve cuando acabe.
+        if (fusionEnCurso(error))
+          throw Object.assign(new Error('drive'), {
+            description: avisoDeFusion(locale).title,
+            aviso: true,
+          });
         const clave = claveDelMotivo(await motivoDe(error));
         throw Object.assign(new Error('drive'), clave ? { description: t(clave) } : {});
       }
     };
-  }, [driveBoveda, t]);
+  }, [driveBoveda, t, locale]);
   // El icono de Contactos de cada fila abre la libreta y añade lo elegido a ESE
   // campo, con el nombre delante del correo como hace el autocompletado.
   const [libretaPara, setLibretaPara] = useState<'to' | 'cc' | 'bcc' | null>(null);
@@ -486,8 +548,14 @@ function Redactor({
   };
   const [toError, setToError] = useState('');
   // Id del borrador en curso: viene del prop al reabrir uno, o se fija al guardar
-  // por primera vez, para que un segundo guardado actualice en vez de duplicar.
-  const [draftId, setDraftId] = useState<string | null>(initialDraftId ?? null);
+  // por primera vez, para que un segundo guardado actualice en vez de duplicar. Es una
+  // ref y no estado: no se pinta, y quien espera a un guardado en curso y guarda
+  // después tiene que leer el id que ese guardado acaba de dar, no el de su cierre (que
+  // crearía otro borrador). Lo escriben abrir y guardar.
+  const draftIdRef = useRef<string | null>(initialDraftId ?? null);
+  // El guardado en curso, para que cerrar con Escape espere a saber si guardó en vez de
+  // cerrar a ciegas (`handleClose`).
+  const guardadoEnCurso = useRef<Promise<DraftSaveResult> | null>(null);
   const [localReady, setLocalReady] = useState(false);
   const [localDraftBlocked, setLocalDraftBlocked] = useState(false);
   const localDraftStore = useMemo(
@@ -541,6 +609,18 @@ function Redactor({
   // padre y, como dependencia, el mismo bucle por otra puerta.
   const driveAttachRef = useRef(initialDriveAttachments);
   driveAttachRef.current = initialDriveAttachments;
+  const forgetSendRef = useRef(forgetSend);
+  forgetSendRef.current = forgetSend;
+
+  // Al cerrar, lo que el API guardaba de un envío que no salió de aquí (lo compuesto,
+  // que con adjuntos pesa) se suelta ya: solo servía para reintentarlo con lo mismo, y
+  // volver a abrir el redactor, que también lo soltaba, puede no pasar. Lo preparado en
+  // el diario del núcleo no se toca.
+  useEffect(() => {
+    if (open || !intentoDeEnvio.current) return;
+    forgetSendRef.current(intentoDeEnvio.current.intent);
+    intentoDeEnvio.current = null;
+  }, [open]);
 
   // Al (re)abrir, sincroniza los campos con el borrador inicial (responder, etc.).
   useEffect(() => {
@@ -569,9 +649,15 @@ function Redactor({
     // siguiente autoguardado los borraba DE VERDAD del servidor.
     setFiles((initial?.attachments ?? []).map(reopenedAttachment));
     setToError('');
-    setDraftId(initialDraftId ?? null);
+    draftIdRef.current = initialDraftId ?? null;
     setShowSchedule(false);
     setScheduleAt('');
+    // Un redactor reabierto es otro envío: otra operación. Lo que el API guardaba del
+    // anterior se suelta (por ref: el API no es dependencia de este efecto); lo que ya
+    // estuviera preparado sigue en el diario del núcleo, que lo confirma solo.
+    if (intentoDeEnvio.current) forgetSendRef.current(intentoDeEnvio.current.intent);
+    intentoDeEnvio.current = null;
+    setPreparado(null);
     if (initial || initialDraftId || (driveAttachRef.current?.length ?? 0) > 0) {
       setLocalReady(true);
       return;
@@ -666,7 +752,8 @@ function Redactor({
   enviarConTeclado.current = () => {
     if (sending || saving || drivePickerOpen) return;
     // ⌘/Ctrl+Intro es «Enviar» a secas, aunque antes se probara «Enviar y archivar».
-    archivarTrasEnviar.current = false;
+    // Con algo preparado es reintentar lo que ya se pidió, archivar incluido.
+    if (!preparado) archivarTrasEnviar.current = false;
     void handleSend();
   };
   useEffect(() => {
@@ -813,11 +900,21 @@ function Redactor({
   // `silencioso`: el autoguardado en tiempo real no debe interrumpir con un aviso
   // de fallo en cada tecleo — ya lo intentará el siguiente disparo, y si sigue sin
   // ir al cerrar, ese sí avisa (silencioso=false).
-  async function doSave(silencioso = false): Promise<DraftSaveResult> {
+  function doSave(silencioso = false): Promise<DraftSaveResult> {
+    const enCurso = guardar(silencioso);
+    guardadoEnCurso.current = enCurso;
+    const fin = (): void => {
+      if (guardadoEnCurso.current === enCurso) guardadoEnCurso.current = null;
+    };
+    enCurso.then(fin, fin);
+    return enCurso;
+  }
+  async function guardar(silencioso: boolean): Promise<DraftSaveResult> {
     setSaving(true);
     try {
+      const id = draftIdRef.current;
       const res = await saveDraft({
-        ...(draftId ? { id: draftId } : {}),
+        ...(id ? { id } : {}),
         to: parseAddresses(to),
         ...(cc ? { cc: parseAddresses(cc) } : {}),
         ...(bcc ? { bcc: parseAddresses(bcc) } : {}),
@@ -826,11 +923,21 @@ function Redactor({
         htmlBody: composedHtml(),
         ...(files.length ? { attachments: files } : {}),
       });
-      setDraftId(res.id);
+      draftIdRef.current = res.id;
       await removeLocalDraft();
       onSaved?.();
       return 'server';
     } catch (error) {
+      // Con el buzón en la bóveda, guardar en Borradores escribe en ella, y una fusión
+      // de la organización no lo deja hasta que acabe. No es un fallo del borrador: se
+      // dice como la puerta, y lo escrito se queda en pantalla para guardarlo cuando
+      // acabe (quien llama no cierra con `fusion`). La copia del dispositivo es solo la
+      // de siempre contra un cierre forzado, no un sitio donde dejarlo.
+      if (fusionEnCurso(error)) {
+        await persistLocalDraft().catch(() => undefined);
+        if (!silencioso) toast.notify(avisoDeFusion(locale));
+        return 'fusion';
+      }
       if (!navigator.onLine || error instanceof TypeError) {
         try {
           await persistLocalDraft();
@@ -848,10 +955,17 @@ function Redactor({
     }
   }
 
-  // Botón «Guardar borrador»: guarda y cierra; si falla, deja el modal abierto.
+  // Botón «Guardar borrador»: guarda y cierra; si falla, o si una fusión no deja
+  // guardarlo en Borradores, deja el modal abierto con todo lo escrito.
   async function handleSaveClick(): Promise<void> {
+    // Con un envío preparado sin confirmar, cerrar dejaría el borrador en Borradores y
+    // el correo saliendo por su cuenta: dos copias de lo mismo. Se repite el aviso.
+    if (preparado) {
+      avisarSinConfirmar(preparado.input, preparado.reopen);
+      return;
+    }
     const result = await doSave();
-    if (result !== null) {
+    if (result !== null && result !== 'fusion') {
       // El camino local ya explica que la copia vive en ESTE dispositivo. No
       // superponer después un segundo toast genérico que pueda parecer servidor.
       if (result === 'server') {
@@ -868,6 +982,9 @@ function Redactor({
   // El primer disparo tras abrir/reabrir se OMITE (el ref `montado`): si no, un
   // borrador que se reabre sin tocar nada se reguarda solo con verse, y con
   // varias pestañas abiertas del mismo borrador cada una lo pisaría a la vez.
+  //
+  // Con algo preparado sin confirmar, tampoco: lo escrito ya no se puede tocar, y un
+  // borrador de lo que puede que ya haya salido son dos copias de lo mismo.
   const montado = useRef(false);
   useEffect(() => {
     montado.current = false;
@@ -878,28 +995,61 @@ function Redactor({
       montado.current = true;
       return;
     }
-    if (sending || saving || !hasContent()) return;
+    if (sending || saving || preparado || !hasContent()) return;
     const temporizador = setTimeout(() => void doSave(true), 2000);
     return () => clearTimeout(temporizador);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, to, cc, bcc, subject, bodyHtml, files]);
 
   // Cerrar con Escape / clic fuera: se autoguarda como borrador si hace falta (no
-  // se pierde lo escrito) y cierra sin preguntar — es lo que ya hizo el
-  // autoguardado en vivo de arriba la mayor parte de las veces. «Descartar» y
-  // «Enviar» NO pasan por aquí.
+  // se pierde lo escrito) y, si quedó guardado, cierra sin preguntar — es lo que ya
+  // hizo el autoguardado en vivo de arriba la mayor parte de las veces. «Descartar»
+  // y «Enviar» NO pasan por aquí.
   async function handleClose(): Promise<void> {
-    if (!sending && !saving && hasContent()) await doSave(true);
+    // En pleno envío no se cierra: decide lo que pase con él (si sale, el redactor se
+    // cierra solo; si no, lo escrito tiene que seguir en pantalla). Antes se cerraba sin
+    // guardar ni mirar nada, y un envío que fallaba después perdía el texto.
+    if (sending) return;
+    // Lo mismo que «Guardar borrador»: preparado y sin confirmar no se cierra sin más.
+    // Enviar vuelve a confirmarlo; la X, que pregunta, es la forma de irse.
+    if (preparado) {
+      avisarSinConfirmar(preparado.input, preparado.reopen);
+      return;
+    }
+    // Con un autoguardado a medias, se espera a que acabe en vez de cerrar a ciegas: si
+    // fallaba después (un 500, sin almacén local), lo escrito se perdía sin decirlo. Y
+    // luego se guarda lo de ahora, con el id que ese guardado haya dado.
+    while (guardadoEnCurso.current) await guardadoEnCurso.current;
+    if (hasContent()) {
+      const guardado = await doSave(true);
+      // Durante una fusión no se puede dejar en Borradores, y cerrar lo dejaría solo en
+      // el hueco del dispositivo, que pisa el siguiente redactor: no se cierra, y se
+      // dice por qué. Para irse sin guardarlo está la X, que pregunta.
+      if (guardado === 'fusion') {
+        toast.notify(avisoDeFusion(locale));
+        return;
+      }
+      // Con cualquier otro fallo, lo mismo: si no quedó ni en Borradores ni en el
+      // dispositivo (`null`), cerrar perdía lo escrito sin decirlo. Antes solo la
+      // fusión dejaba el redactor abierto; sin almacén local, o con él bloqueado, un
+      // 500 al guardar lo cerraba igual. Se queda abierto con el fallo en rojo.
+      if (guardado === null) {
+        toast.notify({ tone: 'danger', title: t('compose.draftFailed') });
+        return;
+      }
+    }
     onClose();
   }
 
   // Cerrar con la X: a diferencia de clic-fuera/Escape, PREGUNTA. Es el único
   // control que ofrece no guardar — descartar el borrador entero, o borrarlo de
   // Borradores si el autoguardado ya lo había dejado ahí — en vez de autoguardar
-  // sin más. Sin contenido no hay nada que preguntar.
+  // sin más. Sin contenido no hay nada que preguntar. Con un guardado en curso también
+  // pregunta (antes cerraba sin hacerlo); en pleno envío no hace nada, como Escape.
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   function handleCloseButtonClick(): void {
-    if (!sending && !saving && hasContent()) {
+    if (sending) return;
+    if (preparado || hasContent()) {
       setConfirmDiscard(true);
       return;
     }
@@ -907,6 +1057,10 @@ function Redactor({
   }
   async function handleDiscard(): Promise<void> {
     setConfirmDiscard(false);
+    if (preparado && !(await cancelarParaDescartar())) return;
+    // Un autoguardado a medias puede dejar el borrador en Borradores después de
+    // descartarlo: se espera a que acabe, y se quita el que haya dejado.
+    while (guardadoEnCurso.current) await guardadoEnCurso.current;
     await discardOpenDraft();
     await removeLocalDraft();
     onClose();
@@ -962,13 +1116,239 @@ function Redactor({
 
   // Al enviar/programar un borrador reabierto, se descarta de Borradores (best-effort).
   async function discardOpenDraft(): Promise<void> {
-    if (draftId) await deleteDraft(draftId).catch(() => undefined);
+    const id = draftIdRef.current;
+    if (id) await deleteDraft(id).catch(() => undefined);
+  }
+
+  // Lo de después de un envío que quedó pedido durante una fusión: como uno hecho, el
+  // redactor se cierra y la copia del dispositivo se quita. Descartar el borrador
+  // reabierto también escribe en la bóveda y es probable que falle (best-effort): si
+  // falla, se queda en Borradores.
+  async function alPedirloTrasLaFusion(): Promise<void> {
+    olvidarIntento();
+    await discardOpenDraft();
+    await removeLocalDraft();
+    onSaved?.();
+    onClose();
+  }
+
+  /**
+   * Lo preparado y sin confirmar se dice como es: puede que ya haya salido, y volver a
+   * intentarlo no lo manda otra vez (es la misma operación). Antes era «No se pudo
+   * enviar» en rojo, y reenviarlo con otra operación lo mandaba dos veces. Ámbar y no
+   * rojo: no se sabe si falló. Desde aquí lo escrito no se puede tocar (`preparado`).
+   */
+  function avisarSinConfirmar(input: SendInput, reopen: ComposeDraft): void {
+    setPreparado({ input, reopen });
+    toast.notify({
+      tone: 'warning',
+      title: t('compose.sendUnconfirmed'),
+      description: t(
+        input.sendAt ? 'compose.scheduleUnconfirmedBody' : 'compose.sendUnconfirmedBody',
+      ),
+    });
+  }
+
+  /**
+   * Cancela lo preparado de este redactor (`cancelScheduled` con su operación: el núcleo
+   * lo devuelve entero a Borradores, y ya no sale). Si una fusión no lo deja, lo dice
+   * como la puerta. Con cualquier otro fallo no se sabe si salió: quien llama lo dice.
+   */
+  async function cancelarPreparado(): Promise<'cancelado' | 'fusion' | 'fallo'> {
+    const actual = intentoDeEnvio.current;
+    if (!actual) return 'cancelado';
+    try {
+      await cancelScheduled(actual.intent.operation);
+    } catch (error) {
+      if (!fusionEnCurso(error)) return 'fallo';
+      toast.notify(avisoDeFusion(locale));
+      return 'fusion';
+    }
+    olvidarIntento();
+    return 'cancelado';
+  }
+
+  /**
+   * Descartar (la X o la papelera) con algo preparado sin confirmar: cerrar sin más lo
+   * dejaba saliendo por su cuenta (`RunOutbound`), aunque la persona lo quisiera
+   * tirar. Se cancela primero, como la app de Fyne (`descartarEnvioPrivado`); si no se
+   * puede, el redactor sigue abierto. Dice si se puede cerrar.
+   */
+  async function cancelarParaDescartar(): Promise<boolean> {
+    setSending(true);
+    try {
+      const r = await cancelarPreparado();
+      if (r === 'cancelado') toast.notify({ tone: 'success', title: t('scheduled.canceled') });
+      else if (r === 'fallo') toast.notify({ tone: 'danger', title: t('error.undoSend') });
+      return r === 'cancelado';
+    } finally {
+      setSending(false);
+    }
+  }
+
+  // Lo que se enseña al reabrir si se deshace el envío: el contenido de ahora, como un
+  // borrador (rich-text → texto). No depende de recrearlo en el servidor.
+  function instantanea(): ComposeDraft {
+    return {
+      to,
+      ...(cc ? { cc } : {}),
+      ...(bcc ? { bcc } : {}),
+      subject,
+      body: htmlToText(bodyHtml),
+      // Deshacer y volver a enviar sigue siendo contestar a ese correo.
+      ...(initial?.answers ? { answers: initial.answers } : {}),
+    };
+  }
+
+  // Lo de después de un envío que salió (o quedó en la ventana de deshacer): se cierra,
+  // se quita el borrador y la copia, y el aviso lleva «Deshacer» mientras quede ventana.
+  async function alEnviarse(
+    res: { id?: string | undefined },
+    reopen: ComposeDraft,
+    segundos: number,
+  ): Promise<void> {
+    olvidarIntento();
+    await discardOpenDraft();
+    await removeLocalDraft();
+    const undoId = res.id;
+    if (initial?.answers) {
+      onAnswered?.(initial.answers, undoId, undoId && segundos > 0 ? segundos : 0);
+    }
+    onSaved?.();
+    onClose();
+    if (undoId && segundos > 0) {
+      toast.notify({
+        tone: 'success',
+        title: t('compose.sent'),
+        description: t('compose.sendIn', { count: segundos }),
+        duration: segundos * 1000,
+        action: { label: t('compose.undo'), onClick: () => onUndoSend?.(undoId, reopen) },
+      });
+    } else {
+      toast.notify({ tone: 'success', title: t('compose.sent') });
+    }
+    // Después del envío y no antes: si no sale, la conversación se queda donde estaba.
+    // Archivar trae su propio «Deshacer» (el del triaje).
+    if (archivarTrasEnviar.current && initial?.answers) onEnviarYArchivar?.(initial.answers);
+  }
+
+  async function alProgramarse(when: Date): Promise<void> {
+    olvidarIntento();
+    await discardOpenDraft();
+    await removeLocalDraft();
+    toast.notify({
+      tone: 'success',
+      title: t('compose.scheduled'),
+      description: fullDate(locale, when.toISOString()),
+    });
+    onSaved?.();
+    onClose();
+  }
+
+  /**
+   * Pide `envio` (enviar o programar, por su `sendAt`) con su operación, y dice lo que
+   * pasó. Lo usan el primer intento y los reintentos de lo preparado, que vuelven a
+   * pedir exactamente lo mismo: lo preparado ya no cambia.
+   */
+  async function pedirEnvio(envio: SendInput, reopen: ComposeDraft): Promise<void> {
+    const { intent, reintento } = intentoPara(envio);
+    setSending(true);
+    try {
+      const res = await sendEmail(envio, intent);
+      if (envio.sendAt) await alProgramarse(new Date(envio.sendAt));
+      // En un reintento, de la ventana de deshacer queda lo que quede hasta la hora de
+      // salida que se fijó la primera vez, no la entera otra vez.
+      else await alEnviarse(res, reopen, reintento ? segundosHasta(res.releaseAt) : undoSeconds);
+    } catch (error) {
+      await alFallarEnvio(error, envio, reopen);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function alFallarEnvio(error: unknown, envio: SendInput, reopen: ComposeDraft) {
+    const programar = Boolean(envio.sendAt);
+    const codigo = error instanceof MailHttpError ? error.code : undefined;
+    if (codigo === SEND_UNCONFIRMED) {
+      avisarSinConfirmar(envio, reopen);
+      return;
+    }
+    if (codigo === SEND_AFTER_MERGE) {
+      // Se preparó y la fusión solo no dejó confirmarlo: ya está pedido y saldrá (o
+      // quedará programado) cuando acabe. Se cierra como un envío, sin «Deshacer»
+      // (cancelarlo también escribe en la bóveda) y sin copia en el dispositivo: un
+      // borrador de lo que va a salir invita a mandarlo dos veces.
+      await alPedirloTrasLaFusion();
+      toast.notify(
+        envio.sendAt
+          ? {
+              tone: 'info',
+              title: t('compose.scheduleAfterMerge'),
+              description: fullDate(locale, envio.sendAt),
+            }
+          : { tone: 'info', title: t('compose.sendAfterMerge') },
+      );
+      return;
+    }
+    if (codigo === SEND_CANCELED) {
+      // Se canceló mientras tanto (desde «Programados» o desde otro dispositivo): no
+      // salió ni saldrá, y el núcleo lo devolvió entero a Borradores. Decir «Enviado»
+      // era falso. Lo escrito sigue aquí y se puede volver a enviar: otra operación.
+      olvidarIntento();
+      toast.notify({ tone: 'info', title: t('scheduled.canceled') });
+      return;
+    }
+    if (codigo === SEND_REJECTED) {
+      // Un servidor lo rechazó tal cual (el «De» que ya no vale, un mensaje demasiado
+      // grande, todos los destinos): repetirlo no lo arregla, y el núcleo lo seguiría
+      // intentando. Se cancela, y solo entonces se dice que no salió y se deja
+      // corregir, con otra operación. Si no se puede cancelar, no se sabe si salió: se
+      // dice como lo que no se pudo confirmar.
+      const r = await cancelarPreparado();
+      if (r === 'fusion') setPreparado({ input: envio, reopen });
+      else if (r === 'fallo') avisarSinConfirmar(envio, reopen);
+      else
+        toast.notify({
+          tone: 'danger',
+          title: t(programar ? 'compose.scheduleFailed' : 'compose.sendFailed'),
+          ...(motivoDeEnvio(error) ? { description: t(motivoDeEnvio(error)!) } : {}),
+        });
+      return;
+    }
+    if (error instanceof TypeError) {
+      await persistLocalDraft().catch(() => undefined);
+      toast.notify({ tone: 'info', title: t('compose.sendOffline') });
+      return;
+    }
+    if (fusionEnCurso(error)) {
+      // La fusión no dejó ni prepararlo (faltaban las carpetas del envío, que se crean
+      // en la bóveda): no está pedido. El redactor sigue abierto con todo lo escrito,
+      // y se guarda también en este dispositivo por si se cierra antes de reintentarlo.
+      await persistLocalDraft().catch(() => undefined);
+      toast.notify(avisoDeFusion(locale));
+      return;
+    }
+    // El porqué, cuando el servicio lo da. «No se ha podido enviar» a secas deja a
+    // quien escribe sin nada que hacer, y los dos rechazos que más salen —no puedes
+    // enviar como esa dirección, y el mensaje es inválido— los arregla quien está
+    // delante en diez segundos. Lo escrito sigue editable: si se corrige, el siguiente
+    // intento es otra operación (`intentoPara`).
+    toast.notify({
+      tone: 'danger',
+      title: t(programar ? 'compose.scheduleFailed' : 'compose.sendFailed'),
+      ...(motivoDeEnvio(error) ? { description: t(motivoDeEnvio(error)!) } : {}),
+    });
   }
 
   async function handleSend(
     sinAdjuntosConfirmado = false,
     sinAsuntoConfirmado = false,
   ): Promise<void> {
+    // Con algo preparado sin confirmar, enviar solo vuelve a confirmar ESO.
+    if (preparado) {
+      await pedirEnvio(preparado.input, preparado.reopen);
+      return;
+    }
     if (!navigator.onLine) {
       await persistLocalDraft().catch(() => undefined);
       toast.notify({ tone: 'info', title: t('compose.sendOffline') });
@@ -994,63 +1374,10 @@ function Redactor({
       return;
     }
     if (!input) return;
-    setSending(true);
-    try {
-      // Ventana de deshacer: el correo queda RETENIDO en la cola undoSeconds s; el
-      // toast «Deshacer» lo saca antes del despacho real. Persistido en la cola (no
-      // en el navegador): un cierre/caída dentro de la ventana NO pierde el correo.
-      const res = await sendEmail(undoSeconds > 0 ? { ...input, undoSeconds } : input);
-      // Instantánea del contenido para reabrir el compositor si el usuario deshace
-      // (rich-text → texto, como un borrador): no depende de recrearlo en el servidor.
-      const reopen: ComposeDraft = {
-        to,
-        ...(cc ? { cc } : {}),
-        ...(bcc ? { bcc } : {}),
-        subject,
-        body: htmlToText(bodyHtml),
-        // Deshacer y volver a enviar sigue siendo contestar a ese correo.
-        ...(initial?.answers ? { answers: initial.answers } : {}),
-      };
-      await discardOpenDraft();
-      await removeLocalDraft();
-      const undoId = res.id;
-      if (initial?.answers) {
-        onAnswered?.(initial.answers, undoId, undoId && undoSeconds > 0 ? undoSeconds : 0);
-      }
-      onSaved?.();
-      onClose();
-      if (undoId && undoSeconds > 0) {
-        toast.notify({
-          tone: 'success',
-          title: t('compose.sent'),
-          description: t('compose.sendIn', { count: undoSeconds }),
-          duration: undoSeconds * 1000,
-          action: { label: t('compose.undo'), onClick: () => onUndoSend?.(undoId, reopen) },
-        });
-      } else {
-        toast.notify({ tone: 'success', title: t('compose.sent') });
-      }
-      // Después del envío y no antes: si no sale, la conversación se queda donde estaba.
-      // Archivar trae su propio «Deshacer» (el del triaje).
-      if (archivarTrasEnviar.current && initial?.answers) onEnviarYArchivar?.(initial.answers);
-    } catch (error) {
-      if (error instanceof TypeError) {
-        await persistLocalDraft().catch(() => undefined);
-        toast.notify({ tone: 'info', title: t('compose.sendOffline') });
-      } else {
-        // El porqué, cuando el servicio lo da. «No se ha podido enviar» a secas
-        // deja a quien escribe sin nada que hacer, y los dos rechazos que más
-        // salen —no puedes enviar como esa dirección, y el mensaje es inválido—
-        // los arregla quien está delante en diez segundos.
-        toast.notify({
-          tone: 'danger',
-          title: t('compose.sendFailed'),
-          ...(motivoDeEnvio(error) ? { description: t(motivoDeEnvio(error)!) } : {}),
-        });
-      }
-    } finally {
-      setSending(false);
-    }
+    // Ventana de deshacer: el correo queda RETENIDO en la cola undoSeconds s; el
+    // toast «Deshacer» lo saca antes del despacho real. Persistido en la cola (no
+    // en el navegador): un cierre/caída dentro de la ventana NO pierde el correo.
+    await pedirEnvio(undoSeconds > 0 ? { ...input, undoSeconds } : input, instantanea());
   }
 
   // Desde una cuenta externa: una sola vez por su proveedor, sin ventana de deshacer
@@ -1091,6 +1418,11 @@ function Redactor({
   // Programar: retiene el correo hasta la hora elegida (futura). El worker lo
   // libera al llegar la hora; hasta entonces se puede editar/cancelar en «Programados».
   async function handleSchedule(): Promise<void> {
+    // Como enviar: con algo preparado sin confirmar, solo se vuelve a confirmar ESO.
+    if (preparado) {
+      await pedirEnvio(preparado.input, preparado.reopen);
+      return;
+    }
     if (!navigator.onLine) {
       await persistLocalDraft().catch(() => undefined);
       toast.notify({ tone: 'info', title: t('compose.sendOffline') });
@@ -1103,23 +1435,7 @@ function Redactor({
     }
     const input = buildSendInput();
     if (!input) return;
-    setSending(true);
-    try {
-      await sendEmail({ ...input, sendAt: when.toISOString() });
-      await discardOpenDraft();
-      await removeLocalDraft();
-      toast.notify({
-        tone: 'success',
-        title: t('compose.scheduled'),
-        description: fullDate(locale, when.toISOString()),
-      });
-      onSaved?.();
-      onClose();
-    } catch {
-      toast.notify({ tone: 'danger', title: t('compose.scheduleFailed') });
-    } finally {
-      setSending(false);
-    }
+    await pedirEnvio({ ...input, sendAt: when.toISOString() }, instantanea());
   }
 
   // Adjuntar desde Drive (intent attach-drive-to-mail): el selector lista los
@@ -1159,11 +1475,13 @@ function Redactor({
       toast.notify({ tone: 'success', title: t('compose.driveAttachmentAdded') });
     } catch (error) {
       const clave = claveDelMotivo(await motivoDe(error));
-      toast.notify({
-        tone: 'danger',
-        title: t('compose.attachFailed'),
-        ...(clave ? { description: t(clave) } : {}),
-      });
+      toast.notify(
+        avisoDeFallo(error, locale, {
+          tone: 'danger',
+          title: t('compose.attachFailed'),
+          ...(clave ? { description: t(clave) } : {}),
+        }),
+      );
     }
   }
 
@@ -1212,7 +1530,7 @@ function Redactor({
                 aria-pressed={formatoVisible}
                 aria-label={t('compose.formatting')}
                 title={t('compose.formatting')}
-                disabled={sending || saving}
+                disabled={sending || saving || Boolean(preparado)}
                 leadingIcon={<Icon name="text" />}
                 onClick={() => setFormatoVisible((v) => !v)}
               />
@@ -1234,7 +1552,7 @@ function Redactor({
                     iconOnly
                     aria-label={t('compose.attach')}
                     title={t('compose.attach')}
-                    disabled={sending || saving}
+                    disabled={sending || saving || Boolean(preparado)}
                     leadingIcon={<Icon name="plus" />}
                   />
                 )}
@@ -1277,7 +1595,7 @@ function Redactor({
                     iconOnly
                     aria-label={t('compose.templates')}
                     title={t('compose.templates')}
-                    disabled={sending || saving}
+                    disabled={sending || saving || Boolean(preparado)}
                     leadingIcon={<Icon name="copies" />}
                   />
                 )}
@@ -1319,7 +1637,7 @@ function Redactor({
                   // que conmuta con el tema y el mismo que enciende los botones de
                   // la barra de formato (aria-pressed:bg-selected).
                   class={showSchedule ? 'bg-selected text-text' : undefined}
-                  disabled={sending || saving}
+                  disabled={sending || saving || Boolean(preparado)}
                   leadingIcon={<Glyph name="clock" size={16} />}
                   onClick={() => {
                     setShowSchedule((v) => !v);
@@ -1328,7 +1646,8 @@ function Redactor({
                   }}
                 />
               )}
-              {/* Descartar cierra sin autoguardar (bypassa handleClose). */}
+              {/* Descartar cierra sin autoguardar (bypassa handleClose). Con algo
+                  preparado sin confirmar, antes lo cancela: si no, seguiría saliendo. */}
               <Button
                 variant="ghost"
                 iconOnly
@@ -1337,8 +1656,11 @@ function Redactor({
                 disabled={sending || saving}
                 leadingIcon={<Glyph name="trash" size={16} />}
                 onClick={() => {
-                  void removeLocalDraft();
-                  onClose();
+                  void (async () => {
+                    if (preparado && !(await cancelarParaDescartar())) return;
+                    await removeLocalDraft();
+                    onClose();
+                  })();
                 }}
               />
             </div>
@@ -1363,7 +1685,7 @@ function Redactor({
                   acción del diálogo, y el pie del Modal pone las suyas a todo el ancho. */}
               {/* «Enviar y archivar» al contestar: lo que se hace después de responder
                   casi siempre, en un clic. Secundario, para no competir con «Enviar». */}
-              {initial?.answers && onEnviarYArchivar && !cuentaDe ? (
+              {initial?.answers && onEnviarYArchivar && !cuentaDe && !preparado ? (
                 <Button
                   variant="secondary"
                   class="max-md:flex-1"
@@ -1381,13 +1703,16 @@ function Redactor({
                 class="max-md:flex-1"
                 loading={sending}
                 disabled={saving}
-                title={`${t('compose.send')} (${ATAJO_ENVIAR})`}
+                title={`${t(preparado ? 'common.retry' : 'compose.send')} (${ATAJO_ENVIAR})`}
                 onClick={() => {
-                  archivarTrasEnviar.current = false;
+                  // Con algo preparado es reintentar lo que ya se pidió, archivar incluido.
+                  if (!preparado) archivarTrasEnviar.current = false;
                   void handleSend();
                 }}
               >
-                {t('compose.send')}
+                {/* Con algo preparado sin confirmar, «Enviar» solo vuelve a confirmar lo
+                    que ya se pidió (o lo que se programó): se llama por lo que hace. */}
+                {t(preparado ? 'common.retry' : 'compose.send')}
               </Button>
             </div>
           </div>
@@ -1405,7 +1730,26 @@ function Redactor({
             Y por eso mismo la barra de formato entra aquí sin hueco: su borde
             inferior es el pelo siguiente de la misma serie, y el cuerpo del
             mensaje empieza justo debajo. */}
-        <div class="flex flex-col">
+        {/* Lo preparado sin confirmar se dice también aquí, y no solo en el aviso, que
+            se va: lo escrito ya no se puede tocar y «Reintentar» confirma lo pedido. */}
+        {preparado ? (
+          <p class="text-warning-text px-1 pb-3 text-sm" role="status" data-compose-preparado>
+            {t('compose.sendUnconfirmed')}.{' '}
+            {t(
+              preparado.input.sendAt
+                ? 'compose.scheduleUnconfirmedBody'
+                : 'compose.sendUnconfirmedBody',
+            )}
+          </p>
+        ) : null}
+        {/* Inerte mientras se envía y mientras haya algo preparado sin confirmar: lo que
+            se escribiera ahí no iría en el envío (lo preparado ya no cambia), y al
+            confirmarlo se perdía sin que nadie lo dijera. */}
+        <div
+          class={sending || preparado ? 'flex flex-col opacity-60' : 'flex flex-col'}
+          inert={sending || Boolean(preparado)}
+          data-compose-campos
+        >
           {opcionesDe.length > 1 ? (
             /* «De» ES UNA FILA MÁS, no un apartado. Era el único campo con
                etiqueta en negrita encima y caja debajo, y encima estaba EL

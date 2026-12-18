@@ -12,6 +12,7 @@
  * { ok, live }. NUNCA expone tokens.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../../lib/auth.js';
 import { deleteProject, httpErrorInfo } from '../../../lib/cloud.js';
 
@@ -21,7 +22,7 @@ export const GET: APIRoute = () => json({ error: 'method_not_allowed' }, 405);
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let body: { project?: unknown };
   try {

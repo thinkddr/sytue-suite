@@ -14,6 +14,7 @@
  * Implementacion clean-room: SIN motores de terceros.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { DocsClient, bearer, HttpError, type DocKind } from '@sytue/api-clients';
 import { bff, toBffContext, docsBaseUrl } from '../../lib/auth';
 import { proxyDocs, json, requireId } from '../../lib/docsProxy';
@@ -26,7 +27,7 @@ function isKind(value: string | null): value is DocKind {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const client = new DocsClient({
     baseUrl: docsBaseUrl(),

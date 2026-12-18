@@ -402,6 +402,11 @@ func run() error {
 	go purgatenant.Trabajador{DB: pool, Almacen: blobs, Log: logger, Prefijos: func(slug string) []string {
 		return []string{objectstore.PrefijoCompartido + "mensajes/" + slug + "/"}
 	}}.Ejecutar(ctx, purgatenant.Cada)
+	// Supresión RGPD (mail 0047): los cuerpos cifrados de la entrada privada de la
+	// persona, cuyas tareas ya borró Sytue ID y que solo este servicio puede borrar
+	// del almacén. También los .eml que nadie usa: los compartidos en cero (0048) y
+	// las claves propias que retenía una captura que ya no está (0050).
+	go store.BorradoDeObjetosPrivados{Store: st, Almacen: blobs, Log: logger}.Ejecutar(ctx, store.CadaObjetosPrivados)
 
 	go func() { errCh <- serveSMTP(smtpServers.MX, false, logger, "mx") }()
 	go func() { errCh <- serveSMTP(smtpServers.Submission, false, logger, "submission") }()

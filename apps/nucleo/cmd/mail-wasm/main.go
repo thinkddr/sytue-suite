@@ -10,6 +10,7 @@ import (
 	"context"
 	"syscall/js"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/autorizacion"
 	"git.sytue.eu/sytue/one/apps/nucleo/fallo"
 	privateMail "git.sytue.eu/sytue/one/apps/nucleo/mail"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
@@ -50,6 +51,13 @@ func init() {
 	fallo.Conocido(offline.ErrWorkPaused, "trabajo_pausado")
 	fallo.Conocido(offline.ErrWorkClosed, "trabajo_cerrado")
 	fallo.Conocido(offline.ErrWorkLease, "sin_arrendamiento")
+	// La sesión que hay que renovar y la identidad que cambió: con nombre, la web los ve
+	// ajenos a lo guardado (`centinelasAjenos` en @sytue/offline/vault) y no ofrece
+	// vaciar el correo por un inicio de sesión caducado, como el nativo
+	// (`ajenosALoGuardado` en apps/fyne/cifrado). Sin él, el motivo se quedaba en el paso
+	// y contaba como de lo guardado.
+	fallo.Conocido(autorizacion.ErrLoginRequired, "sin_sesion")
+	fallo.Conocido(autorizacion.ErrAuthorizationChanged, "identidad_cambiada")
 	// Los del alta de la clave de entrada (`inscripcion`): sin nombre, el motivo se
 	// quedaba en el paso y no decía si el servidor lo revocó o faltaba la clave.
 	fallo.Conocido(contract.ErrContract, "contrato")

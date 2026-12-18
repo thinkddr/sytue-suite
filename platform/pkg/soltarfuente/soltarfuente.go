@@ -91,29 +91,89 @@ func Handler(cfg Config) (http.HandlerFunc, error) {
 		},
 		MapError: Error,
 		Notify: func(ctx context.Context, scope storage.Scope) {
-			if cfg.Avisar == nil {
-				return
-			}
-			if err := cfg.Avisar(ctx, Aviso(scope)); err != nil {
-				logger.WarnContext(ctx, "soltar la fuente: el aviso no se envió", "product", scope.Product, "error", err)
-			}
+			avisar(ctx, cfg.Avisar, logger, scope)
 		},
 		Logger: logger,
 	})
 }
 
+// Permiso es lo que queda comprobado para soltar dentro de otra operación: el
+// ámbito de la persona y la época con la identificación que la autoriza.
+type Permiso struct {
+	Scope   storage.Scope
+	Release pg.PrivateStorageRelease
+}
+
+// Autorizar comprueba, en una petición que suelta la fuente dentro de otra
+// operación (vaciar la bóveda del Drive, ADR 0091 D17), lo mismo que la ruta de
+// soltar y en su orden: la propia persona sin delegación con el ámbito de su app,
+// la época y la confirmación de `cuerpo`, y una identificación reciente. Si algo
+// falta, ya ha contestado (403, 400 o el 401 del RFC 9470) y no se toca nada.
+//
+// Así no hay dos puertas que exijan cosas distintas para lo mismo: quien vacía y
+// suelta en un paso no se salta nada de lo que pide soltar a secas.
+func Autorizar(w http.ResponseWriter, r *http.Request, product string, cuerpo httpx.PrivateStorageReleaseRequest) (Permiso, bool) {
+	scope, ok := httpx.AuthenticatedStorageScope(w, r, product, authn.PrivateStorageIdentity)
+	if !ok {
+		return Permiso{}, false
+	}
+	epoch, proof, ok := httpx.PrivateStorageReleaseProof(w, r, cuerpo, authn.PrivateStorageReauthentication)
+	if !ok {
+		return Permiso{}, false
+	}
+	return Permiso{Scope: scope, Release: pg.PrivateStorageRelease{Epoch: epoch, AuthTime: proof.AuthTime, AMR: proof.AMR}}, true
+}
+
+// Soltada deja, tras el commit de una operación que soltó con `permiso`, lo mismo
+// que la ruta de soltar: la entrada en el registro del servicio y el aviso en la
+// campana de la persona (si `avisarCon` no es nil; un fallo del aviso no deshace
+// nada).
+func Soltada(ctx context.Context, avisarCon func(context.Context, hubnotify.Notification) error, logger *slog.Logger, permiso Permiso) {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	httpx.AuditPrivateStorageRelease(ctx, logger, permiso.Scope, permiso.Release.Epoch,
+		httpx.Reauthentication{AuthTime: permiso.Release.AuthTime, AMR: permiso.Release.AMR})
+	avisar(context.WithoutCancel(ctx), avisarCon, logger, permiso.Scope)
+}
+
+func avisar(ctx context.Context, avisarCon func(context.Context, hubnotify.Notification) error, logger *slog.Logger, scope storage.Scope) {
+	if avisarCon == nil {
+		return
+	}
+	if err := avisarCon(ctx, Aviso(scope)); err != nil {
+		logger.WarnContext(ctx, "soltar la fuente: el aviso no se envió", "product", scope.Product, "error", err)
+	}
+}
+
 // Error traduce los fallos del dominio sin dejar salir causas ni contenido.
 func Error(err error) *httpx.Error {
+	if failure := ErrorDeSoltar(err); failure != nil {
+		return failure
+	}
+	return httpx.ErrInternal
+}
+
+// ErrorDeSoltar es Error solo para los fallos que vienen de soltar: nil para
+// cualquier otro, que traduce quien llama (los de la bóveda, al vaciar y soltar a
+// la vez, tienen sus propios códigos).
+func ErrorDeSoltar(err error) *httpx.Error {
 	var failure *pgconn.PgError
 	switch {
 	case errors.Is(err, pg.ErrPrivateStorageReleaseStale):
 		return httpx.ErrConflict.WithCode("private_storage_release_stale")
+	case pg.IsPrivateStorageAdmissionClosed(err):
+		// Una fusión tiene el tenant cerrado: no ha cambiado nada y, cuando
+		// termine, la misma petición sirve. También el PST03 sin traducir (el de
+		// la comprobación diferida, que llega en el COMMIT, o el de una escritura
+		// de la misma transacción que no es la de soltar), que salía como un 500.
+		return httpx.ErrPrivateStorageAdmissionClosed
 	case errors.Is(err, pg.ErrPrivateStorageScope):
 		return httpx.ErrConflict.WithCode("storage_identity_changed")
 	case errors.As(err, &failure) && failure.Code == "PST01":
 		return httpx.ErrConflict.WithCode("private_storage_frozen")
 	default:
-		return httpx.ErrInternal
+		return nil
 	}
 }
 

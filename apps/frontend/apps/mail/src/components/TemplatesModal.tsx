@@ -39,6 +39,7 @@ import {
 } from '../client/mailApi.js';
 import { usePrivateMailApi } from '../client/privateMailApi.js';
 import { useT, type MailMessageKey, type T } from '../i18n/index.js';
+import { avisoDeFallo } from '@sytue/shell/vault';
 
 interface Props {
   /** Idioma ya negociado en el servidor; llega por props desde la isla raíz. */
@@ -147,7 +148,9 @@ export function TemplatesModal({ locale, open, onClose, onChanged }: Props): JSX
       onChanged();
     } catch (err) {
       const motivo = motivoDePlantilla(err);
-      toast.notify({ tone: 'danger', title: t(AVISO_AL_GUARDAR[motivo]) });
+      toast.notify(
+        avisoDeFallo(err, locale, { tone: 'danger', title: t(AVISO_AL_GUARDAR[motivo]) }),
+      );
       // La que se editaba ya no existe (se borró desde otro equipo): se vuelve a
       // leer la lista para no seguir enseñándola.
       if (motivo === 'gone') {
@@ -176,7 +179,9 @@ export function TemplatesModal({ locale, open, onClose, onChanged }: Props): JSX
           return;
         }
         setPlantillas(antes);
-        toast.notify({ tone: 'danger', title: t('templates.errorDelete') });
+        toast.notify(
+          avisoDeFallo(err, locale, { tone: 'danger', title: t('templates.errorDelete') }),
+        );
       });
   }
 

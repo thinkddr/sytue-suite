@@ -5,97 +5,44 @@ package authn
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/rsa"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
-	"github.com/lestrrat-go/jwx/v2/jwa"
-	"github.com/lestrrat-go/jwx/v2/jwk"
-	"github.com/lestrrat-go/jwx/v2/jwt"
+	"git.sytue.eu/sytue/one/platform/pkg/authn/authntest"
 )
 
-// testVerifier monta un Verifier real contra un JWKS servido en memoria y devuelve
-// la clave privada del set, para firmar tokens que ese Verifier acepte.
-func testVerifier(tb testing.TB, aud string) (*Verifier, jwk.Key) {
+// testVerifier monta un Verifier real contra el Sytue ID de mentira de authntest y
+// devuelve el emisor, para firmar tokens que ese Verifier acepte.
+func testVerifier(tb testing.TB, aud string) (*Verifier, *authntest.Emisor) {
 	tb.Helper()
-	raw, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		tb.Fatalf("generar RSA: %v", err)
-	}
-	priv, err := jwk.FromRaw(raw)
-	if err != nil {
-		tb.Fatalf("jwk privada: %v", err)
-	}
-	_ = priv.Set(jwk.KeyIDKey, "bench-kid")
-	_ = priv.Set(jwk.AlgorithmKey, jwa.RS256)
-
-	pub, err := jwk.FromRaw(raw.Public())
-	if err != nil {
-		tb.Fatalf("jwk pública: %v", err)
-	}
-	_ = pub.Set(jwk.KeyIDKey, "bench-kid")
-	_ = pub.Set(jwk.AlgorithmKey, jwa.RS256)
-	_ = pub.Set(jwk.KeyUsageKey, "sig")
-	set := jwk.NewSet()
-	if err := set.AddKey(pub); err != nil {
-		tb.Fatalf("añadir clave: %v", err)
-	}
-	body, err := json.Marshal(set)
-	if err != nil {
-		tb.Fatalf("serializar JWKS: %v", err)
-	}
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(body)
-	}))
-	tb.Cleanup(srv.Close)
-
+	e := authntest.Nuevo(tb)
 	v, err := NewVerifier(context.Background(), VerifierConfig{
-		Issuer:   testIssuer,
-		JWKSURL:  srv.URL,
+		Issuer:   e.Issuer,
+		JWKSURL:  e.JWKSURL,
 		Audience: aud,
 	})
 	if err != nil {
 		tb.Fatalf("NewVerifier: %v", err)
 	}
-	return v, priv
+	return v, e
 }
-
-const testIssuer = "https://id.sytue.eu"
 
 // benchVerifier devuelve el Verifier de testVerifier y un token firmado con la
 // forma real de la suite. Es el montaje mínimo para medir Verify: el resto del
 // coste (red, base) no participa.
 func benchVerifier(tb testing.TB, aud string) (*Verifier, string) {
 	tb.Helper()
-	v, priv := testVerifier(tb, aud)
+	v, e := testVerifier(tb, aud)
 	// Token con la forma real de la suite: sub/tenant/roles/scope/email/mailbox.
-	tok, err := jwt.NewBuilder().
-		Issuer(testIssuer).
-		Subject("usuario-de-prueba").
-		Audience([]string{aud}).
-		IssuedAt(time.Now()).
-		Expiration(time.Now().Add(time.Hour)).
-		Claim("email", "ada@sytue.eu").
-		Claim("mailbox", "ada@acme.sytue.eu").
-		Claim("name", "Ada Lovelace").
-		Claim("tenant", "acme").
-		Claim("roles", []string{"member", "admin"}).
-		Claim("scope", "drive.read drive.write mail.read").
-		Build()
-	if err != nil {
-		tb.Fatalf("build token: %v", err)
-	}
-	signed, err := jwt.Sign(tok, jwt.WithKey(jwa.RS256, priv))
-	if err != nil {
-		tb.Fatalf("firmar: %v", err)
-	}
-	return v, string(signed)
+	return v, e.Token(tb, "usuario-de-prueba", []string{aud}, map[string]any{
+		"email":   "ada@sytue.eu",
+		"mailbox": "ada@acme.sytue.eu",
+		"name":    "Ada Lovelace",
+		"tenant":  "acme",
+		"roles":   []string{"member", "admin"},
+		"scope":   "drive.read drive.write mail.read",
+	})
 }
 
 // BenchmarkVerify mide el coste de validar un JWT: es el trabajo que ocurre en
@@ -148,19 +95,9 @@ func BenchmarkCheckHeader(b *testing.B) {
 // con el scope de la operación; por RequireAuth sigue fuera. Un token de la suite
 // pasa por los dos sin scopes de Google.
 func TestRequireGoogleAPIs(t *testing.T) {
-	v, priv := testVerifier(t, "sytue-one")
+	v, e := testVerifier(t, "sytue-one")
 	firmar := func(aud []string, scope string) string {
-		tok, err := jwt.NewBuilder().Issuer(testIssuer).Subject("u-1").Audience(aud).
-			IssuedAt(time.Now()).Expiration(time.Now().Add(time.Hour)).
-			Claim("tenant", "acme").Claim("scope", scope).Build()
-		if err != nil {
-			t.Fatal(err)
-		}
-		signed, err := jwt.Sign(tok, jwt.WithKey(jwa.RS256, priv))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(signed)
+		return e.Token(t, "u-1", aud, map[string]any{"tenant": "acme", "scope": scope})
 	}
 	suite := firmar([]string{"sytue-one"}, "openid")
 	const g = "https://www.googleapis.com/auth/"

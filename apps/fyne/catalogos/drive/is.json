@@ -240,6 +240,7 @@
   "files.viewGrid": "Reitayfirlit",
   "files.viewLabel": "Skráayfirlit",
   "files.viewList": "Listayfirlit",
+  "files.waiting.hide": "Fela",
   "files.zip.failed": "Ekki tókst að útbúa ZIP-skrána.",
   "files.zip.tooLarge": "Valið er stærra en 512 MB og kemst ekki í ZIP sem er útbúin í vafranum. Það má sækja í hlutum.",
   "label.applied": "Flokkað sem „{name}“.",

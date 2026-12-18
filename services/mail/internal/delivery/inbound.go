@@ -148,7 +148,8 @@ func (in *Inbound) AuthFailRate(ctx context.Context, ip string) (int, error) {
 	return in.store.AuthFailRate(ctx, ip)
 }
 
-// Resolve comprueba que una dirección es local (anti-relay en RCPT).
+// Resolve comprueba que una dirección es local (anti-relay en RCPT). La de una cuenta
+// suprimida (mail 0047) no lo es: 550, y quien escribe se entera.
 //
 // Una dirección de canal de Sytue Rooms no tiene buzón: se acepta aquí sin consultar la
 // base porque quien decide si el token existe es Rooms, en la entrega. Rechazarla en RCPT
@@ -157,7 +158,7 @@ func (in *Inbound) Resolve(ctx context.Context, address string) (store.ResolvedA
 	if _, ok := in.channels.Token(address); ok {
 		return store.ResolvedAddress{Address: address}, nil
 	}
-	return in.store.LookupAddress(ctx, address)
+	return in.store.LookupRecipient(ctx, address)
 }
 
 // InboundMessage es un mensaje recibido por el MX, pendiente de entregar.
@@ -471,7 +472,8 @@ func (in *Inbound) deliverTo(ctx context.Context, rcpt string, body *inboundBody
 		}
 		return in.channels.PublishReader(ctx, token, seccion(), size)
 	}
-	resolved, err := in.store.LookupAddress(ctx, rcpt)
+	// Como en el RCPT: una cuenta suprimida no recibe (store.LookupRecipient).
+	resolved, err := in.store.LookupRecipient(ctx, rcpt)
 	if err != nil {
 		return err
 	}

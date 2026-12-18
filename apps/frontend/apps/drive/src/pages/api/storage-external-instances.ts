@@ -7,13 +7,14 @@
  * organización, para reutilizar una como almacén de Drive sin repetir el consentimiento.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 
 export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const res = await driveFetch(ctx, '/api/v1/storage/external/instances');
-  if (!res) return new Response(JSON.stringify({ error: 'unauthenticated' }), { status: 401 });
+  if (!res) return respuestaSinSesion();
   const cuerpo = await res.text();
   return new Response(cuerpo, {
     status: res.status >= 500 ? 502 : res.status,

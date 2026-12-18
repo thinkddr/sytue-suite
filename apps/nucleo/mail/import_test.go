@@ -83,7 +83,7 @@ type importFixture struct {
 	secrets *authtest.Secrets
 }
 
-func setupImport(t *testing.T) *importFixture {
+func setupImport(t testing.TB) *importFixture {
 	t.Helper()
 	started := time.Date(2026, 10, 30, 0, 0, 0, 0, time.UTC)
 	source := &retainedMailSource{state: storage.LegacyMigrationState{Scope: testScope, Mode: "frozen", Epoch: testEpoch, StartedAt: &started}, bodies: map[storage.LegacySourceCursor][]byte{}}
@@ -130,7 +130,7 @@ func setupImport(t *testing.T) *importFixture {
 	return &importFixture{repo: repo, crypto: c, source: source, cfg: cfg, path: path, secrets: secrets}
 }
 
-func (f *importFixture) reopen(t *testing.T) *Repository {
+func (f *importFixture) reopen(t testing.TB) *Repository {
 	t.Helper()
 	f.repo.Close()
 	journal, err := offline.OpenWithSecrets(f.path, f.secrets)

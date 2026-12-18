@@ -14,6 +14,7 @@
  * bloquea arrastrar/editar igual que un calendario ICS; un «writer» es editable.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { CALENDAR_BASE_URL, fallo, forwardError, json } from '../../lib/caldav.js';
 import { toSharedClient, type SharedRestCalendar } from '../../lib/restCalendar.js';
@@ -22,7 +23,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   try {
     const res = await fetch(`${CALENDAR_BASE_URL}/api/v1/calendars/shared-with-me`, {
       headers: { authorization: `Bearer ${session.accessToken}`, accept: 'application/json' },

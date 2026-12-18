@@ -227,6 +227,10 @@ test('one invalid pending job is isolated while another upload completes', async
   }
   const result = await drive.resumeUploads();
   expect(result.failed).toHaveLength(1);
+  // El nombre de lo que sigue en el diario, para que la app diga QUÉ espera.
+  // VISTO EN ROJO (2026-12-14), sin `name` en `failed`: «Expected: "Invalid"
+  // Received: undefined».
+  expect(result.failed[0]!.name).toBe('Invalid');
   expect(result.completed).toHaveLength(1);
   expect(result.completed[0]!.name).toBe('Valid');
   expect(await f.cache.listIDs(10, 'drive_upload_')).toHaveLength(1);

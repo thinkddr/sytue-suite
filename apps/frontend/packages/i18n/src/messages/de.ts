@@ -46,6 +46,8 @@ export const de: Catalog = {
   'vault.releaseSignIn': 'Zur Bestätigung bittet Sytue ID Sie zuerst, sich erneut anzumelden.',
   'vault.releaseFailed':
     'Die Rückkehr zu den Serverdaten ist fehlgeschlagen. Bitte versuchen Sie es erneut.',
+  'vault.releaseMerging':
+    'Die Organisation wird gerade zusammengeführt. Bitte versuchen Sie es erneut, wenn das abgeschlossen ist.',
   'vault.retiredBody':
     'Die Daten dieser App wurden von einer Desktop- oder Mobil-App aus verschlüsselt, und die Apps verwenden diese Verschlüsselung nicht mehr. Um fortzufahren, kehren Sie zu der Kopie zurück, die der Server zu diesem Zeitpunkt behalten hat. Alles, was danach auf irgendeinem Gerät geschrieben wurde, geht verloren und kann nicht wiederhergestellt werden.',
   'vault.releaseElsewhere':
@@ -74,7 +76,12 @@ export const de: Catalog = {
     'Die Daten dieser App wurden von einer Desktop- oder Mobil-App aus verschlüsselt, und die Apps verwenden diese Verschlüsselung nicht mehr. Hier sehen Sie die Kopie, die der Server zu diesem Zeitpunkt behalten hat. Um sie wieder ändern zu können, kehren Sie zu den Serverdaten zurück.',
   'notifications.kind.security.storage.released':
     '{name} ist zu Ihren Daten auf dem Server zurückgekehrt',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: Die Verwaltung einer Organisation hat die Daten auf den Server zurückgesetzt',
   'vault.signInAgain': 'Erneut bei Sytue ID anmelden',
+  'vault.addPasskey': 'Passkey hinzufügen',
+  'vault.addPasskeyBody':
+    'Dein Konto hat kein Sytue-Passwort: Deine verschlüsselten Daten öffnet ein Passkey, der das unterstützt. Füge ihn im Browser hinzu; der Passkey dieses Geräts (Fingerabdruck, Gesicht oder Bildschirmsperre) funktioniert meistens. Danach kommst du hierher zurück und deine Daten öffnen sich.',
   'vault.empty': 'Verschlüsselte Daten leeren',
   'vault.emptyTitle': 'Verschlüsselte Daten dieser App leeren',
   'vault.emptyBody':
@@ -393,7 +400,7 @@ export const de: Catalog = {
   'account.signOutPending.body':
     'Notepads hat Notizen auf diesem Gerät, die noch nicht hochgeladen wurden ({count}). Beim Abmelden werden sie davon gelöscht.',
   'account.signOutPending.bodyMixed':
-    'Auf diesem Gerät gibt es Änderungen, die noch nicht gesendet wurden ({count}): Notizen aus Notepads, E-Mails in der Warteschlange oder Uploads. „Hochladen und abmelden“ sendet nur die Notizen und geht nicht, solange Notes die Rückkehr zu den Serverdaten verlangt: Das muss zuerst in Notes erledigt werden. Der Rest wird gesendet, wenn seine App mit Verbindung geöffnet wird. Beim Verwerfen wird alles von diesem Gerät gelöscht.',
+    'Auf diesem Gerät gibt es Änderungen, die noch nicht gesendet wurden ({count}): Notizen aus Notepads, E-Mails in der Warteschlange oder Uploads. „Hochladen und abmelden“ sendet nur die Notizen und geht nicht, solange Notes die Rückkehr zu den Serverdaten verlangt: Das muss zuerst in Notes erledigt werden. Der Rest wird gesendet, wenn seine App mit Verbindung geöffnet wird. Beim Verwerfen werden diese Änderungen von diesem Gerät gelöscht; was eine andere App gespeichert hat, kann dort verschlüsselt bleiben, bis diese App es wieder verwendet.',
   'account.signOutPending.upload': 'Hochladen und abmelden',
   'account.signOutPending.discard': 'Verwerfen und abmelden',
   'presence.online': 'Online',

@@ -52,7 +52,7 @@ func TestPrivateStorageSharedFenceUpgradesExistingFrozenSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	file := seedFile(t, ctx, st, root.ID, "before shared fence", 7)
+	file := seedFile(ctx, t, st, root.ID, "before shared fence", 7)
 	epoch := uuid.New()
 	before, err := st.BeginPrivateStorageMigration(ctx, epoch)
 	if err != nil {

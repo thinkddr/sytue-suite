@@ -233,6 +233,9 @@ export const is: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Ekki tókst að búa til forritslykilorðið',
   'devices.oneClick.failBody':
     'Reyndu aftur eftir smástund. Þú getur líka búið til eitt undir Reikningurinn minn.',
+  'devices.reauth.body':
+    'Þetta býr til nýtt forritalykilorð, sem er aðeins hægt innan fimm mínútna frá innskráningu. Skráðu þig inn aftur og reyndu aftur.',
+  'devices.reauth.action': 'Skrá inn aftur',
   'devices.oneClick.onceTitle': 'Afritað. Það er aðeins sýnt í þetta eina skipti',
   'devices.oneClick.onceBody':
     'Límdu það þar sem forritið biður um lykilorðið. Ef þú týnir því skaltu afturkalla það undir Reikningurinn minn og búa til nýtt.',

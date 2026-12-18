@@ -95,6 +95,9 @@ export const fr: AppCatalog<typeof en> = {
     "Le compte est fermé immédiatement, sans retour possible, et ses moyens de connexion sont supprimés. En quelques minutes, sa fiche est anonymisée et ce que les autres services conservent sur la personne est supprimé. Ce que la personne a créé pour l'organisation (boîte mail, fichiers, événements) reste à l'organisation.",
   'privacidad.supresion.confirmar': 'Saisissez {correo} pour confirmer',
   'privacidad.supresion.iniciada': 'Effacement lancé. Il se termine en quelques minutes.',
+  'privacidad.supresion.roomsPendiente': 'Effacement lancé. Rooms ne l’a pas encore confirmé.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Les sessions Rooms de la personne restent ouvertes jusqu’au retour de Rooms ; elles sont alors fermées et l’effacement se termine. Quand l’accès doit être coupé immédiatement, suspendez le compte avant de l’effacer.',
   'privacidad.supresion.enCurso': "L'effacement est en cours.",
   'privacidad.supresion.hecha': 'Le compte a été effacé.',
   'privacidad.supresion.sinCuenta':

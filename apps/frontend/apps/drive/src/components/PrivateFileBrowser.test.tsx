@@ -14,6 +14,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeAll, expect, setDefaultTimeout, spyOn, test } from 'bun:test';
 import { render } from 'preact';
 import type { SuiteMatrix } from '@sytue/offline/matrix';
+import type { SubidaPendiente } from '@sytue/offline/vault/drive';
 import type { PrivateDriveBrowser } from '../client/private-browser.js';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
@@ -27,6 +28,8 @@ const { privateDriveWriteFixture } =
 const navegador = await import('../client/private-browser.js');
 const { leerZip } = await import('../lib/zip-lector-fixture.js');
 const { PrivateFileBrowser } = await import('./PrivateFileBrowser');
+const { PqVaultError } = await import('@sytue/offline/vault');
+const { catalogs } = await import('@sytue/i18n');
 // Cada prueba abre su repositorio cifrado y sube sus ficheros: más que los 5 s de serie.
 setDefaultTimeout(60_000);
 
@@ -89,9 +92,16 @@ afterAll(() => {
   }
 });
 
+/** Lo que la app lee de la sesión de la bóveda sobre las subidas del diario. */
+type SesionDePrueba = {
+  uploadFailed: boolean;
+  pendientes: readonly SubidaPendiente[];
+};
 type Montaje = {
   host: HTMLElement;
   pre: PrivateDriveBrowser;
+  /** Otra sección con la bóveda abierta: el explorador se monta de nuevo, como en Shell. */
+  seccion: (section: string) => void;
   cerrar: () => Promise<void>;
 };
 let actual: Montaje | null = null;
@@ -110,6 +120,9 @@ async function montar({
   ficheros = {} as Record<string, string>,
   url = '/drive',
   antes,
+  pendientes = [],
+  fallida = false,
+  reanudar,
 }: {
   section?: string;
   carpetas?: string[];
@@ -117,6 +130,12 @@ async function montar({
   url?: string;
   /** Antes de montar, con el repositorio ya lleno; si devuelve una URL, se abre en ella. */
   antes?: (pre: PrivateDriveBrowser) => Promise<string | void>;
+  /** Lo que la reanudación al abrir dejó en el diario. */
+  pendientes?: readonly SubidaPendiente[];
+  /** Si esa reanudación dejó algo que no es la fusión (`uploadFailed`). */
+  fallida?: boolean;
+  /** Lo que hace «Reanudar» con la sesión; avisa del cambio como la de verdad. */
+  reanudar?: (sesion: SesionDePrueba) => void;
 } = {}): Promise<Montaje> {
   const f = await privateDriveWriteFixture(),
     repository = f.open();
@@ -128,8 +147,12 @@ async function montar({
     repository,
     signal: lifetime.signal,
     events: new EventTarget(),
-    uploadFailed: false,
-    resume: async () => {},
+    uploadFailed: fallida,
+    pendientes,
+    resume: async (): Promise<void> => {
+      reanudar?.(session);
+      session.events.dispatchEvent(new Event('change'));
+    },
   };
   const pre = new navegador.PrivateDriveBrowser(session as never, 'https://drive.example/drive');
   for (const c of carpetas) await pre.api.createFolder(c);
@@ -137,22 +160,28 @@ async function montar({
     await pre.api.upload(ruta, new File([contenido], ruta.split('/').pop()!));
   window.history.replaceState(null, '', (antes && (await antes(pre))) || url);
   const host = document.body.appendChild(document.createElement('div'));
-  render(
-    <I18nProvider locale="es">
-      <ToastProvider>
-        <navegador.PrivateDriveProvider
-          session={session as never}
-          baseURL="https://drive.example/drive"
-        >
-          <PrivateFileBrowser section={section} />
-        </navegador.PrivateDriveProvider>
-      </ToastProvider>
-    </I18nProvider>,
-    host,
-  );
+  // Shell vuelve a montar el explorador en cada clic del menú (`key={navigation}`); el
+  // proveedor de la bóveda abierta se queda.
+  let navegacion = 0;
+  const pintar = (seccion: string) =>
+    render(
+      <I18nProvider locale="es">
+        <ToastProvider>
+          <navegador.PrivateDriveProvider
+            session={session as never}
+            baseURL="https://drive.example/drive"
+          >
+            <PrivateFileBrowser key={navegacion++} section={seccion} />
+          </navegador.PrivateDriveProvider>
+        </ToastProvider>
+      </I18nProvider>,
+      host,
+    );
+  pintar(section);
   actual = {
     host,
     pre,
+    seccion: pintar,
     cerrar: async () => {
       render(null, host);
       host.remove();
@@ -545,4 +574,553 @@ test('la vista previa cuenta y, sin visor, enseña la ficha sin descifrar', asyn
   document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
   await hasta(() => document.querySelector('[role="dialog"] pre')?.textContent === 'hola', 'a.txt');
   expect(document.querySelector('[data-drive-posicion]')!.textContent).toBe('1 de 3');
+});
+
+/** El texto de la puerta para una fusión en curso (`vault.releaseMerging`). */
+const FUSION = catalogs.es['vault.releaseMerging'] as string;
+/** Lo que el repositorio de prueba contesta mientras dura una fusión: `merging`. */
+function vallaDeFusion(pre: PrivateDriveBrowser, metodos: string[]): { abrir: () => void } {
+  const repo = pre.session.repository as unknown as Record<string, (...a: unknown[]) => unknown>;
+  let cerrada = true;
+  for (const m of metodos) {
+    const real = repo[m]!.bind(repo);
+    repo[m] = (...a: unknown[]) =>
+      cerrada ? Promise.reject(new PqVaultError('merging')) : real(...a);
+  }
+  return { abrir: () => (cerrada = false) };
+}
+
+/**
+ * Con la bóveda ya abierta, una fusión cierra la organización y la bóveda no deja
+ * escribir. Subir no es un fallo: lo que quedaba por subir espera, con el texto de la
+ * puerta y sin rojo, y «Reintentar» lo sube cuando acaba, sin volver a elegirlo. Antes
+ * salía «No se pudo subir el archivo» en rojo y lo que faltaba se perdía.
+ *
+ * VISTO EN ROJO (2026-12-14), sobre el explorador anterior: no llegaba «lo que espera a
+ * la fusión», y en pantalla estaba «No se pudo subir el archivo.».
+ */
+test('subir durante una fusión no es un fallo: lo que falta espera a que acabe', async () => {
+  const { host, pre } = await montar({ ficheros: { '/a.txt': '1' } });
+  await hasta(() => filas(host).length === 1, 'la fila');
+  const repo = pre.session.repository;
+  const subir = repo.upload.bind(repo);
+  const fusion = { cerrada: false };
+  let subidas = 0;
+  (repo as { upload: unknown }).upload = (...a: Parameters<typeof subir>) => {
+    // El primero sube; la fusión empieza con el segundo.
+    if (++subidas === 2) fusion.cerrada = true;
+    return fusion.cerrada ? Promise.reject(new PqVaultError('merging')) : subir(...a);
+  };
+  const entrada = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const nuevos = ['uno.txt', 'dos.txt', 'tres.txt'].map((n) => new File([n], n));
+  Object.defineProperty(entrada, 'files', { configurable: true, value: nuevos });
+  entrada.dispatchEvent(new Event('change', { bubbles: true }));
+  await hasta(() => host.querySelector('[data-drive-en-espera]'), 'lo que espera a la fusión');
+  const espera = host.querySelector<HTMLElement>('[data-drive-en-espera]')!;
+  expect(espera.textContent).toContain(FUSION);
+  await hasta(() => filas(host).length === 2, 'uno.txt, que sí subió');
+  expect(filas(host).sort()).toEqual(['a.txt', 'uno.txt']);
+  expect(document.querySelector('[data-toast="danger"]')).toBeNull();
+  expect(document.body.textContent).not.toContain('No se pudo subir el archivo.');
+
+  // Acaba la fusión: «Reintentar» sube los dos que faltaban, y el aviso se va.
+  fusion.cerrada = false;
+  boton(espera, 'Reintentar')!.click();
+  await hasta(() => filas(host).length === 4, 'los que esperaban');
+  expect(filas(host).sort()).toEqual(['a.txt', 'dos.txt', 'tres.txt', 'uno.txt']);
+  await hasta(() => !host.querySelector('[data-drive-en-espera]'), 'sin aviso');
+});
+
+/** Los avisos que hay en pantalla. */
+const avisos = () => [...document.querySelectorAll<HTMLElement>('[data-toast]')];
+/**
+ * Hace `accion` y devuelve los avisos que salieron por ella, cuando `listo` dice que
+ * terminó. Antes se descartan los que había, con su botón (quitar el nodo no basta: el
+ * proveedor lo vuelve a pintar, y al abrirse un diálogo los avisos se pintan de nuevo
+ * dentro de él). El de la fusión sale igual en cada paso, y uno viejo daba la prueba
+ * por buena antes de que acabara la operación.
+ */
+async function avisosDe(
+  accion: () => void,
+  listo: () => unknown,
+  que: string,
+): Promise<{ tono: string; texto: string }[]> {
+  for (const a of avisos()) boton(a, 'Descartar notificación')?.click();
+  await hasta(() => avisos().length === 0, 'sin avisos de antes');
+  accion();
+  await hasta(() => listo() && avisos().length > 0, que);
+  // Lo que pudiera llegar detrás (un rojo después del aviso bueno) también cuenta.
+  await tick(300);
+  return avisos().map((a) => ({
+    tono: a.dataset.toast ?? '',
+    texto: (a.textContent ?? '').replace('Descartar notificación', '').trim(),
+  }));
+}
+
+/**
+ * Mandar a la papelera y mover, de uno o de varios, durante una fusión: el aviso es el
+ * de la puerta, sin rojo, y no se ha movido ni borrado nada.
+ *
+ * VISTO EN ROJO (2026-12-14), sobre el explorador anterior: no llegaba «el aviso de la
+ * fusión», y en pantalla estaba «No se pudo enviar a la papelera.». Y devolviendo el
+ * mover de varios a `{ tone: 'danger', title: t('files.batch.moveFailed') }`: los avisos
+ * del mover eran `danger` «No se pudo mover la selección.» y no el de la fusión.
+ */
+test('papelera y mover durante una fusión se avisan como la puerta, sin rojo', async () => {
+  const { host, pre } = await montar({
+    carpetas: ['/Fotos'],
+    ficheros: { '/a.png': '1', '/b.png': '2' },
+  });
+  await hasta(() => filas(host).length === 3, 'las filas');
+  const valla = vallaDeFusion(pre, ['delete', 'move']);
+
+  casilla('a.png')!.click();
+  await hasta(() => host.textContent?.includes('1 seleccionado'), 'uno marcado');
+  const papelera = await avisosDe(
+    () => boton(host, /Papelera/)!.click(),
+    () => true,
+    'el aviso de la papelera',
+  );
+  expect(papelera).toEqual([{ tono: 'info', texto: expect.stringContaining(FUSION) }]);
+
+  casilla('b.png')!.click();
+  await hasta(() => host.textContent?.includes('2 seleccionados'), 'dos marcados');
+  boton(host, /^Mover$/)!.click();
+  await hasta(() => document.body.textContent?.includes('Mover 2 elementos'), 'el diálogo');
+  const dialogo = document.querySelector<HTMLElement>('[role="dialog"]')!;
+  await hasta(() => boton(dialogo, 'Fotos'), 'la carpeta destino');
+  boton(dialogo, 'Fotos')!.click();
+  await hasta(() => boton(dialogo, 'Mover aquí')?.hasAttribute('disabled') === false, 'destino');
+  const mover = await avisosDe(
+    () => boton(dialogo, 'Mover aquí')!.click(),
+    () => !dialogo.isConnected || !document.body.textContent?.includes('Mover 2 elementos'),
+    'el aviso al mover',
+  );
+  expect(mover).toEqual([{ tono: 'info', texto: expect.stringContaining(FUSION) }]);
+  valla.abrir();
+  expect((await pre.list('/')).items.map((i) => i.name).sort()).toEqual([
+    'Fotos',
+    'Private file',
+    'a.png',
+    'b.png',
+  ]);
+});
+
+/**
+ * Si la fusión empieza a mitad de un lote, debajo del aviso va lo que sí se hizo: en la
+ * papelera, cuántos llegaron; al deshacer, cuántos siguen en la papelera. Sin eso el
+ * aviso solo decía la fusión y parecía que no había pasado nada.
+ *
+ * VISTO EN ROJO (2026-12-14), sin el detalle en `avisoDeFallo`: el aviso de la papelera
+ * era solo el de la fusión, sin «Se envió 1 elemento a la papelera.», y el de deshacer,
+ * sin «siguen en la papelera».
+ */
+test('un lote a medias por la fusión dice lo que se hizo', async () => {
+  const { host, pre } = await montar({
+    ficheros: { '/a.png': '1', '/b.png': '2', '/c.png': '3' },
+  });
+  await hasta(() => filas(host).length === 3, 'las filas');
+  const repo = pre.session.repository as unknown as Record<string, (...a: unknown[]) => unknown>;
+  const borrar = repo['delete']!.bind(repo);
+  let borrados = 0;
+  // El primero llega a la papelera; la fusión empieza con el segundo.
+  repo['delete'] = (...a: unknown[]) =>
+    ++borrados === 2 ? Promise.reject(new PqVaultError('merging')) : borrar(...a);
+  const confirmar = async () => {
+    boton(host, /Papelera/)!.click();
+    await hasta(() => document.querySelector('[role="dialog"]'), 'la confirmación');
+    return boton(document.querySelector<HTMLElement>('[role="dialog"]')!, 'Enviar a la papelera')!;
+  };
+  casilla('a.png')!.click();
+  casilla('b.png')!.click();
+  await hasta(() => host.textContent?.includes('2 seleccionados'), 'dos marcados');
+  const enviar = await confirmar();
+  const papelera = await avisosDe(
+    () => enviar.click(),
+    () => true,
+    'el aviso de la papelera',
+  );
+  expect(papelera).toEqual([
+    {
+      tono: 'info',
+      texto: expect.stringMatching(
+        new RegExp(`${FUSION}.*Se envió 1 elemento a la papelera\\.`, 'u'),
+      ),
+    },
+  ]);
+
+  // Ahora sí se van los dos que quedan, y al deshacer la fusión ya ha empezado.
+  repo['delete'] = borrar;
+  await hasta(() => filas(host).join() === 'b.png,c.png', 'b.png y c.png siguen');
+  casilla('b.png')!.click();
+  casilla('c.png')!.click();
+  await hasta(() => host.textContent?.includes('2 seleccionados'), 'otros dos marcados');
+  (await confirmar()).click();
+  await hasta(
+    () => avisos().some((a) => a.dataset.toast === 'success' && boton(a, 'Deshacer')),
+    'el aviso con «Deshacer»',
+  );
+  vallaDeFusion(pre, ['restore']);
+  const conDeshacer = avisos().find((a) => boton(a, 'Deshacer'))!;
+  const deshacer = await avisosDe(
+    () => boton(conDeshacer, 'Deshacer')!.click(),
+    () => true,
+    'el aviso al deshacer',
+  );
+  expect(deshacer).toEqual([
+    {
+      tono: 'info',
+      texto: expect.stringMatching(
+        new RegExp(
+          `${FUSION}.*No se pudieron restaurar 2 elementos; siguen en la papelera\\.`,
+          'u',
+        ),
+      ),
+    },
+  ]);
+});
+
+/**
+ * Lo que espera a la fusión sigue ahí al ir a otra sección y volver (el explorador se
+ * vuelve a montar en cada clic del menú), y dice qué espera. Si al reintentar falla otra
+ * cosa, la franja deja de decir la fusión: se dice el fallo con lo que no se subió, y lo
+ * que sí subió no queda esperando para subirse otra vez como versión nueva.
+ *
+ * VISTO EN ROJO (2026-12-14), con la espera en el estado del explorador: al volver de
+ * Recientes no llegaba «lo que espera, al volver». Con el `catch` anterior, el aviso
+ * rojo era «No se pudo subir el archivo.» sin decir qué faltaba. Y sin sacar de la
+ * espera lo del lote ante otro fallo, la franja de la fusión seguía en pantalla.
+ */
+test('lo que espera a la fusión sigue al cambiar de sección, y otro fallo no se dice como ella', async () => {
+  const { host, pre, seccion } = await montar({ ficheros: { '/a.txt': '1' } });
+  await hasta(() => filas(host).length === 1, 'la fila');
+  const repo = pre.session.repository;
+  const subir = repo.upload.bind(repo);
+  let modo: 'fusion' | 'otro' = 'fusion';
+  (repo as { upload: unknown }).upload = (...a: Parameters<typeof subir>) => {
+    if (modo === 'fusion') return Promise.reject(new PqVaultError('merging'));
+    // Acabada la fusión, el primero sube y el segundo falla por otra cosa.
+    return a[1] === 'uno.txt' ? subir(...a) : Promise.reject(new Error('roto'));
+  };
+  const entrada = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const nuevos = ['uno.txt', 'dos.txt', 'tres.txt'].map((n) => new File([n], n));
+  Object.defineProperty(entrada, 'files', { configurable: true, value: nuevos });
+  entrada.dispatchEvent(new Event('change', { bubbles: true }));
+  await hasta(() => host.querySelector('[data-drive-en-espera]'), 'lo que espera a la fusión');
+  const nombres = () => host.querySelector('[data-drive-en-espera-nombres]')?.textContent;
+  expect(nombres()).toBe('uno.txt, dos.txt, tres.txt');
+
+  // A Recientes (ahí no se sube, y no sale) y de vuelta a «Mi unidad».
+  seccion('recent');
+  await hasta(() => filas(host).length === 1, 'Recientes');
+  expect(host.querySelector('[data-drive-en-espera]')).toBeNull();
+  seccion('my');
+  await hasta(() => host.querySelector('[data-drive-en-espera]'), 'lo que espera, al volver');
+  expect(nombres()).toBe('uno.txt, dos.txt, tres.txt');
+
+  const reintentar = () =>
+    boton(host.querySelector<HTMLElement>('[data-drive-en-espera]')!, 'Reintentar')!;
+  await hasta(() => !reintentar().hasAttribute('disabled'), 'la carpeta abierta');
+  modo = 'otro';
+  const fallo = await avisosDe(
+    () => reintentar().click(),
+    () => filas(host).includes('uno.txt'),
+    'el fallo al reintentar',
+  );
+  expect(fallo).toEqual([
+    {
+      tono: 'danger',
+      texto: expect.stringMatching(/No se pudo subir el archivo\..*dos\.txt, tres\.txt/u),
+    },
+  ]);
+  expect(host.querySelector('[data-drive-en-espera]')).toBeNull();
+  expect(document.body.textContent).not.toContain(FUSION);
+});
+
+/** Una carpeta soltada desde el sistema, como la da `webkitGetAsEntry`. */
+function carpetaSoltada(nombre: string, ficheros: string[]): unknown {
+  const fichero = (n: string) => ({
+    isFile: true,
+    isDirectory: false,
+    name: n,
+    file: (ok: (f: File) => void) => ok(new File([n], n)),
+  });
+  return {
+    isFile: false,
+    isDirectory: true,
+    name: nombre,
+    createReader: () => {
+      let leida = false;
+      return {
+        readEntries: (ok: (e: unknown[]) => void) => {
+          ok(leida ? [] : ficheros.map(fichero));
+          leida = true;
+        },
+      };
+    },
+  };
+}
+
+/**
+ * Soltar una carpeta crea antes su carpeta en la bóveda, y la fusión puede chocar ahí,
+ * antes de subir ningún fichero. Todo lo de esa carpeta espera, sin rojo, y al acabar
+ * «Reintentar» la crea y sube lo suyo dentro, no suelto en la raíz.
+ *
+ * VISTO EN ROJO (2026-12-14), contando la espera desde el fichero siguiente al que
+ * chocó (`lote.slice(actual + 1)`): la franja decía «b.jpg» y no «a.jpg, b.jpg».
+ */
+test('si la fusión choca al crear la carpeta soltada, espera todo lo de ella', async () => {
+  const { host, pre } = await montar({ ficheros: { '/a.txt': '1' } });
+  await hasta(() => filas(host).length === 1, 'la fila');
+  const valla = vallaDeFusion(pre, ['createFolder']);
+  const ev = new Event('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(ev, 'dataTransfer', {
+    value: {
+      types: ['Files'],
+      items: [{ webkitGetAsEntry: () => carpetaSoltada('Viaje', ['a.jpg', 'b.jpg']) }],
+      files: [],
+    },
+  });
+  host.querySelector('[data-drive-fila]')!.dispatchEvent(ev);
+  await hasta(() => host.querySelector('[data-drive-en-espera]'), 'lo que espera a la fusión');
+  expect(host.querySelector('[data-drive-en-espera-nombres]')?.textContent).toBe(
+    'Viaje/a.jpg, Viaje/b.jpg',
+  );
+  expect(document.querySelector('[data-toast="danger"]')).toBeNull();
+  // Cada recarga de la lista la vacía hasta que llega la página, y la franja puede salir
+  // a media recarga: en el runner del CI, más lento, se leía `[]`. Se espera a la lista.
+  await hasta(() => filas(host).length > 0, 'la lista recargada');
+  expect(filas(host)).toEqual(['a.txt']);
+
+  valla.abrir();
+  const reintentar = () =>
+    boton(host.querySelector<HTMLElement>('[data-drive-en-espera]')!, 'Reintentar')!;
+  await hasta(() => !reintentar().hasAttribute('disabled'), 'la carpeta abierta');
+  reintentar().click();
+  await hasta(() => !host.querySelector('[data-drive-en-espera]'), 'sin espera');
+  await hasta(() => filas(host).includes('Viaje'), 'la carpeta creada');
+  expect(filas(host).sort()).toEqual(['Viaje', 'a.txt']);
+  const { items } = await pre.api.list('/Viaje');
+  expect(items.map((r) => r.name).sort()).toEqual(['a.jpg', 'b.jpg']);
+});
+
+/**
+ * Al abrir Drive se reanuda lo que había en el diario de la bóveda, y lo que no termina
+ * se devolvía sin que nadie lo mirara: con la fusión en curso la franja no decía qué
+ * esperaba, y otro fallo no salía en rojo. Ahora lo que paró la fusión espera con la
+ * franja, sin rojo y con su nombre; «Reintentar» lo reanuda, y lo que falle por otra
+ * cosa se dice en rojo con el suyo.
+ *
+ * VISTO EN ROJO (2026-12-14), sobre el explorador anterior: no había franja (el
+ * `toContain` del texto de la puerta recibía `undefined`). Y, reanudando a mano con el
+ * informe fallido, el rojo decía «No se pudo subir el archivo. Reintentar» sin
+ * «informe.pdf».
+ */
+test('lo que dejó en el diario la reanudación se dice: la fusión, sin rojo; otro fallo, en rojo con su nombre', async () => {
+  let reanudaciones = 0;
+  const { host } = await montar({
+    ficheros: { '/a.txt': '1' },
+    pendientes: [{ nombre: 'acta.txt', fusion: true }],
+    reanudar: (sesion) => {
+      reanudaciones++;
+      // Acabada la fusión, el acta sube; el informe falla por otra cosa.
+      sesion.pendientes = [{ nombre: 'informe.pdf', fusion: false }];
+      sesion.uploadFailed = true;
+    },
+  });
+  await hasta(() => filas(host).length === 1, 'la fila');
+  expect(host.querySelector('[data-drive-en-espera]')?.textContent).toContain(FUSION);
+  expect(host.querySelector('[data-drive-en-espera-nombres]')?.textContent).toBe('acta.txt');
+  expect(document.body.textContent).not.toContain('No se pudo subir el archivo.');
+
+  const reintentar = () =>
+    boton(host.querySelector<HTMLElement>('[data-drive-en-espera]')!, 'Reintentar')!;
+  await hasta(() => !reintentar().hasAttribute('disabled'), 'la carpeta abierta');
+  reintentar().click();
+  await hasta(() => host.querySelector('[data-drive-subida-fallida]'), 'el fallo');
+  expect(reanudaciones).toBe(1);
+  expect(host.querySelector('[data-drive-en-espera]')).toBeNull();
+  const fallo = host.querySelector<HTMLElement>('[data-drive-subida-fallida]')!;
+  expect(fallo.getAttribute('role')).toBe('alert');
+  expect(fallo.textContent).toContain('No se pudo subir el archivo.');
+  expect(host.querySelector('[data-drive-subida-fallida-nombres]')?.textContent).toBe(
+    'informe.pdf',
+  );
+});
+
+/**
+ * Una fusión puede durar, y la franja de lo que espera no se podía quitar. «Ocultar» la
+ * quita sin tocar lo que espera: si algo más se pone a esperar, o se vuelve a «Mi
+ * unidad», vuelve; y al acabar la fusión, «Reintentar» sube lo mismo que esperaba.
+ *
+ * VISTO EN ROJO (2026-12-14), sobre el explorador anterior, sin el botón: «undefined
+ * is not an object (evaluating 'boton(franja(), "Ocultar").click')».
+ */
+test('«Ocultar» quita la franja de la fusión sin borrar lo que espera', async () => {
+  const { host, pre, seccion } = await montar({ ficheros: { '/a.txt': '1' } });
+  await hasta(() => filas(host).length === 1, 'la fila');
+  const valla = vallaDeFusion(pre, ['upload']);
+  const entrada = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const subir = (nombres: string[]) => {
+    Object.defineProperty(entrada, 'files', {
+      configurable: true,
+      value: nombres.map((n) => new File([n], n)),
+    });
+    entrada.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const franja = () => host.querySelector<HTMLElement>('[data-drive-en-espera]');
+  const nombres = () => host.querySelector('[data-drive-en-espera-nombres]')?.textContent;
+  subir(['uno.txt', 'dos.txt']);
+  await hasta(franja, 'lo que espera a la fusión');
+  await hasta(() => !boton(franja()!, 'Reintentar')!.hasAttribute('disabled'), 'la subida acabada');
+  boton(franja()!, 'Ocultar')!.click();
+  await hasta(() => !franja(), 'sin la franja');
+
+  // Algo más se pone a esperar: vuelve, con todo lo de antes (ocultar no quitó nada).
+  subir(['tres.txt']);
+  await hasta(franja, 'la franja otra vez');
+  await hasta(() => !boton(franja()!, 'Reintentar')!.hasAttribute('disabled'), 'la subida acabada');
+  expect(nombres()).toBe('uno.txt, dos.txt, tres.txt');
+
+  // Oculta otra vez, y al volver a «Mi unidad», vuelve.
+  boton(franja()!, 'Ocultar')!.click();
+  await hasta(() => !franja(), 'sin la franja');
+  seccion('recent');
+  await hasta(() => filas(host).length === 1, 'Recientes');
+  seccion('my');
+  await hasta(franja, 'lo que espera, al volver');
+  expect(nombres()).toBe('uno.txt, dos.txt, tres.txt');
+
+  valla.abrir();
+  await hasta(
+    () => !boton(franja()!, 'Reintentar')!.hasAttribute('disabled'),
+    'la carpeta abierta',
+  );
+  boton(franja()!, 'Reintentar')!.click();
+  await hasta(() => !franja(), 'sin espera');
+  await hasta(() => filas(host).length === 4, 'los que esperaban');
+  expect(filas(host).sort()).toEqual(['a.txt', 'dos.txt', 'tres.txt', 'uno.txt']);
+});
+
+/** Sube `ficheros` (nombre → contenido) como si se eligieran con el botón de subir. */
+function elegir(host: HTMLElement, ficheros: Record<string, string>): void {
+  const entrada = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(entrada, 'files', {
+    configurable: true,
+    value: Object.entries(ficheros).map(([n, c]) => new File([c], n)),
+  });
+  entrada.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+/**
+ * Lo mismo con la fusión cerrando la bóveda, y no vuelve hasta que la subida chocó con
+ * ella: la franja ya estaba por lo del diario, y su «Reintentar» no sirve para saberlo.
+ */
+async function elegirConLaFusion(
+  host: HTMLElement,
+  pre: PrivateDriveBrowser,
+  ficheros: Record<string, string>,
+): Promise<void> {
+  vallaDeFusion(pre, ['upload']);
+  const repo = pre.session.repository as unknown as Record<string, (...a: unknown[]) => unknown>;
+  const valla = repo.upload!.bind(repo);
+  let intento: unknown = null;
+  repo.upload = (...a: unknown[]) => (intento = valla(...a));
+  elegir(host, ficheros);
+  await hasta(() => intento, 'la subida');
+  await (intento as Promise<unknown>).catch(() => undefined);
+}
+
+/**
+ * El diario solo guarda el nombre del fichero, sin la carpeta. La franja emparejaba por
+ * el nombre lo que espera con lo del diario, para nombrar una vez la que chocó, y así
+ * escondía otra subida del diario que solo se llamara igual. Ahora empareja también por
+ * el tamaño.
+ *
+ * VISTO EN ROJO (2026-12-14), sobre el explorador anterior y emparejando sin el tamaño:
+ * «Expected: "acta.txt, acta.txt" Received: "acta.txt"».
+ */
+test('la franja no esconde otra subida del diario que solo se llama igual', async () => {
+  const { host, pre } = await montar({
+    ficheros: { '/a.txt': '1' },
+    pendientes: [{ nombre: 'acta.txt', tamano: 7, fusion: true }],
+  });
+  await hasta(() => filas(host).length === 1, 'la fila');
+  const franja = () => host.querySelector<HTMLElement>('[data-drive-en-espera]');
+  const nombres = () => host.querySelector('[data-drive-en-espera-nombres]')?.textContent;
+  expect(nombres()).toBe('acta.txt');
+  await elegirConLaFusion(host, pre, { 'acta.txt': 'x' });
+  await hasta(() => !boton(franja()!, 'Reintentar')!.hasAttribute('disabled'), 'la subida acabada');
+  expect(nombres()).toBe('acta.txt, acta.txt');
+});
+
+/**
+ * Y cada una de las que esperan se empareja con una sola del diario: con dos entradas
+ * del mismo nombre y tamaño (dos carpetas), la que chocó se nombra una vez y la otra
+ * sigue nombrada.
+ *
+ * VISTO EN ROJO (2026-12-14), sobre el explorador anterior y emparejando sin contar
+ * (sin quitar la ya emparejada): «Expected: "acta.txt, acta.txt" Received: "acta.txt"».
+ */
+test('cada subida que espera se empareja con una sola del diario', async () => {
+  const { host, pre } = await montar({
+    ficheros: { '/a.txt': '1' },
+    pendientes: [
+      { nombre: 'acta.txt', tamano: 1, fusion: true },
+      { nombre: 'acta.txt', tamano: 1, fusion: true },
+    ],
+  });
+  await hasta(() => filas(host).length === 1, 'la fila');
+  const franja = () => host.querySelector<HTMLElement>('[data-drive-en-espera]');
+  const nombres = () => host.querySelector('[data-drive-en-espera-nombres]')?.textContent;
+  await elegirConLaFusion(host, pre, { 'acta.txt': 'x' });
+  await hasta(() => !boton(franja()!, 'Reintentar')!.hasAttribute('disabled'), 'la subida acabada');
+  expect(nombres()).toBe('acta.txt, acta.txt');
+});
+
+/**
+ * El rojo de lo que el diario no pudo terminar no se podía quitar, y una entrada que no
+ * termina nunca (otro dispositivo, una que no se deja leer) lo dejaba puesto para
+ * siempre. «Ocultar» lo quita sin tocar el diario; vuelve si falla algo más y al volver
+ * a «Mi unidad».
+ *
+ * VISTO EN ROJO (2026-12-14), sobre el explorador anterior, sin el botón: «undefined is
+ * not an object (evaluating 'boton(rojo(), "Ocultar").click')». Y recordando lo oculto
+ * con una clave fija: «no llegó: el rojo con lo nuevo».
+ */
+test('«Ocultar» quita el rojo del diario sin tocarlo, y vuelve si falla algo más', async () => {
+  let reanudaciones = 0;
+  const { host, seccion } = await montar({
+    ficheros: { '/a.txt': '1' },
+    pendientes: [{ nombre: 'informe.pdf', tamano: 3, fusion: false }],
+    fallida: true,
+    reanudar: (sesion) => {
+      reanudaciones++;
+      sesion.pendientes = [
+        { nombre: 'informe.pdf', tamano: 3, fusion: false },
+        { nombre: 'informe.pdf', tamano: 5, fusion: false },
+      ];
+    },
+  });
+  await hasta(() => filas(host).length === 1, 'la fila');
+  const rojo = () => host.querySelector<HTMLElement>('[data-drive-subida-fallida]');
+  expect(rojo()?.textContent).toContain('informe.pdf');
+  boton(rojo()!, 'Ocultar')!.click();
+  await hasta(() => !rojo(), 'sin el rojo');
+
+  // Al volver a «Mi unidad», vuelve: el diario sigue igual.
+  seccion('recent');
+  await hasta(() => filas(host).length === 1, 'Recientes');
+  seccion('my');
+  await hasta(rojo, 'el rojo, al volver');
+  boton(rojo()!, 'Ocultar')!.click();
+  await hasta(() => !rojo(), 'sin el rojo');
+
+  // Falla algo más, aunque se llame igual: vuelve.
+  await actual!.pre.session.resume();
+  await hasta(rojo, 'el rojo con lo nuevo');
+  expect(reanudaciones).toBe(1);
+  expect(host.querySelector('[data-drive-subida-fallida-nombres]')?.textContent).toBe(
+    'informe.pdf, informe.pdf',
+  );
 });

@@ -203,3 +203,26 @@ func TestDevCastInternalSecretEsElDeCast(t *testing.T) {
 		t.Fatalf("Cast usa %q y Drive %q: en dev la declaración de cuota daría 401", got, DevCastInternalSecret)
 	}
 }
+
+// La fase 2 de D7 llega apagada: encenderla sin que las apps tengan «Lo que sigue
+// en el servidor» haría desaparecer de su Drive lo que la persona comparte.
+// VISTO EN ROJO (2026-12-14): con el valor por defecto cambiado a mano a true, el
+// primer caso fallaba; leyendo otra variable, el segundo.
+func TestCapturaSinCompartidoApagadaPorDefecto(t *testing.T) {
+	setRequired(t)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.CapturaSinCompartido {
+		t.Fatal("la captura sin lo compartido sale encendida sin pedirla")
+	}
+	t.Setenv("PRIVATE_STORAGE_SKIP_SHARED", "true")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.CapturaSinCompartido {
+		t.Fatal("PRIVATE_STORAGE_SKIP_SHARED=true no la enciende")
+	}
+}

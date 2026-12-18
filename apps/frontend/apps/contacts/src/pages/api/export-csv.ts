@@ -9,6 +9,7 @@
  * y la cookie viaja same-origin. El access token nunca llega al cliente.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { CONTACTS_BASE_URL } from '../../lib/carddav.js';
 
@@ -16,12 +17,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) {
-    return new Response(JSON.stringify({ error: 'unauthenticated' }), {
-      status: 401,
-      headers: { 'content-type': 'application/json; charset=utf-8' },
-    });
-  }
+  if (!session) return respuestaSinSesion();
 
   const res = await fetch(`${CONTACTS_BASE_URL}/api/v1/export-csv`, {
     headers: { authorization: `Bearer ${session.accessToken}` },

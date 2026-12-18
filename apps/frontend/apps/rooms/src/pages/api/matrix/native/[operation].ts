@@ -1,23 +1,27 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import type { APIRoute } from 'astro';
 import { upstreamStatus } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { chatSdk } from '../../../../lib/chat.js';
 import { getApiSession } from '../../../../lib/session.js';
 import { opaqueMatrixNative } from '../../../../client/matrix/native.js';
 export const prerender = false;
+// Todas las respuestas del traspaso llevan `referrer-policy: no-referrer`; el 401
+// sin sesión (`respuestaSinSesion`) también, para que no sea la única que no la lleve.
+const SIN_REFERRER = { 'referrer-policy': 'no-referrer' };
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {
     status,
     headers: {
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'no-store',
-      'referrer-policy': 'no-referrer',
+      ...SIN_REFERRER,
     },
   });
 export const GET: APIRoute = async (ctx) => {
   if (ctx.params.operation !== 'preview') return json({ error: 'not_found' }, 404);
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion(SIN_REFERRER);
   const state = ctx.url.searchParams.get('state');
   if (!opaqueMatrixNative(state)) return json({ error: 'invalid_input' }, 400);
   try {
@@ -30,7 +34,7 @@ export const POST: APIRoute = async (ctx) => {
   if (!['start', 'accept', 'finish'].includes(ctx.params.operation ?? ''))
     return json({ error: 'not_found' }, 404);
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion(SIN_REFERRER);
   if (Number(ctx.request.headers.get('content-length')) > 16384)
     return json({ error: 'invalid_input' }, 413);
   const input = (await ctx.request.json().catch(() => null)) as Record<string, unknown> | null;

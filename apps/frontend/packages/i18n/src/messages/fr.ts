@@ -47,6 +47,8 @@ export const fr: Catalog = {
   'vault.releaseSignIn':
     'Pour confirmer votre identité, Sytue ID vous demandera d’abord de vous reconnecter.',
   'vault.releaseFailed': 'Impossible de revenir aux données du serveur. Réessayez.',
+  'vault.releaseMerging':
+    'L’organisation est en cours de fusion. Réessayez une fois la fusion terminée.',
   'vault.retiredBody':
     'Les données de cette application ont été chiffrées depuis une application de bureau ou mobile, et les applications n’utilisent plus ce chiffrement. Pour continuer, revenez à la copie gardée par le serveur à ce moment-là. Tout ce qui a été écrit après, sur n’importe quel appareil, est perdu et ne peut pas être récupéré.',
   'vault.releaseElsewhere':
@@ -75,7 +77,12 @@ export const fr: Catalog = {
   'vault.releaseNotice':
     'Les données de cette application ont été chiffrées depuis une application de bureau ou mobile, et les applications n’utilisent plus ce chiffrement. Ce que vous voyez ici est la copie gardée par le serveur à ce moment-là. Pour pouvoir la modifier, revenez aux données du serveur.',
   'notifications.kind.security.storage.released': '{name} est revenu à vos données sur le serveur',
+  'notifications.kind.security.storage.released_by_admin':
+    'L’administration d’une organisation a ramené {name} aux données du serveur',
   'vault.signInAgain': 'Se reconnecter à Sytue ID',
+  'vault.addPasskey': 'Ajouter une clé d’accès',
+  'vault.addPasskeyBody':
+    'Votre compte n’a pas de mot de passe Sytue : ce qui ouvre vos données chiffrées, c’est une clé d’accès compatible. Ajoutez-la dans le navigateur ; celle de cet appareil (empreinte, visage ou verrouillage de l’écran) convient généralement. Une fois terminé, vous revenez ici et vos données s’ouvrent.',
   'vault.empty': 'Vider les données chiffrées',
   'vault.emptyTitle': 'Vider les données chiffrées de cette application',
   'vault.emptyBody':
@@ -392,7 +399,7 @@ export const fr: Catalog = {
   'account.signOutPending.body':
     'Notepads contient sur cet appareil des notes qui n’ont pas encore été envoyées ({count}). La déconnexion les supprime de celui-ci.',
   'account.signOutPending.bodyMixed':
-    'Cet appareil contient des modifications qui n’ont pas encore été envoyées ({count}) : notes de Notepads, e-mails en file d’attente ou envois de fichiers. « Envoyer et se déconnecter » n’envoie que les notes, et ne le peut pas tant que Notes demande de revenir aux données du serveur : cela doit d’abord se faire dans Notes. Le reste est envoyé à l’ouverture de son application avec une connexion. Abandonner supprime tout de cet appareil.',
+    'Cet appareil contient des modifications qui n’ont pas encore été envoyées ({count}) : notes de Notepads, e-mails en file d’attente ou envois de fichiers. « Envoyer et se déconnecter » n’envoie que les notes, et ne le peut pas tant que Notes demande de revenir aux données du serveur : cela doit d’abord se faire dans Notes. Le reste est envoyé à l’ouverture de son application avec une connexion. Abandonner supprime ces modifications de cet appareil ; celles qu’une autre application conserve peuvent y rester, chiffrées, jusqu’à ce qu’elle les réutilise.',
   'account.signOutPending.upload': 'Envoyer et se déconnecter',
   'account.signOutPending.discard': 'Abandonner et se déconnecter',
   'presence.online': 'En ligne',

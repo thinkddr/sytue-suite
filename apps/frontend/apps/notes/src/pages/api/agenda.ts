@@ -16,6 +16,7 @@
  */
 import type { APIRoute } from 'astro';
 import { CalendarClient, bearer } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { calendarApiUrl, cuerpo, fallo, json } from '../../lib/notes.js';
 import { deCalendar } from '../../lib/elegibles.js';
@@ -25,7 +26,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const q = new URL(ctx.request.url).searchParams;
   const date = q.get('date') ?? '';
   const from = q.get('from') ?? '';
@@ -54,7 +55,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const input = await cuerpo<{ date?: string; summary?: string }>(ctx);
   const summary = input.summary?.trim().slice(0, 500) ?? '';
   const evento = eventoDeDiaCompleto(input.date ?? '', summary);

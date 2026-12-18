@@ -119,6 +119,12 @@ func TestPasskeysConIdentificacionViejaMandanAVolverAEntrar(t *testing.T) {
 	if err := l.st.SetMFAEnabled(l.ctx, nil, u.ID, false); err != nil {
 		t.Fatal(err)
 	}
+	// La cuenta no tiene contraseña: la última passkey es su única forma de entrar y no
+	// se quita (passkey_only_way_in, D25), con identificación reciente o sin ella. Con
+	// otra, la verja de la identificación es lo único que queda por pasar.
+	if err := l.st.InsertCredential(l.ctx, nil, domain.WebAuthnCredential{UserID: u.ID, CredID: []byte("cred-otra"), PublicKey: []byte{1}, Name: "móvil"}); err != nil {
+		t.Fatal(err)
+	}
 	if rr, _ := l.do(t, http.MethodDelete, "/api/v1/webauthn/credentials/"+id, l.tokenDesde(t, u.ID, time.Minute), nil); rr.Code != http.StatusNoContent {
 		t.Fatalf("baja por la API recién entrada: %d %s", rr.Code, rr.Body)
 	}

@@ -17,6 +17,7 @@
  */
 import type { APIRoute } from 'astro';
 import type { MailboxSetError } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { jmapClient } from '../../lib/jmap.js';
 import { mailPost } from '../../lib/mailrest.js';
@@ -51,7 +52,7 @@ function setErrorResponse(err: MailboxSetError): Response | null {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   try {
     const mailboxes = await jmapClient(session.accessToken).listMailboxes();
     return json({ mailboxes });
@@ -62,7 +63,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => ({}))) as Payload;
   const name = (body.name ?? '').trim();

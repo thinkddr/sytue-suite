@@ -10,6 +10,7 @@
  * control-plane (403, 404…) llegan con su status. NUNCA expone tokens.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../lib/auth.js';
 import { loadDeployments } from '../../lib/cloud.js';
 
@@ -17,7 +18,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const project = new URL(ctx.request.url).searchParams.get('project')?.trim();
   if (!project) return json({ error: 'missing_project' }, 400);

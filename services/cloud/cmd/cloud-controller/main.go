@@ -143,9 +143,12 @@ func run() error {
 	} else {
 		objetos = blobs
 	}
+	// Las copias de un nombre que el tenant absorbió por una fusión o un renombrado
+	// cuelgan también de `backups/<nombre>/`: la fusión mueve las filas, no los
+	// objetos. Nadie más puede tener copias bajo un nombre retirado.
 	go purgatenant.Trabajador{
 		DB: pool, Almacen: controller.NewAlmacenDePurga(cfg, kp, buckets, objetos),
-		Prefijos: controller.PrefijosDePurga, Log: logger,
+		Prefijos: controller.PrefijosDePurga, PrefijosDeAbsorbido: controller.PrefijosDePurga, Log: logger,
 	}.Ejecutar(ctx, purgatenant.Cada)
 
 	// Suscriptor de eventos: despierta una reconciliación inmediata al recibir un

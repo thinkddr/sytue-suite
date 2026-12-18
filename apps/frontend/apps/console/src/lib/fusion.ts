@@ -13,6 +13,8 @@
  * y esto lo usa la isla del navegador.
  */
 import type { ConsoleMessageKey, T } from '../i18n/index.js';
+import type { OrgMerge, PlatformApproval } from './platform.js';
+import { SIN_ROOMS, motivoSinRooms } from './sin-rooms.js';
 
 /** Los tipos que manda Sytue ID. Uno que no se conozca se enseña como `otro`. */
 export const TIPOS_DE_BLOQUEO = [
@@ -24,6 +26,8 @@ export const TIPOS_DE_BLOQUEO = [
   'matrix',
   'documentos',
   'choque',
+  'rechazo',
+  'retencion',
   'otro',
 ] as const;
 export type TipoDeBloqueo = (typeof TIPOS_DE_BLOQUEO)[number];
@@ -46,23 +50,70 @@ export interface BloqueoDeFusion {
   external?: number;
   rows: number;
   /**
-   * Fuente del destino que, si la persona la suelta, deja de bloquear (Notes,
-   * Contacts, Calendar y Drive, cuyas capturas no están ligadas a la organización).
+   * En un `rechazo`, el motivo con el que el servicio lo rechaza (el mensaje de su
+   * gancho de fusión, en español). Es lo único que dice qué hay que cambiar.
+   */
+  detail?: string;
+  /**
+   * Fuente que, si sus personas la sueltan, deja de bloquear. Sytue ID lo dice solo
+   * si es verdad para TODAS las de la línea: que sus copias se sepan retirar, y que
+   * a ninguna le quede otra cosa que soltar no quite (historia de soltar en la otra
+   * organización, la entrada privada…). En la duda no lo dice. Mail no suelta nunca.
    */
   releasable?: boolean;
   tables: string[];
 }
 
+/**
+ * Lo que no se ha podido comprobar. Unos se pasan solos (`sin_conexion` y `error`,
+ * que Sytue ID solo pone a un fallo de red, de bloqueo o de recursos) y los demás
+ * salen igual cada vez: para esos, «vuelve a intentarlo» sería mandar a alguien a
+ * dar vueltas. Cada línea dice cuál es.
+ */
+export type TipoDeProblema =
+  | 'sin_conexion'
+  | 'error'
+  | 'error_persistente'
+  | 'sin_politica'
+  | 'clave_no_comprobable'
+  /**
+   * Claves repetidas en un servicio cuyo gancho se ha negado a fusionar (un
+   * `rechazo`): no se sabe si las juntaría, porque se ha negado antes. Se ven al
+   * volver a comprobar, una vez resuelto el rechazo.
+   */
+  | 'tras_rechazo';
+
 export interface ProblemaDeFusion {
   service: string;
-  kind: 'sin_conexion' | 'sin_politica' | 'error';
+  /** Un Sytue ID más nuevo puede mandar uno que aquí no se conoce: ver `problemasDelInforme`. */
+  kind: TipoDeProblema | (string & {});
   detail: string;
+}
+
+/**
+ * Lo que no bloquea porque ya no sirve a nadie (D2, tanda 2): copias de una época
+ * que dejó de ser la vigente, o la entrada privada de una época soltada. Se dice
+ * para que quien fusiona sepa qué va a pasar antes de pedir la firma de nadie.
+ */
+export interface MuertaDeFusion {
+  org: 'source' | 'target';
+  service: string;
+  product: string;
+  /** `copia` o `entrada`. */
+  kind: string;
+  people: number;
+  rows: number;
+  /** La fusión las borra: solo las copias del origen. El resto se queda. */
+  purge: boolean;
+  tables: string[];
 }
 
 export interface InformeDeFusion {
   ok: boolean;
   blockers: BloqueoDeFusion[];
   problems: ProblemaDeFusion[];
+  /** Opcional: un Sytue ID anterior a la tanda 2 no lo manda. */
+  dead?: MuertaDeFusion[];
 }
 
 /** La ruta del informe bajo el BFF de plataforma (`/api/platform`). */
@@ -92,6 +143,8 @@ const ETIQUETA: Record<TipoDeBloqueo, ConsoleMessageKey> = {
   matrix: 'platform.merge.blocked.kind.matrix',
   documentos: 'platform.merge.blocked.kind.documentos',
   choque: 'platform.merge.blocked.kind.choque',
+  rechazo: 'platform.merge.blocked.kind.rechazo',
+  retencion: 'platform.merge.blocked.kind.retencion',
   otro: 'platform.merge.blocked.kind.otro',
 };
 const QUE_HACER: Record<TipoDeBloqueo, ConsoleMessageKey> = {
@@ -103,12 +156,17 @@ const QUE_HACER: Record<TipoDeBloqueo, ConsoleMessageKey> = {
   matrix: 'platform.merge.blocked.help.cifrado',
   documentos: 'platform.merge.blocked.help.cifrado',
   choque: 'platform.merge.blocked.help.choque',
+  rechazo: 'platform.merge.blocked.help.rechazo',
+  retencion: 'platform.merge.blocked.help.retencion',
   otro: 'platform.merge.blocked.help.otro',
 };
-const PROBLEMA: Record<ProblemaDeFusion['kind'], ConsoleMessageKey> = {
+const PROBLEMA: Record<TipoDeProblema, ConsoleMessageKey> = {
   sin_conexion: 'platform.merge.problem.sinConexion',
-  sin_politica: 'platform.merge.problem.sinPolitica',
   error: 'platform.merge.problem.error',
+  error_persistente: 'platform.merge.problem.errorPersistente',
+  sin_politica: 'platform.merge.problem.sinPolitica',
+  clave_no_comprobable: 'platform.merge.problem.claveNoComprobable',
+  tras_rechazo: 'platform.merge.problem.trasRechazo',
 };
 
 function tipo(kind: string): TipoDeBloqueo {
@@ -138,21 +196,66 @@ export function lineasDelInforme(informe: InformeDeFusion, t: T): LineaDeBloqueo
       cuantos += ` — ${t('platform.merge.blocked.restorable', { count: b.restorable ?? 0 })}`;
     if ((b.external ?? 0) > 0)
       cuantos += ` — ${t('platform.merge.blocked.external', { count: b.external ?? 0 })}`;
-    // Soltar solo desbloquea una fuente del destino sin capturas ligadas, y aun así
-    // no se manda soltar: es decisión de cada persona y le cuesta lo escrito después.
-    const queHacer =
-      k === 'fuente' && b.releasable
-        ? t('platform.merge.blocked.help.fuenteSoltable')
-        : t(QUE_HACER[k]);
-    return { titulo: `${org} · ${donde} · ${t(ETIQUETA[k])}`, cuantos, queHacer };
+    return {
+      titulo: `${org} · ${donde} · ${t(ETIQUETA[k])}`,
+      cuantos,
+      queHacer: queHacer(b, k, t),
+    };
   });
 }
 
-/** Lo que no se ha podido comprobar, una línea por servicio. */
+function queHacer(b: BloqueoDeFusion, k: TipoDeBloqueo, t: T): string {
+  // Donde soltar desbloquea se dice, pero no se manda soltar: es decisión de cada
+  // persona y le cuesta lo escrito después.
+  if (k === 'fuente' && b.releasable) return t('platform.merge.blocked.help.fuenteSoltable');
+  // Un rechazo sin su motivo no dice nada que se pueda hacer: es el servicio quien
+  // sabe por qué no lo junta. Sin motivo (no debería pasar), lo genérico.
+  if (k === 'rechazo') {
+    return b.detail
+      ? t('platform.merge.blocked.help.rechazo', { detail: b.detail })
+      : t('platform.merge.blocked.help.otro');
+  }
+  return t(QUE_HACER[k]);
+}
+
+/**
+ * Lo que no bloquea, una línea por organización, servicio, producto y tipo, con
+ * qué le pasará al fusionar. Como en los bloqueos, nunca un nombre.
+ */
+export function muertasDelInforme(informe: InformeDeFusion, t: T): LineaDeBloqueo[] {
+  return (informe.dead ?? []).map((m) => {
+    const donde = m.product && m.product !== m.service ? `${m.service} (${m.product})` : m.service;
+    const org =
+      m.org === 'target'
+        ? t('platform.merge.blocked.org.target')
+        : t('platform.merge.blocked.org.source');
+    const etiqueta =
+      m.kind === 'entrada'
+        ? t('platform.merge.blocked.kind.entrada')
+        : t('platform.merge.blocked.kind.copia');
+    return {
+      titulo: `${org} · ${donde} · ${etiqueta}`,
+      cuantos:
+        m.people > 0
+          ? t('platform.merge.blocked.people', { count: m.people })
+          : t('platform.merge.blocked.rows', { count: m.rows }),
+      queHacer: m.purge ? t('platform.merge.dead.purge') : t('platform.merge.dead.keep'),
+    };
+  });
+}
+
+/**
+ * Lo que no se ha podido comprobar, una línea por servicio y cada una con su consejo:
+ * volver a intentarlo solo donde puede servir. Un tipo que aquí no se conoce no se da
+ * por pasajero ni por persistente: se dice que no se ha podido comprobar, sin más.
+ */
 export function problemasDelInforme(informe: InformeDeFusion, t: T): string[] {
-  return informe.problems.map((p) =>
-    t(PROBLEMA[p.kind] ?? 'platform.merge.problem.error', { service: p.service }),
-  );
+  return informe.problems.map((p) => {
+    const clave = Object.hasOwn(PROBLEMA, p.kind)
+      ? PROBLEMA[p.kind as TipoDeProblema]
+      : 'platform.merge.problem.otro';
+    return t(clave, { service: p.service });
+  });
 }
 
 /**
@@ -171,13 +274,15 @@ export function estadoDelInforme(informe: InformeDeFusion): 'ok' | 'blocked' | '
 export interface ErrorDeFusion {
   code?: string;
   message?: string;
-  params?: { services?: string };
+  params?: { services?: string; approval?: string };
 }
 
 /**
- * El motivo de un «Aprobar» de fusión que no ha salido, en el idioma de quien mira.
- * En esa vía la solicitud sigue pendiente y la frase lo dice; `undefined` si el
- * código no es de fusión, para que el panel use el mensaje de siempre.
+ * El motivo de un «Aprobar» que no ha salido, en el idioma de quien mira: una fusión
+ * que ahora no se puede (la solicitud sigue pendiente y la frase lo dice) o una
+ * suspensión o eliminación que Rooms no confirmó (la frase dice si la solicitud
+ * sigue pendiente o hay que pedirla de nuevo: `motivoSinRooms`). `undefined` si el
+ * código es otro, para que el panel use el mensaje de siempre.
  */
 export function motivoDeAprobacion(cuerpo: ErrorDeFusion, t: T): string | undefined {
   const services = cuerpo.params?.services ?? '';
@@ -188,6 +293,77 @@ export function motivoDeAprobacion(cuerpo: ErrorDeFusion, t: T): string | undefi
       return t('platform.approval.mergeUnverified', { services });
     case 'merge_check_failed':
       return t('platform.approval.mergeCheckFailed');
+    case SIN_ROOMS:
+      return motivoSinRooms(cuerpo, t);
   }
   return undefined;
+}
+
+/**
+ * El estado que se enseña de una solicitud. Una aprobada cuya operación falló al
+ * ejecutarse queda `executed` con `result` «error: …» (fallaAprobada en Sytue ID),
+ * y enseñarla como «Hecha» decía que se suspendió algo que sigue activo. Es lo que
+ * deja aprobar con Rooms caído cuando la solicitud no se pudo reabrir.
+ */
+export function estadoDeAprobacion(
+  a: Pick<PlatformApproval, 'effective_status' | 'result'>,
+): PlatformApproval['effective_status'] | 'failed' {
+  if (a.effective_status === 'executed' && a.result?.startsWith('error:')) return 'failed';
+  return a.effective_status;
+}
+
+/**
+ * El código con el que Sytue ID dice que una fusión se ha parado porque Rooms no
+ * confirmó el cierre de las llamadas cifradas (codigoDeFusionParada, platform.go).
+ */
+export const LLAMADAS_SIN_CONFIRMAR = 'call_revocation_unconfirmed';
+
+/**
+ * Por qué se ha parado una fusión, para la lista de fusiones. Sytue ID guarda el
+ * error del runner como texto, en castellano o en inglés y técnico; cuando además
+ * manda un código que aquí se conoce, se dice en el idioma de quien mira. Hoy son
+ * dos, y los dos de Rooms:
+ *
+ * - Al mover la identidad, el último paso, Rooms no confirmó que los miembros del
+ *   origen perdieran el acceso (suspendExternalOrg): siguen en el origen y los datos
+ *   ya están en el destino.
+ * - Con las llamadas de documentos encendidas, Rooms no confirmó el cierre de las
+ *   llamadas afectadas, al mover un servicio o la identidad: lo movido hasta entonces
+ *   está en el destino y las personas siguen en el origen.
+ *
+ * Las dos frases dicen que reanudar sirve cuando Rooms responda, no antes. Sin
+ * código conocido, el texto guardado tal cual.
+ */
+export function motivoDeFusionParada(m: Pick<OrgMerge, 'error' | 'error_code'>, t: T): string {
+  switch (m.error_code) {
+    case SIN_ROOMS:
+      return t('platform.merge.roomsUnconfirmed');
+    case LLAMADAS_SIN_CONFIRMAR:
+      return t('platform.merge.callsUnconfirmed');
+  }
+  return m.error;
+}
+
+/**
+ * Lo que la lista de fusiones dice de una en su columna de progreso.
+ *
+ * Una cancelada (`aborted`, con `id cancel-merge` de Sytue ID, migración 0136) dice
+ * que se canceló antes de mover ningún dato, por qué y cuándo. Sytue ID conserva en
+ * `error` el texto de la parada, que pide reanudarla; enseñarlo junto a «Cancelada»
+ * mandaba a reanudar una fusión que ya no se reanuda (el botón solo sale con
+ * `failed` y la API contesta 409). El texto guardado sigue en el `title`, como
+ * historia. Sin motivo o sin fecha (un Sytue ID anterior), se dice igual que se
+ * canceló, sin inventarse ninguno. Cualquier otra, `motivoDeFusionParada`.
+ */
+export function motivoDeFusion(
+  m: Pick<OrgMerge, 'status' | 'error' | 'error_code' | 'cancel_reason' | 'cancelled_at'>,
+  t: T,
+  locale: string,
+): string {
+  if (m.status !== 'aborted') return motivoDeFusionParada(m, t);
+  if (!m.cancel_reason || !m.cancelled_at) return t('platform.merge.cancelledNoReason');
+  return t('platform.merge.cancelled', {
+    when: new Date(m.cancelled_at).toLocaleString(locale),
+    reason: m.cancel_reason,
+  });
 }

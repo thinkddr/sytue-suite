@@ -246,6 +246,9 @@ export const sk: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Heslo aplikácie sa nepodarilo vytvoriť',
   'devices.oneClick.failBody':
     'Skúste to o chvíľu znova. Heslo môžete vytvoriť aj v sekcii Môj účet.',
+  'devices.reauth.body':
+    'Tým sa vytvorí nové heslo aplikácie, a to sa dá len do piatich minút od prihlásenia. Prihláste sa znova a skúste to ešte raz.',
+  'devices.reauth.action': 'Prihlásiť sa znova',
   'devices.oneClick.onceTitle': 'Skopírované. Zobrazí sa len tentoraz',
   'devices.oneClick.onceBody':
     'Vložte ho tam, kde program žiada heslo. Ak ho stratíte, zrušte ho v sekcii Môj účet a vytvorte nové.',

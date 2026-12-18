@@ -262,6 +262,7 @@
   "files.viewGrid": "Veduta ta' grilja",
   "files.viewLabel": "Veduta tal-fajls",
   "files.viewList": "Veduta ta' lista",
+  "files.waiting.hide": "Aħbi",
   "files.zip.failed": "Iż-ZIP ma setax jitħejja.",
   "files.zip.tooLarge": "L-għażla taqbeż il-512 MB u ma tidħolx f’ZIP imħejji fil-browser. Tista’ titniżżel f’partijiet.",
   "label.applied": "Ikklassifikat bħala “{name}”.",

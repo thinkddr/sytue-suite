@@ -251,6 +251,7 @@
   "files.viewGrid": "Režģa skats",
   "files.viewLabel": "Failu skats",
   "files.viewList": "Saraksta skats",
+  "files.waiting.hide": "Paslēpt",
   "files.zip.failed": "ZIP failu neizdevās sagatavot.",
   "files.zip.tooLarge": "Atlasītais pārsniedz 512 MB un neietilpst pārlūkā sagatavotā ZIP failā. To var lejupielādēt pa daļām.",
   "label.applied": "Klasificēts kā “{name}”.",

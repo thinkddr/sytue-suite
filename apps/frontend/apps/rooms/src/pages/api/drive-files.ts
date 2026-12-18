@@ -17,6 +17,7 @@
  */
 import type { APIRoute } from 'astro';
 import { DriveClient, bearer, HttpError } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { driveBaseUrl } from '../../lib/drive.js';
 
@@ -34,7 +35,7 @@ interface PickerItem {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const params = new URL(ctx.request.url).searchParams;
   const path = params.get('path') || '/';

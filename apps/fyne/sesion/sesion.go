@@ -111,6 +111,13 @@ type compartida struct {
 	almacen         *auth.AlmacenSesion
 	reidentificando atomic.Bool
 	cacheAlmacen    atomic.Pointer[almacenCache]
+	// entradas cuenta los inicios de sesión completados en este proceso (entrarCon):
+	// Entrar, EntrarParaDesbloquear y Reidentificar. Lo lee Drive en el sistema para
+	// saber si, tras app_password_reauth, ya hay una identificación nueva.
+	entradas atomic.Uint64
+	// driveSistema es el controlador de Drive en el sistema de esta app, o nil
+	// (drive_sistema.go).
+	driveSistema atomic.Pointer[controladorDriveSistema]
 
 	mu               sync.Mutex
 	visto            ajustes.Estado
@@ -204,6 +211,10 @@ type compartida struct {
 	pausaEnFondo bool
 	enFondo      atomic.Bool
 	vuelta       chan struct{}
+	// arranque son las goroutines que lanza Arrancar y que mueren con su ctx: el
+	// vigilante, el latido y el enchufe de enlaces. Solo las pruebas esperan a que acaben
+	// (esperarArranque), para que nada escriba en su carpeta temporal cuando ya se borra.
+	arranque sync.WaitGroup
 }
 
 // Estado es lo que el menú de cuenta enseña.
@@ -732,6 +743,25 @@ func (s *Suite) EntrarParaDesbloquear(ctx context.Context, legado string) error 
 	return s.entrarCon(ctx, nil, peticion)
 }
 
+// EntrarParaAnadirPasskey es la salida del candado de una cuenta que entra por el SSO
+// de su organización y no tiene clave de desbloqueo (D4): abre en el navegador el alta
+// de una passkey de Sytue ID con la autorización de esta app como vuelta
+// (auth.PeticionLogin.AnadirPasskey) y BLOQUEA hasta que se vuelve. La passkey crea la
+// clave en el navegador y el relevo la entrega a la app, como en EntrarParaDesbloquear:
+// vuelve desbloqueada, sin más pasos. Con EntrarParaDesbloquear volvía sin clave,
+// porque una cuenta así no tiene contraseña de Sytue que la cree.
+//
+// Espera lo que espera el alta (auth.EsperaDe): entrar, crear la passkey y guardar sus
+// códigos de recuperación pasa de los tres minutos del inicio de sesión. La puerta de
+// la bóveda deja cancelar la espera (cifrado.PuertaBoveda.CancelarEspera).
+//
+// Lleva la cuenta de la sesión (PeticionLogin.Cuenta): el navegador del sistema puede
+// tener abierta otra, y entonces Sytue ID no da de alta la passkey en esa, sino que
+// ofrece entrar con esta.
+func (s *Suite) EntrarParaAnadirPasskey(ctx context.Context) error {
+	return s.entrarCon(ctx, nil, auth.PeticionLogin{AnadirPasskey: true, Cuenta: s.Sesion.SnapshotIdentity().Subject})
+}
+
 // Reidentificar vuelve a entrar en Sytue ID pidiendo identificarse otra vez
 // (`prompt=login`, `max_age=0`), con segundo factor si la cuenta lo tiene. Lo pide
 // un servicio ante una acción que no se deshace (401 RFC 9470); a la vuelta se
@@ -773,7 +803,7 @@ func (s *Suite) entrarCon(ctx context.Context, transition *privateTransition, pe
 	var committed, remoteConfirmed bool
 	if transition == nil {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, 3*time.Minute)
+		ctx, cancel = context.WithTimeout(ctx, auth.EsperaDe(peticion))
 		defer cancel()
 		var err error
 		transition, err = s.prepararTransicionPrivada(ctx, cancel, nil)
@@ -828,6 +858,8 @@ func (s *Suite) entrarCon(ctx context.Context, transition *privateTransition, pe
 	// Adoptar, no sustituir: los clientes de `api` ya tienen este puntero.
 	// Sólo un login completado desbloquea la renovación y las marcas de otras apps.
 	s.reidentificando.Store(false)
+	// Antes de avisar: lo que esperaba a una identificación nueva lo ve ya en el aviso.
+	s.entradas.Add(1)
 	s.prepararAvisos()
 	guardados, marcas, errLectura := s.leerSesion(ctx)
 	s.mu.Lock()
@@ -1124,25 +1156,41 @@ func (s *Suite) Arrancar(ctx context.Context) {
 	if s.app.Driver().Device().IsMobile() {
 		registrarAtras()
 	}
-	go ajustes.Vigilar(ctx, cadaVistazo, desde, s.aplicar)
+	s.arranque.Go(func() { ajustes.Vigilar(ctx, cadaVistazo, desde, s.aplicar) })
 	// Lanzada solo para el widget (iOS, sin escena), la app no está «En línea», no pide
 	// permisos ni escucha enlaces: todo eso espera a que haya interfaz (fondo.go).
 	s.CuandoHayaEscena(func() {
-		go s.latir(ctx)
+		s.arranque.Go(func() { s.latir(ctx) })
 		if s.Sesion.Subject() != "" {
 			s.prepararAvisos()
 		}
 		// El enchufe se abre AQUÍ y no en Abrir: para entonces cada app ya ha registrado
 		// sus receptores, así que lo que llegue tiene a quién ir.
 		if id := s.app.Metadata().ID; id != "" && !s.app.Driver().Device().IsMobile() {
-			go escuchar(ctx, id, func(u *url.URL) {
-				fyne.Do(func() {
-					s.recibirURL(u)
-					aparecer(s.app)
+			s.arranque.Go(func() {
+				escuchar(ctx, id, func(u *url.URL) {
+					fyne.Do(func() {
+						s.recibirURL(u)
+						aparecer(s.app)
+					})
 				})
 			})
 		}
 	})
+}
+
+// esperarArranque es SOLO para pruebas: espera, como mucho hasta ctx, a que acaben las
+// goroutines de Arrancar, que acaban cuando se cancela el ctx con que se arrancó.
+func (s *Suite) esperarArranque(ctx context.Context) {
+	hecho := make(chan struct{})
+	go func() {
+		s.arranque.Wait()
+		close(hecho)
+	}()
+	select {
+	case <-hecho:
+	case <-ctx.Done():
+	}
 }
 
 // prepararAvisos pide en Android el permiso de avisos en cuanto hay alguien dentro, que

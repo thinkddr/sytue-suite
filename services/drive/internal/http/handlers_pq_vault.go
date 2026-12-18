@@ -18,6 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/log"
 	"git.sytue.eu/sytue/one/platform/pkg/logsafe"
+	"git.sytue.eu/sytue/one/platform/pkg/soltarfuente"
 	"git.sytue.eu/sytue/one/services/drive/internal/domain"
 	"git.sytue.eu/sytue/one/services/drive/internal/service"
 	"git.sytue.eu/sytue/one/services/drive/internal/store"
@@ -74,8 +75,15 @@ func (h *Handlers) PutPQVaultKey(w http.ResponseWriter, r *http.Request) {
 		Expect *service.PQVaultExpect `json:"expect"`
 		// CopyID es la marca de copia con la que vacía quien copia (ADR 0086).
 		CopyID string `json:"copy_id"`
+		// Release suelta la fuente del Drive en la misma transacción que vacía
+		// (ADR 0091, D17): la época que la persona vio y su confirmación, como en
+		// POST /private-storage/migration/release. Solo al vaciar el Drive con lo
+		// visto de la bóveda. Las apps publicadas (v4.0.26 y anteriores) siguen
+		// soltando por esa ruta y vaciando después, y eso sigue igual.
+		Release *httpx.PrivateStorageReleaseRequest `json:"release"`
 	}
-	if httpx.DecodeJSONLimit(w, r, &req, 16<<10) != nil || (!req.Reset && req.Expect != nil) {
+	if httpx.DecodeJSONLimit(w, r, &req, 16<<10) != nil || (!req.Reset && req.Expect != nil) ||
+		(req.Release != nil && (!req.Reset || req.Expect == nil || product != "drive")) {
 		httpx.Fail(w, r, httpx.ErrBadRequest)
 		return
 	}
@@ -90,14 +98,34 @@ func (h *Handlers) PutPQVaultKey(w http.ResponseWriter, r *http.Request) {
 		reset = &service.PQVaultExpect{Unchecked: true}
 		log.From(r.Context()).Warn("pq-vault: vaciado sin expect (cliente anterior)", "product", logsafe.Text(product))
 	}
+	// Antes de tocar nada, lo mismo que pide soltar a secas: la persona sin
+	// delegación, la confirmación y una identificación reciente (soltarfuente).
+	var permiso soltarfuente.Permiso
+	if req.Release != nil {
+		if h.migration == nil {
+			httpx.Fail(w, r, httpx.ErrUnavailable)
+			return
+		}
+		if permiso, ok = soltarfuente.Autorizar(w, r, product, *req.Release); !ok {
+			return
+		}
+		reset.Release = &service.PQVaultRelease{Scope: permiso.Scope, Release: permiso.Release}
+	}
 	ctx := r.Context()
 	if req.CopyID != "" {
 		ctx = store.WithPQVaultCopy(ctx, req.CopyID)
 	}
 	state, err := h.pqVault.PutPQVaultKey(ctx, product, req.Wrapper, req.SetActive, reset)
 	if err != nil {
+		if failure := soltarfuente.ErrorDeSoltar(err); req.Release != nil && failure != nil {
+			httpx.Fail(w, r, failure)
+			return
+		}
 		httpx.Fail(w, r, toAPIError(err))
 		return
+	}
+	if req.Release != nil {
+		soltarfuente.Soltada(ctx, h.avisar, log.From(ctx), permiso)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, r, http.StatusOK, state)

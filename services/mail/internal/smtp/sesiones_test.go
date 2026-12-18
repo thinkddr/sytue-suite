@@ -7,12 +7,12 @@
 // que son justo las de seguridad: el orden AUTH → MAIL → RCPT → DATA, el
 // anti-spoofing del envelope-from y el tope de destinatarios.
 //
-// LO QUE NO SE PRUEBA AQUÍ, y por qué: `Deps.Inbound` y `Deps.Outbound` son
-// structs concretos con un `*store.Store` dentro, así que todo lo que llega a
-// tocarlos —el encolado real, el `Resolve` anti-relay del MX, el rate-limit por
-// IP— exige Postgres y vive en los tests de integración. Convertirlos en
-// interfaces solo para poder simularlos es un cambio de diseño que no toca hacer
-// desde un fichero de tests.
+// LO QUE NO SE PRUEBA AQUÍ, y por qué: `Deps.Inbound` es un struct concreto con un
+// `*store.Store` dentro, así que lo que llega a tocarlo —el `Resolve` anti-relay
+// del MX, el rate-limit por IP— exige Postgres y vive en los tests de integración.
+// `Deps.Outbound` sí es una interfaz (Encolador) desde el 2026-12-14, para probar
+// con qué contexto encola DATA (idioma_test.go); el encolado real sigue en los de
+// integración de delivery.
 package smtp
 
 import (
@@ -29,19 +29,20 @@ import (
 
 	"git.sytue.eu/sytue/one/services/mail/internal/config"
 	"git.sytue.eu/sytue/one/services/mail/internal/delivery"
+	"git.sytue.eu/sytue/one/services/mail/internal/idauth"
 )
 
 // verificador simula a Sytue ID: devuelve la identidad que se le diga, o falla.
 type verificador struct {
-	subject, tenant, address string
-	err                      error
+	subject, tenant, address, locale string
+	err                              error
 }
 
-func (v verificador) Authenticate(_ context.Context, _, _ string) (string, string, string, error) {
+func (v verificador) Identificar(_ context.Context, _, _ string) (idauth.Identidad, error) {
 	if v.err != nil {
-		return "", "", "", v.err
+		return idauth.Identidad{}, v.err
 	}
-	return v.subject, v.tenant, v.address, nil
+	return idauth.Identidad{Subject: v.subject, Tenant: v.tenant, Address: v.address, Locale: v.locale}, nil
 }
 
 // sesionAutenticada devuelve una sesión de submission ya pasada por AUTH, con

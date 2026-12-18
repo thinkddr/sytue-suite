@@ -148,9 +148,23 @@ func lockPrivateMailCapture(ctx context.Context, tx pgx.Tx, tenant, owner string
 	return plan, true, nil
 }
 
+// captureMetadata no congela mientras la cola pueda escribir aún en una fila de la
+// cuenta para avisar: una entrega en vuelo ('sending'), o una fila que ya rebotó y
+// espera para avisar (bounce_pending, Mail 0051) en 'queued' o 'deferred'. Las dos
+// contestan ErrPrivateStorageBusy, y la cuenta sigue como estaba.
+//
+// La segunda viene de una carrera estrecha con el cierre antes de la bóveda: ClaimDue
+// reclama una fila entre que ReclamarPendientesAntesDeLaBoveda mira si hay algo en
+// vuelo y la reclama ella; la fila rebota mientras la bóveda tiene a una hermana
+// reclamada sin aviso pendiente, así que espera a la hermana; la bóveda cierra la
+// hermana y avisa de ella, no de esta. Congelada así, la fila se quedaba en 'deferred'
+// con su aviso pendiente para siempre: la cola ya no la toca y la bóveda no la
+// reintenta. Sin congelar, sigue siendo de la cola: el siguiente cierre antes de la
+// bóveda la reclama y avisa con su causa (la API lo intenta una vez más en la misma
+// petición, congelarParaLaBoveda), o ClaimDue la rebota a su hora.
 func (p privateMailCapture) captureMetadata(ctx context.Context, tx pgx.Tx) (int64, error) {
 	var sending, shared bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM outbound WHERE tenant=$1 AND account_id=$2 AND state='sending'),EXISTS(SELECT 1 FROM mailbox_acl WHERE tenant=$1 AND account_id=$2)`, p.tenant, p.account).Scan(&sending, &shared); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM outbound WHERE tenant=$1 AND account_id=$2 AND (state='sending' OR (bounce_pending<>'' AND state IN ('queued','deferred')))),EXISTS(SELECT 1 FROM mailbox_acl WHERE tenant=$1 AND account_id=$2)`, p.tenant, p.account).Scan(&sending, &shared); err != nil {
 		return 0, err
 	}
 	if sending {

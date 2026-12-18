@@ -7,6 +7,7 @@ package store_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -92,10 +93,10 @@ func TestLaFilaDeSalidaRecuerdaLoQueHaceFaltaParaAvisar(t *testing.T) {
 	}
 }
 
-// El aviso de retraso de una fila se reserva una sola vez, en una sentencia: ni
-// dos workers ni el barrido y un worker lo mandan dos veces. Si no llega a salir,
-// se suelta para que lo intente el siguiente aplazamiento; y solo se suelta la
-// propia reserva. Otra organización no reserva nada.
+// El aviso de retraso de una fila se reserva una sola vez: ni dos workers ni el
+// barrido y un worker lo mandan dos veces. Si no llega a salir, se suelta para que
+// lo intente el siguiente aplazamiento; y solo se suelta la propia reserva. Otra
+// organización no reserva nada.
 func TestElAvisoDeRetrasoSeReservaUnaVez(t *testing.T) {
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
@@ -105,36 +106,141 @@ func TestElAvisoDeRetrasoSeReservaUnaVez(t *testing.T) {
 	if err := st.Enqueue(ctx, fila); err != nil {
 		t.Fatal(err)
 	}
+	fila.Tenant = "mail-retraso"
 	bg := context.Background()
 
-	if _, mia, err := st.ReservarAvisoDeRetraso(bg, "otra-organizacion", fila.ID); err != nil || mia {
+	ajena := *fila
+	ajena.Tenant = "otra-organizacion"
+	if _, mia, err := st.ReservarAvisoDeRetraso(bg, ajena); err != nil || mia {
 		t.Fatalf("otra organización reserva el aviso: %v, %v", mia, err)
 	}
-	marca, mia, err := st.ReservarAvisoDeRetraso(bg, "mail-retraso", fila.ID)
-	if err != nil || !mia || marca.IsZero() {
-		t.Fatalf("primera reserva: %v, %v, %v", marca, mia, err)
+	r, mia, err := st.ReservarAvisoDeRetraso(bg, *fila)
+	if err != nil || !mia || r.Marca.IsZero() || len(r.Filas) != 1 || r.Filas[0] != fila.ID || len(r.Hermanas) != 0 {
+		t.Fatalf("primera reserva: %+v, %v, %v", r, mia, err)
 	}
-	if _, otraVez, err := st.ReservarAvisoDeRetraso(bg, "mail-retraso", fila.ID); err != nil || otraVez {
+	if _, otraVez, err := st.ReservarAvisoDeRetraso(bg, *fila); err != nil || otraVez {
 		t.Fatalf("el aviso se reserva dos veces: %v, %v", otraVez, err)
 	}
 	// Una marca que no es la suya no suelta nada.
-	if err := st.SoltarAvisoDeRetraso(bg, "mail-retraso", fila.ID, marca.Add(-time.Second)); err != nil {
+	if err := st.SoltarAvisoDeRetraso(bg, "mail-retraso", r.Filas, r.Marca.Add(-time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	if _, otraVez, _ := st.ReservarAvisoDeRetraso(bg, "mail-retraso", fila.ID); otraVez {
+	if _, otraVez, _ := st.ReservarAvisoDeRetraso(bg, *fila); otraVez {
 		t.Fatal("soltar con otra marca liberó la reserva")
 	}
 	// La suya, sí: el siguiente aplazamiento lo vuelve a intentar.
-	if err := st.SoltarAvisoDeRetraso(bg, "mail-retraso", fila.ID, marca); err != nil {
+	if err := st.SoltarAvisoDeRetraso(bg, "mail-retraso", r.Filas, r.Marca); err != nil {
 		t.Fatal(err)
 	}
-	if _, otraVez, err := st.ReservarAvisoDeRetraso(bg, "mail-retraso", fila.ID); err != nil || !otraVez {
+	if _, otraVez, err := st.ReservarAvisoDeRetraso(bg, *fila); err != nil || !otraVez {
 		t.Fatalf("soltada la reserva, no se puede volver a reservar: %v, %v", otraVez, err)
 	}
 	// Y la marca viaja con la fila: el worker no vuelve a intentarlo.
 	reclamadas, err := st.ClaimDue(bg, 10)
 	if err != nil || len(reclamadas) != 1 || reclamadas[0].DelayNotifiedAt.IsZero() {
 		t.Fatalf("la fila reclamada no dice que ya se avisó de su retraso: %v, %v", reclamadas, err)
+	}
+}
+
+// Un mensaje a tres dominios son tres filas, y su retraso es UN aviso (D22, H4):
+// la primera fila que toca avisar se lleva las hermanas que ya están aplazadas, y
+// ninguna de ellas vuelve a avisar. Una que se aplaza más tarde tiene su propio
+// aviso, solo con ella: no se pierde. No entra la fila de otro mensaje, ni una del
+// mismo que aún no se ha aplazado. Si el aviso no sale, se sueltan todas. Y
+// mientras una hermana se está entregando, la fila le deja el aviso a ella.
+func TestElAvisoDeRetrasoAgrupaLasFilasDelMensaje(t *testing.T) {
+	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
+	st := store.New(h.Pool)
+	const tenant = "mail-retraso-agrupado"
+	ctx := tenantCtx(tenant)
+	acc := seedAccount(ctx, t, st, "agrupado@sytue.eu")
+	enviados := buzonDe(ctx, t, st, acc, domain.RoleSent)
+	mensaje := seedMessage(ctx, t, st, acc, enviados, "Acta", acc.Address, nil)
+	otroMensaje := seedMessage(ctx, t, st, acc, enviados, "Otra cosa", acc.Address, nil)
+	bg := context.Background()
+
+	encolar := func(msg uuid.UUID, destino string) domain.OutboundMessage {
+		t.Helper()
+		fila := &domain.OutboundMessage{AccountID: acc.ID, MessageID: msg, From: acc.Address, Recipients: []string{destino}, BlobKey: "a.eml", Subject: "Acta"}
+		if err := st.Enqueue(ctx, fila); err != nil {
+			t.Fatal(err)
+		}
+		fila.Tenant = tenant
+		return *fila
+	}
+	aplazar := func(fila domain.OutboundMessage, motivo string) {
+		t.Helper()
+		if err := st.MarkDeferred(bg, fila.ID, nil, motivo, time.Now().Add(time.Hour), true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := encolar(mensaje.ID, "bea@example.test")
+	b := encolar(mensaje.ID, "eva@otro.example.test")
+	c := encolar(mensaje.ID, "fil@tercero.example.test")
+	ajena := encolar(otroMensaje.ID, "gus@example.test")
+	// Como los escribe el worker cuando el destino aplaza a toda la fila.
+	aplazar(a, "todos los MX fallaron: SMTP error 451: greylisted")
+	aplazar(b, "todos los MX fallaron: SMTP error 450: Mailbox temporarily unavailable, try again later")
+	aplazar(ajena, "todos los MX fallaron: SMTP error 451: greylisted")
+
+	ra, mia, err := st.ReservarAvisoDeRetraso(bg, a)
+	if err != nil || !mia {
+		t.Fatalf("la primera fila no reserva su aviso: %v, %v", mia, err)
+	}
+	if len(ra.Filas) != 2 || !slices.Contains(ra.Filas, a.ID) || !slices.Contains(ra.Filas, b.ID) {
+		t.Fatalf("el aviso nombra las filas %v; quiero la suya y la hermana aplazada (%s, %s)", ra.Filas, a.ID, b.ID)
+	}
+	if len(ra.Hermanas) != 1 || ra.Hermanas[0].ID != b.ID || ra.Hermanas[0].Recipients[0] != "eva@otro.example.test" ||
+		ra.Hermanas[0].LastError != "todos los MX fallaron: SMTP error 450: Mailbox temporarily unavailable, try again later" || ra.Hermanas[0].Attempts != 1 || ra.Hermanas[0].UpdatedAt.IsZero() {
+		t.Fatalf("la hermana no trae lo que el aviso cuenta de ella: %+v", ra.Hermanas)
+	}
+	// La hermana ya va en ese aviso: su propio aplazamiento no vuelve a avisar.
+	if _, otraVez, err := st.ReservarAvisoDeRetraso(bg, b); err != nil || otraVez {
+		t.Fatalf("la hermana avisa otra vez de su retraso: %v, %v", otraVez, err)
+	}
+	// Si el aviso no sale, se sueltan las dos y la hermana puede avisar, con la
+	// primera dentro.
+	if err := st.SoltarAvisoDeRetraso(bg, tenant, ra.Filas, ra.Marca); err != nil {
+		t.Fatal(err)
+	}
+	rb, mia, err := st.ReservarAvisoDeRetraso(bg, b)
+	if err != nil || !mia || len(rb.Hermanas) != 1 || rb.Hermanas[0].ID != a.ID {
+		t.Fatalf("soltado el aviso, la hermana no lo vuelve a reservar con la primera: %+v, %v, %v", rb, mia, err)
+	}
+
+	// La que se aplaza más tarde tiene su propio aviso, solo con ella.
+	aplazar(c, "SMTP error 451: greylisted")
+	rc, mia, err := st.ReservarAvisoDeRetraso(bg, c)
+	if err != nil || !mia || len(rc.Filas) != 1 || rc.Filas[0] != c.ID || len(rc.Hermanas) != 0 {
+		t.Fatalf("la fila que se aplaza más tarde no avisa sola: %+v, %v, %v", rc, mia, err)
+	}
+	// Y la de otro mensaje, aplazada a la vez, no entró en ninguno.
+	rx, mia, err := st.ReservarAvisoDeRetraso(bg, ajena)
+	if err != nil || !mia || len(rx.Hermanas) != 0 {
+		t.Fatalf("la fila de otro mensaje no avisa sola: %+v, %v, %v", rx, mia, err)
+	}
+
+	// Las filas de un mensaje se intentan en la misma tanda. La que se aplaza
+	// mientras su hermana aún se está entregando no avisa; avisa la hermana al
+	// aplazarse, por las dos.
+	tanda := seedMessage(ctx, t, st, acc, enviados, "Tanda", acc.Address, nil)
+	primera := encolar(tanda.ID, "hal@example.test")
+	segunda := encolar(tanda.ID, "ivo@otro.example.test")
+	if err := h.Pool.InTenantTx(ctx, func(tx pgx.Tx) error {
+		_, e := tx.Exec(ctx, `UPDATE outbound SET state = 'sending' WHERE tenant = $1 AND id = ANY($2)`,
+			tenant, []uuid.UUID{primera.ID, segunda.ID})
+		return e
+	}); err != nil {
+		t.Fatal(err)
+	}
+	aplazar(primera, "SMTP error 451: greylisted")
+	if r, mia, err := st.ReservarAvisoDeRetraso(bg, primera); err != nil || mia {
+		t.Fatalf("con su hermana entregándose, la primera avisa: %+v, %v, %v", r, mia, err)
+	}
+	aplazar(segunda, "SMTP error 451: greylisted")
+	rs, mia, err := st.ReservarAvisoDeRetraso(bg, segunda)
+	if err != nil || !mia || len(rs.Hermanas) != 1 || rs.Hermanas[0].ID != primera.ID {
+		t.Fatalf("la última de la tanda no avisa por las dos: %+v, %v, %v", rs, mia, err)
 	}
 }
 

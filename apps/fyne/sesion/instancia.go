@@ -172,6 +172,11 @@ const maxEnlace = 8 << 10
 
 // escuchar abre el enchufe y entrega lo que llegue. Vuelve cuando ctx muere.
 func escuchar(ctx context.Context, id string, entregar func(*url.URL)) {
+	// Con el ctx ya cancelado (la app se cierra antes de que esto llegara a correr) no se
+	// crea la carpeta ni el enchufe: nadie lo borraría.
+	if ctx.Err() != nil {
+		return
+	}
 	ruta, err := enchufe(id)
 	if err != nil {
 		slog.Warn("sesion: sin carpeta de caché no hay instancia única", "error", err)

@@ -240,6 +240,7 @@
   "files.viewGrid": "Grid view",
   "files.viewLabel": "Files view",
   "files.viewList": "List view",
+  "files.waiting.hide": "Hide",
   "files.zip.failed": "The ZIP could not be prepared.",
   "files.zip.tooLarge": "The selection is over 512 MB and won’t fit in a ZIP prepared in the browser. It can be downloaded in parts.",
   "label.applied": "Classified as “{name}”.",

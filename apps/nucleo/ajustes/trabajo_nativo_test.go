@@ -16,6 +16,19 @@ import (
 
 func nativeWorkFixture(t *testing.T, report func(string, pedidoTrabajoBroker) *registroTrabajoBroker) (*TrabajoNativo, storage.Scope, *atomic.Int32) {
 	t.Helper()
+	return nativeWorkFixtureRespuesta(t, func(action string, got pedidoTrabajoBroker, access AccesoSesion) (string, error) {
+		state := &registroTrabajoBroker{Incierto: action == "iniciar"}
+		if report != nil {
+			state = report(action, got)
+		}
+		return brokerResponse(t, action, got, access, state), nil
+	})
+}
+
+// nativeWorkFixtureRespuesta es nativeWorkFixture con la respuesta entera en manos de la
+// prueba, para las que no son un registro (desechos-ajenos) o fallan.
+func nativeWorkFixtureRespuesta(t *testing.T, respond func(string, pedidoTrabajoBroker, AccesoSesion) (string, error)) (*TrabajoNativo, storage.Scope, *atomic.Int32) {
+	t.Helper()
 	p, access := brokerFixture()
 	var calls atomic.Int32
 	client := readyWorkBroker(func(_ context.Context, action, raw string) (string, error) {
@@ -24,11 +37,7 @@ func nativeWorkFixture(t *testing.T, report func(string, pedidoTrabajoBroker) *r
 		if err := json.Unmarshal([]byte(raw), &got); err != nil {
 			return "", err
 		}
-		state := &registroTrabajoBroker{Incierto: action == "iniciar"}
-		if report != nil {
-			state = report(action, got)
-		}
-		return brokerResponse(t, action, got, access, state), nil
+		return respond(action, got, access)
 	})
 	work, native, err := nuevoTrabajoNativo(t.Context(), client, p.Cuenta, access)
 	if err != nil || !native {

@@ -5,10 +5,11 @@
  * El filtro de estado de Usuarios y los avisos de la portada que enlazan a él.
  * Lo que se prueba es el camino entero: el aviso lleva a la lista con su filtro,
  * la lista pinta ese filtro elegido, cambiarlo pide al SERVIDOR (no recorta lo
- * cargado), «Cargar más» lo conserva y la URL lo recuerda. Ejecutar: `bun test`.
+ * cargado), «Cargar más» lo conserva y la URL lo recuerda. Y la ficha de una
+ * persona con Rooms caído: suspenderla o quitarla lo dice. Ejecutar: `bun test`.
  */
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
-import { afterEach, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { DirectoryUser } from '../lib/types.js';
@@ -188,4 +189,136 @@ test('los avisos de la portada llevan a Usuarios con su filtro puesto', async ()
   for (const f of ['without_mfa', 'suspended', 'unverified_email']) {
     expect(enlaces.some((h) => h.endsWith(`/users?filter=${f}`))).toBe(true);
   }
+});
+
+// ---- Suspender o quitar a una persona con Rooms caído (D1) -------------------
+//
+// Las dos esperan a que Rooms confirme que esa persona ha perdido el acceso, y si
+// Rooms no contesta Sytue ID no cambia nada y responde 503
+// matrix_revocation_unconfirmed. La ficha decía «Reintenta en unos segundos», que
+// manda a repetir enseguida algo que falla igual hasta que Rooms vuelva.
+
+const { useT: traductor } = await import('../i18n/index.js');
+const t = traductor('es');
+
+const sinRooms = () =>
+  new Response(
+    JSON.stringify({
+      error: 'upstream',
+      code: 'matrix_revocation_unconfirmed',
+      message:
+        "Rooms did not confirm that this person's access to Rooms was withdrawn, so nothing was changed. Try again when Rooms is back.",
+    }),
+    { status: 503, headers: { 'content-type': 'application/json' } },
+  );
+
+/** La BFF para la ficha: `accion` contesta a la ruta que se prueba; lo demás, 404. */
+function servidorDeFicha(ruta: string, accion: () => Response) {
+  pedidos = [];
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    pedidos.push(`${init?.method ?? 'GET'} ${String(url)}`);
+    if (new URL(String(url), 'https://admin.ejemplo').pathname === ruta) return accion();
+    return new Response(null, { status: 404 });
+  }) as unknown as typeof fetch;
+}
+
+async function abrirFicha(u: DirectoryUser) {
+  await montar(<UsersPanel locale="es" users={[u]} tenants={[]} nextCursor="" />);
+  const abrir = document.querySelector<HTMLButtonElement>(
+    `button[aria-label="${t('users.openRecord', { name: u.fullName })}"]`,
+  );
+  if (!abrir) throw new Error('no se ve la fila de la persona');
+  await act(async () => abrir.click());
+  await esperar();
+}
+
+const boton = (texto: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('button')].find(
+    (b) => b.textContent?.trim() === texto,
+  );
+
+// La lista es virtual y en happy-dom no mide nada: sin alto no pinta ninguna fila y
+// no hay ficha que abrir. Se le da un alto solo a estas pruebas, como en Contacts.
+const geometriaOriginal = new Map<string, PropertyDescriptor | undefined>();
+
+describe('la ficha con Rooms caído', () => {
+  beforeAll(() => {
+    for (const [campo, medida] of [
+      ['clientHeight', 600],
+      ['clientWidth', 800],
+    ] as const) {
+      geometriaOriginal.set(campo, Object.getOwnPropertyDescriptor(HTMLElement.prototype, campo));
+      Object.defineProperty(HTMLElement.prototype, campo, {
+        configurable: true,
+        get: () => medida,
+      });
+    }
+  });
+  afterAll(() => {
+    for (const [campo, d] of geometriaOriginal) {
+      if (d) Object.defineProperty(HTMLElement.prototype, campo, d);
+      else Reflect.deleteProperty(HTMLElement.prototype, campo);
+    }
+  });
+
+  // VISTO EN ROJO (2026-12-13): con la ficha leyendo solo el status, el aviso decía
+  // «Reintenta en unos segundos.». Lo que propaga el código es el BFF
+  // (lib/usuarios-estado-bff.test.ts).
+  test('suspender con Rooms caído dice que no cambió nada y la persona sigue con acceso', async () => {
+    servidorDeFicha('/api/admin/users/ana/status', sinRooms);
+    await abrirFicha(persona('ana'));
+    const interruptor = document.querySelector<HTMLInputElement>('input[role="switch"]');
+    if (!interruptor) throw new Error('no hay interruptor de acceso');
+    await act(async () => interruptor.click());
+    const suspender = boton(t('users.suspend.action'));
+    if (!suspender) throw new Error('no hay botón de confirmar la suspensión');
+    await act(async () => suspender.click());
+    await esperar();
+
+    expect(pedidos).toContain('POST /api/admin/users/ana/status');
+    const texto = document.body.textContent ?? '';
+    expect(texto).toContain(t('users.toast.statusFailed'));
+    expect(texto).toContain(t('platform.members.error.roomsUnconfirmed'));
+    expect(texto).not.toContain(t('common.tryAgain'));
+    // La ficha vuelve a como estaba: Sytue ID no ha cambiado nada.
+    expect(document.querySelector<HTMLInputElement>('input[role="switch"]')?.checked).toBe(true);
+  });
+
+  // VISTO EN ROJO (2026-12-13): con la ficha leyendo solo el status, el aviso decía
+  // «Reintenta en unos segundos.».
+  test('quitar de la organización con Rooms caído dice que sigue en ella', async () => {
+    servidorDeFicha('/api/admin/users/ana/membership', sinRooms);
+    await abrirFicha(persona('ana'));
+    const quitar = document.getElementById('remove-trigger');
+    if (!quitar) throw new Error('no hay botón de quitar');
+    await act(async () => quitar.click());
+    const confirmar = document.getElementById('remove-confirm');
+    if (!confirmar) throw new Error('no hay botón de confirmar');
+    await act(async () => confirmar.click());
+    await esperar();
+
+    expect(pedidos).toContain('DELETE /api/admin/users/ana/membership');
+    const texto = document.body.textContent ?? '';
+    expect(texto).toContain(t('users.toast.removeFailed'));
+    expect(texto).toContain(t('users.toast.removeRoomsUnconfirmed'));
+    expect(texto).not.toContain(t('common.tryAgain'));
+  });
+
+  test('quitar al último administrador sigue diciendo lo de siempre', async () => {
+    servidorDeFicha(
+      '/api/admin/users/ana/membership',
+      () =>
+        new Response(JSON.stringify({ error: 'upstream', code: 'conflict' }), {
+          status: 409,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    await abrirFicha(persona('ana'));
+    await act(async () => document.getElementById('remove-trigger')!.click());
+    await act(async () => document.getElementById('remove-confirm')!.click());
+    await esperar();
+    const texto = document.body.textContent ?? '';
+    expect(texto).toContain(t('users.toast.removeLastAdmin'));
+    expect(texto).not.toContain(t('users.toast.removeRoomsUnconfirmed'));
+  });
 });

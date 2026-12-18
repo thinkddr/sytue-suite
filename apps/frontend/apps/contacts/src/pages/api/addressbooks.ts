@@ -13,6 +13,7 @@
  */
 import type { APIRoute } from 'astro';
 import { upstreamStatus } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { cardDavClient, contactsRestClient } from '../../lib/carddav.js';
 
@@ -20,7 +21,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   try {
     const addressBooks = await cardDavClient(
       session.accessToken,
@@ -54,7 +55,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const body = (await ctx.request.json().catch(() => null)) as { displayName?: unknown } | null;
   const displayName = typeof body?.displayName === 'string' ? body.displayName.trim() : '';
   if (!displayName) return json({ error: 'missing_display_name' }, 400);
@@ -73,7 +74,7 @@ export const POST: APIRoute = async (ctx) => {
 
 export const PATCH: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const body = (await ctx.request.json().catch(() => null)) as {
     id?: unknown;
     displayName?: unknown;
@@ -97,7 +98,7 @@ export const PATCH: APIRoute = async (ctx) => {
 
 export const DELETE: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const id = new URL(ctx.request.url).searchParams.get('id');
   if (!id) return json({ error: 'missing_id' }, 400);
   try {

@@ -253,6 +253,9 @@ export const it: AppCatalog<typeof en> = {
     'Crea una password per app solo per questo programma, la copia e te la mostra una sola volta.',
   'devices.oneClick.failTitle': 'Non è stato possibile creare la password per app',
   'devices.oneClick.failBody': 'Riprova tra un momento. Puoi anche crearne una in Il mio account.',
+  'devices.reauth.body':
+    'Così si crea una nuova password per app, ed è possibile solo nei cinque minuti successivi all’accesso. Accedi di nuovo e riprova.',
+  'devices.reauth.action': 'Accedi di nuovo',
   'devices.oneClick.onceTitle': 'Copiata. Viene mostrata solo questa volta',
   'devices.oneClick.onceBody':
     'Incollala dove il programma chiede la password. Se la perdi, revocala in Il mio account e creane un’altra.',

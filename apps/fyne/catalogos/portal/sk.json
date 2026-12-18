@@ -175,6 +175,8 @@
   "devices.platform.thunderbird.body": "Nastaví sa len podľa adresy; kalendár a kontakty sa pridávajú zvlášť.",
   "devices.platform.thunderbird.note": "Windows, Mac alebo Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Prihlásiť sa znova",
+  "devices.reauth.body": "Tým sa vytvorí nové heslo aplikácie, a to sa dá len do piatich minút od prihlásenia. Prihláste sa znova a skúste to ešte raz.",
   "devices.retry": "Skúsiť znova",
   "devices.step1.description": "Vyberte jedno. Ak máte viac zariadení, zopakujte sprievodcu pre každé.",
   "devices.step1.heading": "Kde chcete mať účet Sytue?",

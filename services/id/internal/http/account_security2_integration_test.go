@@ -280,3 +280,51 @@ func mustHash(t *testing.T, pw string) string {
 	}
 	return h
 }
+
+// GET /me dice si la aplicación de autenticación (TOTP) está activa, aparte de
+// `mfa_enabled`. Registrar una passkey enciende el segundo paso, y con él solo por
+// passkey no hay TOTP que desactivar ni códigos de recuperación que pedir: «Mi
+// cuenta» lo usa para no ofrecer eso (el servicio contesta 409) y para dejar
+// configurar la aplicación.
+func TestMeDiceSiLaAplicacionDeAutenticacionEstaActiva(t *testing.T) {
+	l := newLiveServer(t)
+	org, admin := l.seedOrgAdmin(t, "totp-me")
+	tok := l.token(t, admin.ID, org.Slug, []string{"admin"})
+	estado := func() (any, any) {
+		t.Helper()
+		rr, me := l.do(t, http.MethodGet, "/api/v1/me", tok, nil)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("GET /me: status=%d cuerpo=%s", rr.Code, rr.Body)
+		}
+		return me["mfa_enabled"], me["totp_enabled"]
+	}
+	if mfa, totp := estado(); mfa != false || totp != false {
+		t.Fatalf("sin segundo paso: mfa_enabled=%v totp_enabled=%v", mfa, totp)
+	}
+	// Solo una passkey: el segundo paso encendido, sin TOTP.
+	if err := l.st.InsertCredential(l.ctx, nil, domain.WebAuthnCredential{
+		UserID: admin.ID, CredID: []byte("cred-totp-me"), PublicKey: []byte("pk"),
+		AAGUID: make([]byte, 16), SignCount: 1, Name: "Llave",
+	}); err != nil {
+		t.Fatalf("InsertCredential: %v", err)
+	}
+	if err := l.st.SetMFAEnabled(l.ctx, nil, admin.ID, true); err != nil {
+		t.Fatalf("SetMFAEnabled: %v", err)
+	}
+	if mfa, totp := estado(); mfa != true || totp != false {
+		t.Fatalf("solo por passkey: mfa_enabled=%v totp_enabled=%v", mfa, totp)
+	}
+	// Un alta de TOTP sin confirmar no lo activa.
+	if err := l.st.UpsertTOTPSecret(l.ctx, nil, admin.ID, []byte("0123456789abcdef01234567"), false); err != nil {
+		t.Fatalf("UpsertTOTPSecret: %v", err)
+	}
+	if _, totp := estado(); totp != false {
+		t.Fatalf("con el alta sin confirmar: totp_enabled=%v", totp)
+	}
+	if _, err := l.st.ConfirmTOTPSecret(l.ctx, nil, admin.ID); err != nil {
+		t.Fatalf("ConfirmTOTPSecret: %v", err)
+	}
+	if mfa, totp := estado(); mfa != true || totp != true {
+		t.Fatalf("con TOTP: mfa_enabled=%v totp_enabled=%v", mfa, totp)
+	}
+}

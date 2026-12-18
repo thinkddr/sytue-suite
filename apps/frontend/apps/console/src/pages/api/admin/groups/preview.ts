@@ -11,6 +11,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../server/rechazo-de-la-guarda.js';
 import { coerceRule, previewDynamicMembers, proxyStatus } from '../../../../lib/admin.js';
 
 export const prerender = false;
@@ -28,10 +29,7 @@ export const POST: APIRoute = async (ctx) => {
     perms: ['groups.manage'],
   });
   if (guard instanceof Response) {
-    return json(
-      { error: guard.status === 403 ? 'forbidden' : 'unauthenticated' },
-      guard.status === 403 ? 403 : 401,
-    );
+    return rechazoDeLaGuarda(guard);
   }
   const body = (await ctx.request.json().catch(() => null)) as { membership_rule?: unknown } | null;
   const rule = coerceRule(body?.membership_rule);

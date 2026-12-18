@@ -46,6 +46,7 @@ export const pt: Catalog = {
   'vault.releaseSignIn':
     'Para confirmar a sua identidade, o Sytue ID vai pedir-lhe primeiro que inicie sessão novamente.',
   'vault.releaseFailed': 'Não foi possível voltar aos dados do servidor. Tente novamente.',
+  'vault.releaseMerging': 'A fusão da organização está em curso. Tente novamente quando terminar.',
   'vault.retiredBody':
     'Os dados desta aplicação passaram para a cifragem a partir de uma aplicação de computador ou móvel, e as aplicações já não usam essa cifragem. Para continuar, volte à cópia que o servidor guardou nesse momento. Tudo o que foi escrito depois, em qualquer dispositivo, perde-se e não pode ser recuperado.',
   'vault.releaseElsewhere':
@@ -73,7 +74,12 @@ export const pt: Catalog = {
   'vault.releaseNotice':
     'Os dados desta aplicação passaram para a cifragem a partir de uma aplicação de computador ou móvel, e as aplicações já não usam essa cifragem. O que vê aqui é a cópia que o servidor guardou nesse momento. Para a poder alterar, volte aos dados do servidor.',
   'notifications.kind.security.storage.released': '{name} voltou aos seus dados no servidor',
+  'notifications.kind.security.storage.released_by_admin':
+    'A administração de uma organização repôs {name} nos dados do servidor',
   'vault.signInAgain': 'Voltar a iniciar sessão no Sytue ID',
+  'vault.addPasskey': 'Adicionar uma chave de acesso',
+  'vault.addPasskeyBody':
+    'A sua conta não tem palavra-passe Sytue: o que abre os seus dados cifrados é uma chave de acesso que o suporte. Adicione-a no navegador; a deste dispositivo (impressão digital, rosto ou bloqueio de ecrã) costuma servir. Ao terminar, volta aqui e os seus dados abrem-se.',
   'vault.empty': 'Esvaziar os dados cifrados',
   'vault.emptyTitle': 'Esvaziar os dados cifrados desta aplicação',
   'vault.emptyBody':
@@ -369,7 +375,7 @@ export const pt: Catalog = {
   'account.signOutPending.body':
     'O Notepads tem neste dispositivo notas que ainda não foram enviadas ({count}). Ao terminar sessão são eliminadas dele.',
   'account.signOutPending.bodyMixed':
-    'Há alterações neste dispositivo que ainda não foram enviadas ({count}): notas do Notepads, e-mails em fila ou carregamentos. «Enviar e terminar sessão» só envia as notas, e não pode enquanto o Notes pedir para voltar aos dados do servidor: isso tem de ser feito primeiro no Notes. O resto é enviado quando a respetiva aplicação for aberta com ligação. Ao descartar, tudo é eliminado deste dispositivo.',
+    'Há alterações neste dispositivo que ainda não foram enviadas ({count}): notas do Notepads, e-mails em fila ou carregamentos. «Enviar e terminar sessão» só envia as notas, e não pode enquanto o Notes pedir para voltar aos dados do servidor: isso tem de ser feito primeiro no Notes. O resto é enviado quando a respetiva aplicação for aberta com ligação. Ao descartar, essas alterações são eliminadas deste dispositivo; as que outra aplicação guarde podem ficar nela, cifradas, até essa aplicação voltar a usá-las.',
   'account.signOutPending.upload': 'Enviar e terminar sessão',
   'account.signOutPending.discard': 'Descartar e terminar sessão',
   'presence.online': 'Online',

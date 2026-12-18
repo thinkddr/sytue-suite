@@ -61,7 +61,9 @@ export interface SelectorDeFicherosProps {
   /**
    * Otra fuente que el BFF: el Drive de la bóveda, que se lista descifrando en el
    * navegador (Mail). Lo que lance con `status: 401` cuenta como sesión caducada; con
-   * `description`, esa frase sustituye a la de revisar la conexión.
+   * `description`, esa frase sustituye a la de revisar la conexión. Con `aviso: true`
+   * no es un fallo sino algo que pasa y acaba (una fusión de la organización): se pinta
+   * su `description` sola, sin tono de error, con «Reintentar» para cuando acabe.
    */
   listar?: ((path: string, cursor?: string) => Promise<PaginaDeFicheros>) | undefined;
 }
@@ -108,7 +110,7 @@ export function SelectorDeFicheros({
   const [items, setItems] = useState<PickerItem[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<'session' | 'network' | null>(null);
+  const [error, setError] = useState<'session' | 'network' | 'aviso' | null>(null);
   const [errorDescription, setErrorDescription] = useState<string | null>(null);
   const [eligiendo, setEligiendo] = useState<string | null>(null);
 
@@ -155,9 +157,16 @@ export function SelectorDeFicheros({
         setItems(page.items);
         setNextCursor(page.nextCursor ?? null);
       } catch (e) {
-        const fallo = e as { status?: number; description?: unknown };
-        setError(fallo.status === 401 ? 'session' : 'network');
-        setErrorDescription(typeof fallo.description === 'string' ? fallo.description : null);
+        const fallo = e as { status?: number; description?: unknown; aviso?: unknown };
+        const description = typeof fallo.description === 'string' ? fallo.description : null;
+        setError(
+          fallo.status === 401
+            ? 'session'
+            : fallo.aviso === true && description
+              ? 'aviso'
+              : 'network',
+        );
+        setErrorDescription(description);
       }
     },
     [fetchPage],
@@ -228,6 +237,17 @@ export function SelectorDeFicheros({
             <span class="sr-only" role="status">
               {textos.loading}
             </span>
+          </div>
+        ) : error === 'aviso' ? (
+          <div class="grid h-full place-items-center p-4 text-center">
+            <EmptyState
+              title={errorDescription ?? ''}
+              action={
+                <Button variant="secondary" size="sm" onClick={() => void load(path)}>
+                  {textos.retry}
+                </Button>
+              }
+            />
           </div>
         ) : error ? (
           <div class="grid h-full place-items-center p-4 text-center">

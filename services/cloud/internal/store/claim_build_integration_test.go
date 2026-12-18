@@ -24,7 +24,7 @@ func TestClaimNextBuildVeLaColaDeTodasLasOrganizaciones(t *testing.T) {
 	st := store.New(h.Pool)
 
 	acme := tenantCtx("acme")
-	b := seedBuild(t, acme, st, seedProject(t, acme, st, "web").ID)
+	b := seedBuild(acme, t, st, seedProject(acme, t, st, "web").ID)
 
 	cb, ok, err := st.ClaimNextBuild(context.Background(), "builder-1")
 	if err != nil {

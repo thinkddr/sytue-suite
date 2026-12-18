@@ -6,6 +6,7 @@ package pg
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -203,6 +204,35 @@ func consultaDeClaveRepetida(tabla string, ix indiceUnico) (sql string, ok bool)
 		personas, seleccion, quoted, filtro.String(), sinAlias, quoted, filtro.String()), true
 }
 
+// mencionaTenant: la palabra `tenant` suelta en una expresión o un predicado del
+// catálogo (no `tenant_id` ni `tenants`).
+var mencionaTenant = regexp.MustCompile(`(^|[^A-Za-z0-9_$])tenant([^A-Za-z0-9_$]|$)`)
+
+// claveSinComprobar dice por qué un índice único no se puede comprobar con
+// consultaDeClaveRepetida, o "" si se puede (o si no le afecta reetiquetar).
+//
+// POR QUÉ NO SE SALTA (segunda revisión de D2, 2026-12-07). Esa consulta compara las
+// claves SIN `tenant`, y eso solo es correcto si `tenant` es una columna suelta de la
+// clave. Si va dentro de una expresión —`lower(tenant || name)`— o del WHERE de un
+// índice parcial, reetiquetar cambia el valor indexado o qué filas entran, y el
+// UPDATE puede chocar sin que la consulta lo vea. Antes esos índices se saltaban en
+// silencio y el informe decía «nada impide»; ahora el servicio sale como no
+// comprobado, que es lo que es.
+func claveSinComprobar(ix indiceUnico) string {
+	if len(ix.claves) != len(ix.columnas) {
+		return "el catálogo no da una columna por clave"
+	}
+	if mencionaTenant.MatchString(ix.predicado) {
+		return "tenant en el WHERE del índice parcial"
+	}
+	for i, clave := range ix.claves {
+		if ix.columnas[i] == "" && mencionaTenant.MatchString(clave) {
+			return "tenant dentro de una expresión de la clave"
+		}
+	}
+	return ""
+}
+
 const consultaIndicesUnicos = `SELECT i.relname, x.indnullsnotdistinct, coalesce(pg_get_expr(x.indpred, x.indrelid), ''),
  array(SELECT pg_get_indexdef(x.indexrelid, k, false) FROM generate_series(1, x.indnkeyatts::int) k ORDER BY k),
  array(SELECT coalesce((SELECT a.attname::text FROM pg_attribute a
@@ -222,14 +252,37 @@ ORDER BY i.relname`
 //
 // Las tablas de estado y las capturas no se pasan: las primeras las junta
 // JuntarEstadoSinHistoria y las segundas ya bloquean por sí mismas.
-func ClavesRepetidas(ctx context.Context, tx pgx.Tx, tables []string, source, target string) ([]ScopeBoundBlocker, error) {
-	var out []ScopeBoundBlocker
+//
+// sinComprobar son los índices que no se saben comprobar (claveSinComprobar), como
+// «tabla.índice: motivo». No son un choque, pero tampoco se pueden dar por buenos:
+// quien llama los dice como problema.
+func ClavesRepetidas(ctx context.Context, tx pgx.Tx, tables []string, source, target string) (out []ScopeBoundBlocker, sinComprobar []string, err error) {
 	for _, table := range tables {
 		indices, err := indicesUnicos(ctx, tx, table)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
+		// Sin filas en una de las dos no hay nada que pueda chocar: dos búsquedas por
+		// `tenant` ahorran recorrer la tabla entera por cada índice, que es lo que
+		// hacía pasar el informe de una organización grande de su plazo. Los índices
+		// que no se saben comprobar se dicen igual: eso es del esquema, no de los datos.
+		var lasDos *bool
 		for _, ix := range indices {
+			if motivo := claveSinComprobar(ix); motivo != "" {
+				sinComprobar = append(sinComprobar, table+"."+ix.nombre+": "+motivo)
+				continue
+			}
+			if lasDos == nil {
+				lasDos = new(bool)
+				quoted := pgx.Identifier{table}.Sanitize()
+				if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM `+quoted+` WHERE tenant=$1) AND EXISTS(SELECT 1 FROM `+quoted+` WHERE tenant=$2)`,
+					source, target).Scan(lasDos); err != nil {
+					return nil, nil, fmt.Errorf("pg: filas de las dos en %s: %w", table, err)
+				}
+			}
+			if !*lasDos {
+				continue
+			}
 			sql, ok := consultaDeClaveRepetida(table, ix)
 			if !ok {
 				continue
@@ -237,7 +290,7 @@ func ClavesRepetidas(ctx context.Context, tx pgx.Tx, tables []string, source, ta
 			var n int
 			var who []string
 			if err := tx.QueryRow(ctx, sql, source, target).Scan(&n, &who); err != nil {
-				return nil, fmt.Errorf("pg: claves repetidas en %s (%s): %w", table, ix.nombre, err)
+				return nil, nil, fmt.Errorf("pg: claves repetidas en %s (%s): %w", table, ix.nombre, err)
 			}
 			if n > 0 {
 				out = append(out, ScopeBoundBlocker{
@@ -247,7 +300,7 @@ func ClavesRepetidas(ctx context.Context, tx pgx.Tx, tables []string, source, ta
 			}
 		}
 	}
-	return out, nil
+	return out, sinComprobar, nil
 }
 
 func indicesUnicos(ctx context.Context, tx pgx.Tx, table string) ([]indiceUnico, error) {

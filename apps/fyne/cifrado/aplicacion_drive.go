@@ -318,7 +318,7 @@ func (h *anfitrionDrive) pedirVaciado() {
 	h.enseñar(confirmacionVaciar(h.translate, "drive", h.vaciar, func() { h.fallarAbierta(h.fallo) }))
 }
 
-// vaciar abre la puerta vaciando: suelta la fuente del servidor (AntesDeVaciar) y
+// vaciar abre la puerta vaciando: suelta la fuente del servidor en el mismo paso (AlVaciar) y
 // estrena la bóveda, que vuelve a importar el Drive del servidor.
 func (h *anfitrionDrive) vaciar() {
 	if h.cerrado || h.ocupado || h.life == nil || !h.actual(h.life, h.owner) {
@@ -331,8 +331,9 @@ func (h *anfitrionDrive) vaciar() {
 func (h *anfitrionDrive) fallar(err error) {
 	h.soltarBoveda()
 	// El código corto (drive.import.row_heads, http.409…) debajo del aviso: sin él,
-	// en producción no había forma de saber qué comprobación lo rechazó.
-	vacio := ui.NuevoVacioError(h.translate("matrix.failed"), avisarFallo("el Drive de la bóveda", err)) // DS-06
+	// en producción no había forma de saber qué comprobación lo rechazó. Una fusión en
+	// curso no es un fallo: se dice sin rojo (vacioDeFallo).
+	vacio := vacioDeFallo(h.translate, "el Drive de la bóveda", err)
 	vacio.Accion = ui.NuevoBoton(h.translate("action.retry"), h.reintentar)
 	h.enseñar(vacio)
 	if h.estado != nil {

@@ -106,7 +106,7 @@ func (s *Server) handleVerifyEmailForm(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(verifyInvalidPage(loc)))
 		return
 	}
-	_, _ = w.Write([]byte(loginPage(loc, "Verificar correo", verifyFormHTML(html.EscapeString(token)))))
+	_, _ = w.Write([]byte(loginPage(loc, i18n.T(loc, "verify.title"), verifyFormHTML(loc, html.EscapeString(token)))))
 }
 
 // handleVerifyEmailSubmit — POST /verify-email — valida token, lo CONSUME (atómico,
@@ -115,11 +115,11 @@ func (s *Server) handleVerifyEmailForm(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleVerifyEmailSubmit(w http.ResponseWriter, r *http.Request) {
 	loc := i18n.From(r)
 	if !s.sameOrigin(r) {
-		httpFailHTML(w, r, http.StatusForbidden, "Petición rechazada: origen no permitido.")
+		httpFailHTML(w, r, http.StatusForbidden, i18n.T(loc, "common.bad_origin"))
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		httpFailHTML(w, r, http.StatusBadRequest, "Formulario inválido.")
+		httpFailHTML(w, r, http.StatusBadRequest, i18n.T(loc, "common.bad_form"))
 		return
 	}
 	token := r.Form.Get("token")
@@ -163,7 +163,7 @@ func (s *Server) handleVerifyEmailSubmit(w http.ResponseWriter, r *http.Request)
 			_, _ = w.Write([]byte(verifyInvalidPage(loc)))
 			return
 		}
-		httpFailHTML(w, r, http.StatusInternalServerError, "No se pudo verificar el correo.")
+		httpFailHTML(w, r, http.StatusInternalServerError, i18n.T(loc, "verify.failed"))
 		return
 	}
 	if purpose == store.VerifyRecovery {
@@ -176,24 +176,29 @@ func (s *Server) handleVerifyEmailSubmit(w http.ResponseWriter, r *http.Request)
 	}
 	_ = s.store.Audit(ctx, nil, auditEntry(userID, "", "user.email.verified", userID, r))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write([]byte(loginPage(loc, "Correo verificado",
-		`<p class="sub">Tu correo está verificado. Ya puedes usar Sytue con normalidad.</p>`+
-			`<p class="alt"><a class="btn-link" href="/login/">Ir a Sytue</a></p>`)))
+	_, _ = w.Write([]byte(verifyDonePage(loc)))
+}
+
+// verifyDonePage es el aviso de correo verificado, con la salida a entrar.
+func verifyDonePage(loc string) string {
+	return loginPage(loc, i18n.T(loc, "verify.done_title"),
+		`<p class="sub">`+html.EscapeString(i18n.T(loc, "verify.done_body"))+`</p>`+
+			`<p class="alt"><a class="btn-link" href="/login/">`+html.EscapeString(i18n.T(loc, "verify.go_to_sytue"))+`</a></p>`)
 }
 
 // verifyFormHTML es el botón de confirmación (token en campo oculto): un solo POST
 // same-origin consume el enlace y marca el correo verificado.
-func verifyFormHTML(safeToken string) string {
-	return `<p class="sub">Confirma que esta dirección de correo es tuya para completar tu cuenta de Sytue.</p>` +
+func verifyFormHTML(loc, safeToken string) string {
+	return `<p class="sub">` + html.EscapeString(i18n.T(loc, "verify.body")) + `</p>` +
 		`<form method="post" action="/verify-email">` +
 		`<input type="hidden" name="token" value="` + safeToken + `">` +
-		`<button type="submit">Verificar mi correo</button></form>`
+		`<button type="submit">` + html.EscapeString(i18n.T(loc, "verify.submit")) + `</button></form>`
 }
 
 // verifyInvalidPage es el aviso de enlace de verificación inválido/caducado, con
 // salida a reenviar uno nuevo desde la cuenta (sin callejones sin salida).
 func verifyInvalidPage(loc string) string {
-	return loginPage(loc, "Enlace no válido",
-		alertHTML("Este enlace de verificación no es válido o ha caducado.")+
-			`<p class="alt"><a class="btn-link" href="/login/">Inicia sesión y reenvía la verificación</a></p>`)
+	return loginPage(loc, i18n.T(loc, "forgot.invalid_title"),
+		alertHTML(i18n.T(loc, "verify.invalid_body"))+
+			`<p class="alt"><a class="btn-link" href="/login/">`+html.EscapeString(i18n.T(loc, "verify.resend"))+`</a></p>`)
 }

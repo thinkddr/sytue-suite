@@ -11,6 +11,7 @@
  * contenido ni las notas del ponente viajan a Cast (el BFF `/api/cast-presentar`
  * tampoco las acepta). Las notas siguen siendo del ponente, en su vista del moderador.
  */
+import { codigoDeError } from '@sytue/api-clients';
 import { appUrl } from '@sytue/config';
 import type { Slide, SlideBox } from '../types';
 import { hiddenMask } from './anim';
@@ -79,7 +80,7 @@ async function pedir(url: string, metodo: 'POST' | 'PUT', cuerpo: unknown): Prom
     // Sin cuerpo JSON: basta con el estado.
   }
   if (!res.ok) {
-    throw new FalloCast(res.status, (datos as { error?: string } | null)?.error ?? 'error');
+    throw new FalloCast(res.status, codigoDeError(datos) ?? 'error');
   }
   return datos;
 }

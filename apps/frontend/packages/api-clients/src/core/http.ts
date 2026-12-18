@@ -241,6 +241,9 @@ export function cuerpoDeError(body?: string): {
   }
 }
 
+// Vive en su propio módulo para quien no debe arrastrar el cliente HTTP.
+export { codigoDeError } from './codigo-de-error.js';
+
 /**
  * El estado con el que un BFF contesta por un error del servicio: su 4xx TAL CUAL
  * (401, 403, 404, 409, 412…) y 502 solo para lo demás (5xx, red, cuerpo roto).

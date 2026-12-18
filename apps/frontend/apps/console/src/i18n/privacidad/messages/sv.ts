@@ -95,6 +95,9 @@ export const sv: AppCatalog<typeof en> = {
     'Kontot stängs direkt och oåterkalleligt, och dess inloggningsmetoder raderas. Inom några minuter anonymiseras profilen och det som andra tjänster sparar om personen raderas. Det personen skapat för organisationen (brevlåda, filer, händelser) stannar i organisationen.',
   'privacidad.supresion.confirmar': 'Skriv {correo} för att bekräfta',
   'privacidad.supresion.iniciada': 'Raderingen har startat. Den är klar inom några minuter.',
+  'privacidad.supresion.roomsPendiente': 'Raderingen har startat. Rooms har inte bekräftat den än.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Personens sessioner i Rooms förblir öppna tills Rooms är tillbaka; då stängs de och raderingen slutförs. När åtkomsten måste stängas direkt, stäng av kontot innan du raderar det.',
   'privacidad.supresion.enCurso': 'Raderingen pågår.',
   'privacidad.supresion.hecha': 'Kontot har raderats.',
   'privacidad.supresion.sinCuenta':

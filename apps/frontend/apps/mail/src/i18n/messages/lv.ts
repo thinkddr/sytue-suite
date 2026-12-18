@@ -541,7 +541,16 @@ export const lv: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Datums un laiks',
   'compose.scheduleFuture': 'Izvēlieties datumu un laiku nākotnē',
   'compose.scheduled': 'Sūtīšana ieplānota',
+  'compose.sendAfterMerge':
+    'Organizācija pašlaik tiek apvienota. Nosūtīšana ir pieprasīta, un vēstule tiks nosūtīta, kad apvienošana būs pabeigta. Šī ierīce turpinās mēģināt, kamēr jūsu pasts ir atvērts.',
+  'compose.scheduleAfterMerge':
+    'Organizācija pašlaik tiek apvienota. Nosūtīšana uz šo laiku ir pieprasīta un tiks ieplānota, kad apvienošana būs pabeigta. Šī ierīce turpinās mēģināt, kamēr jūsu pasts ir atvērts.',
   'compose.scheduleFailed': 'Sūtīšanu neizdevās ieplānot',
+  'compose.sendUnconfirmed': 'Nosūtīšanu neizdevās apstiprināt',
+  'compose.sendUnconfirmedBody':
+    'Iespējams, ziņojums jau ir nosūtīts. Ja mēģināsiet vēlreiz, tas netiks nosūtīts divreiz.',
+  'compose.scheduleUnconfirmedBody':
+    'Iespējams, nosūtīšana jau ir ieplānota. Ja mēģināsiet vēlreiz, tā netiks ieplānota divreiz.',
   'editor.toolbar': 'Ziņojuma formatējums',
   'editor.rule': 'Horizontāla līnija',
   'editor.image': 'Ievietot attēlu',
@@ -668,6 +677,7 @@ export const lv: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Tiek atcelts: no šejienes tas netiek nosūtīts, un tas tiks atcelts, tiklīdz atbildēs sūtīšanas serveris.',
   'scheduled.skippedNoVale': 'No šejienes to nevar nosūtīt.',
+  'scheduled.skippedSalio': 'Tas tika nosūtīts, pirms to varēja atcelt. Nav jāraksta vēlreiz.',
   'scheduled.skippedDiscard': 'Noņemt no saraksta',
   'scheduled.skippedDiscardError': 'Neizdevās noņemt no saraksta. Mēģiniet vēlāk vēlreiz.',
   'scheduled.skippedNotice': 'Ieplānotajās sūtīšanās ir ko pārbaudīt.',
@@ -682,6 +692,18 @@ export const lv: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'Nosūtīšana jau ir pieprasīta, no šejienes vai no citas ierīces, un to nevar pieprasīt vēlreiz.',
   'scheduled.retainedError': 'Neizdevās nosūtīt. Mēģiniet vēlreiz vēlāk.',
+  'scheduled.retainedNoLlego':
+    'Tas nesasniedza adresātus, lai gan ir nosūtītajos, un vairs netiks mēģināts. Ja tas vēl vajadzīgs, uzrakstiet to vēlreiz.',
+  'scheduled.retainedDudoso':
+    'Nav zināms, vai tas sasniedza adresātus: tas, ka vēstule ir nosūtītajos, nenozīmē, ka tā tika nosūtīta. Ja vajag, pajautājiet viņiem, pirms rakstāt to vēlreiz.',
+  'scheduled.retainedDiscardStarted':
+    'Nosūtīšana jau ir pieprasīta, tāpēc to nevar noņemt. Ja tas vēl ir sarakstā augstāk, atceliet to tur.',
+  'scheduled.retainedPending':
+    'Nosūtīšana ir pieprasīta, taču to vēl neizdevās apstiprināt. Šī ierīce turpinās mēģināt, kamēr jūsu pasts ir atvērts. Jūs to redzēsiet sarakstā augstāk, kur to varat atcelt.',
+  'scheduled.retainedRemoved':
+    'Tas tika noņemts vai atcelts citā ierīcē un netiks nosūtīts. Ja tas vēl ir vajadzīgs, uzrakstiet to vēlreiz.',
+  'scheduled.retainedRemovedDraft':
+    'Tas tika noņemts vai atcelts citā ierīcē un netiks nosūtīts. Tas ir melnrakstos, ja jums to vēl vajag.',
   'labels.title': 'Birkas',
   'labels.whatTitle': 'Kas ir birka',
   'labels.whatBody':

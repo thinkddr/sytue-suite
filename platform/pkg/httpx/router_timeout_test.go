@@ -49,3 +49,37 @@ func TestRouteTimeoutKeepsDefaultAndCallerCancellation(t *testing.T) {
 		}
 	})).ServeHTTP(httptest.NewRecorder(), req)
 }
+
+// Un plazo ampliado por ruta tiene que llegar al cliente: el WriteTimeout del
+// servidor cerraba la conexión antes, y la respuesta se perdía aunque el handler
+// tuviera tiempo de sobra. Pasaba con el informe de fusión (segunda revisión de D2).
+//
+// VISTO EN ROJO (2026-12-07): sin ampliar el plazo de escritura, el cliente recibía
+// EOF en la ruta larga.
+func TestRouteTimeoutAlsoExtendsTheWriteDeadline(t *testing.T) {
+	r := NewRouter(RouterOptions{
+		RequestTimeout: 100 * time.Millisecond,
+		RequestTimeoutFor: func(r *http.Request) time.Duration {
+			if r.URL.Path == "/informe" {
+				return 5 * time.Second
+			}
+			return 0
+		},
+	})
+	r.Get("/informe", func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(400 * time.Millisecond)
+		_, _ = w.Write([]byte("informe"))
+	})
+	srv := httptest.NewUnstartedServer(r)
+	srv.Config.WriteTimeout = 200 * time.Millisecond
+	srv.Start()
+	defer srv.Close()
+	res, err := srv.Client().Get(srv.URL + "/informe")
+	if err != nil {
+		t.Fatalf("la respuesta larga se cortó en el WriteTimeout del servidor: %v", err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+}

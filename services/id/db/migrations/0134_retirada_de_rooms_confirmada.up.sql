@@ -1,0 +1,23 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (c) 2026 Daniel Delgado Ramos
+--
+-- CUÁNDO CONFIRMÓ ROOMS QUE LOS MIEMBROS DE UNA ORGANIZACIÓN PERDIERON EL ACCESO.
+--
+-- Eliminar desde la plataforma una organización ya suspendida volvía a esperar a
+-- Rooms (store.SetOrgStatus): con Rooms caído, 503 matrix_revocation_unconfirmed,
+-- aunque sus miembros se revocaron al suspenderla. Para no esperar hay que SABER
+-- que esa revocación se confirmó, y el estado no lo dice: una organización
+-- suspendida sin el guardián de Rooms configurado (antes del 2026-11-26, o con
+-- ROOMS_ACCESS_URL y MATRIX_LIFECYCLE_SECRET quitados un rato) nunca mandó nada a
+-- Rooms, y sus miembros conservan Matrix.
+--
+--   * Se escribe en la misma sentencia que deja la organización sin estar activa,
+--     y solo si se esperó a Rooms con el guardián configurado y confirmó
+--     (UpdateOrgSettings, SetOrgStatus). Reactivarla la borra, y dejar de estar
+--     activa sin guardián también.
+--   * Con ella, eliminar una organización que ya no estaba activa no espera a
+--     Rooms: la retirada de cada miembro va por el outbox, se reintenta, y la
+--     eliminación sigue.
+--   * NULL en todas las que ya existen: no se sabe si se confirmó, y en la duda se
+--     espera como antes.
+ALTER TABLE organizations ADD COLUMN matrix_revoked_at timestamptz;

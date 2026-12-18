@@ -17,6 +17,18 @@
  * Y dos más que se confirman ANTES, porque no tienen vuelta atrás: quitar una
  * passkey (ya no se entra con ella) y pedir códigos nuevos (los anteriores dejan
  * de valer en el acto, también los que estén impresos en un cajón).
+ *
+ * El segundo paso es lo que la cuenta tiene (D25): la aplicación de autenticación o
+ * cualquier passkey. Quitar la aplicación con passkeys no lo apaga, y el diálogo lo
+ * dice; con el segundo paso solo por passkeys, se apaga quitándolas, y la tarjeta lo
+ * explica y avisa al quitar la última. Sytue ID no deja quedarse sin nada con lo que
+ * entrar —sin contraseña, sin SSO y sin passkey— (`passkey_only_way_in`), ni apagarlo a
+ * quien su organización se lo exige (`mfa_required_by_org`): el login le denegaría la
+ * entrada sin forma de volver a darlo de alta. Con esa política (`mfa_required_by_org`
+ * de /me) la tarjeta no ofrece apagarlo ni explica cómo; dice por qué.
+ *
+ * Quitar la última passkey avisa además de los datos cifrados: si era ella la que los
+ * abría, dejan de abrirse donde no estén ya abiertos (su sobre se va, ADR 0084).
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
@@ -39,10 +51,17 @@ import {
   altaPasskey,
   soportaPasskeys,
   type AvisoPasskey,
+  type CodigosDelAlta,
   type FalloPasskey,
 } from '../lib/passkeys.js';
-import { pideVolverAEntrar } from '../lib/volverAEntrar.js';
+import { pideVolverAEntrar, sesionCaida } from '@sytue/auth';
 import { motivoDelServicio, type TextosDelServicio } from '../lib/motivo.js';
+import {
+  AL_APAGAR,
+  AL_CAMBIAR_CONTRASENA,
+  AL_PEDIR_CODIGOS,
+  AL_QUITAR_PASSKEY,
+} from '../lib/textosDeSeguridad.js';
 import { sobreDeContrasena } from '../lib/desbloqueo.js';
 import {
   leerPolitica,
@@ -59,23 +78,6 @@ import { VolverAEntrar } from './VolverAEntrar.js';
 
 type Estado = 'quieto' | 'enviando' | 'error';
 
-/*
- * Qué quiere decir cada código de Sytue ID en cada petición de la tarjeta (D25), sacado
- * de sus handlers (services/id/internal/http/me_security.go y me_passkeys.go). El
- * mismo `conflict` es «no está activa» al apagar y «es tu único factor» al quitar una
- * passkey: por eso un mapa por petición y no uno para todas.
- */
-const AL_CAMBIAR_CONTRASENA: TextosDelServicio = {
-  unauthorized: 'recovery.wrong_password',
-  bad_request: 'security.password.not_valid',
-};
-const AL_APAGAR: TextosDelServicio = {
-  unauthorized: 'security.mfa.not_verified',
-  conflict: 'security.mfa.not_on',
-};
-const AL_QUITAR_PASSKEY: TextosDelServicio = { conflict: 'security.passkeys.only_factor' };
-const AL_PEDIR_CODIGOS: TextosDelServicio = { conflict: 'security.mfa.not_on' };
-
 export function SeguridadCard({
   t,
   locale = 'en',
@@ -90,6 +92,21 @@ export function SeguridadCard({
   sobreDeSeguridad?: typeof sobreDeContrasena;
 }): JSX.Element {
   const [mfa, setMfa] = useState<boolean | null>(null);
+  // Si la aplicación de autenticación (TOTP) está activa (`totp_enabled` de /me). Con
+  // el segundo paso solo por passkey es `false`: no hay TOTP que desactivar ni códigos
+  // que pedir, y se ofrece configurarla. `null`, un Sytue ID que aún no lo dice.
+  const [totp, setTotp] = useState<boolean | null>(null);
+  // Si la cuenta tiene contraseña (`has_password` de /me). Sin ella la última passkey
+  // es la única forma de entrar y no se quita; con ella, quitarla apaga el segundo
+  // paso si no hay aplicación. `null`, un Sytue ID que aún no lo dice: entonces no se
+  // promete nada de lo que pasará.
+  const [conContrasena, setConContrasena] = useState<boolean | null>(null);
+  // Si alguna organización le exige el segundo paso al entrar (`mfa_required_by_org`
+  // de /me): entonces no se puede apagar, y no se ofrece. `null`, un Sytue ID que aún
+  // no lo dice: se ofrece como antes y, si se niega, lo dice su código.
+  const [exigido, setExigido] = useState<boolean | null>(null);
+  // La sesión se ha caído (D25): no es «no se ha podido», es volver a entrar.
+  const [sinSesion, setSinSesion] = useState(false);
   // El `sub` de Sytue ID: de quién es la clave de desbloqueo que rehace el puente.
   const [sujeto, setSujeto] = useState('');
   const [error, setError] = useState('');
@@ -118,6 +135,10 @@ export function SeguridadCard({
   const [cuenta, setCuenta] = useState('');
   const [respaldo, setRespaldo] = useState<string[] | null>(null);
   const [respaldoGuardado, setRespaldoGuardado] = useState(false);
+  // D4: los códigos de `respaldo` son los de la primera passkey de una cuenta SSO, y
+  // aquí está a dónde habría seguido el alta (el sobre de la passkey en Sytue ID). Se
+  // sigue al cerrarlos, no antes: irse con ellos en pantalla era perderlos.
+  const [altaConCodigos, setAltaConCodigos] = useState<CodigosDelAlta | null>(null);
   const [estadoMfa, setEstadoMfa] = useState<Estado>('quieto');
   // Desactivar: un diálogo con la prueba de identidad, no un formulario siempre a
   // la vista que invitaba a rellenarlo sin querer.
@@ -150,15 +171,29 @@ export function SeguridadCard({
   async function cargar(inicial = false): Promise<void> {
     try {
       const res = await (inicial ? primeraLectura('/api/me') : fetch('/api/me'));
-      if (!res.ok) throw new Error(String(res.status));
-      const datos = (await res.json()) as { mfa_enabled?: boolean; email?: string; id?: string };
+      if (!res.ok) {
+        if (await sesionCaida(res)) setSinSesion(true);
+        throw new Error(String(res.status));
+      }
+      const datos = (await res.json()) as {
+        mfa_enabled?: boolean;
+        totp_enabled?: boolean;
+        has_password?: boolean;
+        mfa_required_by_org?: boolean;
+        email?: string;
+        id?: string;
+      };
       setMfa(Boolean(datos.mfa_enabled));
+      setTotp(typeof datos.totp_enabled === 'boolean' ? datos.totp_enabled : null);
+      setConContrasena(typeof datos.has_password === 'boolean' ? datos.has_password : null);
+      setExigido(typeof datos.mfa_required_by_org === 'boolean' ? datos.mfa_required_by_org : null);
       setSujeto(typeof datos.id === 'string' ? datos.id : '');
       setCuenta(typeof datos.email === 'string' ? datos.email : '');
       setPolitica(leerPolitica(datos));
       setFallo(false);
     } catch {
       setMfa(null);
+      setTotp(null);
       setFallo(true);
     }
   }
@@ -189,8 +224,16 @@ export function SeguridadCard({
     setALlave(false);
   }, [aLlave, asistente]);
 
-  /** Por qué falló, en el idioma de la tarjeta; `null` (sin red) dice el genérico. */
-  function motivo(res: Response | null, textos?: TextosDelServicio): Promise<string> {
+  /**
+   * Por qué falló, en el idioma de la tarjeta; `null` (sin red) dice el genérico. Si
+   * la sesión se ha caído no hay motivo que decir: lo dice el aviso de volver a entrar,
+   * arriba, y devuelve "".
+   */
+  async function motivo(res: Response | null, textos?: TextosDelServicio): Promise<string> {
+    if (res && (await sesionCaida(res))) {
+      setSinSesion(true);
+      return '';
+    }
     return motivoDelServicio(res, t, textos);
   }
 
@@ -209,12 +252,15 @@ export function SeguridadCard({
   }
 
   const requisitos = politica ? requisitosPassword(politica, nueva, actual) : [];
+  // Si quedan passkeys: entonces desactivar la aplicación no apaga el segundo paso.
+  const conLlaves = (llaves?.length ?? 0) > 0;
   const faltanRequisitos = requisitos.some((r) => !r.cumplido);
 
   async function cambiarPassword(e: Event): Promise<void> {
     e.preventDefault();
     setEstadoPwd('enviando');
     setError('');
+    setSinSesion(false);
     // ADR 0085: el sobre del desbloqueo con la contraseña nueva viaja con el cambio,
     // y el servicio lo guarda solo si el cambio sale bien. Sin él, el cambio sigue.
     const sobre = await sobreDeSeguridad(sujeto, actual, nueva);
@@ -250,6 +296,7 @@ export function SeguridadCard({
   async function apagar(): Promise<void> {
     setEstadoMfa('enviando');
     setErrorApagar('');
+    setSinSesion(false);
     let res: Response | null;
     try {
       res = await fetch('/api/mfa/disable', {
@@ -261,8 +308,16 @@ export function SeguridadCard({
       res = null;
     }
     if (!res?.ok) {
+      const m = await motivo(res, AL_APAGAR);
+      // Sin sesión no hay nada que corregir en el diálogo: se cierra, y el aviso de
+      // volver a entrar queda a la vista.
+      if (!m) {
+        setApagando(false);
+        setEstadoMfa('quieto');
+        return;
+      }
       // El error se dice DENTRO del diálogo, que sigue abierto con lo escrito.
-      setErrorApagar(await motivo(res, AL_APAGAR));
+      setErrorApagar(m);
       setEstadoMfa('error');
       return;
     }
@@ -277,43 +332,90 @@ export function SeguridadCard({
     e.preventDefault();
     setAltaEnCurso(true);
     setError('');
+    setSinSesion(false);
     setVolverAEntrar(false);
     setSinPrf(false);
-    const fallo: FalloPasskey | AvisoPasskey | null = await altaPasskey(nombreLlave.trim());
+    const resultado = await altaPasskey(nombreLlave.trim());
     setAltaEnCurso(false);
+    // D4: la primera passkey de una cuenta SSO trae sus códigos; se enseñan con el
+    // mismo bloque que los del TOTP y el aviso que traigan se trata como siempre.
+    let fallo: FalloPasskey | AvisoPasskey | null;
+    if (resultado !== null && typeof resultado === 'object') {
+      fallo = resultado.aviso;
+      setRespaldoGuardado(false);
+      setRespaldo(resultado.codigos);
+      setAltaConCodigos(resultado);
+    } else {
+      fallo = resultado;
+    }
     // Cancelar el diálogo del sistema NO es un error del que informar: quien lo
     // ha cerrado sabe lo que ha hecho, y decírselo suena a que algo se ha roto.
     // Sin PRF el alta salió bien: no es un error, es un aviso.
     if (fallo === 'sin_prf') setSinPrf(true);
     else if (fallo === 'reautenticar') setVolverAEntrar(true);
+    else if (fallo === 'sesion') setSinSesion(true);
     else if (fallo && fallo !== 'cancelado') setError(t(`security.passkeys.${fallo}`));
     if (!fallo || fallo === 'sin_prf') setNombreLlave('');
-    await cargarLlaves();
+    // Registrar una passkey enciende el segundo paso: `/me` lo dice.
+    await Promise.all([cargarLlaves(), cargar()]);
+  }
+
+  /** Cierra los códigos y, si eran los de una passkey nueva con PRF, sigue a su sobre. */
+  function cerrarCodigos(): void {
+    const destino = altaConCodigos?.destino;
+    setRespaldo(null);
+    setAltaConCodigos(null);
+    if (destino) window.location.assign(destino);
   }
 
   async function quitarLlave(k: Passkey): Promise<void> {
+    const name = k.name || t('security.passkeys.unnamed');
+    const ultima = llaves?.length === 1;
+    // La última sin aplicación de autenticación apaga el segundo paso. Si la
+    // organización lo exige, Sytue ID no la deja quitar: se dice ya, sin preguntar
+    // primero algo que luego se va a negar.
+    if (ultima && mfa === true && totp === false && exigido === true) {
+      setError(t('security.mfa.required_by_org'));
+      return;
+    }
+    // Con contraseña, que lo apaga se dice ANTES. Sin contraseña, o entra por el SSO
+    // de su organización o Sytue ID no la deja quitar, y lo dice su negativa.
+    const apagaElSegundoPaso = ultima && mfa === true && totp === false && conContrasena === true;
+    const aviso = t(
+      apagaElSegundoPaso
+        ? 'security.passkeys.remove_last_confirm'
+        : 'security.passkeys.remove_confirm',
+      { name },
+    );
+    // La última se lleva su sobre de la clave de los datos cifrados (ADR 0084): si era
+    // lo que los abría, se dice antes, en cualquier cuenta. Y también la que Sytue ID
+    // dice que es lo último que la abre (`last_unlock_way`), aunque queden otras: tras
+    // «olvidé mi contraseña» el sobre de contraseña ya no cuenta, y otra passkey sin
+    // sobre no abre nada. Las dos, y no solo la segunda: Sytue ID no tiene marcados
+    // todos los sobres viejos (de los de antes de marcarlos, solo los que no dejan duda).
+    const abreLosDatos = ultima || k.last_unlock_way === true;
     const ok = await confirmar({
-      mensaje: t('security.passkeys.remove_confirm', {
-        name: k.name || t('security.passkeys.unnamed'),
-      }),
+      mensaje: abreLosDatos ? `${aviso} ${t('security.passkeys.last_unlocks')}` : aviso,
       confirmLabel: t('security.passkeys.remove'),
       tone: 'danger',
     });
     if (!ok) return;
     setError('');
+    setSinSesion(false);
     setVolverAEntrar(false);
     setSinPrf(false);
     try {
       const res = await fetch(`/api/passkeys/${k.id}`, { method: 'DELETE' });
-      // El servicio rechaza la última si es el único factor con el que cumplir la
-      // verificación: el texto dice cómo salir del paso, no solo que no se pudo.
+      // El servicio rechaza la última si la cuenta no tiene contraseña: sería quedarse
+      // sin forma de entrar. El texto dice cómo salir del paso, no solo que no se pudo.
       if (await pideVolverAEntrar(res)) setVolverAEntrar(true);
       else if (!res.ok) setError(await motivo(res, AL_QUITAR_PASSKEY));
     } catch {
       // Sin red el `fetch` rechaza: callar dejaría creer que la llave se ha quitado.
       setError(await motivo(null));
     }
-    await cargarLlaves();
+    // Quitar la última puede apagar el segundo paso: se relee `/me` con las llaves.
+    await Promise.all([cargarLlaves(), cargar()]);
   }
 
   async function regenerar(): Promise<void> {
@@ -325,6 +427,7 @@ export function SeguridadCard({
     if (!ok) return;
     setEstadoMfa('enviando');
     setError('');
+    setSinSesion(false);
     setVolverAEntrarMfa(false);
     // Sin red el `fetch` rechaza: sin este `try` el estado se quedaba en
     // «enviando», los botones deshabilitados y la tarjeta callada.
@@ -349,6 +452,7 @@ export function SeguridadCard({
     const datos = (await res.json()) as { recovery_codes?: string[] };
     setRespaldoGuardado(false);
     setRespaldo(datos.recovery_codes ?? []);
+    setAltaConCodigos(null);
     setEstadoMfa('quieto');
   }
 
@@ -382,10 +486,14 @@ export function SeguridadCard({
     <Card id="seguridad">
       <div class="flex flex-col gap-5 p-4 sm:p-5">
         <h2 class="text-lg font-semibold">{t('security.title')}</h2>
-        {(error || fallo) && (
-          <p role="alert" class="text-danger-text text-sm">
-            {error || t('security.failed')}
-          </p>
+        {sinSesion ? (
+          <VolverAEntrar t={t} motivo={t('security.session_expired')} reautenticar={false} />
+        ) : (
+          (error || fallo) && (
+            <p role="alert" class="text-danger-text text-sm">
+              {error || t('security.failed')}
+            </p>
+          )
         )}
 
         {/* --- Contraseña --- */}
@@ -504,7 +612,28 @@ export function SeguridadCard({
             />
           )}
 
-          {mfa === true && !asistente && (
+          {/* El segundo paso solo por passkey (registrar una lo enciende): ni código al
+              entrar, ni TOTP que desactivar, ni códigos de recuperación, que solo
+              existen con la aplicación. Se puede configurarla, y se apaga quitando las
+              passkeys: con contraseña la última se quita y lo apaga (D25). Sin
+              contraseña no se dice, porque la última no se puede quitar. */}
+          {mfa === true && totp === false && !asistente && (
+            <>
+              <p class="text-success-text text-xs">{t('security.mfa.on_passkeys')}</p>
+              {exigido === true ? (
+                <p class="text-text-muted text-xs">{t('security.mfa.required_by_org')}</p>
+              ) : (
+                conContrasena === true && (
+                  <p class="text-text-muted text-xs">{t('security.mfa.passkeys_off_hint')}</p>
+                )
+              )}
+              <div>
+                <Button onClick={() => setAsistente(true)}>{t('security.mfa.enable')}</Button>
+              </div>
+            </>
+          )}
+
+          {mfa === true && totp !== false && !asistente && (
             <>
               <p class="text-success-text text-xs">{t('security.mfa.on')}</p>
               <div class="flex flex-wrap gap-2">
@@ -515,10 +644,17 @@ export function SeguridadCard({
                 >
                   {t('security.mfa.new_codes')}
                 </Button>
-                <Button variant="ghost" onClick={abrirApagar} disabled={estadoMfa === 'enviando'}>
-                  {t('security.mfa.disable')}
-                </Button>
+                {/* Sin passkeys, desactivar la aplicación apaga el segundo paso: con la
+                    organización exigiéndolo no se ofrece, y se dice por qué. */}
+                {!(exigido === true && !conLlaves) && (
+                  <Button variant="ghost" onClick={abrirApagar} disabled={estadoMfa === 'enviando'}>
+                    {t('security.mfa.disable')}
+                  </Button>
+                )}
               </div>
+              {exigido === true && !conLlaves && (
+                <p class="text-text-muted text-xs">{t('security.mfa.required_by_org')}</p>
+              )}
               {volverAEntrarMfa && <VolverAEntrar t={t} motivo={t('security.mfa.reautenticar')} />}
             </>
           )}
@@ -527,6 +663,11 @@ export function SeguridadCard({
             <div class="border-border flex flex-col gap-3 rounded border p-3">
               <p class="text-sm font-medium">{t('security.codes.title')}</p>
               <p class="text-text-muted text-xs">{t('security.codes.once')}</p>
+              {/* Los de la primera passkey de una cuenta SSO dicen para qué sirven y
+                  para qué no: no abren los datos cifrados. */}
+              {altaConCodigos && (
+                <p class="text-text-muted text-xs">{t('security.passkeys.codes')}</p>
+              )}
               <CodigosRecuperacion
                 t={t}
                 codigos={respaldo}
@@ -535,8 +676,10 @@ export function SeguridadCard({
                 onGuardados={setRespaldoGuardado}
               />
               <div>
-                <Button disabled={!respaldoGuardado} onClick={() => setRespaldo(null)}>
-                  {t('security.mfa.close')}
+                <Button disabled={!respaldoGuardado} onClick={cerrarCodigos}>
+                  {altaConCodigos?.destino
+                    ? t('security.passkeys.codes.continue')
+                    : t('security.mfa.close')}
                 </Button>
               </div>
             </div>
@@ -603,14 +746,20 @@ export function SeguridadCard({
         open={apagando}
         onClose={() => setApagando(false)}
         onConfirm={() => void apagar()}
-        title={t('security.mfa.disable_title')}
+        // Con passkeys, desactivar quita la aplicación y el segundo paso sigue: el
+        // diálogo no puede prometer que «volverá a bastar tu contraseña» (D25).
+        title={t(conLlaves ? 'security.mfa.disable_app_title' : 'security.mfa.disable_title')}
         confirmLabel={t('security.mfa.disable')}
         tone="danger"
         busy={estadoMfa === 'enviando'}
         confirmDisabled={!codigo.trim() && !pwdApagar}
       >
         <div class="flex flex-col gap-3">
-          <p class="text-text text-sm leading-relaxed">{t('security.mfa.disable_warning')}</p>
+          <p class="text-text text-sm leading-relaxed">
+            {t(
+              conLlaves ? 'security.mfa.disable_warning_passkeys' : 'security.mfa.disable_warning',
+            )}
+          </p>
           <p class="text-text-muted text-sm">{t('security.mfa.disable_hint')}</p>
           <FieldGroup label={t('security.mfa.code_or_password')} htmlFor="mfa-prueba">
             <Input

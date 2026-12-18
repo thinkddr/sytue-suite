@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -112,6 +113,37 @@ func TestPausarEnElIntermediarioLaSostieneEnseguida(t *testing.T) {
 	anterior := &intermediarioDePausa{falla: func(accion string) bool { return accion == "renovar" }}
 	if _, err := anterior.cliente(t).suspender(t.Context(), p.Cuenta, access, true); err != nil {
 		t.Fatal("un intermediario que no sabe renovar hizo fallar la pausa:", err)
+	}
+}
+
+// Si el intermediario se reinició a mitad del cierre, no sabe quién sostiene la pausa
+// hasta que el cierre la renueva, y rechaza deshacerla (D19). El abort del cierre que
+// llega antes renueva —la vuelve a hacer suya— y la deshace; antes se quedaba con el
+// rechazo y las obras de su proceso seguían en pausa hasta reiniciar la app. Si la
+// sostiene otro cierre vivo, renovar no se la da y el rechazo sigue.
+//
+// VISTO EN ROJO (2026-12-13) sin renovar ante el rechazo: «el abort tras reiniciarse el
+// intermediario no deshizo su pausa: ajustes: native session work protocol is
+// unavailable or inconsistent».
+func TestDeshacerLaPausaTrasReiniciarseElIntermediarioLaReclama(t *testing.T) {
+	p, access := brokerFixture()
+	reiniciado := &intermediarioDePausa{}
+	reiniciado.falla = func(accion string) bool {
+		// Sin arriendo, solo se deshace la pausa después de que su cierre la renueve.
+		return accion == "pausar" && !slices.Contains(reiniciado.acciones(), "renovar")
+	}
+	if _, err := reiniciado.cliente(t).suspender(t.Context(), p.Cuenta, access, false); err != nil {
+		t.Fatal("el abort tras reiniciarse el intermediario no deshizo su pausa:", err, reiniciado.acciones())
+	}
+	if got := strings.Join(reiniciado.acciones(), ","); got != "pausar,renovar,pausar" {
+		t.Fatal("el abort no reclamó la pausa antes de deshacerla:", got)
+	}
+	ajena := &intermediarioDePausa{falla: func(accion string) bool { return accion == "pausar" }}
+	if _, err := ajena.cliente(t).suspender(t.Context(), p.Cuenta, access, false); err == nil {
+		t.Fatal("se deshizo la pausa de otro cierre vivo")
+	}
+	if got := strings.Join(ajena.acciones(), ","); got != "pausar,renovar,pausar" {
+		t.Fatal("ante la pausa de otro cierre, más de un reintento:", got)
 	}
 }
 

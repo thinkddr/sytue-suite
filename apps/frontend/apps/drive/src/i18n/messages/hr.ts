@@ -253,6 +253,7 @@ export const hr: AppCatalog<typeof en> = {
   'files.loadMore': 'Učitaj još',
   'files.loadMoreFailed': 'Nije moguće učitati više datoteka.',
   'files.retry': 'Pokušaj ponovno',
+  'files.waiting.hide': 'Sakrij',
   'files.refresh': 'Osvježi',
   'files.cancel': 'Odustani',
   'files.create': 'Izradi',

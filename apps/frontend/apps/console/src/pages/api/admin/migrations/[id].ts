@@ -10,6 +10,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../server/rechazo-de-la-guarda.js';
 import { loadMigration, migrationAction, proxyStatus } from '../../../../lib/gateway.js';
 
 export const prerender = false;
@@ -30,8 +31,7 @@ async function guardOf(ctx: Parameters<APIRoute>[0]) {
 
 export const GET: APIRoute = async (ctx) => {
   const guard = await guardOf(ctx);
-  if (guard instanceof Response)
-    return json({ error: 'forbidden' }, guard.status === 403 ? 403 : 401);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   try {
     return json(await loadMigration(guard.session, ctx.params.id ?? ''));
   } catch (e) {
@@ -41,8 +41,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const guard = await guardOf(ctx);
-  if (guard instanceof Response)
-    return json({ error: 'forbidden' }, guard.status === 403 ? 403 : 401);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const action = new URL(ctx.request.url).searchParams.get('do');
   if (action !== 'cancel' && action !== 'resume') return json({ error: 'not_found' }, 404);
   try {

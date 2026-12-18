@@ -94,7 +94,7 @@ func TestResourceBootstrapRoomRegistrationUsesActualProviderAndImmutableSource(t
 	sign := func(value any) signatures.Signatures {
 		return matrixprooftest.Sign(t, a.Device, value, a.Origin.UserID, a.Origin.DeviceID.String())
 	}
-	encrypted, err := json.Marshal(&event.EncryptedEventContent{Algorithm: id.AlgorithmMegolmV1, SessionID: id.SessionID(a.Master.PublicKey()), SenderKey: id.Curve25519(a.Self.PublicKey()), DeviceID: a.Origin.DeviceID, MegolmCiphertext: []byte("opaque fixture only")})
+	encrypted, err := json.Marshal(&event.EncryptedEventContent{Algorithm: id.AlgorithmMegolmV1, SessionID: id.SessionID(a.Master.PublicKey()), SenderKey: id.Curve25519(a.Self.PublicKey()), DeviceID: a.Origin.DeviceID, MegolmCiphertext: []byte("opaque fixture only")}) //nolint:staticcheck // SA1019: el device_id heredado del cable Megolm; mautrix no tiene otra forma de ponerlo y resource.digest lo comprueba
 	if err != nil {
 		t.Fatal(err)
 	}

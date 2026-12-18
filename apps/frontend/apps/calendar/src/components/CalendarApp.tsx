@@ -239,7 +239,6 @@ export function CalendarApp(props: Props): JSX.Element {
       tenant={props.user.tenant}
       locale={props.locale}
       product="calendar"
-      deviceName="Sytue Calendar · Web"
     >
       <CalendarAppBody {...props} />
     </MatrixStorageGate>

@@ -10,7 +10,7 @@
  * admin), pero la Console ya solo la usan admin/owner.
  */
 import type { APIRoute } from 'astro';
-import { requireSession } from '@sytue/auth/server';
+import { requireSession, respuestaSinSesion } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../server/bff.js';
 import { proxyStatus, resendEmailVerification } from '../../../../lib/admin.js';
 
@@ -25,7 +25,7 @@ function json(body: unknown, status = 200): Response {
 
 export const POST: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx));
-  if (guard instanceof Response) return json({ error: 'unauthenticated' }, 401);
+  if (guard instanceof Response) return respuestaSinSesion();
   try {
     return json(await resendEmailVerification(guard.session));
   } catch (e) {

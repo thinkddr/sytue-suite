@@ -27,6 +27,7 @@
  */
 import type { APIRoute } from 'astro';
 import { DriveClient, bearer } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext, driveBaseUrl } from '../../lib/auth';
 import { json, proxyDocs } from '../../lib/docsProxy';
 import { resolverPersonas } from '../../lib/directorio';
@@ -87,7 +88,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ code: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   let c: Record<string, unknown>;
   try {
     c = (await ctx.request.json()) as Record<string, unknown>;

@@ -124,10 +124,10 @@ func TestResourceNativeLegacyPurposeCannotMintResourceGrantAndDenialRetiresPurpo
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ApplyMatrixAccountAccess(ctx, "alice", "suspended", 1, func(context.Context) error { return nil }); err != nil {
+	if err := s.ApplyMatrixAccountAccess(ctx, "alice", "suspended", 1, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ApplyMatrixAccountAccess(ctx, "alice", "active", 2, func(context.Context) error { return nil }); err != nil {
+	if err := s.ApplyMatrixAccountAccess(ctx, "alice", "active", 2, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.PreviewMatrixNativeDestination(ctx, "alice", state); !errors.Is(err, domain.ErrForbidden) {

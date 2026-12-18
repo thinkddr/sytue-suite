@@ -175,6 +175,8 @@
   "devices.platform.thunderbird.body": "Konfiguruje się sam na podstawie samego adresu; kalendarz i kontakty dodaje się osobno.",
   "devices.platform.thunderbird.note": "Windows, Mac lub Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Zaloguj się ponownie",
+  "devices.reauth.body": "To tworzy nowe hasło aplikacji, a można to zrobić tylko w ciągu pięciu minut od zalogowania. Zaloguj się ponownie i spróbuj jeszcze raz.",
   "devices.retry": "Spróbuj ponownie",
   "devices.step1.description": "Wybierz jedno. Jeśli masz kilka urządzeń, powtórz kreator dla każdego.",
   "devices.step1.heading": "Gdzie chcesz mieć konto Sytue?",

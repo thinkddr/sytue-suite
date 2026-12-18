@@ -4,8 +4,12 @@
  *
  * El aviso de «vuelve a entrar» de lo que pide haberse identificado hace poco
  * (`pideVolverAEntrar`): el motivo y el botón que lo arregla. Lo usan las passkeys
- * y el segundo factor de la tarjeta de seguridad y su asistente, para que los tres
- * digan y hagan lo mismo.
+ * y el segundo factor de la tarjeta de seguridad y su asistente, y el alta de
+ * contraseñas de aplicación, para que todos digan y hagan lo mismo.
+ *
+ * También el de la sesión caída (`sesionCaida`, D25), con `reautenticar={false}`: ahí
+ * no falta identificarse otra vez, falta una sesión, y si la de Sytue ID sigue viva
+ * basta con volver sin escribir nada.
  */
 import type { JSX } from 'preact';
 import { login } from '@sytue/auth/client';
@@ -15,11 +19,14 @@ import type { T } from '../i18n/index.js';
 export function VolverAEntrar({
   t,
   motivo,
+  reautenticar = true,
   class: clase,
 }: {
   t: T;
   /** Qué no se puede hacer sin volver a entrar, ya traducido. */
   motivo: string;
+  /** Si Sytue ID debe pedir identificarse aunque su sesión siga viva. */
+  reautenticar?: boolean;
   class?: string;
 }): JSX.Element {
   return (
@@ -33,7 +40,9 @@ export function VolverAEntrar({
         // la misma identificación vieja. De vuelta a esta misma página.
         <Button
           size="sm"
-          onClick={() => login(window.location.pathname + window.location.search, { reauth: true })}
+          onClick={() =>
+            login(window.location.pathname + window.location.search, { reauth: reautenticar })
+          }
         >
           {t('security.password.signin_again')}
         </Button>

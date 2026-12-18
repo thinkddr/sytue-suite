@@ -104,6 +104,52 @@ func TestFrom(t *testing.T) {
 	}
 }
 
+// TestPedido: que la petición traiga cabecera o cookie no quiere decir que haya
+// elegido un idioma. El «*» del fetch de Node, un idioma sin catálogo o una cookie
+// vacía no eligen nada, y quien tiene algo mejor que el inglés de reserva (el
+// idioma de la cuenta) tiene que poder saberlo.
+//
+// VISTO EN ROJO (2026-12-14): con el segundo valor de fromAcceptLanguage siendo
+// «la cabecera no está vacía», fallaron «comodín», «idioma sin catálogo» y «cookie
+// de un idioma sin catálogo» con «Pedido() = "en", true; quiero "en", false».
+func TestPedido(t *testing.T) {
+	casos := []struct {
+		nombre string
+		cookie *http.Cookie
+		accept string
+		quiero string
+		elige  bool
+	}{
+		{"sin nada", nil, "", "en", false},
+		{"comodín", nil, "*", "en", false},
+		{"idioma sin catálogo", nil, "ca-ES,ca;q=0.9", "en", false},
+		{"cookie vacía", &http.Cookie{Name: CookieName, Value: ""}, "", "en", false},
+		{"cookie de un idioma sin catálogo", &http.Cookie{Name: CookieName, Value: "tr"}, "*", "en", false},
+		{"inglés pedido por la cabecera", nil, "en-GB", "en", true},
+		{"inglés pedido por la cookie", &http.Cookie{Name: CookieName, Value: "en"}, "", "en", true},
+		{"catalán y luego castellano", nil, "ca,es;q=0.8", "es", true},
+		{"cookie vacía, cae a la cabecera", &http.Cookie{Name: CookieName, Value: ""}, "fr", "fr", true},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+			if c.cookie != nil {
+				r.AddCookie(c.cookie)
+			}
+			if c.accept != "" {
+				r.Header.Set("Accept-Language", c.accept)
+			}
+			got, ok := Pedido(r)
+			if got != c.quiero || ok != c.elige {
+				t.Fatalf("Pedido() = %q, %v; quiero %q, %v", got, ok, c.quiero, c.elige)
+			}
+			if From(r) != got {
+				t.Fatalf("From() = %q y Pedido() = %q: tienen que coincidir", From(r), got)
+			}
+		})
+	}
+}
+
 // TestTFallback: una clave sin traducir tiene que verse, no desaparecer. Una
 // cadena vacía pasa por hueco de maquetación y sobrevive años.
 func TestTFallback(t *testing.T) {

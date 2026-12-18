@@ -94,6 +94,10 @@ export const nb: AppCatalog<typeof en> = {
     'Kontoen stenges umiddelbart og ugjenkallelig, og påloggingsmetodene slettes. I løpet av få minutter anonymiseres profilen, og det andre tjenester lagrer om personen, slettes. Det personen har laget for organisasjonen (postkasse, filer, hendelser), blir værende i organisasjonen.',
   'privacidad.supresion.confirmar': 'Skriv {correo} for å bekrefte',
   'privacidad.supresion.iniciada': 'Slettingen er startet. Den er ferdig om noen minutter.',
+  'privacidad.supresion.roomsPendiente':
+    'Slettingen er startet. Rooms har ikke bekreftet den ennå.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Personens økter i Rooms forblir åpne til Rooms er tilbake; da lukkes de, og slettingen fullføres. Når tilgangen må stenges med en gang, suspender kontoen før du sletter den.',
   'privacidad.supresion.enCurso': 'Slettingen pågår.',
   'privacidad.supresion.hecha': 'Kontoen er slettet.',
   'privacidad.supresion.sinCuenta':

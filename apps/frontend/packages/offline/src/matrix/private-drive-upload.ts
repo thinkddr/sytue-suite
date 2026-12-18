@@ -363,33 +363,43 @@ export async function uploadDriveFile(
     if (!retained) await stager.discard(staged, signal);
   }
 }
+/**
+ * Lo que sigue en el diario tras reanudar: su clave, el nombre y el tamaño del fichero
+ * si la entrada se pudo leer (para que la app diga QUÉ espera; nunca el mensaje del
+ * proveedor) y el porqué. El tamaño es para que la app no confunda dos subidas con el
+ * mismo nombre: el nombre no lleva la carpeta. La entrada se queda en el diario:
+ * reanudar no borra nada que no haya terminado.
+ */
+export type DriveUploadPending = { id: string; name?: string; size?: number; error: unknown };
 export async function resumeDriveUploads(
   host: DriveUploadHost,
   signal: AbortSignal,
-): Promise<{ completed: Record<string, unknown>[]; failed: { id: string; error: unknown }[] }> {
+): Promise<{ completed: Record<string, unknown>[]; failed: DriveUploadPending[] }> {
   const { journal } = host.repository.writeContext(),
     prefix =
       'drive_upload_' + (await digest(encoder.encode(JSON.stringify(host.repository.scope)))) + '_',
     ids = await journal.listIDs(10000, prefix),
     completed: Record<string, unknown>[] = [],
-    failed: { id: string; error: unknown }[] = [];
+    failed: DriveUploadPending[] = [];
   for (const id of ids) {
     signal.throwIfAborted();
     const bytes = await journal.read(id);
     if (bytes === null) continue;
+    let leida: { name: string; size: number } | undefined;
     try {
       const value = fields(
           JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown,
         ),
         request = driveUploadRequest(value.request),
         { key, input } = await identity(host, request);
+      leida = { name: request.name, size: request.size_bytes };
       if (id !== key) invalid();
       const intent = await decode(bytes, host, request, input, signal);
       completed.push(await finish(host, id, intent, signal));
       await host.refresh(signal);
     } catch (error) {
       signal.throwIfAborted();
-      failed.push({ id, error });
+      failed.push({ id, ...leida, error });
     } finally {
       bytes.fill(0);
     }

@@ -14,6 +14,7 @@
  * cortar el tiempo real que se viene a dar.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { mailOrigin } from '../../lib/mailrest.js';
 
@@ -21,7 +22,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return new Response('unauthenticated', { status: 401 });
+  if (!session) return respuestaSinSesion();
 
   // `ctx.request.signal`: cuando el navegador cierra la pestaña, se corta también
   // la conexión de arriba. Sin esto quedaría un flujo huérfano por cada pestaña

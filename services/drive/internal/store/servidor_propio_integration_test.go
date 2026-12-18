@@ -28,6 +28,20 @@ import (
 // una máquina compartida. Las cifras medidas van en el comentario de
 // servidorPropioSQL.
 func TestServerItemsCoste(t *testing.T) {
+	medirServerItems(t, false)
+}
+
+// Lo mismo con la fase 2 de D7 encendida (PRIVATE_STORAGE_SKIP_SHARED): la carpeta
+// compartida y sus 100 ficheros no se capturan, así que salen como «no están en la
+// bóveda», y la lista sigue siendo esa carpeta sola (lo de dentro cuelga de ella).
+// Registra también lo que tarda la captura, que con la fase 2 calcula además lo
+// compartido.
+func TestServerItemsCosteSinCompartido(t *testing.T) {
+	medirServerItems(t, true)
+}
+
+func medirServerItems(t *testing.T, sinCompartido bool) {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("medida")
 	}
@@ -62,7 +76,11 @@ func TestServerItemsCoste(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	st.CapturarSinCompartido(sinCompartido)
+	inicio := time.Now()
 	congelar(alicia, t, st)
+	t.Logf("captura de %d ficheros (sin lo compartido: %t): %.1f ms",
+		carpetas*porCadaUna, sinCompartido, float64(time.Since(inicio).Microseconds())/1000)
 	if _, err := priv.Exec(ctx, `ANALYZE drive_private_storage_snapshot`); err != nil {
 		t.Fatal(err)
 	}
@@ -76,12 +94,13 @@ func TestServerItemsCoste(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(items) != 1 || items[0].ID != una.ID {
-			t.Fatalf("con todo capturado y una carpeta compartida, la lista es esa carpeta: %d elementos", len(items))
+			t.Fatalf("con una carpeta compartida (sin lo compartido en la captura: %t), la lista es esa carpeta: %d elementos",
+				sinCompartido, len(items))
 		}
 	}
 	media := total / vueltas
-	t.Logf("«Lo que sigue en el servidor» con %d ficheros capturados: %.1f ms por petición",
-		carpetas*porCadaUna, float64(media.Microseconds())/1000)
+	t.Logf("«Lo que sigue en el servidor» con %d ficheros (sin lo compartido: %t): %.1f ms por petición",
+		carpetas*porCadaUna, sinCompartido, float64(media.Microseconds())/1000)
 	if media > umbral {
 		t.Fatalf("server-items cuesta %v por petición (umbral %v)", media, umbral)
 	}
@@ -96,7 +115,7 @@ func TestServerItemsCoste(t *testing.T) {
 func TestServerItemsListaLoQueCambioTrasDejarDeCompartir(t *testing.T) {
 	_, st, alicia, root, _ := privateDriveFixture(t)
 	proyecto := carpeta(alicia, t, st, root.ID, "Proyecto")
-	seedFile(t, alicia, st, proyecto.ID, "plan.txt", 4)
+	seedFile(alicia, t, st, proyecto.ID, "plan.txt", 4)
 	sh := compartir(alicia, t, st, &proyecto.ID, nil, domain.PermWrite, nil)
 	congelar(alicia, t, st)
 	if _, err := st.CreateFile(alicia, store.NewFileRecord{FolderID: proyecto.ID, Name: "plan.txt", StorageKey: "files/plan-v2", SizeBytes: 9, Checksum: "otro", OwnerSub: "bob"}); err != nil {
@@ -162,7 +181,7 @@ func TestServerItemsListaElShareDeLaRaiz(t *testing.T) {
 func TestServerItemsSoloLoPropio(t *testing.T) {
 	h, st, alicia, root, _ := privateDriveFixture(t)
 	proyecto := carpeta(alicia, t, st, root.ID, "Proyecto")
-	seedFile(t, alicia, st, proyecto.ID, "plan.txt", 4)
+	seedFile(alicia, t, st, proyecto.ID, "plan.txt", 4)
 	sh := compartir(alicia, t, st, &proyecto.ID, nil, domain.PermWrite, nil)
 	if items, err := st.ServerItems(alicia); err != nil || len(items) != 0 {
 		t.Fatal("en legacy todo sigue en el servidor: la lista va vacía", items, err)

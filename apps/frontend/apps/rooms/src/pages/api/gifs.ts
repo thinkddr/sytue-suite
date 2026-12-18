@@ -4,6 +4,7 @@
 /** Catálogo CC0: el navegador solo contacta con Rooms; no envía IP/cookies a Commons. */
 import type { APIRoute } from 'astro';
 import { upstreamStatus } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { chatSdk } from '../../lib/chat.js';
 
@@ -11,7 +12,7 @@ export const prerender = false;
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return Response.json({ error: 'unauthenticated' }, { status: 401 });
+  if (!session) return respuestaSinSesion();
   let input: { query?: unknown; cursor?: unknown };
   try {
     input = (await ctx.request.json()) as typeof input;
@@ -44,7 +45,7 @@ export const POST: APIRoute = async (ctx) => {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return new Response('unauthenticated', { status: 401 });
+  if (!session) return respuestaSinSesion();
   const id = ctx.url.searchParams.get('id') ?? '';
   if (!/^[1-9][0-9]{0,14}$/.test(id)) return new Response('invalid_id', { status: 400 });
   const preview = ctx.url.searchParams.get('preview') === '1';

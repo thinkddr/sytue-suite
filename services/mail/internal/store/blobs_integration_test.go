@@ -19,14 +19,17 @@ import (
 )
 
 // LO QUE SE PRUEBA: que el contador de referencias de un blob compartido sube
-// con cada fila que lo usa —de la organización que sea— y solo devuelve la clave
-// para borrar cuando la última desaparece. Un error aquí es un objeto de S3
-// borrado con un buzón de otra empresa todavía apuntando a él. Desde el
-// 2026-10-16 los blobs nuevos son de una sola organización (blobs.Clave), pero
-// los de antes, con esta clave, siguen compartidos entre varias.
+// con cada fila que lo usa —de la organización que sea— y que, cuando la última
+// desaparece, la clave no se devuelve a quien purga sino que va a la cola del
+// trabajador de Mail, que la borra tras contar los mensajes de todas las
+// organizaciones. Un error aquí es un objeto de S3 borrado con un buzón de otra
+// empresa todavía apuntando a él. Desde el 2026-10-16 los blobs nuevos son de una
+// sola organización (blobs.Clave), pero los de antes, con esta clave, siguen
+// compartidos entre varias.
 func TestBlobCompartidoEntreOrganizaciones(t *testing.T) {
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
+	admin := h.PoolSinRLS(t)
 	acme, globex := tenantCtx("acme"), tenantCtx("globex")
 	cuentaAcme := seedAccount(acme, t, st, "ana@acme.eu")
 	cuentaGlobex := seedAccount(globex, t, st, "bob@globex.eu")
@@ -73,18 +76,33 @@ func TestBlobCompartidoEntreOrganizaciones(t *testing.T) {
 	if err != nil || n != 1 || len(huerfanas) != 0 {
 		t.Fatalf("purga de acme: n=%d huerfanas=%v err=%v", n, huerfanas, err)
 	}
-	// Globex también: ahora sí, es la última referencia.
+	// Globex también: es la última referencia. La clave tampoco sale: se queda en
+	// cero y va a la cola del trabajador con la organización de quien purga.
 	if err := st.DeleteMessage(globex, cuentaGlobex.ID, mG.ID); err != nil {
 		t.Fatal(err)
 	}
 	n, huerfanas, err = st.PurgeDeleted(globex, time.Now().Add(time.Hour))
-	if err != nil || n != 1 || len(huerfanas) != 1 || huerfanas[0] != key {
+	if err != nil || n != 1 || len(huerfanas) != 0 {
 		t.Fatalf("purga de globex: n=%d huerfanas=%v err=%v", n, huerfanas, err)
 	}
-	// Y la contabilidad se ha ido con ella: una reserva nueva vuelve a ser nueva.
+	if refs, _ := contabilidad(context.Background(), t, admin, key); refs != 0 {
+		t.Fatalf("refs=%d, quiero la fila en cero hasta que el trabajador la mire", refs)
+	}
+	if n := contar(context.Background(), t, admin, `SELECT count(*) FROM mail_private_purge_objects WHERE slug='globex' AND key=$1`, key); n != 1 {
+		t.Fatalf("el .eml sin referencias no está en la cola (%d)", n)
+	}
+	// El trabajador no encuentra mensajes que lo usen: borra el objeto y la fila.
+	almacen := &almacenDePrueba{}
+	if _, err := (store.BorradoDeObjetosPrivados{Store: st, Almacen: almacen}).Pasada(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(almacen.borradas) != 1 || almacen.borradas[0] != "globex|"+key {
+		t.Fatalf("el trabajador borró %v; quiero solo %s", almacen.borradas, key)
+	}
+	// Y la contabilidad se ha ido con él: una reserva nueva vuelve a ser nueva.
 	existe, _, _ = st.ReservarBlobCompartido(context.Background(), hash, key, 100)
 	if existe {
-		t.Fatal("tras borrar la última referencia, la fila de blob_refs debe desaparecer")
+		t.Fatal("tras borrar el objeto, la fila de blob_refs debe desaparecer")
 	}
 }
 

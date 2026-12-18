@@ -58,7 +58,7 @@ func TestOfficeResourceBootstrapSourceUsesActualFrozenDocumentOwnerAndVersion(t 
 			if err = source.CheckBootstrapSource(ctx, snapshot); err != nil {
 				t.Fatal(err)
 			}
-			exerciseOriginalBootstrapHTTP(t, ctx, st, snapshot)
+			exerciseOriginalBootstrapHTTP(ctx, t, st, snapshot)
 			changed := snapshot
 			changed.SourceEpoch = uuid.NewString()
 			if err = source.CheckBootstrapSource(ctx, changed); err == nil {

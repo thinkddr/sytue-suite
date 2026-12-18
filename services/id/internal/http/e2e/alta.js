@@ -43,6 +43,24 @@ throw {name:j&&j.error&&j.error.code==='passkey_reauth'?'reauth':'srv'};});}
 function prf(cr){var x=cr.getClientExtensionResults?cr.getClientExtensionResults():{};var f=x&&x.prf&&x.prf.results&&x.prf.results.first;
 if(!E||!f){return Promise.resolve();}var raw=new Uint8Array(f.buffer||f).slice();
 return E.passkeyKEK(raw).then(function(k){return E.store.put('enroll',{v:2,cred:c(cr.rawId),kek:k,at:Date.now()});}).catch(function(){});}
+// D4: la primera passkey de una cuenta SSO trae códigos de recuperación en la
+// respuesta del alta (codigosConLaPrimeraPasskey en webauthn.go), y no se vuelven a
+// ver: el servicio solo guarda su hash. Se enseñan donde estaba el botón
+// (bloqueCodigosDelAlta) y la vuelta de siempre espera a que la persona marque que
+// los ha guardado; antes de esto se iba a /e2e/passkey y se perdían. La descarga es
+// el mismo .txt que la de los códigos del TOTP (recoveryCodesBody), una línea por
+// código. «Seguir sin desbloquear» (pk-skip, solo en /e2e/passkey/nueva) se esconde
+// mientras tanto: también se los llevaba. Si la página no tiene el bloque, se sigue
+// como siempre.
+function codigos(rc,seguir){var q=document.getElementById('pk-codes'),l=document.getElementById('pk-codes-list'),
+ok=document.getElementById('pk-codes-ok'),g=document.getElementById('pk-codes-go'),dl=document.getElementById('pk-codes-dl'),fm=document.getElementById('pk-form'),
+sk=document.getElementById('pk-skip');
+if(!q||!l||!ok||!g){return false;}var txt='',i=0;
+for(;i<rc.length;i++){var li=document.createElement('li');li.textContent=String(rc[i]);l.appendChild(li);txt+=rc[i]+'\r\n';}
+if(dl){dl.href='data:text/plain;charset=utf-8,'+encodeURIComponent(txt);}
+if(fm){fm.hidden=true;}if(sk){sk.hidden=true;}if(e){e.hidden=true;}q.hidden=false;g.disabled=true;
+ok.addEventListener('change',function(){g.disabled=!ok.checked;});
+g.addEventListener('click',function(){if(ok.checked){g.disabled=true;seguir();}});return true;}
 b.addEventListener('click',function(){
 if(e){e.hidden=true;}if(v){v.hidden=true;}b.disabled=true;b.textContent=b.dataset.wait;var cr=null;
 fetch('/account/passkeys/begin',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
@@ -58,14 +76,16 @@ return navigator.credentials.create({publicKey:pk});});
 }).then(function(x){cr=x;return prf(cr);}).then(function(){var a=cr.response;return fetch('/account/passkeys/finish',{method:'POST',
 headers:{'Content-Type':'application/json'},body:JSON.stringify({id:cr.id,rawId:c(cr.rawId),type:cr.type,
 name:(n&&n.value)||'',attestationObject:c(a.attestationObject),clientDataJSON:c(a.clientDataJSON)})});})
-.then(chk).then(function(){var pe=(cr.getClientExtensionResults?cr.getClientExtensionResults():{}).prf,
+.then(chk).then(function(r){return r.json().catch(function(){return null;});}).then(function(j){
+var pe=(cr.getClientExtensionResults?cr.getClientExtensionResults():{}).prf,
 sinPRF=!pe||(pe.enabled!==true&&!(pe.results&&pe.results.first));
-if(sinPRF){ir(w.dataset.noprf,'/account?pk=sinprf#claves');return;}
+function seguir(){if(sinPRF){ir(w.dataset.noprf,'/account?pk=sinprf#claves');return;}
 // data-back viaja dentro del return_to de /e2e/passkey, y ir() solo mira esa URL, que
 // es de este origen: sin filtrarla aquí, una vuelta que navigableReturn rechaza
 // llegaba entera a la página siguiente. Se filtra con la misma regla que data-noprf.
 var bk=w.dataset.back;if(!(E&&bk&&E.navigableReturn(bk))){bk='/account?pk=ok#claves';}
-ir('/e2e/passkey?cred='+c(cr.rawId)+'&return_to='+encodeURIComponent(bk),'/account?pk=ok#claves');})
+ir('/e2e/passkey?cred='+c(cr.rawId)+'&return_to='+encodeURIComponent(bk),'/account?pk=ok#claves');}
+var rc=j&&j.recovery_codes;if(rc&&rc.length&&codigos(rc,seguir)){return;}seguir();})
 // Cada desenlace dice lo suyo. Cancelar el diálogo del sistema NO es un error del
 // que haya que informar como si algo se hubiera roto, y «ya la tienes registrada»
 // es la respuesta a la pregunta que se estaba haciendo. Y «vuelve a entrar» se dice

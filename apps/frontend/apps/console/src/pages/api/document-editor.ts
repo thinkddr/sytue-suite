@@ -19,6 +19,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../server/rechazo-de-la-guarda.js';
 import { driveBaseUrl } from '../../lib/auth.js';
 
 export const prerender = false;
@@ -40,7 +41,12 @@ async function guard(ctx: Parameters<APIRoute>[0]) {
 
 export const GET: APIRoute = async (ctx) => {
   const g = await guard(ctx);
-  if (g instanceof Response) return json({ editor: null, host_enabled: false }, 403);
+  if (g instanceof Response) {
+    // Sin rol, el cuerpo de «ninguno conectado» de siempre; sin sesión, el 401 de la
+    // suite (D25), que antes también salía como este 403.
+    if (g.status !== 403) return rechazoDeLaGuarda(g);
+    return json({ editor: null, host_enabled: false }, 403);
+  }
   const res = await fetch(`${driveBaseUrl().replace(/\/$/, '')}/api/v1/wopi/editor`, {
     headers: {
       authorization: `Bearer ${g.session.tokens.accessToken}`,
@@ -57,7 +63,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const g = await guard(ctx);
-  if (g instanceof Response) return json({ error: 'forbidden' }, 403);
+  if (g instanceof Response) return rechazoDeLaGuarda(g);
 
   let p: { check?: unknown; remove?: unknown; discoveryUrl?: unknown; label?: unknown };
   try {

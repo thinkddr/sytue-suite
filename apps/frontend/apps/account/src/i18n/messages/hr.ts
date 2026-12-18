@@ -87,12 +87,24 @@ export const hr: AppCatalog<typeof en> = {
     'Nova lozinka ne ispunjava zahtjeve. Provjerite popis i pokušajte ponovno.',
   'security.mfa.not_verified': 'Kôd ili lozinka nisu točni.',
   'security.mfa.already_on':
-    'Provjera u dva koraka već je uključena. Isključite je prije nego što je ponovno postavite.',
+    'Aplikacija za autentifikaciju već je uključena. Isključite je prije nego što je ponovno postavite.',
   'security.mfa.code_wrong': 'Taj kôd nije točan. Provjerite sat na uređaju i pokušajte ponovno.',
   'security.mfa.no_setup': 'Nijedno postavljanje nije u tijeku. Počnite ispočetka.',
-  'security.mfa.not_on': 'Provjera u dva koraka nije uključena.',
-  'security.passkeys.only_factor':
-    'Ovaj pristupni ključ vaš je jedini način da dovršite provjeru u dva koraka. Najprije postavite aplikaciju za autentifikaciju ili isključite provjeru u dva koraka.',
+  'security.mfa.not_on': 'Aplikacija za autentifikaciju nije uključena.',
+  'security.session_expired': 'Vaša je sesija istekla. Prijavite se ponovno za nastavak.',
+  'security.passkeys.only_way_in':
+    'Vaš račun nema lozinku, pa je ovaj pristupni ključ jedini način da se prijavite. Dodajte još jedan pristupni ključ prije nego što uklonite ovaj.',
+  'security.mfa.required_by_org':
+    'Vaša organizacija zahtijeva provjeru u dva koraka, pa vam uvijek mora ostati način da je dovršite: aplikacija za autentifikaciju ili pristupni ključ.',
+  'security.passkeys.last_unlocks':
+    'Ako vaše šifrirane podatke otvara upravo ovaj ključ, prestat će se otvarati na uređajima na kojima već nisu otvoreni.',
+  'security.passkeys.remove_last_confirm':
+    'Više se nećete moći prijaviti s {name}. To je vaš posljednji pristupni ključ i ne koristite aplikaciju za autentifikaciju, pa će se provjera u dva koraka isključiti, a za otvaranje računa opet će biti dovoljna samo lozinka.',
+  'security.mfa.passkeys_off_hint':
+    'Za isključivanje uklonite svoje pristupne ključeve u nastavku. Bez njih će za otvaranje računa opet biti dovoljna samo lozinka.',
+  'security.mfa.disable_app_title': 'Ukloniti aplikaciju za autentifikaciju?',
+  'security.mfa.disable_warning_passkeys':
+    'Kodovi za oporavak prestat će vrijediti. Provjera u dva koraka ostaje uključena s vašim pristupnim ključevima. Za radnje koje traže potvrdu da ste to vi, poput brisanja računa, trebat će vam ključ koji traži PIN, otisak prsta ili lice.',
   'security.password.title': 'Lozinka',
   'security.password.warning': 'Promjena vas odjavljuje posvuda, uključujući ovdje.',
   'security.password.current': 'Trenutačna lozinka',
@@ -115,6 +127,8 @@ export const hr: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Ova radnja zahtijeva potvrdu u dva koraka. Postavite je u nastavku, a zatim se ponovno prijavite.',
   'security.mfa.on': 'Uključena. Pri prijavi se traži kôd.',
+  'security.mfa.on_passkeys':
+    'Uključena s vašim pristupnim ključevima. Možete postaviti i aplikaciju za autentifikaciju.',
   'security.mfa.enable': 'Postavi',
   'security.mfa.scan': 'Skenirajte ovo aplikacijom za autentifikaciju.',
   'security.mfa.qr_alt': 'QR kôd za postavljanje provjere u dva koraka',
@@ -132,6 +146,8 @@ export const hr: AppCatalog<typeof en> = {
   'security.codes.saved': 'Spremio sam ih',
   'security.codes.regenerate_confirm':
     'Vaši trenutačni kodovi za oporavak odmah prestaju vrijediti, uključujući one koje ste ispisali ili spremili.',
+  'security.codes.replaced':
+    'Zamjenjuju vaše dosadašnje kodove za oporavak: prethodni više ne vrijede, uključujući one koje ste ispisali ili spremili.',
   'security.mfa.step.need': 'Prije nego što počnete',
   'security.mfa.step.need.heading': 'Što vam treba',
   'security.mfa.step.need.desc':
@@ -199,6 +215,8 @@ export const hr: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Kopirao sam je',
   'app_passwords.never_used': 'Nikad korištena',
   'app_passwords.last_used': 'Zadnje korištena {date}',
+  'app_passwords.reautenticar':
+    'Lozinku aplikacije moguće je stvoriti samo unutar pet minuta od prijave. Prijavite se ponovno i pokušajte još jednom.',
   'profile.apple': 'Postavite Mail i Kalendar na Apple uređajima',
   'profile.apple.hint': 'Preuzima konfiguracijski profil za iPhone, iPad i Mac.',
   'security.passkeys.hint':
@@ -214,6 +232,9 @@ export const hr: AppCatalog<typeof en> = {
     'Pristupni ključ moguće je dodati ili ukloniti samo unutar pet minuta od prijave. Prijavite se ponovno i pokušajte još jednom.',
   'security.passkeys.sin_prf':
     'Pristupni ključ je dodan. Služi za prijavu, ali ne može otvoriti vaše šifrirane podatke: ovaj autentifikator ili ovaj preglednik to ne podržava. Dodajte drugi; ključ ovog uređaja obično odgovara.',
+  'security.passkeys.codes':
+    'Uz prvi pristupni ključ dobivate kodove za oporavak. Ako izgubite pristupne ključeve, upišite jedan od njih kada vas Sytue ID zatraži da potvrdite svoj identitet. Ne otključavaju vaše šifrirane podatke.',
+  'security.passkeys.codes.continue': 'Nastavi',
   'plan.title': 'Plan i prostor za pohranu',
   'plan.loading': 'Učitavanje vašeg plana…',
   'plan.free': 'Besplatni plan',

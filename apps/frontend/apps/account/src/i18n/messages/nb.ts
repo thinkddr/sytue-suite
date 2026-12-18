@@ -87,13 +87,25 @@ export const nb: AppCatalog<typeof en> = {
     'Det nye passordet oppfyller ikke kravene. Se gjennom listen og prøv igjen.',
   'security.mfa.not_verified': 'Koden eller passordet er ikke riktig.',
   'security.mfa.already_on':
-    'Totrinnsbekreftelse er allerede på. Slå den av før du setter den opp på nytt.',
+    'Autentiseringsappen er allerede på. Slå den av før du setter den opp på nytt.',
   'security.mfa.code_wrong':
     'Den koden er ikke riktig. Sjekk klokken på enheten din og prøv igjen.',
   'security.mfa.no_setup': 'Ingen oppsett pågår. Start på nytt.',
-  'security.mfa.not_on': 'Totrinnsbekreftelse er ikke på.',
-  'security.passkeys.only_factor':
-    'Denne passnøkkelen er den eneste måten du kan fullføre totrinnsbekreftelse på. Sett opp en autentiseringsapp først, eller slå av totrinnsbekreftelse.',
+  'security.mfa.not_on': 'Autentiseringsappen er ikke på.',
+  'security.session_expired': 'Økten din er utløpt. Logg inn igjen for å fortsette.',
+  'security.passkeys.only_way_in':
+    'Kontoen din har ikke noe passord, så denne passnøkkelen er den eneste måten du kan logge inn på. Legg til en annen passnøkkel før du fjerner denne.',
+  'security.mfa.required_by_org':
+    'Organisasjonen din krever totrinnsbekreftelse, så du må alltid ha en måte å fullføre den på: autentiseringsappen eller en passnøkkel.',
+  'security.passkeys.last_unlocks':
+    'Hvis det er denne nøkkelen som åpner de krypterte dataene dine, slutter de å åpnes på enheter der de ikke allerede er åpne.',
+  'security.passkeys.remove_last_confirm':
+    'Du kan ikke lenger logge inn med {name}. Det er den siste passnøkkelen din, og du bruker ikke en autentiseringsapp, så totrinnsbekreftelse slås av, og passordet alene åpner kontoen igjen.',
+  'security.mfa.passkeys_off_hint':
+    'Fjern passnøklene dine nedenfor for å slå den av. Uten noen åpner passordet alene kontoen igjen.',
+  'security.mfa.disable_app_title': 'Fjerne autentiseringsappen?',
+  'security.mfa.disable_warning_passkeys':
+    'Gjenopprettingskodene slutter å virke. Totrinnsbekreftelse forblir på med passnøklene dine. For handlinger der du må bekrefte at det er deg, som å slette kontoen, trenger du en nøkkel som ber om PIN-kode, fingeravtrykk eller ansikt.',
   'security.password.title': 'Passord',
   'security.password.warning': 'Bytter du det, logges du ut overalt, også her.',
   'security.password.current': 'Nåværende passord',
@@ -112,6 +124,8 @@ export const nb: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Denne handlingen krever totrinnsbekreftelse. Konfigurer den nedenfor, og logg deretter inn igjen.',
   'security.mfa.on': 'På. Du blir bedt om en kode når du logger inn.',
+  'security.mfa.on_passkeys':
+    'På med passnøklene dine. Du kan også sette opp en autentiseringsapp.',
   'security.mfa.enable': 'Sett opp',
   'security.mfa.scan': 'Skann dette med autentiseringsappen din.',
   'security.mfa.qr_alt': 'QR-kode for oppsett av totrinnsbekreftelse',
@@ -129,6 +143,8 @@ export const nb: AppCatalog<typeof en> = {
   'security.codes.saved': 'Jeg har lagret dem',
   'security.codes.regenerate_confirm':
     'De nåværende gjenopprettingskodene slutter å virke med en gang, også de du har skrevet ut eller lagret.',
+  'security.codes.replaced':
+    'De erstatter gjenopprettingskodene du allerede hadde: de tidligere virker ikke lenger, heller ikke de du har skrevet ut eller lagret.',
   'security.mfa.step.need': 'Før du begynner',
   'security.mfa.step.need.heading': 'Dette trenger du',
   'security.mfa.step.need.desc':
@@ -195,6 +211,8 @@ export const nb: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Jeg har kopiert det',
   'app_passwords.never_used': 'Aldri brukt',
   'app_passwords.last_used': 'Sist brukt {date}',
+  'app_passwords.reautenticar':
+    'Det er bare mulig å opprette et app-passord innen fem minutter etter pålogging. Logg inn igjen og prøv en gang til.',
   'profile.apple': 'Sett opp Mail og Kalender på Apple-enheter',
   'profile.apple.hint': 'Laster ned en konfigurasjonsprofil for iPhone, iPad og Mac.',
   'security.passkeys.hint':
@@ -210,6 +228,9 @@ export const nb: AppCatalog<typeof en> = {
     'Det er bare mulig å legge til eller fjerne en passnøkkel innen fem minutter etter pålogging. Logg inn igjen og prøv en gang til.',
   'security.passkeys.sin_prf':
     'Passnøkkelen er lagt til. Den kan brukes til å logge på, men den kan ikke åpne de krypterte dataene dine: Denne autentiseringsenheten eller denne nettleseren støtter det ikke. Legg til en annen; den på denne enheten fungerer som regel.',
+  'security.passkeys.codes':
+    'Med den første passnøkkelen din følger gjenopprettingskoder. Hvis du mister passnøklene dine, skriver du inn én av dem når Sytue ID ber deg bekrefte at det er deg. De låser ikke opp de krypterte dataene dine.',
+  'security.passkeys.codes.continue': 'Fortsett',
   'plan.title': 'Abonnement og lagring',
   'plan.loading': 'Laster abonnementet ditt…',
   'plan.free': 'Gratisabonnement',

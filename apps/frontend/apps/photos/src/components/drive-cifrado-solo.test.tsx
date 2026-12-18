@@ -96,3 +96,21 @@ test('con el Drive en el servidor no se abre nada ni sale la tarjeta', async () 
   expect(aperturas).toBe(0);
   expect(h.textContent).toBe('');
 });
+
+// Abrir el Drive cifrado en un dispositivo nuevo escribe su clave, y una fusión de la
+// organización no lo deja hasta que acabe: no es un fallo, se dice como la puerta, sin
+// alerta, y «Reintentar» sirve cuando acabe.
+// VISTO EN ROJO (2026-12-14), sobre la tarjeta anterior: «Expected to contain: "Se está
+// fusionando la organización. Inténtalo cuando termine."»; en pantalla, «No se pudo
+// abrir tu Drive cifrado.».
+test('si una fusión no deja abrirlo, lo dice como la puerta y sin alerta', async () => {
+  const { PqVaultError } = await import('@sytue/offline/vault');
+  const { catalogs } = await import('@sytue/i18n');
+  const h = await montar({
+    enBoveda: async () => true,
+    abrir: () => Promise.reject(new PqVaultError('merging')),
+  });
+  expect(h.textContent).toContain(catalogs.es['vault.releaseMerging']);
+  expect(h.querySelector('[role="alert"]')).toBeNull();
+  expect(botones(h)).toContain('Reintentar');
+});

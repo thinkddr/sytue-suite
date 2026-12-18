@@ -270,7 +270,7 @@ func TestClaveDeEnlaceLimitaLosIntentos(t *testing.T) {
 	e.hd.limitesClave.porIP = httpx.NewTokenBucket(1.0/3600, 1)
 	for i, falsa := range []string{"1.1.1.1", "2.2.2.2"} {
 		r2 := r.Clone(r.Context())
-		r2.Body = httptest.NewRequest("POST", "/", strings.NewReader(string(cuerpo))).Body
+		r2.Body = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(string(cuerpo))).Body
 		r2.Header.Set("X-Forwarded-For", falsa)
 		rec := httptest.NewRecorder()
 		e.hd.unlockShare(rec, r2)

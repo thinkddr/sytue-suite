@@ -52,7 +52,11 @@ func (s *Service) MatrixReady(ctx context.Context) error {
 	return s.matrix.Ready(ctx)
 }
 
-func (s *Service) MatrixAccountAccess(ctx context.Context, subject, status string, version int64) error {
+// MatrixAccountAccess aplica una orden de Sytue ID sobre la cuenta entera. origen
+// dice si Sytue ID espera la respuesta para decidirla (store.OrdenSincrona) o ya
+// la decidió (store.OrdenDecidida), y con eso qué pasa con una retirada si
+// Synapse falla.
+func (s *Service) MatrixAccountAccess(ctx context.Context, subject, status string, version int64, origen store.OrigenOrden) error {
 	if s.matrix == nil || s.pstore == nil {
 		return domain.ErrMatrixUnavailable
 	}
@@ -62,7 +66,7 @@ func (s *Service) MatrixAccountAccess(ctx context.Context, subject, status strin
 	if _, err := s.matrix.UserID(subject); err != nil {
 		return domain.ErrInvalidInput
 	}
-	return s.pstore.ApplyMatrixAccountAccess(ctx, subject, status, version, func(ctx context.Context) error {
+	return s.pstore.ApplyMatrixAccountAccess(ctx, subject, status, version, origen, func(ctx context.Context) error {
 		if status == "active" {
 			if _, _, err := s.matrixIdentity(ctx, subject); err != nil {
 				return err
@@ -72,7 +76,11 @@ func (s *Service) MatrixAccountAccess(ctx context.Context, subject, status strin
 	})
 }
 
-func (s *Service) MatrixTenantAccess(ctx context.Context, subject, tenant, status string, version int64) error {
+// MatrixTenantAccess aplica una orden de Sytue ID sobre el paso de una persona
+// por una organización. origen, como en MatrixAccountAccess: si Sytue ID espera
+// la respuesta (quitarla de la organización, suspenderla o fusionarla), una
+// retirada que Synapse no aplica se deshace.
+func (s *Service) MatrixTenantAccess(ctx context.Context, subject, tenant, status string, version int64, origen store.OrigenOrden) error {
 	if s.matrix == nil || s.pstore == nil {
 		return domain.ErrMatrixUnavailable
 	}
@@ -83,7 +91,7 @@ func (s *Service) MatrixTenantAccess(ctx context.Context, subject, tenant, statu
 	if _, err := s.matrix.UserID(subject); err != nil {
 		return domain.ErrInvalidInput
 	}
-	return s.pstore.ApplyMatrixTenantAccess(tenancy.Into(ctx, t), subject, status, version, func(ctx context.Context) error {
+	return s.pstore.ApplyMatrixTenantAccess(tenancy.Into(ctx, t), subject, status, version, origen, func(ctx context.Context) error {
 		orgs, personal, err := s.matrixIdentity(ctx, subject)
 		if err != nil {
 			return err

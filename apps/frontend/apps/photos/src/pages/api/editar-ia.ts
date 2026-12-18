@@ -9,6 +9,7 @@
  * de la receta no destructiva para aplicarlos en el lienzo.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../lib/bff.js';
 import { convertirEdicionEnPasos, interpretarEdicionIA } from '../../lib/edicionIA.js';
 import { json, miniaturaEnBase64, urlDeIA, verLaFoto } from '../../lib/visionIA.js';
@@ -57,7 +58,7 @@ const INSTRUCCION = [
 
 export const POST: APIRoute = async (ctx) => {
   const sesion = await bff.getSession(toBffContext(ctx));
-  if (!sesion) return json({ error: 'unauthenticated' }, 401);
+  if (!sesion) return respuestaSinSesion();
 
   const base = urlDeIA();
   if (!base) return json({ error: 'ai_not_configured' }, 503);

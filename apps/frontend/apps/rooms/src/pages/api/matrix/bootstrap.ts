@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import type { APIRoute } from 'astro';
 import { upstreamStatus } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../../lib/session.js';
 import { chatSdk } from '../../../lib/chat.js';
 export const prerender = false;
@@ -10,8 +11,7 @@ export const GET: APIRoute = async (ctx) => {
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
   };
-  if (!session)
-    return new Response(JSON.stringify({ error: 'unauthenticated' }), { status: 401, headers });
+  if (!session) return respuestaSinSesion();
   try {
     const data = await chatSdk(session.accessToken).matrixBootstrap(ctx.request.signal);
     return new Response(JSON.stringify(data), { headers });

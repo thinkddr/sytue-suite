@@ -12,6 +12,7 @@
  */
 import type { APIRoute } from 'astro';
 import { HttpError } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveClientFor } from '../../lib/auth';
 
 export const prerender = false;
@@ -25,7 +26,7 @@ function json(body: unknown, status = 200): Response {
 
 export const POST: APIRoute = async (ctx) => {
   const client = await driveClientFor(ctx);
-  if (!client) return json({ error: 'unauthenticated' }, 401);
+  if (!client) return respuestaSinSesion();
 
   let p: { path?: unknown; token?: unknown };
   try {

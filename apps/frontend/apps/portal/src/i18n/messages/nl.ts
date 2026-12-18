@@ -237,6 +237,9 @@ export const nl: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Het app-wachtwoord kon niet worden aangemaakt',
   'devices.oneClick.failBody':
     'Probeer het zo opnieuw. Je kunt er ook een aanmaken via Mijn account.',
+  'devices.reauth.body':
+    'Hiermee wordt een nieuw app-wachtwoord gemaakt, en dat kan alleen binnen vijf minuten na het aanmelden. Meld je opnieuw aan en probeer het nog eens.',
+  'devices.reauth.action': 'Opnieuw aanmelden',
   'devices.oneClick.onceTitle': 'Gekopieerd. Het wordt alleen deze keer getoond',
   'devices.oneClick.onceBody':
     'Plak het waar het programma om het wachtwoord vraagt. Kwijt? Trek het in via Mijn account en maak een nieuw aan.',

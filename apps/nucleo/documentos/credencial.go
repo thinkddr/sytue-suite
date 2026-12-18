@@ -103,6 +103,13 @@ func asegurar(ctx context.Context, c Cuenta, url, etiqueta string, identidad Ide
 	}
 	// Retirar la contraseña ANTES de conectar otra cuenta, incluso si revocar
 	// falla. Conservar sólo los identificadores permite recuperarlo sin exponerla.
+	//
+	// También si la nueva no se va a poder crear: sin una identificación reciente,
+	// Sytue ID contesta app_password_reauth (D21, api.PideVolverAEntrar) y el error
+	// sale tal cual para que la suite ofrezca volver a entrar. Esperar a saberlo
+	// dejaría montados en el sistema los archivos de la cuenta u organización
+	// anterior mientras la app ya es de otra, que en un equipo compartido es otra
+	// persona. Con la credencial de esta misma identidad viva no se llega aquí.
 	pendientes := vieja.Pendientes
 	if vieja.ID != "" {
 		pendientes = append(pendientes, Pendiente{ID: vieja.ID, Dueno: vieja.Dueno})

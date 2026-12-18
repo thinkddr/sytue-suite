@@ -33,8 +33,8 @@ import (
 // La lista es la de storage (apps/nucleo/storage/matrix-products.txt), la misma que
 // sigue Rooms para abrir Matrix: con una copia aquí, quitar Mail en la fase D en un
 // sitio y no en el otro dejaría a la app contando un diario que el servidor ya no
-// deja enviar. El intermediario de Android la compara en
-// TestElIntermediarioCuentaLosMismosDiariosQueGo.
+// deja enviar. El intermediario de Android la cuenta con la de la bóveda
+// (ProductoConDiario), y TestElIntermediarioCuentaLosMismosDiariosQueGo las compara.
 func ProductoConMatrix(product string) bool {
 	return storage.ProductoConMatrix(product)
 }

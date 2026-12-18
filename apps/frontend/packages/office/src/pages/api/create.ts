@@ -15,6 +15,7 @@
  * sesión y en la misma petición. Aquí no se siembra nada.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { DocsClient, bearer, type DocKind } from '@sytue/api-clients';
 import { bff, toBffContext, docsBaseUrl } from '../../lib/auth';
 import { esUuid } from '../../lib/uuid';
@@ -35,7 +36,7 @@ export const GET: APIRoute = () => json({ error: 'method_not_allowed' }, 405);
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let body: {
     kind?: unknown;

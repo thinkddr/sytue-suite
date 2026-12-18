@@ -6,7 +6,7 @@
  * `/api/pdf-aplicar`). Aquí viven los tipos que cruzan la frontera y la
  * conversión de coordenadas, que es lo único con miga de todo el fichero.
  */
-import type { FileVersionPage } from '@sytue/api-clients';
+import { codigoDeError, type FileVersionPage } from '@sytue/api-clients';
 import type { InformeLTV, InformeVerificacion } from './verificacion';
 
 /** Página tal y como la describe el motor. */
@@ -351,16 +351,19 @@ async function pedir<T>(url: string, cuerpo: unknown): Promise<T> {
     try {
       const j = (await res.json()) as {
         message?: string;
-        code?: string;
-        error?: string;
+        error?: string | { message?: string };
         details?: Record<string, string>;
       };
-      mensaje = j.message ?? j.error ?? mensaje;
+      // `error` puede ser el texto del BFF o el sobre de httpx (el 401 sin sesión,
+      // `respuestaSinSesion`): un objeto aquí acababa como «[object Object]».
+      const delSobre = typeof j.error === 'object' ? j.error?.message : j.error;
+      mensaje = j.message ?? delSobre ?? mensaje;
       detalles = j.details;
       // `error` del BFF («download_failed», «too_large») también es un CÓDIGO, no
       // un texto: sin recogerlo aquí acababa impreso tal cual en la pantalla del
-      // usuario, que es lo que hacía antes.
-      codigo = j.code ?? j.error;
+      // usuario, que es lo que hacía antes. Y del sobre, su `code`: sin él, la sesión
+      // caída no decía «vuelve a entrar» (`pdf.error.session`).
+      codigo = codigoDeError(j);
     } catch {
       // respuesta sin JSON: se queda el mensaje genérico
     }

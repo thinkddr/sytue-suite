@@ -28,6 +28,7 @@ import {
 import type { ConsoleMessageKey as MessageKey, T } from '../i18n/index.js';
 import type { PlatformMember, PlatformOrg } from '../lib/platform.js';
 import { pedirReautenticacion } from '../lib/reautenticar.js';
+import { SIN_ROOMS, motivoSinRooms } from '../lib/sin-rooms.js';
 
 type Toast = ReturnType<typeof useToast>;
 
@@ -49,11 +50,11 @@ function pedir(path: string, body?: unknown): Promise<Response> {
 }
 
 /** Qué decir cuando Sytue ID dice que no (sus mensajes vienen en inglés). */
-async function motivoDelRechazo(res: Response, t: T): Promise<string> {
+export async function motivoDelRechazo(res: Response, t: T): Promise<string> {
   const c = (await res.json().catch(() => ({}))) as {
     code?: string;
     message?: string;
-    params?: { orgs?: string };
+    params?: { orgs?: string; approval?: string };
   };
   switch (c.code) {
     case 'insufficient_user_authentication':
@@ -68,6 +69,10 @@ async function motivoDelRechazo(res: Response, t: T): Promise<string> {
       return t('platform.members.error.inactive');
     case 'platform_admin':
       return t('platform.members.error.platformAdmin');
+    // Bloquear y dar de baja siguen esperando a Rooms (D1): si no confirma, no
+    // cambia nada. Sin este caso se enseñaba el mensaje en inglés del servidor.
+    case SIN_ROOMS:
+      return motivoSinRooms(c, t, 'persona') ?? t('platform.toast.failed');
     default:
       return c.message || t('platform.toast.failed');
   }

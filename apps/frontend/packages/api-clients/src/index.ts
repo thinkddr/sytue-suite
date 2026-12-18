@@ -23,6 +23,7 @@ export {
   hasExpectedResponseLengthHeaders,
   validateResponseLengthHeaders,
   bearer,
+  codigoDeError,
   cuerpoDeError,
   upstreamStatus,
 } from './core/http.js';

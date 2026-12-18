@@ -6,6 +6,7 @@
  * de clientes recibe la respuesta por WebSocket.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { chatClient } from '../../lib/chat.js';
 import { reference } from '../../client/matrix/types.js';
@@ -15,7 +16,7 @@ export const prerender = false;
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let payload: {
     matrix_event?: unknown;

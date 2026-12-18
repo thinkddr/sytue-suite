@@ -34,7 +34,7 @@ func TestUpdateProjectRuntimeIntegration(t *testing.T) {
 
 	nuevaProduccionVieja := func(t *testing.T, slug string) (domain.Project, time.Time) {
 		t.Helper()
-		p := seedProject(t, ctx, st, slug)
+		p := seedProject(ctx, t, st, slug)
 		d, err := st.CreateDeployment(ctx, store.NewDeploymentRecord{
 			ProjectID: p.ID, Target: domain.TargetProduction, GitRef: "main",
 			URL: "https://" + slug + ".apps.sytue.eu",
@@ -133,7 +133,7 @@ func TestSlugsTakenVeTodaLaPlataformaIntegration(t *testing.T) {
 	st := store.New(h.Pool)
 
 	acme := tenantCtx("acme")
-	seedProject(t, acme, st, "puerto-sereno")
+	seedProject(acme, t, st, "puerto-sereno")
 
 	// Desde OTRO tenant, que es el caso que importa. Y en UNA sola consulta para
 	// todos los candidatos: es como lo llaman la sugerencia (8 nombres) y la

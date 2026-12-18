@@ -250,6 +250,9 @@ export const pl: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Nie udało się utworzyć hasła aplikacji',
   'devices.oneClick.failBody':
     'Spróbuj ponownie za chwilę. Możesz też utworzyć je w sekcji Moje konto.',
+  'devices.reauth.body':
+    'To tworzy nowe hasło aplikacji, a można to zrobić tylko w ciągu pięciu minut od zalogowania. Zaloguj się ponownie i spróbuj jeszcze raz.',
+  'devices.reauth.action': 'Zaloguj się ponownie',
   'devices.oneClick.onceTitle': 'Skopiowano. Jest pokazywane tylko ten jeden raz',
   'devices.oneClick.onceBody':
     'Wklej je tam, gdzie program poprosi o hasło. Jeśli je zgubisz, unieważnij je w sekcji Moje konto i utwórz nowe.',

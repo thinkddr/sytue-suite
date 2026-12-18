@@ -144,6 +144,9 @@ type correo struct {
 	begins           []string
 	intentosAlta     []contract.KeyPlan
 	rechazarRotacion bool
+	// sinTerminar son las épocas por las que se preguntó qué envíos no estaban
+	// terminados (PrivateStorageUnfinishedOutbound).
+	sinTerminar []string
 	// envios es el relevo de los envíos, solo en las pruebas que lo usan.
 	envios api.PrivateMailSubmissionTransport
 }
@@ -175,6 +178,24 @@ func nuevoCorreo(registro vaultproof.Registered) *correo {
 	return c
 }
 
+// ponerEnvio añade a la fuente del servidor, antes de congelarla, una fila de la cola
+// de salida con su MIME, en el estado que se diga.
+func (c *correo) ponerEnvio(id, state, hold string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	add := func(kind string, raw []byte) {
+		sum := sha256.Sum256(raw)
+		c.filas = append(c.filas, storage.StreamSourceRow{Kind: kind, ID: id, Size: int64(len(raw)), SHA256: hex.EncodeToString(sum[:])})
+		c.cuerpos[storage.LegacySourceCursor{Kind: kind, ID: id}] = raw
+	}
+	metadata, _ := json.Marshal(map[string]any{"id": id, "mail_from": "persona@example.test", "recipients": []string{"fuera@example.test"}, "state": state, "hold": hold, "attempts": 0, "next_retry_at": "2026-11-20T09:00:00Z"})
+	add("outbound", metadata)
+	add("mime_outbound", []byte("Subject: "+id+"\r\nFrom: persona@example.test\r\n\r\ncuerpo\r\n"))
+	slices.SortFunc(c.filas, func(a, b storage.StreamSourceRow) int {
+		return cmp.Or(strings.Compare(a.Kind, b.Kind), strings.Compare(a.ID, b.ID))
+	})
+}
+
 // retenido deja el servidor ya en `frozen` con la época que se diga, como el de
 // una cuenta que retuvo su correo con Matrix.
 func (c *correo) retenido(epoch string) {
@@ -187,7 +208,7 @@ func (c *correo) congelar(epoch string) {
 	started := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
 	c.estado = storage.LegacyMigrationState{Scope: ambito, Mode: "frozen", Epoch: epoch, StartedAt: &started}
 	for _, fila := range c.filas {
-		if fila.Kind == "mime_message" {
+		if fila.Kind == "mime_message" || fila.Kind == "mime_outbound" {
 			c.estado.Blobs++
 		} else {
 			c.estado.Rows++
@@ -261,6 +282,32 @@ func (c *correo) ProvisionAndBeginPrivateStorageMigration(_ context.Context, sco
 		return storage.LegacyMigrationState{}, contract.ErrContract
 	}
 	return c.estado, nil
+}
+
+// PrivateStorageUnfinishedOutbound contesta como services/mail: de la captura de esa
+// época, las filas 'outbound' y cuáles no estaban terminadas.
+func (c *correo) PrivateStorageUnfinishedOutbound(_ context.Context, scope storage.Scope, epoch string) (model.EnviosSinTerminar, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.sinTerminar = append(c.sinTerminar, epoch)
+	if scope != ambito || epoch != c.estado.Epoch || c.estado.Mode == "legacy" {
+		return model.EnviosSinTerminar{}, contract.ErrContract
+	}
+	lista := model.EnviosSinTerminar{Epoch: epoch, IDs: []string{}}
+	for _, fila := range c.filas {
+		if fila.Kind != "outbound" {
+			continue
+		}
+		lista.Total++
+		var envio struct {
+			State string `json:"state"`
+		}
+		_ = json.Unmarshal(c.cuerpos[storage.LegacySourceCursor{Kind: fila.Kind, ID: fila.ID}], &envio)
+		if !model.EnvioTerminado(envio.State) {
+			lista.IDs = append(lista.IDs, fila.ID)
+		}
+	}
+	return lista, nil
 }
 
 func (c *correo) PrivateSubmissions(storage.Scope, string) (api.PrivateMailSubmissionTransport, error) {
@@ -1260,5 +1307,35 @@ func TestBovedaCancelaLosEnviosQueMatrixDejoRegistrados(t *testing.T) {
 				t.Errorf("«No saldrán»: %+v %v", saltados, err)
 			}
 		})
+	}
+}
+
+// «Del servidor, sin enviar» pregunta qué no estaba terminado al mismo services/mail que
+// sirvió la captura, con la época de la bóveda, y solo enseña eso.
+//
+// VISTO EN ROJO (2026-12-13), sin pasar EnviosSinTerminar al repositorio: «se preguntó
+// por [] (época …)».
+func TestBovedaPreguntaQueEnviosNoEstabanTerminados(t *testing.T) {
+	b := nuevoBanco(t)
+	b.correo.ponerEnvio("enviado", "sent", "")
+	b.correo.ponerEnvio("programado", "queued", "scheduled")
+	app := b.app(t)
+	if err := app.Prepare(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Initialize(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	repository, err := app.ReadyRepository(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	values, err := repository.RetainedOutbounds(t.Context())
+	if err != nil || len(values) != 1 || values[0].Source.ID != "programado" {
+		t.Fatal("lo retenido", values, err)
+	}
+	c := b.correo
+	if len(c.sinTerminar) != 1 || c.sinTerminar[0] != c.estado.Epoch {
+		t.Fatalf("se preguntó por %v (época %s)", c.sinTerminar, c.estado.Epoch)
 	}
 }

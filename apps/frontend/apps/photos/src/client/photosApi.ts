@@ -6,6 +6,7 @@
  */
 import { withBase } from '@sytue/ui';
 import type { Foto } from '@sytue/api-clients';
+import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
 import { consultaDeZip } from '../lib/descargaZip.js';
 import type { Receta } from '../editor/receta.js';
 
@@ -358,9 +359,8 @@ export async function describirFoto(id: string): Promise<{ description: string; 
   const cuerpo = (await res.json().catch(() => ({}))) as {
     description?: string;
     tags?: string[];
-    error?: string;
   };
-  if (!res.ok) throw new Error(cuerpo.error ?? `ia_${res.status}`);
+  if (!res.ok) throw new Error(codigoDeError(cuerpo) ?? `ia_${res.status}`);
   return { description: cuerpo.description ?? '', tags: cuerpo.tags ?? [] };
 }
 
@@ -375,8 +375,8 @@ export async function preguntarFoto(id: string, pregunta: string): Promise<strin
     headers: { 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify({ id, pregunta }),
   });
-  const cuerpo = (await res.json().catch(() => ({}))) as { answer?: string; error?: string };
-  if (!res.ok) throw new Error(cuerpo.error ?? `ia_${res.status}`);
+  const cuerpo = (await res.json().catch(() => ({}))) as { answer?: string };
+  if (!res.ok) throw new Error(codigoDeError(cuerpo) ?? `ia_${res.status}`);
   return cuerpo.answer ?? '';
 }
 
@@ -407,9 +407,8 @@ export async function agruparFotos(
   });
   const cuerpo = (await res.json().catch(() => ({}))) as {
     albumes?: { titulo: string; ids: string[] }[];
-    error?: string;
   };
-  if (!res.ok) throw new Error(cuerpo.error ?? `ia_${res.status}`);
+  if (!res.ok) throw new Error(codigoDeError(cuerpo) ?? `ia_${res.status}`);
   return cuerpo.albumes ?? [];
 }
 

@@ -46,9 +46,43 @@ func AcceptedObject(snapshot CatalogSnapshot, scope Scope, object, revision stri
 // intact: its exported fields are mutable and this lookup is not an SDK proof.
 // Orphan prepared indexes and roots do not occur in its committed History.
 // Like AcceptedObject, it grants neither publication authority nor permission
-// to delete anything. Repeated lookups are linear in the retained history.
+// to delete anything.
+//
+// Con una referencia, la versión de History con ella sale del índice del resultado
+// (accepted_index.go) en vez de recorrer la historia entera, con las mismas
+// comprobaciones y el mismo resultado. Sin referencia se recorre: hay que comprobar
+// todas las versiones.
 func AcceptedAtomicObject(snapshot AtomicCatalogSnapshot, scope Scope, object, revision string, reference *Reference) (ObjectVersion, bool, error) {
-	if !snapshot.Binding.Valid() || snapshot.Binding.Scope != scope || object == "" || reference == nil && revision == "" {
+	if reference != nil && acceptedAtomicRequest(snapshot, scope, object, revision, reference) {
+		if at, ok := snapshot.accepted.positions(snapshot.History); ok {
+			switch pos, found := at[*reference]; {
+			case !found:
+				// El recorrido no encontraría ninguna: sin versión, no hay nada aceptado.
+				return ObjectVersion{}, false, ErrCatalogSource
+			case pos >= 0 && snapshot.History[pos].Reference == *reference:
+				return acceptedAtomicMatch(snapshot, scope, object, revision, snapshot.History[pos])
+			}
+			// Repetida (o History cambiada en su sitio, que el contrato no admite): se
+			// recorre, y eso dirá lo que tenga que decir.
+		}
+	}
+	return acceptedAtomicObjectWalk(snapshot, scope, object, revision, reference)
+}
+
+// acceptedAtomicRequest dice si la petición tiene sentido para snapshot; si no, no se
+// acepta nada (ErrCatalogSource).
+func acceptedAtomicRequest(snapshot AtomicCatalogSnapshot, scope Scope, object, revision string, reference *Reference) bool {
+	return snapshot.Binding.Valid() && snapshot.Binding.Scope == scope && object != "" && (reference != nil || revision != "")
+}
+
+// acceptedAtomicObjectWalk es AcceptedAtomicObject recorriendo la historia entera,
+// como era hasta el 2026-12-13. Es lo que hace sin referencia, sin índice (un
+// resultado que no sale de LoadAtomicCatalogFrom, o cuya History ya no es la que
+// cargó), en las primeras búsquedas (acceptedWalksFirst) y con una referencia
+// repetida; y aquello contra lo que se prueba el índice
+// (TestElIndiceDaLoMismoQueRecorrerLaHistoria).
+func acceptedAtomicObjectWalk(snapshot AtomicCatalogSnapshot, scope Scope, object, revision string, reference *Reference) (ObjectVersion, bool, error) {
+	if !acceptedAtomicRequest(snapshot, scope, object, revision, reference) {
 		return ObjectVersion{}, false, ErrCatalogSource
 	}
 	var accepted ObjectVersion
@@ -78,6 +112,19 @@ func AcceptedAtomicObject(snapshot AtomicCatalogSnapshot, scope Scope, object, r
 		accepted = cloneAcceptedObjectVersion(accepted)
 	}
 	return accepted, found, nil
+}
+
+// acceptedAtomicMatch es lo que hace el recorrido con una referencia que sale una sola
+// vez en History, en version: la comprueba contra su entrada, exige el objeto y, si se
+// pide, la revisión, y la devuelve copiada.
+func acceptedAtomicMatch(snapshot AtomicCatalogSnapshot, scope Scope, object, revision string, version ObjectVersion) (ObjectVersion, bool, error) {
+	if err := verifyAcceptedAtomicHistoryEntry(snapshot, scope, version); err != nil {
+		return ObjectVersion{}, false, err
+	}
+	if version.ObjectID != object || revision != "" && version.RevisionID != revision {
+		return ObjectVersion{}, false, ErrCatalogSource
+	}
+	return cloneAcceptedObjectVersion(version), true, nil
 }
 
 func verifyAcceptedAtomicHistoryEntry(snapshot AtomicCatalogSnapshot, scope Scope, version ObjectVersion) error {

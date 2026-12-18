@@ -3,8 +3,13 @@ run:
   modules-download-mode: readonly
   tests: true
   allow-parallel-runners: true
+  # `integration` también: las pruebas con `//go:build integration` no las veía ningún
+  # lint (ni el del CI ni el del pre-push) y se juntaron 85 avisos sin que nadie lo
+  # supiera hasta la tanda 11. Ningún fichero lleva `!integration`, así que añadirla
+  # solo suma ficheros: no deja de mirar ninguno.
   build-tags:
     - goolm
+    - integration
 output:
   formats:
     text:

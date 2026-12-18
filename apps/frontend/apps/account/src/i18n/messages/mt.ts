@@ -87,13 +87,25 @@ export const mt: AppCatalog<typeof en> = {
     "Il-password il-ġdida ma tissodisfax ir-rekwiżiti. Iċċekkja l-lista u erġa' pprova.",
   'security.mfa.not_verified': 'Il-kodiċi jew il-password mhumiex korretti.',
   'security.mfa.already_on':
-    "Il-verifika f'żewġ passi diġà attiva. Itfiha qabel ma terġa' tissettjaha.",
+    "L-app tal-awtentikazzjoni diġà attiva. Itfiha qabel ma terġa' tissettjaha.",
   'security.mfa.code_wrong':
     "Dak il-kodiċi mhuwiex korrett. Iċċekkja l-arloġġ tal-apparat tiegħek u erġa' pprova.",
   'security.mfa.no_setup': "M'hemm l-ebda konfigurazzjoni għaddejja. Ibda mill-ġdid.",
-  'security.mfa.not_on': "Il-verifika f'żewġ passi mhix attiva.",
-  'security.passkeys.only_factor':
-    "Din il-passkey hija l-uniku mod tiegħek biex tlesti l-verifika f'żewġ passi. L-ewwel issettja app tal-awtentikazzjoni, jew itfi l-verifika f'żewġ passi.",
+  'security.mfa.not_on': 'L-app tal-awtentikazzjoni mhix attiva.',
+  'security.session_expired': "Is-sessjoni tiegħek spiċċat. Erġa' idħol biex tkompli.",
+  'security.passkeys.only_way_in':
+    "Il-kont tiegħek m'għandux password, għalhekk din il-passkey hija l-uniku mod tiegħek biex tidħol. Żid passkey oħra qabel ma tneħħi din.",
+  'security.mfa.required_by_org':
+    "L-organizzazzjoni tiegħek titlob il-verifika f'żewġ passi, għalhekk dejjem irid jibqagħlek mod kif tagħmilha: l-app tal-awtentikazzjoni jew passkey.",
+  'security.passkeys.last_unlocks':
+    'Jekk hija din il-passkey li tiftaħ id-data kriptata tiegħek, ma tibqax tinfetaħ fuq l-apparati fejn mhix diġà miftuħa.',
+  'security.passkeys.remove_last_confirm':
+    'Ma tkunx tista’ tidħol aktar b’{name}. Hija l-aħħar passkey tiegħek u ma tużax app tal-awtentikazzjoni, għalhekk il-verifika f’żewġ passi tintefa u l-password waħedha terġa’ tiftaħ il-kont.',
+  'security.mfa.passkeys_off_hint':
+    'Biex titfiha, neħħi l-passkeys tiegħek hawn taħt. Mingħajr l-ebda waħda, il-password waħedha terġa’ tiftaħ il-kont.',
+  'security.mfa.disable_app_title': 'Tneħħi l-app tal-awtentikazzjoni?',
+  'security.mfa.disable_warning_passkeys':
+    "Il-kodiċijiet ta' rkupru ma jibqgħux validi. Il-verifika f’żewġ passi tibqa’ attiva bil-passkeys tiegħek. Għal azzjonijiet li jitolbuk tikkonferma li int, bħal li tħassar il-kont, ikollok bżonn passkey li titlob PIN, marka tas-swaba' jew wiċċ.",
   'security.password.title': 'Password',
   'security.password.warning': 'Il-bidla tagħha toħorġok minn kullimkien, inkluż minn hawn.',
   'security.password.current': 'Password attwali',
@@ -118,6 +130,8 @@ export const mt: AppCatalog<typeof en> = {
   'security.mfa.required':
     "Din l-azzjoni teħtieġ verifika f'żewġ passi. Issettjaha hawn taħt, imbagħad erġa' idħol.",
   'security.mfa.on': 'Attiva. Jintalab kodiċi meta tidħol.',
+  'security.mfa.on_passkeys':
+    "Attiva bil-passkeys tiegħek. Tista' tissettja wkoll app tal-awtentikazzjoni.",
   'security.mfa.enable': 'Issettja',
   'security.mfa.scan': 'Skennja dan bl-app tal-awtentikazzjoni tiegħek.',
   'security.mfa.qr_alt': "Kodiċi QR għas-setup tal-verifika f'żewġ passi",
@@ -136,6 +150,8 @@ export const mt: AppCatalog<typeof en> = {
   'security.codes.saved': 'Issejvjajthom',
   'security.codes.regenerate_confirm':
     'Il-kodiċijiet ta’ rkupru attwali tiegħek jieqfu jaħdmu minnufih, inklużi dawk li stampajt jew issejvjajt.',
+  'security.codes.replaced':
+    'Dawn jieħdu post il-kodiċijiet ta’ rkupru li kellek diġà: dawk ta’ qabel ma jibqgħux jaħdmu, inklużi dawk li stampajt jew issejvjajt.',
   'security.mfa.step.need': 'Qabel tibda',
   'security.mfa.step.need.heading': 'X’għandek bżonn',
   'security.mfa.step.need.desc':
@@ -201,6 +217,8 @@ export const mt: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Ikkupjajtha',
   'app_passwords.never_used': 'Qatt użata',
   'app_passwords.last_used': 'L-aħħar użata {date}',
+  'app_passwords.reautenticar':
+    "Tista' toħloq password tal-app biss fi żmien ħames minuti mid-dħul. Erġa' idħol u pprova mill-ġdid.",
   'profile.apple': 'Issettja Mail u Kalendarju fuq apparati Apple',
   'profile.apple.hint': "Iniżżel profil ta' konfigurazzjoni għal iPhone, iPad u Mac.",
   'security.passkeys.hint':
@@ -216,6 +234,9 @@ export const mt: AppCatalog<typeof en> = {
     "Tista' żżid jew tneħħi passkey biss fi żmien ħames minuti mid-dħul. Erġa' idħol u pprova mill-ġdid.",
   'security.passkeys.sin_prf':
     "Il-passkey ġiet miżjuda. Isservi biex tidħol, iżda ma tistax tiftaħ id-data kriptata tiegħek: dan l-awtentikatur jew dan il-browser ma jappoġġjawhx. Żid oħra; dik ta' dan l-apparat normalment taħdem.",
+  'security.passkeys.codes':
+    'Mal-ewwel passkey tiegħek jiġu kodiċijiet tal-irkupru. Jekk titlef il-passkeys tiegħek, daħħal wieħed minnhom meta Sytue ID jitolbok tikkonferma li int. Ma jiftħux id-data kriptata tiegħek.',
+  'security.passkeys.codes.continue': 'Kompli',
   'plan.title': 'Pjan u ħażna',
   'plan.loading': 'Qed jitgħabba l-pjan tiegħek…',
   'plan.free': "Pjan b'xejn",

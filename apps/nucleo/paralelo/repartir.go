@@ -20,7 +20,20 @@ import (
 // sitio y elige después el error, por orden: el resultado no depende de qué núcleo acabe
 // antes.
 func Repartir(n int, f func(i int)) {
-	if n <= 1 {
+	repartir(n, runtime.GOMAXPROCS(0), f)
+}
+
+// RepartirEnVuelo es Repartir para trabajo que ESPERA (una petición al almacén) y casi
+// no gasta CPU: tiene hasta enVuelo llamadas a la vez, haya los núcleos que haya. Con
+// Repartir, en la web (wasm, un solo núcleo) cada petición esperaba a que acabara la
+// anterior. Lo usa la lista de lo retenido de Mail para leer los metadatos de cada
+// envío que estaba en la cola del servidor al traspasar.
+func RepartirEnVuelo(n, enVuelo int, f func(i int)) {
+	repartir(n, max(1, enVuelo), f)
+}
+
+func repartir(n, trabajadores int, f func(i int)) {
+	if n <= 1 || trabajadores <= 1 {
 		for i := range n {
 			f(i)
 		}
@@ -28,7 +41,7 @@ func Repartir(n int, f func(i int)) {
 	}
 	trabajo := make(chan int)
 	var hechos sync.WaitGroup
-	for range min(n, runtime.GOMAXPROCS(0)) {
+	for range min(n, trabajadores) {
 		hechos.Go(func() {
 			for i := range trabajo {
 				f(i)

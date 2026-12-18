@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"git.sytue.eu/sytue/one/platform/pkg/events"
+	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/services/id/internal/store"
 )
 
@@ -204,6 +205,76 @@ func TestElRepartidorEntregaARoomsLoQueDejaElOutbox(t *testing.T) {
 	defer mu.Unlock()
 	if len(recibidas) != 3 {
 		t.Fatalf("Rooms recibió %d peticiones; una fila ilegible no tiene que llegarle", len(recibidas))
+	}
+}
+
+// Una revocación síncrona se lo dice a Rooms en una cabecera, para que deshaga lo
+// que marcó si Synapse falla; ninguna otra la lleva, tampoco lo que entrega el
+// outbox, que ya está decidido. Y el cuerpo sigue siendo el de siempre: un Rooms
+// anterior lo decodifica rechazando los campos que no conoce, y con uno de más
+// contestaría 400 a todas las revocaciones.
+//
+// VISTO EN ROJO (2026-12-13): sin marcar la petición en el guardián, «revocación
+// síncrona: cabecera = false; quiero true»; con la etiqueta `json:"sincrona"` en
+// vez de `json:"-"`, «revocación síncrona: el cuerpo lleva [sincrona], que un Rooms
+// anterior rechaza» y «la que entrega el outbox: cabecera = true; quiero false».
+func TestSoloLaRevocacionSincronaLlevaLaCabecera(t *testing.T) {
+	type vista struct {
+		sincrona bool
+		campos   []string
+	}
+	var mu sync.Mutex
+	var vistas []vista
+	rooms := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var cuerpo map[string]json.RawMessage
+		if err := json.NewDecoder(r.Body).Decode(&cuerpo); err != nil {
+			t.Errorf("cuerpo ilegible: %v", err)
+		}
+		var campos []string
+		for campo := range cuerpo {
+			if !slices.Contains([]string{"subject", "tenant", "status", "version"}, campo) {
+				campos = append(campos, campo)
+			}
+		}
+		mu.Lock()
+		vistas = append(vistas, vista{httpx.EsOrdenSincrona(r), campos})
+		mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer rooms.Close()
+	guard, err := RoomsAccessGuard(rooms.URL, "lifecycle-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sincrona := store.MatrixAccessChange{Subject: "subject", Status: "suspended", Version: 3, Sincrona: true}
+	// Aunque alguien encolara el cambio con la marca puesta, el outbox no la guarda.
+	ev, err := events.NewEvent(store.MatrixAccessChannel, store.MatrixAccessRevoked, "", sincrona)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, caso := range []struct {
+		nombre string
+		mandar func() error
+		quiero bool
+	}{
+		{"revocación síncrona", func() error { return guard.Apply(t.Context(), sincrona) }, true},
+		{"revocación de una baja propia", func() error {
+			return guard.Apply(t.Context(), store.MatrixAccessChange{Subject: "subject", Status: "suspended", Version: 4})
+		}, false},
+		{"la que entrega el outbox", func() error { return entregarAccesoMatrix(guard)(t.Context(), ev) }, false},
+	} {
+		if err := caso.mandar(); err != nil {
+			t.Fatalf("%s: %v", caso.nombre, err)
+		}
+		mu.Lock()
+		ultima := vistas[len(vistas)-1]
+		mu.Unlock()
+		if len(ultima.campos) != 0 {
+			t.Errorf("%s: el cuerpo lleva %v, que un Rooms anterior rechaza", caso.nombre, ultima.campos)
+		}
+		if ultima.sincrona != caso.quiero {
+			t.Errorf("%s: cabecera = %v; quiero %v", caso.nombre, ultima.sincrona, caso.quiero)
+		}
 	}
 }
 

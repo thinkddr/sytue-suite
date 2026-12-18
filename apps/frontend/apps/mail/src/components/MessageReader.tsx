@@ -93,6 +93,7 @@ import { atajoConMayus } from './hojaDeAtajos.js';
 import { origenExterno, type OrigenExterno } from './vistaExterna.js';
 import { usePrivateMailApi, type PrivateMailApi } from '../client/privateMailApi.js';
 import { claveDelMotivo, motivoDe, useDriveDeLaBoveda } from '../client/driveDeLaBoveda.js';
+import { avisoDeFallo } from '@sytue/shell/vault';
 import { PosponerMenu } from './PosponerMenu.js';
 import {
   ConfianzaImagenes,
@@ -1239,11 +1240,17 @@ function ThreadMessage({
       });
     } catch (error) {
       const clave = enBoveda ? claveDelMotivo(await motivoDe(error)) : null;
-      toast.notify({
-        tone: 'danger',
-        title: t('reader.saveToDriveFailed'),
-        description: clave ? t(clave) : t('reader.saveToDriveFailedDescription', { name: a.name }),
-      });
+      // Con el Drive de la bóveda, una fusión en curso no deja guardar (ni abrirlo, si
+      // la bóveda escribe su clave de firma): no es un fallo, se dice como la puerta.
+      toast.notify(
+        avisoDeFallo(enBoveda ? error : null, locale, {
+          tone: 'danger',
+          title: t('reader.saveToDriveFailed'),
+          description: clave
+            ? t(clave)
+            : t('reader.saveToDriveFailedDescription', { name: a.name }),
+        }),
+      );
     } finally {
       setSavingTo(null);
     }

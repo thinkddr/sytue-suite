@@ -255,6 +255,7 @@ export const ro: AppCatalog<typeof en> = {
   'files.loadMore': 'Încărcați mai multe',
   'files.loadMoreFailed': 'Nu s-au putut încărca mai multe fișiere.',
   'files.retry': 'Încercați din nou',
+  'files.waiting.hide': 'Ascunde',
   'files.refresh': 'Reîmprospătează',
   'files.cancel': 'Anulați',
   'files.create': 'Creați',

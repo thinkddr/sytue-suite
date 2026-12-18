@@ -553,7 +553,16 @@ export const de: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Datum und Uhrzeit',
   'compose.scheduleFuture': 'Wählen Sie ein Datum und eine Uhrzeit in der Zukunft',
   'compose.scheduled': 'Senden geplant',
+  'compose.sendAfterMerge':
+    'Die Organisation wird gerade zusammengeführt. Der Versand ist angefordert, und die Nachricht wird gesendet, sobald das abgeschlossen ist. Dieses Gerät versucht es weiter, solange Ihr Postfach geöffnet ist.',
+  'compose.scheduleAfterMerge':
+    'Die Organisation wird gerade zusammengeführt. Der Versand ist für diesen Zeitpunkt angefordert und wird geplant, sobald das abgeschlossen ist. Dieses Gerät versucht es weiter, solange Ihr Postfach geöffnet ist.',
   'compose.scheduleFailed': 'Das Senden konnte nicht geplant werden',
+  'compose.sendUnconfirmed': 'Der Versand konnte nicht bestätigt werden',
+  'compose.sendUnconfirmedBody':
+    'Möglicherweise ist die Nachricht schon gesendet worden. Wenn Sie es erneut versuchen, wird sie nicht zweimal gesendet.',
+  'compose.scheduleUnconfirmedBody':
+    'Möglicherweise ist der Versand schon geplant. Wenn Sie es erneut versuchen, wird er nicht zweimal geplant.',
 
   // --- Editor de texto enriquecido ----------------------------------------
   'editor.toolbar': 'Nachrichtenformatierung',
@@ -695,6 +704,8 @@ export const de: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Wird abgebrochen: Von hier aus wird sie nicht gesendet, und sie wird abgebrochen, sobald der Versandserver antwortet.',
   'scheduled.skippedNoVale': 'Kann von hier aus nicht gesendet werden.',
+  'scheduled.skippedSalio':
+    'Sie wurde gesendet, bevor der Versand abgebrochen werden konnte. Sie müssen sie nicht neu schreiben.',
   'scheduled.skippedDiscard': 'Aus der Liste entfernen',
   'scheduled.skippedDiscardError':
     'Konnte nicht aus der Liste entfernt werden. Versuchen Sie es später erneut.',
@@ -711,6 +722,18 @@ export const de: AppCatalog<typeof en> = {
     'Der Versand wurde bereits angefordert, hier oder auf einem anderen Gerät, und kann nicht erneut angefordert werden.',
   'scheduled.retainedError':
     'Die Nachricht konnte nicht gesendet werden. Versuchen Sie es später erneut.',
+  'scheduled.retainedNoLlego':
+    'Sie ist nicht angekommen, auch wenn sie unter „Gesendet“ steht, und wird nicht erneut versucht. Falls sie noch nötig ist, schreiben Sie sie neu.',
+  'scheduled.retainedDudoso':
+    'Es ist unklar, ob sie angekommen ist: Dass sie unter „Gesendet“ steht, heißt nicht, dass sie verschickt wurde. Fragen Sie im Zweifel nach, bevor Sie sie neu schreiben.',
+  'scheduled.retainedDiscardStarted':
+    'Der Versand wurde bereits angefordert, daher kann sie nicht entfernt werden. Wenn sie noch in der Liste oben steht, brechen Sie sie dort ab.',
+  'scheduled.retainedPending':
+    'Der Versand ist angefordert, konnte aber noch nicht bestätigt werden. Dieses Gerät versucht es weiter, solange Ihr Postfach geöffnet ist. Sie sehen die Nachricht in der Liste oben, wo Sie sie abbrechen können.',
+  'scheduled.retainedRemoved':
+    'Die Nachricht wurde auf einem anderen Gerät entfernt oder abgebrochen und wird nicht gesendet. Falls sie noch nötig ist, schreiben Sie sie neu.',
+  'scheduled.retainedRemovedDraft':
+    'Die Nachricht wurde auf einem anderen Gerät entfernt oder abgebrochen und wird nicht gesendet. Sie liegt in den Entwürfen, falls Sie sie noch brauchen.',
 
   // --- Etiquetas -------------------------------------------------------------
   'labels.title': 'Labels',

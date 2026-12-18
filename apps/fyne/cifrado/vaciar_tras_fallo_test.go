@@ -42,12 +42,12 @@ func TestConVaciarTrasFalloPideConfirmacionYVuelveAlAviso(t *testing.T) {
 	if !ok {
 		t.Fatal("vaciar no pidió confirmación")
 	}
-	var casilla *ui.Eleccion
+	var casillas []*ui.Eleccion
 	var peligro, atras *ui.Boton
 	for _, o := range confirmacion.Objects {
 		switch v := o.(type) {
 		case *ui.Eleccion:
-			casilla = v
+			casillas = append(casillas, v)
 		case *fyne.Container:
 			for _, b := range v.Objects {
 				if boton, ok := b.(*ui.Boton); ok && boton.Variante == ui.Peligro {
@@ -58,15 +58,14 @@ func TestConVaciarTrasFalloPideConfirmacionYVuelveAlAviso(t *testing.T) {
 			}
 		}
 	}
-	if casilla == nil || peligro == nil || atras == nil {
+	if len(casillas) == 0 || peligro == nil || atras == nil {
 		t.Fatal("la confirmación no tiene casilla, botón de peligro y «Atrás»")
 	}
 	peligro.Tapped(nil)
 	if vaciados != 0 {
 		t.Fatal("vació sin la casilla")
 	}
-	casilla.Marcada = true
-	casilla.AlCambiar(true)
+	marcar(casillas...)
 	peligro.Tapped(nil)
 	if vaciados != 1 {
 		t.Fatalf("con la casilla marcada no vació: vaciados = %d", vaciados)
@@ -87,6 +86,9 @@ func TestConVaciarTrasFalloPideConfirmacionYVuelveAlAviso(t *testing.T) {
 // VISTO EN ROJO (2026-12-06): «http.503: ofrece vaciar el Drive entero ante un fallo
 // que reintentar puede arreglar», y lo mismo con http.500, timeout, other, auth.login,
 // drive.import.foreign_epoch, drive.not_ready y resources.
+//
+// VISTO EN ROJO (2026-12-07), sin mirar ErrRootsConflict: «drive.conflict.roots: lo
+// guardado no cuadra y no ofrece vaciar».
 func TestConVaciarTrasFalloSoloSiReintentarNoLoArregla(t *testing.T) {
 	a := test.NewApp()
 	defer a.Quit()
@@ -100,6 +102,11 @@ func TestConVaciarTrasFalloSoloSiReintentarNoLoArregla(t *testing.T) {
 		{fmt.Errorf("catálogo: %w", privateDrive.ErrSource), true},
 		{&privateDrive.ImportError{Check: "receipt", Err: privateDrive.ErrConflict}, true},
 		{&privateDrive.ImportError{Check: "row_heads", Err: privateDrive.ErrConflict}, true},
+		// Dos raíces en lo guardado: ninguna revisión que resolver, y sin vaciar era un
+		// callejón (D15).
+		{fmt.Errorf("árbol: %w", privateDrive.ErrRootsConflict), true},
+		// Un conflicto de revisiones de un elemento se resuelve, no se vacía.
+		{privateDrive.ErrConflict, false},
 		{&api.Error{Status: 503}, false},
 		{&api.Error{Status: 500}, false},
 		{fmt.Errorf("refrescar: %w", context.DeadlineExceeded), false},
@@ -173,7 +180,10 @@ func textosDeConfirmacion(t *testing.T, o fyne.CanvasObject) (cuerpo, casilla st
 		case *widget.Label:
 			textos = append(textos, v.Text)
 		case *ui.Eleccion:
-			casilla = v.Etiqueta
+			// La primera: la de vaciar. En el Drive le sigue la de soltar la fuente.
+			if casilla == "" {
+				casilla = v.Etiqueta
+			}
 		}
 	}
 	if len(textos) < 2 || casilla == "" {
@@ -202,5 +212,87 @@ func TestDriveVaciarSigueConElTextoComun(t *testing.T) {
 	aviso, cuerpo, casilla := textosVaciarPuerta(t, "drive")
 	if aviso != "vault.failed" || cuerpo != "vault.emptyBody" || casilla != "vault.emptyUnderstood" {
 		t.Fatalf("la puerta del Drive no vacía con el texto común: aviso %q, cuerpo %q, casilla %q", aviso, cuerpo, casilla)
+	}
+}
+
+// casillasDeConfirmacion son las casillas de una confirmación de vaciar
+// (confirmacionVaciar), en orden, y su botón de peligro.
+func casillasDeConfirmacion(t *testing.T, o fyne.CanvasObject) ([]*ui.Eleccion, *ui.Boton) {
+	t.Helper()
+	confirmacion, ok := o.(*fyne.Container)
+	if !ok {
+		t.Fatalf("vaciar no pidió confirmación: %T", o)
+	}
+	var casillas []*ui.Eleccion
+	var peligro *ui.Boton
+	for _, o := range confirmacion.Objects {
+		switch v := o.(type) {
+		case *ui.Eleccion:
+			casillas = append(casillas, v)
+		case *fyne.Container:
+			for _, b := range v.Objects {
+				if boton, ok := b.(*ui.Boton); ok && boton.Variante == ui.Peligro {
+					peligro = boton
+				}
+			}
+		}
+	}
+	if len(casillas) == 0 || peligro == nil {
+		t.Fatal("la confirmación no tiene casilla ni botón de peligro")
+	}
+	return casillas, peligro
+}
+
+// marcar marca todas las casillas de una confirmación, como haría la persona.
+func marcar(casillas ...*ui.Eleccion) {
+	for _, c := range casillas {
+		c.Marcada = true
+		c.AlCambiar(true)
+	}
+}
+
+// Vaciar el Drive suelta la fuente: se vuelve a la copia del servidor de cuando pasó al
+// cifrado y se pierde lo escrito después, también lo que no era de Matrix. Como en la
+// web, la confirmación pide también la casilla de lo que se pierde al soltar
+// (`vault.releaseUnderstood`, D18); sin ella no se vacía. La de Mail, que no suelta
+// ninguna fuente, sigue con una.
+//
+// VISTO EN ROJO (2026-12-07): «la confirmación de vaciar el Drive pide ["vault.emptyUnderstood"],
+// quiero también "vault.releaseUnderstood"».
+func TestDriveVaciarPideLaCasillaDeSoltar(t *testing.T) {
+	a := test.NewApp()
+	defer a.Quit()
+	vaciados := 0
+	casillas, peligro := casillasDeConfirmacion(t, confirmacionVaciar(func(k string) string { return k }, "drive", func() { vaciados++ }, func() {}))
+	etiquetas := make([]string, 0, len(casillas))
+	for _, c := range casillas {
+		etiquetas = append(etiquetas, c.Etiqueta)
+	}
+	if len(casillas) != 2 || etiquetas[0] != "vault.emptyUnderstood" || etiquetas[1] != "vault.releaseUnderstood" {
+		t.Fatalf("la confirmación de vaciar el Drive pide %q, quiero también \"vault.releaseUnderstood\"", etiquetas)
+	}
+	// Una sola no basta, sea cual sea.
+	for _, una := range casillas {
+		for _, c := range casillas {
+			c.Marcada = false
+			c.AlCambiar(false)
+		}
+		marcar(una)
+		peligro.Tapped(nil)
+		if !peligro.Inerte || vaciados != 0 {
+			t.Fatalf("vació el Drive con una sola casilla (%s)", una.Etiqueta)
+		}
+	}
+	marcar(casillas...)
+	if peligro.Inerte {
+		t.Fatal("con las dos casillas no deja vaciar")
+	}
+	peligro.Tapped(nil)
+	if vaciados != 1 {
+		t.Fatalf("con las dos casillas no vació: %d", vaciados)
+	}
+	correo, _ := casillasDeConfirmacion(t, confirmacionVaciar(func(k string) string { return k }, "mail", func() {}, func() {}))
+	if len(correo) != 1 {
+		t.Fatalf("Mail no suelta ninguna fuente y pide %d casillas", len(correo))
 	}
 }

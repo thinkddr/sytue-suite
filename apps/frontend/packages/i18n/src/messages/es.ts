@@ -45,6 +45,7 @@ export const es: Catalog = {
   'vault.releaseSignIn':
     'Para confirmar que eres tú, Sytue ID te pedirá antes que vuelvas a iniciar sesión.',
   'vault.releaseFailed': 'No se ha podido volver a los datos del servidor. Inténtalo de nuevo.',
+  'vault.releaseMerging': 'Se está fusionando la organización. Inténtalo cuando termine.',
   'vault.retiredBody':
     'Los datos de esta app pasaron al cifrado desde una app de escritorio o del móvil, y las apps ya no usan ese cifrado. Para seguir, vuelve a la copia que guardó el servidor en ese momento. Todo lo que se escribió después, en cualquier dispositivo, se pierde y no se puede recuperar.',
   'vault.releaseElsewhere':
@@ -71,7 +72,12 @@ export const es: Catalog = {
   'vault.releaseNotice':
     'Los datos de esta app pasaron al cifrado desde una app de escritorio o del móvil, y las apps ya no usan ese cifrado. Lo que ves aquí es la copia que guardó el servidor en ese momento. Para poder cambiarla, vuelve a los datos del servidor.',
   'notifications.kind.security.storage.released': '{name} ha vuelto a tus datos del servidor',
+  'notifications.kind.security.storage.released_by_admin':
+    'La administración de una organización ha devuelto {name} a los datos del servidor',
   'vault.signInAgain': 'Volver a entrar en Sytue ID',
+  'vault.addPasskey': 'Añadir una passkey',
+  'vault.addPasskeyBody':
+    'Tu cuenta no tiene contraseña de Sytue: lo que abre tus datos cifrados es una passkey que lo admita. Añádela en el navegador; la de este dispositivo (huella, cara o bloqueo de pantalla) suele servir. Al terminar vuelves aquí y tus datos se abren.',
   'vault.empty': 'Vaciar los datos cifrados',
   'vault.emptyTitle': 'Vaciar los datos cifrados de esta app',
   'vault.emptyBody':
@@ -381,7 +387,7 @@ export const es: Catalog = {
   'account.signOutPending.body':
     'Notepads tiene notas que aún no se han subido en este equipo ({count}). Al cerrar sesión se borran de él.',
   'account.signOutPending.bodyMixed':
-    'Hay cambios en este equipo que aún no se han enviado ({count}): notas de Notepads, correos en cola o subidas. «Subir y cerrar sesión» solo envía las notas, y no puede mientras Notes pida volver a los datos del servidor: eso se hace antes en Notes. Lo demás se envía al abrir su app con conexión. Al descartar, se borra todo de este equipo.',
+    'Hay cambios en este equipo que aún no se han enviado ({count}): notas de Notepads, correos en cola o subidas. «Subir y cerrar sesión» solo envía las notas, y no puede mientras Notes pida volver a los datos del servidor: eso se hace antes en Notes. Lo demás se envía al abrir su app con conexión. Al descartar, esos cambios se borran de este equipo; los que guarde otra app pueden quedarse cifrados en ella hasta que vuelva a usarlos.',
   'account.signOutPending.upload': 'Subir y cerrar sesión',
   'account.signOutPending.discard': 'Descartar y cerrar sesión',
   'presence.online': 'En línea',

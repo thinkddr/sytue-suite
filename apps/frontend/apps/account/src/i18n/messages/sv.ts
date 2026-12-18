@@ -87,13 +87,25 @@ export const sv: AppCatalog<typeof en> = {
     'Det nya lösenordet uppfyller inte kraven. Titta i listan och försök igen.',
   'security.mfa.not_verified': 'Koden eller lösenordet är inte rätt.',
   'security.mfa.already_on':
-    'Tvåstegsverifiering är redan på. Stäng av den innan du konfigurerar den igen.',
+    'Autentiseringsappen är redan på. Stäng av den innan du konfigurerar den igen.',
   'security.mfa.code_wrong':
     'Den koden är inte rätt. Kontrollera klockan på enheten och försök igen.',
   'security.mfa.no_setup': 'Ingen konfiguration pågår. Börja om.',
-  'security.mfa.not_on': 'Tvåstegsverifiering är inte på.',
-  'security.passkeys.only_factor':
-    'Den här nyckeln är ditt enda sätt att slutföra tvåstegsverifieringen. Konfigurera en autentiseringsapp först, eller stäng av tvåstegsverifiering.',
+  'security.mfa.not_on': 'Autentiseringsappen är inte på.',
+  'security.session_expired': 'Din session har gått ut. Logga in igen för att fortsätta.',
+  'security.passkeys.only_way_in':
+    'Ditt konto har inget lösenord, så den här nyckeln är ditt enda sätt att logga in. Lägg till en nyckel till innan du tar bort den här.',
+  'security.mfa.required_by_org':
+    'Din organisation kräver tvåstegsverifiering, så du måste alltid ha ett sätt att slutföra den: autentiseringsappen eller en nyckel.',
+  'security.passkeys.last_unlocks':
+    'Om det är den här nyckeln som öppnar dina krypterade data slutar de att öppnas på enheter där de inte redan är öppna.',
+  'security.passkeys.remove_last_confirm':
+    'Du kan inte längre logga in med {name}. Det är din sista nyckel och du använder ingen autentiseringsapp, så tvåstegsverifieringen stängs av och lösenordet ensamt räcker igen för att öppna kontot.',
+  'security.mfa.passkeys_off_hint':
+    'Ta bort dina nycklar nedan för att stänga av den. Utan någon räcker lösenordet ensamt igen för att öppna kontot.',
+  'security.mfa.disable_app_title': 'Ta bort autentiseringsappen?',
+  'security.mfa.disable_warning_passkeys':
+    'Återställningskoderna slutar gälla. Tvåstegsverifieringen förblir på med dina nycklar. För åtgärder där du måste bekräfta att det är du, som att radera kontot, behöver du en nyckel som ber om pinkod, fingeravtryck eller ansikte.',
   'security.password.title': 'Lösenord',
   'security.password.warning': 'Om du byter det loggas du ut överallt, även här.',
   'security.password.current': 'Nuvarande lösenord',
@@ -112,6 +124,7 @@ export const sv: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Den här åtgärden kräver tvåstegsverifiering. Konfigurera den nedan och logga sedan in igen.',
   'security.mfa.on': 'På. Du ombeds ange en kod när du loggar in.',
+  'security.mfa.on_passkeys': 'På med dina nycklar. Du kan också konfigurera en autentiseringsapp.',
   'security.mfa.enable': 'Ställ in',
   'security.mfa.scan': 'Skanna det här med din autentiseringsapp.',
   'security.mfa.qr_alt': 'QR-kod för att konfigurera tvåstegsverifiering',
@@ -130,6 +143,8 @@ export const sv: AppCatalog<typeof en> = {
   'security.codes.saved': 'Jag har sparat dem',
   'security.codes.regenerate_confirm':
     'Dina nuvarande återställningskoder slutar fungera direkt, även de du har skrivit ut eller sparat.',
+  'security.codes.replaced':
+    'De ersätter återställningskoderna du redan hade: de tidigare slutar fungera, även de du har skrivit ut eller sparat.',
   'security.mfa.step.need': 'Innan du börjar',
   'security.mfa.step.need.heading': 'Det här behöver du',
   'security.mfa.step.need.desc':
@@ -197,6 +212,8 @@ export const sv: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Jag har kopierat det',
   'app_passwords.never_used': 'Aldrig använt',
   'app_passwords.last_used': 'Senast använt {date}',
+  'app_passwords.reautenticar':
+    'Det går bara att skapa ett applösenord inom fem minuter efter inloggningen. Logga in igen och försök en gång till.',
   'profile.apple': 'Ställ in Mail och Kalender på Apple-enheter',
   'profile.apple.hint': 'Laddar ned en konfigurationsprofil för iPhone, iPad och Mac.',
   'security.passkeys.hint':
@@ -212,6 +229,9 @@ export const sv: AppCatalog<typeof en> = {
     'Det går bara att lägga till eller ta bort en nyckel inom fem minuter efter inloggningen. Logga in igen och försök en gång till.',
   'security.passkeys.sin_prf':
     'Nyckeln har lagts till. Den fungerar för att logga in, men den kan inte öppna dina krypterade data: den här autentiseraren eller den här webbläsaren stöder det inte. Lägg till en annan; den på den här enheten brukar fungera.',
+  'security.passkeys.codes':
+    'Med din första nyckel följer återställningskoder. Om du tappar bort dina nycklar anger du en av dem när Sytue ID ber dig bekräfta att det är du. De låser inte upp dina krypterade data.',
+  'security.passkeys.codes.continue': 'Fortsätt',
   'plan.title': 'Plan och lagring',
   'plan.loading': 'Läser in din plan…',
   'plan.free': 'Gratisplan',

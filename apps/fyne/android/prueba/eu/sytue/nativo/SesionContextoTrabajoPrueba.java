@@ -33,6 +33,28 @@ public final class SesionContextoTrabajoPrueba {
         for (byte b : hash) { resultado.append(String.format("%02x", b & 0xff)); }
         return resultado.toString();
     }
+    /**
+     * De quién es un ámbito (SesionContextoTrabajo.ambitoDe), con la cabecera que escribió Go
+     * (storage.EncodeScopeHeader): el intermediario solo ofrece borrar el descarte de otra
+     * persona si su ámbito no es de quien está dentro. Si esto dijera siempre «es suyo», no
+     * se borraría nada en ningún aparato y ninguna otra prueba lo notaría; si dijera «no es
+     * suyo» ante algo que no puede leer, ofrecería borrar lo de quien está dentro.
+     *
+     * VISTO EN ROJO (2026-12-14), con el org.json de JSON-java en vez del de AOSP y solo los
+     * vectores ASCII: con ambitoDe devolviendo siempre true, «lo de otra persona cuenta como de
+     * bea, que está dentro, y no se borraría:
+     * v1.eyJ0ZW5hbnQiOiJhY21lIiwic3ViamVjdCI6ImFuYSIsInByb2R1Y3QiOiJtYWlsIn0»; y
+     * devolviendo false ante lo ilegible, «lo ilegible no cuenta como de quien está dentro».
+     */
+    private static void ambitoDeQuien(String cabecera, String sujeto, String reordenado) {
+        String deGo = new String(Base64.getUrlDecoder().decode(cabecera.substring(3)), StandardCharsets.UTF_8);
+        exigir(SesionContextoTrabajo.ambitoDe(deGo, sujeto), "el ámbito de Go no cuenta como de su sujeto: " + cabecera);
+        exigir(!SesionContextoTrabajo.ambitoDe(deGo, "bea"), "lo de otra persona cuenta como de bea, que está dentro, y no se borraría: " + cabecera);
+        exigir(!SesionContextoTrabajo.ambitoDe(deGo, sujeto + "x"), "un sujeto que empieza igual cuenta como el mismo: " + cabecera);
+        for (String ilegible : new String[] {"", "{", "[]", "{\"subject\":1}", deGo.substring(0, deGo.length() - 1), reordenado}) {
+            exigir(SesionContextoTrabajo.ambitoDe(ilegible, "bea"), "lo ilegible no cuenta como de quien está dentro");
+        }
+    }
     public static void main(String[] args) throws Exception {
         JSONArray casos = new JSONObject(Files.readString(Path.of(args[0]))).getJSONArray("cases");
         exigir(casos.length() >= 5, "missing cross-runtime vectors");
@@ -69,6 +91,7 @@ public final class SesionContextoTrabajoPrueba {
                 if (raw.contains("\\u003c")) {
                     rechaza(() -> SesionContextoTrabajo.verificarAmbito(raw.replace("\\u003c", "<"), tenant, sujeto, producto), "alternate HTML escape created a ledger");
                 }
+                ambitoDeQuien(v.getString("scope_header"), sujeto, reordered);
             }
         }
         for (String malo : new String[] {"\ud800", "\udc00", "\ud800x"}) {

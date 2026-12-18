@@ -28,8 +28,9 @@
  * otra.
  */
 import type { APIRoute } from 'astro';
-import { requireSession, serverEnv } from '@sytue/auth/server';
+import { requireSession, respuestaSinSesion, serverEnv } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../server/rechazo-de-la-guarda.js';
 import { platformFetch } from '../../../lib/platform.js';
 
 export const prerender = false;
@@ -76,10 +77,7 @@ function upstream(): { base: string; token: string } {
 async function proxy(ctx: Parameters<APIRoute>[0], method: string): Promise<Response> {
   const guard = await requireSession(getBff(), toBffContext(ctx));
   if (guard instanceof Response) {
-    return json(
-      { error: guard.status === 403 ? 'forbidden' : 'unauthenticated' },
-      guard.status === 403 ? 403 : 401,
-    );
+    return rechazoDeLaGuarda(guard);
   }
   const path = String(ctx.params.path ?? '');
   if (!rutaPermitida(path)) return json({ error: 'not_found' }, 404);
@@ -89,7 +87,14 @@ async function proxy(ctx: Parameters<APIRoute>[0], method: string): Promise<Resp
   // guardia que el resto, así que su respuesta ES la respuesta.
   const quien = await platformFetch<unknown>(guard.session, '/usage', { method: 'GET' });
   if (!quien.ok) {
-    return json({ error: 'forbidden' }, quien.status === 401 ? 401 : 403);
+    // Tres respuestas, porque se arreglan de tres maneras. Un 401 de Sytue ID es el token
+    // rechazado (revocado al cerrar sesión en todos los dispositivos, aunque la cookie de
+    // la consola siga viva): una sesión caída, con el 401 de la suite (D25) y no con
+    // `forbidden`, que `esSesionCaida` no lee como tal. El 403 es que no administra la
+    // plataforma. Lo demás (Sytue ID caído, que `platformFetch` da como 503) no es un «no».
+    if (quien.status === 401) return respuestaSinSesion();
+    if (quien.status === 403) return json({ error: 'forbidden' }, 403);
+    return json({ error: 'upstream' }, 502);
   }
 
   const { base, token } = upstream();

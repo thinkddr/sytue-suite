@@ -397,10 +397,8 @@ func TestMoveAndConcurrentGroupingRemainInOneNotebook(t *testing.T) {
 				t.Fatal("child lost its parent")
 			}
 		}
-	} else {
-		if len(old) != 1 || old[0].ID != child.ID || old[0].GroupID != nil || len(next) != 1 || next[0].ID != parent.ID {
-			t.Fatal("stale grouping changed tree", old, next)
-		}
+	} else if len(old) != 1 || old[0].ID != child.ID || old[0].GroupID != nil || len(next) != 1 || next[0].ID != parent.ID {
+		t.Fatal("stale grouping changed tree", old, next)
 	}
 }
 

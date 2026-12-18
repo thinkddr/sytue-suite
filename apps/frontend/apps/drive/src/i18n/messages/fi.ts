@@ -245,6 +245,7 @@ export const fi: AppCatalog<typeof en> = {
   'files.loadMore': 'Lataa lisää',
   'files.loadMoreFailed': 'Enempää tiedostoja ei voitu ladata.',
   'files.retry': 'Yritä uudelleen',
+  'files.waiting.hide': 'Piilota',
   'files.refresh': 'Päivitä',
   'files.cancel': 'Peruuta',
   'files.create': 'Luo',

@@ -44,6 +44,7 @@ export const nb: Catalog = {
     'Jeg forstår at alt som ble skrevet etter overgangen til kryptering, går tapt',
   'vault.releaseSignIn': 'For å bekrefte at det er deg, ber Sytue ID deg først logge inn på nytt.',
   'vault.releaseFailed': 'Kunne ikke gå tilbake til serverdataene. Prøv igjen.',
+  'vault.releaseMerging': 'Organisasjonen slås sammen nå. Prøv igjen når sammenslåingen er ferdig.',
   'vault.retiredBody':
     'Dataene i denne appen ble kryptert fra en datamaskin- eller mobilapp, og appene bruker ikke lenger den krypteringen. For å fortsette går du tilbake til kopien serveren tok vare på akkurat da. Alt som ble skrevet etterpå, på hvilken som helst enhet, går tapt og kan ikke gjenopprettes.',
   'vault.releaseElsewhere':
@@ -72,7 +73,12 @@ export const nb: Catalog = {
     'Dataene i denne appen ble kryptert fra en datamaskin- eller mobilapp, og appene bruker ikke lenger den krypteringen. Det du ser her, er kopien serveren tok vare på akkurat da. For å kunne endre den må du gå tilbake til serverdataene.',
   'notifications.kind.security.storage.released':
     '{name} har gått tilbake til dataene dine på serveren',
+  'notifications.kind.security.storage.released_by_admin':
+    'Administrasjonen i en organisasjon har flyttet {name} tilbake til dataene på serveren',
   'vault.signInAgain': 'Logg på Sytue ID igjen',
+  'vault.addPasskey': 'Legg til en passnøkkel',
+  'vault.addPasskeyBody':
+    'Kontoen din har ikke noe Sytue-passord: Det som åpner de krypterte dataene dine, er en passnøkkel som støtter det. Legg den til i nettleseren; den på denne enheten (fingeravtrykk, ansikt eller skjermlås) fungerer som regel. Når du er ferdig, kommer du tilbake hit, og dataene dine åpnes.',
   'vault.empty': 'Tøm krypterte data',
   'vault.emptyTitle': 'Tøm denne appens krypterte data',
   'vault.emptyBody':
@@ -369,7 +375,7 @@ export const nb: Catalog = {
   'account.signOutPending.body':
     'Notepads har notater på denne enheten som ikke er lastet opp ennå ({count}). Når du logger ut, slettes de fra den.',
   'account.signOutPending.bodyMixed':
-    'Det finnes endringer på denne enheten som ikke er sendt ennå ({count}): notater fra Notepads, e-poster i kø eller opplastinger. «Last opp og logg ut» sender bare notatene og kan ikke det så lenge Notes ber om å gå tilbake til serverdataene: det må gjøres i Notes først. Resten sendes når appen dens åpnes med tilkobling. Forkastes de, slettes alt fra denne enheten.',
+    'Det finnes endringer på denne enheten som ikke er sendt ennå ({count}): notater fra Notepads, e-poster i kø eller opplastinger. «Last opp og logg ut» sender bare notatene og kan ikke det så lenge Notes ber om å gå tilbake til serverdataene: det må gjøres i Notes først. Resten sendes når appen dens åpnes med tilkobling. Forkastes de, slettes endringene fra denne enheten; de en annen app lagrer, kan bli liggende kryptert i den til den appen bruker dem igjen.',
   'account.signOutPending.upload': 'Last opp og logg ut',
   'account.signOutPending.discard': 'Forkast og logg ut',
   'presence.online': 'Pålogget',

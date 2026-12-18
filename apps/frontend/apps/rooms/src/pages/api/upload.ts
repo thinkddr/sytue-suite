@@ -13,6 +13,7 @@
 import type { APIRoute } from 'astro';
 import { getApiSession } from '../../lib/session.js';
 import { DriveClient, bearer, upstreamStatus } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import {
   driveBaseUrl,
   driveRootFolderId,
@@ -38,7 +39,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const url = new URL(ctx.request.url);
   const name = (url.searchParams.get('name') ?? '').trim() || 'archivo';
@@ -101,7 +102,7 @@ export const POST: APIRoute = async (ctx) => {
  * aplica los permisos del tenant y usuario; el cliente pasa solo su archivo nuevo. */
 export const DELETE: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const fileId = ctx.url.searchParams.get('fileId') ?? '';
   if (!UUID_RE.test(fileId)) return json({ error: 'bad_file' }, 400);
   try {

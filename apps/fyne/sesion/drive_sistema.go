@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
@@ -34,29 +35,63 @@ func (e estadoDriveSistema) dentro() bool {
 // controladorDriveSistema serializa el cambio de cuenta con la retirada anterior.
 // No sondea ni inicia nuevas peticiones mientras no cambie la sesión/preferencia.
 type controladorDriveSistema struct {
-	leer            func() estadoDriveSistema
-	conectar        func(context.Context, estadoDriveSistema) error
-	retirar         func(context.Context, estadoDriveSistema) error
-	inicio          func(estadoDriveSistema) error
-	conservada      func(estadoDriveSistema) bool
+	leer       func() estadoDriveSistema
+	conectar   func(context.Context, estadoDriveSistema) error
+	retirar    func(context.Context, estadoDriveSistema) error
+	inicio     func(estadoDriveSistema) error
+	conservada func(estadoDriveSistema) bool
+	// entrada es cuántos inicios de sesión ha completado la suite en este proceso
+	// (compartida.entradas); nil, siempre el mismo. Es lo que dice si tiene sentido
+	// repetir tras app_password_reauth (ver pideEntrar).
+	entrada func() uint64
+	// avisar se llama, fuera del cerrojo, cuando cambia pideEntrar: la interfaz
+	// enseña u oculta «Volver a entrar».
+	avisar          func()
 	mu              sync.Mutex
 	anterior        estadoDriveSistema
 	iniciado, hecho bool
 	cancelar        context.CancelFunc
 	termino         chan struct{}
+	// pideEntrar: Sytue ID contestó app_password_reauth al crear la contraseña de
+	// aplicación de este equipo (api.PideVolverAEntrar), en el inicio de sesión
+	// número entradaDelAviso. Hasta que haya otro, repetir da el mismo 403: no se
+	// repite al volver al primer plano, y la interfaz ofrece volver a entrar
+	// (Suite.DriveEnSistemaPideVolverAEntrar). Atómico para leerlo sin el cerrojo
+	// desde la interfaz, que tiene el suyo.
+	pideEntrar      atomic.Bool
+	entradaDelAviso uint64
+}
+
+func (c *controladorDriveSistema) numeroDeEntrada() uint64 {
+	if c.entrada == nil {
+		return 0
+	}
+	return c.entrada()
+}
+
+// ponerPideEntrar cambia pideEntrar y dice si ha cambiado, para avisar fuera del
+// cerrojo.
+func (c *controladorDriveSistema) ponerPideEntrar(pide bool) bool {
+	return c.pideEntrar.Swap(pide) != pide
+}
+
+func (c *controladorDriveSistema) avisarSi(cambio bool) {
+	if cambio && c.avisar != nil {
+		c.avisar()
+	}
 }
 
 func (c *controladorDriveSistema) seguir(ctx context.Context) {
+	cambio := false
+	defer func() { c.avisarSi(cambio) }()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	// Se lee AHORA: dos notificaciones de UI pueden llegar a estas goroutines
 	// en distinto orden; ninguna lleva consigo una identidad que ya haya salido.
 	e := c.leer()
 	if c.iniciado && e == c.anterior {
-		if c.cancelar != nil {
-			return
-		}
-		if c.hecho && (c.conservada == nil || c.conservada(e)) {
+		var atendido bool
+		if atendido, cambio = c.yaAtendido(e); atendido {
 			return
 		}
 	}
@@ -73,6 +108,8 @@ func (c *controladorDriveSistema) seguir(ctx context.Context) {
 	vieja := c.anterior
 	c.anterior, c.iniciado, c.hecho = e, true, false
 	if !e.dentro() {
+		// Sin sesión no hay a quién pedirle que vuelva a entrar.
+		cambio = c.ponerPideEntrar(false)
 		plazo, parar := context.WithTimeout(ctx, time.Minute)
 		defer parar()
 		if err := c.retirar(plazo, vieja); err != nil && !errors.Is(err, documentos.ErrNoDisponible) {
@@ -85,20 +122,64 @@ func (c *controladorDriveSistema) seguir(ctx context.Context) {
 	vida, cancelar := context.WithCancel(ctx)
 	termino := make(chan struct{})
 	c.cancelar, c.termino = cancelar, termino
-	go func() {
-		err := c.conectar(vida, e)
-		close(termino) // antes del mutex: seguir espera con el cerrojo cogido
-		c.mu.Lock()
-		if c.termino == termino {
-			c.cancelar, c.termino = nil, nil
-			c.hecho = err == nil
+	// La entrada se fija ANTES de intentarlo: si la persona vuelve a entrar mientras
+	// tanto, el 403 de este intento no puede tapar ese inicio de sesión nuevo.
+	go c.intentar(vida, cancelar, termino, e, c.numeroDeEntrada())
+}
+
+// yaAtendido dice, con el cerrojo cogido y la misma identidad que la vez anterior,
+// si no hay nada que hacer: hay un intento en marcha, ya está conectado, o espera a
+// que la persona vuelva a entrar. `cambio` es si ha cambiado pideEntrar.
+func (c *controladorDriveSistema) yaAtendido(e estadoDriveSistema) (atendido, cambio bool) {
+	switch {
+	case c.cancelar != nil:
+		return true, false
+	case c.hecho && (c.conservada == nil || c.conservada(e)):
+		return true, false
+	case c.pideEntrar.Load() && c.numeroDeEntrada() == c.entradaDelAviso:
+		// Sytue ID ya dijo que falta volver a identificarse y nadie ha vuelto a
+		// entrar: repetir daría el mismo 403 en cada vuelta al primer plano. Lo
+		// único que cambia sin entrar es que otra app de la suite (en Linux hay
+		// una por app abierta) haya vuelto a entrar y montado la credencial.
+		if c.conservada != nil && c.conservada(e) {
+			c.hecho = true
+			return true, c.ponerPideEntrar(false)
 		}
-		c.mu.Unlock()
-		cancelar()
-		if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, documentos.ErrNoDisponible) && !errors.Is(err, nube.ErrNoDisponible) {
-			slog.Warn("sesion: Drive no se ha podido conectar al sistema", "error", err)
+		return true, false
+	}
+	return false, false
+}
+
+// intentar conecta Drive en el sistema para `e` y apunta el resultado si sigue
+// siendo el intento en curso. `entrada` es el inicio de sesión con el que se
+// intentó: un app_password_reauth vale hasta que haya otro.
+func (c *controladorDriveSistema) intentar(vida context.Context, cancelar context.CancelFunc, termino chan struct{}, e estadoDriveSistema, entrada uint64) {
+	err := c.conectar(vida, e)
+	close(termino) // antes del mutex: seguir espera con el cerrojo cogido
+	pide := api.PideVolverAEntrar(err)
+	cambio := false
+	c.mu.Lock()
+	if c.termino == termino {
+		c.cancelar, c.termino = nil, nil
+		c.hecho = err == nil
+		if pide {
+			c.entradaDelAviso = entrada
 		}
-	}()
+		if err == nil || pide {
+			// Otro fallo (la red) no dice nada de la identificación: el aviso
+			// que hubiera se queda como estaba.
+			cambio = c.ponerPideEntrar(pide)
+		}
+	}
+	c.mu.Unlock()
+	cancelar()
+	c.avisarSi(cambio)
+	switch {
+	case pide:
+		slog.Info("sesion: Drive en el sistema espera a que la persona vuelva a entrar en Sytue ID")
+	case err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, documentos.ErrNoDisponible) && !errors.Is(err, nube.ErrNoDisponible):
+		slog.Warn("sesion: Drive no se ha podido conectar al sistema", "error", err)
+	}
 }
 
 func (s *Suite) iniciarDriveSistemaNoApple(ctx context.Context) {
@@ -123,6 +204,8 @@ func (s *Suite) iniciarDriveSistemaNoApple(ctx context.Context) {
 		leer:     func() estadoDriveSistema { return estadoDriveSistema{s.Sesion.SnapshotIdentity(), s.DriveEnSistema()} },
 		conectar: s.conectarDriveSistema,
 		inicio:   s.inicioDriveSistema,
+		entrada:  s.entradas.Load,
+		avisar:   s.avisar,
 		conservada: func(e estadoDriveSistema) bool {
 			if !e.dentro() || runtime.GOOS == "windows" {
 				return true
@@ -152,9 +235,26 @@ func (s *Suite) iniciarDriveSistemaNoApple(ctx context.Context) {
 			return nil
 		},
 	}
+	s.driveSistema.Store(c)
 	s.AlCambiar(func(Estado) { go c.seguir(ctx) })
 	s.AlVolver(func() { go c.seguir(ctx) })
 	go c.seguir(ctx)
+}
+
+// DriveEnSistemaPideVolverAEntrar dice si «Drive en el sistema» está esperando a que
+// la persona vuelva a identificarse en Sytue ID: para crear la contraseña de
+// aplicación de este equipo (el proveedor de Android y GVfs entran con ella), Sytue
+// ID pide una identificación de hace menos de cinco minutos (D21), y la sesión con
+// la que entró la app es más vieja —lo normal si reutilizó la sesión que el
+// navegador abrió hace días—. No es un fallo ni se arregla solo: la interfaz ofrece
+// «Volver a entrar» (Reidentificar) y, al volver, Drive se conecta sin más. Se avisa
+// por AlCambiar cuando cambia.
+//
+// Con la credencial ya guardada no pasa: solo se crea la primera vez en este equipo,
+// al cambiar de cuenta u organización o si se revocó en «Mi cuenta».
+func (s *Suite) DriveEnSistemaPideVolverAEntrar() bool {
+	c := s.driveSistema.Load()
+	return c != nil && c.pideEntrar.Load()
 }
 
 func identidadDocumentos(i auth.IdentitySnapshot, cuenta string) documentos.Identidad {

@@ -95,6 +95,9 @@ export const en = {
     'The account is closed at once with no way back and its sign-in methods are deleted. Within minutes its profile is anonymised and what other services keep about the person is deleted. What the person created for the organisation (mailbox, files, events) stays with the organisation.',
   'privacidad.supresion.confirmar': 'Type {correo} to confirm',
   'privacidad.supresion.iniciada': 'Erasure started. It completes within minutes.',
+  'privacidad.supresion.roomsPendiente': 'Erasure started. Rooms has not confirmed yet.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'The person’s Rooms sessions stay open until Rooms is back; then they are closed and the erasure completes. When access has to be cut at once, suspend the account before erasing it.',
   'privacidad.supresion.enCurso': 'The erasure is running.',
   'privacidad.supresion.hecha': 'The account has been erased.',
   'privacidad.supresion.sinCuenta':

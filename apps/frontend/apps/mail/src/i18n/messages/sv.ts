@@ -506,7 +506,16 @@ export const sv: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Datum och tid',
   'compose.scheduleFuture': 'Välj ett datum och en tid framåt i tiden',
   'compose.scheduled': 'Sändningen har schemalagts',
+  'compose.sendAfterMerge':
+    'Organisationen slås ihop just nu. Det har begärts att meddelandet skickas, och det går iväg när sammanslagningen är klar. Den här enheten fortsätter att försöka så länge du har din e-post öppen.',
+  'compose.scheduleAfterMerge':
+    'Organisationen slås ihop just nu. Det har begärts att meddelandet skickas vid den tiden, och det schemaläggs när sammanslagningen är klar. Den här enheten fortsätter att försöka så länge du har din e-post öppen.',
   'compose.scheduleFailed': 'Sändningen kunde inte schemaläggas',
+  'compose.sendUnconfirmed': 'Det gick inte att bekräfta sändningen',
+  'compose.sendUnconfirmedBody':
+    'Meddelandet kan redan ha skickats. Om du försöker igen skickas det inte två gånger.',
+  'compose.scheduleUnconfirmedBody':
+    'Sändningen kan redan vara schemalagd. Om du försöker igen schemaläggs den inte två gånger.',
   'editor.toolbar': 'Formatering av meddelandet',
   'editor.rule': 'Vågrät linje',
   'editor.image': 'Infoga bild',
@@ -631,6 +640,8 @@ export const sv: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Avbryts: det skickas inte härifrån, och det avbryts så snart sändningsservern svarar.',
   'scheduled.skippedNoVale': 'Kan inte skickas härifrån.',
+  'scheduled.skippedSalio':
+    'Det skickades innan det kunde avbrytas. Du behöver inte skriva det igen.',
   'scheduled.skippedDiscard': 'Ta bort från listan',
   'scheduled.skippedDiscardError': 'Det gick inte att ta bort från listan. Försök igen senare.',
   'scheduled.skippedNotice': 'Det finns sändningar att kontrollera i Schemalagda sändningar.',
@@ -645,6 +656,18 @@ export const sv: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'Det har redan begärts att det skickas, härifrån eller från en annan enhet, och det kan inte begäras igen.',
   'scheduled.retainedError': 'Det gick inte att skicka. Försök igen senare.',
+  'scheduled.retainedNoLlego':
+    'Det nådde inte mottagarna, även om det ligger i skickad e-post, och det försöks inte igen. Om det fortfarande behövs, skriv det igen.',
+  'scheduled.retainedDudoso':
+    'Det är okänt om det nådde fram: att det ligger i skickad e-post betyder inte att det skickades. Fråga mottagarna vid behov innan du skriver det igen.',
+  'scheduled.retainedDiscardStarted':
+    'Det har redan begärts att det skickas, så det kan inte tas bort. Om det fortfarande står i listan ovan, avbryt det där.',
+  'scheduled.retainedPending':
+    'Det har begärts att det skickas, men det har ännu inte kunnat bekräftas. Den här enheten fortsätter att försöka så länge du har din e-post öppen. Du ser det i listan ovan, där du kan avbryta det.',
+  'scheduled.retainedRemoved':
+    'Det togs bort eller avbröts på en annan enhet och skickas inte. Om det fortfarande behövs, skriv det igen.',
+  'scheduled.retainedRemovedDraft':
+    'Det togs bort eller avbröts på en annan enhet och skickas inte. Det ligger i Utkast om du fortfarande behöver det.',
   'labels.title': 'Etiketter',
   'labels.whatTitle': 'Vad en etikett är',
   'labels.whatBody':

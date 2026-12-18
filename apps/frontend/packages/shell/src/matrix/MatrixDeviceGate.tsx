@@ -24,6 +24,7 @@ import {
   type MatrixRecoveryUI,
   type MatrixSessionAdapter,
 } from '@sytue/offline/matrix';
+import { buildSignInUrl } from './entrar-para-desbloquear.js';
 
 /** Like `closing.finally(() => client.closeAndDrain())`: the drain always runs and is
  * awaited, and its rejection wins over the close outcome, exactly as `finally` does. */
@@ -726,8 +727,12 @@ export function MatrixDeviceGate({
             onClick={() => {
               const custody = host.custody ?? host.session.custody;
               if (!custody) return;
+              // La URL la arma `rutaDeLogin`, como la de la bóveda; la custodia solo
+              // dice desde qué app (su `base`).
               window.location.assign(
-                custody.signInURL(window.location.pathname + window.location.search, signIn.older),
+                buildSignInUrl(custody.base, window.location.pathname + window.location.search, {
+                  legado: signIn.older,
+                }),
               );
             }}
           >

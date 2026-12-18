@@ -27,8 +27,10 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/auditlog"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
+	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 	"git.sytue.eu/sytue/one/platform/pkg/log"
 	"git.sytue.eu/sytue/one/platform/pkg/peticiones"
+	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/services/drive/internal/config"
 	"git.sytue.eu/sytue/one/services/drive/internal/domain"
 	"git.sytue.eu/sytue/one/services/drive/internal/service"
@@ -139,7 +141,11 @@ type Handlers struct {
 	cipher    cipherBlobService
 	pqVault   pqVaultService
 	migration privateStorageService
-	cfg       config.Config
+	// avisar deja en la campana de la persona el aviso de que su Drive ha vuelto a
+	// los datos del servidor, cuando vaciar la bóveda suelta la fuente (D17). Nil no
+	// avisa.
+	avisar func(context.Context, hubnotify.Notification) error
+	cfg    config.Config
 	// wopi acuña los tokens de acceso del host WOPI. Nil ⇒ el endpoint de acuñación
 	// responde 404, igual que si el protocolo no existiera (sin WOPI_KEY no se monta).
 	wopi *wopi.Minter
@@ -166,6 +172,15 @@ var _ driveService = (*service.Service)(nil)
 func toAPIError(err error) error {
 	if err == nil {
 		return nil
+	}
+	// Una fusión tiene cerrada la organización (la valla de admisión de ámbitos): la
+	// rechaza cualquier escritura en la bóveda —registros de cualquier producto, alta
+	// o vaciado de claves, la marca de copia— y el paso de la fuente fuera de legacy.
+	// No ha cambiado nada y basta con esperar; antes salía como un 500 genérico. El
+	// mismo 503 que soltar: las puertas de la bóveda lo enseñan como «se está
+	// fusionando» (httpx.ErrPrivateStorageAdmissionClosed dice dónde).
+	if pg.IsPrivateStorageAdmissionClosed(err) {
+		return httpx.ErrPrivateStorageAdmissionClosed.Wrap(err)
 	}
 	if translated := privateStorageAPIError(err); translated != nil {
 		return translated

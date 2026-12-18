@@ -10,6 +10,7 @@
  * peor para un calendario grande y no aporta nada aquí.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { CALENDAR_BASE_URL, fallo, forwardError, json } from '../../lib/caldav.js';
 
@@ -17,7 +18,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const id = ctx.url.searchParams.get('id');
   if (!id) return json({ error: 'missing_id' }, 400);

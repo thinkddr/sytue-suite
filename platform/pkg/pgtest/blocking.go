@@ -25,6 +25,24 @@ func WaitBlocked(ctx context.Context, t testing.TB, q pg.Querier, blocked, block
 	}
 }
 
+// EsperarBloqueadaPor es WaitBlocked para cuando solo se conoce quién retiene el
+// cerrojo: espera a que alguna sesión quede esperando uno de `blocker` y devuelve
+// su pid. Sirve cuando la sesión que se bloquea es la de un método que toma su
+// conexión del pool sin exponerla, como los del store de un servicio; con su pid,
+// WaitBlocked o esta misma pueden seguir la cadena. Falla el test si vence ctx.
+func EsperarBloqueadaPor(ctx context.Context, t testing.TB, q pg.Querier, blocker int32) int32 {
+	t.Helper()
+	const bloqueada = `FROM pg_stat_activity WHERE $1::integer=ANY(pg_blocking_pids(pid))`
+	if _, err := esperarCerrojo(ctx, q, nil, `SELECT EXISTS(SELECT 1 `+bloqueada+`)`, blocker); err != nil {
+		t.Fatal("expected a session waiting on a lock of ", blocker, ": ", err)
+	}
+	var pid int32
+	if err := q.QueryRow(ctx, `SELECT pid `+bloqueada+` ORDER BY pid LIMIT 1`, blocker).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	return pid
+}
+
 // EsperarUnBloqueo es WaitBlocked para cuando no se conocen los pid: espera a
 // que alguna sesión de la base de q quede esperando un cerrojo que retiene otra.
 // Sirve desde un gancho que no recibe la conexión, como el guardián de acceso

@@ -95,12 +95,24 @@ export const en = {
     'The new password doesn’t meet the requirements. Check the list and try again.',
   'security.mfa.not_verified': 'The code or the password isn’t correct.',
   'security.mfa.already_on':
-    'Two-step verification is already on. Turn it off before setting it up again.',
+    'The authenticator app is already on. Turn it off before setting it up again.',
   'security.mfa.code_wrong': 'That code isn’t correct. Check your device’s clock and try again.',
   'security.mfa.no_setup': 'There’s no setup in progress. Start again.',
-  'security.mfa.not_on': 'Two-step verification isn’t on.',
-  'security.passkeys.only_factor':
-    'This passkey is your only way to complete two-step verification. Set up an authenticator app first, or turn two-step verification off.',
+  'security.mfa.not_on': 'The authenticator app isn’t on.',
+  'security.session_expired': 'Your session has ended. Sign in again to continue.',
+  'security.passkeys.only_way_in':
+    'Your account has no password, so this passkey is your only way to sign in. Add another passkey before removing this one.',
+  'security.mfa.required_by_org':
+    'Your organization requires two-step verification, so you must always keep a way to complete it: an authenticator app or a passkey.',
+  'security.passkeys.last_unlocks':
+    'If this passkey is what opens your encrypted data, that data will stop opening on devices where it isn’t open already.',
+  'security.passkeys.remove_last_confirm':
+    'You will no longer be able to sign in with {name}. It’s your last passkey and you don’t use an authenticator app, so two-step verification will be turned off and your password alone will open the account again.',
+  'security.mfa.passkeys_off_hint':
+    'To turn it off, remove your passkeys below. With none left, your password alone will open the account again.',
+  'security.mfa.disable_app_title': 'Remove the authenticator app?',
+  'security.mfa.disable_warning_passkeys':
+    'Your recovery codes will stop working. Two-step verification stays on with your passkeys. For actions that ask you to confirm it’s you, such as deleting the account, you’ll need a passkey that asks for a PIN, fingerprint or face.',
   'security.password.title': 'Password',
   'security.password.warning': 'Changing it signs you out everywhere, including here.',
   'security.password.current': 'Current password',
@@ -122,6 +134,7 @@ export const en = {
   'security.mfa.required':
     'This action requires two-step verification. Set it up below, then sign in again.',
   'security.mfa.on': 'On. You are asked for a code when you sign in.',
+  'security.mfa.on_passkeys': 'On with your passkeys. You can also set up an authenticator app.',
   'security.mfa.enable': 'Set up',
   'security.mfa.scan': 'Scan this with your authenticator app.',
   'security.mfa.qr_alt': 'QR code for two-step verification setup',
@@ -139,6 +152,10 @@ export const en = {
   'security.codes.saved': 'I have saved them',
   'security.codes.regenerate_confirm':
     'Your current recovery codes will stop working straight away, including any you have printed or saved.',
+  // D4: el TOTP activado después de la primera passkey de una cuenta SSO sustituye
+  // sus códigos; el asistente lo dice (DosPasosWizard, replaced_recovery_codes).
+  'security.codes.replaced':
+    'These replace the recovery codes you already had: the previous ones no longer work, including any you have printed or saved.',
   'security.mfa.step.need': 'Before you start',
   'security.mfa.step.need.heading': 'What you need',
   'security.mfa.step.need.desc':
@@ -212,6 +229,8 @@ export const en = {
   'app_passwords.saved': 'I have copied it',
   'app_passwords.never_used': 'Never used',
   'app_passwords.last_used': 'Last used {date}',
+  'app_passwords.reautenticar':
+    'Creating an app password is only possible within five minutes of signing in. Sign in again and try once more.',
 
   // --- Perfil de configuración de Apple ---
   'profile.apple': 'Set up Mail and Calendar on Apple devices',
@@ -233,6 +252,10 @@ export const en = {
   // no abrirá los datos cifrados. Se dice en vez de dar el alta por buena sin más.
   'security.passkeys.sin_prf':
     'Passkey added. It works for signing in, but it cannot open your encrypted data: this authenticator or this browser does not support it. Add another one; the one on this device usually works.',
+  // D4: los códigos de la primera passkey de una cuenta SSO (SeguridadCard).
+  'security.passkeys.codes':
+    'Your first passkey comes with recovery codes. If you lose your passkeys, enter one of them when Sytue ID asks you to confirm it’s you. They don’t unlock your encrypted data.',
+  'security.passkeys.codes.continue': 'Continue',
 
   // --- Plan y almacenamiento (cuentas personales) ---
   'plan.title': 'Plan and storage',

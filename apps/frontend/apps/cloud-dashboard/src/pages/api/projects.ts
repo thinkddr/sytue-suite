@@ -13,6 +13,7 @@
  * nunca se persiste ni se vuelve a servir desde el listado.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../lib/auth.js';
 import { createProject, loadProjects, httpErrorInfo } from '../../lib/cloud.js';
 
@@ -26,14 +27,14 @@ const ROOT_DIR_RE = /^(?!.*\.\.)[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const { live, data } = await loadProjects(session);
   return json({ live, projects: data });
 };
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let body: {
     slug?: unknown;

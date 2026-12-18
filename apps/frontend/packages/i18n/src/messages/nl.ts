@@ -46,6 +46,8 @@ export const nl: Catalog = {
   'vault.releaseSignIn':
     'Om te bevestigen dat jij het bent, vraagt Sytue ID je eerst opnieuw in te loggen.',
   'vault.releaseFailed': 'Teruggaan naar de servergegevens is niet gelukt. Probeer het opnieuw.',
+  'vault.releaseMerging':
+    'De organisatie wordt samengevoegd. Probeer het opnieuw zodra het samenvoegen klaar is.',
   'vault.retiredBody':
     'De gegevens van deze app zijn vanuit een desktop- of mobiele app versleuteld, en de apps gebruiken die versleuteling niet meer. Ga om verder te gaan terug naar de kopie die de server op dat moment bewaarde. Alles wat daarna op welk apparaat dan ook is geschreven, gaat verloren en kan niet worden hersteld.',
   'vault.releaseElsewhere':
@@ -74,7 +76,12 @@ export const nl: Catalog = {
     'De gegevens van deze app zijn vanuit een desktop- of mobiele app versleuteld, en de apps gebruiken die versleuteling niet meer. Wat je hier ziet, is de kopie die de server op dat moment bewaarde. Om die weer te kunnen wijzigen, ga je terug naar de servergegevens.',
   'notifications.kind.security.storage.released':
     '{name} is teruggegaan naar je gegevens op de server',
+  'notifications.kind.security.storage.released_by_admin':
+    'De beheerders van een organisatie hebben {name} teruggezet naar de gegevens op de server',
   'vault.signInAgain': 'Opnieuw aanmelden bij Sytue ID',
+  'vault.addPasskey': 'Passkey toevoegen',
+  'vault.addPasskeyBody':
+    'Je account heeft geen Sytue-wachtwoord: je versleutelde gegevens worden geopend met een passkey die dat ondersteunt. Voeg hem toe in de browser; die van dit apparaat (vingerafdruk, gezicht of schermvergrendeling) werkt meestal. Als je klaar bent, kom je hier terug en gaan je gegevens open.',
   'vault.empty': 'Versleutelde gegevens legen',
   'vault.emptyTitle': 'Versleutelde gegevens van deze app legen',
   'vault.emptyBody':
@@ -382,7 +389,7 @@ export const nl: Catalog = {
   'account.signOutPending.body':
     'Notepads heeft op dit apparaat notities die nog niet zijn geüpload ({count}). Bij het afmelden worden ze ervan verwijderd.',
   'account.signOutPending.bodyMixed':
-    'Op dit apparaat staan wijzigingen die nog niet zijn verzonden ({count}): notities uit Notepads, e-mails in de wachtrij of uploads. “Uploaden en afmelden” verzendt alleen de notities, en kan dat niet zolang Notes vraagt om terug te gaan naar de servergegevens: dat moet eerst in Notes gebeuren. De rest wordt verzonden wanneer de app ervan met verbinding wordt geopend. Bij verwerpen wordt alles van dit apparaat verwijderd.',
+    'Op dit apparaat staan wijzigingen die nog niet zijn verzonden ({count}): notities uit Notepads, e-mails in de wachtrij of uploads. “Uploaden en afmelden” verzendt alleen de notities, en kan dat niet zolang Notes vraagt om terug te gaan naar de servergegevens: dat moet eerst in Notes gebeuren. De rest wordt verzonden wanneer de app ervan met verbinding wordt geopend. Bij verwerpen worden die wijzigingen van dit apparaat verwijderd; wat een andere app bewaart, kan daar versleuteld blijven tot die app het weer gebruikt.',
   'account.signOutPending.upload': 'Uploaden en afmelden',
   'account.signOutPending.discard': 'Weggooien en afmelden',
   'presence.online': 'Online',

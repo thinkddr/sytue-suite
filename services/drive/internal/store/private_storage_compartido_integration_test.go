@@ -67,9 +67,9 @@ func congelar(ctx context.Context, t *testing.T, st *store.Store) {
 func TestVallaPorElementoDejaColaborarYRetieneLoDemas(t *testing.T) {
 	_, st, alicia, root, suelto := privateDriveFixture(t)
 	proyecto := carpeta(alicia, t, st, root.ID, "Proyecto")
-	plan := seedFile(t, alicia, st, proyecto.ID, "plan.txt", 4)
+	plan := seedFile(alicia, t, st, proyecto.ID, "plan.txt", 4)
 	privado := carpeta(alicia, t, st, root.ID, "Privado")
-	diario := seedFile(t, alicia, st, privado.ID, "diario.txt", 5)
+	diario := seedFile(alicia, t, st, privado.ID, "diario.txt", 5)
 	compartir(alicia, t, st, &proyecto.ID, nil, domain.PermWrite, nil)
 	congelar(alicia, t, st)
 
@@ -139,7 +139,7 @@ func TestVallaPorElementoDejaColaborarYRetieneLoDemas(t *testing.T) {
 func TestVallaPorElementoDejarDeCompartirVuelveAVallar(t *testing.T) {
 	_, st, alicia, root, _ := privateDriveFixture(t)
 	proyecto := carpeta(alicia, t, st, root.ID, "Proyecto")
-	seedFile(t, alicia, st, proyecto.ID, "plan.txt", 4)
+	seedFile(alicia, t, st, proyecto.ID, "plan.txt", 4)
 	sh := compartir(alicia, t, st, &proyecto.ID, nil, domain.PermWrite, nil)
 	congelar(alicia, t, st)
 
@@ -202,7 +202,7 @@ func TestVallaPorElementoQuitarAccesoPasaSiempre(t *testing.T) {
 func TestVallaPorElementoUnaFusionNoMueveLoCompartidoCapturado(t *testing.T) {
 	h, st, alicia, root, _ := privateDriveFixture(t)
 	proyecto := carpeta(alicia, t, st, root.ID, "Proyecto")
-	plan := seedFile(t, alicia, st, proyecto.ID, "plan.txt", 4)
+	plan := seedFile(alicia, t, st, proyecto.ID, "plan.txt", 4)
 	compartir(alicia, t, st, &proyecto.ID, nil, domain.PermWrite, nil)
 	congelar(alicia, t, st)
 	for _, consulta := range []string{
@@ -231,15 +231,15 @@ func TestVallaPorElementoCompartidoYCompartidosCoinciden(t *testing.T) {
 	viejo := time.Now().Add(-time.Hour)
 	a := carpeta(alicia, t, st, root.ID, "A")
 	a1 := carpeta(alicia, t, st, a.ID, "A1")
-	fa := seedFile(t, alicia, st, a1.ID, "a.txt", 1)
+	fa := seedFile(alicia, t, st, a1.ID, "a.txt", 1)
 	b := carpeta(alicia, t, st, root.ID, "B")
-	fb := seedFile(t, alicia, st, b.ID, "b.txt", 1)
+	fb := seedFile(alicia, t, st, b.ID, "b.txt", 1)
 	c := carpeta(alicia, t, st, root.ID, "C")
 	c1 := carpeta(alicia, t, st, c.ID, "C1")
 	f := carpeta(alicia, t, st, root.ID, "F")
 	f1 := carpeta(alicia, t, st, f.ID, "F1")
-	ff := seedFile(t, alicia, st, f1.ID, "f.txt", 1)
-	fd := seedFile(t, alicia, st, root.ID, "d.txt", 1)
+	ff := seedFile(alicia, t, st, f1.ID, "f.txt", 1)
+	fd := seedFile(alicia, t, st, root.ID, "d.txt", 1)
 	compartir(alicia, t, st, &a.ID, nil, domain.PermRead, nil)
 	revocado := compartir(alicia, t, st, &b.ID, nil, domain.PermWrite, nil)
 	if _, err := st.RevokeShare(alicia, revocado.ID); err != nil {
@@ -467,8 +467,8 @@ func TestVallaPorElementoCosteDeLaGuardaRecursiva(t *testing.T) {
 func TestVallaPorElementoLaPurgaNoSueltaElBlobRetenido(t *testing.T) {
 	_, st, alicia, root, _ := privateDriveFixture(t)
 	proyecto := carpeta(alicia, t, st, root.ID, "Proyecto")
-	plan := seedFile(t, alicia, st, proyecto.ID, "plan.txt", 4)
-	informe := seedFile(t, alicia, st, proyecto.ID, "informe.txt", 5)
+	plan := seedFile(alicia, t, st, proyecto.ID, "plan.txt", 4)
+	informe := seedFile(alicia, t, st, proyecto.ID, "informe.txt", 5)
 	const compartida = "shared/drive/acme/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	dedup, err := st.CreateFile(alicia, store.NewFileRecord{FolderID: proyecto.ID, Name: "dedup.txt", StorageKey: compartida, SizeBytes: 6})
 	if err != nil {
@@ -521,8 +521,8 @@ func TestVallaPorElementoLaPurgaNoSueltaElBlobRetenido(t *testing.T) {
 		t.Fatal(err)
 	}
 	var borrar []string
-	if _, err := st.PurgarBlobsCandidatos(alicia, time.Now().Add(time.Hour), 10, func(_ context.Context, key string) error {
-		borrar = append(borrar, key)
+	if _, err := pasarBarrido(alicia, st, time.Now().Add(time.Hour), 10, func(_ context.Context, c store.BlobCandidato) error {
+		borrar = append(borrar, c.Clave)
 		return nil
 	}); err != nil {
 		t.Fatal(err)

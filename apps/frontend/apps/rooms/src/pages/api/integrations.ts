@@ -12,6 +12,7 @@
  * el modal lo muestra una vez con «copiar» y no se vuelve a poder consultar.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { chatClient } from '../../lib/chat.js';
 
@@ -19,7 +20,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const channelId = ctx.url.searchParams.get('channelId')?.trim();
   try {
     const client = chatClient({ accessToken: session.accessToken, userId: session.user.id });
@@ -61,7 +62,7 @@ const DIALECTOS = new Set(['sytue', 'slack', 'teams']);
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let p: Payload;
   try {

@@ -272,21 +272,8 @@ func TestAnfitrionDriveFalloAlInicializarDejaVaciarConConfirmacion(t *testing.T)
 	if !ok {
 		t.Fatal("vaciar no pidió confirmación")
 	}
-	var casilla *ui.Eleccion
-	var peligro *ui.Boton
-	for _, o := range confirmacion.Objects {
-		switch v := o.(type) {
-		case *ui.Eleccion:
-			casilla = v
-		case *fyne.Container:
-			for _, b := range v.Objects {
-				if boton, ok := b.(*ui.Boton); ok && boton.Variante == ui.Peligro {
-					peligro = boton
-				}
-			}
-		}
-	}
-	if casilla == nil || peligro == nil || !peligro.Inerte {
+	casillas, peligro := casillasDeConfirmacion(t, confirmacion)
+	if !peligro.Inerte {
 		t.Fatal("la confirmación no tiene casilla y botón de peligro inerte")
 	}
 	// Sin la casilla no se vacía nada.
@@ -294,10 +281,10 @@ func TestAnfitrionDriveFalloAlInicializarDejaVaciarConConfirmacion(t *testing.T)
 	if len(b.puertas) != 1 {
 		t.Fatal("vació sin la casilla")
 	}
-	casilla.Marcada = true
-	casilla.AlCambiar(true)
+	// Las dos: la de vaciar y la de soltar la fuente (D18).
+	marcar(casillas...)
 	if peligro.Inerte {
-		t.Fatal("la casilla no habilita vaciar")
+		t.Fatal("las casillas no habilitan vaciar")
 	}
 	peligro.Tapped(nil)
 	if len(b.puertas) != 2 || !b.puertas[1].vaciando || b.puertas[1].vida == nil {

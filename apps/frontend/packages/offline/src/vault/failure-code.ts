@@ -8,8 +8,11 @@
  * motivo cerrado (`reason`, `check`), el estado HTTP y el código de error del
  * servicio (`private_storage_snapshot_changed`). Nunca mensajes, URLs, nombres,
  * identificadores ni nada que venga de los datos de la persona. Va por nombres y
- * no por `instanceof` para no arrastrar aquí el motor de Drive ni el cliente HTTP.
+ * no por `instanceof` para no arrastrar aquí el motor de Drive ni el cliente HTTP
+ * (`codigoDeError` viene de su propio módulo, sin él).
  */
+import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
+
 const token = /^[a-z0-9_]{1,64}$/u;
 const className = /^[A-Za-z]{1,40}$/u;
 // Lo que dice cada navegador cuando `fetch` no llega al servidor: Chromium, Firefox
@@ -30,12 +33,10 @@ function serviceCode(error: { code?: unknown; body?: unknown }): string {
     // Un getter que falla no tapa el resto del código.
   }
   if (typeof error.body !== 'string' || error.body.length > 4096) return '';
+  // La regla de `codigoDeError`, la de todo el front; aquí solo se filtra que sea un
+  // código fijo (`part`) y no un texto que pueda llevar datos de la persona.
   try {
-    const root = JSON.parse(error.body) as Record<string, unknown> | null;
-    if (!root || typeof root !== 'object') return '';
-    const inner = root.error;
-    if (inner && typeof inner === 'object') return part((inner as Record<string, unknown>).code);
-    return part(root.code) || part(inner);
+    return part(codigoDeError(JSON.parse(error.body)));
   } catch {
     return '';
   }
@@ -141,8 +142,9 @@ function failureCodeOf(error: Error): string {
 
 // Los motivos de la bóveda que no vienen de lo que guarda: la sesión que hay que
 // renovar, la bóveda que se cerró, que cambió mientras se abría, que otro dispositivo
-// copia en ella o que está ocupada con otra apertura.
-const motivosAjenos = new Set(['signin', 'reauth', 'closed', 'changed', 'copy', 'busy']);
+// copia en ella, que está ocupada con otra apertura, o la organización en plena fusión
+// (`merging`, como `api.ErrFusionEnCurso` en `ajenosALoGuardado` del nativo).
+const motivosAjenos = new Set(['signin', 'reauth', 'closed', 'changed', 'copy', 'busy', 'merging']);
 // El estado HTTP que lleva el `check` de una petición rechazada (`keys_get_503`,
 // `signing_put_403_vault_key_proof`, `get_404_pq_vault_not_found`): la operación va
 // antes y no lleva cifras, así que es el primer trozo de tres cifras.
@@ -173,9 +175,17 @@ function checkAjeno(check: unknown): boolean {
 // Los centinelas del núcleo que no vienen de lo guardado, con el nombre que les da
 // `fallo.Conocido` (`apps/nucleo/fallo` y `apps/nucleo/cmd/mail-wasm/main.go`): los
 // mismos que `ajenosALoGuardado` del nativo (`context.Canceled`,
-// `context.DeadlineExceeded` y `offline.ErrWorkPaused`). Un conocido corta la cadena,
-// así que es el último trozo del motivo.
-const centinelasAjenos = new Set(['cancelado', 'plazo', 'trabajo_pausado']);
+// `context.DeadlineExceeded`, `offline.ErrWorkPaused`, y la sesión y la identidad,
+// `autorizacion.ErrLoginRequired` y `ErrAuthorizationChanged`). Un conocido corta la
+// cadena, así que es el último trozo del motivo. Que los nombres casen lo vigila
+// `TestLaWebCuentaComoAjenosLosCentinelasQueNombraMail` (apps/nucleo/fallo).
+const centinelasAjenos = new Set([
+  'cancelado',
+  'plazo',
+  'trabajo_pausado',
+  'sin_sesion',
+  'identidad_cambiada',
+]);
 // Lo que dice `api.Error` del núcleo (`MotivoFallo`): `http_503` y, si lo hay, el código
 // del servicio. También corta la cadena: es el último trozo o el penúltimo.
 const estadoDelNucleo = /^http_([1-5][0-9]{2})$/u;
@@ -200,6 +210,25 @@ function motivoAjeno(motivo: unknown): boolean {
 }
 
 /**
+ * El estado con que un servidor rechazó lo que el núcleo le pidió TAL CUAL, si su motivo
+ * (`coreReason`) lo dice: un 4xx que no es de la sesión (401) ni de esperar (408, 425,
+ * 429), como el 403 del «De» que ya no vale o el 400 de un mensaje demasiado grande al
+ * enviar. Repetir lo mismo no lo arregla. `undefined` si no hay estado, es otro, o el
+ * motivo tiene otra forma. No prueba que no se hiciera nada: lo de antes del rechazo
+ * pudo quedar hecho, y quien lo use lo comprueba antes de decir que no ocurrió.
+ */
+export function rechazoDelServidor(error: unknown): number | undefined {
+  const motivo = (error as { coreReason?: unknown } | null)?.coreReason;
+  if (typeof motivo !== 'string' || motivo.length > 160 || !coreReason.test(motivo))
+    return undefined;
+  for (const trozo of motivo.split('.').slice(-2)) {
+    const status = Number(estadoDelNucleo.exec(trozo)?.[1]);
+    if (status >= 400 && status <= 499 && ![401, 408, 425, 429].includes(status)) return status;
+  }
+  return undefined;
+}
+
+/**
  * Si el fallo no viene de lo que guarda la bóveda sino de la red, del servidor, de la
  * sesión, del acceso de la cuenta o de un plazo vencido: «Reintentar» (o volver a
  * entrar, o que alguien devuelva el acceso) lo arregla y vaciar no. Ante uno así no se
@@ -210,8 +239,9 @@ function motivoAjeno(motivo: unknown): boolean {
  * se va, vaciar sigue siendo la salida, y nadie se queda sin ninguna. El núcleo que
  * dice «no» cuenta por lo que le pasó al puerto del anfitrión que falló antes
  * (`hostFailure`) y por lo que dice su motivo (`coreReason`: el estado HTTP que le
- * contestó el servidor, el plazo, la cancelación o el trabajo en pausa), como
- * `errors.Is` y `errors.As` miran en Go lo envuelto.
+ * contestó el servidor, el plazo, la cancelación, el trabajo en pausa, la sesión que hay
+ * que renovar o la identidad que cambió), como `errors.Is` y `errors.As` miran en Go lo
+ * envuelto.
  */
 export function falloAjenoALoGuardado(error: unknown): boolean {
   return ajeno(error, 0);
@@ -249,6 +279,71 @@ function ajeno(error: unknown, depth: number): boolean {
   return (
     (e.hostFailure ? ajeno(e.hostFailure.error, depth + 1) : false) || motivoAjeno(e.coreReason)
   );
+}
+
+// ---------------------------------------------------------------------------
+// ¿Es una fusión en curso? El 503 `private_storage_admission_closed` (la valla de
+// admisión): una fusión tiene cerrada la organización y el servicio no deja escribir
+// en el almacenamiento privado. No es un fallo de nadie: se dice sin tono de error
+// (`vault.releaseMerging`) y basta con esperar. Es `errors.Is(err, api.ErrFusionEnCurso)`
+// del nativo, que la puerta de Fyne mira igual en cualquier paso.
+// ---------------------------------------------------------------------------
+
+const valla = 'private_storage_admission_closed';
+// El `check` de una petición rechazada con ese 503 (`signing_put_503_private_…`).
+const vallaEnCheck = /(?:^|_)503_private_storage_admission_closed$/u;
+
+/**
+ * Si el fallo es la valla de una fusión, venga por donde venga:
+ *
+ * - La bóveda la tradujo ya (`PqVaultError('merging')`), o la dejó en el `check` de
+ *   una petición rechazada (`…_503_private_storage_admission_closed`).
+ * - El cliente HTTP de un servicio (`HttpError` 503 con ese código): congelar el Drive
+ *   para la bóveda (`beginPrivateStorageMigration`), que con la fuente en `legacy` es
+ *   lo PRIMERO que se escribe al abrir.
+ * - El núcleo de cifrado que dijo «no» (`crypto_rejected`): porque falló antes un
+ *   puerto del anfitrión con la valla (`hostFailure`: los registros o los secretos de
+ *   la entrada del correo, que escribe la bóveda), o porque se la contestó el servicio
+ *   a través del puerto, que no falla con un 503 y solo la deja en su motivo
+ *   (`coreReason`): `api.Error.MotivoFallo` la dice como `http_503.admission_closed`,
+ *   sin el prefijo común, y corta la cadena, así que son los dos últimos trozos.
+ *
+ * Como el resto de este fichero, va por nombres y no por `instanceof`. Lo que no se
+ * reconoce no es una fusión: sigue siendo el fallo que era.
+ */
+export function fusionEnCurso(error: unknown): boolean {
+  return fusion(error, 0);
+}
+
+function fusion(error: unknown, depth: number): boolean {
+  if (!(error instanceof Error) || depth > 4) return false;
+  const e = error as Error & {
+    reason?: unknown;
+    check?: unknown;
+    status?: unknown;
+    code?: unknown;
+    body?: unknown;
+    errors?: unknown;
+    hostFailure?: { error?: unknown } | null;
+    coreReason?: unknown;
+  };
+  const enCheck = typeof e.check === 'string' && e.check.length <= 64 && vallaEnCheck.test(e.check);
+  switch (e.name) {
+    case 'PqVaultError':
+      return e.reason === 'merging' || enCheck;
+    case 'StorageRecordError':
+      return enCheck;
+    case 'HttpError':
+      return e.status === 503 && serviceCode(e) === valla;
+    // El que enseña el código corto (`vaultFailureCode`): el primero.
+    case 'AggregateError':
+      return Array.isArray(e.errors) && fusion(e.errors[0], depth + 1);
+  }
+  if (e.hostFailure && fusion(e.hostFailure.error, depth + 1)) return true;
+  const motivo = e.coreReason;
+  if (typeof motivo !== 'string' || motivo.length > 160 || !coreReason.test(motivo)) return false;
+  const [estado, codigo] = motivo.split('.').slice(-2);
+  return estado === 'http_503' && codigo === 'admission_closed';
 }
 
 /**

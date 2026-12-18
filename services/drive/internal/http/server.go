@@ -118,6 +118,8 @@ func NewRouter(d Deps) http.Handler {
 		h.pqVault = d.Service
 		if d.Service.PrivateStorageAvailable() {
 			h.migration = d.Service
+			// El mismo aviso que deja soltar la fuente, cuando la suelta vaciar (D17).
+			h.avisar = d.Service.Hub().Send
 		}
 	}
 	// La señal de cambios (hubnotify.TrasEscribir) de lo que se escribe por la API y

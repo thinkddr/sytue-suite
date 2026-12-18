@@ -87,13 +87,26 @@ export const ro: AppCatalog<typeof en> = {
     'Parola nouă nu îndeplinește cerințele. Verificați lista și încercați din nou.',
   'security.mfa.not_verified': 'Codul sau parola nu sunt corecte.',
   'security.mfa.already_on':
-    'Verificarea în doi pași este deja activată. Dezactivați-o înainte de a o configura din nou.',
+    'Aplicația de autentificare este deja activată. Dezactivați-o înainte de a o configura din nou.',
   'security.mfa.code_wrong':
     'Codul nu este corect. Verificați ora dispozitivului și încercați din nou.',
   'security.mfa.no_setup': 'Nu este nicio configurare în curs. Începeți din nou.',
-  'security.mfa.not_on': 'Verificarea în doi pași nu este activată.',
-  'security.passkeys.only_factor':
-    'Această cheie de acces este singura dvs. modalitate de a finaliza verificarea în doi pași. Configurați mai întâi o aplicație de autentificare sau dezactivați verificarea în doi pași.',
+  'security.mfa.not_on': 'Aplicația de autentificare nu este activată.',
+  'security.session_expired':
+    'Sesiunea dvs. s-a încheiat. Autentificați-vă din nou pentru a continua.',
+  'security.passkeys.only_way_in':
+    'Contul dvs. nu are parolă, așa că această cheie de acces este singura modalitate de a vă autentifica. Adăugați o altă cheie de acces înainte de a o elimina pe aceasta.',
+  'security.mfa.required_by_org':
+    'Organizația dvs. impune verificarea în doi pași, așa că trebuie să vă rămână mereu o modalitate de a o face: aplicația de autentificare sau o cheie de acces.',
+  'security.passkeys.last_unlocks':
+    'Dacă această cheie vă deschide datele criptate, ele nu se vor mai deschide pe dispozitivele unde nu sunt deja deschise.',
+  'security.passkeys.remove_last_confirm':
+    'Nu vă veți mai putea autentifica cu {name}. Este ultima dvs. cheie de acces și nu folosiți o aplicație de autentificare, așa că verificarea în doi pași va fi dezactivată, iar parola singură va deschide din nou contul.',
+  'security.mfa.passkeys_off_hint':
+    'Pentru a o dezactiva, eliminați mai jos cheile dvs. de acces. Fără niciuna, parola singură va deschide din nou contul.',
+  'security.mfa.disable_app_title': 'Eliminați aplicația de autentificare?',
+  'security.mfa.disable_warning_passkeys':
+    'Codurile de recuperare nu vor mai fi valabile. Verificarea în doi pași rămâne activată cu cheile dvs. de acces. Pentru acțiunile care vă cer să confirmați că sunteți dvs., cum ar fi ștergerea contului, veți avea nevoie de o cheie care cere PIN, amprentă sau față.',
   'security.password.title': 'Parolă',
   'security.password.warning': 'Schimbarea ei vă deconectează de peste tot, inclusiv de aici.',
   'security.password.current': 'Parola curentă',
@@ -117,6 +130,8 @@ export const ro: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Această acțiune necesită verificare în doi pași. Configureaz-o mai jos, apoi autentifică-te din nou.',
   'security.mfa.on': 'Activată. Vi se cere un cod la autentificare.',
+  'security.mfa.on_passkeys':
+    'Activată cu cheile dvs. de acces. Puteți configura și o aplicație de autentificare.',
   'security.mfa.enable': 'Configurează',
   'security.mfa.scan': 'Scanați acest cod cu aplicația de autentificare.',
   'security.mfa.qr_alt': 'Cod QR pentru configurarea verificării în doi pași',
@@ -135,6 +150,8 @@ export const ro: AppCatalog<typeof en> = {
   'security.codes.saved': 'Le-am salvat',
   'security.codes.regenerate_confirm':
     'Codurile de recuperare actuale nu vor mai funcționa imediat, inclusiv cele tipărite sau salvate.',
+  'security.codes.replaced':
+    'Înlocuiesc codurile de recuperare pe care le aveai deja: cele anterioare nu mai funcționează, inclusiv cele tipărite sau salvate.',
   'security.mfa.step.need': 'Înainte să începi',
   'security.mfa.step.need.heading': 'De ce ai nevoie',
   'security.mfa.step.need.desc':
@@ -203,6 +220,8 @@ export const ro: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Am copiat-o',
   'app_passwords.never_used': 'Niciodată folosită',
   'app_passwords.last_used': 'Ultima utilizare {date}',
+  'app_passwords.reautenticar':
+    'Puteți crea o parolă de aplicație doar în cele cinci minute de după autentificare. Autentificați-vă din nou și încercați încă o dată.',
   'profile.apple': 'Configurați Mail și Calendar pe dispozitive Apple',
   'profile.apple.hint': 'Descarcă un profil de configurare pentru iPhone, iPad și Mac.',
   'security.passkeys.hint':
@@ -218,6 +237,9 @@ export const ro: AppCatalog<typeof en> = {
     'Puteți adăuga sau elimina o cheie de acces doar în cele cinci minute de după autentificare. Autentificați-vă din nou și încercați încă o dată.',
   'security.passkeys.sin_prf':
     'Cheia de acces a fost adăugată. Merge pentru autentificare, dar nu vă poate deschide datele criptate: acest autentificator sau acest browser nu permite asta. Adăugați alta; cea a acestui dispozitiv merge de obicei.',
+  'security.passkeys.codes':
+    'Prima ta cheie de acces vine cu coduri de recuperare. Dacă îți pierzi cheile de acces, introdu unul dintre ele când Sytue ID îți cere să confirmi că ești tu. Nu îți deblochează datele criptate.',
+  'security.passkeys.codes.continue': 'Continuă',
   'plan.title': 'Plan și stocare',
   'plan.loading': 'Se încarcă planul dvs.…',
   'plan.free': 'Plan gratuit',

@@ -42,7 +42,12 @@ type MailOutgoingAttempt struct {
 //   - MotivoSaltadoDudoso: ya estaba saliendo, o el relevo no dio una respuesta que
 //     lo descarte. Puede que haya salido;
 //   - MotivoSaltadoCancelando: es de otro catálogo y aún no se ha podido cancelar
-//     (el relevo no contesta). No sale desde aquí, y se cancela en cuanto se pueda.
+//     (el relevo no contesta). No sale desde aquí, y se cancela en cuanto se pueda;
+//   - MotivoSaltadoSalio: era de otro catálogo y, antes de poder cancelarlo, salió
+//     (el relevo lo aceptó para todos). La bóveda no lee lo enviado de ese catálogo,
+//     así que en su «Enviados» no está: sin este registro desaparecía de la lista
+//     que había dicho «se está cancelando», y quien lo diera por no enviado lo
+//     escribiría otra vez.
 type MailEnvioSaltado struct {
 	MailScheduled
 	Descartable bool   `json:"descartable"`
@@ -55,6 +60,7 @@ const (
 	MotivoSaltadoTraspaso   = "traspaso"
 	MotivoSaltadoDudoso     = "dudoso"
 	MotivoSaltadoCancelando = "cancelando"
+	MotivoSaltadoSalio      = "salio"
 )
 
 type MailOutgoingStatus struct {

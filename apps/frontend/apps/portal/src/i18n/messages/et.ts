@@ -233,6 +233,9 @@ export const et: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Rakenduse parooli ei õnnestunud luua',
   'devices.oneClick.failBody':
     'Proovige mõne aja pärast uuesti. Parooli saate luua ka jaotises Minu konto.',
+  'devices.reauth.body':
+    'See loob uue rakenduse parooli, mida saab teha ainult viie minuti jooksul pärast sisselogimist. Logige uuesti sisse ja proovige veel kord.',
+  'devices.reauth.action': 'Logi uuesti sisse',
   'devices.oneClick.onceTitle': 'Kopeeritud. Seda näidatakse ainult seekord',
   'devices.oneClick.onceBody':
     'Kleepige see sinna, kus programm parooli küsib. Kui see kaob, tühistage see jaotises Minu konto ja looge uus.',

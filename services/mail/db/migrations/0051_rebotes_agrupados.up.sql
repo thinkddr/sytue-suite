@@ -1,0 +1,36 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright (c) 2026 Daniel Delgado Ramos
+
+-- UN AVISO DE NO ENTREGA POR MENSAJE, NO UNO POR DOMINIO (ADR 0087, D22).
+--
+-- La cola tiene una fila por mensaje y dominio de destino, y cada fila que rebotaba
+-- daba su propio aviso: un mensaje a cinco dominios que lo rechazan eran cinco
+-- avisos iguales en la Entrada de quien lo escribió. El de retraso ya se agrupaba
+-- (delay_notified_at, 0046); el rebote se agrupa con la misma idea, alrededor del
+-- cierre de la fila (Store.Rebotar, en la misma transacción): la fila que rebota se
+-- lleva en su aviso a las hermanas del mismo mensaje que ya rebotaron por lo mismo y
+-- esperaban.
+--
+-- bounce_pending: la fila ya rebotó, pero su aviso espera a una hermana que se está
+--   entregando o se va a intentar enseguida, que puede rebotar también en la misma
+--   tanda y avisar por las dos. Guarda por qué rebotó ('rechazo', 'fallo', 'plazo',
+--   'boveda_destino', 'boveda_remitente', 'envenenado'): el aviso se escribe según
+--   eso, y solo se juntan las que rebotaron por lo mismo. Mientras tanto la fila
+--   sigue en 'deferred' y vuelve a la cola cada minuto (next_retry_at), así que la
+--   reclama ClaimDue por el índice de siempre (outbound_claim_idx) y nadie la puede
+--   perder: si la hermana llega o se aplaza, la fila rebota sola con su aviso; si
+--   rebota, la nombra en el suyo. Si al volver la hermana sigue en marcha, espera
+--   otro minuto: lo normal son segundos, y como mucho lo que la hermana tarde en
+--   salir de 'sending' (si su réplica murió, hasta que el barrido la recoge, 30
+--   min). El worker no la vuelve a entregar: va directa a rebotar. Vacío: no espera
+--   nada.
+--
+-- Sin índice: una fila con el aviso pendiente está en 'deferred', y la encuentra el
+-- de la cola. Sin CHECK: validarlo recorrería la tabla entera bajo bloqueo, y los
+-- valores los escribe solo el worker.
+--
+-- Con un DEFAULT constante, ADD COLUMN no reescribe la tabla (PostgreSQL ≥ 11): el
+-- bloqueo dura lo que el cambio de catálogo. Los INSERT y UPDATE de la versión
+-- anterior, que no la nombran, siguen valiendo durante el despliegue.
+ALTER TABLE outbound
+    ADD COLUMN IF NOT EXISTS bounce_pending text NOT NULL DEFAULT '';

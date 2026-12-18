@@ -245,6 +245,7 @@ export const et: AppCatalog<typeof en> = {
   'files.loadMore': 'Laadi rohkem',
   'files.loadMoreFailed': 'Rohkem faile ei õnnestunud laadida.',
   'files.retry': 'Proovi uuesti',
+  'files.waiting.hide': 'Peida',
   'files.refresh': 'Värskenda',
   'files.cancel': 'Loobu',
   'files.create': 'Loo',

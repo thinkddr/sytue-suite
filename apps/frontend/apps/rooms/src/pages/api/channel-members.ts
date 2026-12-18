@@ -14,6 +14,7 @@
  * añadido pertenezca al team.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { chatClient, chatFail } from '../../lib/chat.js';
 
@@ -21,7 +22,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const channelId = new URL(ctx.request.url).searchParams.get('channelId')?.trim();
   if (!channelId) return json({ error: 'missing_channelId' }, 400);
@@ -39,7 +40,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let payload: {
     channelId?: string;

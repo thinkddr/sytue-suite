@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/url"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
@@ -39,6 +40,27 @@ func (m *Mail) OpenPrivateStorageSource(ctx context.Context, scope storage.Scope
 	}
 	request.Path += "/" + epoch + "/source/" + url.PathEscape(row.Kind) + "/" + url.PathEscape(row.ID)
 	return openPrivateSourceResponse(ctx, m.c, request, row.Size, row.SHA256)
+}
+
+// PrivateStorageUnfinishedOutbound pregunta a services/mail qué envíos de la captura
+// retenida de la época epoch no estaban terminados al congelar. Con eso «Del servidor,
+// sin enviar» lee de la bóveda solo los metadatos de esos, no los de todo el historial
+// de envíos. Una respuesta que no es de esa época o no se sostiene sola es un error:
+// quien la pide lee todos, como contra un services/mail anterior (404).
+func (m *Mail) PrivateStorageUnfinishedOutbound(ctx context.Context, scope storage.Scope, epoch string) (model.EnviosSinTerminar, error) {
+	request, err := privateAppRequest(scope, "mail", "/private-storage/migration")
+	if err != nil || !storage.MigrationEpoch(epoch) {
+		return model.EnviosSinTerminar{}, storage.ErrRecord
+	}
+	request.Path += "/" + epoch + "/unfinished-outbound"
+	value, err := JSON[model.EnviosSinTerminar](ctx, m.c, request)
+	if err == nil {
+		err = value.Validate(epoch)
+	}
+	if err != nil {
+		return model.EnviosSinTerminar{}, err
+	}
+	return value, nil
 }
 
 func (m *Mail) PrivateStorageCapabilities(ctx context.Context, scope storage.Scope) (PrivateAppMigrationState, error) {

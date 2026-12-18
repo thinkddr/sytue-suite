@@ -13,7 +13,7 @@
  * dice con `reauthorize: true` en vez de dejarlo a que cada pantalla se acuerde.
  */
 import type { APIRoute } from 'astro';
-import { requireSession } from '@sytue/auth/server';
+import { requireSession, respuestaSinSesion } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../server/bff.js';
 import { loadMyOrganizations, proxyStatus, setMyActiveOrganization } from '../../../lib/admin.js';
 
@@ -28,14 +28,14 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx));
-  if (guard instanceof Response) return json({ error: 'unauthenticated' }, 401);
+  if (guard instanceof Response) return respuestaSinSesion();
   const { live, data } = await loadMyOrganizations(guard.session);
   return json({ live, organizations: data });
 };
 
 export const PUT: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx));
-  if (guard instanceof Response) return json({ error: 'unauthenticated' }, 401);
+  if (guard instanceof Response) return respuestaSinSesion();
   const b = (await ctx.request.json().catch(() => null)) as Record<string, unknown> | null;
   const orgId = typeof b?.org_id === 'string' ? b.org_id.trim() : '';
   if (!orgId) return json({ error: 'bad_request', message: 'Falta org_id.' }, 400);

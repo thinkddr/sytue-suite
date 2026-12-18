@@ -360,7 +360,7 @@ func (s *Server) handleAcceptInvitationForm(w http.ResponseWriter, r *http.Reque
 		_, _ = w.Write([]byte(inviteInvalidPage(loc)))
 		return
 	}
-	_, _ = w.Write([]byte(loginPage(loc, "Aceptar invitación", inviteFormHTML(html.EscapeString(token), ""))))
+	_, _ = w.Write([]byte(loginPage(loc, i18n.T(loc, "invite.title"), inviteFormHTML(loc, html.EscapeString(token), ""))))
 }
 
 // handleAcceptInvitationSubmit — POST /accept-invitation — valida token+política,
@@ -371,11 +371,11 @@ func (s *Server) handleAcceptInvitationForm(w http.ResponseWriter, r *http.Reque
 func (s *Server) handleAcceptInvitationSubmit(w http.ResponseWriter, r *http.Request) {
 	loc := i18n.From(r)
 	if !s.sameOrigin(r) {
-		httpFailHTML(w, r, http.StatusForbidden, "Petición rechazada: origen no permitido.")
+		httpFailHTML(w, r, http.StatusForbidden, i18n.T(loc, "common.bad_origin"))
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		httpFailHTML(w, r, http.StatusBadRequest, "Formulario inválido.")
+		httpFailHTML(w, r, http.StatusBadRequest, i18n.T(loc, "common.bad_form"))
 		return
 	}
 	token := r.Form.Get("token")
@@ -388,7 +388,7 @@ func (s *Server) handleAcceptInvitationSubmit(w http.ResponseWriter, r *http.Req
 	}
 	pw := r.Form.Get("new_password")
 	if pw != r.Form.Get("confirm_password") {
-		inviteFail(w, r, safeToken, "Las contraseñas no coinciden.")
+		inviteFail(w, r, safeToken, i18n.T(loc, "common.passwords_mismatch"))
 		return
 	}
 	ctx := r.Context()
@@ -422,14 +422,14 @@ func (s *Server) handleAcceptInvitationSubmit(w http.ResponseWriter, r *http.Req
 	if err != nil {
 		switch {
 		case errors.Is(err, domain.ErrInvalidInput):
-			inviteFail(w, r, safeToken, passwordErrMsg(err))
+			inviteFail(w, r, safeToken, passwordErrMsg(loc, err))
 		case errors.Is(err, domain.ErrNotFound):
 			// Firma válida pero caducó, ya se aceptó o no existe.
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(inviteInvalidPage(loc)))
 		default:
-			httpFailHTML(w, r, http.StatusInternalServerError, "No se pudo aceptar la invitación.")
+			httpFailHTML(w, r, http.StatusInternalServerError, i18n.T(loc, "invite.failed"))
 		}
 		return
 	}
@@ -440,14 +440,20 @@ func (s *Server) handleAcceptInvitationSubmit(w http.ResponseWriter, r *http.Req
 		orgName = o.Name
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	body := `<p class="sub">Tu cuenta está lista y ya formas parte de ` + html.EscapeString(orgName) + `. ` +
-		`Inicia sesión para entrar en Sytue.</p>`
+	_, _ = w.Write([]byte(inviteAcceptedPage(loc, orgName, accountNew)))
+}
+
+// inviteAcceptedPage es el aviso de invitación aceptada: con cuenta nueva, que ya
+// forma parte de la organización; con la que ya tenía, que entre con su contraseña
+// de siempre (la invitación no la ha tocado).
+func inviteAcceptedPage(loc, orgName string, accountNew bool) string {
+	clave := "invite.done_new"
 	if !accountNew {
-		body = `<p class="sub">Ya tenías una cuenta de Sytue y se ha añadido a ` + html.EscapeString(orgName) + `. ` +
-			`Inicia sesión con tu contraseña habitual.</p>`
+		clave = "invite.done_existing"
 	}
-	_, _ = w.Write([]byte(loginPage(loc, "Invitación aceptada",
-		body+`<p class="alt"><a class="btn-link" href="/login/">Iniciar sesión</a></p>`)))
+	return loginPage(loc, i18n.T(loc, "invite.done_title"),
+		`<p class="sub">`+html.EscapeString(strings.ReplaceAll(i18n.T(loc, clave), "{org}", orgName))+`</p>`+
+			`<p class="alt"><a class="btn-link" href="/login/">`+html.EscapeString(i18n.T(loc, "login.title"))+`</a></p>`)
 }
 
 // materializeInvite crea o resuelve la cuenta del invitado y le da la membresía
@@ -508,18 +514,18 @@ func (s *Server) materializeInvite(ctx context.Context, q pg.Querier, inv store.
 
 // inviteFormHTML es el formulario de contraseña de la aceptación (token en campo
 // oculto), con aviso de error opcional. safeToken llega ya escapado.
-func inviteFormHTML(safeToken, errMsg string) string {
-	b := `<p class="sub">Te han invitado a Sytue. Elige una contraseña para tu cuenta.</p>`
+func inviteFormHTML(loc, safeToken, errMsg string) string {
+	b := `<p class="sub">` + html.EscapeString(i18n.T(loc, "invite.subtitle")) + `</p>`
 	if errMsg != "" {
 		b += alertHTML(errMsg)
 	}
 	return b + `<form method="post" action="/accept-invitation">` +
 		`<input type="hidden" name="token" value="` + safeToken + `">` +
-		`<label for="new_password">Contraseña</label>` +
+		`<label for="new_password">` + html.EscapeString(i18n.T(loc, "common.password")) + `</label>` +
 		`<input id="new_password" type="password" name="new_password" autocomplete="new-password" minlength="8" autofocus required>` +
-		`<label for="confirm_password">Repite la contraseña</label>` +
+		`<label for="confirm_password">` + html.EscapeString(i18n.T(loc, "forgot.repeat_password")) + `</label>` +
 		`<input id="confirm_password" type="password" name="confirm_password" autocomplete="new-password" minlength="8" required>` +
-		`<button type="submit">Crear cuenta y entrar</button></form>`
+		`<button type="submit">` + html.EscapeString(i18n.T(loc, "invite.submit")) + `</button></form>`
 }
 
 // inviteFail re-renderiza el formulario con un error (422), conservando el token.
@@ -527,14 +533,14 @@ func inviteFail(w http.ResponseWriter, r *http.Request, safeToken, msg string) {
 	loc := i18n.From(r)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusUnprocessableEntity)
-	_, _ = w.Write([]byte(loginPage(loc, "Aceptar invitación", inviteFormHTML(safeToken, msg))))
+	_, _ = w.Write([]byte(loginPage(loc, i18n.T(loc, "invite.title"), inviteFormHTML(loc, safeToken, msg))))
 }
 
 // inviteInvalidPage es el aviso de enlace de invitación inválido/caducado.
 func inviteInvalidPage(loc string) string {
-	return loginPage(loc, "Invitación no válida",
-		alertHTML("Esta invitación no es válida o ha caducado.")+
-			`<p class="alt"><a class="btn-link" href="/login/">Ir a iniciar sesión</a></p>`)
+	return loginPage(loc, i18n.T(loc, "invite.invalid_title"),
+		alertHTML(i18n.T(loc, "invite.invalid_body"))+
+			`<p class="alt"><a class="btn-link" href="/login/">`+html.EscapeString(i18n.T(loc, "login.title"))+`</a></p>`)
 }
 
 // altaConPassword da de alta a alguien SIN pasar por el correo: crea la cuenta

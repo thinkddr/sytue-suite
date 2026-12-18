@@ -107,3 +107,30 @@ it('login con reauth pide a Sytue ID que vuelva a identificar, con el prefijo de
   login('/account/');
   expect(new URL(destino, 'https://account.sytue.test').searchParams.has('reauth')).toBe(false);
 });
+
+// «Entrar para desbloquear» de la custodia de Matrix (Rooms) lleva además los
+// envoltorios viejos (`legacy`), que Sytue ID vuelve a cerrar. Lo escribe
+// `rutaDeLogin`, como el resto de la URL: antes la custodia la armaba a mano. Sin
+// `desbloquear` no va: el BFF solo lo lee con `unlock=1`.
+// VISTO EN ROJO (2026-12-14): sin la opción, la ruta salía sin `legacy`
+// («Expected: "p.SALT~1", Received: null»).
+it('entrar para desbloquear lleva los envoltorios viejos solo al desbloquear', async () => {
+  const { rutaDeLogin } = await import('./index.js');
+  const clavePuente = 'k'.repeat(87);
+  const ruta = rutaDeLogin('/rooms/?id=1', { desbloquear: true, legado: 'p.SALT~1', clavePuente });
+  const url = new URL(ruta, 'https://rooms.sytue.test');
+  expect(url.pathname).toBe('/auth/login');
+  expect(url.searchParams.get('unlock')).toBe('1');
+  expect(url.searchParams.get('returnTo')).toBe('/rooms/?id=1');
+  expect(url.searchParams.get('legacy')).toBe('p.SALT~1');
+  expect(url.searchParams.get('key')).toBe(clavePuente);
+  const sinDesbloquear = new URL(
+    rutaDeLogin('/rooms/', { legado: 'p.SALT~1' }),
+    'https://rooms.sytue.test',
+  );
+  expect(sinDesbloquear.searchParams.has('legacy')).toBe(false);
+  // Sin envoltorios viejos, ni el parámetro.
+  expect(rutaDeLogin('/rooms/', { desbloquear: true })).toBe(
+    '/auth/login?unlock=1&returnTo=%2Frooms%2F',
+  );
+});

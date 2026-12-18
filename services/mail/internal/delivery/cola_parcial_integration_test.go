@@ -33,9 +33,15 @@ import (
 type almacenEnMemoria struct {
 	mu      sync.Mutex
 	objetos map[string][]byte
+	// caido hace fallar las escrituras, como un S3 que no contesta: el aviso de la
+	// cola no se puede dejar.
+	caido atomic.Bool
 }
 
 func (a *almacenEnMemoria) Put(_ context.Context, _ tenancy.Tenant, key string, r io.Reader, _ int64, _ objectstore.PutOptions) error {
+	if a.caido.Load() {
+		return errors.New("almacén caído")
+	}
 	raw, err := io.ReadAll(r)
 	if err != nil {
 		return err

@@ -173,6 +173,8 @@
   "devices.platform.thunderbird.body": "Stillir sig sjálft út frá netfanginu einu; dagatali og tengiliðum er bætt við á eftir.",
   "devices.platform.thunderbird.note": "Windows, Mac eða Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Skrá inn aftur",
+  "devices.reauth.body": "Þetta býr til nýtt forritalykilorð, sem er aðeins hægt innan fimm mínútna frá innskráningu. Skráðu þig inn aftur og reyndu aftur.",
   "devices.retry": "Reyna aftur",
   "devices.step1.description": "Veldu eitt. Ef tækin eru fleiri skaltu endurtaka leiðsögnina fyrir hvert þeirra.",
   "devices.step1.heading": "Hvar viltu nota Sytue-reikninginn þinn?",

@@ -25,6 +25,15 @@ type privateSourceFixture struct {
 	state  store.PrivateStorageState
 	cursor store.PrivateSourceCursor
 	err    error
+	// fuera es lo que contesta FueraDeLaCaptura; preguntado, lo que se le preguntó.
+	fuera      bool
+	fueraErr   error
+	preguntado []string
+}
+
+func (f *privateSourceFixture) FueraDeLaCaptura(_ context.Context, kind string, id uuid.UUID) (bool, error) {
+	f.preguntado = append(f.preguntado, kind+" "+id.String())
+	return f.fuera, f.fueraErr
 }
 
 func (f *privateSourceFixture) PrivateStorageState(context.Context) (store.PrivateStorageState, error) {
@@ -187,5 +196,92 @@ func TestPrivateMigrationHTTPBlocksLegacyWritesBeforeHandlerAndFailsClosed(t *te
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/files", http.NoBody))
 	if w.Code < 400 {
 		t.Fatal("source state failure fell back to legacy")
+	}
+}
+
+// Con la captura sin lo compartido (D7, fase 2), lo que no se capturó solo vive en
+// el servidor: la puerta deja a su dueña renombrarlo, tirarlo, restaurarlo y
+// purgarlo si el almacén dice que se quedó fuera (store.FueraDeLaCaptura), y la base
+// vuelve a decidir. Solo esas formas exactas, con un UUID canónico y sin ruta
+// codificada; lo demás sigue en 409 sin preguntar, y una duda también es 409.
+// VISTO EN ROJO (2026-12-14): sin la exención, las ocho daban 409; sin exigir la
+// ruta sin codificar, pasaba PATCH /api/v1/files/%61…; sin exigir el UUID
+// canónico, pasaba el UUID en mayúsculas.
+func TestLaPuertaDejaALaDuenaLoQueNoSeCapturo(t *testing.T) {
+	f := &privateSourceFixture{state: store.PrivateStorageState{Mode: "frozen"}, fuera: true}
+	h := newHandlers(&fakeSvc{})
+	h.migration = f
+	reached := 0
+	handler := h.guardLegacyStorageWrites(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { reached++; w.WriteHeader(http.StatusNoContent) }))
+	pedir := func(method, path string) int {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader("private body")))
+		return w.Code
+	}
+	id := uuid.New()
+	duena := []struct{ method, path, pregunta string }{
+		{http.MethodPatch, "/api/v1/files/" + id.String(), "file"},
+		{http.MethodDelete, "/api/v1/files/" + id.String(), "file"},
+		{http.MethodPost, "/api/v1/files/" + id.String() + "/restore", "file"},
+		{http.MethodDelete, "/api/v1/files/" + id.String() + "/purge", "file"},
+		{http.MethodPatch, "/api/v1/folders/" + id.String(), "folder"},
+		{http.MethodDelete, "/api/v1/folders/" + id.String(), "folder"},
+		{http.MethodPost, "/api/v1/folders/" + id.String() + "/restore", "folder"},
+		{http.MethodDelete, "/api/v1/folders/" + id.String() + "/purge", "folder"},
+	}
+	for _, c := range duena {
+		f.preguntado = nil
+		before := reached
+		if code := pedir(c.method, c.path); code != 204 || reached != before+1 {
+			t.Error("lo no capturado no llega a la base", c.method, c.path, code)
+		}
+		if want := []string{c.pregunta + " " + id.String()}; strings.Join(f.preguntado, "|") != strings.Join(want, "|") {
+			t.Error("pregunta por otro elemento", c.method, c.path, f.preguntado)
+		}
+	}
+	// Lo capturado, o la duda, sigue cerrado.
+	for _, caso := range []struct {
+		nombre string
+		fuera  bool
+		err    error
+	}{{"capturado", false, nil}, {"error del almacén", true, domain.ErrPermission}} {
+		f.fuera, f.fueraErr = caso.fuera, caso.err
+		for _, c := range duena {
+			before := reached
+			if code := pedir(c.method, c.path); code != 409 || reached != before {
+				t.Error("pasa sin estar fuera de la captura", caso.nombre, c.method, c.path, code)
+			}
+		}
+	}
+	// Ninguna otra forma pregunta ni pasa, aunque el almacén dijera que sí.
+	f.fuera, f.fueraErr = true, nil
+	codificado := "/api/v1/files/%61" + id.String()[1:]
+	for _, c := range []struct{ method, path string }{
+		{http.MethodPost, "/api/v1/files/" + id.String()},
+		{http.MethodPut, "/api/v1/files/" + id.String()},
+		{http.MethodPost, "/api/v1/files/" + id.String() + "/content"},
+		{http.MethodPost, "/api/v1/files/" + id.String() + "/copy"},
+		{http.MethodPost, "/api/v1/files/" + id.String() + "/versions/" + id.String() + "/restore"},
+		{http.MethodPost, "/api/v1/folders/" + id.String() + "/files"},
+		{http.MethodPatch, "/api/v1/files/" + id.String() + "/x"},
+		{http.MethodPatch, "/api/v1/files/x"},
+		{http.MethodPatch, "/api/v1/files/" + strings.ToUpper(id.String())},
+		{http.MethodPatch, "/api/v1/files/" + uuid.Nil.String()},
+		{http.MethodPatch, "/api/v1/files/{" + id.String() + "}"},
+		{http.MethodPatch, codificado},
+		{http.MethodPatch, "/api/v1/shares/" + id.String()},
+		{http.MethodPatch, "/api/v1/teamdrives/" + id.String()},
+	} {
+		f.preguntado = nil
+		before := reached
+		if code := pedir(c.method, c.path); code != 409 || reached != before || len(f.preguntado) != 0 {
+			t.Error("otra escritura pasa por la exención de la dueña", c.method, c.path, code, f.preguntado)
+		}
+	}
+	// En legacy no hace falta preguntar.
+	f.state.Mode = "legacy"
+	f.preguntado = nil
+	if code := pedir(http.MethodPatch, "/api/v1/files/"+id.String()); code != 204 || len(f.preguntado) != 0 {
+		t.Error("legacy pregunta o se bloquea", code, f.preguntado)
 	}
 }

@@ -12,6 +12,7 @@
  * al navegador: se añade aquí (mismo patrón proxy que el resto del BFF).
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext, docsBaseUrl } from '../../lib/auth';
 
 export const prerender = false;
@@ -23,7 +24,7 @@ export const GET: APIRoute = () => json({ error: 'method_not_allowed' }, 405);
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const len = Number(ctx.request.headers.get('content-length') ?? '0');
   if (Number.isFinite(len) && len > MAX_BYTES) return json({ error: 'too_large' }, 413);

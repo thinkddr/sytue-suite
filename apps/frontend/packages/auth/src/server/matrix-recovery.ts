@@ -16,7 +16,7 @@ import { isStorageProduct, type MatrixStorageProduct } from '@sytue/config/matri
 import { ChatClient, bearer, upstreamStatus } from '@sytue/api-clients';
 import { serverEnv, type EnvLike } from '../config.js';
 import { sesionApi } from './app-bff.js';
-import type { Bff } from './bff.js';
+import { respuestaSinSesion, type Bff } from './bff.js';
 
 type MatrixRecoveryAccount = Parameters<ChatClient['matrixRecoveryWrappers']>[0];
 type MatrixRecoveryWrapper = Awaited<
@@ -138,7 +138,7 @@ export function rutasRecuperacionMatrix(options: {
 
   const GET: APIRoute = async (context) => {
     const session = await sessionFor(context);
-    if (!session) return Response.json({ error: 'unauthenticated' }, { status: 401, headers });
+    if (!session) return respuestaSinSesion(headers);
     const target = account(context.request, session.user.tenant);
     if (target instanceof Response) return target;
     try {
@@ -166,7 +166,7 @@ export function rutasRecuperacionMatrix(options: {
   };
   const PUT: APIRoute = async (context) => {
     const session = await sessionFor(context);
-    if (!session) return Response.json({ error: 'unauthenticated' }, { status: 401, headers });
+    if (!session) return respuestaSinSesion(headers);
     const target = account(context.request, session.user.tenant);
     if (target instanceof Response) return target;
     if (Number(context.request.headers.get('content-length')) > 8192)
@@ -203,7 +203,7 @@ export function rutasRecuperacionMatrix(options: {
   };
   const legacyGET: APIRoute = async (context) => {
     const session = await sessionFor(context);
-    if (!session) return Response.json({ error: 'unauthenticated' }, { status: 401, headers });
+    if (!session) return respuestaSinSesion(headers);
     try {
       const { recovery_key } = await client(session.accessToken).matrixRecoveryKey(
         context.request.signal,

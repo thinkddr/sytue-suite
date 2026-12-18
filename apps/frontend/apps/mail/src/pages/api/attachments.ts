@@ -13,6 +13,7 @@
  * MIME. Proxy BFF autorizado por cookie; el access token nunca llega al cliente.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { jmapClient } from '../../lib/jmap.js';
 
@@ -20,7 +21,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const emailId = ctx.url.searchParams.get('emailId');
   if (!emailId) return json({ error: 'missing_emailId' }, 400);

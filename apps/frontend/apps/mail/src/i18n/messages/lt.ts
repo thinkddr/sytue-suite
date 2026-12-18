@@ -559,7 +559,16 @@ export const lt: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Data ir laikas',
   'compose.scheduleFuture': 'Pasirinkite būsimą datą ir laiką',
   'compose.scheduled': 'Siuntimas suplanuotas',
+  'compose.sendAfterMerge':
+    'Šiuo metu organizacija sujungiama. Išsiuntimo paprašyta, ir laiškas bus išsiųstas, kai sujungimas bus baigtas. Šis įrenginys bandys toliau, kol jūsų paštas atidarytas.',
+  'compose.scheduleAfterMerge':
+    'Šiuo metu organizacija sujungiama. Išsiuntimo tuo laiku paprašyta, ir jis bus suplanuotas, kai sujungimas bus baigtas. Šis įrenginys bandys toliau, kol jūsų paštas atidarytas.',
   'compose.scheduleFailed': 'Nepavyko suplanuoti siuntimo',
+  'compose.sendUnconfirmed': 'Nepavyko patvirtinti išsiuntimo',
+  'compose.sendUnconfirmedBody':
+    'Galbūt laiškas jau išsiųstas. Jei bandysite dar kartą, jis nebus išsiųstas du kartus.',
+  'compose.scheduleUnconfirmedBody':
+    'Galbūt išsiuntimas jau suplanuotas. Jei bandysite dar kartą, jis nebus suplanuotas du kartus.',
   'editor.toolbar': 'Laiško formatavimas',
   'editor.rule': 'Horizontali linija',
   'editor.image': 'Įterpti vaizdą',
@@ -687,6 +696,8 @@ export const lt: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Atšaukiama: iš čia neišsiunčiama ir bus atšaukta, kai tik atsakys siuntimo serveris.',
   'scheduled.skippedNoVale': 'Iš čia išsiųsti negalima.',
+  'scheduled.skippedSalio':
+    'Išsiųsta anksčiau, nei buvo galima atšaukti. Rašyti iš naujo nereikia.',
   'scheduled.skippedDiscard': 'Pašalinti iš sąrašo',
   'scheduled.skippedDiscardError': 'Nepavyko pašalinti iš sąrašo. Bandykite vėliau.',
   'scheduled.skippedNotice': 'Suplanuotuose siuntimuose yra ką patikrinti.',
@@ -701,6 +712,18 @@ export const lt: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'Išsiuntimo jau paprašyta, iš čia ar iš kito įrenginio, ir jo negalima paprašyti dar kartą.',
   'scheduled.retainedError': 'Nepavyko išsiųsti. Bandykite vėliau.',
+  'scheduled.retainedNoLlego':
+    'Nebuvo pristatytas, nors yra išsiųstuose, ir daugiau nebus bandoma. Jei dar reikia, parašykite iš naujo.',
+  'scheduled.retainedDudoso':
+    'Nežinoma, ar buvo pristatytas: tai, kad laiškas yra išsiųstuose, nereiškia, kad jis išsiųstas. Jei reikia, prieš rašydami iš naujo pasiteiraukite.',
+  'scheduled.retainedDiscardStarted':
+    'Išsiuntimo jau paprašyta, todėl jo pašalinti negalima. Jei jis vis dar sąraše aukščiau, atšaukite jį ten.',
+  'scheduled.retainedPending':
+    'Išsiuntimo paprašyta, bet jo dar nepavyko patvirtinti. Šis įrenginys bandys toliau, kol jūsų paštas atidarytas. Jį matysite sąraše aukščiau, kur galite jį atšaukti.',
+  'scheduled.retainedRemoved':
+    'Jis buvo pašalintas arba atšauktas kitame įrenginyje ir nebus išsiųstas. Jei jo dar reikia, parašykite iš naujo.',
+  'scheduled.retainedRemovedDraft':
+    'Jis buvo pašalintas arba atšauktas kitame įrenginyje ir nebus išsiųstas. Jį rasite Juodraščiuose, jei dar prireiks.',
   'labels.title': 'Žymos',
   'labels.whatTitle': 'Kas yra žyma',
   'labels.whatBody':

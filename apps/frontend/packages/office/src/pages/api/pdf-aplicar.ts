@@ -23,6 +23,7 @@
  * CSRF: POST con content-type application/json + cookie same-origin.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { DriveClient, HttpError, bearer, cuerpoDeError } from '@sytue/api-clients';
 import { bff, toBffContext, docsBaseUrl, driveBaseUrl } from '../../lib/auth';
 import { base64ABytes } from '../../lib/base64';
@@ -119,7 +120,7 @@ const IMAGENES = /\.(jpe?g|png|gif|webp|bmp|tiff?)$/i;
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let cuerpo: Cuerpo;
   try {

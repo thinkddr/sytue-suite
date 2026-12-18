@@ -26,6 +26,7 @@
  * para que el editor lo diga y ofrezca descargar en su lugar.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { DocsClient, DriveClient, bearer } from '@sytue/api-clients';
 import { bff, toBffContext, docsBaseUrl, driveBaseUrl } from '../../lib/auth';
 import { esUnidadCifrada } from '../../lib/unidadCifrada';
@@ -59,7 +60,7 @@ function json(body: unknown, status = 200): Response {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const id = new URL(ctx.request.url).searchParams.get('id');
   if (!id) return json({ error: 'missing_id' }, 400);

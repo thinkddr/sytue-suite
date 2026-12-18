@@ -532,7 +532,16 @@ export const hr: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Datum i vrijeme',
   'compose.scheduleFuture': 'Odaberite datum i vrijeme u budućnosti',
   'compose.scheduled': 'Slanje zakazano',
+  'compose.sendAfterMerge':
+    'Organizacija se upravo spaja. Slanje je zatraženo i poruka će otići kad spajanje završi. Ovaj će uređaj nastaviti pokušavati dok vam je pošta otvorena.',
+  'compose.scheduleAfterMerge':
+    'Organizacija se upravo spaja. Slanje je zatraženo za to vrijeme i bit će zakazano kad spajanje završi. Ovaj će uređaj nastaviti pokušavati dok vam je pošta otvorena.',
   'compose.scheduleFailed': 'Slanje se nije moglo zakazati',
+  'compose.sendUnconfirmed': 'Slanje se nije moglo potvrditi',
+  'compose.sendUnconfirmedBody':
+    'Poruka je možda već otišla. Ako pokušate ponovno, neće se poslati dvaput.',
+  'compose.scheduleUnconfirmedBody':
+    'Slanje je možda već zakazano. Ako pokušate ponovno, neće se zakazati dvaput.',
   'editor.toolbar': 'Oblikovanje poruke',
   'editor.rule': 'Vodoravna crta',
   'editor.image': 'Umetni sliku',
@@ -658,6 +667,8 @@ export const hr: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Otkazuje se: odavde se ne šalje i bit će otkazano čim poslužitelj za slanje odgovori.',
   'scheduled.skippedNoVale': 'Odavde se ne može poslati.',
+  'scheduled.skippedSalio':
+    'Poruka je otišla prije nego što ju je bilo moguće otkazati. Ne trebate je ponovno pisati.',
   'scheduled.skippedDiscard': 'Ukloni s popisa',
   'scheduled.skippedDiscardError': 'Uklanjanje s popisa nije uspjelo. Pokušajte ponovno kasnije.',
   'scheduled.skippedNotice': 'U odjeljku Zakazana slanja ima nešto za provjeriti.',
@@ -672,6 +683,18 @@ export const hr: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'Slanje je već zatraženo, odavde ili s drugog uređaja, i ne može se ponovno zatražiti.',
   'scheduled.retainedError': 'Poruku nije bilo moguće poslati. Pokušajte ponovno kasnije.',
+  'scheduled.retainedNoLlego':
+    'Nije stigla, iako je u poslanoj pošti, i neće se ponovno pokušati. Ako je poruka još potrebna, napišite je ponovno.',
+  'scheduled.retainedDudoso':
+    'Ne zna se je li stigla: to što je u poslanoj pošti ne znači da je otišla. Po potrebi pitajte prije nego što je ponovno napišete.',
+  'scheduled.retainedDiscardStarted':
+    'Slanje je već zatraženo pa se ne može ukloniti. Ako je još na popisu iznad, otkažite je ondje.',
+  'scheduled.retainedPending':
+    'Slanje je zatraženo, ali ga još nije bilo moguće potvrditi. Ovaj će uređaj nastaviti pokušavati dok vam je pošta otvorena. Vidjet ćete ga na popisu iznad, gdje ga možete otkazati.',
+  'scheduled.retainedRemoved':
+    'Uklonjeno je ili otkazano na drugom uređaju i neće biti poslano. Ako je još potrebno, napišite ga ponovno.',
+  'scheduled.retainedRemovedDraft':
+    'Uklonjeno je ili otkazano na drugom uređaju i neće biti poslano. Nalazi se u Skicama ako vam još zatreba.',
   'labels.title': 'Oznake',
   'labels.whatTitle': 'Što je oznaka',
   'labels.whatBody':

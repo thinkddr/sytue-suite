@@ -27,6 +27,12 @@ export interface Passkey {
   name: string;
   created_at?: string | null;
   last_used?: string | null;
+  /**
+   * Quitarla deja la clave de los datos cifrados sin nada que la abra: su sobre es lo
+   * único que queda (Sytue ID, `ultimaQueAbre`). Un sobre de contraseña caducado por
+   * «olvidé mi contraseña» no cuenta. Sin el campo (un Sytue ID de antes) no se sabe.
+   */
+  last_unlock_way?: boolean;
 }
 
 /** «Añadida el 3 oct 2026 · Último uso hace 2 horas», o lo que se sepa de las dos. */

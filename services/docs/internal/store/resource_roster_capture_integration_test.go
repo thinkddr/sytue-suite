@@ -126,7 +126,7 @@ func TestOfficeResourceRosterCaptureStoresOriginalPagesAndCurrentRecipients(t *t
 		t.Fatal(err)
 	}
 	currentB, _ := resourcetest.EnrolledSession(t, bChain, bLeaf)
-	cancelB := prepareOriginalCaptureBCancellation(t, ctx, capture, pending, currentB, bChain, source)
+	cancelB := prepareOriginalCaptureBCancellation(ctx, t, capture, pending, currentB, bChain, source)
 	if err := capture.CancelRecovered(ctx, cancelB); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestOfficeResourceRosterCaptureStoresOriginalPagesAndCurrentRecipients(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := legacyRelay.BeginBootstrap(ctx, completeOriginalBootstrapCurrent(t, ctx, bootstrap, source, ownerRegistry)); err == nil {
+	if _, err := legacyRelay.BeginBootstrap(ctx, completeOriginalBootstrapCurrent(ctx, t, bootstrap, source, ownerRegistry)); err == nil {
 		t.Fatal("legacy BeginBootstrap escaped cancelled original capture fence")
 	}
 	if _, err := capture.Status(ctx, pending); !errors.Is(err, resource.ErrRevoked) {
@@ -229,7 +229,7 @@ func TestOfficeResourceRosterCaptureStoresOriginalPagesAndCurrentRecipients(t *t
 	}); err != nil {
 		t.Fatal(err)
 	}
-	cancelBeforeFinalize := prepareOriginalCaptureBCancellation(t, ctx, capture, pending, currentB, bChain, source)
+	cancelBeforeFinalize := prepareOriginalCaptureBCancellation(ctx, t, capture, pending, currentB, bChain, source)
 	verified, err := capture.Finalize(ctx, pending, provider)
 	if err != nil || verified.SHA256() != pending.Value().PlanSHA256 || len(verified.CurrentRosterBindings()) != 2 {
 		t.Fatal("same current verified plan not committed atomically", err)

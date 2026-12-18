@@ -174,6 +174,8 @@
   "devices.platform.thunderbird.body": "Konfigurējas tikai pēc jūsu adreses; kalendāru un kontaktus pievieno atsevišķi.",
   "devices.platform.thunderbird.note": "Windows, Mac vai Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Pierakstīties vēlreiz",
+  "devices.reauth.body": "Tādējādi tiek izveidota jauna lietotnes parole, un to var izdarīt tikai piecu minūšu laikā pēc pierakstīšanās. Pierakstieties vēlreiz un mēģiniet atkārtoti.",
   "devices.retry": "Mēģināt vēlreiz",
   "devices.step1.description": "Izvēlieties vienu. Ja ierīces ir vairākas, atkārtojiet vedni katrai.",
   "devices.step1.heading": "Kur vēlaties izmantot Sytue kontu?",

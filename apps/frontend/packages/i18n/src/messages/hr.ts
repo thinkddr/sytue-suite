@@ -45,6 +45,7 @@ export const hr: Catalog = {
   'vault.releaseSignIn':
     'Radi potvrde identiteta Sytue ID će od vas najprije zatražiti ponovnu prijavu.',
   'vault.releaseFailed': 'Povratak na podatke s poslužitelja nije uspio. Pokušajte ponovno.',
+  'vault.releaseMerging': 'Organizacija se upravo spaja. Pokušajte ponovno kad spajanje završi.',
   'vault.retiredBody':
     'Podaci ove aplikacije šifrirani su iz aplikacije za računalo ili mobitel, a aplikacije više ne koriste to šifriranje. Za nastavak se vratite na kopiju koju je poslužitelj tada zadržao. Sve što je zapisano nakon toga, na bilo kojem uređaju, gubi se i ne može se vratiti.',
   'vault.releaseElsewhere':
@@ -72,7 +73,12 @@ export const hr: Catalog = {
     'Podaci ove aplikacije šifrirani su iz aplikacije za računalo ili mobitel, a aplikacije više ne koriste to šifriranje. Ovdje vidite kopiju koju je poslužitelj tada zadržao. Za njezino mijenjanje vratite se na podatke s poslužitelja.',
   'notifications.kind.security.storage.released':
     '{name}: povratak na vaše podatke na poslužitelju',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: administracija organizacije vratila je podatke na poslužitelj',
   'vault.signInAgain': 'Ponovno se prijavi u Sytue ID',
+  'vault.addPasskey': 'Dodaj pristupni ključ',
+  'vault.addPasskeyBody':
+    'Vaš račun nema Sytue lozinku: vaše šifrirane podatke otvara pristupni ključ koji to podržava. Dodajte ga u pregledniku; ključ ovog uređaja (otisak prsta, lice ili zaključavanje zaslona) obično odgovara. Kad završite, vraćate se ovamo i vaši se podaci otvaraju.',
   'vault.empty': 'Isprazni šifrirane podatke',
   'vault.emptyTitle': 'Isprazni šifrirane podatke ove aplikacije',
   'vault.emptyBody':
@@ -381,7 +387,7 @@ export const hr: Catalog = {
   'account.signOutPending.body':
     'Notepads na ovom uređaju ima bilješke koje još nisu prenesene ({count}). Odjavom se brišu s njega.',
   'account.signOutPending.bodyMixed':
-    'Na ovom uređaju ima promjena koje još nisu poslane ({count}): bilješke iz Notepadsa, e-poruke u redu čekanja ili prijenosi. „Prenesi i odjavi se” šalje samo bilješke i ne može dok Notes traži povratak na podatke s poslužitelja: to se najprije mora napraviti u Notesu. Ostalo se šalje kad se njegova aplikacija otvori s vezom. Odbacivanjem se sve briše s ovog uređaja.',
+    'Na ovom uređaju ima promjena koje još nisu poslane ({count}): bilješke iz Notepadsa, e-poruke u redu čekanja ili prijenosi. „Prenesi i odjavi se” šalje samo bilješke i ne može dok Notes traži povratak na podatke s poslužitelja: to se najprije mora napraviti u Notesu. Ostalo se šalje kad se njegova aplikacija otvori s vezom. Odbacivanjem se te promjene brišu s ovog uređaja; one koje čuva druga aplikacija mogu u njoj ostati šifrirane dok ih ta aplikacija ponovno ne upotrijebi.',
   'account.signOutPending.upload': 'Prenesi i odjavi se',
   'account.signOutPending.discard': 'Odbaci i odjavi se',
   'presence.online': 'Na mreži',

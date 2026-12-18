@@ -18,7 +18,9 @@
 //     minutos (frescuraStepUp). Quien tiene segundo factor no puede saltárselo
 //     con la contraseña sola: tiene que volver a entrar con los dos, o con una
 //     passkey. Quien entra por el SSO de su organización vuelve a entrar por él
-//     y da el segundo factor después (reidentificarEnLaPagina).
+//     y da el segundo factor después (reidentificarEnLaPagina). Quien entró con
+//     una llave sin PIN y no tiene código no va al paso del segundo factor, que
+//     le ofrecería la misma llave sin fin: la página le dice qué le falta.
 //  3. Al confirmar, en una transacción: baja con ventana de 30 días y borrado de
 //     todo lo que sirve para entrar (store.BorrarCuentaPropia). Después se
 //     cierra la sesión en todas las apps con el mismo barrido del logout. No
@@ -33,6 +35,7 @@ package http
 import (
 	"context"
 	"errors"
+	"fmt"
 	"html"
 	"net/http"
 	"strings"
@@ -166,29 +169,49 @@ func (s *Server) pintarBorrarCuenta(w http.ResponseWriter, r *http.Request, sess
 	}
 	b.WriteString(`<p class="fp">` + esc(s.conPrivacidad(i18n.T(loc, "delete.grace"))) + `</p>`)
 
-	volver := `<p class="alt"><a class="btn-link" href="/account">` + esc(i18n.T(loc, "common.cancel")) + `</a></p>`
 	if len(bloquean) > 0 {
 		b.WriteString(alertHTML(i18n.T(loc, "delete.blocked")) + `<ul>`)
 		for _, n := range bloquean {
 			b.WriteString(`<li>` + esc(n) + `</li>`)
 		}
-		b.WriteString(`</ul>` + volver)
+		b.WriteString(`</ul>` + cancelarBorrado(loc))
 		escribirPagina(w, status, loginPage(loc, i18n.T(loc, "delete.title"), b.String()))
 		return
 	}
 
-	// Cómo se demuestra que es ella. Con una identificación reciente no se pide
-	// nada más; sin ella, la contraseña, salvo que la cuenta tenga segundo factor
-	// (o no tenga contraseña): entonces solo vale volver a entrar.
+	b.WriteString(cuerpoIdentificacionBorrar(loc, sess, user, time.Now(), func() bool { return s.totpConfirmed(r, sess.UserID) }, ident))
+	escribirPagina(w, status, loginPage(loc, i18n.T(loc, "delete.title"), b.String()))
+}
+
+// cuerpoIdentificacionBorrar es la parte de /account/delete que dice cómo se
+// demuestra que es ella, hasta el «Cancelar» del final. Con una identificación
+// reciente no se pide nada más; sin ella, la contraseña, salvo que la cuenta tenga
+// segundo factor (o no tenga contraseña): entonces solo vale volver a entrar.
+//
+// conCodigo consulta si la cuenta tiene código TOTP; solo se llama con una llave
+// sin PIN (pasoSinSalida). Va aparte para probar el texto sin base de datos.
+func cuerpoIdentificacionBorrar(loc string, sess domain.Session, user domain.User, ahora time.Time, conCodigo func() bool, ident string) string {
+	esc := html.EscapeString
+	var b strings.Builder
+	volver := cancelarBorrado(loc)
 	reciente := identificacionReciente(sess, user)
 	conContrasena := !reciente && !user.MFAEnabled && user.PasswordHash != ""
 	reauth := `<p class="alt"><a class="btn-link" href="` + esc(conReidentificar(rutaBorrarCuenta)) + `">` +
 		esc(i18n.T(loc, "delete.reauth_link")) + `</a></p>`
 
+	// Una llave sin PIN y ningún código: el paso del segundo factor solo ofrecería
+	// la misma llave (pasoSinSalida). Se dice qué falta (delete.reauth_verify), y el
+	// enlace va al formulario de entrada con la marca, para que la vuelta pida lo
+	// que aún falte: sirve en cuanto la llave tiene PIN, con otra passkey que
+	// verifique o, tras activar el código en Mi cuenta, con el paso del código.
+	if !reciente && queFaltaParaReidentificarse(sess, user, ahora) == faltaElSegundoFactor && pasoSinSalida(sess.AMR, conCodigo) {
+		entrar := `<p class="alt"><a class="btn-link" href="` + esc(withReturnTo("/login/", conReidentificar(rutaBorrarCuenta))) + `">` +
+			esc(i18n.T(loc, "delete.reauth_link")) + `</a></p>`
+		return `<p class="fp">` + esc(i18n.T(loc, "delete.reauth_verify")) + `</p>` + entrar + volver
+	}
+
 	if !reciente && !conContrasena {
-		b.WriteString(`<p class="fp">` + esc(i18n.T(loc, "delete.reauth")) + `</p>` + reauth + volver)
-		escribirPagina(w, status, loginPage(loc, i18n.T(loc, "delete.title"), b.String()))
-		return
+		return `<p class="fp">` + esc(i18n.T(loc, "delete.reauth")) + `</p>` + reauth + volver
 	}
 	b.WriteString(`<form method="post" action="` + rutaBorrarCuenta + `">` +
 		`<label for="confirm">` + esc(i18n.T(loc, "delete.confirm")) + ` <strong>` + esc(ident) + `</strong></label>` +
@@ -204,7 +227,12 @@ func (s *Server) pintarBorrarCuenta(w http.ResponseWriter, r *http.Request, sess
 		b.WriteString(reauth)
 	}
 	b.WriteString(volver)
-	escribirPagina(w, status, loginPage(loc, i18n.T(loc, "delete.title"), b.String()))
+	return b.String()
+}
+
+// cancelarBorrado es el «Cancelar» del final de /account/delete, de vuelta a Mi cuenta.
+func cancelarBorrado(loc string) string {
+	return `<p class="alt"><a class="btn-link" href="/account">` + html.EscapeString(i18n.T(loc, "common.cancel")) + `</a></p>`
 }
 
 // escribirPagina responde HTML sin caché: la página lleva datos de la cuenta. Con
@@ -317,7 +345,7 @@ func (s *Server) handleAccountDeletePost(w http.ResponseWriter, r *http.Request)
 		http.Redirect(w, r, destino, http.StatusSeeOther)
 		return
 	}
-	escribirPagina(w, http.StatusOK, logoutSweepPage(barrido, destino))
+	escribirPagina(w, http.StatusOK, logoutSweepPage(i18n.From(r), barrido, destino))
 }
 
 // estadoDeBajaFallida es el código de una baja que no se pudo hacer. Rooms ya no
@@ -366,28 +394,32 @@ func (s *Server) BarrerCuentasBorradas(ctx context.Context) error {
 	if err != nil || len(pend) == 0 {
 		return err
 	}
-	pools := map[string]*pg.Pool{}
-	defer func() {
-		for _, p := range pools {
-			p.Close()
-		}
-	}()
+	bases := s.basesUnaVez()
+	defer bases.cerrar()
 	for _, c := range pend {
 		if !c.DatosBorrados {
-			if err := s.borrarDatosPersonales(ctx, pools, c.ID); err != nil {
-				// Error y no aviso: mientras falle, ni se borran esos datos ni se
-				// purga la ficha, y el plazo de un mes del RGPD sigue corriendo.
-				s.log.ErrorContext(ctx, "borrar mi cuenta: no se pudieron borrar los datos en otros servicios", "user_id", c.ID, "error", err)
-				continue
-			}
-			if err := s.store.MarcarDatosPersonalesBorrados(ctx, c.ID); err != nil {
+			borrados, err := s.borrarDatosDeLaCuenta(ctx, bases, c)
+			if err != nil {
 				return err
+			}
+			if !borrados {
+				continue
 			}
 		}
 		// Una supresión RGPD (mig 0130) no espera la ventana: la organización ya
 		// decidió y no hay restauración posible.
 		if c.Supresion == "" && !c.ClosedAt.Before(antes) {
 			continue
+		}
+		// Una supresión suelta antes sus fuentes congeladas, sin esperar al
+		// interruptor de D6, y borra lo muerto que dejan (fuentes_de_bajas.go). Antes
+		// de anonimizar: si falla, sigue abierta y se reintenta, en vez de darse por
+		// terminada con esas copias ahí.
+		if c.Supresion != "" {
+			if err := s.soltarFuentesDeLaSupresion(ctx, bases, c.ID); err != nil {
+				s.log.ErrorContext(ctx, "supresión RGPD: no se pudieron soltar o borrar sus fuentes retenidas", "user_id", c.ID, "error", err)
+				continue
+			}
 		}
 		personales, err := s.store.PurgarCuentaPropia(ctx, c.ID, antes)
 		if err != nil {
@@ -403,6 +435,12 @@ func (s *Server) BarrerCuentasBorradas(ctx context.Context) error {
 			if err := s.store.CompletarSupresionRGPD(ctx, nil, c.Supresion); err != nil {
 				return err
 			}
+		} else {
+			// Ya anonimizada, la baja propia no la deshace nadie: lo que `alive_if`
+			// daba por vivo (el plan aceptado de Photos) se borra ahora, con
+			// account_purged. Lo demás de lo muerto ya se borró al borrar sus datos.
+			// Sin `estricta` no devuelve error: lo que falla queda en el log.
+			_ = s.purgarLoMuertoDeLaCuenta(ctx, bases, c.ID, false)
 		}
 		_ = s.store.Audit(ctx, nil, store.AuditEntry{
 			Action: accion, Target: c.ID,
@@ -413,6 +451,26 @@ func (s *Server) BarrerCuentasBorradas(ctx context.Context) error {
 		// borra BarrerPurgasDeTenant, servicio a servicio.
 	}
 	return nil
+}
+
+// borrarDatosDeLaCuenta borra en los otros servicios los datos personales de `c` y
+// los da por borrados. Si no se pudo, lo deja en el log y devuelve false sin error:
+// la pasada sigue con la siguiente cuenta y esta se reintenta en la próxima. El
+// error, solo si falla marcarlos, que para la pasada como antes.
+func (s *Server) borrarDatosDeLaCuenta(ctx context.Context, bases *basesAbiertas, c store.CuentaPropiaPendiente) (bool, error) {
+	if err := s.borrarDatosPersonales(ctx, bases, c.ID, c.Supresion != ""); err != nil {
+		if soloPorRetencionLegal(err) {
+			// Lo que falta lo conserva una retención legal (art. 17.3.e RGPD): no
+			// es un fallo que arreglar, y se reintenta hasta que se libere.
+			s.log.WarnContext(ctx, "borrar mi cuenta: una retención legal conserva datos; no se da por terminado", "user_id", c.ID, "error", err)
+			return false, nil
+		}
+		// Error y no aviso: mientras falle, ni se borran esos datos ni se purga la
+		// ficha, y el plazo de un mes del RGPD sigue corriendo.
+		s.log.ErrorContext(ctx, "borrar mi cuenta: no se pudieron borrar los datos en otros servicios", "user_id", c.ID, "error", err)
+		return false, nil
+	}
+	return true, s.store.MarcarDatosPersonalesBorrados(ctx, c.ID)
 }
 
 // esperaLargaARooms es cuánto puede esperar una purga a que Rooms confirme la
@@ -445,23 +503,40 @@ func (s *Server) avisarSiEsperaARooms(ctx context.Context, c store.CuentaPropiaP
 }
 
 // borrarDatosPersonales borra en cada servicio de merge.DatosDeLaPersona las filas
-// de esta persona. Las conexiones se abren una vez por pasada.
-func (s *Server) borrarDatosPersonales(ctx context.Context, pools map[string]*pg.Pool, userID string) error {
+// de esta persona, y después lo muerto suyo (lo_muerto_de_bajas.go). Cada base se
+// abre una vez por pasada.
+//
+// Con `supresion` (una solicitud RGPD ya ejecutada), lo muerto que no se pudo
+// borrar detiene el borrado como el resto de sus datos: son copias de su contenido,
+// y la supresión no se da por terminada mientras sigan ahí. En una baja propia es
+// una limpieza más y no detiene nada (purgarLoMuertoDeLaCuenta).
+//
+// Con `supresion`, además, lo privado de Mail en cada organización donde lo tiene
+// (H1, correo_privado_de_bajas.go): el correo congelado, los envíos privados y la
+// entrada privada, con su cola congelada cancelada antes. Si no se puede, o una
+// retención legal lo conserva, la supresión tampoco se da por terminada. Una baja
+// propia no lo toca: esa se queda como estaba.
+//
+// Y, con las mismas reglas, la entrada privada del Hub y de Calendar
+// (entrada_privada_de_bajas.go): sus claves públicas, sus aparatos y lo sellado
+// para ella.
+func (s *Server) borrarDatosPersonales(ctx context.Context, bases *basesAbiertas, userID string, supresion bool) error {
 	for _, d := range merge.DatosDeLaPersona {
-		pool := pools[d.Servicio]
-		if pool == nil {
-			dsn, err := merge.DSNForDatabase(s.cfg.DatabaseDSN, d.Servicio)
-			if err != nil {
-				return err
-			}
-			if pool, err = pg.Connect(ctx, pg.Config{DSN: dsn, MaxConns: 1}); err != nil {
-				return err
-			}
-			pools[d.Servicio] = pool
+		db, hay, err := bases.base(ctx, d.Servicio)
+		switch {
+		case err != nil:
+			return err
+		case !hay:
+			return fmt.Errorf("borrar datos personales: la base de %s no existe", d.Servicio)
 		}
-		if _, err := merge.BorrarPersona(ctx, pool, d.Tablas, userID, s.documentCallRevoker()); err != nil {
+		if _, err := merge.BorrarPersona(ctx, db, d.Tablas, userID, s.documentCallRevoker()); err != nil {
 			return err
 		}
 	}
-	return nil
+	muerto := s.purgarLoMuertoDeLaCuenta(ctx, bases, userID, supresion)
+	if !supresion {
+		return muerto
+	}
+	return errors.Join(muerto, s.purgarCorreoPrivadoDeLaSupresion(ctx, bases, userID),
+		s.purgarEntradaPrivadaDeLaSupresion(ctx, bases, userID))
 }

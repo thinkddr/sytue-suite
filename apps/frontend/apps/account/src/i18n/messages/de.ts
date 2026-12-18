@@ -95,13 +95,26 @@ export const de: AppCatalog<typeof en> = {
     'Das neue Passwort erfüllt die Anforderungen nicht. Prüfen Sie die Liste und versuchen Sie es erneut.',
   'security.mfa.not_verified': 'Der Code oder das Passwort ist nicht korrekt.',
   'security.mfa.already_on':
-    'Die Bestätigung in zwei Schritten ist bereits aktiv. Deaktivieren Sie sie, bevor Sie sie neu einrichten.',
+    'Die Authenticator-App ist bereits aktiv. Deaktivieren Sie sie, bevor Sie sie neu einrichten.',
   'security.mfa.code_wrong':
     'Dieser Code ist nicht korrekt. Prüfen Sie die Uhrzeit Ihres Geräts und versuchen Sie es erneut.',
   'security.mfa.no_setup': 'Es läuft keine Einrichtung. Beginnen Sie von vorn.',
-  'security.mfa.not_on': 'Die Bestätigung in zwei Schritten ist nicht aktiv.',
-  'security.passkeys.only_factor':
-    'Dieser Passkey ist Ihre einzige Möglichkeit, die Bestätigung in zwei Schritten abzuschließen. Richten Sie zuerst eine Authentifizierungs-App ein oder deaktivieren Sie die Bestätigung in zwei Schritten.',
+  'security.mfa.not_on': 'Die Authenticator-App ist nicht aktiv.',
+  'security.session_expired':
+    'Ihre Sitzung ist abgelaufen. Melden Sie sich erneut an, um fortzufahren.',
+  'security.passkeys.only_way_in':
+    'Ihr Konto hat kein Passwort, daher ist dieser Passkey Ihre einzige Möglichkeit, sich anzumelden. Fügen Sie einen weiteren Passkey hinzu, bevor Sie diesen entfernen.',
+  'security.mfa.required_by_org':
+    'Ihre Organisation verlangt die Bestätigung in zwei Schritten, daher müssen Sie immer eine Möglichkeit dafür behalten: die Authenticator-App oder einen Passkey.',
+  'security.passkeys.last_unlocks':
+    'Wenn dieser Passkey Ihre verschlüsselten Daten öffnet, lassen sie sich auf Geräten, auf denen sie nicht schon offen sind, nicht mehr öffnen.',
+  'security.passkeys.remove_last_confirm':
+    'Sie können sich nicht mehr mit {name} anmelden. Es ist Ihr letzter Passkey und Sie nutzen keine Authenticator-App: Die Bestätigung in zwei Schritten wird deaktiviert, und Ihr Passwort allein öffnet das Konto wieder.',
+  'security.mfa.passkeys_off_hint':
+    'Um sie zu deaktivieren, entfernen Sie unten Ihre Passkeys. Ohne Passkey öffnet Ihr Passwort allein das Konto wieder.',
+  'security.mfa.disable_app_title': 'Authenticator-App entfernen?',
+  'security.mfa.disable_warning_passkeys':
+    'Die Wiederherstellungscodes werden ungültig. Die Bestätigung in zwei Schritten bleibt mit Ihren Passkeys aktiv. Für Aktionen, bei denen Sie bestätigen müssen, dass Sie es sind, etwa das Löschen des Kontos, brauchen Sie einen Passkey, der nach PIN, Fingerabdruck oder Gesicht fragt.',
   'security.password.title': 'Passwort',
   'security.password.warning': 'Eine Änderung meldet Sie überall ab, auch hier.',
   'security.password.current': 'Aktuelles Passwort',
@@ -123,6 +136,8 @@ export const de: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Für diese Aktion ist eine Bestätigung in zwei Schritten erforderlich. Richte sie unten ein und melde dich erneut an.',
   'security.mfa.on': 'Aktiv. Bei der Anmeldung wird ein Code abgefragt.',
+  'security.mfa.on_passkeys':
+    'Aktiv mit Ihren Passkeys. Sie können zusätzlich eine Authenticator-App einrichten.',
   'security.mfa.enable': 'Einrichten',
   'security.mfa.scan': 'Scannen Sie dies mit Ihrer Authenticator-App.',
   'security.mfa.qr_alt': 'QR-Code zur Einrichtung der Bestätigung in zwei Schritten',
@@ -140,6 +155,8 @@ export const de: AppCatalog<typeof en> = {
   'security.codes.saved': 'Ich habe sie gespeichert',
   'security.codes.regenerate_confirm':
     'Deine aktuellen Wiederherstellungscodes werden sofort ungültig, auch ausgedruckte oder gespeicherte.',
+  'security.codes.replaced':
+    'Sie ersetzen deine bisherigen Wiederherstellungscodes: Die alten sind nicht mehr gültig, auch ausgedruckte oder gespeicherte.',
   'security.mfa.step.need': 'Bevor du anfängst',
   'security.mfa.step.need.heading': 'Was du brauchst',
   'security.mfa.step.need.desc':
@@ -216,6 +233,8 @@ export const de: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Ich habe es kopiert',
   'app_passwords.never_used': 'Nie benutzt',
   'app_passwords.last_used': 'Zuletzt benutzt am {date}',
+  'app_passwords.reautenticar':
+    'Ein App-Passwort erstellen können Sie nur in den ersten fünf Minuten nach der Anmeldung. Melden Sie sich erneut an und versuchen Sie es noch einmal.',
 
   // --- Perfil de configuración de Apple ---
   'profile.apple': 'Mail und Kalender auf Apple-Geräten einrichten',
@@ -236,6 +255,9 @@ export const de: AppCatalog<typeof en> = {
     'Einen Passkey hinzufügen oder entfernen können Sie nur in den ersten fünf Minuten nach der Anmeldung. Melden Sie sich erneut an und versuchen Sie es noch einmal.',
   'security.passkeys.sin_prf':
     'Passkey hinzugefügt. Damit können Sie sich anmelden, aber er kann Ihre verschlüsselten Daten nicht öffnen: Dieser Authentifikator oder dieser Browser unterstützt das nicht. Fügen Sie einen weiteren hinzu; der Passkey dieses Geräts funktioniert meistens.',
+  'security.passkeys.codes':
+    'Zu deinem ersten Passkey gehören Wiederherstellungscodes. Wenn du deine Passkeys verlierst, gib einen davon ein, wenn Sytue ID dich bittet zu bestätigen, dass du es bist. Deine verschlüsselten Daten entsperren sie nicht.',
+  'security.passkeys.codes.continue': 'Weiter',
 
   // --- Plan y almacenamiento (cuentas personales) ---
   'plan.title': 'Tarif und Speicher',

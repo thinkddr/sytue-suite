@@ -51,15 +51,26 @@ func (tr transporteEnrutado) RoundTrip(req *http.Request) (*http.Response, error
 	return resp, nil
 }
 
+// pedidoSembrado es lo que deja sembrarPedidoTienda: el servicio, el sitio, la
+// pasarela guardada, el pedido pendiente de pago con su token en claro y su pago.
+type pedidoSembrado struct {
+	svc      *Servicio
+	sitio    *domain.SitioCompleto
+	gw       *domain.Gateway
+	pedidoID uuid.UUID
+	token    string
+	pagoID   uuid.UUID
+}
+
 func sembrarPedidoTienda(
-	t *testing.T,
 	ctx context.Context,
+	t *testing.T,
 	super *pg.Pool,
 	kc *keycrypto.Cipher,
 	proveedor string,
 	creds map[string]string,
 	noticeAccepted bool,
-) (*Servicio, *domain.SitioCompleto, *domain.Gateway, uuid.UUID, string, uuid.UUID) {
+) pedidoSembrado {
 	t.Helper()
 	st := store.New(super)
 	svc := Nuevo(st, kc, "https://web.example.test", "sites.example.test", nil, nil)
@@ -108,7 +119,7 @@ func sembrarPedidoTienda(
 	sitio := &domain.SitioCompleto{
 		ID: sitioID, Tenant: "org", Slug: "tienda-" + proveedor,
 	}
-	return svc, sitio, gw, pedidoID, tokenPlano, pagoID
+	return pedidoSembrado{svc: svc, sitio: sitio, gw: gw, pedidoID: pedidoID, token: tokenPlano, pagoID: pagoID}
 }
 
 func TestPasarelaRealAdyenFlujoCompletoYReembolso(t *testing.T) {
@@ -121,7 +132,7 @@ func TestPasarelaRealAdyenFlujoCompletoYReembolso(t *testing.T) {
 	}
 
 	const hmacHex = "44782DEF547AAA06C910C43932B1EB0C71FC68D9D0C057550C48EC2ACF6BA056"
-	svc, sitio, gw, pedidoID, tokenPedido, pagoID := sembrarPedidoTienda(t, ctx, super, kc, "adyen", map[string]string{
+	ped := sembrarPedidoTienda(ctx, t, super, kc, "adyen", map[string]string{
 		"api_key":          "AQEyhmfxLI3Na1w0m/n3Q5qf3VaY9UCJ",
 		"merchant_account": "TiendaECOM",
 		"hmac_key":         hmacHex,
@@ -131,7 +142,7 @@ func TestPasarelaRealAdyenFlujoCompletoYReembolso(t *testing.T) {
 	var sesionesCreadas int
 	var reembolsosAdyen []string
 
-	svc.client = &http.Client{
+	ped.svc.client = &http.Client{
 		Transport: transporteEnrutado{manejador: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Host != "checkout-test.adyen.com" || r.Header.Get("X-API-Key") != "AQEyhmfxLI3Na1w0m/n3Q5qf3VaY9UCJ" {
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -143,7 +154,7 @@ func TestPasarelaRealAdyenFlujoCompletoYReembolso(t *testing.T) {
 				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 					t.Errorf("decodificar /sessions: %v", err)
 				}
-				if body["merchantAccount"] != "TiendaECOM" || body["reference"] != pagoID.String() {
+				if body["merchantAccount"] != "TiendaECOM" || body["reference"] != ped.pagoID.String() {
 					t.Errorf("/sessions merchant/reference inesperados: %#v", body)
 				}
 				mu.Lock()
@@ -178,7 +189,7 @@ func TestPasarelaRealAdyenFlujoCompletoYReembolso(t *testing.T) {
 	}
 
 	// 1. Iniciar pago contra el servidor simulado de Adyen.
-	payResp, err := svc.Pagar(ctx, "org", sitio, pagoID, tokenPedido, "tienda.sites.example.test")
+	payResp, err := ped.svc.Pagar(ctx, "org", ped.sitio, ped.pagoID, ped.token, "tienda.sites.example.test")
 	if err != nil {
 		t.Fatalf("Pagar(Adyen): %v", err)
 	}
@@ -200,7 +211,7 @@ func TestPasarelaRealAdyenFlujoCompletoYReembolso(t *testing.T) {
 		var n adyen.Notificacion
 		n.PSPReference = "7914073381342284"
 		n.MerchantAccountCode = "TiendaECOM"
-		n.MerchantReference = pagoID.String()
+		n.MerchantReference = ped.pagoID.String()
 		n.EventCode = "AUTHORISATION"
 		n.Success = "true"
 		n.Amount.Value = 2500
@@ -210,7 +221,7 @@ func TestPasarelaRealAdyenFlujoCompletoYReembolso(t *testing.T) {
 	}
 	estadoPedido := func() string {
 		var s string
-		if err := super.QueryRow(ctx, `SELECT status FROM orders WHERE id = $1`, pedidoID).Scan(&s); err != nil {
+		if err := super.QueryRow(ctx, `SELECT status FROM orders WHERE id = $1`, ped.pedidoID).Scan(&s); err != nil {
 			t.Fatal(err)
 		}
 		return s
@@ -226,28 +237,28 @@ func TestPasarelaRealAdyenFlujoCompletoYReembolso(t *testing.T) {
 	// 2. Rechazos fail-closed ante payloads manipulados o que no casan.
 	malFirma := baseNotif()
 	malFirma.AdditionalData = map[string]string{"hmacSignature": base64.StdEncoding.EncodeToString(make([]byte, 32))}
-	if err := svc.ProcesarWebhookAdyen(ctx, malFirma); err == nil {
+	if err := ped.svc.ProcesarWebhookAdyen(ctx, malFirma); err == nil {
 		t.Fatal("Adyen: aceptó firma HMAC inválida")
 	}
 
 	otroImporte := baseNotif()
 	otroImporte.Amount.Value = 100
 	firmarAdyen(&otroImporte)
-	if err := svc.ProcesarWebhookAdyen(ctx, otroImporte); !errors.Is(err, pagos.ErrNoCasa) {
+	if err := ped.svc.ProcesarWebhookAdyen(ctx, otroImporte); !errors.Is(err, pagos.ErrNoCasa) {
 		t.Fatalf("Adyen otro importe: esperaba ErrNoCasa, obtuve %v", err)
 	}
 
 	otraDivisa := baseNotif()
 	otraDivisa.Amount.Currency = "USD"
 	firmarAdyen(&otraDivisa)
-	if err := svc.ProcesarWebhookAdyen(ctx, otraDivisa); err == nil {
+	if err := ped.svc.ProcesarWebhookAdyen(ctx, otraDivisa); err == nil {
 		t.Fatal("Adyen otra divisa: debía fallar")
 	}
 
 	otroComercio := baseNotif()
 	otroComercio.MerchantAccountCode = "ComercioAjeno"
 	firmarAdyen(&otroComercio)
-	if err := svc.ProcesarWebhookAdyen(ctx, otroComercio); !errors.Is(err, pagos.ErrNoCasa) {
+	if err := ped.svc.ProcesarWebhookAdyen(ctx, otroComercio); !errors.Is(err, pagos.ErrNoCasa) {
 		t.Fatalf("Adyen otro comercio: esperaba ErrNoCasa, obtuve %v", err)
 	}
 
@@ -257,7 +268,7 @@ func TestPasarelaRealAdyenFlujoCompletoYReembolso(t *testing.T) {
 	notifRefund.OriginalReference = "7914073381342284"
 	notifRefund.PSPReference = "8814073381342299"
 	firmarAdyen(&notifRefund)
-	_ = svc.ProcesarWebhookAdyen(ctx, notifRefund)
+	_ = ped.svc.ProcesarWebhookAdyen(ctx, notifRefund)
 	if got := estadoPedido(); got != "pending_payment" {
 		t.Fatalf("Adyen REFUND cobró un pedido pendiente: status=%q", got)
 	}
@@ -267,20 +278,20 @@ func TestPasarelaRealAdyenFlujoCompletoYReembolso(t *testing.T) {
 	notifCancelFallida.EventCode = "CANCELLATION"
 	notifCancelFallida.Success = "false"
 	firmarAdyen(&notifCancelFallida)
-	_ = svc.ProcesarWebhookAdyen(ctx, notifCancelFallida)
-	if st, _ := estadoPago(pagoID); st != "open" {
+	_ = ped.svc.ProcesarWebhookAdyen(ctx, notifCancelFallida)
+	if st, _ := estadoPago(ped.pagoID); st != "open" {
 		t.Fatalf("Adyen CANCELLATION con Success=false cambió el estado del pago a %q; quiero open", st)
 	}
 
 	// 3. Notificación AUTHORISATION auténtica: marca el pedido pagado y guarda el PSPReference real.
 	buena := baseNotif()
-	if err := svc.ProcesarWebhookAdyen(ctx, buena); err != nil {
+	if err := ped.svc.ProcesarWebhookAdyen(ctx, buena); err != nil {
 		t.Fatalf("ProcesarWebhookAdyen válido: %v", err)
 	}
 	if got := estadoPedido(); got != "paid" {
 		t.Fatalf("pedido tras AUTHORISATION = %q, quiero paid", got)
 	}
-	if st, ref := estadoPago(pagoID); st != "paid" || ref != "7914073381342284" {
+	if st, ref := estadoPago(ped.pagoID); st != "paid" || ref != "7914073381342284" {
 		t.Fatalf("pago tras AUTHORISATION: status=%q provider_ref=%q; quiero paid y 7914073381342284", st, ref)
 	}
 
@@ -292,7 +303,7 @@ func TestPasarelaRealAdyenFlujoCompletoYReembolso(t *testing.T) {
 			tenant, order_id, gateway_id, attempt, provider, provider_ref, status, amount_cents, idempotency_key
 		) VALUES (
 			'org', $1, $2, 2, 'adyen', 'CS9999999999DUP', 'open', 2500, 'pages-2-2500-adyen'
-		) RETURNING id`, pedidoID, gw.ID,
+		) RETURNING id`, ped.pedidoID, ped.gw.ID,
 	).Scan(&pagoDupID); err != nil {
 		t.Fatalf("insertar pago duplicado adyen: %v", err)
 	}
@@ -300,7 +311,7 @@ func TestPasarelaRealAdyenFlujoCompletoYReembolso(t *testing.T) {
 	notifDup.PSPReference = "8514073381342200"
 	notifDup.MerchantReference = pagoDupID.String()
 	firmarAdyen(&notifDup)
-	if err := svc.ProcesarWebhookAdyen(ctx, notifDup); err != nil {
+	if err := ped.svc.ProcesarWebhookAdyen(ctx, notifDup); err != nil {
 		t.Fatalf("ProcesarWebhookAdyen duplicado: %v", err)
 	}
 	if st, ref := estadoPago(pagoDupID); st != "refunded" || ref != "8514073381342200" {
@@ -308,7 +319,7 @@ func TestPasarelaRealAdyenFlujoCompletoYReembolso(t *testing.T) {
 	}
 
 	// 5. Reembolso explícito del pedido pagado: usa el PSPReference 7914073381342284.
-	if err := svc.Reembolsar(ctx, "org", sitio.ID, pedidoID, 2500, "reembolso-manual-adyen", "admin-1"); err != nil {
+	if err := ped.svc.Reembolsar(ctx, "org", ped.sitio.ID, ped.pedidoID, 2500, "reembolso-manual-adyen", "admin-1"); err != nil {
 		t.Fatalf("Reembolsar(Adyen): %v", err)
 	}
 	mu.Lock()
@@ -331,14 +342,14 @@ func TestPasarelaRealRedsysFlujoCompletoYReembolso(t *testing.T) {
 	}
 
 	const claveRedsys = "sq7HjrUOBfKmC576ILgskD5srU870gJ7"
-	svc, sitio, gw, pedidoID, tokenPedido, pagoID := sembrarPedidoTienda(t, ctx, super, kc, "redsys", map[string]string{
+	ped := sembrarPedidoTienda(ctx, t, super, kc, "redsys", map[string]string{
 		"merchant_code": "999008881",
 		"terminal":      "1",
 		"secret_key":    claveRedsys,
 	}, false)
 
 	var reembolsosRedsys []string
-	svc.client = &http.Client{
+	ped.svc.client = &http.Client{
 		Transport: transporteEnrutado{manejador: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Host != "sis-t.redsys.es:25443" || r.URL.Path != "/sis/rest/trataPeticionREST" {
 				http.Error(w, "not found", http.StatusNotFound)
@@ -389,11 +400,11 @@ func TestPasarelaRealRedsysFlujoCompletoYReembolso(t *testing.T) {
 	}
 
 	// 1. Pagar genera el formulario autoenviable firmado con 3DES-CBC + HMAC-SHA256.
-	payResp, err := svc.Pagar(ctx, "org", sitio, pagoID, tokenPedido, "tienda.sites.example.test")
+	payResp, err := ped.svc.Pagar(ctx, "org", ped.sitio, ped.pagoID, ped.token, "tienda.sites.example.test")
 	if err != nil {
 		t.Fatalf("Pagar(Redsys): %v", err)
 	}
-	ordenEsperada := redsys.Orden(pagoID.String())
+	ordenEsperada := redsys.Orden(ped.pagoID.String())
 	campos, _ := payResp.Formulario["campos"].(map[string]string)
 	if payResp.Formulario["accion"] != "https://sis-t.redsys.es:25443/sis/realizarPago" ||
 		!redsys.Verificar(campos["Ds_MerchantParameters"], ordenEsperada, claveRedsys, campos["Ds_Signature"]) {
@@ -418,13 +429,13 @@ func TestPasarelaRealRedsysFlujoCompletoYReembolso(t *testing.T) {
 			"Ds_Terminal":        "1",
 			"Ds_TransactionType": "0",
 			"Ds_Response":        "0000",
-			"Ds_MerchantData":    pagoID.String(),
+			"Ds_MerchantData":    ped.pagoID.String(),
 		}
 	}
 
 	// 2. Rechazos fail-closed (firma inválida, importe distinto, divisa distinta, FUC distinto, pago distinto).
 	b64Ok, sigOk := empaquetarRedsys(notifBase())
-	if err := svc.ProcesarWebhookRedsys(ctx, b64Ok, "firma_manipulada_invalida"); err == nil {
+	if err := ped.svc.ProcesarWebhookRedsys(ctx, b64Ok, "firma_manipulada_invalida"); err == nil {
 		t.Fatal("Redsys: aceptó firma inválida")
 	}
 	for nombre, mutar := range map[string]func(map[string]string){
@@ -437,17 +448,17 @@ func TestPasarelaRealRedsysFlujoCompletoYReembolso(t *testing.T) {
 		m := notifBase()
 		mutar(m)
 		b64, sig := empaquetarRedsys(m)
-		if err := svc.ProcesarWebhookRedsys(ctx, b64, sig); err == nil {
+		if err := ped.svc.ProcesarWebhookRedsys(ctx, b64, sig); err == nil {
 			t.Fatalf("Redsys (%s): aceptó notificación que no casa", nombre)
 		}
 	}
 
 	// 3. Notificación válida cobra el pedido.
-	if err := svc.ProcesarWebhookRedsys(ctx, b64Ok, sigOk); err != nil {
+	if err := ped.svc.ProcesarWebhookRedsys(ctx, b64Ok, sigOk); err != nil {
 		t.Fatalf("ProcesarWebhookRedsys válido: %v", err)
 	}
 	var estado string
-	if err := super.QueryRow(ctx, `SELECT status FROM orders WHERE id = $1`, pedidoID).Scan(&estado); err != nil || estado != "paid" {
+	if err := super.QueryRow(ctx, `SELECT status FROM orders WHERE id = $1`, ped.pedidoID).Scan(&estado); err != nil || estado != "paid" {
 		t.Fatalf("pedido tras Redsys = %q (%v); quiero paid", estado, err)
 	}
 
@@ -460,7 +471,7 @@ func TestPasarelaRealRedsysFlujoCompletoYReembolso(t *testing.T) {
 			tenant, order_id, gateway_id, attempt, provider, provider_ref, status, amount_cents, idempotency_key
 		) VALUES (
 			'org', $1, $2, 2, 'redsys', '', 'open', 2500, 'pages-2-2500-redsys'
-		) RETURNING id`, pedidoID, gw.ID,
+		) RETURNING id`, ped.pedidoID, ped.gw.ID,
 	).Scan(&pagoDupID); err != nil {
 		t.Fatalf("insertar pago duplicado redsys: %v", err)
 	}
@@ -469,7 +480,7 @@ func TestPasarelaRealRedsysFlujoCompletoYReembolso(t *testing.T) {
 	mDup["Ds_Order"] = ordenDup
 	mDup["Ds_MerchantData"] = pagoDupID.String()
 	b64Dup, sigDup := empaquetarRedsys(mDup)
-	if err := svc.ProcesarWebhookRedsys(ctx, b64Dup, sigDup); err != nil {
+	if err := ped.svc.ProcesarWebhookRedsys(ctx, b64Dup, sigDup); err != nil {
 		t.Fatalf("ProcesarWebhookRedsys duplicado: %v", err)
 	}
 	var stDup, refDup string
@@ -492,7 +503,7 @@ func TestPasarelaRealMollieYStripeFlujoCompletoYFallosCerrados(t *testing.T) {
 	}
 
 	// --- MOLLIE ---
-	svcMollie, sitioMollie, gwMollie, pedidoMollie, tokenMollie, pagoMollie := sembrarPedidoTienda(t, ctx, super, kc, "mollie", map[string]string{
+	mollie := sembrarPedidoTienda(ctx, t, super, kc, "mollie", map[string]string{
 		"api_key":    "test_x",
 		"profile_id": "pfl_QkEhN94Ba",
 	}, false)
@@ -503,11 +514,11 @@ func TestPasarelaRealMollieYStripeFlujoCompletoYFallosCerrados(t *testing.T) {
 		"mode":      "test",
 		"profileId": "pfl_QkEhN94Ba",
 		"amount":    map[string]string{"currency": "EUR", "value": "25.00"},
-		"metadata":  map[string]any{pagos.MetadatoPago: pagoMollie.String()},
+		"metadata":  map[string]any{pagos.MetadatoPago: mollie.pagoID.String()},
 	}
 	var reembolsosMollie []string
 
-	svcMollie.client = &http.Client{
+	mollie.svc.client = &http.Client{
 		Transport: transporteEnrutado{manejador: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Host != "api.mollie.com" || r.Header.Get("Authorization") != "Bearer test_x" {
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -533,7 +544,7 @@ func TestPasarelaRealMollieYStripeFlujoCompletoYFallosCerrados(t *testing.T) {
 		})},
 	}
 
-	payMollie, err := svcMollie.Pagar(ctx, "org", sitioMollie, pagoMollie, tokenMollie, "tienda.sites.example.test")
+	payMollie, err := mollie.svc.Pagar(ctx, "org", mollie.sitio, mollie.pagoID, mollie.token, "tienda.sites.example.test")
 	if err != nil || !strings.HasPrefix(payMollie.URL, "https://checkout.mollie.com/") {
 		t.Fatalf("Pagar(Mollie) = %+v, %v", payMollie, err)
 	}
@@ -550,9 +561,9 @@ func TestPasarelaRealMollieYStripeFlujoCompletoYFallosCerrados(t *testing.T) {
 		respuestaPagoMollie["mode"] = "test"
 		respuestaPagoMollie["profileId"] = "pfl_QkEhN94Ba"
 		respuestaPagoMollie["amount"] = map[string]string{"currency": "EUR", "value": "25.00"}
-		respuestaPagoMollie["metadata"] = map[string]any{pagos.MetadatoPago: pagoMollie.String()}
+		respuestaPagoMollie["metadata"] = map[string]any{pagos.MetadatoPago: mollie.pagoID.String()}
 		mutar()
-		if err := svcMollie.ProcesarWebhookMollie(ctx, "tr_WDqYK6vllg"); !errors.Is(err, pagos.ErrNoCasa) {
+		if err := mollie.svc.ProcesarWebhookMollie(ctx, "tr_WDqYK6vllg"); !errors.Is(err, pagos.ErrNoCasa) {
 			t.Fatalf("Mollie (%s): esperaba ErrNoCasa, obtuve %v", nombre, err)
 		}
 	}
@@ -561,8 +572,8 @@ func TestPasarelaRealMollieYStripeFlujoCompletoYFallosCerrados(t *testing.T) {
 	respuestaPagoMollie["mode"] = "test"
 	respuestaPagoMollie["profileId"] = "pfl_QkEhN94Ba"
 	respuestaPagoMollie["amount"] = map[string]string{"currency": "EUR", "value": "25.00"}
-	respuestaPagoMollie["metadata"] = map[string]any{pagos.MetadatoPago: pagoMollie.String()}
-	if err := svcMollie.ProcesarWebhookMollie(ctx, "tr_WDqYK6vllg"); err != nil {
+	respuestaPagoMollie["metadata"] = map[string]any{pagos.MetadatoPago: mollie.pagoID.String()}
+	if err := mollie.svc.ProcesarWebhookMollie(ctx, "tr_WDqYK6vllg"); err != nil {
 		t.Fatalf("ProcesarWebhookMollie válido: %v", err)
 	}
 
@@ -573,13 +584,13 @@ func TestPasarelaRealMollieYStripeFlujoCompletoYFallosCerrados(t *testing.T) {
 			tenant, order_id, gateway_id, attempt, provider, provider_ref, status, amount_cents, idempotency_key
 		) VALUES (
 			'org', $1, $2, 2, 'mollie', 'tr_DupMollie99', 'open', 2500, 'pages-2-2500-mollie'
-		) RETURNING id`, pedidoMollie, gwMollie.ID,
+		) RETURNING id`, mollie.pedidoID, mollie.gw.ID,
 	).Scan(&pagoDupMollie); err != nil {
 		t.Fatal(err)
 	}
 	respuestaPagoMollie["id"] = "tr_DupMollie99"
 	respuestaPagoMollie["metadata"] = map[string]any{pagos.MetadatoPago: pagoDupMollie.String()}
-	if err := svcMollie.ProcesarWebhookMollie(ctx, pagoDupMollie.String()); err != nil {
+	if err := mollie.svc.ProcesarWebhookMollie(ctx, pagoDupMollie.String()); err != nil {
 		t.Fatalf("ProcesarWebhookMollie duplicado: %v", err)
 	}
 	if len(reembolsosMollie) != 1 || reembolsosMollie[0] != "tr_DupMollie99|dup-"+pagoDupMollie.String() {
@@ -588,14 +599,14 @@ func TestPasarelaRealMollieYStripeFlujoCompletoYFallosCerrados(t *testing.T) {
 
 	// --- STRIPE ---
 	const stripeSecret = "whsec_test_secreto_stripe"
-	svcStripe, sitioStripe, gwStripe, pedidoStripe, tokenStripe, pagoStripe := sembrarPedidoTienda(t, ctx, super, kc, "stripe", map[string]string{
+	stripe := sembrarPedidoTienda(ctx, t, super, kc, "stripe", map[string]string{
 		"secret_key":     "sk_test_x",
 		"webhook_secret": stripeSecret,
 		"account_id":     "acct_1TiendaStripe",
 	}, true)
 
 	var reembolsosStripe []string
-	svcStripe.client = &http.Client{
+	stripe.svc.client = &http.Client{
 		Transport: transporteEnrutado{manejador: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			user, _, ok := r.BasicAuth()
 			if r.URL.Host != "api.stripe.com" || !ok || user != "sk_test_x" {
@@ -623,7 +634,7 @@ func TestPasarelaRealMollieYStripeFlujoCompletoYFallosCerrados(t *testing.T) {
 		})},
 	}
 
-	payStripe, err := svcStripe.Pagar(ctx, "org", sitioStripe, pagoStripe, tokenStripe, "tienda.sites.example.test")
+	payStripe, err := stripe.svc.Pagar(ctx, "org", stripe.sitio, stripe.pagoID, stripe.token, "tienda.sites.example.test")
 	if err != nil || !strings.HasPrefix(payStripe.URL, "https://checkout.stripe.com/") {
 		t.Fatalf("Pagar(Stripe) = %+v, %v", payStripe, err)
 	}
@@ -642,25 +653,25 @@ func TestPasarelaRealMollieYStripeFlujoCompletoYFallosCerrados(t *testing.T) {
 	}
 
 	// Rechazos fail-closed en Stripe: firma inválida, marca temporal caducada, modo live, otra divisa, otro pago.
-	cuerpoValido := eventoJSON("cs_test_sesionStripe01", pagoStripe.String(), 2500, "eur", false)
-	if err := svcStripe.ProcesarWebhookStripe(ctx, []byte(cuerpoValido), firmarStripe(cuerpoValido, time.Now(), "whsec_incorrecto")); err == nil {
+	cuerpoValido := eventoJSON("cs_test_sesionStripe01", stripe.pagoID.String(), 2500, "eur", false)
+	if err := stripe.svc.ProcesarWebhookStripe(ctx, []byte(cuerpoValido), firmarStripe(cuerpoValido, time.Now(), "whsec_incorrecto")); err == nil {
 		t.Fatal("Stripe: aceptó firma con secreto incorrecto")
 	}
-	if err := svcStripe.ProcesarWebhookStripe(ctx, []byte(cuerpoValido), firmarStripe(cuerpoValido, time.Now().Add(-10*time.Minute), stripeSecret)); err == nil {
+	if err := stripe.svc.ProcesarWebhookStripe(ctx, []byte(cuerpoValido), firmarStripe(cuerpoValido, time.Now().Add(-10*time.Minute), stripeSecret)); err == nil {
 		t.Fatal("Stripe: aceptó firma fuera de ventana temporal")
 	}
 	for nombre, cuerpoMal := range map[string]string{
-		"modo live":   eventoJSON("cs_test_sesionStripe01", pagoStripe.String(), 2500, "eur", true),
-		"otra divisa": eventoJSON("cs_test_sesionStripe01", pagoStripe.String(), 2500, "usd", false),
+		"modo live":   eventoJSON("cs_test_sesionStripe01", stripe.pagoID.String(), 2500, "eur", true),
+		"otra divisa": eventoJSON("cs_test_sesionStripe01", stripe.pagoID.String(), 2500, "usd", false),
 		"otro pago":   eventoJSON("cs_test_sesionStripe01", uuid.NewString(), 2500, "eur", false),
 	} {
-		if err := svcStripe.ProcesarWebhookStripe(ctx, []byte(cuerpoMal), firmarStripe(cuerpoMal, time.Now(), stripeSecret)); !errors.Is(err, pagos.ErrNoCasa) {
+		if err := stripe.svc.ProcesarWebhookStripe(ctx, []byte(cuerpoMal), firmarStripe(cuerpoMal, time.Now(), stripeSecret)); !errors.Is(err, pagos.ErrNoCasa) {
 			t.Fatalf("Stripe (%s): esperaba ErrNoCasa, obtuve %v", nombre, err)
 		}
 	}
 
 	// Evento válido cobra el pedido.
-	if err := svcStripe.ProcesarWebhookStripe(ctx, []byte(cuerpoValido), firmarStripe(cuerpoValido, time.Now(), stripeSecret)); err != nil {
+	if err := stripe.svc.ProcesarWebhookStripe(ctx, []byte(cuerpoValido), firmarStripe(cuerpoValido, time.Now(), stripeSecret)); err != nil {
 		t.Fatalf("ProcesarWebhookStripe válido: %v", err)
 	}
 
@@ -672,12 +683,12 @@ func TestPasarelaRealMollieYStripeFlujoCompletoYFallosCerrados(t *testing.T) {
 			tenant, order_id, gateway_id, attempt, provider, provider_ref, status, amount_cents, idempotency_key
 		) VALUES (
 			'org', $1, $2, 2, 'stripe', '', 'open', 2500, 'pages-2-2500-stripe'
-		) RETURNING id`, pedidoStripe, gwStripe.ID,
+		) RETURNING id`, stripe.pedidoID, stripe.gw.ID,
 	).Scan(&pagoDupStripe); err != nil {
 		t.Fatal(err)
 	}
 	cuerpoDup := eventoJSON("cs_test_dupStripe02", pagoDupStripe.String(), 2500, "eur", false)
-	if err := svcStripe.ProcesarWebhookStripe(ctx, []byte(cuerpoDup), firmarStripe(cuerpoDup, time.Now(), stripeSecret)); err != nil {
+	if err := stripe.svc.ProcesarWebhookStripe(ctx, []byte(cuerpoDup), firmarStripe(cuerpoDup, time.Now(), stripeSecret)); err != nil {
 		t.Fatalf("ProcesarWebhookStripe duplicado: %v", err)
 	}
 	if len(reembolsosStripe) != 1 || reembolsosStripe[0] != "pi_test_intent99|2500|dup-"+pagoDupStripe.String() {

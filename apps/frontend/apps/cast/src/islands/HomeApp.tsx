@@ -49,7 +49,6 @@ export function HomeApp(props: Props): JSX.Element {
       tenant={props.user.tenant}
       locale={props.locale}
       product="cast"
-      deviceName="Sytue Cast · Web"
     >
       <HomeAppBody {...props} />
     </MatrixStorageGate>

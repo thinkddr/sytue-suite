@@ -247,6 +247,9 @@ export const lt: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Nepavyko sukurti programos slaptažodžio',
   'devices.oneClick.failBody':
     'Po akimirkos bandykite dar kartą. Jį taip pat galite sukurti skiltyje „Mano paskyra“.',
+  'devices.reauth.body':
+    'Taip sukuriamas naujas programos slaptažodis, o tai galima tik per penkias minutes nuo prisijungimo. Prisijunkite dar kartą ir bandykite vėl.',
+  'devices.reauth.action': 'Prisijungti iš naujo',
   'devices.oneClick.onceTitle': 'Nukopijuota. Rodoma tik šį kartą',
   'devices.oneClick.onceBody':
     'Įklijuokite jį ten, kur programa paprašys slaptažodžio. Jei jį pamesite, atšaukite jį skiltyje „Mano paskyra“ ir sukurkite naują.',

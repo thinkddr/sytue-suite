@@ -115,8 +115,12 @@ type colaDeSalida interface {
 	MarkSent(ctx context.Context, id uuid.UUID) error
 	MarkDeferred(ctx context.Context, id uuid.UUID, quedan []string, lastErr string, cuando time.Time, reiniciarRecogidas bool) error
 	MarkBounced(ctx context.Context, id uuid.UUID, quedan []string, lastErr string) error
-	ReservarAvisoDeRetraso(ctx context.Context, tenant string, id uuid.UUID) (time.Time, bool, error)
-	SoltarAvisoDeRetraso(ctx context.Context, tenant string, id uuid.UUID, marca time.Time) error
+	RebotarReclamada(ctx context.Context, tenant string, id uuid.UUID, lastErr string) (bool, error)
+	Rebotar(ctx context.Context, it domain.OutboundMessage, quedan []string, lastErr, causa string, espera time.Duration) (store.ReboteAgrupado, error)
+	RebotarParte(ctx context.Context, it domain.OutboundMessage, rechazados []string, lastErr, causa string, espera time.Duration) (store.ReboteAgrupado, error)
+	CerrarHermanasAvisadas(ctx context.Context, tenant string, ids []uuid.UUID, causa string) error
+	ReservarAvisoDeRetraso(ctx context.Context, it domain.OutboundMessage) (store.ReservaDeRetraso, bool, error)
+	SoltarAvisoDeRetraso(ctx context.Context, tenant string, filas []uuid.UUID, marca time.Time) error
 }
 
 // AlmacenDeLaCola es lo que la cola usa del almacén de objetos: leer el .eml que
@@ -289,6 +293,14 @@ const (
 	// plazoColgada es el arriendo de una fila en 'sending'. Más del doble de lo
 	// que puede durar una entrega entera.
 	plazoColgada = 30 * time.Minute
+	// esperaDelRebote es cuánto espera una fila que rebota a una hermana del mismo
+	// mensaje que se está entregando o se va a intentar antes, para avisar de las
+	// dos en uno (store.Store.Rebotar). Lo normal es que la hermana acabe en
+	// segundos; si al volver sigue en marcha, o hay otra a punto, la fila espera
+	// otro tanto. No es lo que tarda el aviso como mucho: si la réplica que
+	// entregaba a la hermana murió, la hermana sigue en 'sending' hasta que el
+	// barrido la recoge (plazoColgada, 30 min), y hasta entonces la fila espera.
+	esperaDelRebote = time.Minute
 )
 
 // drainBatch reclama UNA fila y la entrega. Una y no un lote: el arriendo de una
@@ -343,13 +355,18 @@ func (q *QueueWorker) recuperarColgadas(ctx context.Context) {
 	}
 }
 
-// cerrarRecogida cierra una fila que el barrido ha recogido de 'sending': rebota si
-// está envenenada y, si no, cuenta como un intento fallido más.
+// cerrarRecogida cierra una fila que el barrido ha recogido de 'sending': si ya
+// había rebotado y esperaba para avisar, rebota otra vez; si está envenenada,
+// rebota; y si no, cuenta como un intento fallido más.
 func (q *QueueWorker) cerrarRecogida(ctx context.Context, it domain.OutboundMessage) {
+	if it.BouncePending != "" {
+		q.bounce(ctx, it, nil, avisoPendiente(it))
+		return
+	}
 	if q.envenenada(it) {
 		q.logger.Warn("queue: mensaje envenenado, la entrega se quedó a medias demasiadas veces -> bounce",
 			"id", it.ID, "tenant", it.Tenant, "recuperaciones", it.Recoveries)
-		q.bounce(ctx, it, aviso{causa: avisoEnvenenado, motivo: motivoEnvenenada(it), recuperaciones: it.Recoveries})
+		q.bounce(ctx, it, nil, aviso{causa: avisoEnvenenado, motivo: motivoEnvenenada(it), recuperaciones: it.Recoveries})
 		return
 	}
 	q.diferir(ctx, it, intentoFallido{motivo: motivoColgada(it), recogida: true})
@@ -394,10 +411,91 @@ func (q *QueueWorker) CerrarAntesDeLaBoveda(ctx context.Context, owner string) e
 	// devuelve a la cola.
 	cierre, soltar := q.contextoDeCierre(ctx)
 	defer soltar()
-	for _, it := range filas {
-		q.bounce(cierre, it, aviso{causa: avisoBovedaRemitente, motivo: motivoBoveda(it)})
+	for _, grupo := range gruposAntesDeLaBoveda(filas) {
+		q.cerrarGrupoAntesDeLaBoveda(cierre, grupo)
 	}
 	return nil
+}
+
+// filaQueRebota es una fila que se cierra antes de la bóveda con lo que dirá su aviso.
+type filaQueRebota struct {
+	it domain.OutboundMessage
+	a  aviso
+}
+
+// gruposAntesDeLaBoveda reparte las filas que se cierran antes de la bóveda en un
+// aviso por mensaje y causa (D22), como Store.Rebotar, pero sin esperar a nadie:
+// las tiene ya todas reclamadas, y después la cuenta se congela. La causa es pasar
+// a la bóveda, salvo la de una fila que ya había rebotado y esperaba para avisar
+// (bounce_pending): esa rebotó por otra cosa, y su aviso lo cuenta así. Sin copia
+// en Enviados (MessageID nulo) no se sabe de qué mensaje es, y va sola. El orden es
+// el de las filas.
+func gruposAntesDeLaBoveda(filas []domain.OutboundMessage) [][]filaQueRebota {
+	type clave struct {
+		mensaje uuid.UUID
+		causa   string
+	}
+	var grupos [][]filaQueRebota
+	donde := map[clave]int{}
+	for _, it := range filas {
+		a := aviso{causa: avisoBovedaRemitente, motivo: motivoBoveda(it)}
+		if it.BouncePending != "" {
+			a = avisoPendiente(it)
+		}
+		f := filaQueRebota{it: it, a: a}
+		if it.MessageID == uuid.Nil {
+			grupos = append(grupos, []filaQueRebota{f})
+			continue
+		}
+		k := clave{it.MessageID, claveDelRebote(a)}
+		if i, ok := donde[k]; ok {
+			grupos[i] = append(grupos[i], f)
+			continue
+		}
+		donde[k] = len(grupos)
+		grupos = append(grupos, []filaQueRebota{f})
+	}
+	return grupos
+}
+
+// cerrarGrupoAntesDeLaBoveda rebota las filas de un mismo mensaje y causa y avisa de
+// todas en uno: la primera que se apunta es la del aviso, y las demás apuntadas van
+// en él como hermanas. De la que no se apunta no se avisa, como en bounce: sigue en
+// 'sending' y la congelación espera (ErrPrivateStorageBusy).
+//
+// Tampoco de la que ya no está en 'sending' (store.Store.RebotarReclamada): una
+// hermana que ClaimDue reclamó a la vez rebotó y se la llevó en su aviso. Avisar
+// también aquí daba dos avisos de la misma dirección.
+func (q *QueueWorker) cerrarGrupoAntesDeLaBoveda(ctx context.Context, grupo []filaQueRebota) {
+	var avisa *filaQueRebota
+	var otras []domain.OutboundMessage
+	for i := range grupo {
+		f := grupo[i]
+		cerrada, err := q.cola.RebotarReclamada(ctx, f.it.Tenant, f.it.ID, f.a.motivo)
+		if err != nil {
+			q.logger.Error("queue: marcar rebotado", "id", f.it.ID, "motivo", f.a.motivo, "error", err)
+			continue
+		}
+		if !cerrada {
+			q.logger.Info("queue: la fila ya la cerró una hermana con su aviso", "id", f.it.ID, "tenant", f.it.Tenant)
+			continue
+		}
+		if avisa == nil {
+			avisa = &grupo[i]
+			continue
+		}
+		h := f.it
+		h.Attempts++ // el que acaba de cerrarla, como cuenta Store.Rebotar
+		otras = append(otras, h)
+	}
+	if avisa == nil {
+		return
+	}
+	a := avisa.a
+	a.otras = otras
+	if err := q.avisar(ctx, avisa.it, a); err != nil {
+		q.logger.Error("queue: avisar del rebote", "id", avisa.it.ID, "filas", len(otras)+1, "motivo", a.motivo, "error", err)
+	}
 }
 
 // motivoBoveda es lo que queda en last_error de una entrega que se cerró al pasar
@@ -405,15 +503,85 @@ func (q *QueueWorker) CerrarAntesDeLaBoveda(ctx context.Context, owner string) e
 // destino la vez anterior, si contestó. El porqué lo explica el aviso
 // (avisoBovedaRemitente), que dice que no lo rechazó nadie.
 func motivoBoveda(it domain.OutboundMessage) string {
-	const motivo = "se cerró al pasar tu correo a la bóveda"
 	if antes := strings.TrimSpace(it.LastError); antes != "" {
-		return motivo + "; antes, el destino había contestado: " + antes
+		return motivoBovedaBase + motivoBovedaAntes + antes
 	}
-	return motivo
+	return motivoBovedaBase
+}
+
+// Cómo empiezan los motivos de motivoBoveda y motivoEnvenenada, para que el aviso
+// (sinMotivoPropio) los quite sin separarse de quien los escribe.
+const (
+	motivoBovedaBase  = "se cerró al pasar tu correo a la bóveda"
+	motivoBovedaAntes = "; antes, el destino había contestado: "
+	// motivoEnvenenadaInicio y motivoEnvenenadaFin rodean el número de veces.
+	motivoEnvenenadaInicio = "la entrega se quedó a medias "
+	motivoEnvenenadaFin    = " veces y se ha dejado de intentar"
+	motivoEnvenenadaAntes  = "; antes: "
+)
+
+// sinMotivoPropio es lo que contestó el destino según el last_error de una fila
+// cerrada al pasar a la bóveda o por envenenada, sin lo que este servidor escribió
+// delante en castellano para quien opera; cualquier otro last_error, tal cual. Lo
+// usa el aviso, que ya cuenta qué pasó en el idioma de quien lo lee: de la fila del
+// aviso, cuando su rebote esperó (bounce_pending) y su last_error es ya ese motivo,
+// y de las hermanas que se lleva.
+func sinMotivoPropio(lastError string) string {
+	m := strings.TrimSpace(lastError)
+	if resto, ok := strings.CutPrefix(m, motivoBovedaBase); ok {
+		_, antes, _ := strings.Cut(resto, motivoBovedaAntes)
+		return strings.TrimSpace(antes)
+	}
+	if resto, ok := strings.CutPrefix(m, motivoEnvenenadaInicio); ok {
+		if veces, tras, ok := strings.Cut(resto, motivoEnvenenadaFin); ok && soloCifras(veces) {
+			_, antes, _ := strings.Cut(tras, motivoEnvenenadaAntes)
+			return strings.TrimSpace(antes)
+		}
+	}
+	return m
+}
+
+// soloCifras: s es un número sin signo.
+func soloCifras(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // motivoColgadaBase es como empieza el motivo de una fila que se quedó a medias.
 const motivoColgadaBase = "la entrega se quedó a medias y no se sabe si llegó"
+
+// Lo que este servidor escribe en castellano en last_error, para quien opera, y que
+// el aviso a quien escribió no enseña tal cual (aviso.legible): lo dice en el
+// idioma del aviso, o lo quita si no dice nada que no diga ya lo que contestó el
+// destino. Son constantes para que quien lo escribe y quien lo lee no se separen.
+const (
+	// prefijoTodosLosMX va delante de lo último que pasó cuando ningún MX del
+	// dominio entregó (SMTPSender.Send): lo que contestó el último o el fallo de
+	// red. Es el last_error de casi todo aplazamiento.
+	prefijoTodosLosMX = "todos los MX fallaron: "
+	// motivoSinCopiaBase: el .eml de la fila ya no está en el almacén (enviar).
+	motivoSinCopiaBase = "blob no encontrado"
+	// motivoReleBase: el relé no aceptó las credenciales de este servidor
+	// (deliverTo); detrás va el host entre paréntesis y lo que contestó.
+	motivoReleBase = "el relé rechazó la autenticación"
+	// motivoSinTLSBase: el relé, o el destino del correo privado, no ofrece
+	// STARTTLS, y sin él no se habla (openSMTPClient).
+	motivoSinTLSBase = "SMTP: STARTTLS obligatorio y no disponible"
+)
+
+// respuestaDelDestino es lo último que contestó el destino según un last_error, sin
+// lo que este servidor pone delante: el motivo de una colgada (loQueDijoAntes) y
+// el prefijoTodosLosMX.
+func respuestaDelDestino(lastError string) string {
+	return strings.TrimSpace(strings.TrimPrefix(loQueDijoAntes(lastError), prefijoTodosLosMX))
+}
 
 // motivoColgada es lo que queda en last_error de una fila que se quedó a medias
 // y, si con eso se agota su plazo, lo que lee quien escribió en el aviso: con lo
@@ -428,9 +596,9 @@ func motivoColgada(it domain.OutboundMessage) string {
 // motivoEnvenenada es lo que queda en last_error, y en el aviso, de una fila que
 // se rebota por quedarse a medias demasiadas veces.
 func motivoEnvenenada(it domain.OutboundMessage) string {
-	motivo := fmt.Sprintf("la entrega se quedó a medias %d veces y se ha dejado de intentar", it.Recoveries)
+	motivo := fmt.Sprintf("%s%d%s", motivoEnvenenadaInicio, it.Recoveries, motivoEnvenenadaFin)
 	if antes := loQueDijoAntes(it.LastError); antes != "" {
-		motivo += "; antes: " + antes
+		motivo += motivoEnvenenadaAntes + antes
 	}
 	return motivo
 }
@@ -469,7 +637,17 @@ func (q *QueueWorker) releaseBatch(ctx context.Context) (int, error) {
 var errTenantInvalido = errors.New("tenant inválido")
 
 // deliver entrega una fila reclamada y apunta cómo acabó.
+//
+// Una fila que ya rebotó y esperaba para avisar (bounce_pending) no se entrega: el
+// destino ya la rechazó o su plazo ya venció. Vuelve a rebotar, y esta vez avisa
+// ella o se la lleva una hermana (store.Store.Rebotar).
 func (q *QueueWorker) deliver(ctx context.Context, it domain.OutboundMessage) {
+	if it.BouncePending != "" {
+		cierre, soltar := q.contextoDeCierre(ctx)
+		defer soltar()
+		q.bounce(cierre, it, nil, avisoPendiente(it))
+		return
+	}
 	permanent, sendErr := q.intentar(ctx, it)
 
 	ctx, soltar := q.contextoDeCierre(ctx)
@@ -486,7 +664,7 @@ func (q *QueueWorker) deliver(ctx context.Context, it domain.OutboundMessage) {
 	case errors.As(sendErr, &parcial):
 		q.cerrarParcial(ctx, it, parcial)
 	case permanent:
-		q.bounce(ctx, it, aviso{causa: avisoRechazo, motivo: sendErr.Error(), respuestas: respuestasDe(it.Recipients, sendErr)})
+		q.bounce(ctx, it, nil, aviso{causa: avisoRechazo, motivo: sendErr.Error(), respuestas: respuestasDe(it.Recipients, sendErr)})
 		q.logger.Warn("queue: rebote permanente", "id", it.ID, "error", sendErr)
 	default:
 		q.diferir(ctx, it, intentoFallido{motivo: sendErr.Error(), respuestas: respuestasDe(it.Recipients, sendErr)})
@@ -534,7 +712,7 @@ func (q *QueueWorker) enviar(ctx context.Context, it domain.OutboundMessage) (pe
 		// Blob ausente: error permanente (no se puede reenviar). Avisa igual: para
 		// quien escribió, un mensaje que no sale por un fallo nuestro se ve idéntico
 		// a uno rechazado por el destino, y en los dos casos hay que enterarse.
-		return true, fmt.Errorf("blob no encontrado: %w", err)
+		return true, fmt.Errorf("%s: %w", motivoSinCopiaBase, err)
 	}
 	defer rc.Close()
 	return q.sender.Send(ctx, it.From, it.Recipients, rc)
@@ -547,19 +725,34 @@ func (q *QueueWorker) marcarEnviada(ctx context.Context, it domain.OutboundMessa
 }
 
 // cerrarParcial cierra una fila que el destino aceptó para unos destinatarios y no
-// para otros. Los aceptados ya tienen el mensaje; de los rechazados (5xx) se avisa
-// ahora a quien escribió, nombrando solo a esos; y la fila se queda solo con los
-// aplazados (4xx) para reintentarlos a ellos, sin volver a mandárselo a nadie más.
+// para otros. Los aceptados ya tienen el mensaje; de los rechazados (5xx) se avisa a
+// quien escribió, nombrando solo a esos; y la fila se queda solo con los aplazados
+// (4xx) para reintentarlos a ellos, sin volver a mandárselo a nadie más.
+//
+// El aviso de los rechazados se junta con el de las hermanas del mismo mensaje, como
+// el de una fila entera (D22, store.Store.RebotarParte): nombra a las que rebotaron
+// por lo mismo y esperaban, o, si una hermana se está entregando, espera él en una
+// fila de la cola solo para los rechazados, que se la lleva la hermana si rebota o
+// rebota sola pasada la espera.
+//
+// Qué pasa si el proceso muere a medias, antes de cerrar la fila (que se queda en
+// 'sending' hasta que el barrido la recoge y la vuelve a intentar):
+//   - si el aviso esperaba en la cola, no se pierde: ya está apuntado;
+//   - si avisaba ya, las hermanas que nombra solo se cierran después de escribirlo
+//     (avisarDeLosRechazados), así que, si muere antes, siguen esperando y avisan
+//     ellas; si muere después, salen dos avisos de las mismas direcciones, nunca
+//     ninguno;
+//   - el aviso de los propios rechazados, si muere antes de escribirlo, sale en el
+//     siguiente intento si el destino los vuelve a rechazar, y los aceptados lo
+//     reciben dos veces. Es lo mismo que pasaba antes de agrupar.
+//
+// Si apuntarlo falla, se avisa ya, solo, como antes de agrupar: quien escribió tiene
+// que enterarse, y la fila sigue su camino con los aplazados.
 func (q *QueueWorker) cerrarParcial(ctx context.Context, it domain.OutboundMessage, parcial *EntregaParcial) {
 	if len(parcial.Rechazados) > 0 {
 		q.logger.Warn("queue: rebote permanente de parte de los destinatarios", "id", it.ID,
 			"rechazados", len(parcial.Rechazados), "aplazados", len(parcial.Aplazados))
-		rechazados := it
-		rechazados.Recipients = destinatariosDe(parcial.Rechazados)
-		a := aviso{causa: avisoRechazo, motivo: motivoDe(parcial.Rechazados), respuestas: parcial.Rechazados}
-		if err := q.avisar(ctx, rechazados, a); err != nil {
-			q.logger.Error("queue: avisar del rebote", "id", it.ID, "error", err)
-		}
+		q.avisarDeLosRechazados(ctx, it, parcial.Rechazados)
 	}
 	if len(parcial.Aplazados) == 0 {
 		q.marcarEnviada(ctx, it)
@@ -570,6 +763,45 @@ func (q *QueueWorker) cerrarParcial(ctx context.Context, it domain.OutboundMessa
 		motivo:     motivoDe(parcial.Aplazados),
 		respuestas: parcial.Aplazados,
 	})
+}
+
+// avisarDeLosRechazados avisa a quien escribió de las direcciones de la fila `it`
+// que el destino rechazó (5xx) cuando aceptó o aplazó a otras: con el aviso de las
+// hermanas, o más tarde, si una se está entregando (cerrarParcial).
+//
+// Las hermanas que nombra el aviso se cierran después de escribirlo, no antes: si no
+// se puede escribir, siguen esperando en la cola y avisan ellas.
+func (q *QueueWorker) avisarDeLosRechazados(ctx context.Context, it domain.OutboundMessage, respuestas []RechazoRCPT) {
+	rechazados := it
+	rechazados.Recipients = destinatariosDe(respuestas)
+	a := aviso{causa: avisoRechazo, motivo: motivoDe(respuestas), respuestas: respuestas}
+	causa := claveDelRebote(a)
+	r, err := q.cola.RebotarParte(ctx, it, rechazados.Recipients, a.motivo, causa, esperaDelRebote)
+	switch {
+	case err != nil:
+		q.logger.Error("queue: apuntar el rechazo parcial; se avisa de él solo", "id", it.ID, "error", err)
+	case r.Resultado == store.ReboteEspera:
+		q.logger.Info("queue: el aviso del rechazo parcial espera a una hermana que se está entregando o se va a intentar ya", "id", it.ID, "tenant", it.Tenant)
+		return
+	default:
+		a.otras = r.Hermanas
+	}
+	if err := q.avisar(ctx, rechazados, a); err != nil {
+		q.logger.Error("queue: avisar del rebote", "id", it.ID, "filas", len(a.otras)+1, "error", err)
+		return
+	}
+	if len(a.otras) == 0 {
+		return
+	}
+	ids := make([]uuid.UUID, 0, len(a.otras))
+	for _, h := range a.otras {
+		ids = append(ids, h.ID)
+	}
+	if err := q.cola.CerrarHermanasAvisadas(ctx, it.Tenant, ids, causa); err != nil {
+		// El aviso ya está escrito: las hermanas seguirán esperando y avisarán otra
+		// vez de sus direcciones. Un aviso de más, no uno de menos.
+		q.logger.Error("queue: cerrar las hermanas del rechazo parcial; volverán a avisar", "id", it.ID, "hermanas", len(ids), "error", err)
+	}
 }
 
 // intentoFallido es cómo acabó un intento que no entregó a todos: a quién le
@@ -615,19 +847,13 @@ func (q *QueueWorker) diferir(ctx context.Context, it domain.OutboundMessage, f 
 	}
 	// Se acabó el plazo (o el tope de intentos): se cierra la fila y se avisa, que
 	// es justo lo que no existía. Agotar reintentos es el camino MÁS probable —un
-	// destino que no contesta, un puerto 25 cerrado— y era el más callado.
-	if err := q.cola.MarkBounced(ctx, it.ID, f.quedan, f.motivo); err != nil {
-		q.logger.Error("queue: diferir", "id", it.ID, "error", err)
-		return
-	}
-	q.logger.Warn("queue: agotados reintentos -> bounce", "id", it.ID, "intentos", it.Attempts+1)
+	// destino que no contesta, un puerto 25 cerrado— y era el más callado. La causa
+	// se mira antes de cerrarla, porque decide con qué hermanas se junta el aviso.
 	if f.quedan != nil {
 		it.Recipients = f.quedan
 	}
-	a := aviso{causa: q.causaAlVencer(ctx, it.Recipients, f.respuestas), motivo: f.motivo, respuestas: f.respuestas}
-	if nerr := q.avisar(ctx, it, a); nerr != nil {
-		q.logger.Error("queue: avisar del rebote", "id", it.ID, "error", nerr)
-	}
+	q.logger.Warn("queue: agotados reintentos -> bounce", "id", it.ID, "intentos", it.Attempts+1)
+	q.bounce(ctx, it, f.quedan, aviso{causa: q.causaAlVencer(ctx, it.Recipients, f.respuestas), motivo: f.motivo, respuestas: f.respuestas})
 }
 
 // siguienteIntento decide qué se hace con una fila cuyo intento acaba de fallar
@@ -778,7 +1004,7 @@ func (s *SMTPSender) Send(ctx context.Context, mailFrom string, recipients []str
 			return true, err // 5xx: no probar más MX
 		}
 	}
-	return false, fmt.Errorf("todos los MX fallaron: %w", lastErr)
+	return false, fmt.Errorf("%s%w", prefijoTodosLosMX, lastErr)
 }
 
 func (s *SMTPSender) deliverTo(ctx context.Context, host, mailFrom string, rcpts []string, body []byte) (permanent bool, err error) {
@@ -802,7 +1028,7 @@ func (s *SMTPSender) deliverTo(ctx context.Context, host, mailFrom string, rcpts
 		if err := c.Auth(sasl.NewPlainClient("", s.relay.Username, s.relay.Password)); err != nil {
 			// Permanente: una credencial mala no mejora reintentando, y dejar el
 			// mensaje dando vueltas en la cola oculta el problema real.
-			return true, fmt.Errorf("relé %s: autenticación rechazada: %w", host, err)
+			return true, fmt.Errorf("%s (%s): %w", motivoReleBase, host, err)
 		}
 	}
 
@@ -958,7 +1184,7 @@ func (s *SMTPSender) openSMTPClient(ctx context.Context, host string) (*gosmtp.C
 		// cifrar que no entregar— aquí significaría publicar la credencial en la
 		// red. Se falla, y como temporal: el mensaje se reintenta.
 		if s.relay != nil || s.privateTransit {
-			return nil, nil, fmt.Errorf("SMTP: STARTTLS obligatorio y no disponible: %w", err)
+			return nil, nil, fmt.Errorf("%s: %w", motivoSinTLSBase, err)
 		}
 		s.logger.Warn("smtpsender: STARTTLS no disponible, continuando en claro", "host", host, "error", err)
 		conn, err = dialer.DialContext(ctx, "tcp", net.JoinHostPort(host, puerto))

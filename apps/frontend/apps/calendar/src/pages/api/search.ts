@@ -6,7 +6,7 @@
  * dueño) vive en Go. Es una LECTURA (GET): sin CSRF.
  */
 import type { APIRoute } from 'astro';
-import { consulta } from '@sytue/auth/server';
+import { consulta, respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { CALENDAR_BASE_URL, fallo, forwardError, json } from '../../lib/caldav.js';
 
@@ -14,7 +14,7 @@ export const prerender = false;
 
 const buscar: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   // Reenvía la query verbatim; el servicio Go valida cada parámetro, acota el
   // límite y aísla por dueño (solo los calendarios del usuario autenticado).

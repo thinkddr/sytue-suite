@@ -20,7 +20,7 @@ func TestElSQLLlevaLaOrganizacion(t *testing.T) {
 		Dir:         db.MigrationsDir,
 		Paquetes:    []string{"."},
 		Excepciones: map[string]string{
-			"blobs.go:PurgarBlobsCandidatos":      "un blob compartido (deduplicado entre organizaciones) solo se borra si NINGUNA lo usa: la pregunta es global a propósito (app.maintenance)",
+			"blobs.go:mirarCandidato":             "un blob compartido (deduplicado entre organizaciones) solo se borra si NINGUNA lo usa: la pregunta es global a propósito (app.maintenance)",
 			"docssync.go:AplazarPendientesDocs":   "el trabajador de la papelera hacia Docs vacía la cola de todas las organizaciones (app.maintenance)",
 			"subidas.go:ReclamarSubidasCaducadas": "el barrido recoge las URL de subida caducadas de todas las organizaciones (app.maintenance)",
 			"wopilocks.go:PurgeExpiredWopiLocks":  "el barrido periódico borra los bloqueos WOPI vencidos de todas las organizaciones (app.maintenance)",

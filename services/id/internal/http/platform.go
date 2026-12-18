@@ -33,6 +33,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/platform/pkg/callaccess"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/platform/pkg/logsafe"
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
@@ -389,12 +390,36 @@ func (s *Server) handlePlatformSetOrgStatus(w http.ResponseWriter, r *http.Reque
 	}
 	org, err := s.aplicarEstadoOrg(r, id, st, in.Reason)
 	if err != nil {
-		httpx.Fail(w, r, mapDomainErr(err))
+		httpx.Fail(w, r, errorDeEstadoOrg(err))
 		return
 	}
 	httpx.JSON(w, r, http.StatusOK, map[string]any{
 		"id": org.ID, "slug": org.Slug, "status": string(org.Status),
 	})
+}
+
+// errOrgSinConfirmar es la respuesta de suspender o eliminar una organización
+// cuando Rooms no confirma que sus miembros han perdido el acceso. Es el 503
+// matrix_revocation_unconfirmed de errorDeRevocacion, con el mensaje de una
+// organización y no el de una persona.
+var errOrgSinConfirmar = errRevocacionSinConfirmar.WithMessage(
+	"Rooms did not confirm that the members of this organisation lost access to Rooms, so nothing was changed. Try again when Rooms is back.")
+
+// errorDeEstadoOrg traduce el fallo de cambiar el estado de una organización.
+//
+// Suspender y eliminar siguen fallando cerradas (ADR 0091, enmienda del
+// 2026-12-07): si Rooms no confirma la retirada de un miembro, la transacción
+// se deshace y se compensa lo que Rooms llegó a aplicar (store.suspendExternalOrg
+// y compensarRevocaciones). Salvo eliminar una organización que ya no estaba
+// activa y cuya retirada Rooms confirmó entonces: esa va al outbox y no espera
+// (store.comoRetirarDesdeLaPlataforma). Con mapDomainErr eso salía como un 500 sin causa, que
+// no decía que no había cambiado nada ni que bastaba repetirlo cuando Rooms
+// volviera. Lo demás se traduce como siempre.
+func errorDeEstadoOrg(err error) error {
+	if errors.Is(err, store.ErrRoomsNoContesta) {
+		return errOrgSinConfirmar.Wrap(err)
+	}
+	return mapDomainErr(err)
 }
 
 // aplicarEstadoOrg cambia el estado y lo audita. Lo comparten la vía directa y
@@ -791,7 +816,7 @@ func (s *Server) handlePlatformRevokeAdmin(w http.ResponseWriter, r *http.Reques
 
 // mergeWire es la forma JSON de una fusión.
 func mergeWire(m store.OrgMerge) map[string]any {
-	return map[string]any{
+	out := map[string]any{
 		"id":            m.ID,
 		"source_org_id": m.SourceOrgID,
 		"target_org_id": m.TargetOrgID,
@@ -801,7 +826,58 @@ func mergeWire(m store.OrgMerge) map[string]any {
 		"requested_by":  m.RequestedBy,
 		"created_at":    m.CreatedAt.UTC().Format(time.RFC3339),
 	}
+	if code := codigoDeFusionParada(m.Error); code != "" {
+		out["error_code"] = code
+	}
+	// Una fusión cancelada (`id cancel-merge`, migración 0136) dice por qué y
+	// cuándo: sin eso, en la consola no se distingue de una que se paró sola.
+	if m.CancelledAt != nil {
+		out["cancel_reason"] = m.CancelReason
+		out["cancelled_at"] = m.CancelledAt.UTC().Format(time.RFC3339)
+	}
+	return out
 }
+
+// codigoDeFusionParada es el código estable de la causa de una fusión parada,
+// para que la consola la diga en el idioma de quien mira. Hoy hay dos. Uno: el
+// último paso, mover la identidad (store.MergeIdentity), suspende el acceso a
+// Rooms de los miembros del origen y espera a que Rooms lo confirme
+// (suspendExternalOrg). Con Rooms caído la transacción se deshace: los miembros
+// siguen en el origen y pueden entrar, los datos ya están en el destino y la
+// fusión queda parada hasta reanudarla. `error` lo guarda el runner como texto
+// (FinishOrgMerge con err.Error()) y en un idioma que no es el de quien mira; la
+// consola enseñaba eso tal cual, y nada decía que reanudar con Rooms caído vuelve
+// a pararse en el mismo sitio.
+//
+// El otro es Rooms sin confirmar el cierre de las llamadas cifradas
+// (callaccess.ErrUnavailable), con las llamadas de documentos encendidas. Sale de
+// dos sitios, y en los dos la fusión se para antes de mover a nadie: al mover un
+// servicio de datos (callaccess.Flush en merge.MoveService, que deshace ese
+// servicio entero) o al mover la identidad (la valla de llamadas de las personas,
+// que Store.InTx vacía antes de confirmar). Lo movido hasta entonces ya está en el
+// destino, las personas siguen en el origen y reanudar vuelve a pararse ahí
+// mientras Rooms no conteste. La consola enseñaba «callaccess: synchronous
+// document call revocation is unavailable».
+//
+// Se reconocen por el texto de sus errores, que es de donde sale el guardado: una
+// columna para el código pediría migración, y el texto ya lo lleva; y así
+// tampoco hay que tocar merge para envolver nada. Vacío si la causa es otra; el
+// cliente se queda con `error`.
+func codigoDeFusionParada(errorGuardado string) string {
+	switch {
+	case errorGuardado == "":
+		return ""
+	case strings.Contains(errorGuardado, store.ErrRoomsNoContesta.Error()):
+		return errRevocacionSinConfirmar.Code
+	case strings.Contains(errorGuardado, callaccess.ErrUnavailable.Error()):
+		return codigoLlamadasSinConfirmar
+	}
+	return ""
+}
+
+// codigoLlamadasSinConfirmar es el de una fusión parada porque Rooms no confirmó
+// el cierre de las llamadas cifradas (codigoDeFusionParada).
+const codigoLlamadasSinConfirmar = "call_revocation_unconfirmed"
 
 // handlePlatformListMerges — GET /api/v1/platform/merges.
 func (s *Server) handlePlatformListMerges(w http.ResponseWriter, r *http.Request) {
@@ -953,6 +1029,27 @@ func (s *Server) informeDeFusion(ctx context.Context, source, target string) (me
 	return merge.ComprobarFusion(ctx, s.cfg.DatabaseDSN, source, target, BajasRestaurablesDesde(time.Now()))
 }
 
+// plazoInformeDeFusion: lo que puede tardar una petición que calcula el informe de
+// fusión. Recorre las dieciséis bases y cuenta claves en cada tabla movible: en una
+// organización grande, más que los 30 s de cualquier otra petición.
+const plazoInformeDeFusion = 5 * time.Minute
+
+// plazoDelInformeDeFusion amplía el plazo (y el de escritura, httpx) de las tres
+// peticiones que calculan el informe: verlo, pedir la fusión y aprobarla. Con los
+// 30 s de siempre, una organización grande no podía ni pedirla ni aprobarla nunca:
+// la petición moría a mitad del informe (segunda revisión de D2). Aprobar se amplía
+// para cualquier solicitud: es una petición rara y no hace daño.
+func plazoDelInformeDeFusion(r *http.Request) time.Duration {
+	p := strings.TrimSuffix(r.URL.Path, "/")
+	switch {
+	case r.Method == http.MethodGet && p == "/api/v1/platform/merges/preflight",
+		r.Method == http.MethodPost && p == "/api/v1/platform/merges",
+		r.Method == http.MethodPost && strings.HasPrefix(p, "/api/v1/platform/approvals/") && strings.HasSuffix(p, "/approve"):
+		return plazoInformeDeFusion
+	}
+	return 0
+}
+
 // BajasRestaurablesDesde es el comienzo de la ventana en la que una baja aún se
 // puede deshacer, para el informe de fusión: una persona dada de baja después
 // cuenta como restaurable, no como ida. Exportada para `id rename-org`, que no
@@ -1074,6 +1171,22 @@ func (s *Server) handlePlatformResumeMerge(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 		return
+	}
+	// Una detenida vuelve a la cola: el ejecutor solo descubre las pendientes y en
+	// marcha, y despertarlo sin más no la reanudaba.
+	if m.Status == "failed" {
+		switch err := s.store.RequeueFailedOrgMerge(r.Context(), m.ID); {
+		case errors.Is(err, domain.ErrConflict):
+			httpx.Fail(w, r, httpx.ErrConflict.WithMessage("Another merge of one of these organizations is open."))
+			return
+		case errors.Is(err, domain.ErrNotFound):
+			httpx.Fail(w, r, httpx.ErrConflict.WithMessage("Only a pending or failed merge can be resumed."))
+			return
+		case err != nil:
+			httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
+			return
+		}
+		m.Status = "pending"
 	}
 	s.auditPlatform(r, "platform.merge.resumed", m.SourceOrgID, m.ID)
 	s.wakeMergeRunner()

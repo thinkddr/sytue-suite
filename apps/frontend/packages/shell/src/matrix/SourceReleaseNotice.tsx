@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import type { JSX } from 'preact';
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
+import { rutaDeLogin } from '@sytue/auth/client';
+import { withBase } from '@sytue/config/base-path';
 import { createTranslate, type Locale } from '@sytue/i18n';
 import { Button, Checkbox, Modal } from '@sytue/ui';
 import {
   isSourceReleaseProduct,
-  reauthenticationUrl,
   rememberPendingRelease,
   sourceReleaseClient,
   takePendingRelease,
@@ -25,7 +26,11 @@ const browserNavigation: SourceReleaseNavigation = {
   here: () => window.location.pathname + window.location.search,
 };
 
-type Status = 'idle' | 'busy' | 'failed';
+/**
+ * `merging`: una fusión tiene cerrada la organización y no se soltó nada. Tiene su
+ * propio texto porque no es un fallo: basta con esperar a que acabe.
+ */
+type Status = 'idle' | 'busy' | 'failed' | 'merging';
 
 /**
  * La salida de quien ya no puede abrir lo que una app nativa pasó a Matrix
@@ -82,7 +87,9 @@ export function SourceReleaseNotice({
         return;
       case 'reauth':
         rememberPendingRelease(owner, epoch);
-        navigation.assign(reauthenticationUrl(basePath, navigation.here()));
+        // A Sytue ID con `max_age=0` y de vuelta a esta misma página. La ruta es la de
+        // `login` (rutaDeLogin); el prefijo, el de esta app, como el resto del aviso.
+        navigation.assign(withBase(basePath, rutaDeLogin(navigation.here(), { reauth: true })));
         return;
       case 'stale': {
         // Otra pestaña o dispositivo ya la soltó, o se volvió a congelar.
@@ -95,6 +102,9 @@ export function SourceReleaseNotice({
         setStatus('failed');
         return;
       }
+      case 'merging':
+        setStatus('merging');
+        return;
       case 'failed':
         setStatus('failed');
     }
@@ -120,6 +130,13 @@ export function SourceReleaseNotice({
   }, [client, owner]);
 
   if (!source) return null;
+  // La fusión no es un fallo de nadie: se dice en el tono de un aviso, no de un error.
+  const problem =
+    status === 'merging'
+      ? { text: t('vault.releaseMerging'), tone: 'text-text-muted' }
+      : status === 'failed'
+        ? { text: t('vault.releaseFailed'), tone: 'text-danger-text' }
+        : null;
   return (
     <>
       <div
@@ -138,9 +155,9 @@ export function SourceReleaseNotice({
           {t('vault.release')}
         </Button>
       </div>
-      {status === 'failed' && !open ? (
-        <p class="text-danger-text mx-auto w-full max-w-3xl px-3 text-sm" role="alert">
-          {t('vault.releaseFailed')}
+      {problem && !open ? (
+        <p class={`${problem.tone} mx-auto w-full max-w-3xl px-3 text-sm`} role="alert">
+          {problem.text}
         </p>
       ) : null}
       <Modal open={open} onClose={() => setOpen(false)} title={t('vault.releaseTitle')}>
@@ -152,9 +169,9 @@ export function SourceReleaseNotice({
             onChange={(event) => setUnderstood(event.currentTarget.checked)}
             label={t('vault.releaseUnderstood')}
           />
-          {status === 'failed' ? (
-            <p class="text-danger-text text-sm" role="alert">
-              {t('vault.releaseFailed')}
+          {problem ? (
+            <p class={`${problem.tone} text-sm`} role="alert">
+              {problem.text}
             </p>
           ) : null}
           <Button

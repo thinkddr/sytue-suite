@@ -39,7 +39,7 @@ func privateDriveFixture(t *testing.T) (*pgtest.Harness, *store.Store, context.C
 	if err != nil {
 		t.Fatal(err)
 	}
-	file := seedFile(t, ctx, st, root.ID, "private source.txt", 7)
+	file := seedFile(ctx, t, st, root.ID, "private source.txt", 7)
 	return h, st, ctx, root, file
 }
 
@@ -74,7 +74,7 @@ func TestPrivateStorageSnapshotPreservesHierarchyVersionsTrashRelationshipsAndEx
 	if err != nil {
 		t.Fatal(err)
 	}
-	trashed := seedFile(t, ctx, st, folder.ID, "retained trash.txt", 3)
+	trashed := seedFile(ctx, t, st, folder.ID, "retained trash.txt", 3)
 	if _, err := st.DeleteFile(ctx, trashed.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestPrivateStorageFencesLegacyMetadataWithoutBlockingCiphertextOrOtherOwner
 	if err != nil {
 		t.Fatal("unrelated owner blocked", err)
 	}
-	seedFile(t, bob, st, bobRoot.ID, "other private source.txt", 4)
+	seedFile(bob, t, st, bobRoot.ID, "other private source.txt", 4)
 	blob := domain.CipherBlob{BlobReceipt: storage.BlobReceipt{ID: strings.Repeat("A", 26), Product: "drive", SizeBytes: 2, SHA256: strings.Repeat("a", 64)}, OwnerSub: "alice", StorageKey: "cipher/migration-fixture"}
 	if err := st.ReservarSubida(ctx, blob.StorageKey, blob.SizeBytes, time.Now().Add(time.Minute), true); err != nil {
 		t.Fatal(err)
@@ -370,7 +370,7 @@ func TestPrivateStorageRetainsFrozenTrashAndForeignFavoriteDuringOtherOwnerGC(t 
 	if err != nil {
 		t.Fatal(err)
 	}
-	foreign := seedFile(t, bob, st, bobRoot.ID, "unrelated expired.txt", 3)
+	foreign := seedFile(bob, t, st, bobRoot.ID, "unrelated expired.txt", 3)
 	if _, err := st.CreateShare(bob, store.NewShareRecord{FileID: &foreign.ID, Kind: domain.ShareKind("user"), Subject: "alice", Permission: domain.PermRead, CreatedBy: "bob"}); err != nil {
 		t.Fatal(err)
 	}

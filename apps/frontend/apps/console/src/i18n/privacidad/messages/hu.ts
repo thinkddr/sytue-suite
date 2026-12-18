@@ -94,6 +94,9 @@ export const hu: AppCatalog<typeof en> = {
     'A fiók azonnal és visszavonhatatlanul megszűnik, a bejelentkezési módjai törlődnek. Néhány percen belül a profilja anonimizálódik, és törlődik, amit más szolgáltatások tárolnak a személyről. Amit a személy a szervezet számára hozott létre (postafiók, fájlok, események), a szervezetnél marad.',
   'privacidad.supresion.confirmar': 'A megerősítéshez írd be: {correo}',
   'privacidad.supresion.iniciada': 'A törlés elindult. Néhány percen belül befejeződik.',
+  'privacidad.supresion.roomsPendiente': 'A törlés elindult. A Rooms még nem erősítette meg.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'A személy Rooms-munkamenetei nyitva maradnak, amíg a Rooms újra elérhető nem lesz; akkor bezárulnak, és a törlés befejeződik. Ha a hozzáférést azonnal meg kell szüntetni, függessze fel a fiókot, mielőtt törli.',
   'privacidad.supresion.enCurso': 'A törlés folyamatban van.',
   'privacidad.supresion.hecha': 'A fiók törölve.',
   'privacidad.supresion.sinCuenta':

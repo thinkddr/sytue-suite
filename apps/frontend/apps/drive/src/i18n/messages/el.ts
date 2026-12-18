@@ -249,6 +249,7 @@ export const el: AppCatalog<typeof en> = {
   'files.loadMore': 'Φόρτωση περισσότερων',
   'files.loadMoreFailed': 'Δεν ήταν δυνατή η φόρτωση περισσότερων αρχείων.',
   'files.retry': 'Δοκιμάστε ξανά',
+  'files.waiting.hide': 'Απόκρυψη',
   'files.refresh': 'Ανανέωση',
   'files.cancel': 'Ακύρωση',
   'files.create': 'Δημιουργία',

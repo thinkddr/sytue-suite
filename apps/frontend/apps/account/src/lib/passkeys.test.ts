@@ -23,7 +23,8 @@ afterAll(async () => {
   if (registrado) await GlobalRegistrator.unregister();
 });
 
-function servidor() {
+/** Sytue ID de mentira; `codigos`, los de la primera passkey de una cuenta SSO (D4). */
+function servidor(codigos?: string[]) {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     if (String(input) === '/api/passkeys/begin')
       return Response.json({
@@ -32,7 +33,14 @@ function servidor() {
         user: { id: 'AAAA', name: 'ana', displayName: 'Ana' },
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
       });
-    return Response.json({ credential_id: 'oKGio6Sl', name: 'Portátil' }, { status: 201 });
+    return Response.json(
+      {
+        credential_id: 'oKGio6Sl',
+        name: 'Portátil',
+        ...(codigos ? { recovery_codes: codigos } : {}),
+      },
+      { status: 201 },
+    );
   }) as unknown as typeof fetch;
 }
 
@@ -116,5 +124,71 @@ test('si Sytue ID pide volver a entrar, el alta lo dice en vez de «no se pudo»
       String(input) === paso ? reauth.clone() : simulado(input, init)) as unknown as typeof fetch;
     autenticador(undefined);
     expect(await altaPasskey('Llave'), paso).toBe('reautenticar');
+  }
+});
+
+// Una sesión caída al añadir una passkey (el 401 del BFF sin sesión) tampoco es «no se
+// ha podido»: la tarjeta manda a volver a entrar, como en lo demás (D25).
+// VISTO EN ROJO (2026-12-13): con el alta de antes, los dos pasos devolvían 'error'
+// («Expected: "sesion" Received: "error"»).
+test('si la sesión se ha caído, el alta lo dice en vez de «no se pudo»', async () => {
+  const sinSesion = Response.json(
+    { error: { code: 'unauthenticated', message: 'Sign in again.' } },
+    { status: 401 },
+  );
+  for (const paso of ['/api/passkeys/begin', '/api/passkeys/finish']) {
+    servidor();
+    const simulado = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === paso
+        ? sinSesion.clone()
+        : simulado(input, init)) as unknown as typeof fetch;
+    autenticador(undefined);
+    expect(await altaPasskey('Llave'), paso).toBe('sesion');
+  }
+});
+
+// D4: la primera passkey de una cuenta SSO trae códigos de recuperación en la
+// respuesta del alta, y no se vuelven a ver (Sytue ID solo guarda su hash). El alta no
+// se va a Sytue ID con ellos en el aire: los devuelve con a dónde seguir, y la tarjeta
+// los enseña antes de ir.
+// VISTO EN ROJO (2026-12-14): con el alta de antes, la passkey con PRF navegaba a
+// /e2e/passkey y devolvía `null`, y la que no tenía PRF devolvía «sin_prf»: los
+// códigos no salían de altaPasskey.
+test('con códigos, el alta no navega: los devuelve con a dónde seguir', async () => {
+  const codigos = ['AAAAA-BBBBB', 'CCCCC-DDDDD'];
+  for (const prf of [{ enabled: true }, { enabled: false }]) {
+    servidor(codigos);
+    autenticador(prf);
+    const ir = spyOn(window.location, 'assign').mockImplementation(() => undefined);
+    try {
+      const r = await altaPasskey('Portátil');
+      expect(ir).not.toHaveBeenCalled();
+      expect(r).toMatchObject({ codigos, aviso: prf.enabled ? null : 'sin_prf' });
+      const destino = (r as { destino: string | null }).destino;
+      if (prf.enabled) {
+        expect(new URL(destino!).pathname).toBe('/e2e/passkey');
+        expect(new URL(destino!).searchParams.get('return_to')).toBe(window.location.href);
+      } else {
+        expect(destino).toBeNull();
+      }
+    } finally {
+      ir.mockRestore();
+    }
+  }
+});
+
+// Una respuesta sin códigos, o con la lista vacía, es el alta de siempre.
+test('sin códigos, o con la lista vacía, el alta va a Sytue ID como siempre', async () => {
+  for (const codigos of [undefined, []]) {
+    servidor(codigos);
+    autenticador({ enabled: true });
+    const ir = spyOn(window.location, 'assign').mockImplementation(() => undefined);
+    try {
+      expect(await altaPasskey('Portátil')).toBeNull();
+      expect(ir).toHaveBeenCalledTimes(1);
+    } finally {
+      ir.mockRestore();
+    }
   }
 });

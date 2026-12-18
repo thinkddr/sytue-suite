@@ -26,7 +26,7 @@ import (
 )
 
 // xminCuota devuelve el xmin de la fila de cuota del tenant.
-func xminCuota(t *testing.T, ctx context.Context, h *pgtest.Harness, slug string) string {
+func xminCuota(ctx context.Context, t *testing.T, h *pgtest.Harness, slug string) string {
 	t.Helper()
 	var x string
 	err := h.Pool.InTenantTx(ctx, func(tx pgx.Tx) error {
@@ -51,7 +51,7 @@ func TestEnsureQuotaNoEscribeCuandoYaExiste(t *testing.T) {
 	if q.Tenant != "acme" || q.LimitBytes != limite {
 		t.Fatalf("cuota recién creada = %+v", q)
 	}
-	antes := xminCuota(t, ctx, h, "acme")
+	antes := xminCuota(ctx, t, h, "acme")
 
 	// Diez resoluciones de ruta, que es lo que hace un cliente WebDAV sincronizando.
 	for i := range 10 {
@@ -63,14 +63,14 @@ func TestEnsureQuotaNoEscribeCuandoYaExiste(t *testing.T) {
 			t.Fatalf("EnsureQuota #%d devolvió %+v", i, got)
 		}
 	}
-	if despues := xminCuota(t, ctx, h, "acme"); despues != antes {
+	if despues := xminCuota(ctx, t, h, "acme"); despues != antes {
 		t.Fatalf("xmin %s -> %s: EnsureQuota reescribe la fila de cuota en cada llamada. "+
 			"Son una tupla muerta y un bloqueo de fila por CADA petición de WebDAV y por cada GET /folders/root", antes, despues)
 	}
 }
 
 // xminRaiz devuelve el xmin de la carpeta raíz del tenant.
-func xminRaiz(t *testing.T, ctx context.Context, h *pgtest.Harness, slug string) string {
+func xminRaiz(ctx context.Context, t *testing.T, h *pgtest.Harness, slug string) string {
 	t.Helper()
 	var x string
 	if err := h.Pool.InTenantTx(ctx, func(tx pgx.Tx) error {
@@ -102,7 +102,7 @@ func TestEnsureBaseNoEscribeCuandoYaExiste(t *testing.T) {
 		t.Fatalf("alta inesperada: cuota=%+v raiz=%+v", cuota, raiz)
 	}
 
-	antesCuota, antesRaiz := xminCuota(t, ctx, h, "acme"), xminRaiz(t, ctx, h, "acme")
+	antesCuota, antesRaiz := xminCuota(ctx, t, h, "acme"), xminRaiz(ctx, t, h, "acme")
 	for i := range 5 {
 		r, q, err := st.EnsureBase(ctx, limite, false)
 		if err != nil {
@@ -112,10 +112,10 @@ func TestEnsureBaseNoEscribeCuandoYaExiste(t *testing.T) {
 			t.Fatalf("EnsureBase #%d devolvió cuota=%+v raiz=%+v", i, q, r)
 		}
 	}
-	if x := xminCuota(t, ctx, h, "acme"); x != antesCuota {
+	if x := xminCuota(ctx, t, h, "acme"); x != antesCuota {
 		t.Fatalf("la cuota se reescribió: xmin %s -> %s", antesCuota, x)
 	}
-	if x := xminRaiz(t, ctx, h, "acme"); x != antesRaiz {
+	if x := xminRaiz(ctx, t, h, "acme"); x != antesRaiz {
 		t.Fatalf("la raíz se reescribió: xmin %s -> %s", antesRaiz, x)
 	}
 }
@@ -161,14 +161,14 @@ func TestEnsureBaseFijaLaCuotaSoloCuandoCambia(t *testing.T) {
 	if _, q, err := st.EnsureBase(ctx, 5<<30, true); err != nil || q.LimitBytes != 5<<30 {
 		t.Fatalf("alta con 5 GiB: cuota=%+v err=%v", q, err)
 	}
-	antes := xminCuota(t, ctx, h, "personal")
+	antes := xminCuota(ctx, t, h, "personal")
 	// Mismo plan, cinco veces: ni una escritura.
 	for i := range 5 {
 		if _, q, err := st.EnsureBase(ctx, 5<<30, true); err != nil || q.LimitBytes != 5<<30 {
 			t.Fatalf("EnsureBase #%d: cuota=%+v err=%v", i, q, err)
 		}
 	}
-	if x := xminCuota(t, ctx, h, "personal"); x != antes {
+	if x := xminCuota(ctx, t, h, "personal"); x != antes {
 		t.Fatalf("con el mismo límite no debe reescribir: xmin %s -> %s", antes, x)
 	}
 	// Cambia el plan: la fila sigue al token.

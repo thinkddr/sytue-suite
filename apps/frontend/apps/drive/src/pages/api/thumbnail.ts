@@ -15,6 +15,7 @@
  * ETag: se reenvía If-None-Match y se propaga el 304 (revalidación barata).
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 
 export const prerender = false;
@@ -38,7 +39,7 @@ export const GET: APIRoute = async (ctx) => {
     `/api/v1/files/${encodeURIComponent(id)}/thumbnail`,
     inm ? { headers: { 'if-none-match': inm } } : undefined,
   );
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
 
   // Revalidación: el contenido no cambió (mismo ETag) → 304 sin cuerpo.
   if (res.status === 304) {

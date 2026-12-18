@@ -14,6 +14,7 @@ import {
   estadoDelInforme,
   lineasDelInforme,
   motivoDeAprobacion,
+  muertasDelInforme,
   problemasDelInforme,
   rutaDelInforme,
 } from './fusion.js';
@@ -86,6 +87,9 @@ test('cada línea dice organización, servicio, tipo y cuántos, y separa a quie
 
 // VISTO EN ROJO (2026-12-07): con la ayuda de «fuente» diciendo «Pide a cada persona
 // que la suelte.», el texto empujaba a soltar para nada.
+// VISTO EN ROJO (2026-12-13): con la ayuda anterior, que lo achacaba solo al
+// producto y callaba que a la persona le puede quedar otra cosa que bloquea (su
+// estado en la otra organización), que es por lo que Sytue ID deja de prometerlo.
 test('ninguna ayuda manda soltar la fuente para desbloquear la fusión', () => {
   const fuente = lineasDelInforme(
     {
@@ -106,7 +110,8 @@ test('ninguna ayuda manda soltar la fuente para desbloquear la fusión', () => {
     },
     t,
   )[0];
-  expect(fuente?.queHacer).toContain('soltarla no desbloquea la fusión');
+  expect(fuente?.queHacer).toContain('no se puede asegurar que soltarla desbloquee la fusión');
+  expect(fuente?.queHacer).toContain('su estado en la otra organización');
   expect(fuente?.queHacer.toLowerCase()).not.toContain('pide');
 });
 
@@ -114,7 +119,7 @@ test('ninguna ayuda manda soltar la fuente para desbloquear la fusión', () => {
 // «dial tcp: refused: …»; y sin codificar la consulta, «a b» viajaba con el espacio.
 test('lo que no se pudo comprobar sale por servicio y la ruta lleva las dos organizaciones', () => {
   expect(problemasDelInforme(informe, t)).toEqual([
-    'hub: no se ha podido conectar para comprobarlo',
+    'hub: no se ha podido conectar para comprobarlo. Suele ser pasajero: vuelve a intentarlo en un momento.',
   ]);
   expect(rutaDelInforme('a b', 'c')).toBe('/merges/preflight?source_org_id=a+b&target_org_id=c');
 });
@@ -168,13 +173,14 @@ test('el choque, las bajas restaurables, lo externo y la fuente que se puede sol
     t,
   );
   expect(choque?.titulo).toBe('Origen · syphotos · Clave repetida en las dos organizaciones');
-  expect(choque?.queHacer).toContain('fallaría a mitad de la fusión');
+  expect(choque?.queHacer).toContain('pararía la fusión a mitad');
+  expect(choque?.queHacer).toContain('se arregla en ese servicio');
   expect(fuente?.cuantos).toBe(
     '3 personas — 1 tiene la cuenta dada de baja pero aún restaurable: no puede actuar mientras siga de baja, pero quien administra su organización puede restaurarla dentro del plazo — 1 no es una cuenta de Sytue ID, así que nadie puede liberarlo desde una cuenta',
   );
   expect(fuente?.queHacer).toContain('esta línea deja de bloquear la fusión');
   expect(fuente?.queHacer.toLowerCase()).not.toContain('pide');
-  expect(origen?.queHacer).toContain('soltarla no desbloquea la fusión');
+  expect(origen?.queHacer).toContain('no se puede asegurar que soltarla desbloquee la fusión');
 });
 
 // VISTO EN ROJO (2026-12-07): mirando solo `ok`, un informe sin bloqueos y con un
@@ -201,4 +207,182 @@ test('al aprobar, el motivo de una fusión que no se puede dice que la solicitud
   );
   expect(motivoDeAprobacion({ code: 'merge_check_failed' }, t)).toContain('sigue pendiente');
   expect(motivoDeAprobacion({ code: 'same_person', message: 'x' }, t)).toBeUndefined();
+});
+
+// Segunda revisión de D2 (2026-12-07). VISTO EN ROJO (2026-12-13): sin el tipo
+// `rechazo`, lo que el gancho de un servicio rechaza salía como «Datos ligados a la
+// organización» y sin su motivo; y los problemas que no se pasan solos
+// (`error_persistente`, `clave_no_comprobable`, `sin_politica`) caían en «la
+// comprobación ha fallado», bajo una cabecera que mandaba a todos volver a intentarlo.
+test('el rechazo de un servicio dice su motivo, y cada problema dice si reintentar sirve', () => {
+  const [rechazo] = lineasDelInforme(
+    {
+      ok: false,
+      problems: [],
+      blockers: [
+        {
+          org: 'source',
+          service: 'cloud',
+          product: 'cloud',
+          kind: 'rechazo',
+          people: 0,
+          gone: 0,
+          rows: 1,
+          detail: 'las dos organizaciones tienen facturación propia',
+          tables: ['billing_accounts'],
+        },
+      ],
+    },
+    t,
+  );
+  expect(rechazo?.titulo).toBe('Origen · cloud · El servicio no sabe juntarlo así');
+  expect(rechazo?.queHacer).toContain('«las dos organizaciones tienen facturación propia»');
+  expect(rechazo?.queHacer).toContain('en ese servicio');
+
+  const lineas = problemasDelInforme(
+    {
+      ok: false,
+      blockers: [],
+      problems: [
+        { service: 'hub', kind: 'error', detail: 'timeout' },
+        { service: 'mail', kind: 'error_persistente', detail: 'relation x does not exist' },
+        { service: 'drive', kind: 'sin_politica', detail: 'quotas' },
+        { service: 'rooms', kind: 'clave_no_comprobable', detail: 'ix (lower(tenant))' },
+      ],
+    },
+    t,
+  );
+  const [pasajero, persistente, sinPolitica, clave] = lineas;
+  expect(pasajero).toContain('vuelve a intentarlo');
+  for (const l of [persistente, sinPolitica, clave]) {
+    expect(l).toContain('reintentar no lo cambia');
+    expect(l).not.toContain('vuelve a intentarlo');
+  }
+  expect(clave).toStartWith('rooms: ');
+  expect(new Set(lineas).size).toBe(4);
+  expect(t('platform.merge.unverified.hint')).not.toContain('vuelve a intentarlo');
+});
+
+// VISTO EN ROJO (2026-12-13): decía «Se vuelve a comprobar antes de mover nada», y una
+// fila que nace mientras se mueve no la ve ninguna comprobación previa; lo que la
+// cubre es que la fusión se pare sin perder nada y se pueda reanudar.
+//
+// Tercera revisión de D2. VISTO EN ROJO (2026-12-13): prometía que la fusión parada
+// siempre se puede reanudar, y una clave repetida que nace durante la fusión y que
+// ningún gancho sabe juntar vuelve a chocar en cada reanudación.
+test('lo que se dice de una fusión soportada no promete más de lo que se hace', () => {
+  const s = t('platform.merge.supported');
+  expect(s).not.toContain('antes de mover nada');
+  expect(s).toContain('se para');
+  expect(s).toContain('reanudar');
+  expect(s).toContain('reanudar no lo arregla');
+  expect(s).toContain('en la base de ese servicio');
+});
+
+// Tercera revisión de D2. VISTO EN ROJO (2026-12-13): sin el tipo `tras_rechazo`,
+// las claves repetidas de un servicio que se ha negado salían como «no se ha podido
+// comprobar», sin decir que se verán una vez resuelto el rechazo.
+test('las claves que chocaban antes de un rechazo se dicen aparte', () => {
+  const [linea] = problemasDelInforme(
+    {
+      ok: false,
+      blockers: [],
+      problems: [
+        {
+          service: 'cloud',
+          kind: 'tras_rechazo',
+          detail: 'organizations (organizations_tenant_key)',
+        },
+      ],
+    },
+    t,
+  );
+  expect(linea).toStartWith('cloud: ');
+  expect(linea).toContain('se ha negado antes');
+  expect(linea).toContain('resuelto su rechazo');
+});
+
+// VISTO EN ROJO (2026-12-13): con `queHacer` mirando solo el tipo, la copia del
+// destino decía que la fusión la borra, que es justo lo que no hace; y sin `?? []`,
+// el informe de un Sytue ID anterior a la tanda 2 rompía la ventana.
+test('lo que no bloquea dice de quién es y qué le pasará, y un informe sin ello no falla', () => {
+  const [origen, destino, entrada] = muertasDelInforme(
+    {
+      ok: true,
+      blockers: [],
+      problems: [],
+      dead: [
+        {
+          org: 'source',
+          service: 'notes',
+          product: 'notes',
+          kind: 'copia',
+          people: 2,
+          rows: 5,
+          purge: true,
+          tables: ['notes_private_storage_snapshot'],
+        },
+        {
+          org: 'target',
+          service: 'docs',
+          product: 'sheets',
+          kind: 'copia',
+          people: 1,
+          rows: 1,
+          purge: false,
+          tables: ['sheets_private_storage_snapshot'],
+        },
+        {
+          org: 'source',
+          service: 'hub',
+          product: 'hub',
+          kind: 'entrada',
+          people: 0,
+          rows: 3,
+          purge: false,
+          tables: ['private_ingress_key_plans'],
+        },
+      ],
+    },
+    t,
+  );
+  expect(origen?.titulo).toBe('Origen · notes · Copias retenidas de una fuente privada');
+  expect(origen?.cuantos).toBe('2 personas');
+  expect(origen?.queHacer).toContain('La fusión las borra');
+  expect(destino?.titulo).toBe('Destino · docs (sheets) · Copias retenidas de una fuente privada');
+  expect(destino?.queHacer).toContain('se quedan donde están');
+  expect(destino?.queHacer).not.toContain('borra');
+  expect(entrada?.titulo).toBe('Origen · hub · Entrada privada cifrada');
+  expect(entrada?.cuantos).toBe('3 registros');
+  expect(entrada?.queHacer).toContain('se quedan donde están');
+  expect(muertasDelInforme({ ok: true, blockers: [], problems: [] }, t)).toEqual([]);
+});
+
+// VISTO EN ROJO (2026-12-14): sin el tipo `retencion`, lo muerto que conserva una
+// retención legal salía como «Datos ligados a la organización» y con el qué hacer de
+// lo que el motor no sabe mover, que no dice que hay que esperar a que se levante.
+test('lo que conserva una retención legal sale con su tipo y qué hacer', () => {
+  const [retenida] = lineasDelInforme(
+    {
+      ok: false,
+      problems: [],
+      blockers: [
+        {
+          org: 'source',
+          service: 'notes',
+          product: 'notes',
+          kind: 'retencion',
+          people: 1,
+          gone: 1,
+          rows: 2,
+          tables: ['notes_private_storage_snapshot'],
+        },
+      ],
+    },
+    t,
+  );
+  expect(retenida?.titulo).toBe(
+    'Origen · notes · Copias que ya no lee nadie, conservadas por una retención legal',
+  );
+  expect(retenida?.queHacer).toContain('hasta que quien la puso la levante');
 });

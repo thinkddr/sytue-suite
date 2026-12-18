@@ -8,7 +8,7 @@
  * dispositivo desde el que se accede (prueba de posesión). El token nunca sale al cliente.
  */
 import type { APIRoute } from 'astro';
-import { requireSession, deviceCookieHeader } from '@sytue/auth/server';
+import { requireSession, deviceCookieHeader, respuestaSinSesion } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../../server/bff.js';
 import { proxyStatus, trustMyDevice } from '../../../../../lib/admin.js';
 
@@ -23,7 +23,7 @@ function json(body: unknown, status = 200): Response {
 
 export const POST: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx));
-  if (guard instanceof Response) return json({ error: 'unauthenticated' }, 401);
+  if (guard instanceof Response) return respuestaSinSesion();
   const id = ctx.params.id ?? '';
   const deviceCookie = deviceCookieHeader((n) => ctx.cookies.get(n)?.value);
   try {

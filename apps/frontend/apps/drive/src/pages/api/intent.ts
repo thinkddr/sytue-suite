@@ -15,6 +15,7 @@
  * resto de BFF de la app.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext, hubInternalUrl } from '../../lib/auth';
 
 export const prerender = false;
@@ -37,7 +38,7 @@ interface IntentBody {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let body: IntentBody | null;
   try {

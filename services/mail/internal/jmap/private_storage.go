@@ -12,9 +12,11 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
+	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/mail/internal/domain"
 	"git.sytue.eu/sytue/one/services/mail/internal/store"
@@ -27,6 +29,7 @@ type privateSourceStore interface {
 	BeginPrivateStorageMigration(context.Context, string, uuid.UUID, func(context.Context, string) (io.ReadCloser, error)) (storage.LegacyMigrationState, error)
 	PrivateStorageSourcePage(context.Context, string, uuid.UUID, storage.LegacySourceCursor, int) (storage.StreamSourcePage, error)
 	PrivateStorageSourceBody(context.Context, string, uuid.UUID, string, string) (store.PrivateSourceBody, error)
+	PrivateStorageUnfinishedOutbound(context.Context, string, uuid.UUID) (model.EnviosSinTerminar, error)
 }
 
 // PrivateIngress is supplied only by the suite's verified-device bridge. A
@@ -86,6 +89,11 @@ func (a *API) privateSourceScope(w http.ResponseWriter, r *http.Request) (storag
 func privateMailError(err error) error {
 	err = store.PrivateStorageError(err)
 	switch {
+	case pg.IsPrivateStorageAdmissionClosed(err):
+		// Una fusión tiene cerrada la organización (la valla de admisión): congelar
+		// el correo para la bóveda y la cola de la entrada privada escriben en tablas
+		// bajo ella. No ha cambiado nada y basta con esperar; antes, un 500.
+		return httpx.ErrPrivateStorageAdmissionClosed.Wrap(err)
 	case errors.Is(err, store.ErrPrivateStorageFrozen):
 		return httpx.ErrConflict.WithCode("private_storage_migration_required")
 	case errors.Is(err, store.ErrPrivateStorageEpoch):
@@ -184,21 +192,38 @@ func (a *API) congelarParaLaBoveda(ctx context.Context, owner string, epoch uuid
 	// Va lo último, cuando ya se sabe que la copia puede empezar, para no rebotar
 	// nada por una que no va a empezar. Si falla, no se congela: la cuenta sigue
 	// como estaba y la persona lo vuelve a intentar.
-	if a.pendientes != nil {
-		if err := a.pendientes.CerrarAntesDeLaBoveda(ctx, owner); err != nil {
-			return storage.LegacyMigrationState{}, err
+	capturada := false
+	congelar := func() (storage.LegacyMigrationState, error) {
+		if a.pendientes != nil {
+			if err := a.pendientes.CerrarAntesDeLaBoveda(ctx, owner); err != nil {
+				return storage.LegacyMigrationState{}, err
+			}
 		}
-	}
-	if provisioner != nil {
-		quota := a.cfg.DefaultMailboxQuotaBytes
-		if claims.MailboxBytes > 0 {
-			quota = claims.MailboxBytes
+		capturada = true
+		if provisioner != nil {
+			quota := a.cfg.DefaultMailboxQuotaBytes
+			if claims.MailboxBytes > 0 {
+				quota = claims.MailboxBytes
+			}
+			return provisioner.ProvisionPrivateStorage(ctx, owner, claims.Mailbox, claims.Name, quota, epoch, open)
 		}
-		return provisioner.ProvisionPrivateStorage(ctx, owner, claims.Mailbox, claims.Name, quota, epoch, open)
+		// Import remains strict: only this explicit provisioning flag may create a
+		// new metadata-only account; missing historical sources never become empty.
+		return a.privateSource.BeginPrivateStorageMigration(ctx, owner, epoch, open)
 	}
-	// Import remains strict: only this explicit provisioning flag may create a
-	// new metadata-only account; missing historical sources never become empty.
-	return a.privateSource.BeginPrivateStorageMigration(ctx, owner, epoch, open)
+	state, err := congelar()
+	// La captura no congela mientras la cola pueda escribir aún en la cuenta: una
+	// entrega en vuelo, o una fila que rebotó y espera para avisar
+	// (store.privateMailCapture.captureMetadata). La segunda sale de una carrera con
+	// el cierre de arriba (ClaimDue reclamó la fila mientras se cerraba lo demás), y
+	// volver a cerrar lo pendiente la reclama y avisa con su causa. Se prueba una vez
+	// más, no en bucle: si sigue ocupada, hay de verdad una entrega en curso, y la
+	// persona lo vuelve a intentar como siempre. Si quien dijo que había una entrega
+	// en vuelo fue el cierre, no la captura, tampoco: no ha cambiado nada.
+	if errors.Is(err, store.ErrPrivateStorageBusy) && capturada && a.pendientes != nil {
+		state, err = congelar()
+	}
+	return state, err
 }
 
 func privateMailEpoch(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
@@ -236,6 +261,31 @@ func (a *API) privateStoragePage(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, r, http.StatusOK, page)
+}
+
+// privateStorageUnfinishedOutbound contesta qué envíos de la captura retenida no
+// estaban terminados al congelar (store.PrivateStorageUnfinishedOutbound), para que
+// el dispositivo no tenga que leer de la bóveda los metadatos de todos para saberlo.
+// Solo lo pide la persona dueña de la captura: la autorización es la de la lectura de
+// la fuente (privateSourceScope y el dueño de la transacción), y el dueño sale de la
+// sesión, nunca de la petición. Un dispositivo de una versión anterior no lo pide; uno
+// nuevo contra un servidor anterior recibe 404 y lee todos, como antes.
+func (a *API) privateStorageUnfinishedOutbound(w http.ResponseWriter, r *http.Request) {
+	scope, ok := a.privateSourceScope(w, r)
+	if !ok {
+		return
+	}
+	epoch, ok := privateMailEpoch(w, r)
+	if !ok {
+		return
+	}
+	value, err := a.privateSource.PrivateStorageUnfinishedOutbound(r.Context(), scope.Subject, epoch)
+	if err != nil {
+		httpx.Fail(w, r, privateMailError(err))
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.JSON(w, r, http.StatusOK, value)
 }
 
 func (a *API) privateStorageBody(w http.ResponseWriter, r *http.Request) {

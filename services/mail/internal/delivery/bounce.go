@@ -8,16 +8,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	gosmtp "github.com/emersion/go-smtp"
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/mail/internal/blobs"
 	"git.sytue.eu/sytue/one/services/mail/internal/domain"
 	"git.sytue.eu/sytue/one/services/mail/internal/mime"
+	"git.sytue.eu/sytue/one/services/mail/internal/store"
 )
 
 // causaDelAviso es por qué se avisa a quien escribió. De ella sale lo que lee
@@ -48,22 +51,36 @@ const (
 )
 
 // aviso es lo que se le cuenta a quien escribió de las direcciones de
-// OutboundMessage.Recipients.
+// OutboundMessage.Recipients y de las de sus filas hermanas (otras).
 type aviso struct {
 	causa causaDelAviso
 	// motivo es lo que pasó, tal cual queda en last_error: lo que contestó el destino
-	// o lo que falló aquí. Va en el cuerpo, en «Motivo:».
+	// o lo que falló aquí. Va en el cuerpo, en «Motivo:» (motivoParaLeer).
 	motivo string
-	// respuestas es lo que el destino contestó a cada uno, si se sabe. De ahí salen
-	// el Status y el Diagnostic-Code de cada destinatario.
+	// respuestas es lo que el destino contestó a cada dirección, si se sabe. De ahí
+	// salen el Status y el Diagnostic-Code de cada una.
 	respuestas []RechazoRCPT
 	// hasta es hasta cuándo se seguirá intentando (solo avisoRetraso).
 	hasta time.Time
-	// boveda: quien lo va a recibir espera a pasar su correo a la bóveda (solo
-	// avisoRetraso): se le dice a quien escribió, que puede avisarle a tiempo.
-	boveda bool
+	// otras son las demás filas del mismo mensaje que entran en este aviso: un
+	// mensaje a varios dominios da un aviso, no uno por dominio. En uno de retraso,
+	// las que también siguen aplazadas (H4, Store.ReservarAvisoDeRetraso); en uno de
+	// no entrega, las que rebotaron por lo mismo (Store.Rebotar). De cada una, sus
+	// direcciones, su last_error, sus intentos y el final del último.
+	otras []domain.OutboundMessage
+	// rechazoDelDestino: en un avisoRechazo, lo rechazó el servidor de destino
+	// aunque sus respuestas ya no estén (la fila esperó para avisar con una hermana,
+	// y de la espera solo queda last_error). Sin él, el texto sería el de un fallo
+	// nuestro (algunaRespuestaSMTP).
+	rechazoDelDestino bool
+	// boveda son las direcciones cuyo correo espera a pasar a la bóveda (solo
+	// avisoRetraso): se le dice a quien escribió, que puede avisarles a tiempo.
+	boveda []string
 	// recuperaciones son las veces que la entrega se quedó a medias (avisoEnvenenado).
 	recuperaciones int
+	// idioma es el de la cuenta que envió (accounts.locale), en el que se escribe el
+	// aviso. Vacío: castellano (lengua).
+	idioma i18n.Locale
 }
 
 // conLaMismaRespuesta es lo que contestó el destino cuando contestó lo mismo a
@@ -106,16 +123,80 @@ func respuestasDe(destinatarios []string, err error) []RechazoRCPT {
 // en 'sending', el barrido la recoge y la cierra entonces, con su aviso. Avisar ya
 // daba dos avisos del mismo rebote; y con una fila envenenada cuyo cierre fallara
 // siempre, uno cada media hora, sin fin.
-func (q *QueueWorker) bounce(ctx context.Context, it domain.OutboundMessage, a aviso) {
-	if err := q.cola.MarkBounced(ctx, it.ID, nil, a.motivo); err != nil {
+//
+// UN AVISO POR MENSAJE (D22). La cola tiene una fila por mensaje y dominio de
+// destino; al cerrarla (Store.Rebotar), la fila se lleva en su aviso a las hermanas
+// que rebotaron por lo mismo y esperaban, o espera ella si una hermana se está
+// entregando, o se va a intentar antes de un minuto, y puede rebotar también.
+// Quedan, si no es nil, son los destinatarios
+// que de verdad no lo recibieron, si no son todos los de la fila.
+func (q *QueueWorker) bounce(ctx context.Context, it domain.OutboundMessage, quedan []string, a aviso) {
+	r, err := q.cola.Rebotar(ctx, it, quedan, a.motivo, claveDelRebote(a), esperaDelRebote)
+	if err != nil {
 		q.logger.Error("queue: marcar rebotado", "id", it.ID, "motivo", a.motivo, "error", err)
 		return
 	}
+	switch r.Resultado {
+	case store.ReboteEspera:
+		q.logger.Info("queue: el rebote espera a una hermana que se está entregando o se va a intentar ya, para avisar de las dos en uno", "id", it.ID, "tenant", it.Tenant)
+		return
+	case store.ReboteYaAvisado:
+		return
+	case store.ReboteAvisa:
+	}
+	if quedan != nil {
+		it.Recipients = quedan
+	}
+	a.otras = r.Hermanas
 	if err := q.avisar(ctx, it, a); err != nil {
 		// Best-effort: la cola ya está cerrada y reintentar el aviso duplicaría el
 		// correo. Se registra con el motivo original para no perderlo del todo.
-		q.logger.Error("queue: avisar del rebote", "id", it.ID, "motivo", a.motivo, "error", err)
+		q.logger.Error("queue: avisar del rebote", "id", it.ID, "filas", len(r.Hermanas)+1, "motivo", a.motivo, "error", err)
 	}
+}
+
+// causasDelRebote son las claves con que una fila guarda por qué rebotó mientras
+// espera para avisar (bounce_pending, migración 0051), y lo que cada una dice del
+// aviso. Solo se juntan en un aviso las filas con la misma.
+var causasDelRebote = []struct {
+	clave      string
+	causa      causaDelAviso
+	delDestino bool
+}{
+	{"rechazo", avisoRechazo, true},
+	{"fallo", avisoRechazo, false},
+	{"plazo", avisoPlazo, false},
+	{"boveda_destino", avisoBovedaDestino, false},
+	{"boveda_remitente", avisoBovedaRemitente, false},
+	{"envenenado", avisoEnvenenado, false},
+}
+
+// claveDelRebote es la clave de causasDelRebote de un aviso de no entrega. Un
+// rechazo es del destino si contestó (algunaRespuestaSMTP) o si ya lo era al
+// esperar; si no, es un fallo nuestro (el .eml que ya no está), y su texto es otro.
+func claveDelRebote(a aviso) string {
+	delDestino := a.causa == avisoRechazo && (a.rechazoDelDestino || algunaRespuestaSMTP(a.respuestas))
+	for _, c := range causasDelRebote {
+		if c.causa == a.causa && c.delDestino == delDestino {
+			return c.clave
+		}
+	}
+	return "fallo"
+}
+
+// avisoPendiente es el aviso de una fila que ya rebotó y esperaba para avisar: por
+// qué rebotó (su bounce_pending), y como motivo, lo que quedó en last_error al
+// esperar. Lo que contestó el destino a cada dirección ya no está; está su texto.
+// Una clave que no se conoce se avisa como un fallo, que es lo que menos promete.
+func avisoPendiente(it domain.OutboundMessage) aviso {
+	a := aviso{causa: avisoRechazo, motivo: it.LastError, recuperaciones: it.Recoveries}
+	for _, c := range causasDelRebote {
+		if c.clave == it.BouncePending {
+			a.causa, a.rechazoDelDestino = c.causa, c.delDestino
+			break
+		}
+	}
+	return a
 }
 
 // remitenteVacio: el mensaje salió con remitente de sobre vacío (MAIL FROM:<>),
@@ -154,6 +235,9 @@ func (q *QueueWorker) notifySender(ctx context.Context, it domain.OutboundMessag
 		return fmt.Errorf("bounce: tenant %q: %w", resolved.Tenant, err)
 	}
 	tctx := tenancy.Into(ctx, t)
+	// El aviso sale en el idioma de la cuenta, que viene en la misma consulta que la
+	// resuelve: ni una más por aviso (D22, H6).
+	a.idioma = idiomaDelAviso(resolved.Locale)
 
 	mailbox, err := q.store.MailboxByRole(tctx, resolved.AccountID, domain.RoleInbox)
 	if err != nil {
@@ -197,12 +281,11 @@ func (q *QueueWorker) notifySender(ctx context.Context, it domain.OutboundMessag
 // Sin adjuntar el original: el mensaje sigue en Enviados y duplicar el cuerpo en
 // la bandeja multiplicaría el consumo del buzón justo cuando el destino puede ser
 // una lista de cien direcciones. Por lo mismo no va la parte con sus cabeceras: el
-// aviso nombra solo a los destinatarios de los que habla, no a todos los del To.
+// aviso nombra solo las direcciones de las que habla, no todas las del To.
 //
-// ponytail: texto en castellano, como el resto del correo que emite la plataforma
-// (`services/id/internal/http/mailer.go`). Traducirlo pide saber el idioma de la
-// cuenta, que hoy no viaja hasta este worker; cuando viaje, el cambio es
-// textoDelAviso.
+// El texto va en el idioma de la cuenta (a.idioma, avisos_textos.go). La parte
+// message/delivery-status no se traduce: la leen los programas, y RFC 3464 la
+// quiere en US-ASCII.
 func buildBounceNotice(it domain.OutboundMessage, a aviso, mta string, now time.Time) []byte {
 	dominio := domainOf(it.From)
 	if mta = strings.TrimSpace(mta); mta == "" {
@@ -210,9 +293,9 @@ func buildBounceNotice(it domain.OutboundMessage, a aviso, mta string, now time.
 	}
 	asunto := strings.TrimSpace(it.Subject)
 	if asunto == "" {
-		asunto = "(sin asunto)"
+		asunto = a.t("sin_asunto")
 	}
-	titulo, cuerpo := textoDelAviso(it, a, asunto, now)
+	titulo, cuerpo := textoDelAviso(it, a, asunto)
 	limite := "sytue-aviso-" + uuid.NewString()
 
 	var b strings.Builder
@@ -272,6 +355,24 @@ func informeDeEntrega(it domain.OutboundMessage, a aviso, mta string, now time.T
 		}
 		if a.causa == avisoRetraso && !a.hasta.IsZero() {
 			fmt.Fprintf(&b, "Will-Retry-Until: %s\r\n", fechaRFC(a.hasta))
+		}
+	}
+	// Las direcciones de las filas hermanas (H4, y las de un rebote agrupado). De
+	// ellas no hay respuesta con su código, solo el texto de last_error, así que van
+	// con el Status genérico de su causa y sin Diagnostic-Code; su último intento es
+	// el de su fila, con la misma excepción que arriba.
+	for _, h := range a.otras {
+		for _, d := range h.Recipients {
+			b.WriteString("\r\n")
+			fmt.Fprintf(&b, "Final-Recipient: rfc822; %s\r\n", ascii(d))
+			fmt.Fprintf(&b, "Action: %s\r\n", accion)
+			fmt.Fprintf(&b, "Status: %s\r\n", estadoDe(a.causa, nil))
+			if !h.UpdatedAt.IsZero() && a.causa != avisoBovedaRemitente && a.causa != avisoEnvenenado {
+				fmt.Fprintf(&b, "Last-Attempt-Date: %s\r\n", fechaRFC(h.UpdatedAt))
+			}
+			if a.causa == avisoRetraso && !a.hasta.IsZero() {
+				fmt.Fprintf(&b, "Will-Retry-Until: %s\r\n", fechaRFC(a.hasta))
+			}
 		}
 	}
 	return b.String()
@@ -372,81 +473,205 @@ func esAplazamientoDeLaBoveda(err error) bool {
 }
 
 // textoDelAviso es el título del asunto y el cuerpo que lee quien escribió, según
-// por qué se le avisa (D23).
-func textoDelAviso(it domain.OutboundMessage, a aviso, asunto string, now time.Time) (titulo, cuerpo string) {
-	titulo = "No se ha podido entregar"
-	espera := duracionLegible(now.Sub(it.CreatedAt))
-	var entrada, salida string
+// por qué se le avisa (D23) y en el idioma de su cuenta (H6): el párrafo que lo
+// cuenta, el bloque de datos y el párrafo con lo que puede hacer.
+func textoDelAviso(it domain.OutboundMessage, a aviso, asunto string) (titulo, cuerpo string) {
+	titulo = a.t("asunto.fallo")
+	var entrada, salida, boveda string
 	switch a.causa {
 	case avisoRetraso:
-		titulo = "Todavía no se ha entregado"
-		entrada = fmt.Sprintf("Tu mensaje todavía no ha llegado a su destino: el servidor de destino lo\r\n"+
-			"está aplazando, o no contesta, desde hace %s. Se seguirá intentando\r\n"+
-			"hasta el %s.", espera, fechaLegible(a.hasta))
-		if a.boveda {
-			entrada += "\r\n\r\nQuien lo va a recibir tiene su correo en Sytue y está pendiente de\r\n" +
-				"pasarlo a la bóveda, el almacenamiento cifrado de Sytue. Si le avisas de\r\n" +
-				"que abra Sytue Mail, le llegará en cuanto lo haga."
+		titulo = a.t("asunto.retraso")
+		entrada, salida = "retraso", "retraso.fin"
+		if len(a.boveda) > 0 {
+			boveda = strings.ReplaceAll(a.t("retraso.boveda"), "{direcciones}", strings.Join(a.boveda, ", "))
 		}
-		salida = "No tienes que hacer nada. Si llega, no recibirás más avisos; si no llega\r\n" +
-			"antes de esa fecha, recibirás otro diciendo que no se ha podido entregar.\r\n" +
-			"De este retraso no se te volverá a avisar."
 	case avisoPlazo:
-		entrada = fmt.Sprintf("Tu mensaje no ha llegado a su destino: el servidor de destino lo ha ido\r\n"+
-			"aplazando, o no contestaba, y tras %s intentándolo se ha dejado de\r\n"+
-			"intentar.", espera)
-		salida = "No es un rechazo: puede que ese servidor esté caído o que ahora no admita\r\n" +
-			"correo para esa dirección. El mensaje original sigue en Enviados: puedes\r\n" +
-			"reenviarlo más tarde o avisar por otro medio a quien iba dirigido."
+		entrada, salida = "plazo", "plazo.fin"
 	case avisoBovedaDestino:
-		entrada = fmt.Sprintf("Tu mensaje no ha llegado a su destino: quien lo iba a recibir tiene su\r\n"+
-			"correo en Sytue y está pendiente de pasarlo a la bóveda, el almacenamiento\r\n"+
-			"cifrado de Sytue. Hasta que abra Sytue Mail y lo haga, no puede recibir\r\n"+
-			"correo nuevo, y tras %s esperando se ha dejado de intentar.", espera)
-		salida = "No es un rechazo ni un problema de la dirección. Avísale por otro medio\r\n" +
-			"de que abra Sytue Mail; cuando lo haya hecho, reenvía el mensaje desde\r\n" +
-			"Enviados."
+		entrada, salida = "boveda_destino", "boveda_destino.fin"
 	case avisoBovedaRemitente:
-		entrada = "Tu mensaje no ha llegado a su destino, y no porque lo haya rechazado:\r\n" +
-			"pasaste tu correo a la bóveda antes de que se entregara, y desde la bóveda\r\n" +
-			"el correo sale desde tus dispositivos, así que el servidor ya no puede\r\n" +
-			"seguir intentándolo."
-		salida = "Vuelve a enviarlo desde la bóveda: el original sigue en Enviados."
+		entrada, salida = "boveda_remitente", "boveda_remitente.fin"
 	case avisoEnvenenado:
-		entrada = fmt.Sprintf("Tu mensaje no ha llegado a su destino: al entregarlo, el servicio de\r\n"+
-			"correo se ha interrumpido %d veces sin llegar a terminar, y se ha dejado\r\n"+
-			"de intentar para que no vuelva a pasar.", a.recuperaciones)
-		salida = "No lo ha rechazado el destino. Puede que lo recibiera alguna de esas veces\r\n" +
-			"sin que el servidor llegara a saberlo: pregúntalo antes de reenviarlo. Si\r\n" +
-			"hay que reenviarlo, prueba sin los adjuntos más grandes, y si vuelve a\r\n" +
-			"pasar, avisa a quien administra Sytue en tu organización."
+		entrada, salida = "envenenado", "envenenado.fin"
 	default: // avisoRechazo
-		if algunaRespuestaSMTP(a.respuestas) {
-			entrada = "Tu mensaje no ha llegado a su destino: el servidor de destino lo ha\r\n" +
-				"rechazado, y no se va a volver a intentar."
-			salida = "El mensaje original sigue en Enviados: puedes corregir la dirección y\r\n" +
-				"reenviarlo desde ahí. Si la dirección es correcta, hay que hablar con\r\n" +
-				"quien administra el servidor de destino."
-		} else {
-			entrada = "Tu mensaje no ha llegado a su destino: no se ha podido enviar, y no se\r\n" +
-				"va a volver a intentar."
-			salida = "El mensaje original sigue en Enviados: puedes reenviarlo desde ahí."
+		entrada, salida = "fallo", "fallo.fin"
+		if a.rechazoDelDestino || algunaRespuestaSMTP(a.respuestas) {
+			entrada, salida = "rechazo", "rechazo.fin"
 		}
 	}
 
-	var b strings.Builder
-	b.WriteString(entrada)
-	b.WriteString("\r\n\r\n")
-	fmt.Fprintf(&b, "Asunto:        %s\r\n", asunto)
-	fmt.Fprintf(&b, "Destinatarios: %s\r\n", strings.Join(it.Recipients, ", "))
-	fmt.Fprintf(&b, "Intentos:      %d\r\n", it.Attempts+1)
-	if motivo := strings.TrimSpace(a.motivo); motivo != "" {
-		fmt.Fprintf(&b, "Motivo:        %s\r\n", motivo)
+	filas := []linea{
+		{a.t("etiqueta.asunto"), asunto},
+		{a.t("etiqueta.direcciones"), strings.Join(a.direcciones(it), ", ")},
 	}
+	if !it.CreatedAt.IsZero() {
+		filas = append(filas, linea{a.t("etiqueta.enviado"), fechaLegible(a.lengua(), it.CreatedAt)})
+	}
+	if a.causa == avisoRetraso && !a.hasta.IsZero() {
+		filas = append(filas, linea{a.t("etiqueta.hasta"), fechaLegible(a.lengua(), a.hasta)})
+	}
+	filas = append(filas, linea{a.t("etiqueta.intentos"), strconv.Itoa(a.intentos(it))})
+	if a.causa == avisoEnvenenado && a.recuperaciones > 0 {
+		filas = append(filas, linea{a.t("etiqueta.interrupciones"), strconv.Itoa(a.recuperaciones)})
+	}
+	for i, m := range a.motivos(it) {
+		etiqueta := ""
+		if i == 0 {
+			etiqueta = a.t("etiqueta.motivo")
+		}
+		filas = append(filas, linea{etiqueta, m})
+	}
+
+	var b strings.Builder
+	b.WriteString(envolver(a.t(entrada), 0, ""))
+	b.WriteString("\r\n\r\n")
+	if boveda != "" {
+		b.WriteString(envolver(boveda, 0, ""))
+		b.WriteString("\r\n\r\n")
+	}
+	bloqueDeDatos(&b, filas)
 	b.WriteString("\r\n")
-	b.WriteString(salida)
+	b.WriteString(envolver(a.t(salida), 0, ""))
 	b.WriteString("\r\n")
 	return titulo, b.String()
+}
+
+// direcciones son todas las direcciones de las que habla el aviso: las de la fila y
+// las de sus hermanas, por ese orden.
+func (a aviso) direcciones(it domain.OutboundMessage) []string {
+	out := append([]string(nil), it.Recipients...)
+	for _, h := range a.otras {
+		out = append(out, h.Recipients...)
+	}
+	return out
+}
+
+// intentos son los que se han hecho: los de la fila, contando el que acaba de
+// fallar, o los de la hermana que más lleve. Las filas de un mensaje se encolan a
+// la vez pero cada dominio tiene su backoff, y a quien lee le importa hasta dónde
+// se ha insistido.
+func (a aviso) intentos(it domain.OutboundMessage) int {
+	n := it.Attempts + 1
+	for _, h := range a.otras {
+		n = max(n, h.Attempts)
+	}
+	return n
+}
+
+// motivos son las líneas «Motivo» del aviso: una, la de la fila, o, si el aviso
+// nombra filas hermanas, una por fila con su dominio delante, porque cada dominio
+// contesta lo suyo.
+func (a aviso) motivos(it domain.OutboundMessage) []string {
+	propio := a.motivoParaLeer(it)
+	if len(a.otras) == 0 {
+		return []string{propio}
+	}
+	var out []string
+	if m := conSuDominio(it.Recipients, propio); m != "" {
+		out = append(out, m)
+	}
+	for _, h := range a.otras {
+		if m := conSuDominio(h.Recipients, a.motivoDeHermana(h)); m != "" {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// motivoDeHermana es la línea «Motivo» de una fila hermana: lo que quedó en su
+// last_error, como motivoParaLeer el de la fila del aviso. Las cerradas al pasar a
+// la bóveda o por envenenadas llevan delante lo que escribe este servidor, que el
+// cuerpo ya cuenta (sinMotivoPropio).
+func (a aviso) motivoDeHermana(h domain.OutboundMessage) string {
+	switch a.causa {
+	case avisoBovedaRemitente:
+		return a.legible(sinMotivoPropio(h.LastError))
+	case avisoEnvenenado:
+		return a.legible(loQueDijoAntes(sinMotivoPropio(h.LastError)))
+	case avisoRechazo, avisoPlazo, avisoBovedaDestino, avisoRetraso:
+	}
+	return a.legible(h.LastError)
+}
+
+// conSuDominio pone delante del motivo de una fila el dominio de sus direcciones
+// (todas las de una fila son del mismo), salvo que el motivo ya las nombre: cuando
+// el destino contestó algo distinto a cada una, last_error es «dirección:
+// respuesta» por cada una (motivoDe).
+func conSuDominio(direcciones []string, motivo string) string {
+	if motivo == "" || len(direcciones) == 0 {
+		return motivo
+	}
+	dominio := strings.ToLower(domainOf(direcciones[0]))
+	if dominio == "" || strings.Contains(strings.ToLower(motivo), "@"+dominio) {
+		return motivo
+	}
+	return dominio + ": " + motivo
+}
+
+// motivoParaLeer es la línea «Motivo» del aviso: lo que contestó el destino, tal
+// cual, que es lo que alguien puede buscar o enseñar a quien administra el otro
+// servidor. No lleva lo que este servidor escribe en last_error en castellano para
+// quien opera: de una fila que se pasó a la bóveda o que se dio por envenenada, el
+// cuerpo ya cuenta qué pasó, y el motivo es lo que el destino había contestado
+// antes, si contestó; y lo demás lo arregla legible.
+func (a aviso) motivoParaLeer(it domain.OutboundMessage) string {
+	motivo := a.motivo
+	switch a.causa {
+	case avisoBovedaRemitente:
+		motivo = sinMotivoPropio(it.LastError)
+	case avisoEnvenenado:
+		motivo = loQueDijoAntes(sinMotivoPropio(it.LastError))
+	case avisoRechazo, avisoPlazo, avisoBovedaDestino, avisoRetraso:
+		// Lo que contestó el destino, tal cual.
+	}
+	return a.legible(motivo)
+}
+
+// legible es un motivo tal como lo lee quien escribió (D22, H6). last_error lo
+// escribe este servidor para quien opera, en castellano, y una cuenta en alemán
+// leía «Grund: todos los MX fallaron: SMTP error 451: …». Lo que contestó el
+// destino va tal cual; el «todos los MX fallaron: » que Send pone delante de casi
+// todo aplazamiento se quita, porque no dice nada que no diga ya la respuesta; y lo
+// que es de este servidor (la entrega que se quedó a medias, el .eml que ya no
+// está, el relé que no acepta las credenciales o no cifra) se dice en el idioma
+// del aviso, seguido de lo que contestó el otro lado.
+func (a aviso) legible(motivo string) string {
+	motivo = strings.TrimSpace(motivo)
+	if strings.HasPrefix(motivo, motivoColgadaBase) {
+		legible := a.t("motivo.colgada")
+		if antes := a.delServidor(respuestaDelDestino(motivo)); antes != "" {
+			legible += "; " + antes
+		}
+		return legible
+	}
+	return a.delServidor(respuestaDelDestino(motivo))
+}
+
+// motivosDelServidor son los motivos que este servidor escribe en last_error, con
+// la clave con que el aviso los dice.
+var motivosDelServidor = []struct{ base, clave string }{
+	{motivoSinCopiaBase, "motivo.sin_copia"},
+	{motivoReleBase, "motivo.rele"},
+	{motivoSinTLSBase, "motivo.sin_tls"},
+}
+
+// delServidor dice en el idioma del aviso el motivo de este servidor con el que
+// empieza `motivo`, si empieza por uno, y deja detrás, tal cual, lo que contestó el
+// otro lado: lo que va tras el primer «: » (el host del relé, entre paréntesis,
+// queda fuera).
+func (a aviso) delServidor(motivo string) string {
+	for _, m := range motivosDelServidor {
+		resto, ok := strings.CutPrefix(motivo, m.base)
+		if !ok {
+			continue
+		}
+		dicho := a.t(m.clave)
+		if _, detalle, ok := strings.Cut(resto, ": "); ok && strings.TrimSpace(detalle) != "" {
+			dicho += "; " + strings.TrimSpace(detalle)
+		}
+		return dicho
+	}
+	return motivo
 }
 
 // algunaRespuestaSMTP: el servidor de destino contestó a alguno (y no fue un fallo
@@ -462,36 +687,6 @@ func algunaRespuestaSMTP(respuestas []RechazoRCPT) bool {
 
 // fechaRFC es una fecha como la piden las cabeceras (RFC 5322).
 func fechaRFC(t time.Time) string { return t.UTC().Format(time.RFC1123Z) }
-
-var meses = [...]string{
-	"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
-	"agosto", "septiembre", "octubre", "noviembre", "diciembre",
-}
-
-// fechaLegible es una fecha para el cuerpo del aviso. En UTC y diciéndolo: el
-// worker no sabe en qué zona vive quien lo lee.
-func fechaLegible(t time.Time) string {
-	t = t.UTC()
-	return fmt.Sprintf("%d de %s de %d a las %02d:%02d (UTC)", t.Day(), meses[t.Month()-1], t.Year(), t.Hour(), t.Minute())
-}
-
-// duracionLegible es un tiempo de espera redondeado a lo que dice una persona:
-// días a partir de dos, horas a partir de una, y si no, minutos.
-func duracionLegible(d time.Duration) string {
-	horas := int(d.Round(time.Hour) / time.Hour)
-	switch {
-	case horas >= 48:
-		return fmt.Sprintf("%d días", int((d+12*time.Hour)/(24*time.Hour)))
-	case horas >= 2:
-		return fmt.Sprintf("%d horas", horas)
-	case horas == 1:
-		return "una hora"
-	}
-	if minutos := int(d.Round(time.Minute) / time.Minute); minutos > 1 {
-		return fmt.Sprintf("%d minutos", minutos)
-	}
-	return "un minuto"
-}
 
 // ascii deja un valor en una línea de US-ASCII, que es lo que admite la parte
 // message/delivery-status: lo demás se cambia por «?».

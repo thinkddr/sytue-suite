@@ -194,13 +194,17 @@ func (s *Server) handleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	// Resolver la organización activa (misma lógica que el login por contraseña).
-	orgID := ""
-	if mems, err := s.store.ListMembershipsForUser(r.Context(), user.ID); err == nil && len(mems) > 0 {
-		orgID = mems[0].OrgID
-	}
+	// La organización: la del paso del segundo factor, si esto es ese paso, y si
+	// no la primera membresía, como el login por contraseña (orgTrasPasskey).
+	orgID := s.orgTrasPasskey(w, r, user.ID)
 	// Una passkey es un factor fuerte y resistente a phishing: abre sesión directa,
 	// sin step-up TOTP. amr=webauthn (+mfa si el autenticador verificó al usuario).
+	//
+	// También en el paso del segundo factor la sesión es una entrada nueva, con
+	// `auth_time` de ahora: la passkey identifica por sí sola —es la misma que abre
+	// sesión desde el formulario de entrada—, así que no fabrica nada. Lo que no
+	// es nuevo, el primer factor de la sesión de origen, no se arrastra: no se ha
+	// vuelto a dar.
 	amr := []string{"webauthn"}
 	if res.UserVerified {
 		amr = append(amr, "mfa")
@@ -220,6 +224,38 @@ func (s *Server) handleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Reques
 		redirect = req.ReturnTo
 	}
 	httpx.JSON(w, r, http.StatusOK, map[string]any{"redirect": redirect})
+}
+
+// orgTrasPasskey es la organización de la sesión que abre una passkey.
+//
+// El formulario del paso del segundo factor ofrece también la passkey, y ese paso
+// se pide sobre una sesión que ya está en una organización (la consola de esa
+// organización, soltar una fuente o vaciar la bóveda en ella) o tras un login con
+// contraseña que ya la resolvió. La continuación lo sabe; antes se ignoraba y se
+// tomaba siempre la primera membresía, así que quien trabajaba en su segunda
+// organización salía del paso en otra y el código se emitía para un tenant que
+// no era el suyo. Se consume aquí: el paso se ha dado con la passkey y la
+// continuación ya no sirve para nada más.
+func (s *Server) orgTrasPasskey(w http.ResponseWriter, r *http.Request, userID string) string {
+	cont, ok := s.tomarContinuacion(w, r)
+	if org, deLaContinuacion := orgDeLaContinuacion(cont, ok, userID, r.UserAgent(), time.Now()); deLaContinuacion {
+		return org
+	}
+	if mems, err := s.store.ListMembershipsForUser(r.Context(), userID); err == nil && len(mems) > 0 {
+		return mems[0].OrgID
+	}
+	return ""
+}
+
+// orgDeLaContinuacion dice si la continuación decide la organización: es de esta
+// misma persona y sigue vigente en este navegador (MFAContinuation.Valid). Una
+// continuación de otra cuenta es la de un paso que se dejó a medias para entrar
+// con otra, y no dice nada de esta.
+func orgDeLaContinuacion(cont domain.MFAContinuation, ok bool, userID, ua string, ahora time.Time) (string, bool) {
+	if !ok || cont.UserID != userID || !cont.Valid(ahora, ua) {
+		return "", false
+	}
+	return cont.OrgID, true
 }
 
 // loginFailJSON responde un fallo de login por passkey genérico (401), sin revelar

@@ -42,11 +42,11 @@ func (g *officeResourceGate) Access(ctx context.Context, key resource.Resource, 
 	if err != nil {
 		return resource.VerifiedAccess{}, err
 	}
-	cap, err := resource.VerifyCapability(ctx, g.f.SignedCap, epoch, g.f.Device)
+	capability, err := resource.VerifyCapability(ctx, g.f.SignedCap, epoch, g.f.Device)
 	if err != nil {
 		return resource.VerifiedAccess{}, err
 	}
-	return resource.Authorize(epoch, cap, g.f.Scope.Subject, action)
+	return resource.Authorize(epoch, capability, g.f.Scope.Subject, action)
 }
 
 func (g *officeResourceGate) Producer(ctx context.Context, c resource.Candidate, a resource.VerifiedAccess) (resource.VerifiedPendingPublication, error) {

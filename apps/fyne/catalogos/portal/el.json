@@ -173,6 +173,8 @@
   "devices.platform.thunderbird.body": "Ρυθμίζεται μόνο του μόνο με τη διεύθυνσή σας· το ημερολόγιο και οι επαφές προστίθενται στη συνέχεια.",
   "devices.platform.thunderbird.note": "Windows, Mac ή Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Συνδεθείτε ξανά",
+  "devices.reauth.body": "Αυτό δημιουργεί νέο κωδικό εφαρμογής, κάτι που είναι δυνατό μόνο μέσα σε πέντε λεπτά από τη σύνδεση. Συνδεθείτε ξανά και δοκιμάστε πάλι.",
   "devices.retry": "Δοκιμή ξανά",
   "devices.step1.description": "Επιλέξτε ένα. Αν έχετε περισσότερα, επαναλάβετε τον οδηγό για το καθένα.",
   "devices.step1.heading": "Πού θέλετε τον λογαριασμό σας του Sytue;",

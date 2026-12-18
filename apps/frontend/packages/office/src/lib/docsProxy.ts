@@ -9,6 +9,7 @@
  * cliente; los tipos de src/editor/types.ts lo reflejan).
  */
 import type { APIContext } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import type { DocKind } from '@sytue/api-clients';
 import { bff, toBffContext, docsBaseUrl } from './auth';
 import { esKind } from './producto';
@@ -36,7 +37,7 @@ export async function proxyDocs(
   init?: RequestInit,
 ): Promise<Response> {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let upstream: Response;
   try {

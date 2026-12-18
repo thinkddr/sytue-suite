@@ -371,18 +371,22 @@ test('con la bóveda, lo que no saldrá se avisa al cargar y «Ver» abre «Prog
   }
 });
 
-// Lo que se quedó en el servidor al traspasar y aún se puede enviar también se avisa al
-// cargar: si no, solo se veía abriendo «Programados». Lo que no se puede enviar desde
-// aquí, o ya se pidió, no avisa: no hay nada que hacer con ello. Tampoco lo que el
-// servidor de envío no confirmó (puede que otro dispositivo ya lo pidiera), ni lo que no
-// saldrá y no se puede quitar: avisaban en cada carga, para siempre.
+// Lo que se quedó en el servidor al traspasar y nadie ha resuelto también se avisa al
+// cargar: si no, solo se veía abriendo «Programados». También lo que no les llegó (un
+// diferido): hay que escribirlo de nuevo o quitarlo. Lo que ya se pidió no avisa: no hay
+// nada que hacer con ello. Tampoco lo que el servidor de envío no confirmó (puede que
+// otro dispositivo ya lo pidiera), ni lo que no saldrá y no se puede quitar: avisaban en
+// cada carga, para siempre.
 //
 // VISTO EN ROJO (2026-12-07), contando solo «No saldrán»: «la condición no se cumplió a
 // tiempo» esperando el aviso con un retenido que se puede enviar; y contándolos todos,
-// «ya pedido o sin poder enviarse — Expected to not contain: "Hay envíos que revisar"».
-// Contando lo no confirmado, lo mismo con «sin confirmar»; y contando todo lo que no
-// saldrá, con «no saldrá y no se puede quitar».
-test('con la bóveda, lo retenido que se puede enviar también se avisa al cargar', async () => {
+// «ya pedido o sin poder enviarse — Expected to not contain: "Hay envíos que revisar"»
+// (ese caso es hoy «ya pedido»). Contando lo no confirmado, lo mismo con «sin
+// confirmar»; y contando todo lo que no saldrá, con «no saldrá y no se puede quitar».
+//
+// VISTO EN ROJO (2026-12-13), contando solo lo que se puede enviar, como entonces: «la
+// condición no se cumplió a tiempo» esperando el aviso con «no les llegó».
+test('con la bóveda, lo retenido que pide algo a la persona se avisa al cargar', async () => {
   const mailApi = await import('../client/mailApi.js');
   const retenido = {
     id: 'fila-1',
@@ -392,6 +396,7 @@ test('con la bóveda, lo retenido que se puede enviar también se avisa al carga
     state: 'queued',
     releaseAt: '2026-12-08T09:00:00Z',
     eligible: true,
+    situation: 'enviar' as const,
     prepared: false,
     unconfirmed: false,
   };
@@ -408,14 +413,12 @@ test('con la bóveda, lo retenido que se puede enviar también se avisa al carga
   for (const [nombre, lista, saltados, avisa] of [
     ['se puede enviar', [retenido], [], true],
     [
-      'ya pedido o sin poder enviarse',
-      [
-        { ...retenido, prepared: true },
-        { ...retenido, id: 'fila-2', eligible: false, state: 'sending' },
-      ],
+      'no les llegó',
+      [{ ...retenido, id: 'fila-2', eligible: false, state: 'deferred', situation: 'no_llego' }],
       [],
-      false,
+      true,
     ],
+    ['ya pedido', [{ ...retenido, prepared: true }], [], false],
     ['sin confirmar', [{ ...retenido, unconfirmed: true }], [], false],
     ['no saldrá y no se puede quitar', [], [sinQuitar], false],
   ] as const) {

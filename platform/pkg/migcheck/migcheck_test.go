@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	"git.sytue.eu/sytue/one/platform/pkg/migcheck"
 )
@@ -357,6 +357,59 @@ func TestNoHayVersionesDeMigracionDuplicadas(t *testing.T) {
 					rel, version, strings.Join(nombres, ", "))
 			}
 		}
+	}
+}
+
+// TestLasAyudasDeFusionSeExpandenDondeSePiden: una migración que escribe el
+// marcador de las ayudas de los ganchos de fusión (pg.MarcadorFusionAyudas) sin que
+// su servicio envuelva las migraciones con pg.WithFusionAyudasDDL se queda con el
+// marcador como un comentario más: la migración pasa, el gancho llama a una función
+// que no existe y la fusión falla en ese servicio, a mitad, con los anteriores ya
+// movidos. Tercera revisión de D2.
+//
+// VISTO EN ROJO (2026-12-13): quitando WithFusionAyudasDDL de services/hub/db, este
+// test señalaba el hub.
+func TestLasAyudasDeFusionSeExpandenDondeSePiden(t *testing.T) {
+	t.Parallel()
+
+	raiz := filepath.Join("..", "..", "..")
+	carpetas, err := filepath.Glob(filepath.Join(raiz, "services", "*", "db", "migrations"))
+	if err != nil {
+		t.Fatalf("glob: %v", err)
+	}
+	piden := 0
+	for _, carpeta := range carpetas {
+		ficheros, err := filepath.Glob(filepath.Join(carpeta, "*.sql"))
+		if err != nil {
+			t.Fatalf("glob %s: %v", carpeta, err)
+		}
+		pide := false
+		for _, f := range ficheros {
+			datos, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(datos), "-- sytue:fusion-ayudas-") {
+				pide = true
+				break
+			}
+		}
+		if !pide {
+			continue
+		}
+		piden++
+		envoltura := filepath.Join(filepath.Dir(carpeta), "migrations.go")
+		datos, err := os.ReadFile(envoltura)
+		if err != nil {
+			t.Fatalf("%s pide las ayudas de fusión y no se puede leer %s: %v", carpeta, envoltura, err)
+		}
+		if !strings.Contains(string(datos), "pg.WithFusionAyudasDDL(") {
+			rel, _ := filepath.Rel(raiz, envoltura)
+			t.Errorf("%s: sus migraciones piden las ayudas de fusión y no las envuelve con pg.WithFusionAyudasDDL", rel)
+		}
+	}
+	if piden == 0 {
+		t.Fatal("ninguna migración pide las ayudas de fusión: ¿han cambiado de marcador?")
 	}
 }
 

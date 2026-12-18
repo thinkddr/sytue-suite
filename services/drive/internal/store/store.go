@@ -71,6 +71,9 @@ func OwnerFrom(ctx context.Context) string {
 // Store agrupa el acceso a datos de Drive.
 type Store struct {
 	pool *pg.Pool
+	// sinCompartido: la captura de la bóveda deja fuera lo compartido (D7, fase 2;
+	// ver CapturarSinCompartido). Se fija una vez al arrancar.
+	sinCompartido bool
 }
 
 // New construye un Store sobre el pool dado.
@@ -1656,23 +1659,69 @@ func restoreFolderTx(ctx context.Context, tx pgx.Tx, tenant string, id uuid.UUID
 // 0036): la importación lee el blob de ahí aunque la fila del fichero ya no exista.
 // Desde la valla por elemento (0047, ADR 0091) un fichero capturado y compartido se
 // puede purgar —Docs lo hace sin pasar por la puerta HTTP— y, sin esta línea, su
-// blob se borraba de S3 con la bóveda a medio importar. La instantánea es
-// inmutable y no se retira todavía, así que esos blobs se quedan hasta que exista
-// la retirada; la cuota sí se libera con la fila.
+// blob se borraba de S3 con la bóveda a medio importar. La cuota sí se libera con
+// la fila. Desde la 0053 solo cuenta la captura que no se ha retirado
+// (capturasQueRetienen): la de una época soltada deja de retener pasada la
+// retención de la papelera (RetirarCapturasSoltadas).
 func blobReferenced(ctx context.Context, tx pgx.Tx, tenant, storageKey string) (bool, error) {
-	var referenced bool
+	var usos map[string]usoDeBlob
 	err := conTodaLaOrganizacion(ctx, tx, func() error {
-		return tx.QueryRow(ctx, `
-			SELECT EXISTS (SELECT 1 FROM files         WHERE tenant=$1 AND storage_key=$2)
-			    OR EXISTS (SELECT 1 FROM file_versions WHERE tenant=$1 AND storage_key=$2)
-			    OR EXISTS (SELECT 1 FROM cipher_blobs WHERE tenant=$1 AND storage_key=$2)
-			    OR EXISTS (SELECT 1 FROM drive_private_storage_source_blobs WHERE tenant=$1 AND storage_key=$2)`,
-			tenant, storageKey).Scan(&referenced)
+		var e error
+		usos, e = usoDeClaves(ctx, tx, tenant, []string{storageKey})
+		return e
 	})
 	if err != nil {
 		return false, fmt.Errorf("store: comprobar referencia de blob: %w", err)
 	}
-	return referenced, nil
+	return usos[storageKey].enUso(), nil
+}
+
+// usoDeBlob es quién usa todavía una clave de una organización.
+type usoDeBlob struct {
+	// filas: un fichero (vivo o en la papelera), una versión o un cifrado.
+	filas bool
+	// capturas: una captura de la bóveda que no se ha retirado
+	// (capturasQueRetienen).
+	capturas bool
+}
+
+// enUso: alguien la usa, y su objeto no se puede borrar.
+func (u usoDeBlob) enUso() bool { return u.filas || u.capturas }
+
+// soloCapturas: ninguna fila la usa, pero una captura sin retirar la retiene. Quien
+// purga la encola (encolarRetenidasPorCaptura): si la captura se está retirando a
+// la vez, sin eso nadie la borraría nunca.
+func (u usoDeBlob) soloCapturas() bool { return !u.filas && u.capturas }
+
+// usoDeClaves dice quién usa cada clave de `tenant`, en UNA consulta. Va con la
+// puerta de mantenimiento abierta (conTodaLaOrganizacion) y con `tenant=$1`
+// escrito en cada tabla. Una clave sin nadie que la use no sale en el mapa.
+func usoDeClaves(ctx context.Context, tx pgx.Tx, tenant string, keys []string) (map[string]usoDeBlob, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT k.clave,
+		       EXISTS (SELECT 1 FROM files         WHERE tenant=$1 AND storage_key=k.clave)
+		    OR EXISTS (SELECT 1 FROM file_versions WHERE tenant=$1 AND storage_key=k.clave)
+		    OR EXISTS (SELECT 1 FROM cipher_blobs  WHERE tenant=$1 AND storage_key=k.clave),
+		       EXISTS (SELECT 1 FROM `+capturasQueRetienen+` r WHERE r.tenant=$1 AND r.storage_key=k.clave)
+		  FROM (SELECT DISTINCT unnest($2::text[])) AS k(clave)`, tenant, keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	usos := make(map[string]usoDeBlob, len(keys))
+	for rows.Next() {
+		var (
+			clave string
+			u     usoDeBlob
+		)
+		if err := rows.Scan(&clave, &u.filas, &u.capturas); err != nil {
+			return nil, err
+		}
+		if u.enUso() {
+			usos[clave] = u
+		}
+	}
+	return usos, rows.Err()
 }
 
 // conTodaLaOrganizacion ejecuta fn con la puerta de mantenimiento (mig 0009)
@@ -1752,12 +1801,13 @@ func purgeFileTx(ctx context.Context, tx pgx.Tx, tenant string, id uuid.UUID) (D
 		return DeletedFile{}, err
 	}
 	// Tras el DELETE (y su cascada a las versiones de ESTE fichero), ¿queda algún
-	// otro metadato apuntando al blob? Si no, es huérfano y puede borrarse.
-	referenced, err := blobReferenced(ctx, tx, tenant, df.StorageKey)
+	// otro metadato apuntando al blob? Si no, es huérfano y puede borrarse. Si solo
+	// lo retiene una captura, se encola (huerfanasTrasPurgar).
+	huerfanas, err := huerfanasTrasPurgar(ctx, tx, tenant, []string{df.StorageKey})
 	if err != nil {
 		return DeletedFile{}, err
 	}
-	df.BlobOrphaned = !referenced
+	df.BlobOrphaned = huerfanas[df.StorageKey]
 	if liberados := bytesEnCuota(df.StorageKey, df.SizeBytes); liberados > 0 {
 		if err := addUsage(ctx, tx, tenant, -liberados); err != nil {
 			return DeletedFile{}, err
@@ -1854,8 +1904,8 @@ func purgeFolderTx(ctx context.Context, tx pgx.Tx, tenant string, id uuid.UUID) 
 
 // markOrphanedBlobs fija BlobOrphaned en cada DeletedFile cuyo storage_key ya NO
 // referencia ninguna fila superviviente (fichero o versión) del tenant. Resuelve
-// las referencias de TODAS las claves en UNA consulta (id = ANY), sin N+1; se llama
-// tras borrar las filas objetivo. Claves repetidas (dos copias del mismo blob en el
+// las referencias de TODAS las claves en UNA consulta, sin N+1; se llama tras
+// borrar las filas objetivo. Claves repetidas (dos copias del mismo blob en el
 // subárbol) comparten el mismo veredicto (el servicio deduplica el borrado en S3 de
 // forma best-effort).
 func markOrphanedBlobs(ctx context.Context, tx pgx.Tx, tenant string, deleted []DeletedFile) error {
@@ -1866,37 +1916,41 @@ func markOrphanedBlobs(ctx context.Context, tx pgx.Tx, tenant string, deleted []
 	for _, df := range deleted {
 		keys = append(keys, df.StorageKey)
 	}
-	stillReferenced := make(map[string]bool, len(keys))
-	// Como blobReferenced: toda la organización, no el ámbito de quien purga, y la
-	// fuente retenida de la bóveda cuenta como referencia.
-	err := conTodaLaOrganizacion(ctx, tx, func() error {
-		rows, err := tx.Query(ctx, `
-			SELECT storage_key FROM files         WHERE tenant=$1 AND storage_key = ANY($2)
-			UNION
-			SELECT storage_key FROM file_versions WHERE tenant=$1 AND storage_key = ANY($2)
-			UNION SELECT storage_key FROM cipher_blobs WHERE tenant=$1 AND storage_key = ANY($2)
-			UNION SELECT storage_key FROM drive_private_storage_source_blobs WHERE tenant=$1 AND storage_key = ANY($2)`,
-			tenant, keys)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var k string
-			if err := rows.Scan(&k); err != nil {
-				return err
-			}
-			stillReferenced[k] = true
-		}
-		return rows.Err()
-	})
+	huerfanas, err := huerfanasTrasPurgar(ctx, tx, tenant, keys)
 	if err != nil {
 		return fmt.Errorf("store: referencias de blobs a purgar: %w", err)
 	}
 	for i := range deleted {
-		deleted[i].BlobOrphaned = !stillReferenced[deleted[i].StorageKey]
+		deleted[i].BlobOrphaned = huerfanas[deleted[i].StorageKey]
 	}
 	return nil
+}
+
+// huerfanasTrasPurgar dice qué claves de las que una purga acaba de soltar no usa
+// ya nadie en `tenant` (huérfanas: quien llama borra su objeto o, si es
+// compartido, lo anota para el barrido) y encola las que solo retiene una captura
+// sin retirar (encolarRetenidasPorCaptura). Como blobReferenced: toda la
+// organización, no el ámbito de quien purga.
+func huerfanasTrasPurgar(ctx context.Context, tx pgx.Tx, tenant string, keys []string) (map[string]bool, error) {
+	huerfanas := make(map[string]bool, len(keys))
+	err := conTodaLaOrganizacion(ctx, tx, func() error {
+		usos, err := usoDeClaves(ctx, tx, tenant, keys)
+		if err != nil {
+			return err
+		}
+		var retenidas []string
+		for _, k := range keys {
+			u, usada := usos[k]
+			switch {
+			case !usada:
+				huerfanas[k] = true
+			case u.soloCapturas():
+				retenidas = append(retenidas, k)
+			}
+		}
+		return encolarRetenidasPorCaptura(ctx, tx, tenant, retenidas)
+	})
+	return huerfanas, err
 }
 
 // CampoOrden es la columna por la que se ordena el listado de ficheros de una

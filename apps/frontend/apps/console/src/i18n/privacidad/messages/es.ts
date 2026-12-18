@@ -94,6 +94,9 @@ export const es: AppCatalog<typeof en> = {
     'La cuenta se da de baja al momento, sin vuelta atrás, y se borran sus formas de entrar. En minutos se anonimiza su ficha y se borra lo que los demás servicios guardan de la persona. Lo que creó para la organización (buzón, archivos, eventos) se queda en la organización.',
   'privacidad.supresion.confirmar': 'Escribe {correo} para confirmar',
   'privacidad.supresion.iniciada': 'Supresión iniciada. Termina en unos minutos.',
+  'privacidad.supresion.roomsPendiente': 'Supresión iniciada. Rooms aún no lo ha confirmado.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Las sesiones de Rooms de la persona siguen abiertas hasta que Rooms vuelva; entonces se cierran y la supresión termina. Cuando haya que cortar el acceso en el acto, suspende la cuenta antes de suprimirla.',
   'privacidad.supresion.enCurso': 'La supresión está en curso.',
   'privacidad.supresion.hecha': 'La cuenta se ha suprimido.',
   'privacidad.supresion.sinCuenta':

@@ -246,6 +246,7 @@ export const nb: AppCatalog<typeof en> = {
   'files.loadMore': 'Last inn flere',
   'files.loadMoreFailed': 'Flere filer kunne ikke lastes inn.',
   'files.retry': 'Prøv igjen',
+  'files.waiting.hide': 'Skjul',
   'files.refresh': 'Oppdater',
   'files.cancel': 'Avbryt',
   'files.create': 'Opprett',

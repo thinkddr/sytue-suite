@@ -17,6 +17,7 @@
  * exactamente lo contrario de contenido compartible.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../../lib/auth';
 import { esInterno, firmarInstalador } from '../../../lib/descargas.js';
 
@@ -34,7 +35,7 @@ function json(body: unknown, status: number): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const fichero = String(ctx.params.fichero ?? '');
   const firmada = await firmarInstalador(fichero);

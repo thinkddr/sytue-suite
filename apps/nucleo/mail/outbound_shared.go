@@ -218,8 +218,18 @@ func (r *Repository) registerSharedOutbound(ctx context.Context, current storage
 		return err
 	}
 	registered, err := r.cfg.Submission.Register(ctx, model.SubmissionRegistration{Input: work.Input, Fingerprint: work.Fingerprint})
+	if err != nil && (errors.Is(err, model.ErrSubmissionControl) || clasificarRelevo(err) == relevoControlMovido) {
+		// Otro tiene la operación con su control. Si ya la canceló, se resuelve abajo.
+		registered, err = r.cfg.Submission.Receipt(ctx, work.Attempt.Operation)
+		if err == nil && !registered.Canceled {
+			err = model.ErrSubmissionControl
+		}
+	}
 	if err != nil {
 		return err
+	}
+	if registered.Canceled && validateImmutableSubmissionReceipt(work, registered) == nil {
+		return r.canceladoPorOtro(work, registered)
 	}
 	if registered.Validate(work.Input, work.Fingerprint) != nil {
 		return model.ErrSubmissionControl
@@ -251,6 +261,22 @@ func (r *Repository) registerSharedOutbound(ctx context.Context, current storage
 		return err
 	}
 	return r.synchronizeSharedOutbound(ctx, current, work)
+}
+
+// canceladoPorOtro: el relevo tiene esta misma operación (la misma huella) cancelada
+// por otro, y este dispositivo no la llegó a registrar. Solo pasa con una operación
+// que comparten varios dispositivos sin trabajo compartido: la de un envío retenido
+// (retainedOutboundOperation), que «Quitar» registra y cancela en otro dispositivo
+// mientras este lo tenía preparado sin confirmar. Se da por cancelada, como cuando la
+// cancela otro dispositivo de la bóveda (synchronizeSharedOutbound): no sale y vuelve
+// a Borradores (finalizeCommittedOutbound). Antes el Register devolvía ese recibo de
+// otra generación, Validate fallaba y la fila se quedaba para siempre en
+// «Programados» como si fuera a salir, sin poder cancelarse y contando como trabajo
+// pendiente al cerrar sesión.
+func (r *Repository) canceladoPorOtro(work *outboundIntent, receipt model.SubmissionReceipt) error {
+	work.Receipt = &receipt
+	work.Canceled = true
+	return r.saveOutbound(work)
 }
 
 func (r *Repository) synchronizeSharedOutbound(ctx context.Context, s storage.AtomicCatalogSnapshot, work *outboundIntent) error {

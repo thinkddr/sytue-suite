@@ -9,6 +9,7 @@
  * por guardado algo que no se guardó.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { mailGet, mailPut } from '../../lib/mailrest.js';
 
@@ -22,7 +23,7 @@ interface RawPrefs {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   try {
     const res = await mailGet(session.accessToken, '/api/v1/reading-prefs');
     if (!res.ok) return json({ error: 'mail_error', status: res.status }, 502);
@@ -39,7 +40,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const body = (await ctx.request.json().catch(() => ({}))) as Record<string, unknown>;
   const texto = (v: unknown): string => (typeof v === 'string' ? v : '');
   try {

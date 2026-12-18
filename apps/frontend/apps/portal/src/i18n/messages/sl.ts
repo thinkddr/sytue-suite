@@ -246,6 +246,9 @@ export const sl: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Gesla za aplikacijo ni bilo mogoče ustvariti',
   'devices.oneClick.failBody':
     'Poskusite znova čez trenutek. Geslo lahko ustvarite tudi v razdelku Moj račun.',
+  'devices.reauth.body':
+    'S tem se ustvari novo geslo za aplikacijo, kar je mogoče le v petih minutah po prijavi. Znova se prijavite in poskusite še enkrat.',
+  'devices.reauth.action': 'Znova se prijavite',
   'devices.oneClick.onceTitle': 'Kopirano. Prikaže se samo tokrat',
   'devices.oneClick.onceBody':
     'Prilepite ga tja, kjer program zahteva geslo. Če ga izgubite, ga prekličite v razdelku Moj račun in ustvarite novo.',

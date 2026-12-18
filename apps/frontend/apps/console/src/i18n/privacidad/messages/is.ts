@@ -96,6 +96,9 @@ export const is: AppCatalog<typeof en> = {
     'Aðganginum er lokað strax og óafturkræft og innskráningarleiðum hans er eytt. Innan fárra mínútna er prófíllinn gerður nafnlaus og því eytt sem aðrar þjónustur geyma um einstaklinginn. Það sem einstaklingurinn bjó til fyrir fyrirtækið (pósthólf, skrár, viðburðir) verður áfram hjá fyrirtækinu.',
   'privacidad.supresion.confirmar': 'Sláðu inn {correo} til að staðfesta',
   'privacidad.supresion.iniciada': 'Eyðing hafin. Henni lýkur innan fárra mínútna.',
+  'privacidad.supresion.roomsPendiente': 'Eyðing hafin. Rooms hefur ekki staðfest hana enn.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Rooms-lotur einstaklingsins haldast opnar þar til Rooms er komið aftur; þá er þeim lokað og eyðingunni lýkur. Þegar loka þarf fyrir aðgang strax skaltu setja aðganginn í biðstöðu áður en honum er eytt.',
   'privacidad.supresion.enCurso': 'Eyðing er í gangi.',
   'privacidad.supresion.hecha': 'Aðganginum hefur verið eytt.',
   'privacidad.supresion.sinCuenta':

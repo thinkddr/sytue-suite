@@ -46,6 +46,8 @@ export const hu: Catalog = {
   'vault.releaseSignIn':
     'A személyazonosság megerősítéséhez a Sytue ID először újbóli bejelentkezést kér.',
   'vault.releaseFailed': 'Nem sikerült visszatérni a szerveren lévő adatokhoz. Próbálja újra.',
+  'vault.releaseMerging':
+    'A szervezet összevonása folyamatban van. Próbálja újra, amikor az összevonás befejeződött.',
   'vault.retiredBody':
     'Az alkalmazás adatai titkosításra kerültek egy asztali vagy mobilalkalmazásból, és az alkalmazások már nem használják ezt a titkosítást. A folytatáshoz térjen vissza ahhoz a másolathoz, amelyet a szerver akkor megőrzött. Minden, ami ezután bármelyik eszközön íródott, elvész, és nem állítható vissza.',
   'vault.releaseElsewhere':
@@ -73,7 +75,12 @@ export const hu: Catalog = {
   'vault.releaseNotice':
     'Az alkalmazás adatai titkosításra kerültek egy asztali vagy mobilalkalmazásból, és az alkalmazások már nem használják ezt a titkosítást. Itt az a másolat látható, amelyet a szerver akkor megőrzött. Ahhoz, hogy módosíthassa, térjen vissza a szerveren lévő adatokhoz.',
   'notifications.kind.security.storage.released': '{name}: visszatérés a szerveren lévő adataihoz',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: egy szervezet adminisztrációja visszaállította a szerveren lévő adatokat',
   'vault.signInAgain': 'Újbóli bejelentkezés a Sytue ID-be',
+  'vault.addPasskey': 'Hozzáférési kulcs hozzáadása',
+  'vault.addPasskeyBody':
+    'A fiókjának nincs Sytue-jelszava: a titkosított adatait egy ezt támogató hozzáférési kulcs nyitja meg. Adja hozzá a böngészőben; ennek az eszköznek a kulcsa (ujjlenyomat, arc vagy képernyőzár) általában megfelel. Ha végzett, visszatér ide, és az adatai megnyílnak.',
   'vault.empty': 'Titkosított adatok kiürítése',
   'vault.emptyTitle': 'Az alkalmazás titkosított adatainak kiürítése',
   'vault.emptyBody':
@@ -377,7 +384,7 @@ export const hu: Catalog = {
   'account.signOutPending.body':
     'A Notepadsben vannak ezen az eszközön még fel nem töltött jegyzetek ({count}). Kijelentkezéskor törlődnek róla.',
   'account.signOutPending.bodyMixed':
-    'Ezen az eszközön vannak még el nem küldött változások ({count}): Notepads-jegyzetek, sorban álló e-mailek vagy feltöltések. A „Feltöltés és kijelentkezés” csak a jegyzeteket küldi el, és nem tudja, amíg a Notes a szerveren lévő adatokhoz való visszatérést kéri: ezt előbb a Notesban kell elvégezni. A többi akkor megy el, amikor az alkalmazását kapcsolattal megnyitják. Elvetéskor minden törlődik erről az eszközről.',
+    'Ezen az eszközön vannak még el nem küldött változások ({count}): Notepads-jegyzetek, sorban álló e-mailek vagy feltöltések. A „Feltöltés és kijelentkezés” csak a jegyzeteket küldi el, és nem tudja, amíg a Notes a szerveren lévő adatokhoz való visszatérést kéri: ezt előbb a Notesban kell elvégezni. A többi akkor megy el, amikor az alkalmazását kapcsolattal megnyitják. Elvetéskor ezek a változások törlődnek erről az eszközről; amit egy másik alkalmazás tárol, titkosítva ott maradhat, amíg az az alkalmazás újra nem használja.',
   'account.signOutPending.upload': 'Feltöltés és kijelentkezés',
   'account.signOutPending.discard': 'Elvetés és kijelentkezés',
   'presence.online': 'Elérhető',

@@ -34,6 +34,7 @@ import UserMailboxes from './UserMailboxes.js';
 import FichaAcceso from './FichaAcceso.js';
 import HistorialLotes, { FallosLote } from './HistorialLotes.js';
 import BajasRecuperables from './BajasRecuperables.js';
+import FuentesRetenidas from './FuentesRetenidas.js';
 import { useTGestion } from '../i18n/gestion/index.js';
 import {
   fallosDelLote,
@@ -45,6 +46,7 @@ import InviteUserWizard from './InviteUserWizard.js';
 import type { DirectoryUser, SytueRole, SytueService, Tenant } from '../lib/types.js';
 import type { PendingInvitation, UserImpact } from '../lib/admin.js';
 import { pedirReautenticacion } from '../lib/reautenticar.js';
+import { motivoSinRooms, type CuerpoSinRooms } from '../lib/sin-rooms.js';
 import { accionPedida, consultaPedida } from '../lib/paleta.js';
 import {
   FILTROS_USUARIOS,
@@ -648,13 +650,15 @@ function Inner({
   const getKey = useMemo(() => (i: number) => filtered[i]?.id ?? i, [filtered]);
 
   // Denegación por permiso (no puedes tocar a un owner / a ti mismo): el BFF
-  // propaga el 403 de Sytue ID; mensaje honesto en vez de un genérico.
-  function actionError(err: unknown, title: string) {
+  // propaga el 403 de Sytue ID; mensaje honesto en vez de un genérico. `motivo`,
+  // si lo hay, es lo que Sytue ID ha dicho con su código y manda sobre los dos.
+  function actionError(err: unknown, title: string, motivo?: string) {
     const code = err instanceof Error ? err.message : '';
     toast.notify({
       tone: 'danger',
       title,
-      description: code === '403' ? t('users.toast.forbiddenUser') : t('common.tryAgain'),
+      description:
+        motivo ?? (code === '403' ? t('users.toast.forbiddenUser') : t('common.tryAgain')),
     });
   }
 
@@ -671,13 +675,21 @@ function Inner({
     const suspend = u.enabled; // habilitado ahora ⇒ la acción es suspender
     setItems((prev) => prev.map((it) => (it.id === u.id ? { ...it, enabled: !suspend } : it)));
     setSelected((s) => (s && s.id === u.id ? { ...s, enabled: !suspend } : s));
+    // El motivo se lee de la respuesta: suspender espera a Rooms (D1), y con Rooms
+    // caído «Reintenta en unos segundos» mandaba a repetir algo que falla igual
+    // hasta que vuelva. El BFF propaga el código de Sytue ID (`proxyError`).
+    let motivo: string | undefined;
     try {
       const res = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}/status`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ status: suspend ? 'suspended' : 'active' }),
       });
-      if (!res.ok) throw new Error(String(res.status));
+      if (!res.ok) {
+        const cuerpo = (await res.json().catch(() => ({}))) as CuerpoSinRooms;
+        motivo = motivoSinRooms(cuerpo, t, 'persona');
+        throw new Error(String(res.status));
+      }
       const data = (await res.json().catch(() => ({}))) as { sessions_revoked?: number };
       toast.notify({
         tone: suspend ? 'warning' : 'success',
@@ -689,7 +701,7 @@ function Inner({
     } catch (err) {
       setItems((prev) => prev.map((it) => (it.id === u.id ? { ...it, enabled: u.enabled } : it)));
       setSelected((s) => (s && s.id === u.id ? { ...s, enabled: u.enabled } : s));
-      actionError(err, t('users.toast.statusFailed'));
+      actionError(err, t('users.toast.statusFailed'), motivo);
     }
   }
 
@@ -874,13 +886,20 @@ function Inner({
   async function removeFromOrg(u: DirectoryUser) {
     if (removing) return;
     setRemoving(true);
+    // Quitar a alguien también espera a Rooms (D1): con Rooms caído, el motivo
+    // dice que sigue en la organización y que se repite cuando Rooms vuelva.
+    let motivo: string | undefined;
     try {
       const res = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}/membership`, {
         method: 'DELETE',
       });
       // Quitar a alguien exige autenticación reciente: a confirmarla, y de vuelta aquí.
       if (await pedirReautenticacion(res)) return;
-      if (!res.ok) throw new Error(String(res.status));
+      if (!res.ok) {
+        const cuerpo = (await res.json().catch(() => ({}))) as CuerpoSinRooms;
+        motivo = motivoSinRooms(cuerpo, t, 'membresia');
+        throw new Error(String(res.status));
+      }
       const data = (await res.json().catch(() => ({}))) as { sessions_revoked?: number };
       setItems((prev) => prev.filter((it) => it.id !== u.id));
       toast.notify({
@@ -898,11 +917,12 @@ function Inner({
         tone: 'danger',
         title: t('users.toast.removeFailed'),
         description:
-          code === '409'
+          motivo ??
+          (code === '409'
             ? t('users.toast.removeLastAdmin')
             : code === '403'
               ? t('users.toast.forbiddenUser')
-              : t('common.tryAgain'),
+              : t('common.tryAgain')),
       });
       setConfirmingRemove(false);
     } finally {
@@ -1168,6 +1188,7 @@ function Inner({
 
       {live ? <HistorialLotes locale={locale} nombre={nombreDe} /> : null}
       {live ? <BajasRecuperables locale={locale} /> : null}
+      {live ? <FuentesRetenidas locale={locale} /> : null}
 
       {/* Caja de tabla: abraza el contenido con pocas filas y, cuando crece,
           se acota al alto disponible (flex-shrink + min-h-0) y desplaza dentro. */}

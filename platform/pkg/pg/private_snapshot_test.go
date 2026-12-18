@@ -434,3 +434,45 @@ func TestPrivateSnapshotConcurrentSameEpochCapturesExactlyOnce(t *testing.T) {
 		t.Fatal("same-epoch concurrent retry did not reuse one complete capture", a, b, calls.Load())
 	}
 }
+
+// Una época soltada no se vuelve a usar (D2, tanda 2, ajuste 3): congelar otra
+// vez con ella resucitaría como vigente lo que la fusión ya trata como muerto. Sin
+// la comprobación, la segunda captura chocaba con la clave de las capturas de la
+// época soltada (un 23505 crudo), y congelaba como si nada si la fusión ya las
+// había borrado. Con otra época se congela como siempre.
+func TestPrivateSnapshotNoReutilizaUnaEpocaSoltada(t *testing.T) {
+	h := pgtest.New(t, pg.WithPrivateStorageDDL(fstest.MapFS{
+		"migrations/0001_snapshot.up.sql": &fstest.MapFile{Data: []byte(snapshotFixtureDDL)},
+		"migrations/0002_release.up.sql": &fstest.MapFile{Data: []byte(`-- sytue:private-storage-release-v1
+SELECT sytue_private_storage_release_install('public.calendar_private_storage_states'::regclass);`)},
+	}), "migrations")
+	scope := snapshotScope("alice")
+	ctx := snapshotContext(scope)
+	seedSnapshotOwner(t, h, scope)
+	epoch := uuid.New()
+	cfg := pg.PrivateSnapshotConfig{Scope: scope, Epoch: epoch, Capture: copySnapshotRows(scope, epoch)}
+	if state, err := runSnapshot(ctx, h.Pool, cfg); err != nil || state.Mode != "frozen" {
+		t.Fatal("la primera captura no congeló", state, err)
+	}
+	if err := h.Pool.InTenantTx(ctx, func(tx pgx.Tx) error {
+		if err := applySnapshotOwner(ctx, tx, scope); err != nil {
+			return err
+		}
+		_, err := pg.ReleasePrivateStorageState(ctx, tx, "calendar_private_storage_states", scope.Tenant, scope.Subject,
+			pg.PrivateStorageRelease{Epoch: epoch, AuthTime: time.Now().Add(-time.Minute), AMR: []string{"pwd"}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runSnapshot(ctx, h.Pool, cfg); !errors.Is(err, pg.ErrPrivateSnapshotEpoch) {
+		t.Fatal("se volvió a congelar con la época soltada", err)
+	}
+	if state, _, err := inspectSnapshot(ctx, h.Pool, scope); err != nil || state.Mode != "legacy" {
+		t.Fatal("el rechazo dejó la fuente fuera de legacy", state, err)
+	}
+	other := uuid.New()
+	if state, err := runSnapshot(ctx, h.Pool, pg.PrivateSnapshotConfig{Scope: scope, Epoch: other, Capture: copySnapshotRows(scope, other)}); err != nil ||
+		state.Mode != "frozen" || state.Epoch != other.String() {
+		t.Fatal("con una época nueva no congeló", state, err)
+	}
+}

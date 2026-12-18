@@ -502,7 +502,16 @@ export const hu: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Dátum és idő',
   'compose.scheduleFuture': 'Válasszon jövőbeli dátumot és időpontot',
   'compose.scheduled': 'Küldés ütemezve',
+  'compose.sendAfterMerge':
+    'A szervezet összevonása folyamatban van. Az üzenet küldését kérték, és az összevonás befejeztével elmegy. Ez az eszköz tovább próbálkozik, amíg nyitva van a levelezése.',
+  'compose.scheduleAfterMerge':
+    'A szervezet összevonása folyamatban van. A küldést arra az időpontra kérték, és az összevonás befejeztével ütemeződik. Ez az eszköz tovább próbálkozik, amíg nyitva van a levelezése.',
   'compose.scheduleFailed': 'Nem sikerült ütemezni a küldést',
+  'compose.sendUnconfirmed': 'Nem sikerült megerősíteni a küldést',
+  'compose.sendUnconfirmedBody':
+    'Lehet, hogy az üzenet már elment. Ha újra megpróbálja, nem megy el kétszer.',
+  'compose.scheduleUnconfirmedBody':
+    'Lehet, hogy a küldés már ütemezve van. Ha újra megpróbálja, nem lesz kétszer ütemezve.',
   'editor.toolbar': 'Üzenet formázása',
   'editor.rule': 'Vízszintes vonal',
   'editor.image': 'Kép beszúrása',
@@ -629,6 +638,7 @@ export const hu: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Törlés folyamatban: innen nem megy el, és törlődik, amint a küldőkiszolgáló válaszol.',
   'scheduled.skippedNoVale': 'Innen nem küldhető el.',
+  'scheduled.skippedSalio': 'Elment, mielőtt törölni lehetett volna. Nem kell újra megírnia.',
   'scheduled.skippedDiscard': 'Eltávolítás a listáról',
   'scheduled.skippedDiscardError': 'Nem sikerült eltávolítani a listáról. Próbálja újra később.',
   'scheduled.skippedNotice': 'Az Ütemezett küldések között van mit ellenőrizni.',
@@ -643,6 +653,18 @@ export const hu: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'A küldését már kérték, innen vagy egy másik eszközről, és újra nem kérhető.',
   'scheduled.retainedError': 'Nem sikerült elküldeni. Próbálja újra később.',
+  'scheduled.retainedNoLlego':
+    'Nem jutott el a címzettekhez, bár az elküldött üzenetek között van, és újra nem próbálkozunk vele. Ha még szükség van rá, írja meg újra.',
+  'scheduled.retainedDudoso':
+    'Nem tudni, eljutott-e a címzettekhez: attól, hogy az elküldött üzenetek között van, még nem biztos, hogy elment. Ha kell, kérdezze meg őket, mielőtt újra megírná.',
+  'scheduled.retainedDiscardStarted':
+    'A küldését már kérték, ezért nem távolítható el. Ha még szerepel a fenti listában, ott törölje.',
+  'scheduled.retainedPending':
+    'A küldését kérték, de még nem sikerült megerősíteni. Ez az eszköz tovább próbálkozik, amíg nyitva van a levelezése. A fenti listában látja, és ott törölheti is.',
+  'scheduled.retainedRemoved':
+    'Egy másik eszközön eltávolították vagy törölték, és nem megy el. Ha még szükség van rá, írja meg újra.',
+  'scheduled.retainedRemovedDraft':
+    'Egy másik eszközön eltávolították vagy törölték, és nem megy el. A Piszkozatok között megtalálja, ha még szüksége van rá.',
   'labels.title': 'Címkék',
   'labels.whatTitle': 'Mi a címke',
   'labels.whatBody':

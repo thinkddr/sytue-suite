@@ -343,6 +343,19 @@ paths:
       security: [{ bearerAuth: [] }]
       responses: { "200": { description: Lista de sesiones (id, ip, user_agent, amr, auth_time, expires_at, current) } }
 
+  /api/v1/me/unlock-exits:
+    get:
+      tags: [Identity]
+      summary: Salidas del candado de una app nativa sin la clave de desbloqueo (D4)
+      description: >
+        Si una passkey nueva crearía la clave de desbloqueo de la cuenta (sin
+        contraseña de Sytue y sin huella: `passkey_creates_unlock_key`) y si la cuenta
+        ya tiene alguna passkey (`has_passkeys`), con la que entrar sigue siendo una
+        salida. Lo pide el candado de las apps nativas solo cuando le falta la clave;
+        GET /me no lo trae porque lee los sobres y lo llama cada carga de cada app web.
+      security: [{ bearerAuth: [] }]
+      responses: { "200": { description: "{ passkey_creates_unlock_key, has_passkeys }" } }
+
   /api/v1/me/activity:
     get:
       tags: [Identity]
@@ -516,7 +529,7 @@ paths:
               required: [code]
               properties: { code: { type: string, description: Código de 6 dígitos } }
       responses:
-        "200": { description: "TOTP activado ({ mfa_enabled: true, recovery_codes: [...] }); los códigos de recuperación se devuelven UNA vez" }
+        "200": { description: "TOTP activado ({ mfa_enabled: true, recovery_codes: [...], replaced_recovery_codes?: true }); los códigos de recuperación se devuelven UNA vez. replaced_recovery_codes dice que sustituyen a los que la cuenta ya tenía (los de la primera passkey de una cuenta SSO), que dejan de valer" }
         "400": { description: Código incorrecto }
         "409": { description: No hay enrolamiento pendiente }
 

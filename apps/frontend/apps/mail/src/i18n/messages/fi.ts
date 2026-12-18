@@ -501,7 +501,16 @@ export const fi: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Päivä ja aika',
   'compose.scheduleFuture': 'Valitse tuleva päivä ja aika',
   'compose.scheduled': 'Lähetys ajastettu',
+  'compose.sendAfterMerge':
+    'Organisaatiota yhdistetään parhaillaan. Lähettämistä on pyydetty, ja viesti lähtee, kun yhdistäminen on valmis. Tämä laite yrittää uudelleen niin kauan kuin sähköpostisi on auki.',
+  'compose.scheduleAfterMerge':
+    'Organisaatiota yhdistetään parhaillaan. Lähettämistä on pyydetty siksi ajaksi, ja se ajastetaan, kun yhdistäminen on valmis. Tämä laite yrittää uudelleen niin kauan kuin sähköpostisi on auki.',
   'compose.scheduleFailed': 'Lähetystä ei voitu ajastaa',
+  'compose.sendUnconfirmed': 'Lähetystä ei voitu vahvistaa',
+  'compose.sendUnconfirmedBody':
+    'Viesti on ehkä jo lähtenyt. Jos yrität uudelleen, sitä ei lähetetä kahdesti.',
+  'compose.scheduleUnconfirmedBody':
+    'Lähetys on ehkä jo ajastettu. Jos yrität uudelleen, sitä ei ajasteta kahdesti.',
   'editor.toolbar': 'Viestin muotoilu',
   'editor.rule': 'Vaakaviiva',
   'editor.image': 'Lisää kuva',
@@ -626,6 +635,8 @@ export const fi: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Peruutetaan: sitä ei lähetetä täältä, ja se perutaan heti, kun lähetyspalvelin vastaa.',
   'scheduled.skippedNoVale': 'Ei voi lähteä täältä.',
+  'scheduled.skippedSalio':
+    'Se lähti ennen kuin sen ehti perua. Sitä ei tarvitse kirjoittaa uudelleen.',
   'scheduled.skippedDiscard': 'Poista luettelosta',
   'scheduled.skippedDiscardError':
     'Luettelosta poistaminen ei onnistunut. Yritä myöhemmin uudelleen.',
@@ -641,6 +652,18 @@ export const fi: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'Lähettämistä on jo pyydetty, täältä tai toiselta laitteelta, eikä sitä voi pyytää uudelleen.',
   'scheduled.retainedError': 'Lähettäminen ei onnistunut. Yritä myöhemmin uudelleen.',
+  'scheduled.retainedNoLlego':
+    'Se ei tavoittanut vastaanottajia, vaikka se on lähetetyissä, eikä sitä yritetä uudelleen. Jos sitä yhä tarvitaan, kirjoita se uudelleen.',
+  'scheduled.retainedDudoso':
+    'Ei tiedetä, tavoittiko se vastaanottajat: se, että viesti on lähetetyissä, ei tarkoita, että se lähti. Kysy tarvittaessa vastaanottajilta ennen kuin kirjoitat sen uudelleen.',
+  'scheduled.retainedDiscardStarted':
+    'Lähettämistä on jo pyydetty, joten sitä ei voi poistaa. Jos se on yhä yllä olevassa luettelossa, peru se siellä.',
+  'scheduled.retainedPending':
+    'Lähettämistä on pyydetty, mutta sitä ei ole vielä voitu vahvistaa. Tämä laite yrittää uudelleen niin kauan kuin sähköpostisi on auki. Näet sen yllä olevassa luettelossa, jossa voit perua sen.',
+  'scheduled.retainedRemoved':
+    'Se poistettiin tai peruttiin toisella laitteella, eikä sitä lähetetä. Jos sitä vielä tarvitaan, kirjoita se uudelleen.',
+  'scheduled.retainedRemovedDraft':
+    'Se poistettiin tai peruttiin toisella laitteella, eikä sitä lähetetä. Se on Luonnoksissa, jos tarvitset sitä vielä.',
   'labels.title': 'Tunnisteet',
   'labels.whatTitle': 'Mikä tunniste on',
   'labels.whatBody':

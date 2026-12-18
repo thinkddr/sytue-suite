@@ -66,7 +66,7 @@ func TestPaginaDeCierreBarreYNavega(t *testing.T) {
 		"https://mail.sytue.eu/auth/logout?scope=local",
 		"https://one.sytue.eu/auth/logout?scope=local",
 	}
-	page := logoutSweepPage(uris, "https://www.sytue.eu/")
+	page := logoutSweepPage("es", uris, "https://www.sytue.eu/")
 	for _, u := range uris {
 		if !strings.Contains(page, `<img src="`+strings.ReplaceAll(u, "&", "&amp;")+`"`) {
 			t.Errorf("la página no barre %q", u)

@@ -45,6 +45,8 @@ export const sl: Catalog = {
   'vault.releaseSignIn':
     'Za potrditev identitete vas bo Sytue ID najprej prosil za ponovno prijavo.',
   'vault.releaseFailed': 'Vrnitev na podatke s strežnika ni uspela. Poskusite znova.',
+  'vault.releaseMerging':
+    'Organizacija se pravkar združuje. Poskusite znova, ko se združevanje konča.',
   'vault.retiredBody':
     'Podatki te aplikacije so bili šifrirani iz aplikacije za računalnik ali mobilni telefon, aplikacije pa tega šifriranja ne uporabljajo več. Za nadaljevanje se vrnite na kopijo, ki jo je strežnik takrat obdržal. Vse, kar je bilo zapisano pozneje, na katerikoli napravi, se izgubi in tega ni mogoče obnoviti.',
   'vault.releaseElsewhere':
@@ -71,7 +73,12 @@ export const sl: Catalog = {
   'vault.releaseNotice':
     'Podatki te aplikacije so bili šifrirani iz aplikacije za računalnik ali mobilni telefon, aplikacije pa tega šifriranja ne uporabljajo več. Tukaj je prikazana kopija, ki jo je strežnik takrat obdržal. Če jo želite spreminjati, se vrnite na podatke s strežnika.',
   'notifications.kind.security.storage.released': '{name}: vrnitev na vaše podatke na strežniku',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: skrbniki organizacije so vrnili podatke na strežnik',
   'vault.signInAgain': 'Znova se prijavi v Sytue ID',
+  'vault.addPasskey': 'Dodaj dostopni ključ',
+  'vault.addPasskeyBody':
+    'Vaš račun nima gesla Sytue: vaše šifrirane podatke odpre dostopni ključ, ki to podpira. Dodajte ga v brskalniku; ključ te naprave (prstni odtis, obraz ali zaklep zaslona) običajno ustreza. Ko končate, se vrnete sem in vaši podatki se odprejo.',
   'vault.empty': 'Izprazni šifrirane podatke',
   'vault.emptyTitle': 'Izprazni šifrirane podatke te aplikacije',
   'vault.emptyBody':
@@ -384,7 +391,7 @@ export const sl: Catalog = {
   'account.signOutPending.body':
     'Notepads ima v tej napravi beležke, ki še niso naložene ({count}). Ob odjavi se z nje izbrišejo.',
   'account.signOutPending.bodyMixed':
-    'V tej napravi so spremembe, ki še niso poslane ({count}): beležke iz Notepads, e-poštna sporočila v čakalni vrsti ali nalaganja. »Naloži in se odjavi« pošlje samo beležke in tega ne more, dokler Notes zahteva vrnitev na podatke s strežnika: to je treba najprej narediti v Notes. Ostalo se pošlje, ko se njegova aplikacija odpre s povezavo. Ob zavrženju se vse izbriše iz te naprave.',
+    'V tej napravi so spremembe, ki še niso poslane ({count}): beležke iz Notepads, e-poštna sporočila v čakalni vrsti ali nalaganja. »Naloži in se odjavi« pošlje samo beležke in tega ne more, dokler Notes zahteva vrnitev na podatke s strežnika: to je treba najprej narediti v Notes. Ostalo se pošlje, ko se njegova aplikacija odpre s povezavo. Ob zavrženju se te spremembe izbrišejo iz te naprave; tiste, ki jih hrani druga aplikacija, lahko v njej ostanejo šifrirane, dokler jih ta aplikacija znova ne uporabi.',
   'account.signOutPending.upload': 'Naloži in se odjavi',
   'account.signOutPending.discard': 'Zavrzi in se odjavi',
   'presence.online': 'Na zvezi',

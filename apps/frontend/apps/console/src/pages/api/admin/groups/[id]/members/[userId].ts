@@ -10,6 +10,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../../../../server/rechazo-de-la-guarda.js';
 import { removeGroupMember, proxyStatus } from '../../../../../../lib/admin.js';
 
 export const prerender = false;
@@ -27,10 +28,7 @@ export const DELETE: APIRoute = async (ctx) => {
     perms: ['groups.manage'],
   });
   if (guard instanceof Response) {
-    return json(
-      { error: guard.status === 403 ? 'forbidden' : 'unauthenticated' },
-      guard.status === 403 ? 403 : 401,
-    );
+    return rechazoDeLaGuarda(guard);
   }
   const id = ctx.params.id;
   const userId = ctx.params.userId;

@@ -30,22 +30,22 @@ func TestClaimDueChecksLease(t *testing.T) {
 	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	p := seedProject(t, ctx, st, "web")
+	p := seedProject(ctx, t, st, "web")
 
 	// Dos checks vencidos y habilitados. Se retrodatan con el reloj de la BD
 	// (now() - 1h) para no depender del posible desfase de reloj entre el proceso
 	// de test y el contenedor de Postgres (en prod app y BD van sincronizados NTP).
-	due1 := seedCheck(t, ctx, st, p.ID, "https://a.example.com")
-	due2 := seedCheck(t, ctx, st, p.ID, "https://b.example.com")
+	due1 := seedCheck(ctx, t, st, p.ID, "https://a.example.com")
+	due2 := seedCheck(ctx, t, st, p.ID, "https://b.example.com")
 	maintExec(t, h.Pool, `UPDATE uptime_checks SET next_run_at = now() - interval '1 hour' WHERE id IN ($1,$2)`, due1.ID, due2.ID)
 	// Uno deshabilitado (no debe reclamarse aunque esté vencido).
-	off := seedCheck(t, ctx, st, p.ID, "https://c.example.com")
+	off := seedCheck(ctx, t, st, p.ID, "https://c.example.com")
 	no := false
 	if _, err := st.UpdateUptimeCheck(ctx, off.ID, store.UpdateUptimeCheckRecord{Enabled: &no}); err != nil {
 		t.Fatalf("deshabilitar check: %v", err)
 	}
 	// Uno futuro (aún no vencido).
-	future := seedCheck(t, ctx, st, p.ID, "https://d.example.com")
+	future := seedCheck(ctx, t, st, p.ID, "https://d.example.com")
 	maintExec(t, h.Pool, `UPDATE uptime_checks SET next_run_at = now() + interval '1 hour' WHERE id=$1`, future.ID)
 
 	claimed, err := st.ClaimDueChecks(context.Background(), time.Now(), 100)
@@ -81,8 +81,8 @@ func TestRecordCheckResultEmitsOnTransition(t *testing.T) {
 	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	p := seedProject(t, ctx, st, "web")
-	c := seedCheck(t, ctx, st, p.ID, "https://a.example.com")
+	p := seedProject(ctx, t, st, "web")
+	c := seedCheck(ctx, t, st, p.ID, "https://a.example.com")
 
 	base := store.ClaimedCheck{
 		ID: c.ID, Tenant: "acme", ProjectID: p.ID, Name: c.Name,
@@ -131,15 +131,15 @@ func TestMatchAlertPoliciesRouting(t *testing.T) {
 	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	p := seedProject(t, ctx, st, "web")
-	other := seedProject(t, ctx, st, "api")
+	p := seedProject(ctx, t, st, "web")
+	other := seedProject(ctx, t, st, "api")
 
 	// Casan deploy.failed para el proyecto p.
-	proj := mustPolicy(t, ctx, st, &p.ID, domain.AlertEventDeployFailed, true) // proyecto
-	org := mustPolicy(t, ctx, st, nil, domain.AlertEventDeployFailed, true)    // org-wide
-	mustPolicy(t, ctx, st, &other.ID, domain.AlertEventDeployFailed, true)     // otro proyecto: NO
-	mustPolicy(t, ctx, st, &p.ID, domain.AlertEventUptimeDown, true)           // otro evento: NO
-	_ = mustPolicy(t, ctx, st, &p.ID, domain.AlertEventDeployFailed, false)    // deshabilitada: NO
+	proj := mustPolicy(ctx, t, st, &p.ID, domain.AlertEventDeployFailed, true) // proyecto
+	org := mustPolicy(ctx, t, st, nil, domain.AlertEventDeployFailed, true)    // org-wide
+	mustPolicy(ctx, t, st, &other.ID, domain.AlertEventDeployFailed, true)     // otro proyecto: NO
+	mustPolicy(ctx, t, st, &p.ID, domain.AlertEventUptimeDown, true)           // otro evento: NO
+	_ = mustPolicy(ctx, t, st, &p.ID, domain.AlertEventDeployFailed, false)    // deshabilitada: NO
 	tokenHash := "hash-confirmacion-mailto"
 	mailtoUnconfirmed, err := st.CreateAlertPolicy(ctx, store.NewAlertPolicyRecord{
 		ProjectID:        &p.ID,
@@ -159,8 +159,8 @@ func TestMatchAlertPoliciesRouting(t *testing.T) {
 	// Policy de OTRO tenant para el mismo evento: aislamiento (NO debe casar).
 	// Slug distinto: projects_unique_global_slug hace el slug único global (subdominio).
 	octx := tenantCtx("globex")
-	gp := seedProject(t, octx, st, "globexweb")
-	mustPolicy(t, octx, st, &gp.ID, domain.AlertEventDeployFailed, true)
+	gp := seedProject(octx, t, st, "globexweb")
+	mustPolicy(octx, t, st, &gp.ID, domain.AlertEventDeployFailed, true)
 
 	matched, err := st.MatchAlertPolicies(context.Background(), "acme", domain.AlertEventDeployFailed, p.ID)
 	if err != nil {
@@ -195,8 +195,8 @@ func TestClaimAlertDeliveryDedupe(t *testing.T) {
 	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	p := seedProject(t, ctx, st, "web")
-	policy := mustPolicy(t, ctx, st, &p.ID, domain.AlertEventDeployReady, true)
+	p := seedProject(ctx, t, st, "web")
+	policy := mustPolicy(ctx, t, st, &p.ID, domain.AlertEventDeployReady, true)
 	eventID := uuid.New()
 
 	first, err := st.ClaimAlertDelivery(context.Background(), "acme", policy.ID, eventID)
@@ -227,7 +227,7 @@ func TestClaimAlertDeliveryDedupe(t *testing.T) {
 	}
 }
 
-func seedCheck(t *testing.T, ctx context.Context, st *store.Store, projectID uuid.UUID, target string) domain.UptimeCheck {
+func seedCheck(ctx context.Context, t *testing.T, st *store.Store, projectID uuid.UUID, target string) domain.UptimeCheck {
 	t.Helper()
 	c, err := st.CreateUptimeCheck(ctx, store.NewUptimeCheckRecord{
 		ProjectID: projectID, Name: "check", TargetURL: target, IntervalSeconds: 60, Enabled: true,
@@ -238,7 +238,7 @@ func seedCheck(t *testing.T, ctx context.Context, st *store.Store, projectID uui
 	return c
 }
 
-func mustPolicy(t *testing.T, ctx context.Context, st *store.Store, projectID *uuid.UUID, event string, enabled bool) domain.AlertPolicy {
+func mustPolicy(ctx context.Context, t *testing.T, st *store.Store, projectID *uuid.UUID, event string, enabled bool) domain.AlertPolicy {
 	t.Helper()
 	p, err := st.CreateAlertPolicy(ctx, store.NewAlertPolicyRecord{
 		ProjectID: projectID, Event: event, ChannelURL: "https://hooks.example.com/x", Enabled: enabled,

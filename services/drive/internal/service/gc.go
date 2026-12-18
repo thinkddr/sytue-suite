@@ -55,14 +55,59 @@ func (s *Service) PurgeExpiredTrash(ctx context.Context) (int, error) {
 			break // papelera caducada drenada
 		}
 	}
+	// Las capturas de la bóveda soltadas hace más que la retención de la papelera
+	// dejan de retener sus objetos (D7, fase 2): sus claves van a la cola del
+	// barrido de abajo, que las borrará pasado su margen si nadie las usa ni las
+	// retiene.
+	s.retirarCapturasSoltadas(ctx)
 	// Los blobs compartidos que las purgas dejaron como candidatos: pasado el
 	// margen y sin ninguna organización que los use, fuera.
-	if n, err := s.purgarBlobsCompartidos(ctx); err != nil {
+	if r, err := s.purgarBlobsCompartidos(ctx); err != nil {
 		log.From(ctx).Warn("drive: barrido de blobs compartidos", "error", err)
-	} else if n > 0 {
-		log.From(ctx).Info("drive: blobs compartidos borrados", "n", n)
+	} else {
+		if r.Borrados > 0 {
+			log.From(ctx).Info("drive: blobs compartidos borrados", "n", r.Borrados)
+		}
+		// Claves en uso que no salieron de la cola porque alguien soltaba claves
+		// en ese momento: lo normal es que sean pocas y pasen a la ronda siguiente.
+		// Si no bajan, alguien tiene el cerrojo de la cola sin soltarlo.
+		if r.EnEspera > 0 {
+			log.From(ctx).Info("drive: claves en uso que esperan a quien está soltando otras", "n", r.EnEspera)
+		}
+	}
+	// Lo que el barrido aparta porque no se sabe bajo qué organización está su
+	// objeto (migración 0052): no se borra, y se cuenta en cada ronda para que no
+	// se olvide (docs/operations.md dice cómo decidirlo).
+	if s.team != nil {
+		if n, err := s.team.CandidatosSinAlmacen(ctx); err != nil {
+			log.From(ctx).Warn("drive: contar claves sin almacén seguro", "error", err)
+		} else if n > 0 {
+			log.From(ctx).Warn("drive: claves propias sin almacén seguro (no se borran)", "n", n)
+		}
 	}
 	return total, nil
+}
+
+// retirarCapturasSoltadas retira las capturas de la bóveda que su persona soltó
+// hace más que la retención de la papelera (store.RetirarCapturasSoltadas,
+// migración 0053). Lo soltado se trata como lo tirado: se va cuando se vaciaría la
+// papelera, y con la misma defensa (PurgeExpiredTrash no llega aquí con una
+// retención a cero). Las de alguien en retención legal, o de una organización a
+// mitad de una fusión, esperan y se cuentan en cada ronda.
+func (s *Service) retirarCapturasSoltadas(ctx context.Context) {
+	if s.team == nil {
+		return
+	}
+	r, err := s.team.RetirarCapturasSoltadas(ctx, time.Now().Add(-s.cfg.TrashRetention), trashGCBatch)
+	if err != nil {
+		log.From(ctx).Warn("drive: retirar las capturas soltadas", "error", err)
+	}
+	if r.Retiradas > 0 || r.Limpias > 0 || r.SinCompartido > 0 {
+		log.From(ctx).Info("drive: capturas soltadas retiradas", "n", r.Retiradas, "claves", r.Claves, "sin_captura", r.Limpias, "apuntes_sin_compartido", r.SinCompartido)
+	}
+	if r.Esperando > 0 {
+		log.From(ctx).Info("drive: capturas soltadas que esperan a una retención legal o a una fusión", "n", r.Esperando)
+	}
 }
 
 // deleteOrphanedBlobs borra de S3 (best-effort) los blobs que quedaron huérfanos,

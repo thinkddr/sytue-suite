@@ -97,16 +97,19 @@ func TestRawS3RealEmptyMissingAndGzipMetadata(t *testing.T) {
 		if closeErr != nil {
 			t.Fatal(closeErr)
 		}
-		if key == "missing" {
+		switch key {
+		case "missing":
 			if !errors.Is(readErr, ErrNotFound) {
 				t.Fatal("missing object accepted", readErr)
 			}
-		} else if key == "encoded" {
+		case "encoded":
 			if !errors.Is(readErr, ErrRawUnsupported) || len(data) != 0 {
 				t.Fatal("encoded response accepted", readErr)
 			}
-		} else if readErr != nil || !bytes.Equal(data, objects[key]) {
-			t.Fatal("raw bytes changed", key, readErr)
+		default:
+			if readErr != nil || !bytes.Equal(data, objects[key]) {
+				t.Fatal("raw bytes changed", key, readErr)
+			}
 		}
 	}
 	decoded, err := client.Get(ctx, tenant, "gzip")

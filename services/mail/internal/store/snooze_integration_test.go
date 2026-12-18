@@ -25,7 +25,7 @@ import (
 )
 
 // buzonDe devuelve el buzón de un rol o falla el test.
-func buzonDe(t *testing.T, ctx context.Context, st *store.Store, acc domain.Account, role domain.SpecialUse) uuid.UUID {
+func buzonDe(ctx context.Context, t *testing.T, st *store.Store, acc domain.Account, role domain.SpecialUse) uuid.UUID {
 	t.Helper()
 	mb, err := st.MailboxByRole(ctx, acc.ID, role)
 	if err != nil {
@@ -35,7 +35,7 @@ func buzonDe(t *testing.T, ctx context.Context, st *store.Store, acc domain.Acco
 }
 
 // dondeEsta devuelve el buzón de cada mensaje del hilo, por id.
-func dondeEsta(t *testing.T, ctx context.Context, st *store.Store, acc domain.Account, threadID uuid.UUID) map[uuid.UUID]domain.Message {
+func dondeEsta(ctx context.Context, t *testing.T, st *store.Store, acc domain.Account, threadID uuid.UUID) map[uuid.UUID]domain.Message {
 	t.Helper()
 	msgs, err := st.ListThreadMessages(ctx, acc.ID, threadID, 0)
 	if err != nil {
@@ -53,8 +53,8 @@ func TestSnoozeSacaDeRecibidosYVuelveAlVencerSinLeer(t *testing.T) {
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
 	ada := seedAccount(ctx, t, st, "ada@sytue.eu")
-	inbox := buzonDe(t, ctx, st, ada, domain.RoleInbox)
-	archive := buzonDe(t, ctx, st, ada, domain.RoleArchive)
+	inbox := buzonDe(ctx, t, st, ada, domain.RoleInbox)
+	archive := buzonDe(ctx, t, st, ada, domain.RoleArchive)
 
 	primero := seedMessage(ctx, t, st, ada, inbox, "Presupuesto", "eva@fuera.eu", []string{domain.FlagSeen})
 	respuesta := seedReply(ctx, t, st, ada, inbox, "Re: Presupuesto", "eva@fuera.eu", primero)
@@ -72,8 +72,8 @@ func TestSnoozeSacaDeRecibidosYVuelveAlVencerSinLeer(t *testing.T) {
 	if sn.ThreadID != primero.ThreadID || !sn.Until.Equal(until) {
 		t.Fatalf("snooze = %+v", sn)
 	}
-	snoozed := buzonDe(t, ctx, st, ada, domain.RoleSnoozed)
-	hilo := dondeEsta(t, ctx, st, ada, primero.ThreadID)
+	snoozed := buzonDe(ctx, t, st, ada, domain.RoleSnoozed)
+	hilo := dondeEsta(ctx, t, st, ada, primero.ThreadID)
 	if hilo[primero.ID].MailboxID != snoozed || hilo[respuesta.ID].MailboxID != snoozed {
 		t.Fatalf("lo de Recibidos no está en pospuestos: %+v", hilo)
 	}
@@ -96,7 +96,7 @@ func TestSnoozeSacaDeRecibidosYVuelveAlVencerSinLeer(t *testing.T) {
 	if err != nil || len(d) != 1 || d[0].Tenant != "acme" || d[0].Subject != "sub-ada@sytue.eu" {
 		t.Fatalf("DespertarPospuestos = %+v, %v", d, err)
 	}
-	hilo = dondeEsta(t, ctx, st, ada, primero.ThreadID)
+	hilo = dondeEsta(ctx, t, st, ada, primero.ThreadID)
 	if hilo[primero.ID].MailboxID != inbox || hilo[respuesta.ID].MailboxID != inbox {
 		t.Fatalf("no volvió a Recibidos: %+v", hilo)
 	}
@@ -118,7 +118,7 @@ func TestSnoozeSacaDeRecibidosYVuelveAlVencerSinLeer(t *testing.T) {
 // idsDeLaCarpeta recorre la carpeta entera página a página (de `pagina` en
 // `pagina`), con el cursor keyset que da el servicio: la fecha de orden y el id del
 // último de cada página.
-func idsDeLaCarpeta(t *testing.T, ctx context.Context, st *store.Store, mbox uuid.UUID, pagina int) []uuid.UUID {
+func idsDeLaCarpeta(ctx context.Context, t *testing.T, st *store.Store, mbox uuid.UUID, pagina int) []uuid.UUID {
 	t.Helper()
 	var out []uuid.UUID
 	var antes time.Time
@@ -150,12 +150,12 @@ func TestLoPospuestoVuelveArribaDeRecibidosAlVencer(t *testing.T) {
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
 	ada := seedAccount(ctx, t, st, "ada@sytue.eu")
-	inbox := buzonDe(t, ctx, st, ada, domain.RoleInbox)
+	inbox := buzonDe(ctx, t, st, ada, domain.RoleInbox)
 
 	base := time.Now().Add(-10 * 24 * time.Hour).UTC().Truncate(time.Second)
 	viejo := seedMsgAt(ctx, t, st, ada, inbox, "Factura de marzo", "eva@fuera.eu", base)
 	manual := seedMsgAt(ctx, t, st, ada, inbox, "Lo traigo a mano", "eva@fuera.eu", base.Add(time.Hour))
-	var recientes []domain.Message
+	recientes := make([]domain.Message, 0, 5)
 	for i := range 5 {
 		recientes = append(recientes, seedMsgAt(ctx, t, st, ada, inbox, "Nuevo", "luis@fuera.eu", base.Add(time.Duration(i+2)*24*time.Hour)))
 	}
@@ -217,7 +217,7 @@ func TestLoPospuestoVuelveArribaDeRecibidosAlVencer(t *testing.T) {
 		quiero = append(quiero, recientes[i].ID)
 	}
 	quiero = append(quiero, traido)
-	if got := idsDeLaCarpeta(t, ctx, st, inbox, 2); !slices.Equal(got, quiero) {
+	if got := idsDeLaCarpeta(ctx, t, st, inbox, 2); !slices.Equal(got, quiero) {
 		t.Fatalf("orden paginado = %v, quiero %v", got, quiero)
 	}
 
@@ -243,7 +243,7 @@ func TestLoPospuestoVuelveArribaDeRecibidosAlVencer(t *testing.T) {
 	if err := st.UnsnoozeThread(ctx, ada.ID, vueltoHilo); err != nil {
 		t.Fatalf("UnsnoozeThread: %v", err)
 	}
-	if got := idsDeLaCarpeta(t, ctx, st, inbox, 50); got[0] != recientes[4].ID {
+	if got := idsDeLaCarpeta(ctx, t, st, inbox, 50); got[0] != recientes[4].ID {
 		t.Fatalf("traído a mano tras posponerlo otra vez, sigue arriba")
 	}
 }
@@ -253,8 +253,8 @@ func TestSnoozeCambiarFechaQuitarYNadaQuePosponer(t *testing.T) {
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
 	ada := seedAccount(ctx, t, st, "ada@sytue.eu")
-	inbox := buzonDe(t, ctx, st, ada, domain.RoleInbox)
-	archive := buzonDe(t, ctx, st, ada, domain.RoleArchive)
+	inbox := buzonDe(ctx, t, st, ada, domain.RoleInbox)
+	archive := buzonDe(ctx, t, st, ada, domain.RoleArchive)
 
 	m := seedMessage(ctx, t, st, ada, inbox, "Hola", "eva@fuera.eu", nil)
 	if _, err := st.SnoozeThread(ctx, ada.ID, m.ThreadID, time.Now().Add(time.Hour)); err != nil {
@@ -283,7 +283,7 @@ func TestSnoozeCambiarFechaQuitarYNadaQuePosponer(t *testing.T) {
 	if est, err := st.ThreadState(ctx, ada.ID, otro.ThreadID); err != nil || est.SnoozedUntil != nil {
 		t.Fatalf("archivado desde Pospuestos sigue pospuesto: %+v, %v", est, err)
 	}
-	if got := dondeEsta(t, ctx, st, ada, m.ThreadID)[m.ID]; got.MailboxID != inbox {
+	if got := dondeEsta(ctx, t, st, ada, m.ThreadID)[m.ID]; got.MailboxID != inbox {
 		t.Fatalf("quitar la posposición no lo devolvió a Recibidos")
 	}
 	if err := st.UnsnoozeThread(ctx, ada.ID, m.ThreadID); !errors.Is(err, domain.ErrNotFound) {
@@ -307,7 +307,7 @@ func TestSnoozeNoAdoptaUnaCarpetaPropiaConElMismoNombre(t *testing.T) {
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
 	ada := seedAccount(ctx, t, st, "ada@sytue.eu")
-	inbox := buzonDe(t, ctx, st, ada, domain.RoleInbox)
+	inbox := buzonDe(ctx, t, st, ada, domain.RoleInbox)
 	propia, err := st.CreateMailbox(ctx, ada.ID, nil, "snoozed")
 	if err != nil {
 		t.Fatalf("CreateMailbox: %v", err)
@@ -316,7 +316,7 @@ func TestSnoozeNoAdoptaUnaCarpetaPropiaConElMismoNombre(t *testing.T) {
 	if _, err := st.SnoozeThread(ctx, ada.ID, m.ThreadID, time.Now().Add(time.Hour)); err != nil {
 		t.Fatalf("SnoozeThread: %v", err)
 	}
-	snoozed := buzonDe(t, ctx, st, ada, domain.RoleSnoozed)
+	snoozed := buzonDe(ctx, t, st, ada, domain.RoleSnoozed)
 	if snoozed == propia.ID {
 		t.Fatalf("adoptó la carpeta propia")
 	}
@@ -327,7 +327,7 @@ func TestUnaRespuestaNuevaDevuelveElHiloPospuesto(t *testing.T) {
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
 	ada := seedAccount(ctx, t, st, "ada@sytue.eu")
-	inbox := buzonDe(t, ctx, st, ada, domain.RoleInbox)
+	inbox := buzonDe(ctx, t, st, ada, domain.RoleInbox)
 
 	m := seedMessage(ctx, t, st, ada, inbox, "Reunión", "eva@fuera.eu", nil)
 	if _, err := st.SnoozeThread(ctx, ada.ID, m.ThreadID, time.Now().Add(24*time.Hour)); err != nil {
@@ -342,7 +342,7 @@ func TestUnaRespuestaNuevaDevuelveElHiloPospuesto(t *testing.T) {
 	if err != nil || silenciado {
 		t.Fatalf("InsertMessageEntrante = %v, %v", silenciado, err)
 	}
-	hilo := dondeEsta(t, ctx, st, ada, m.ThreadID)
+	hilo := dondeEsta(ctx, t, st, ada, m.ThreadID)
 	if hilo[m.ID].MailboxID != inbox || hilo[r.ID].MailboxID != inbox {
 		t.Fatalf("la respuesta no trajo el hilo de vuelta: %+v", hilo)
 	}
@@ -356,15 +356,15 @@ func TestMuteArchivaYMandaAlArchivoLoNuevo(t *testing.T) {
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
 	ada := seedAccount(ctx, t, st, "ada@sytue.eu")
-	inbox := buzonDe(t, ctx, st, ada, domain.RoleInbox)
-	archive := buzonDe(t, ctx, st, ada, domain.RoleArchive)
+	inbox := buzonDe(ctx, t, st, ada, domain.RoleInbox)
+	archive := buzonDe(ctx, t, st, ada, domain.RoleArchive)
 
 	m := seedMessage(ctx, t, st, ada, inbox, "Cadena", "eva@fuera.eu", nil)
 	n, err := st.MuteThread(ctx, ada.ID, m.ThreadID, true)
 	if err != nil || n != 1 {
 		t.Fatalf("MuteThread = %d, %v; quiero 1 archivado", n, err)
 	}
-	if got := dondeEsta(t, ctx, st, ada, m.ThreadID)[m.ID]; got.MailboxID != archive {
+	if got := dondeEsta(ctx, t, st, ada, m.ThreadID)[m.ID]; got.MailboxID != archive {
 		t.Fatalf("silenciar no archivó")
 	}
 	if est, _ := st.ThreadState(ctx, ada.ID, m.ThreadID); !est.Muted {
@@ -402,7 +402,7 @@ func TestSnoozeYMuteSonDelDuenoYDeSuOrganizacion(t *testing.T) {
 	ada := seedAccount(acme, t, st, "ada@sytue.eu")
 	bob := seedAccount(acme, t, st, "bob@sytue.eu")
 	eva := seedAccount(otra, t, st, "eva@otra.eu")
-	m := seedMessage(acme, t, st, ada, buzonDe(t, acme, st, ada, domain.RoleInbox), "Mío", "x@fuera.eu", nil)
+	m := seedMessage(acme, t, st, ada, buzonDe(acme, t, st, ada, domain.RoleInbox), "Mío", "x@fuera.eu", nil)
 	until := time.Now().Add(time.Hour)
 
 	if _, err := st.SnoozeThread(acme, bob.ID, m.ThreadID, until); !errors.Is(err, domain.ErrNotFound) {

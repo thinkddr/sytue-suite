@@ -45,6 +45,8 @@ export const et: Catalog = {
     'Mõistan, et kõik pärast krüpteerimisele üleminekut kirjutatu läheb kaotsi',
   'vault.releaseSignIn': 'Isiku kinnitamiseks palub Sytue ID teil esmalt uuesti sisse logida.',
   'vault.releaseFailed': 'Serveri andmete juurde naasmine ebaõnnestus. Proovige uuesti.',
+  'vault.releaseMerging':
+    'Organisatsiooni ühendamine on pooleli. Proovige uuesti, kui ühendamine on lõppenud.',
   'vault.retiredBody':
     'Selle rakenduse andmed krüpteeriti arvuti- või mobiilirakendusest ja rakendused seda krüpteerimist enam ei kasuta. Jätkamiseks naaske koopia juurde, mille server tol hetkel säilitas. Kõik, mis kirjutati hiljem mis tahes seadmes, läheb kaotsi ja seda ei saa taastada.',
   'vault.releaseElsewhere':
@@ -73,7 +75,12 @@ export const et: Catalog = {
     'Selle rakenduse andmed krüpteeriti arvuti- või mobiilirakendusest ja rakendused seda krüpteerimist enam ei kasuta. Siin on näha koopia, mille server tol hetkel säilitas. Selle muutmiseks naaske serveri andmete juurde.',
   'notifications.kind.security.storage.released':
     '{name}: naasmine teie serveris olevate andmete juurde',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: organisatsiooni haldus viis andmed tagasi serverisse',
   'vault.signInAgain': 'Logi uuesti Sytue ID-sse',
+  'vault.addPasskey': 'Lisa pääsuvõti',
+  'vault.addPasskeyBody':
+    'Sinu kontol pole Sytue parooli: sinu krüptitud andmed avab pääsuvõti, mis seda toetab. Lisa see brauseris; selle seadme oma (sõrmejälg, nägu või ekraanilukk) tavaliselt sobib. Kui oled valmis, tuled siia tagasi ja sinu andmed avanevad.',
   'vault.empty': 'Tühjenda krüptitud andmed',
   'vault.emptyTitle': 'Tühjenda selle rakenduse krüptitud andmed',
   'vault.emptyBody':
@@ -370,7 +377,7 @@ export const et: Catalog = {
   'account.signOutPending.body':
     'Notepadsil on selles seadmes märkmeid, mida pole veel üles laaditud ({count}). Välja logides need kustutatakse sellest.',
   'account.signOutPending.bodyMixed':
-    'Selles seadmes on muudatusi, mida pole veel saadetud ({count}): Notepadsi märkmed, järjekorras e-kirjad või üleslaadimised. „Laadi üles ja logi välja“ saadab ainult märkmed ega saa seda teha, kuni Notes palub naasta serveri andmete juurde: see tuleb enne Notesis ära teha. Ülejäänu saadetakse, kui selle rakendus avatakse ühendusega. Loobumisel kustutatakse sellest seadmest kõik.',
+    'Selles seadmes on muudatusi, mida pole veel saadetud ({count}): Notepadsi märkmed, järjekorras e-kirjad või üleslaadimised. „Laadi üles ja logi välja“ saadab ainult märkmed ega saa seda teha, kuni Notes palub naasta serveri andmete juurde: see tuleb enne Notesis ära teha. Ülejäänu saadetakse, kui selle rakendus avatakse ühendusega. Loobumisel kustutatakse need muudatused sellest seadmest; need, mida hoiab mõni teine rakendus, võivad sinna krüpteerituna jääda, kuni see rakendus neid jälle kasutab.',
   'account.signOutPending.upload': 'Laadi üles ja logi välja',
   'account.signOutPending.discard': 'Loobu ja logi välja',
   'presence.online': 'Võrgus',

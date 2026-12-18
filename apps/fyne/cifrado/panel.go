@@ -556,7 +556,7 @@ func (c *Panel) pintar() {
 // así dejarlo y pasar a la bóveda nueva sin abrirlo antes (ADR 0086, ADR 0087).
 func (c *Panel) botonSoltarFuente() {
 	if c.SoltarFuente != nil {
-		c.footer.Add(c.boton("vault.release", func() { c.ConfirmarSoltarFuente(false) }))
+		c.footer.Add(c.boton("vault.release", func() { c.ConfirmarSoltarFuente(nil) }))
 	}
 }
 
@@ -752,9 +752,12 @@ func (c *Panel) Restablecer() {
 
 // ConfirmarSoltarFuente es el paso de confirmación de «Vaciar y volver a los datos
 // del servidor»: qué se pierde, que Sytue ID pedirá identificarse, y una casilla
-// obligatoria antes del botón de peligro. `fallo` repite el paso con el aviso de
-// que no salió. Lo destructivo nunca va a un solo clic.
-func (c *Panel) ConfirmarSoltarFuente(fallo bool) {
+// obligatoria antes del botón de peligro. Con `fallo` repite el paso con el aviso de
+// que no salió; si es que una fusión tiene cerrada la organización
+// (api.ErrFusionEnCurso), dice eso (vault.releaseMerging) y no «no se ha podido»: no
+// es un fallo de nadie y basta con esperar a que acabe. Nunca repite solo. Lo
+// destructivo nunca va a un solo clic.
+func (c *Panel) ConfirmarSoltarFuente(fallo error) {
 	if c.dialog == nil || c.SoltarFuente == nil {
 		return
 	}
@@ -779,7 +782,7 @@ func (c *Panel) ConfirmarSoltarFuente(fallo bool) {
 			fyne.Do(func() { //nolint:contextcheck // Fyne actions resume with the device lifecycle context stored in c.ctx.
 				c.busy = false
 				if err != nil {
-					c.ConfirmarSoltarFuente(true)
+					c.ConfirmarSoltarFuente(err)
 					return
 				}
 				// La app ya ha vuelto a la API; el diálogo de Matrix sobra.
@@ -796,7 +799,10 @@ func (c *Panel) ConfirmarSoltarFuente(fallo bool) {
 		c.body.Add(c.parrafo(c.t("vault.releaseSignIn")))
 	}
 	c.body.Add(understood)
-	if fallo {
+	switch {
+	case errors.Is(fallo, api.ErrFusionEnCurso):
+		c.body.Add(c.parrafo(c.t("vault.releaseMerging")))
+	case fallo != nil:
 		c.body.Add(c.parrafo(c.t("vault.releaseFailed")))
 	}
 	back := c.boton("action.back", c.pintar)

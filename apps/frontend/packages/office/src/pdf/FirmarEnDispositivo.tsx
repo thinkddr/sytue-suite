@@ -25,6 +25,7 @@
  * del dispositivo lo reescribe sin ella (como el servidor, que firma reescribiendo) y
  * lo dice antes; si ya llevaba firmas, pregunta antes de invalidarlas.
  */
+import type { JSX } from 'preact';
 import { useEffect, useId, useState } from 'preact/hooks';
 import {
   Button,
@@ -59,7 +60,7 @@ import { LienzoDeFirma } from './LienzoDeFirma';
 import { rubrica } from './api';
 
 /** La frase de cada motivo por el que no se pudo firmar. */
-export const MENSAJE_FIRMA_LOCAL: Record<MotivoFirmaLocal, DocsKey> = {
+export const MENSAJE_FIRMA_LOCAL: Record<MotivoFirmaLocal, DocsKey | 'vault.releaseMerging'> = {
   contrasena: 'pdf.device.error.password',
   certificado: 'pdf.error.certificate',
   cifrado: 'pdf.device.error.encrypted',
@@ -69,10 +70,47 @@ export const MENSAJE_FIRMA_LOCAL: Record<MotivoFirmaLocal, DocsKey> = {
   certificarFirmado: 'pdf.error.certifySigned',
   entrar: 'pdf.device.error.signin',
   pendiente: 'pdf.device.error.pending',
+  // La de la puerta de la bóveda, del catálogo común: no es un fallo de la firma.
+  fusion: 'vault.releaseMerging',
   fallo: 'pdf.device.error.failed',
 };
 
 type T = ReturnType<typeof docsT>;
+
+/**
+ * Lo que se dice cuando no se pudo abrir el Drive de la bóveda o firmar en él. Con
+ * una fusión de la organización en curso no es un fallo (la bóveda no admite
+ * escrituras hasta que acabe): se dice sin tono de error y lo elegido sigue en
+ * pantalla para firmar cuando acabe.
+ */
+export interface AvisoDeFirma {
+  readonly texto: string;
+  readonly fusion: boolean;
+}
+
+export function avisoDeFirma(t: T, error: unknown): AvisoDeFirma {
+  const motivo = motivoFirmaLocal(error);
+  return { texto: t(MENSAJE_FIRMA_LOCAL[motivo]), fusion: motivo === 'fusion' };
+}
+
+export function FalloDeFirma({
+  aviso,
+  class: cls = '',
+}: {
+  aviso: AvisoDeFirma | null;
+  class?: string;
+}): JSX.Element | null {
+  if (!aviso) return null;
+  return aviso.fusion ? (
+    <FieldHint tone="neutral" class={cls}>
+      <span role="status">{aviso.texto}</span>
+    </FieldHint>
+  ) : (
+    <FieldHint tone="danger" class={cls}>
+      <span role="alert">{aviso.texto}</span>
+    </FieldHint>
+  );
+}
 
 /** Lo que se dice al terminar: con sello, sin él porque falló, o sin autoridad. */
 export function mensajeFirmado(
@@ -134,7 +172,7 @@ export function DialogoFirmar({
   const [guardada, setGuardada] = useState(false);
   const [sello, setSello] = useState<SelloDisponible | null>(null);
   const [firmando, setFirmando] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<AvisoDeFirma | null>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -180,7 +218,7 @@ export function DialogoFirmar({
     )
       return;
     setFirmando(true);
-    setError('');
+    setError(null);
     try {
       const identidad = await leerPkcs12(p12.slice(), clave);
       const original = protegido ? await protegido.desproteger() : undefined;
@@ -211,7 +249,7 @@ export function DialogoFirmar({
       }
       onFirmado(hecho);
     } catch (e) {
-      setError(t(MENSAJE_FIRMA_LOCAL[motivoFirmaLocal(e)]));
+      setError(avisoDeFirma(t, e));
       setFirmando(false);
     }
   };
@@ -384,11 +422,7 @@ export function DialogoFirmar({
             </span>
           </FieldHint>
         )}
-        {error && (
-          <FieldHint tone="danger" class="min-w-0">
-            <span role="alert">{error}</span>
-          </FieldHint>
-        )}
+        <FalloDeFirma aviso={error} class="min-w-0" />
       </div>
     </Modal>
   );
@@ -408,7 +442,7 @@ export function FirmarEnDispositivo({
   const [drive, setDrive] = useState<ConsumerPrivateDrive | null>(null);
   const [lista, setLista] = useState<PdfDeBoveda[] | null>(null);
   const [abriendo, setAbriendo] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<AvisoDeFirma | null>(null);
   const [hecho, setHecho] = useState('');
   const [elegido, setElegido] = useState<PdfDeBoveda | null>(null);
   // La vida de la sección: al salir se corta lo que aún esté abriendo.
@@ -429,7 +463,7 @@ export function FirmarEnDispositivo({
   const abrir = async () => {
     if (abriendo) return;
     setAbriendo(true);
-    setError('');
+    setError(null);
     try {
       const d = await abrirRepositorioCifrado({ actor, tenant, signal: vida.signal });
       if (vida.signal.aborted) {
@@ -439,7 +473,7 @@ export function FirmarEnDispositivo({
       setDrive(d);
       await cargar(d);
     } catch (e) {
-      if (!vida.signal.aborted) setError(t(MENSAJE_FIRMA_LOCAL[motivoFirmaLocal(e)]));
+      if (!vida.signal.aborted) setError(avisoDeFirma(t, e));
     } finally {
       setAbriendo(false);
     }
@@ -459,11 +493,7 @@ export function FirmarEnDispositivo({
           <span role="status">{hecho}</span>
         </FieldHint>
       )}
-      {error && (
-        <FieldHint tone="danger">
-          <span role="alert">{error}</span>
-        </FieldHint>
-      )}
+      <FalloDeFirma aviso={error} />
       {!drive ? (
         <div>
           <Button variant="secondary" onClick={() => void abrir()} loading={abriendo}>

@@ -6,6 +6,7 @@
  * cookie de sesión; el access token nunca toca el navegador.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { mailGet } from '../../lib/mailrest.js';
 
@@ -18,7 +19,7 @@ interface RawQuota {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   try {
     const res = await mailGet(session.accessToken, '/api/v1/quota');
     if (!res.ok) return json({ error: 'mail_error', status: res.status }, 502);

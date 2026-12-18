@@ -462,6 +462,7 @@ type fakeBlobs struct {
 	getBody     string
 	getErr      error
 	delKeys     []string
+	delTenants  []string
 	delErr      error
 	presign     *url.URL
 	preErr      error
@@ -475,6 +476,8 @@ type fakeBlobs struct {
 	existeErr   error
 	copias      []string
 	copiaErr    error
+	// existeEn: «organización|clave» de cada Existe, en orden.
+	existeEn []string
 }
 
 func (b *fakeBlobs) Put(_ context.Context, _ tenancy.Tenant, _ string, r io.Reader, _ int64, _ objectstore.PutOptions) error {
@@ -497,8 +500,9 @@ func (b *fakeBlobs) GetRaw(ctx context.Context, t tenancy.Tenant, key string) (i
 	return b.Get(ctx, t, key)
 }
 
-func (b *fakeBlobs) Delete(_ context.Context, _ tenancy.Tenant, key string) error {
+func (b *fakeBlobs) Delete(_ context.Context, t tenancy.Tenant, key string) error {
 	b.delKeys = append(b.delKeys, key)
+	b.delTenants = append(b.delTenants, t.Slug)
 	return b.delErr
 }
 
@@ -516,7 +520,8 @@ func (b *fakeBlobs) Stat(_ context.Context, _ tenancy.Tenant, key string) (int64
 	return b.statSize, b.statErr
 }
 
-func (b *fakeBlobs) Existe(_ context.Context, _ tenancy.Tenant, key string) (bool, error) {
+func (b *fakeBlobs) Existe(_ context.Context, t tenancy.Tenant, key string) (bool, error) {
+	b.existeEn = append(b.existeEn, t.Slug+"|"+key)
 	return b.existen[key], b.existeErr
 }
 

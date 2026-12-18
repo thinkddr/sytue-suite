@@ -7,6 +7,7 @@
  * el servicio.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { mailGet, mailPost } from '../../lib/mailrest.js';
 
@@ -34,7 +35,7 @@ function mapShared(m: RawShared) {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   try {
     const res = await mailGet(session.accessToken, '/api/v1/shared-mailboxes');
     if (!res.ok) return json({ error: 'mail_error', status: res.status }, 502);
@@ -52,7 +53,7 @@ interface Payload {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
   const body = (await ctx.request.json().catch(() => ({}))) as Payload;
   if (typeof body.address !== 'string' || !body.address.trim())
     return json({ error: 'invalid_payload' }, 400);

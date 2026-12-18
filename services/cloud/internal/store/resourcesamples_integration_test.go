@@ -26,8 +26,8 @@ func TestMuestrasDeUsoIntegration(t *testing.T) {
 
 	acme := tenantCtx("acme")
 	otra := tenantCtx("otra")
-	pa := seedProject(t, acme, st, "tienda")
-	po := seedProject(t, otra, st, "blog")
+	pa := seedProject(acme, t, st, "tienda")
+	po := seedProject(otra, t, st, "blog")
 
 	base := time.Date(2026, 7, 29, 10, 0, 0, 0, time.UTC)
 	escribir := func(tenant string, pid uuid.UUID, at time.Time, cpu int, mem int64) {

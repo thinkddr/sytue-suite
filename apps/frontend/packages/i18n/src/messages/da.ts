@@ -45,6 +45,8 @@ export const da: Catalog = {
   'vault.releaseSignIn':
     'For at bekræfte, at det er dig, beder Sytue ID dig først om at logge ind igen.',
   'vault.releaseFailed': 'Det lykkedes ikke at gå tilbage til serverens data. Prøv igen.',
+  'vault.releaseMerging':
+    'Organisationen er ved at blive lagt sammen. Prøv igen, når sammenlægningen er færdig.',
   'vault.retiredBody':
     'Denne apps data blev krypteret fra en computer- eller mobilapp, og apps bruger ikke længere den kryptering. For at fortsætte skal du gå tilbage til den kopi, serveren gemte på det tidspunkt. Alt, hvad der er skrevet bagefter, på en hvilken som helst enhed, går tabt og kan ikke gendannes.',
   'vault.releaseElsewhere':
@@ -72,7 +74,12 @@ export const da: Catalog = {
     'Denne apps data blev krypteret fra en computer- eller mobilapp, og apps bruger ikke længere den kryptering. Det, du ser her, er den kopi, serveren gemte på det tidspunkt. For at kunne ændre den skal du gå tilbage til serverens data.',
   'notifications.kind.security.storage.released':
     '{name} er gået tilbage til dine data på serveren',
+  'notifications.kind.security.storage.released_by_admin':
+    '{name}: en organisations administration har flyttet dataene tilbage til serveren',
   'vault.signInAgain': 'Log ind på Sytue ID igen',
+  'vault.addPasskey': 'Tilføj en adgangsnøgle',
+  'vault.addPasskeyBody':
+    'Din konto har ingen Sytue-adgangskode: Det, der åbner dine krypterede data, er en adgangsnøgle, der understøtter det. Tilføj den i browseren; den på denne enhed (fingeraftryk, ansigt eller skærmlås) plejer at virke. Når du er færdig, kommer du tilbage hertil, og dine data åbnes.',
   'vault.empty': 'Tøm krypterede data',
   'vault.emptyTitle': 'Tøm denne apps krypterede data',
   'vault.emptyBody':
@@ -369,7 +376,7 @@ export const da: Catalog = {
   'account.signOutPending.body':
     'Notepads har noter på denne enhed, som endnu ikke er uploadet ({count}). Når du logger ud, slettes de fra den.',
   'account.signOutPending.bodyMixed':
-    'Der er ændringer på denne enhed, som endnu ikke er sendt ({count}): noter fra Notepads, e-mails i kø eller uploads. “Upload og log ud” sender kun noterne og kan ikke, så længe Notes beder om at gå tilbage til serverens data: det skal først gøres i Notes. Resten sendes, når dens app åbnes med forbindelse. Kasseres de, slettes det hele fra denne enhed.',
+    'Der er ændringer på denne enhed, som endnu ikke er sendt ({count}): noter fra Notepads, e-mails i kø eller uploads. “Upload og log ud” sender kun noterne og kan ikke, så længe Notes beder om at gå tilbage til serverens data: det skal først gøres i Notes. Resten sendes, når dens app åbnes med forbindelse. Kasseres de, slettes ændringerne fra denne enhed; dem, en anden app gemmer, kan blive liggende krypteret i den, indtil den app bruger dem igen.',
   'account.signOutPending.upload': 'Upload og log ud',
   'account.signOutPending.discard': 'Kassér og log ud',
   'presence.online': 'Online',

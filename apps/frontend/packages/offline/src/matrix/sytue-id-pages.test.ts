@@ -2326,7 +2326,13 @@ describe('the passkey enrolment of «Mi cuenta» and /e2e/passkey/nueva', () => 
    * creation reports `ext` and a server that accepts the passkey, and presses «Añadir».
    */
   async function enrol(
-    o: { ext?: Record<string, unknown>; back?: string; noprf?: string; at?: string } = {},
+    o: {
+      ext?: Record<string, unknown>;
+      back?: string;
+      noprf?: string;
+      at?: string;
+      codes?: string[];
+    } = {},
   ) {
     const navigated: string[] = [];
     let reloads = 0;
@@ -2348,11 +2354,31 @@ describe('the passkey enrolment of «Mi cuenta» and /e2e/passkey/nueva', () => 
       'pk-name': { value: 'YubiKey' },
       'pk-err': { hidden: true },
       'pk-reauth': { hidden: true },
+      // El sitio de los códigos de la primera passkey de una cuenta SSO
+      // (bloqueCodigosDelAlta en account_passkeys.go).
+      'pk-form': { hidden: false },
+      'pk-skip': { hidden: false },
+      'pk-codes': { hidden: true },
+      'pk-codes-list': { items: [] as unknown[], appendChild: (li: unknown) => void list.push(li) },
+      'pk-codes-dl': { href: '#' },
+      'pk-codes-ok': {
+        checked: false,
+        addEventListener: (_: string, fn: () => void) => void (onSaved = fn),
+      },
+      'pk-codes-go': {
+        disabled: true,
+        addEventListener: (_: string, fn: () => void) => void (onGo = fn),
+      },
     };
+    const list: { textContent?: string }[] = [];
+    let onSaved: (() => void) | undefined;
+    let onGo: (() => void) | undefined;
     const document = {
       getElementById: (id: string) => els[id] ?? null,
-      // Un <a> resuelve su href contra la página, como en el navegador.
-      createElement: () => {
+      // Un <a> resuelve su href contra la página, como en el navegador; un <li>
+      // solo guarda su texto.
+      createElement: (tag: string) => {
+        if (tag === 'li') return { textContent: '' };
         let href = '';
         return {
           get href() {
@@ -2392,7 +2418,9 @@ describe('the passkey enrolment of «Mi cuenta» and /e2e/passkey/nueva', () => 
             pubKeyCredParams: [],
             excludeCredentials: [],
           }
-        : {},
+        : o.codes
+          ? { id: 'p1', recovery_codes: o.codes }
+          : {},
     );
     const win = fakeWindow({ PublicKeyCredential: function () {} });
     // Asignar `window.location` navega; leerla da la página en la que se está.
@@ -2421,6 +2449,17 @@ describe('the passkey enrolment of «Mi cuenta» and /e2e/passkey/nueva', () => 
       calls: calls.map((c) => c.url),
       prfAsked: asked[0]?.publicKey.extensions,
       enroll: (await e2e.store.get('enroll')) as { cred?: string; kek?: unknown } | undefined,
+      els,
+      shown: () => list.map((li) => li.textContent),
+      /** Marca o desmarca «Ya los he guardado», como el navegador: `checked` y `change`. */
+      saved: (si: boolean) => {
+        els['pk-codes-ok']!.checked = si;
+        onSaved!();
+      },
+      /** Pulsa «Continuar»; el navegador no lo dispara si el botón está apagado. */
+      go: () => {
+        if (!els['pk-codes-go']!.disabled) onGo!();
+      },
     };
   }
 
@@ -2473,6 +2512,83 @@ describe('the passkey enrolment of «Mi cuenta» and /e2e/passkey/nueva', () => 
         hostile,
         to: [`https://id.sytue.eu/e2e/passkey?cred=${cred}&return_to=${okBack}`],
       });
+    }
+  });
+
+  // La vuelta real de /e2e/passkey/nueva no es una URL absoluta: es la autorización
+  // del relevo, una ruta de este origen con la vuelta de la app y la clave del puente
+  // dentro (altaDesdeElRelevo, TestLaPaginaDeLaPasskeyNuevaVuelveALaAutorizacion). Es
+  // el camino bueno de D4: si navigableReturn la rechazara, la passkey con PRF acabaría
+  // en «Mi cuenta» en vez de en la app, sin decir nada. Tiene que llegar ENTERA al
+  // return_to de /e2e/passkey.
+  //
+  // VISTO EN ROJO (2026-12-13): con safeReturn rechazando las rutas («/…» → ""), la
+  // passkey con PRF acababa en https://id.sytue.eu/account?pk=ok#claves.
+  test('data-back with the real way back, a relative authorization, goes whole into the return_to', async () => {
+    const autorizacion =
+      '/oauth2/authorize?' +
+      new URLSearchParams({
+        client_id: 'sytue-mail',
+        redirect_uri: 'https://mail.sytue.eu/auth/callback',
+        response_type: 'code',
+        state: 'st',
+        sytue_unlock: '1',
+        sytue_unlock_key: 'A'.repeat(87),
+        sytue_reauth: '1',
+      }).toString();
+    const { navigated } = await enrol({ ext: { prf: { enabled: true } }, back: autorizacion });
+    expect(navigated).toEqual([
+      `https://id.sytue.eu/e2e/passkey?cred=${cred}&return_to=${encodeURIComponent(autorizacion)}`,
+    ]);
+    expect(new URL(navigated[0]!).searchParams.get('return_to')).toBe(autorizacion);
+  });
+
+  // D4: la primera passkey de una cuenta SSO da códigos de recuperación, que llegan en
+  // la respuesta del alta y no se vuelven a ver. Se enseñan donde estaba el botón y la
+  // página no sigue hasta que la persona marca que los ha guardado: antes, la vuelta
+  // de siempre se los llevaba por delante.
+  //
+  // VISTO EN ROJO (2026-12-14): con alta.js sin tocar, la passkey con códigos navegaba
+  // a /e2e/passkey nada más darse de alta, con `pk-codes` oculto y la lista vacía; y
+  // con el bloque ya enseñado, `pk-skip` seguía visible.
+  test('the codes of the first passkey of an SSO account are shown and saved before going on', async () => {
+    const codes = ['AAAAA-BBBBB', 'CCCCC-DDDDD'];
+    for (const c of [
+      {
+        ext: { prf: { enabled: true } },
+        to: `https://id.sytue.eu/e2e/passkey?cred=${cred}&return_to=${okBack}`,
+      },
+      { ext: {}, to: 'https://id.sytue.eu/account?pk=sinprf#claves' },
+    ]) {
+      const r = await enrol({ ext: c.ext, codes });
+      expect(r.navigated).toEqual([]);
+      expect(r.els['pk-codes']!.hidden).toBe(false);
+      expect(r.els['pk-form']!.hidden).toBe(true);
+      // «Seguir sin desbloquear» de /e2e/passkey/nueva también se los llevaba.
+      expect(r.els['pk-skip']!.hidden).toBe(true);
+      expect(r.shown()).toEqual(codes);
+      expect(r.els['pk-codes-dl']!.href).toBe(
+        'data:text/plain;charset=utf-8,' + encodeURIComponent('AAAAA-BBBBB\r\nCCCCC-DDDDD\r\n'),
+      );
+      expect(r.els['pk-codes-go']!.disabled).toBe(true);
+      r.saved(true);
+      expect(r.els['pk-codes-go']!.disabled).toBe(false);
+      r.saved(false);
+      r.go();
+      expect(r.navigated).toEqual([]);
+      r.saved(true);
+      r.go();
+      expect(r.navigated).toEqual([c.to]);
+    }
+  });
+
+  test('an enrolment without codes, or with an empty list, goes on as always', async () => {
+    for (const codes of [undefined, []]) {
+      const r = await enrol({ ext: { prf: { enabled: true } }, codes });
+      expect(r.navigated).toEqual([
+        `https://id.sytue.eu/e2e/passkey?cred=${cred}&return_to=${okBack}`,
+      ]);
+      expect(r.els['pk-codes']!.hidden).toBe(true);
     }
   });
 

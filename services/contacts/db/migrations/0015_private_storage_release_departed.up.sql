@@ -1,0 +1,8 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- «Soltar la fuente de quien se va» (D6, enmienda de la ADR 0091): la vía de
+-- Sytue ID para devolver a legacy una fuente frozen/private cuya dueña ya no puede
+-- soltarla (salió de la organización, borró su cuenta o la cerró administración
+-- hace más de 30 días), y la que usa la purga del tenant. Solo instala la función
+-- compartida sytue_private_storage_release_departed; las reglas de la guarda v2 no
+-- cambian y un UPDATE suelto a legacy sigue dando PST01.
+-- sytue:private-storage-release-departed-v1

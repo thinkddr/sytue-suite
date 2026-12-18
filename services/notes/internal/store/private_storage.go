@@ -121,24 +121,7 @@ func (s *Store) BeginPrivateStorageMigration(ctx context.Context, owner string, 
 			result, err = privateNotesState(scope, state, false)
 			return err
 		}
-		shared, attachments, err := privateNotesPreflight(ctx, tx, scope)
-		if err != nil {
-			return err
-		}
-		if shared {
-			return ErrPrivateStorageShared
-		}
-		if attachments {
-			return ErrPrivateStorageAttachment
-		}
-		if _, err := tx.Exec(ctx, `UPDATE notes_private_storage_states SET mode='building',epoch=$3,started_at=clock_timestamp() WHERE tenant=$1 AND owner_sub=$2`, scope.Tenant, owner, epoch); err != nil {
-			return err
-		}
-		captured, err := tx.Exec(ctx, privateNotesCaptureSQL, scope.Tenant, owner, epoch)
-		if err != nil {
-			return fmt.Errorf("notes: capture retained private source: %w", err)
-		}
-		if _, err := tx.Exec(ctx, `UPDATE notes_private_storage_states SET mode='frozen',source_rows=$4 WHERE tenant=$1 AND owner_sub=$2 AND epoch=$3 AND mode='building'`, scope.Tenant, owner, epoch, captured.RowsAffected()); err != nil {
+		if err := privateNotesCapture(ctx, tx, scope, epoch); err != nil {
 			return err
 		}
 		state, err = pg.ReadPrivateStorageState(ctx, tx, privateNotesStateTable, scope.Tenant, owner)
@@ -149,6 +132,40 @@ func (s *Store) BeginPrivateStorageMigration(ctx context.Context, owner string, 
 		return err
 	})
 	return result, err
+}
+
+// privateNotesCapture congela la fuente de Notes de una persona en `legacy`:
+// comprueba que se puede, la pasa a building, la captura con la época y la deja
+// frozen con su recuento.
+func privateNotesCapture(ctx context.Context, tx pgx.Tx, scope storage.Scope, epoch uuid.UUID) error {
+	owner := scope.Subject
+	// Una época ya soltada no se vuelve a usar (pg.PrivateStorageEpochReleased).
+	released, err := pg.PrivateStorageEpochReleased(ctx, tx, privateNotesStateTable, scope.Tenant, owner, epoch)
+	if err != nil {
+		return err
+	}
+	if released {
+		return ErrPrivateStorageEpoch
+	}
+	shared, attachments, err := privateNotesPreflight(ctx, tx, scope)
+	if err != nil {
+		return err
+	}
+	if shared {
+		return ErrPrivateStorageShared
+	}
+	if attachments {
+		return ErrPrivateStorageAttachment
+	}
+	if _, err := tx.Exec(ctx, `UPDATE notes_private_storage_states SET mode='building',epoch=$3,started_at=clock_timestamp() WHERE tenant=$1 AND owner_sub=$2`, scope.Tenant, owner, epoch); err != nil {
+		return err
+	}
+	captured, err := tx.Exec(ctx, privateNotesCaptureSQL, scope.Tenant, owner, epoch)
+	if err != nil {
+		return fmt.Errorf("notes: capture retained private source: %w", err)
+	}
+	_, err = tx.Exec(ctx, `UPDATE notes_private_storage_states SET mode='frozen',source_rows=$4 WHERE tenant=$1 AND owner_sub=$2 AND epoch=$3 AND mode='building'`, scope.Tenant, owner, epoch, captured.RowsAffected())
+	return err
 }
 
 func privateNotesEpoch(ctx context.Context, tx pgx.Tx, scope storage.Scope, epoch uuid.UUID) error {

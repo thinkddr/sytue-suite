@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/platform/pkg/objectstore"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
@@ -207,4 +208,10 @@ func TestMailFrozenPersonalGateLeavesDelegatedMessageACLToItsExistingHandler(t *
 	if !called || response.Code != http.StatusNotFound {
 		t.Fatal("personal gate replaced the other mailbox's ACL result", response.Code)
 	}
+}
+
+// La captura de estas pruebas no tiene envíos.
+func (f *privateSourceFixture) PrivateStorageUnfinishedOutbound(_ context.Context, _ string, epoch uuid.UUID) (model.EnviosSinTerminar, error) {
+	f.calls++
+	return model.EnviosSinTerminar{Epoch: epoch.String(), IDs: []string{}}, nil
 }

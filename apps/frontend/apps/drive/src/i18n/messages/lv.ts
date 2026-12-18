@@ -254,6 +254,7 @@ export const lv: AppCatalog<typeof en> = {
   'files.loadMore': 'Ielādēt vairāk',
   'files.loadMoreFailed': 'Vairāk failu neizdevās ielādēt.',
   'files.retry': 'Mēģināt vēlreiz',
+  'files.waiting.hide': 'Paslēpt',
   'files.refresh': 'Atsvaidzināt',
   'files.cancel': 'Atcelt',
   'files.create': 'Izveidot',

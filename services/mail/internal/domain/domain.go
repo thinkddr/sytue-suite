@@ -244,6 +244,10 @@ type OutboundMessage struct {
 	AutoSubmitted   bool      `json:"-"`
 	Recoveries      int       `json:"-"`
 	DelayNotifiedAt time.Time `json:"-"`
+	// BouncePending (migración 0051): la fila ya rebotó y su aviso espera a una
+	// hermana del mismo mensaje que se estaba entregando, para salir en uno solo;
+	// dice por qué rebotó. Vacío: no espera nada. Ver store.Store.Rebotar.
+	BouncePending string `json:"-"`
 }
 
 // Address es una dirección de correo parseada (local@domain).

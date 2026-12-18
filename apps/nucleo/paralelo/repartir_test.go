@@ -4,8 +4,11 @@
 package paralelo
 
 import (
+	"runtime"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // Cada i de 0 a n-1 se llama exactamente una vez, también con más trabajo que núcleos y
@@ -22,5 +25,42 @@ func TestRepartirLlamaACadaUnoUnaVez(t *testing.T) {
 				t.Fatalf("n=%d: i=%d llamado %d veces", n, i, v)
 			}
 		}
+	}
+}
+
+// Lo que espera a la red va a la vez aunque haya un solo núcleo, como en la web: con
+// cuatro en vuelo, las cuatro primeras llamadas llegan a estar dentro a la vez. Y
+// tampoco pasa de cuatro.
+//
+// VISTO EN ROJO (2026-12-13), con RepartirEnVuelo hecho con Repartir (uno por núcleo):
+// «con GOMAXPROCS=1 nunca hubo más de 1 en vuelo; se pedían 4».
+func TestRepartirEnVueloNoDependeDeLosNucleos(t *testing.T) {
+	antes := runtime.GOMAXPROCS(1)
+	defer runtime.GOMAXPROCS(antes)
+	const enVuelo = 4
+	var dentro, maximo atomic.Int32
+	llegaron := make(chan struct{}, 16)
+	todos := make(chan struct{})
+	var una sync.Once
+	RepartirEnVuelo(12, enVuelo, func(int) {
+		ahora := dentro.Add(1)
+		for {
+			m := maximo.Load()
+			if ahora <= m || maximo.CompareAndSwap(m, ahora) {
+				break
+			}
+		}
+		llegaron <- struct{}{}
+		if len(llegaron) >= enVuelo {
+			una.Do(func() { close(todos) })
+		}
+		select {
+		case <-todos:
+		case <-time.After(200 * time.Millisecond):
+		}
+		dentro.Add(-1)
+	})
+	if m := maximo.Load(); m != enVuelo {
+		t.Fatalf("con GOMAXPROCS=1 nunca hubo más de %d en vuelo; se pedían %d", m, enVuelo)
 	}
 }

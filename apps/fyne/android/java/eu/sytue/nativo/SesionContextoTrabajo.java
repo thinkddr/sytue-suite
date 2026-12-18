@@ -5,6 +5,7 @@ package eu.sytue.nativo;
 
 import java.nio.charset.StandardCharsets;
 import org.json.JSONException;
+import org.json.JSONObject;
 import org.json.JSONStringer;
 
 /** One representation for the Go session identity and storage-scope ledger keys. */
@@ -35,6 +36,23 @@ final class SesionContextoTrabajo {
     static void verificarAmbito(String recibido, String tenant, String sujeto, String producto) throws JSONException {
         if (!ambito(tenant, sujeto, producto).equals(recibido)) {
             throw new SecurityException("Storage scope is not its canonical Go representation");
+        }
+    }
+
+    /**
+     * Si el ámbito `json` (el texto de una cabecera ya decodificada) es de `sujeto`, sea cual
+     * sea su organización. Lo usa el intermediario para no ofrecer borrar lo de quien está
+     * dentro (SesionTrabajo.desechosAjenos): uno que no se puede leer, o que no es la
+     * representación canónica de Go, cuenta como suyo. En la duda no se ofrece borrarlo.
+     */
+    static boolean ambitoDe(String json, String sujeto) {
+        try {
+            JSONObject ambito = new JSONObject(json);
+            String propio = ambito.getString("subject");
+            verificarAmbito(json, ambito.getString("tenant"), propio, ambito.getString("product"));
+            return propio.equals(sujeto);
+        } catch (Exception ilegible) {
+            return true;
         }
     }
 

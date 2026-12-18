@@ -25,23 +25,12 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import { Button, CopyField, FieldGroup, FieldHint, InlineHelp, Input, Wizard } from '@sytue/ui';
+import { pideVolverAEntrar, sesionCaida } from '@sytue/auth';
 import type { T } from '../i18n/index.js';
-import { pideVolverAEntrar } from '../lib/volverAEntrar.js';
 import { motivoDelServicio, type TextosDelServicio } from '../lib/motivo.js';
+import { AL_CONFIRMAR, AL_EMPEZAR } from '../lib/textosDeSeguridad.js';
 import { CodigosRecuperacion } from './CodigosRecuperacion.js';
 import { VolverAEntrar } from './VolverAEntrar.js';
-
-/*
- * Qué quiere decir cada código de Sytue ID al empezar y al confirmar (D25), sacado de
- * handleMFATOTPEnroll y handleMFATOTPConfirm (services/id/internal/http/me_security.go):
- * el mismo `conflict` es «ya está activa» al empezar y «no hay alta en curso» al
- * confirmar.
- */
-const AL_EMPEZAR: TextosDelServicio = { conflict: 'security.mfa.already_on' };
-const AL_CONFIRMAR: TextosDelServicio = {
-  bad_request: 'security.mfa.code_wrong',
-  conflict: 'security.mfa.no_setup',
-};
 
 interface Enrolamiento {
   otpauth_uri: string;
@@ -74,15 +63,29 @@ export function DosPasosWizard({
   const [alta, setAlta] = useState<Enrolamiento | null>(null);
   const [codigo, setCodigo] = useState('');
   const [codigos, setCodigos] = useState<string[]>([]);
+  // D4: la primera passkey de una cuenta SSO ya le dio códigos, y estos los sustituyen.
+  // Se avisa en el paso: sin aviso, los guardados dejaban de valer sin que nadie lo
+  // supiera hasta ir a usarlos, cuando ya no hay otra forma de entrar.
+  const [sustituidos, setSustituidos] = useState(false);
   const [guardados, setGuardados] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
   // Activar el segundo factor pide haberse identificado hace poco (`mfa_reauth`): con
   // una sesión vieja no es un error del paso, es «vuelve a entrar» con su botón.
   const [volverAEntrar, setVolverAEntrar] = useState(false);
+  // La sesión se ha caído (D25): tampoco es un error del paso, y basta con volver a
+  // entrar, sin pedir otra identificación si la de Sytue ID sigue viva.
+  const [sinSesion, setSinSesion] = useState(false);
 
-  /** Por qué falló, en el idioma del asistente; `null` (sin red) dice el genérico. */
-  function motivo(res: Response | null, textos: TextosDelServicio): Promise<string> {
+  /**
+   * Por qué falló, en el idioma del asistente; `null` (sin red) dice el genérico. Con
+   * la sesión caída lo dice el aviso de volver a entrar y devuelve "".
+   */
+  async function motivo(res: Response | null, textos: TextosDelServicio): Promise<string> {
+    if (res && (await sesionCaida(res))) {
+      setSinSesion(true);
+      return '';
+    }
     return motivoDelServicio(res, t, textos);
   }
 
@@ -104,6 +107,7 @@ export function DosPasosWizard({
     }
     setOcupado(true);
     setError('');
+    setSinSesion(false);
     setVolverAEntrar(false);
     const res = await pedir('/api/mfa/enroll', { method: 'POST' });
     if (res && (await pideVolverAEntrar(res))) {
@@ -124,6 +128,7 @@ export function DosPasosWizard({
   async function confirmar(): Promise<void> {
     setOcupado(true);
     setError('');
+    setSinSesion(false);
     setVolverAEntrar(false);
     const res = await pedir('/api/mfa/confirm', {
       method: 'POST',
@@ -137,14 +142,30 @@ export function DosPasosWizard({
       setOcupado(false);
       return;
     }
+    if (res?.status === 409) {
+      // No hay alta en curso (se activó o se empezó otra en otra pestaña): el secreto
+      // de este asistente ya no vale. Se olvida y se vuelve al primer paso, que pide
+      // otro; con él puesto, «Empezar» solo pasaba al QR viejo y confirmar daba el
+      // mismo 409 una y otra vez.
+      setError(await motivo(res, AL_CONFIRMAR));
+      setAlta(null);
+      setCodigo('');
+      setOcupado(false);
+      setPaso(0);
+      return;
+    }
     if (!res?.ok) {
       // El error se queda en ESTE paso, junto al campo, con lo escrito intacto.
       setError(await motivo(res, AL_CONFIRMAR));
       setOcupado(false);
       return;
     }
-    const datos = (await res.json()) as { recovery_codes?: string[] };
+    const datos = (await res.json()) as {
+      recovery_codes?: string[];
+      replaced_recovery_codes?: boolean;
+    };
     setCodigos(datos.recovery_codes ?? []);
+    setSustituidos(datos.replaced_recovery_codes === true);
     setCodigo('');
     setOcupado(false);
     setPaso(PASO_CODIGOS);
@@ -155,7 +176,9 @@ export function DosPasosWizard({
   // los blancos no son parte del código, y con ellos «Activar» no se habilitaba.
   const codigoLimpio = codigo.replace(/\s+/g, '');
   const codigoListo = /^\d{6,8}$/.test(codigoLimpio);
-  const avisoVolverAEntrar = volverAEntrar ? (
+  const avisoVolverAEntrar = sinSesion ? (
+    <VolverAEntrar t={t} motivo={t('security.session_expired')} reautenticar={false} class="mt-4" />
+  ) : volverAEntrar ? (
     <VolverAEntrar t={t} motivo={t('security.mfa.reautenticar')} class="mt-4" />
   ) : null;
   const errorDelPaso =
@@ -255,13 +278,20 @@ export function DosPasosWizard({
       canContinue: guardados,
       canGoBack: false,
       content: (
-        <CodigosRecuperacion
-          t={t}
-          codigos={codigos}
-          cuenta={cuenta}
-          guardados={guardados}
-          onGuardados={setGuardados}
-        />
+        <>
+          {sustituidos && (
+            <InlineHelp tone="warning" class="mb-4">
+              {t('security.codes.replaced')}
+            </InlineHelp>
+          )}
+          <CodigosRecuperacion
+            t={t}
+            codigos={codigos}
+            cuenta={cuenta}
+            guardados={guardados}
+            onGuardados={setGuardados}
+          />
+        </>
       ),
     },
     {
@@ -298,6 +328,7 @@ export function DosPasosWizard({
       current={paso}
       onCurrentChange={(i) => {
         setError('');
+        setSinSesion(false);
         setVolverAEntrar(false);
         setPaso(i);
       }}

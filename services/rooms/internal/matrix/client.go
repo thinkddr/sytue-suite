@@ -136,7 +136,7 @@ func (c *Client) SetAccountAccess(ctx context.Context, subject, status string) e
 	if status != "active" && status != "suspended" && status != "deleted" {
 		return domain.ErrInvalidInput
 	}
-	if err := c.setUserAccess(ctx, mxid, status != "active"); err != nil {
+	if err := c.setUserAccess(ctx, mxid, status != "active", true); err != nil {
 		return err
 	}
 	// A global reactivation does not reopen storage in removed organizations.

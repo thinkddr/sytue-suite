@@ -91,6 +91,9 @@ func extendAtomicCatalog(ctx context.Context, reader AtomicCatalogReader, tail C
 	if len(added) > 0 && !next.extendWith(ctx, added, at) {
 		return AtomicCatalogSnapshot{}, false
 	}
+	// El índice de AcceptedAtomicObject es de la History de previous: este resultado
+	// hace el suyo, aunque no se haya añadido nada.
+	next.accepted = newAcceptedIndex(next.History)
 	current, err := reader.StorageBindings(ctx)
 	if err != nil || !binding.Same(current) || ctx.Err() != nil {
 		return AtomicCatalogSnapshot{}, false

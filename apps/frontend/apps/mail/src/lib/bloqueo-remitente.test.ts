@@ -8,6 +8,7 @@
  */
 import { expect, test } from 'bun:test';
 import type { MailFilterInput } from '@sytue/api-clients/mail';
+import { PqVaultError } from '@sytue/offline/vault';
 import {
   bloquearRemitente,
   deshacerBloqueo,
@@ -88,7 +89,7 @@ test('«Deshacer» quita la regla y devuelve cada mensaje a SU carpeta', async (
     ['m1', 'm2'],
     s,
   );
-  const ok = await deshacerBloqueo(
+  const fallo = await deshacerBloqueo(
     id,
     new Map([
       ['in', ['m1']],
@@ -96,19 +97,25 @@ test('«Deshacer» quita la regla y devuelve cada mensaje a SU carpeta', async (
     ]),
     s,
   );
-  expect(ok).toBe(true);
+  expect(fallo).toBeNull();
   expect(s.reglas.size).toBe(0);
   expect(Object.fromEntries(s.carpetas)).toEqual({ m1: 'in', m2: 'se' });
 });
 
-test('«Deshacer» a medias lo dice, pero quita lo que puede', async () => {
+// A medias devuelve el porqué de lo que no salió: con él, MailApp dice una fusión de
+// la organización como la puerta de la bóveda (`avisoDeFallo`), sin rojo.
+//
+// VISTO EN ROJO (2026-12-14), sobre la función anterior: «expect(received).toEqual
+// (expected)» con `false` donde se esperaba `{ error: PqVaultError('merging') }`.
+test('«Deshacer» a medias devuelve el porqué, pero quita lo que puede', async () => {
   const s = servidor();
   const id = await bloquearRemitente(reglaDeBloqueo('ana@example.eu', 'junk', 'n'), ['m1'], s);
-  const ok = await deshacerBloqueo(id, new Map([['in', ['m1']]]), {
+  const fusion = new PqVaultError('merging');
+  const fallo = await deshacerBloqueo(id, new Map([['in', ['m1']]]), {
     borrarRegla: s.borrarRegla,
-    mover: () => Promise.reject(new Error('500')),
+    mover: () => Promise.reject(fusion),
   });
-  expect(ok).toBe(false);
+  expect(fallo).toEqual({ error: fusion });
   expect(s.reglas.size).toBe(0);
 });
 

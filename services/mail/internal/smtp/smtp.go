@@ -24,14 +24,16 @@ import (
 
 	"git.sytue.eu/sytue/one/services/mail/internal/config"
 	"git.sytue.eu/sytue/one/services/mail/internal/delivery"
+	"git.sytue.eu/sytue/one/services/mail/internal/idauth"
 )
 
 // TokenVerifier valida credenciales de submission. En Sytue, la autenticación
 // SMTP AUTH se delega en Sytue ID: el usuario presenta su dirección y un token
 // de acceso OAuth2 (o contraseña de aplicación) que se valida vía OIDC/JWKS.
 type TokenVerifier interface {
-	// Authenticate valida (identity, secret) y devuelve el subject y tenant.
-	Authenticate(ctx context.Context, identity, secret string) (subject, tenant, address string, err error)
+	// Identificar valida (identity, secret) y devuelve quién es, en qué
+	// organización, con qué dirección y en qué idioma lee.
+	Identificar(ctx context.Context, identity, secret string) (idauth.Identidad, error)
 }
 
 // Servers agrupa los listeners SMTP del servicio para su arranque/apagado.
@@ -41,12 +43,20 @@ type Servers struct {
 	Submissions *gosmtp.Server // :465 TLS implícito
 }
 
+// Encolador es lo que el MSA usa del encolado de salida (*delivery.Outbound).
+// Interfaz y no el tipo concreto para poder probar DATA sin base de datos: lo que
+// importa de él es con qué contexto encola (quién envía y en qué idioma, ADR 0087,
+// D22), y eso solo se ve desde aquí.
+type Encolador interface {
+	Submit(ctx context.Context, msg delivery.SubmitMessage) error
+}
+
 // Deps son las dependencias de los backends SMTP.
 type Deps struct {
 	Cfg       config.Config
 	Logger    *slog.Logger
-	Inbound   *delivery.Inbound  // entrega de correo entrante (MX)
-	Outbound  *delivery.Outbound // encolado de correo saliente (submission)
+	Inbound   *delivery.Inbound // entrega de correo entrante (MX)
+	Outbound  Encolador         // encolado de correo saliente (submission)
 	Verifier  TokenVerifier
 	TLSConfig *tls.Config // STARTTLS / TLS implícito (nil en dev: Traefik termina)
 }

@@ -11,7 +11,7 @@
  * dedicada: NO comparte código con el BFF de auth. docs/CONVENTIONS.md §8, §9.
  */
 import type { APIRoute } from 'astro';
-import { requireSession } from '@sytue/auth/server';
+import { requireSession, respuestaSinSesion } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../server/bff.js';
 import { proxyStatus, updateProfile } from '../../../lib/admin.js';
 
@@ -26,7 +26,7 @@ function json(body: unknown, status = 200): Response {
 
 export const PATCH: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx));
-  if (guard instanceof Response) return json({ error: 'unauthenticated' }, 401);
+  if (guard instanceof Response) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => null)) as { name?: unknown } | null;
   const name = typeof body?.name === 'string' ? body.name.trim() : '';

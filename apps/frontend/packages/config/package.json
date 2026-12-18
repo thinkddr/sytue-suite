@@ -2,7 +2,7 @@
   "name": "@sytue/config",
   "version": "1.0.0",
   "private": true,
-  "description": "Sytue One \u2014 configuracion compartida del frontend: tsconfig estricto, ESLint plano (solo *.astro; el resto lo lintea oxlint), Prettier y preset Tailwind v4 que consume los tokens de branding/.",
+  "description": "Sytue One — configuracion compartida del frontend: tsconfig estricto, ESLint plano (solo *.astro; el resto lo lintea oxlint), Prettier y preset Tailwind v4 que consume los tokens de branding/.",
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
@@ -43,7 +43,7 @@
   },
   "dependencies": {
     "@sytue/i18n": "workspace:*",
-    "tailwindcss": "4.3.3"
+    "tailwindcss": "catalog:"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -53,6 +53,6 @@
     "prettier": "3.9.10",
     "prettier-plugin-astro": "catalog:",
     "prettier-plugin-tailwindcss": "0.8.1",
-    "typescript": "6.0.3"
+    "typescript": "catalog:"
   }
 }

@@ -3,6 +3,7 @@
  * servicio Go Sytue Chat). Devuelve { root, replies } ya en el shape del UI.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { chatClient } from '../../lib/chat.js';
 
@@ -10,7 +11,7 @@ export const prerender = false;
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const messageId = ctx.url.searchParams.get('messageId');
   if (!messageId) return json({ error: 'missing_messageId' }, 400);

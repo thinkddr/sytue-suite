@@ -88,13 +88,25 @@ export const is: AppCatalog<typeof en> = {
     'Nýja lykilorðið uppfyllir ekki kröfurnar. Skoðaðu listann og reyndu aftur.',
   'security.mfa.not_verified': 'Kóðinn eða lykilorðið er ekki rétt.',
   'security.mfa.already_on':
-    'Kveikt er þegar á tveggja þrepa staðfestingu. Slökktu á henni áður en þú setur hana upp aftur.',
+    'Þegar er kveikt á auðkenningarforritinu. Slökktu á því áður en þú setur það upp aftur.',
   'security.mfa.code_wrong':
     'Þessi kóði er ekki réttur. Athugaðu klukkuna í tækinu og reyndu aftur.',
   'security.mfa.no_setup': 'Engin uppsetning er í gangi. Byrjaðu aftur.',
-  'security.mfa.not_on': 'Ekki er kveikt á tveggja þrepa staðfestingu.',
-  'security.passkeys.only_factor':
-    'Þessi aðgangslykill er eina leiðin þín til að ljúka tveggja þrepa staðfestingu. Settu fyrst upp auðkenningarforrit eða slökktu á tveggja þrepa staðfestingu.',
+  'security.mfa.not_on': 'Ekki er kveikt á auðkenningarforritinu.',
+  'security.session_expired': 'Lotunni þinni er lokið. Skráðu þig inn aftur til að halda áfram.',
+  'security.passkeys.only_way_in':
+    'Reikningurinn þinn er ekki með lykilorð, svo þessi aðgangslykill er eina leiðin þín til að skrá þig inn. Bættu við öðrum aðgangslykli áður en þú fjarlægir þennan.',
+  'security.mfa.required_by_org':
+    'Fyrirtækið þitt krefst tveggja þrepa staðfestingar, svo þú þarft alltaf að hafa leið til að ljúka henni: auðkenningarforritið eða aðgangslykil.',
+  'security.passkeys.last_unlocks':
+    'Ef það er þessi lykill sem opnar dulkóðuðu gögnin þín hætta þau að opnast í tækjum þar sem þau eru ekki þegar opin.',
+  'security.passkeys.remove_last_confirm':
+    'Þú getur ekki lengur skráð þig inn með {name}. Þetta er síðasti aðgangslykillinn þinn og þú notar ekki auðkenningarforrit, svo slökkt verður á tveggja þrepa staðfestingu og lykilorðið eitt dugir aftur til að opna reikninginn.',
+  'security.mfa.passkeys_off_hint':
+    'Til að slökkva á henni skaltu fjarlægja aðgangslyklana þína hér fyrir neðan. Án þeirra dugir lykilorðið eitt aftur til að opna reikninginn.',
+  'security.mfa.disable_app_title': 'Fjarlægja auðkenningarforritið?',
+  'security.mfa.disable_warning_passkeys':
+    'Endurheimtarkóðarnir hætta að virka. Áfram verður kveikt á tveggja þrepa staðfestingu með aðgangslyklunum þínum. Fyrir aðgerðir sem biðja þig að staðfesta að þetta sért þú, eins og að eyða reikningnum, þarftu lykil sem biður um PIN-númer, fingrafar eða andlit.',
   'security.password.title': 'Lykilorð',
   'security.password.warning': 'Að breyta því skráir þig út alls staðar, líka hér.',
   'security.password.current': 'Núverandi lykilorð',
@@ -116,6 +128,8 @@ export const is: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Þessi aðgerð krefst tveggja þrepa staðfestingar. Settu hana upp hér að neðan og skráðu þig svo inn aftur.',
   'security.mfa.on': 'Kveikt. Kóða er krafist við innskráningu.',
+  'security.mfa.on_passkeys':
+    'Kveikt með aðgangslyklunum þínum. Þú getur líka sett upp auðkenningarforrit.',
   'security.mfa.enable': 'Setja upp',
   'security.mfa.scan': 'Skannaðu þetta með auðkenningarforritinu þínu.',
   'security.mfa.qr_alt': 'QR-kóði til að setja upp tveggja þrepa staðfestingu',
@@ -134,6 +148,8 @@ export const is: AppCatalog<typeof en> = {
   'security.codes.saved': 'Ég hef vistað þá',
   'security.codes.regenerate_confirm':
     'Núverandi endurheimtarkóðar hætta strax að virka, líka þeir sem þú hefur prentað út eða vistað.',
+  'security.codes.replaced':
+    'Þeir koma í stað endurheimtarkóðanna sem þú varst með: þeir fyrri virka ekki lengur, ekki heldur þeir sem þú hefur prentað út eða vistað.',
   'security.mfa.step.need': 'Áður en þú byrjar',
   'security.mfa.step.need.heading': 'Það sem þú þarft',
   'security.mfa.step.need.desc':
@@ -202,6 +218,8 @@ export const is: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Ég hef afritað það',
   'app_passwords.never_used': 'Aldrei notað',
   'app_passwords.last_used': 'Síðast notað {date}',
+  'app_passwords.reautenticar':
+    'Aðeins er hægt að búa til forritalykilorð innan fimm mínútna frá innskráningu. Skráðu þig inn aftur og reyndu aftur.',
   'profile.apple': 'Setja upp Mail og Dagatal á Apple-tækjum',
   'profile.apple.hint': 'Sækir stillingarsnið fyrir iPhone, iPad og Mac.',
   'security.passkeys.hint':
@@ -217,6 +235,9 @@ export const is: AppCatalog<typeof en> = {
     'Aðeins er hægt að bæta við eða fjarlægja aðgangslykil innan fimm mínútna frá innskráningu. Skráðu þig inn aftur og reyndu aftur.',
   'security.passkeys.sin_prf':
     'Aðgangslykli bætt við. Hann dugar til innskráningar en getur ekki opnað dulkóðuðu gögnin þín: þessi auðkenningarbúnaður eða þessi vafri styður það ekki. Bættu öðrum við; sá sem er í þessu tæki dugar yfirleitt.',
+  'security.passkeys.codes':
+    'Fyrsta aðgangslyklinum þínum fylgja endurheimtarkóðar. Ef þú týnir aðgangslyklunum þínum skaltu slá inn einn þeirra þegar Sytue ID biður þig að staðfesta að þetta sért þú. Þeir opna ekki dulkóðuðu gögnin þín.',
+  'security.passkeys.codes.continue': 'Halda áfram',
   'plan.title': 'Áskrift og geymslurými',
   'plan.loading': 'Sækir áskriftina þína…',
   'plan.free': 'Ókeypis áskrift',

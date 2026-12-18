@@ -12,9 +12,9 @@
  * correo a la bóveda y no había terminado (`RetainedOutbounds`; lo enviado, rebotado
  * o cancelado allí no llega). No se reintenta solo: lo que se puede enviar tiene
  * «Enviar», con una confirmación que dice cuándo saldrá, porque es un consentimiento
- * nuevo; lo que se estaba enviando dice que puede haber salido. Todo se puede quitar
- * de la lista sin enviarlo. Lo ya pedido, desde aquí o desde otro dispositivo, no se
- * enseña.
+ * nuevo; lo demás dice qué le pasó (no les llegó, o no se sabe). Todo se puede quitar
+ * de la lista sin enviarlo, en todos los dispositivos. Lo ya pedido, desde aquí o desde
+ * otro dispositivo, no se enseña.
  */
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -32,12 +32,18 @@ import {
 import {
   MailHttpError,
   RETAINED_ALREADY,
+  RETAINED_PENDING,
+  RETAINED_REMOVED,
+  RETAINED_REMOVED_DRAFT,
   type MotivoSaltado,
   type RetainedSend,
   type ScheduledItem,
+  type SituacionRetenido,
   type SkippedSend,
 } from '../client/mailApi.js';
 import { usePrivateMailApi } from '../client/privateMailApi.js';
+import { fusionEnCurso } from '@sytue/offline/vault';
+import { avisoDeFallo, avisoDeFusion } from '@sytue/shell/vault';
 import type { Locale } from '@sytue/i18n';
 import { useT } from '../i18n/index.js';
 import { fullDate, toLocalInput } from './utils.js';
@@ -54,19 +60,40 @@ const TEXTO_SALTADO = {
   traspaso: 'scheduled.skippedTraspaso',
   dudoso: 'scheduled.skippedDudoso',
   cancelando: 'scheduled.skippedCancelando',
+  salio: 'scheduled.skippedSalio',
   '': 'scheduled.skippedNoVale',
 } as const satisfies Record<MotivoSaltado, string>;
 
 /**
- * Qué es un envío retenido del servidor: lo que el núcleo deja preparar tiene
- * «Enviar»; lo demás (se estaba enviando o se reintentaba) puede haber salido, y se
- * dice como en «No saldrán». Lo que el servidor ya había terminado no llega: el
- * núcleo no lo lista. Antes llegaba, y cada rebote de hace años salía como «No salió.».
+ * Lo que se dice de un envío retenido que no se puede enviar, según lo que le pasó
+ * (`situation`, del núcleo). Antes todo decía «Puede que haya salido. Compruébalo en lo
+ * enviado», y en lo enviado está siempre: el servidor guarda la copia antes de
+ * encolar. De lo diferido o lo que no se llegó a intentar, la persona lo daba por
+ * enviado y a sus destinatarios no les llegó nunca. Lo que el servidor ya había
+ * terminado no llega: el núcleo no lo lista.
  */
-const estadoRetenido = (r: RetainedSend): 'enviar' | 'dudoso' => (r.eligible ? 'enviar' : 'dudoso');
+const TEXTO_RETENIDO = {
+  no_llego: 'scheduled.retainedNoLlego',
+  dudoso: 'scheduled.retainedDudoso',
+} as const satisfies Record<Exclude<SituacionRetenido, 'enviar'>, string>;
 
 /** Lo ya pedido, desde aquí o desde otro dispositivo, está arriba o ya salió. */
 const retenidoVisible = (r: RetainedSend): boolean => !r.prepared;
+
+/**
+ * Cuántos envíos piden algo a la persona, para el aviso al cargar Mail: lo que no
+ * saldrá y se puede quitar, y lo retenido que nadie pidió ni quitó y el servidor de
+ * envío confirmó, se pueda enviar o no. Lo que no les llegó también: hay que escribirlo
+ * de nuevo o quitarlo, y antes no contaba, así que de un envío diferido no se avisaba
+ * nunca. Lo que no se puede quitar y lo ya pedido no cuentan: el aviso saldría en cada
+ * carga, para siempre, sin nada que hacer.
+ */
+export function porRevisar(saltados: SkippedSend[], retenidos: RetainedSend[]): number {
+  return (
+    saltados.filter((s) => s.descartable).length +
+    retenidos.filter((r) => retenidoVisible(r) && !r.unconfirmed).length
+  );
+}
 
 /** Lo más pronto que se puede reprogramar: dentro de un minuto, como valor del
  *  `<input type="datetime-local">`. Solo lo llama el manejador que abre la edición. */
@@ -191,7 +218,14 @@ export function ScheduledModal({ locale, open, onClose }: Props): JSX.Element | 
       await cancelScheduled(id);
       setItems((prev) => prev.filter((s) => s.id !== id));
       toast.notify({ tone: 'success', title: t('scheduled.canceled') });
-    } catch {
+    } catch (e) {
+      // Con la bóveda, cancelar escribe en ella, y una fusión en curso no lo deja: no
+      // ha salido, sigue programado y se dice como la puerta. Decir «el correo ha
+      // salido» era falso, y quien quería pararlo se lo creía.
+      if (fusionEnCurso(e)) {
+        toast.notify(avisoDeFusion(locale));
+        return;
+      }
       // 409 = el worker ya lo liberó (salió). Refresca para reflejarlo.
       toast.notify({ tone: 'danger', title: t('scheduled.cancelGone') });
       setReload((n) => n + 1);
@@ -207,8 +241,10 @@ export function ScheduledModal({ locale, open, onClose }: Props): JSX.Element | 
     try {
       await discardSkippedSend(id);
       setSkipped((prev) => prev.filter((s) => s.id !== id));
-    } catch {
-      toast.notify({ tone: 'danger', title: t('scheduled.skippedDiscardError') });
+    } catch (e) {
+      toast.notify(
+        avisoDeFallo(e, locale, { tone: 'danger', title: t('scheduled.skippedDiscardError') }),
+      );
     } finally {
       setBusyId(null);
     }
@@ -223,14 +259,24 @@ export function ScheduledModal({ locale, open, onClose }: Props): JSX.Element | 
   }
 
   // Quitar uno retenido de la lista, sin enviarlo. Antes lo que no se quería enviar
-  // solo dejaba de avisar enviándolo. Si falla, se queda y se dice.
+  // solo dejaba de avisar enviándolo. Si falla, se queda y se dice. Si ya se pidió
+  // enviarlo (un «Enviar» que no llegó a confirmar, u otro dispositivo), no se quita:
+  // está arriba, donde se cancela, y se vuelven a pedir las listas para que se vea.
   async function handleDiscardRetained(id: string): Promise<void> {
     setBusyId(id);
     try {
       await discardRetained(id);
       setRetained((prev) => prev.filter((r) => r.id !== id));
-    } catch {
-      toast.notify({ tone: 'danger', title: t('scheduled.skippedDiscardError') });
+    } catch (e) {
+      if (e instanceof MailHttpError && e.code === RETAINED_ALREADY) {
+        setRetained((prev) => prev.filter((r) => r.id !== id));
+        toast.notify({ tone: 'info', title: t('scheduled.retainedDiscardStarted') });
+        setReload((n) => n + 1);
+      } else {
+        toast.notify(
+          avisoDeFallo(e, locale, { tone: 'danger', title: t('scheduled.skippedDiscardError') }),
+        );
+      }
     } finally {
       setBusyId(null);
     }
@@ -238,7 +284,12 @@ export function ScheduledModal({ locale, open, onClose }: Props): JSX.Element | 
 
   // Enviar uno retenido. Si ya se pidió (desde aquí o desde otro dispositivo), no es un
   // fallo: se dice, y la lista se vuelve a pedir al núcleo, que ya lo sabe por el
-  // servidor de envío y no lo devuelve. Si sale bien, pasa a la lista de arriba.
+  // servidor de envío y no lo devuelve. Si otro dispositivo lo quitó, se dice que no
+  // saldrá (y, si se llegó a preparar aquí, que está en Borradores). Si sale bien, pasa
+  // a la lista de arriba. Si se preparó y no se pudo confirmar, ya está pedido y se
+  // sigue intentando: se dice, y arriba se puede cancelar. Con cualquier fallo se
+  // vuelven a pedir las listas: lo que se preparó deja de estar aquí y aparece arriba,
+  // y quitarlo aquí ya no lo esconde.
   async function handleSendRetained(): Promise<void> {
     const id = confirmRetained?.item.id;
     if (!id) return;
@@ -246,16 +297,30 @@ export function ScheduledModal({ locale, open, onClose }: Props): JSX.Element | 
     try {
       await sendRetained(id);
       toast.notify({ tone: 'success', title: t('scheduled.retainedQueued') });
-      setReload((n) => n + 1);
     } catch (e) {
       if (e instanceof MailHttpError && e.code === RETAINED_ALREADY) {
         setRetained((prev) => prev.filter((r) => r.id !== id));
         toast.notify({ tone: 'info', title: t('scheduled.retainedAlready') });
-        setReload((n) => n + 1);
+      } else if (e instanceof MailHttpError && e.code === RETAINED_PENDING) {
+        setRetained((prev) => prev.filter((r) => r.id !== id));
+        toast.notify({ tone: 'warning', title: t('scheduled.retainedPending') });
+      } else if (
+        e instanceof MailHttpError &&
+        (e.code === RETAINED_REMOVED || e.code === RETAINED_REMOVED_DRAFT)
+      ) {
+        setRetained((prev) => prev.filter((r) => r.id !== id));
+        const texto =
+          e.code === RETAINED_REMOVED
+            ? 'scheduled.retainedRemoved'
+            : 'scheduled.retainedRemovedDraft';
+        toast.notify({ tone: 'warning', title: t(texto) });
       } else {
-        toast.notify({ tone: 'danger', title: t('scheduled.retainedError') });
+        toast.notify(
+          avisoDeFallo(e, locale, { tone: 'danger', title: t('scheduled.retainedError') }),
+        );
       }
     } finally {
+      setReload((n) => n + 1);
       setBusyId(null);
       setConfirmRetained(null);
     }
@@ -283,7 +348,13 @@ export function ScheduledModal({ locale, open, onClose }: Props): JSX.Element | 
       );
       setEditId(null);
       toast.notify({ tone: 'success', title: t('scheduled.timeUpdated') });
-    } catch {
+    } catch (e) {
+      // Como cancelar: con una fusión en curso no ha salido ni ha cambiado de hora. La
+      // edición sigue abierta con la hora nueva, para guardarla cuando acabe.
+      if (fusionEnCurso(e)) {
+        toast.notify(avisoDeFusion(locale));
+        return;
+      }
       toast.notify({ tone: 'danger', title: t('scheduled.rescheduleGone') });
       setReload((n) => n + 1);
     } finally {
@@ -458,7 +529,7 @@ export function ScheduledModal({ locale, open, onClose }: Props): JSX.Element | 
             <p class="sytue-meta mt-1">{t('scheduled.retainedBody')}</p>
             <ul class="divide-border border-border mt-2 flex flex-col divide-y rounded-md border">
               {retained.map((r) => {
-                const estado = estadoRetenido(r);
+                const estado = r.situation;
                 return (
                   <li
                     key={r.id}
@@ -480,7 +551,7 @@ export function ScheduledModal({ locale, open, onClose }: Props): JSX.Element | 
                           <span class="tabular-nums">{fullDate(locale, r.releaseAt)}</span>
                         </p>
                       ) : (
-                        <p class="sytue-meta mt-0.5">{t('scheduled.skippedDudoso')}</p>
+                        <p class="sytue-meta mt-0.5">{t(TEXTO_RETENIDO[estado])}</p>
                       )}
                     </div>
                     <div class="flex shrink-0 items-center gap-2 max-md:justify-end">

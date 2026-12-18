@@ -15,6 +15,7 @@
  */
 import type { APIRoute } from 'astro';
 import type { EmailAddress, OutgoingAttachment, OutgoingEmail } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { jmapClient } from '../../lib/jmap.js';
 import { direccionDeEnvio } from '../../lib/identidad.js';
@@ -46,7 +47,7 @@ interface Payload {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => ({}))) as Payload;
 
@@ -94,7 +95,7 @@ export const POST: APIRoute = async (ctx) => {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const id = ctx.url.searchParams.get('id');
   if (!id) return json({ error: 'missing_id' }, 400);
@@ -126,7 +127,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const DELETE: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const id = ctx.url.searchParams.get('id');
   if (!id) return json({ error: 'missing_id' }, 400);

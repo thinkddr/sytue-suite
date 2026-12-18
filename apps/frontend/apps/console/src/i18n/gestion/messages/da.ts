@@ -47,6 +47,40 @@ export const da: AppCatalog<typeof en> = {
   'gestion.bajas.reactivar':
     'Den er suspenderet: genaktivér den i kataloget for at give adgang igen.',
   'gestion.bajas.fallo': 'Kontoen kunne ikke gendannes',
+  'gestion.retenidas.titulo': 'Tilbageholdte apps fra personer, der er stoppet',
+  'gestion.retenidas.ayuda':
+    'Da en person flyttede en app til sin private boks, blev serverkopien af personens data i den frosset. Hvis personen ikke længere er her til at frigive den, kan du føre den tilbage til dataene på serveren. Mail frigives aldrig herfra.',
+  'gestion.retenidas.personales':
+    '{drive} og {hub} tilhører personen: de kan kun frigives her, når kontoen ikke længere kan komme tilbage.',
+  'gestion.retenidas.situacion.former_member': 'Ikke længere medlem',
+  'gestion.retenidas.situacion.deleted': 'Konto slettet',
+  'gestion.retenidas.situacion.erasing': 'Konto ved at blive slettet',
+  'gestion.retenidas.situacion.closed': 'Konto lukket',
+  'gestion.retenidas.situacion.restorable': 'Lukket, kan stadig gendannes',
+  'gestion.retenidas.situacion.unknown': 'Ukendt konto',
+  'gestion.retenidas.desde': 'frosset siden {when}',
+  'gestion.retenidas.noSoltable': 'kan ikke frigives herfra',
+  'gestion.retenidas.salio': 'Forlod organisationen {when}.',
+  'gestion.retenidas.salioAntes': 'Forlod organisationen før {date}.',
+  'gestion.retenidas.gracia':
+    'Kommer personen tilbage før {date}, er appene, som de blev efterladt. At frigive nu venter ikke på den dag og kan ikke fortrydes.',
+  'gestion.retenidas.soltar': 'Frigiv',
+  'gestion.retenidas.confirmarTitulo': 'Før apps fra {name} tilbage til serverdataene?',
+  'gestion.retenidas.confirmar':
+    'De vender tilbage til dataene på serveren, som de var, da de blev frosset: {products}. Personen får besked, hvis kontoen stadig er åben og hører til en anden organisation.',
+  'gestion.retenidas.entiendo':
+    'Jeg forstår, at det, der kun blev skrevet i boksen efter frysningen, går tabt',
+  'gestion.retenidas.resultado.released': 'Tilbage til serverdataene: {products}',
+  'gestion.retenidas.resultado.stale':
+    'Ændret siden listen blev indlæst; intet blev gjort: {products}',
+  'gestion.retenidas.resultado.not_releasable': 'Kan ikke frigives for denne konto: {products}',
+  'gestion.retenidas.resultado.merging':
+    'Organisationen er ved at blive lagt sammen; intet er frigivet. Prøv igen, når det er færdigt: {products}',
+  'gestion.retenidas.resultado.error': 'Kunne ikke frigives; prøv igen: {products}',
+  'gestion.retenidas.nada': 'Denne person har ikke længere noget tilbageholdt her',
+  'gestion.retenidas.esMiembro': 'Personen er medlem igen: kun personen selv kan frigive sine apps',
+  'gestion.retenidas.fallo':
+    'Frigivelsen blev ikke fuldført: se listen for at se, hvad der stadig er tilbageholdt.',
   'gestion.directorio.exportar': 'Eksportér CSV',
   'gestion.dispositivos.buscar': 'Søg person, enhed eller IP',
   'gestion.dispositivos.confianza': 'Filtrér efter tillid',
@@ -81,6 +115,8 @@ export const da: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'kontoen er lukket',
   'gestion.lote.codigo.last_owner': 'er organisationens sidste ejer',
   'gestion.lote.codigo.last_admin': 'er organisationens sidste administrator',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'Rooms bekræftede det ikke; intet er ændret, prøv igen, når Rooms er tilbage',
   'gestion.lote.codigo.error': 'uventet fejl; prøv igen',
   'gestion.lote.seleccionarVisibles': 'Vælg alle synlige ({count})',
   'gestion.lote.recortado':

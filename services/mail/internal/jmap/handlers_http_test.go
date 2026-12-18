@@ -568,10 +568,13 @@ type fakeOutbound struct {
 	schedErr    error
 	lastRelease time.Time
 	lastHold    string
+	// lastCtx es el contexto con el que llegó el último envío: lo que la cola lee
+	// de él (los claims, para apuntar el idioma) solo se ve aquí.
+	lastCtx context.Context
 }
 
-func (o *fakeOutbound) SubmitRaw(_ context.Context, from string, rcpts []string, raw []byte) error {
-	o.lastFrom, o.lastRcpts, o.lastRawLen, o.lastRaw = from, rcpts, len(raw), raw
+func (o *fakeOutbound) SubmitRaw(ctx context.Context, from string, rcpts []string, raw []byte) error {
+	o.lastFrom, o.lastRcpts, o.lastRawLen, o.lastRaw, o.lastCtx = from, rcpts, len(raw), raw, ctx
 	return o.err
 }
 

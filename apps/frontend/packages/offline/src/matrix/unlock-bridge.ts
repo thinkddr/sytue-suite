@@ -60,9 +60,26 @@ const handoffKeyShape = /^[A-Za-z0-9_-]{87}$/;
 let handoff: string | null = null;
 let handoffKey = '';
 
+/*
+ * «SEGUIR SIN DESBLOQUEAR» (D4). Cuando la persona elige entrar en la app sin abrir sus
+ * datos cifrados —el aviso del relevo, o el alta de una passkey sin PRF—, Sytue ID
+ * vuelve con `#sytue_unlock_skip=1` en el fragmento (entregarCodigo y relevoPage en
+ * services/id/internal/http/desbloqueo.go). La puerta lo lee para no volver sola a
+ * Sytue ID (PqVaultGate, `autoSignIn`): sin la marca, pasados los minutos de su
+ * ventana, la app mandaba otra vez al inicio de sesión y al mismo aviso, en bucle.
+ *
+ * Una clave PROPIA y no un valor de `sytue_unlock`: «skip» cuadra con `handoffShape`,
+ * y una versión de esta página que no conociera la marca la habría tomado por la
+ * entrega sellada y se la habría pasado a su puente. Con otra clave, esa versión la
+ * ignora.
+ */
+const skipParam = 'sytue_unlock_skip';
+let skipped = false;
+
 /**
  * Takes the sealed return of a Sytue ID sign-in out of this page's address, so that
  * nothing (history, a copied link) keeps it. Runs once when this module loads.
+ * Also takes the mark of a return without unlocking (`sytue_unlock_skip`).
  */
 export function takeHandoff(
   loc: Pick<Location, 'hash' | 'pathname' | 'search'> | undefined = typeof location !== 'undefined'
@@ -75,9 +92,12 @@ export function takeHandoff(
   if (!loc?.hash) return;
   const params = new URLSearchParams(loc.hash.slice(1));
   const blob = params.get('sytue_unlock');
-  if (!blob) return;
-  if (handoffShape.test(blob)) handoff = blob;
+  const skip = params.get(skipParam);
+  if (!blob && skip === null) return;
+  if (blob && handoffShape.test(blob)) handoff = blob;
+  if (skip === '1') skipped = true;
   params.delete('sytue_unlock');
+  params.delete(skipParam);
   const rest = params.toString();
   try {
     hist?.replaceState(hist.state, '', loc.pathname + loc.search + (rest ? '#' + rest : ''));
@@ -86,6 +106,16 @@ export function takeHandoff(
   }
 }
 takeHandoff();
+
+/**
+ * Si esta página llegó de Sytue ID con la persona eligiendo seguir sin desbloquear.
+ * Una sola lectura: quien la toma (la puerta) la guarda para su pestaña y su producto.
+ */
+export function takeUnlockSkip(): boolean {
+  const value = skipped;
+  skipped = false;
+  return value;
+}
 
 /** The bridge's one-time public key for the next sign-in, if it asked for one. */
 export function bridgeHandoffKey(): string {

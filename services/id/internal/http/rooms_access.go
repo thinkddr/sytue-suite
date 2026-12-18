@@ -36,8 +36,8 @@ func RoomsAccessGuard(baseURL, secret string) (store.ExternalAccessGuard, error)
 		Timeout:       10 * time.Second,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	call := func(ctx context.Context, path string, body any) error {
-		b, err := json.Marshal(body)
+	call := func(ctx context.Context, path string, change store.MatrixAccessChange) error {
+		b, err := json.Marshal(change)
 		if err != nil {
 			return err
 		}
@@ -47,6 +47,12 @@ func RoomsAccessGuard(baseURL, secret string) (store.ExternalAccessGuard, error)
 		}
 		req.Header.Set("Authorization", "Bearer "+secret)
 		req.Header.Set("Content-Type", "application/json")
+		// Una revocación que espera la respuesta para decidir lo dice, para que
+		// Rooms deshaga lo que marcó si Synapse falla: aquí no va a cambiar nada y
+		// se compensa. Lo que entrega el outbox nunca la lleva (store.MatrixAccessChange).
+		if change.Sincrona {
+			httpx.MarcarOrdenSincrona(req)
+		}
 		// Los dos fallos llevan store.ErrRoomsNoContesta, para que quien responde
 		// diga la causa, y lo que pasó, para el registro y el last_error del
 		// outbox: no es lo mismo un Rooms caído que un 409 que no se va a arreglar
@@ -73,8 +79,10 @@ func RoomsAccessGuard(baseURL, secret string) (store.ExternalAccessGuard, error)
 }
 
 // RepartidorMatrix es el repartidor del outbox de Sytue ID que entrega a Rooms
-// los cambios de acceso a Matrix: las activaciones y las revocaciones que una
-// baja pedida por la persona dejó sin confirmar (store.revocarCuentaSinEsperar),
+// los cambios de acceso a Matrix: las activaciones, las revocaciones que una
+// baja pedida por la persona dejó sin confirmar (store.revocarCuentaSinEsperar)
+// y las retiradas de los miembros de una organización que se eliminó sin esperar
+// porque su retirada ya se había confirmado (store.encolarRetiradaDeOrganizacion),
 // con el mismo guardián que las manda en el momento. Vive aquí y no en cmd/id
 // para que las pruebas recorran el cableado de verdad, y no uno hecho a mano.
 func RepartidorMatrix(pool *pg.Pool, guard store.ExternalAccessGuard) *events.Dispatcher {

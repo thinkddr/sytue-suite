@@ -47,6 +47,21 @@ func sembrarCapturaSoltada(t *testing.T, admin *pg.Pool, tenant, owner string) {
 	}
 }
 
+// sembrarFuenteCongelada deja una fuente de Notes viva: la fila de estado congelada
+// con su época y dos capturas de esa misma época, que es lo que sirven los lectores.
+func sembrarFuenteCongelada(t *testing.T, admin *pg.Pool, tenant, owner string) {
+	t.Helper()
+	ctx := t.Context()
+	epoca := uuid.New()
+	if _, err := admin.Exec(ctx, `INSERT INTO notes_private_storage_states(tenant,owner_sub,mode,epoch,started_at) VALUES($1,$2,'frozen',$3,now())`, tenant, owner, epoca); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctx, `INSERT INTO notes_private_storage_snapshot(tenant,owner_sub,epoch,kind,id,payload)
+	    SELECT $1,$2,$3,v.kind,v.id,'\x7b7d'::bytea FROM (VALUES('notebook','b1'),('note','n1')) v(kind,id)`, tenant, owner, epoca); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // cuadernoSinCifrar crea un cuaderno corriente de Notes. Va dentro de una
 // transacción marcada con el contrato de escritura de Notes (0017): sin la marca, el
 // disparador ALWAYS lo rechaza con 55000 también al rol sin RLS, y la prueba moría
@@ -80,6 +95,9 @@ func bloqueosDe(t *testing.T, err error) []pg.ScopeBoundBlocker {
 	return bound.Blockers
 }
 
+// Sin la admisión del origen cerrada (MoveService sin el runner que la cierra), la
+// base no autoriza la purga y la captura muerta bloquea como antes de la tanda 2:
+// en la duda no se borra. Con la admisión cerrada, lo_muerto_integration_test.go.
 func TestCapturaSoltadaDelOrigenBloqueaNotesAntesDeMover(t *testing.T) {
 	h := pgtest.New(t, notesdb.Migrations, notesdb.MigrationsDir)
 	ctx := t.Context()
@@ -296,12 +314,15 @@ func TestPreflightNoDejaEmpezarUnaFusionQueNotesDejariaAMedias(t *testing.T) {
 	          ($3,'restaurable@example.test','restaurable','deleted',NULL,now(),NULL)`, viva, ida, restaurable); err != nil {
 		t.Fatal(err)
 	}
+	// Fuentes vivas: desde la tanda 2 las de una época soltada ya no bloquean
+	// (lo_muerto_integration_test.go), así que lo que deja la fusión a medias es lo
+	// que alguien todavía usa.
 	notes := services["notes"].PoolSinRLS(t)
-	sembrarCapturaSoltada(t, notes, origen, viva)
-	sembrarCapturaSoltada(t, notes, origen, ida)
-	sembrarCapturaSoltada(t, notes, origen, restaurable)
+	sembrarFuenteCongelada(t, notes, origen, viva)
+	sembrarFuenteCongelada(t, notes, origen, ida)
+	sembrarFuenteCongelada(t, notes, origen, restaurable)
 	// Un `sub` que no es un id de cuenta: no es una cuenta que se haya ido.
-	sembrarCapturaSoltada(t, notes, origen, "email:externa@example.test")
+	sembrarFuenteCongelada(t, notes, origen, "email:externa@example.test")
 
 	err := Preflight(ctx, identity.AppDSN, origen, destino)
 	if err == nil {
@@ -316,7 +337,7 @@ func TestPreflightNoDejaEmpezarUnaFusionQueNotesDejariaAMedias(t *testing.T) {
 			}
 			movidos = append(movidos, service)
 		}
-		t.Fatal("Preflight dejó empezar una fusión con capturas retenidas del origen")
+		t.Fatal("Preflight dejó empezar una fusión con fuentes vivas del origen")
 	}
 	var bloqueada *PreflightError
 	if !errors.Is(err, pg.ErrScopeBoundMerge) || !errors.As(err, &bloqueada) {
@@ -327,13 +348,21 @@ func TestPreflightNoDejaEmpezarUnaFusionQueNotesDejariaAMedias(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if informe.OK || len(informe.Problems) != 0 || len(informe.Blockers) != 1 {
+	if informe.OK || len(informe.Problems) != 0 || len(informe.Blockers) != 2 || len(informe.Dead) != 0 {
 		t.Fatalf("informe inesperado: %+v", informe)
 	}
-	b := informe.Blockers[0]
-	if b.Service != "notes" || b.Org != "source" || b.Kind != TipoCopia || b.People != 4 || b.Rows != 8 ||
+	i := slices.IndexFunc(informe.Blockers, func(b Bloqueo) bool { return b.Kind == TipoCopia })
+	if i < 0 {
+		t.Fatalf("sin la línea de las copias: %+v", informe.Blockers)
+	}
+	b := informe.Blockers[i]
+	if b.Service != "notes" || b.Org != "source" || b.People != 4 || b.Rows != 8 ||
 		b.Gone != 1 || b.Restorable != 1 || b.External != 1 {
 		t.Fatalf("bloqueo inesperado: %+v", b)
+	}
+	f := informe.Blockers[1-i]
+	if f.Kind != TipoFuente || f.Org != "source" || f.People != 4 || f.Rows != 4 || !f.Releasable {
+		t.Fatalf("la fuente congelada: %+v", f)
 	}
 	for service, h := range services {
 		if service == "notes" {

@@ -5,22 +5,31 @@ export {
   pqVaultUnavailable,
   PqVaultDisabledError,
   fetchPqVaultBootstrap,
+  parsePqVaultExpect,
   readPqVaultCopy,
   cancelPqVaultCopy,
   type PqVaultBootstrap,
   type PqVaultCopyMarker,
   type PqVaultCopyOptions,
   type PqVaultExpect,
+  type PqVaultRelease,
   type PqVaultBridgePort,
   type PqVaultOpenOptions,
   type PqVaultReason,
   type PqVaultStateResponse,
 } from './pq-vault.js';
-export { falloAjenoALoGuardado, vaciarArreglaDrive, vaultFailureCode } from './failure-code.js';
+export {
+  falloAjenoALoGuardado,
+  fusionEnCurso,
+  rechazoDelServidor,
+  vaciarArreglaDrive,
+  vaultFailureCode,
+} from './failure-code.js';
 export {
   pqVaultProfile,
   bridgeHandoffKey,
   takeHandoff,
+  takeUnlockSkip,
   unwrapVaultInBridge,
   wrapVaultInBridge,
   type PqVaultSecret,

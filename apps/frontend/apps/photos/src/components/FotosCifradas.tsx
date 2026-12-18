@@ -29,8 +29,10 @@ import {
   useToast,
   withBase,
 } from '@sytue/ui';
+import { rutaDeLogin } from '@sytue/auth/client';
 import { formatDateTime, translate, type Locale } from '@sytue/i18n';
 import { bridgeHandoffKey } from '@sytue/offline/vault';
+import { avisoDeFallo } from '@sytue/shell/vault';
 import {
   abrirDriveCifrado,
   AperturaDriveCifrado,
@@ -266,16 +268,18 @@ export function useGaleriaCifrada(cifrado: DriveCifradoVivo) {
 
 export type GaleriaCifradaViva = ReturnType<typeof useGaleriaCifrada>;
 
-/** Volver a entrar para desbloquear la bóveda, con la vuelta del puente si la hay. */
+/**
+ * Volver a entrar para desbloquear la bóveda, con la vuelta del puente si la hay. La
+ * ruta la escribe `rutaDeLogin`, como en la puerta de la bóveda: esta era una copia a
+ * mano de aquella que la guardia de @sytue/auth no veía. El prefijo sigue siendo el de
+ * `withBase`, que es el que ya tenía.
+ */
 function urlDeEntrar(): string {
-  const params = new URLSearchParams({
-    unlock: '1',
-    returnTo: window.location.pathname + window.location.search,
+  const ruta = rutaDeLogin(window.location.pathname + window.location.search, {
+    desbloquear: true,
+    clavePuente: bridgeHandoffKey(),
   });
-  const clave = bridgeHandoffKey();
-  if (clave) params.set('key', clave);
-  // `withBase(` junto a `/auth/login`, sin alias: lo busca el gate de packages/auth.
-  return withBase(import.meta.env.BASE_URL, `/auth/login?${params.toString()}`);
+  return withBase(import.meta.env.BASE_URL, ruta);
 }
 
 export function MotivoDeDriveCifrado({
@@ -288,14 +292,21 @@ export function MotivoDeDriveCifrado({
   alReintentar: () => void;
 }): JSX.Element {
   const t = useT(locale);
+  // Una fusión de la organización no es un fallo: se dice como la puerta, sin alerta,
+  // y «Reintentar» sirve cuando acabe.
   return (
-    <div class="flex flex-wrap items-center gap-2 text-sm" role="alert">
+    <div
+      class="flex flex-wrap items-center gap-2 text-sm"
+      role={motivo === 'fusion' ? 'status' : 'alert'}
+    >
       <span class="text-text-muted">
         {motivo === 'entrar'
           ? t('gallery.uploadVaultSignIn')
           : motivo === 'pendiente'
             ? t('gallery.uploadVaultNotReady')
-            : t('gallery.encrypted.failed')}
+            : motivo === 'fusion'
+              ? translate(locale, 'vault.releaseMerging')
+              : t('gallery.encrypted.failed')}
       </span>
       {motivo === 'entrar' ? (
         <Button size="sm" onClick={() => window.location.assign(urlDeEntrar())}>
@@ -450,25 +461,33 @@ export function MiniaturaCifrada({
 export function useAccionesCifradas(viva: GaleriaCifradaViva, locale: Locale) {
   const t = useT(locale);
   const toast = useToast();
+  // Favorita y álbumes escriben en la bóveda, y una fusión de la organización no lo
+  // deja hasta que acabe: eso se dice como la puerta, sin rojo (`avisoDeFallo`).
   const fallo = useCallback(
-    () => toast.notify({ tone: 'danger', title: t('gallery.encrypted.actionFailed') }),
-    [toast, t],
+    (error: unknown) =>
+      toast.notify(
+        avisoDeFallo(error, locale, {
+          tone: 'danger',
+          title: t('gallery.encrypted.actionFailed'),
+        }),
+      ),
+    [toast, t, locale],
   );
   return {
     favorita: async (foto: FotoDeGaleria, valor: boolean) => {
       if (!viva.galeria) return;
       try {
         viva.cambiar(foto, await viva.galeria.marcarFavorita(foto, valor));
-      } catch {
-        fallo();
+      } catch (error) {
+        fallo(error);
       }
     },
     album: async (foto: FotoDeGaleria, album: string, dentro: boolean) => {
       if (!viva.galeria) return;
       try {
         viva.cambiar(foto, await viva.galeria.ponerEnAlbum(foto, album, dentro));
-      } catch {
-        fallo();
+      } catch (error) {
+        fallo(error);
       }
     },
     crearAlbum: async (titulo: string): Promise<AlbumCifrado | null> => {
@@ -477,8 +496,8 @@ export function useAccionesCifradas(viva: GaleriaCifradaViva, locale: Locale) {
         const album = await viva.galeria.crearAlbum(titulo);
         viva.anyadirAlbum(album);
         return album;
-      } catch {
-        fallo();
+      } catch (error) {
+        fallo(error);
         return null;
       }
     },
@@ -554,8 +573,12 @@ export function VisorCifrado({
             setOriginal(null);
             setEditando(false);
             toast.notify({ tone: 'success', title: t('gallery.encrypted.saved') });
-          } catch {
-            toast.notify({ tone: 'danger', title: t('editor.saveFailed') });
+          } catch (error) {
+            // El editor sigue abierto con la edición: con una fusión en curso se
+            // guarda cuando acabe, y se dice como la puerta.
+            toast.notify(
+              avisoDeFallo(error, locale, { tone: 'danger', title: t('editor.saveFailed') }),
+            );
           }
         }}
       />

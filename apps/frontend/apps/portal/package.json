@@ -12,7 +12,7 @@
     "start": "bun ./dist/server/entry.mjs",
     "astro": "astro",
     "test": "bun test",
-    "typecheck": "astro check"
+    "typecheck": "astro sync && tsc -p tsconfig.json --noEmit --runExternalCode"
   },
   "dependencies": {
     "@sytue/api-clients": "workspace:*",
@@ -24,14 +24,14 @@
     "@astrojs/node": "catalog:",
     "@astrojs/preact": "catalog:",
     "astro": "catalog:",
-    "preact": "10.29.8"
+    "preact": "catalog:"
   },
   "devDependencies": {
-    "@astrojs/check": "catalog:",
-    "@happy-dom/global-registrator": "21.0.4",
-    "@tailwindcss/vite": "4.3.3",
+    "@astrojs/ts-content-mapper": "catalog:",
+    "@happy-dom/global-registrator": "catalog:",
+    "@tailwindcss/vite": "catalog:",
     "@types/node": "catalog:",
-    "tailwindcss": "4.3.3",
-    "typescript": "6.0.3"
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:"
   }
 }

@@ -23,7 +23,7 @@
  */
 import type { APIRoute } from 'astro';
 import { getApiSession } from '../../lib/session.js';
-import { serverEnv } from '@sytue/auth/server';
+import { serverEnv, respuestaSinSesion } from '@sytue/auth/server';
 import { HttpError } from '@sytue/api-clients';
 import { codigoFuenteRetenida, esFuenteRetenida } from '@sytue/config/matrix';
 import {
@@ -47,7 +47,7 @@ interface RawContact {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ contacts: [] }, 401);
+  if (!session) return respuestaSinSesion();
 
   const email = ctx.url.searchParams.get('email');
   if (email !== null) {
@@ -95,7 +95,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   let cuerpo: { name?: unknown; email?: unknown };
   try {

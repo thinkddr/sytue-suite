@@ -11,6 +11,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../server/rechazo-de-la-guarda.js';
 import { createTenant, loadTenantsPage, proxyStatus } from '../../../lib/admin.js';
 
 export const prerender = false;
@@ -22,13 +23,9 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function guardStatus(s: number): Response {
-  return json({ error: s === 403 ? 'forbidden' : 'unauthenticated' }, s === 403 ? 403 : 401);
-}
-
 export const GET: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx), { roles: ['admin', 'owner'] });
-  if (guard instanceof Response) return guardStatus(guard.status);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const cursor = ctx.url.searchParams.get('cursor') ?? undefined;
   const { data } = await loadTenantsPage(guard.session, cursor ? { cursor } : {});
   return json(data);
@@ -36,7 +33,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const guard = await requireSession(getBff(), toBffContext(ctx), { roles: ['admin', 'owner'] });
-  if (guard instanceof Response) return guardStatus(guard.status);
+  if (guard instanceof Response) return rechazoDeLaGuarda(guard);
   const body = (await ctx.request.json().catch(() => null)) as {
     slug?: unknown;
     name?: unknown;

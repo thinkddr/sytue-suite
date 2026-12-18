@@ -6,6 +6,7 @@ package cifrado
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,7 +15,9 @@ import (
 	"fyne.io/fyne/v2/container"
 	fynetest "fyne.io/fyne/v2/test"
 
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 type bancoRetenida struct {
@@ -172,6 +175,45 @@ func TestFuenteRetenidaSoltarPideConfirmarYAvisaDelFallo(t *testing.T) {
 	b.esperar()
 	if n := llamadas.Load(); n != 2 {
 		t.Fatalf("el segundo intento no salió (%d)", n)
+	}
+}
+
+// Si una fusión tiene cerrada la organización (api.ErrFusionEnCurso), no se soltó nada
+// y no es culpa de nadie: lo dice con vault.releaseMerging en el tono de un aviso, no
+// con vault.releaseFailed en rojo, y no repite solo; el botón queda para cuando acabe.
+//
+// VISTO EN ROJO (2026-12-13): sin distinguirla, «no dice que se está fusionando»
+// (decía vault.releaseFailed con la tinta de danger-text); y con el texto bueno en
+// danger-text, «la fusión sale en el tono de un error».
+func TestFuenteRetenidaDuranteUnaFusionLoDiceSinError(t *testing.T) {
+	var llamadas atomic.Int32
+	b := nuevaBancoRetenida(t, FuenteRetenidaConfig{Modo: "frozen", Soltar: func(context.Context) error {
+		llamadas.Add(1)
+		return fmt.Errorf("soltar: %w", api.ErrFusionEnCurso)
+	}})
+	casilla, boton, _ := b.partes()
+	fynetest.Tap(casilla)
+	fynetest.Tap(boton)
+	b.esperar()
+	casilla, boton, aviso := b.partes()
+	if aviso == nil || aviso.Texto != "vault.releaseMerging" {
+		t.Fatalf("no dice que se está fusionando: %#v", aviso)
+	}
+	variante := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	if aviso.Tinta != tema.Color("text-muted", variante) {
+		t.Fatal("la fusión sale en el tono de un error")
+	}
+	if boton.Inerte || !casilla.Marcada {
+		t.Fatal("no deja volver a intentarlo cuando acabe")
+	}
+	select {
+	case f := <-b.ui:
+		f()
+		t.Fatal("repitió solo")
+	case <-time.After(50 * time.Millisecond):
+	}
+	if n := llamadas.Load(); n != 1 {
+		t.Fatalf("%d peticiones por un clic", n)
 	}
 }
 

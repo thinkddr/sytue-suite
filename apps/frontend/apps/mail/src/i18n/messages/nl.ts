@@ -516,7 +516,16 @@ export const nl: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Datum en tijd',
   'compose.scheduleFuture': 'Kies een datum en tijd in de toekomst',
   'compose.scheduled': 'Verzending gepland',
+  'compose.sendAfterMerge':
+    'De organisatie wordt samengevoegd. Verzenden is aangevraagd en het bericht gaat weg zodra het samenvoegen klaar is. Dit apparaat blijft het proberen zolang je mail open is.',
+  'compose.scheduleAfterMerge':
+    'De organisatie wordt samengevoegd. Verzenden op dat tijdstip is aangevraagd en wordt ingepland zodra het samenvoegen klaar is. Dit apparaat blijft het proberen zolang je mail open is.',
   'compose.scheduleFailed': 'De verzending kon niet worden gepland',
+  'compose.sendUnconfirmed': 'Het verzenden kon niet worden bevestigd',
+  'compose.sendUnconfirmedBody':
+    'Het bericht is misschien al verzonden. Als je het opnieuw probeert, wordt het niet twee keer verzonden.',
+  'compose.scheduleUnconfirmedBody':
+    'Het verzenden is misschien al ingepland. Als je het opnieuw probeert, wordt het niet twee keer ingepland.',
   'editor.toolbar': 'Opmaak van het bericht',
   'editor.rule': 'Horizontale lijn',
   'editor.image': 'Afbeelding invoegen',
@@ -644,6 +653,8 @@ export const nl: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Wordt geannuleerd: vanaf hier wordt het niet verzonden, en het wordt geannuleerd zodra de verzendserver reageert.',
   'scheduled.skippedNoVale': 'Kan niet van hieruit worden verzonden.',
+  'scheduled.skippedSalio':
+    'Het is verzonden voordat het kon worden geannuleerd. Je hoeft het niet opnieuw te schrijven.',
   'scheduled.skippedDiscard': 'Uit de lijst verwijderen',
   'scheduled.skippedDiscardError':
     'Kon niet uit de lijst worden verwijderd. Probeer het later opnieuw.',
@@ -659,6 +670,18 @@ export const nl: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'Verzenden is al aangevraagd, hier of op een ander apparaat, en kan niet opnieuw worden aangevraagd.',
   'scheduled.retainedError': 'Verzenden is niet gelukt. Probeer het later opnieuw.',
+  'scheduled.retainedNoLlego':
+    'Het is niet bij de ontvangers aangekomen, ook al staat het bij Verzonden, en het wordt niet opnieuw geprobeerd. Is het nog nodig, schrijf het dan opnieuw.',
+  'scheduled.retainedDudoso':
+    'Niet bekend is of het is aangekomen: dat het bij Verzonden staat, betekent niet dat het is verstuurd. Vraag het zo nodig na voordat je het opnieuw schrijft.',
+  'scheduled.retainedDiscardStarted':
+    'Verzenden is al aangevraagd, dus het kan niet worden verwijderd. Staat het nog in de lijst hierboven, annuleer het daar.',
+  'scheduled.retainedPending':
+    'Verzenden is aangevraagd, maar kon nog niet worden bevestigd. Dit apparaat blijft het proberen zolang je mail open is. Je ziet het in de lijst hierboven, waar je het kunt annuleren.',
+  'scheduled.retainedRemoved':
+    'Het is op een ander apparaat verwijderd of geannuleerd en wordt niet verzonden. Is het nog nodig, schrijf het dan opnieuw.',
+  'scheduled.retainedRemovedDraft':
+    'Het is op een ander apparaat verwijderd of geannuleerd en wordt niet verzonden. Het staat in Concepten, voor het geval je het nog nodig hebt.',
   'labels.title': 'Labels',
   'labels.whatTitle': 'Wat een label is',
   'labels.whatBody':

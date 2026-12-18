@@ -121,6 +121,7 @@ import { Marco, PAGINA } from './Marco.js';
 import { ContadorVisor, EscenarioVisor } from './EscenarioVisor.js';
 import type { SytueUser } from '@sytue/auth';
 import { MatrixStorageGate } from '@sytue/shell/vault';
+import { avisoDeEspera } from '../lib/aviso-de-espera.js';
 
 interface Props {
   locale: Locale;
@@ -147,7 +148,6 @@ export const PhotosApp = conAvisos(function PhotosAppWithGate(props: Props): JSX
       tenant={props.user.tenant}
       locale={props.locale}
       product="photos"
-      deviceName="Sytue Photos · Web"
     >
       <Galeria {...props} />
     </MatrixStorageGate>
@@ -623,6 +623,12 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
         title: t('gallery.uploadedEncrypted', { count: resultado.cifradas.length }),
       });
     }
+    // Una fusión de la organización no deja escribir en la bóveda hasta que acabe: no
+    // es un fallo de esas fotos, se dice como la puerta, con las que no se subieron
+    // para volver a subir esas cuando acabe. Lo que falló antes de la fusión, si algo,
+    // se dice abajo como siempre.
+    if (resultado.motivoCifrado === 'fusion')
+      toast.notify(avisoDeEspera(resultado.enEspera, locale, t));
     // Con la bóveda que no abre, el motivo dice qué hacer; el fallo genérico no.
     if (resultado.motivoCifrado === 'entrar' || resultado.motivoCifrado === 'pendiente') {
       toast.notify({

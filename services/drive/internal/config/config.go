@@ -171,6 +171,14 @@ type Config struct {
 	// TrashGCInterval es el periodo del worker de auto-purga de papelera. <= 0
 	// desactiva el worker.
 	TrashGCInterval time.Duration
+
+	// CapturaSinCompartido (PRIVATE_STORAGE_SKIP_SHARED) enciende la fase 2 de la
+	// decisión D7 (ADR 0091): quien empieza la bóveda desde entonces no congela en
+	// ella lo que comparte ni lo que le comparten, que sigue solo en el servidor y
+	// sale en «Lo que sigue en el servidor». APAGADO por defecto: se enciende cuando
+	// todas las apps que se usan tengan esa vista, para que nadie vea desaparecer lo
+	// que comparte. Solo cambia las capturas nuevas; las ya hechas no se tocan.
+	CapturaSinCompartido bool
 }
 
 // Load construye la configuración leyendo el entorno. Devuelve todos los
@@ -255,6 +263,8 @@ func Load() (Config, error) {
 		// el lote por ciclo acota el trabajo.
 		TrashRetention:  l.GetDurationDefault("TRASH_RETENTION", 30*24*time.Hour),
 		TrashGCInterval: l.GetDurationDefault("TRASH_GC_INTERVAL", time.Hour),
+
+		CapturaSinCompartido: l.GetBoolDefault("PRIVATE_STORAGE_SKIP_SHARED", false),
 	}
 
 	cfg.CastInternalSecret = l.SecretoOpcional(base.Env, "CAST_INTERNAL_SECRET", DevCastInternalSecret)

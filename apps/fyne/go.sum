@@ -88,6 +88,8 @@ github.com/fsnotify/fsnotify v1.10.1 h1:b0/UzAf9yR5rhf3RPm9gf3ehBPpf0oZKIjtpKrx5
 github.com/fsnotify/fsnotify v1.10.1/go.mod h1:TLheqan6HD6GBK6PrDWyDPBaEV8LspOxvPSjC+bVfgo=
 github.com/fyne-io/gl-js v0.2.1-0.20260315212741-029c47fd27e8 h1:0kdPD/GEntpWmZEK5Zu/xE6Tr37jYCVDf9QP8lA/QK8=
 github.com/fyne-io/gl-js v0.2.1-0.20260315212741-029c47fd27e8/go.mod h1:ZcepK8vmOYLu96JoxbCKJy2ybr+g1pTnaBDdl7c3ajI=
+github.com/fyne-io/gl-js v0.2.1-0.20261121122654-840fe93a293a h1:uruotqSpCeKY0Ylfx0cci56t3dvpEB0hdvJqBL6HW2Y=
+github.com/fyne-io/gl-js v0.2.1-0.20261121122654-840fe93a293a/go.mod h1:ZcepK8vmOYLu96JoxbCKJy2ybr+g1pTnaBDdl7c3ajI=
 github.com/fyne-io/glfw-js v0.4.0 h1:I9hREBeFyI10cNIqbMKYb1PRidyPDgwob8o2la9SfQo=
 github.com/fyne-io/glfw-js v0.4.0/go.mod h1:SDchsFZh4n7nVuBoiowOhOgIBdz+qUQVeC1w9fe2yVU=
 github.com/fyne-io/image v0.1.1 h1:WH0z4H7qfvNUw5l4p3bC1q70sa5+YWVt6HCj7y4VNyA=
@@ -265,8 +267,8 @@ github.com/tetratelabs/wazero v1.12.0 h1:DuWcpNu/FzgEXgGBDp8J1Spc+CWOvvtvVyjKlaZ
 github.com/tetratelabs/wazero v1.12.0/go.mod h1:LvKtzl2RqO4gyF27BiXU+nKAjcV8f38U+kP/q2vgxh0=
 github.com/thesyncim/govpx v0.0.0-20260716224042-691cd0512c48 h1:FksWpQxtBteDfzvInJoEo8ZkiNgZnKU1VCVt124GIbI=
 github.com/thesyncim/govpx v0.0.0-20260716224042-691cd0512c48/go.mod h1:NtVLM5omlmx4IstMc/Rx+YsHQ4sAVq3VQ25wnMl43L4=
-github.com/thinkddr/fyne/v2 v2.8.2-sytue.10 h1:J0et0cIs88Zd4ttYAd4yzWx/LPGAVUNMP5uI1YR2w8E=
-github.com/thinkddr/fyne/v2 v2.8.2-sytue.10/go.mod h1:Woh/rEARztuuoGHPKmK+iXvUOxbombOxvP3AbQVcMB0=
+github.com/thinkddr/fyne/v2 v2.8.5-sytue.1 h1:h4yphq8dveYdGUSC8G5WX+tRf/CRa5g2g3b0p6Ynl1o=
+github.com/thinkddr/fyne/v2 v2.8.5-sytue.1/go.mod h1:3xZfI96Y23/x7h7BkBq0H5uj/EWslapFEPdV+jBds/c=
 github.com/thinkddr/glfw/v3.4/glfw v0.1.0-sytue.4 h1:rnI0FqcdfXNP6BalG4Uki79mdUWTIzJ+St7LeSfjsn8=
 github.com/thinkddr/glfw/v3.4/glfw v0.1.0-sytue.4/go.mod h1:T5Dn0JwIJOX1euPZ/iT4tq6nFYtmukjcYa7937HuYK8=
 github.com/thinkddr/typesetting v0.3.5-sytue.1 h1:dtqy6maR+LRqhYCRqjySd1RpTI6MJ10axa1opsq6bp8=

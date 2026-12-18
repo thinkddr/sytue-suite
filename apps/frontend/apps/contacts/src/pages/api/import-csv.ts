@@ -10,6 +10,7 @@
  * CSV desproporcionado (defensa en profundidad). El token nunca llega al cliente.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { resolveAddressBookId } from '../../lib/rest.js';
 import { CONTACTS_BASE_URL } from '../../lib/carddav.js';
@@ -21,7 +22,7 @@ const MAX_CSV_BYTES = 5 << 20;
 
 export const POST: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const body = (await ctx.request.json().catch(() => ({}))) as {
     addressBookUrl?: string;

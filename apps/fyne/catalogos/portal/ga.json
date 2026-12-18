@@ -176,6 +176,8 @@
   "devices.platform.thunderbird.body": "Cumraíonn sé é féin ó do sheoladh amháin; cuirtear an féilire agus na teagmhálaithe leis ina dhiaidh sin.",
   "devices.platform.thunderbird.note": "Windows, Mac nó Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Logáil isteach arís",
+  "devices.reauth.body": "Cruthaíonn sé seo pasfhocal aipe nua, agus ní féidir é sin a dhéanamh ach laistigh de chúig nóiméad ón logáil isteach. Logáil isteach arís agus bain triail eile as.",
   "devices.retry": "Bain triail eile as",
   "devices.step1.description": "Roghnaigh ceann amháin. Má tá níos mó ná ceann amháin agat, déan an draoi arís do gach ceann.",
   "devices.step1.heading": "Cá háit ar mhaith leat do chuntas Sytue?",

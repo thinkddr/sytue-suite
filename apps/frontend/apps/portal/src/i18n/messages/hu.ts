@@ -235,6 +235,9 @@ export const hu: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Nem sikerült létrehozni az alkalmazásjelszót',
   'devices.oneClick.failBody':
     'Próbálja újra egy kis idő múlva. A Fiókom oldalon is létrehozhat egyet.',
+  'devices.reauth.body':
+    'Ez új alkalmazásjelszót hoz létre, ami csak a bejelentkezést követő öt percen belül lehetséges. Jelentkezzen be újra, és próbálja meg még egyszer.',
+  'devices.reauth.action': 'Bejelentkezés újra',
   'devices.oneClick.onceTitle': 'Kimásolva. Csak most jelenik meg',
   'devices.oneClick.onceBody':
     'Illessze be oda, ahol a program a jelszót kéri. Ha elveszíti, vonja vissza a Fiókom oldalon, és hozzon létre újat.',

@@ -240,6 +240,7 @@
   "files.viewGrid": "Rasterweergave",
   "files.viewLabel": "Bestandsweergave",
   "files.viewList": "Lijstweergave",
+  "files.waiting.hide": "Verbergen",
   "files.zip.failed": "De ZIP kon niet worden gemaakt.",
   "files.zip.tooLarge": "De selectie is groter dan 512 MB en past niet in een ZIP die in de browser wordt gemaakt. Ze kan in delen worden gedownload.",
   "label.applied": "Geclassificeerd als “{name}”.",

@@ -250,6 +250,9 @@ export const pt: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Não foi possível criar a palavra-passe de aplicação',
   'devices.oneClick.failBody':
     'Tente de novo dentro de momentos. Também pode criar uma em A minha conta.',
+  'devices.reauth.body':
+    'Isto cria uma nova palavra-passe de aplicação, o que só é possível nos cinco minutos seguintes ao início de sessão. Inicie sessão de novo e tente outra vez.',
+  'devices.reauth.action': 'Iniciar sessão de novo',
   'devices.oneClick.onceTitle': 'Copiada. Só é mostrada desta vez',
   'devices.oneClick.onceBody':
     'Cole-a onde o programa pedir a palavra-passe. Se a perder, revogue-a em A minha conta e crie outra.',

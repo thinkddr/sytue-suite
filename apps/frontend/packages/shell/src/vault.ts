@@ -4,16 +4,18 @@
  * el JS inicial.
  *
  * `@sytue/shell/matrix` exporta además la puerta de dispositivos de Matrix, y con ella
- * matrix-js-sdk entero. Desde aquí `MatrixStorageGate` y `MatrixSourceGate` solo bajan
- * su rama de Matrix cuando la pintan (`matrix/matrix-lazy.tsx`). Rooms, que vive en
- * Matrix, sigue con `@sytue/shell/matrix`.
+ * matrix-js-sdk entero. Desde aquí solo `MatrixSourceGate` (Mail, hasta su prueba) baja
+ * su rama de Matrix, y solo cuando la pinta (`matrix/matrix-lazy.tsx`);
+ * `MatrixStorageGate` no tiene rama de Matrix (ADR 0091). Rooms, que vive en Matrix,
+ * sigue con `@sytue/shell/matrix`.
  */
 export {
   MatrixSourceGate,
-  MatrixStorageGate,
   type MatrixSourceGateHost,
   type MatrixLegacyResolver,
 } from './matrix/MatrixSourceGate.js';
+export { MatrixStorageGate } from './matrix/MatrixStorageGate.js';
 export type { MatrixGateHost, MatrixGateMessage } from './matrix/MatrixDeviceGate.js';
 export { PqVaultGate, type PqVaultGateProps } from './matrix/PqVaultGate.js';
 export { SourceReleaseNotice } from './matrix/SourceReleaseNotice.js';
+export { avisoDeFallo, avisoDeFusion } from './matrix/aviso-de-fusion.js';

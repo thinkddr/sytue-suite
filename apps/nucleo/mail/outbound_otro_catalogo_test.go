@@ -540,21 +540,48 @@ func TestUnaEscrituraPendienteNoDejaCancelar(t *testing.T) {
 	}
 }
 
-// Lo que ya salió, o lo que la persona canceló desde Matrix, se retira sin aviso:
-// no hay nada que decir y no se registra como cancelado por el traspaso.
+// Lo que la persona canceló desde Matrix se retira sin aviso: no salió, que es lo que
+// se había dicho de él, y no se registra como cancelado por el traspaso.
 //
-// VISTO EN ROJO (2026-12-07): registrando siempre, «ya salió queda en «No
-// saldrán»: traspaso», «lo canceló otro queda en «No saldrán»: traspaso» y «su MIME
-// preparado se queda sin que nadie pueda verlo»; sin el resolver, «la fila no se
-// retiró».
-func TestUnEnvioDeOtroCatalogoYaSalidoSeRetiraSinAviso(t *testing.T) {
-	for _, caso := range []string{"ya salió", "lo canceló otro"} {
+// Lo que ya salió, no: queda en «No saldrán» como «salió», con su MIME. Mientras el
+// relevo no contestaba se enseñaba como «se está cancelando», y otro dispositivo con
+// el trabajo pudo enviarlo; la bóveda no lee lo enviado de Matrix, así que retirarlo
+// en silencio lo hacía desaparecer sin rastro, y quien lo diera por no enviado lo
+// escribiría otra vez. Si la persona pulsa «Quitar» sobre el «cancelando» y resulta
+// que salió, se queda con su porqué: lo tiene que ver antes de que se vaya.
+//
+// VISTO EN ROJO (2026-12-07): registrando siempre, «lo canceló otro queda en «No
+// saldrán»: traspaso»; sin el resolver, «la fila no se retiró».
+// VISTO EN ROJO (2026-12-13), retirando lo que salió sin registro, como antes: «ya
+// salió no queda en «No saldrán» como «salió»: {…} false» y «se borró su MIME
+// preparado: offline: staged file is missing, changed or incomplete»; y al quitar el
+// «cancelando», «se fue de la lista sin decir que salió: {…} false».
+func TestUnEnvioDeOtroCatalogoYaSalidoDejaRastro(t *testing.T) {
+	for _, caso := range []string{"ya salió", "salió mientras se cancelaba", "lo canceló otro"} {
 		t.Run(caso, func(t *testing.T) {
 			b := nuevoTraspaso(t)
 			op := b.deOtroCatalogo(t, "Programado en Matrix", nil, nil)
-			if caso == "ya salió" {
+			fila, _ := b.fila(t, op)
+			switch caso {
+			case "ya salió":
 				b.relevo.estados(op, "accepted")
-			} else {
+			case "salió mientras se cancelaba":
+				// El relevo no contesta: se enseña como «cancelando». Otro dispositivo lo
+				// envía entretanto, y la persona pulsa «Quitar» cuando el relevo vuelve.
+				b.relevo.caido = true
+				_ = b.f.repo.DiscoverOutbound(t.Context())
+				if saltado := b.saltados(t)[op]; saltado.Motivo != api.MotivoSaltadoCancelando {
+					t.Fatalf("no se enseñó como «cancelando»: %+v", saltado)
+				}
+				b.relevo.caido = false
+				b.relevo.estados(op, "accepted")
+				if err := b.f.repo.DescartarEnvioSaltado(t.Context(), op); err != nil {
+					t.Fatal(err)
+				}
+				if saltado, sigue := b.saltados(t)[op]; saltado.Motivo != api.MotivoSaltadoSalio {
+					t.Fatalf("se fue de la lista sin decir que salió: %+v %v", saltado, sigue)
+				}
+			default:
 				receipt := b.relevo.recibos[op]
 				receipt.Generation++
 				receipt.Control = controlAlAzar()
@@ -562,21 +589,41 @@ func TestUnEnvioDeOtroCatalogoYaSalidoSeRetiraSinAviso(t *testing.T) {
 				b.relevo.recibos[op] = receipt
 				b.relevo.estados(op, "canceled")
 			}
-			fila, _ := b.fila(t, op)
 			if _, err := b.f.repo.Scheduled(t.Context()); err != nil {
 				t.Fatal(err)
 			}
 			if _, sigue := b.fila(t, op); sigue {
 				t.Error("la fila no se retiró")
 			}
-			if saltado, ok := b.saltados(t)[op]; ok {
-				t.Errorf("%s queda en «No saldrán»: %s", caso, saltado.Motivo)
-			}
 			if b.relevo.llamadasControl != 0 {
 				t.Errorf("se intentó cancelar lo que ya estaba decidido: %d", b.relevo.llamadasControl)
 			}
+			saltado, enLista := b.saltados(t)[op]
+			_, mimeErr := b.f.repo.cfg.Journal.OpenStagedFile(t.Context(), b.f.repo.outboundOwner(), outboundStage, *fila.Source)
+			if caso == "lo canceló otro" {
+				if enLista {
+					t.Errorf("%s queda en «No saldrán»: %s", caso, saltado.Motivo)
+				}
+				if mimeErr == nil {
+					t.Error("su MIME preparado se queda sin que nadie pueda verlo")
+				}
+				return
+			}
+			if saltado.Motivo != api.MotivoSaltadoSalio || !saltado.Descartable || saltado.Subject != "Programado en Matrix" {
+				t.Errorf("%s no queda en «No saldrán» como «salió»: %+v %v", caso, saltado, enLista)
+			}
+			if mimeErr != nil {
+				t.Errorf("se borró su MIME preparado: %v", mimeErr)
+			}
+			// Visto, se quita como cualquier registro, y su MIME con él.
+			if err := b.f.repo.DescartarEnvioSaltado(t.Context(), op); err != nil {
+				t.Fatal(err)
+			}
+			if _, sigue := b.saltados(t)[op]; sigue {
+				t.Error("quitado, sigue en la lista")
+			}
 			if _, err := b.f.repo.cfg.Journal.OpenStagedFile(t.Context(), b.f.repo.outboundOwner(), outboundStage, *fila.Source); err == nil {
-				t.Error("su MIME preparado se queda sin que nadie pueda verlo")
+				t.Error("quitado, su MIME se queda sin que nadie pueda verlo")
 			}
 		})
 	}

@@ -236,6 +236,9 @@ export const hr: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Lozinku aplikacije nije bilo moguće izraditi',
   'devices.oneClick.failBody':
     'Pokušajte ponovno za trenutak. Možete je izraditi i u odjeljku Moj račun.',
+  'devices.reauth.body':
+    'Time se stvara nova lozinka aplikacije, što je moguće samo unutar pet minuta od prijave. Prijavite se ponovno i pokušajte još jednom.',
+  'devices.reauth.action': 'Prijavite se ponovno',
   'devices.oneClick.onceTitle': 'Kopirano. Prikazuje se samo ovaj put',
   'devices.oneClick.onceBody':
     'Zalijepite je ondje gdje program traži lozinku. Ako je izgubite, opozovite je u odjeljku Moj račun i izradite novu.',

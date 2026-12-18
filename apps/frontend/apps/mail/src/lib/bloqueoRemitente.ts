@@ -74,17 +74,22 @@ export async function bloquearRemitente(
 /**
  * «Deshacer» del bloqueo, entero: quita la regla y devuelve cada mensaje a SU carpeta
  * (`origenesDeMovimiento`, utils.ts). Se intentan las dos cosas aunque una falle —que
- * se quede la regla sin el hilo, o al revés, es peor que medio deshecho avisado— y
- * devuelve si salieron las dos.
+ * se quede la regla sin el hilo, o al revés, es peor que medio deshecho avisado.
+ *
+ * Devuelve `null` si salieron las dos y, si no, el porqué del primer rechazo, en el
+ * orden de arriba (la regla, después cada carpeta): con una fusión de la organización
+ * en curso, quien llama lo dice como la puerta de la bóveda (`avisoDeFallo`) y no como
+ * un fallo en rojo. Antes era un booleano y el porqué se perdía.
  */
 export async function deshacerBloqueo(
   reglaId: string,
   origenes: Map<string, string[]>,
   llamadas: Pick<LlamadasBloqueo, 'borrarRegla' | 'mover'>,
-): Promise<boolean> {
+): Promise<{ error: unknown } | null> {
   const resultados = await Promise.allSettled([
     llamadas.borrarRegla(reglaId),
     ...Array.from(origenes, ([carpeta, ids]) => llamadas.mover(ids, carpeta)),
   ]);
-  return resultados.every((r) => r.status === 'fulfilled');
+  const fallido = resultados.find((r) => r.status === 'rejected');
+  return fallido ? { error: fallido.reason } : null;
 }

@@ -175,6 +175,8 @@
   "devices.platform.thunderbird.body": "Susikonfigūruoja pagal vien jūsų adresą; kalendorius ir kontaktai pridedami po to.",
   "devices.platform.thunderbird.note": "Windows, Mac arba Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Prisijungti iš naujo",
+  "devices.reauth.body": "Taip sukuriamas naujas programos slaptažodis, o tai galima tik per penkias minutes nuo prisijungimo. Prisijunkite dar kartą ir bandykite vėl.",
   "devices.retry": "Bandyti dar kartą",
   "devices.step1.description": "Pasirinkite vieną. Jei turite kelis, pakartokite vediklį kiekvienam.",
   "devices.step1.heading": "Kur norite naudoti savo Sytue paskyrą?",

@@ -51,8 +51,8 @@ func TestAvisoDeNoEntregaEsUnCorreoValido(t *testing.T) {
 	// nombra, y buscando en el .eml entero la prueba pasaba sin ellos en el texto.
 	//
 	// VISTO EN ROJO (2026-12-07), quitando a mano de textoDelAviso las líneas
-	// «Destinatarios:» y «Motivo:»: el texto para la persona no menciona «550 5.1.1
-	// unknown recipient» (ni a cliente@ ni a otro@).
+	// «Destinatarios:» (hoy «Direcciones:») y «Motivo:»: el texto para la persona no
+	// menciona «550 5.1.1 unknown recipient» (ni a cliente@ ni a otro@).
 	texto := textoParaLaPersona(raw)
 	for _, quiero := range []string{"550 5.1.1 unknown recipient", "cliente@ejemplo.eu", "otro@ejemplo.eu"} {
 		if !strings.Contains(texto, quiero) {
@@ -101,11 +101,16 @@ func TestSinAsuntoElAvisoSigueDiciendoAlgo(t *testing.T) {
 }
 
 // textoParaLaPersona es la parte text/plain del aviso, sin la parte para las
-// máquinas, que repite destinatarios y respuestas del servidor.
+// máquinas, que repite direcciones y respuestas del servidor.
 func textoParaLaPersona(raw []byte) string {
 	texto, _, _ := strings.Cut(string(raw), "Content-Type: message/delivery-status")
 	return texto
 }
+
+// enUnaLinea es el texto con cada salto de línea, y la sangría o el relleno que
+// lo sigue, cambiado por un espacio: las pruebas buscan frases, y dónde se parte
+// una línea depende del idioma y de la longitud de lo que va delante.
+func enUnaLinea(texto string) string { return strings.Join(strings.Fields(texto), " ") }
 
 // informe devuelve los bloques de la parte message/delivery-status del aviso:
 // el del mensaje primero y uno por destinatario después, cada uno como
@@ -207,6 +212,9 @@ func TestElAvisoEsUnInformeDeEntrega(t *testing.T) {
 // en la del rechazo): bóveda del destinatario: el aviso no dice «pendiente de
 // pasarlo a la bóveda». Y con el Status del plazo como el de un rechazo: plazo:
 // Status "5.0.0"; quiero 4.4.7 (y lo mismo la bóveda del destinatario).
+//
+// VISTO EN ROJO (2026-12-14), sin la fila de las interrupciones a mano: envenenado:
+// el aviso no dice "Interrupciones: 3".
 func TestElTextoDelReboteDependeDelMotivo(t *testing.T) {
 	t.Parallel()
 	encolado := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
@@ -226,21 +234,21 @@ func TestElTextoDelReboteDependeDelMotivo(t *testing.T) {
 		{
 			"plazo",
 			aviso{causa: avisoPlazo, motivo: "451 4.3.0 espera", respuestas: conLaMismaRespuesta(it.Recipients, boveda)},
-			[]string{"lo ha ido\r\naplazando", "tras 5 días intentándolo", "No es un rechazo"},
-			[]string{"bóveda", "lo ha\r\nrechazado"},
+			[]string{"lo ha ido aplazando", "al acabarse el plazo", "No es un rechazo"},
+			[]string{"bóveda", "lo ha rechazado"},
 			"4.4.7", "failed", true,
 		},
 		{
 			"bóveda del destinatario",
 			aviso{causa: avisoBovedaDestino, motivo: "450 4.2.1", respuestas: conLaMismaRespuesta(it.Recipients, boveda)},
-			[]string{"pendiente de pasarlo a la bóveda", "abra Sytue Mail", "tras 5 días esperando"},
-			[]string{"lo ha\r\nrechazado"},
+			[]string{"pendiente de pasarlo a la bóveda", "abra Sytue Mail", "al acabarse el plazo"},
+			[]string{"lo ha rechazado"},
 			"4.4.7", "failed", true,
 		},
 		{
 			"rechazo",
 			aviso{causa: avisoRechazo, motivo: "550 5.1.1", respuestas: conLaMismaRespuesta(it.Recipients, rechazo550)},
-			[]string{"el servidor de destino lo ha\r\nrechazado", "corregir la dirección"},
+			[]string{"el servidor de destino lo ha rechazado", "corregir la dirección"},
 			[]string{"bóveda", "aplazando"},
 			"5.1.1", "failed", true,
 		},
@@ -255,20 +263,20 @@ func TestElTextoDelReboteDependeDelMotivo(t *testing.T) {
 			"bóveda de quien escribe",
 			aviso{causa: avisoBovedaRemitente, motivo: "se cerró al pasar tu correo a la bóveda"},
 			[]string{"pasaste tu correo a la bóveda", "Vuelve a enviarlo desde la bóveda"},
-			[]string{"lo ha\r\nrechazado"},
+			[]string{"lo ha rechazado"},
 			"5.3.0", "failed", false,
 		},
 		{
 			"envenenado",
 			aviso{causa: avisoEnvenenado, motivo: "a medias 3 veces", recuperaciones: 3},
-			[]string{"se ha interrumpido 3 veces", "pregúntalo antes de reenviarlo"},
+			[]string{"se ha interrumpido una y otra vez", "Interrupciones: 3", "pregúntalo antes de reenviarlo"},
 			[]string{"bóveda"},
 			"5.3.0", "failed", false,
 		},
 	}
 	for _, c := range casos {
 		raw := buildBounceNotice(it, c.aviso, "mx.sytue.eu", ahora)
-		texto := textoParaLaPersona(raw)
+		texto := enUnaLinea(textoParaLaPersona(raw))
 		for _, quiero := range c.dice {
 			if !strings.Contains(texto, quiero) {
 				t.Errorf("%s: el aviso no dice %q:\n%s", c.nombre, quiero, texto)
@@ -289,34 +297,32 @@ func TestElTextoDelReboteDependeDelMotivo(t *testing.T) {
 	}
 }
 
-// El aviso de retraso dice cuánto lleva esperando y hasta cuándo se va a seguir,
-// en palabras de persona. Y si quien lo va a recibir espera a pasar su correo a la
-// bóveda, se lo dice a quien escribió, que puede avisarle a tiempo.
+// El aviso de retraso dice desde cuándo y hasta cuándo se va a seguir, con fechas
+// de persona. Y si quien lo va a recibir espera a pasar su correo a la bóveda, se
+// lo dice a quien escribió, que puede avisarle a tiempo.
 //
-// VISTO EN ROJO (2026-12-07), con duracionLegible devolviendo d.String() a mano:
-// el aviso no dice «desde hace 4 horas» (dice «desde hace 4h0m0s»).
-func TestElAvisoDeRetrasoDiceCuantoYHastaCuando(t *testing.T) {
+// VISTO EN ROJO (2026-12-14), quitando a mano la fila «Enviado» de textoDelAviso:
+// el aviso de retraso no dice «Enviado: 7 de diciembre de 2026 a las 5:00 (UTC)».
+// Y con la fecha en time.RFC1123Z en vez de fechaLegible: no dice «Se intentará
+// hasta: 12 de diciembre de 2026 a las 5:00 (UTC)».
+func TestElAvisoDeRetrasoDiceDesdeCuandoYHastaCuando(t *testing.T) {
 	t.Parallel()
 	encolado := time.Date(2026, 12, 7, 5, 0, 0, 0, time.UTC)
 	it := domain.OutboundMessage{From: "ana@acme.sytue.eu", Recipients: []string{"bea@acme.sytue.eu"}, Subject: "Hola", CreatedAt: encolado}
-	a := aviso{causa: avisoRetraso, motivo: "450 4.2.1", hasta: encolado.Add(PlazoDeReintentos), boveda: true}
-	texto := string(buildBounceNotice(it, a, "", encolado.Add(4*time.Hour)))
-	for _, quiero := range []string{"desde hace 4 horas", "hasta el 12 de diciembre de 2026 a las 05:00 (UTC)", "pendiente de\r\npasarlo a la bóveda", "no se te volverá a avisar"} {
+	a := aviso{causa: avisoRetraso, motivo: "450 4.2.1", hasta: encolado.Add(PlazoDeReintentos), boveda: it.Recipients}
+	texto := enUnaLinea(textoParaLaPersona(buildBounceNotice(it, a, "", encolado.Add(4*time.Hour))))
+	for _, quiero := range []string{
+		"Enviado: 7 de diciembre de 2026 a las 5:00 (UTC)",
+		"Se intentará hasta: 12 de diciembre de 2026 a las 5:00 (UTC)",
+		"El correo de bea@acme.sytue.eu está en Sytue y pendiente de pasar a la bóveda",
+		"no se te volverá a avisar",
+	} {
 		if !strings.Contains(texto, quiero) {
 			t.Errorf("el aviso de retraso no dice %q:\n%s", quiero, texto)
 		}
 	}
-	a.boveda = false
-	if texto := string(buildBounceNotice(it, a, "", encolado.Add(4*time.Hour))); strings.Contains(texto, "bóveda") {
+	a.boveda = nil
+	if texto := textoParaLaPersona(buildBounceNotice(it, a, "", encolado.Add(4*time.Hour))); strings.Contains(texto, "bóveda") {
 		t.Errorf("sin bóveda de por medio, el aviso de retraso la menciona:\n%s", texto)
-	}
-
-	for d, quiero := range map[time.Duration]string{
-		30 * time.Second: "un minuto", 5 * time.Minute: "5 minutos", 70 * time.Minute: "una hora",
-		4 * time.Hour: "4 horas", 47 * time.Hour: "47 horas", PlazoDeReintentos: "5 días",
-	} {
-		if got := duracionLegible(d); got != quiero {
-			t.Errorf("duracionLegible(%v) = %q; quiero %q", d, got, quiero)
-		}
 	}
 }

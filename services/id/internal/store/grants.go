@@ -118,12 +118,12 @@ func (s *Store) ConfianzaDelDispositivo(ctx context.Context, sessionID string) (
 // GetSessionByToken recupera una sesión vigente por hash de token.
 func (s *Store) GetSessionByToken(ctx context.Context, tokenHash string) (domain.Session, error) {
 	const sql = `SELECT id, token_hash, user_id, coalesce(org_id::text,''),
-		auth_time, amr, user_agent, lugar_cifrado, expires_at, revoked_at
+		auth_time, amr, user_agent, lugar_cifrado, expires_at, revoked_at, created_at
 		FROM sessions WHERE token_hash = $1`
 	var ss domain.Session
 	err := s.DB().QueryRow(ctx, sql, tokenHash).Scan(&ss.ID, &ss.TokenHash,
 		&ss.UserID, &ss.OrgID, &ss.AuthTime, &ss.AMR, &ss.UserAgent, &ss.LugarCifrado,
-		&ss.ExpiresAt, &ss.RevokedAt)
+		&ss.ExpiresAt, &ss.RevokedAt, &ss.CreatedAt)
 	return ss, errf("GetSessionByToken", err)
 }
 

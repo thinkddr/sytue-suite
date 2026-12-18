@@ -269,6 +269,7 @@ export const es: AppCatalog<typeof en> = {
   'files.loadMore': 'Cargar más',
   'files.loadMoreFailed': 'No se pudieron cargar más archivos.',
   'files.retry': 'Reintentar',
+  'files.waiting.hide': 'Ocultar',
   'files.refresh': 'Actualizar',
   'files.cancel': 'Cancelar',
   'files.create': 'Crear',

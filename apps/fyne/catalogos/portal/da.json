@@ -173,6 +173,8 @@
   "devices.platform.thunderbird.body": "Den konfigurerer sig selv ud fra din adresse alene; kalender og kontakter tilføjes bagefter.",
   "devices.platform.thunderbird.note": "Windows, Mac eller Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Log ind igen",
+  "devices.reauth.body": "Det opretter en ny app-adgangskode, og det er kun muligt inden for fem minutter efter login. Log ind igen, og prøv en gang til.",
   "devices.retry": "Prøv igen",
   "devices.step1.description": "Vælg én. Har du flere, så gentag guiden for hver af dem.",
   "devices.step1.heading": "Hvor vil du have din Sytue-konto?",

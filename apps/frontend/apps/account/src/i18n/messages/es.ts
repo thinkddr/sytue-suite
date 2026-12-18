@@ -94,13 +94,25 @@ export const es: AppCatalog<typeof en> = {
     'La contraseña nueva no cumple los requisitos. Revisa la lista e inténtalo de nuevo.',
   'security.mfa.not_verified': 'El código o la contraseña no son correctos.',
   'security.mfa.already_on':
-    'La verificación en dos pasos ya está activada. Desactívala antes de configurarla otra vez.',
+    'La aplicación de autenticación ya está activada. Desactívala antes de configurarla otra vez.',
   'security.mfa.code_wrong':
     'Ese código no es correcto. Comprueba la hora del dispositivo e inténtalo de nuevo.',
   'security.mfa.no_setup': 'No hay ninguna configuración en curso. Empieza de nuevo.',
-  'security.mfa.not_on': 'La verificación en dos pasos no está activada.',
-  'security.passkeys.only_factor':
-    'Esta clave de acceso es tu única forma de completar la verificación en dos pasos. Configura antes una aplicación de autenticación o desactiva la verificación en dos pasos.',
+  'security.mfa.not_on': 'La aplicación de autenticación no está activada.',
+  'security.session_expired': 'Tu sesión ha terminado. Vuelve a entrar para seguir.',
+  'security.passkeys.only_way_in':
+    'Tu cuenta no tiene contraseña y esta clave de acceso es tu única forma de entrar. Añade otra antes de quitar esta.',
+  'security.mfa.required_by_org':
+    'Tu organización exige la verificación en dos pasos, así que siempre tiene que quedarte una forma de hacerla: la aplicación de autenticación o una clave de acceso.',
+  'security.passkeys.last_unlocks':
+    'Si es esta clave la que abre tus datos cifrados, dejarán de abrirse en los dispositivos donde no estén ya abiertos.',
+  'security.passkeys.remove_last_confirm':
+    'Ya no podrás iniciar sesión con {name}. Es tu última clave de acceso y no usas aplicación de autenticación: la verificación en dos pasos se desactivará y volverá a bastar tu contraseña para entrar.',
+  'security.mfa.passkeys_off_hint':
+    'Para desactivarla, quita tus claves de acceso aquí abajo. Sin ninguna, volverá a bastar tu contraseña para entrar.',
+  'security.mfa.disable_app_title': '¿Quitar la aplicación de autenticación?',
+  'security.mfa.disable_warning_passkeys':
+    'Los códigos de recuperación dejarán de valer. La verificación en dos pasos sigue activa con tus claves de acceso. Para lo que pide confirmar que eres tú, como borrar la cuenta, necesitarás una clave que te pida PIN, huella o cara.',
   'security.password.title': 'Contraseña',
   'security.password.warning': 'Cambiarla cierra la sesión en todas partes, también aquí.',
   'security.password.current': 'Contraseña actual',
@@ -123,6 +135,8 @@ export const es: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Esta operación requiere la verificación en dos pasos. Configúrala aquí abajo y vuelve a entrar.',
   'security.mfa.on': 'Activada. Se te pide un código al entrar.',
+  'security.mfa.on_passkeys':
+    'Activada con tus claves de acceso. También puedes configurar una aplicación de autenticación.',
   'security.mfa.enable': 'Configurar',
   'security.mfa.scan': 'Escanea esto con tu aplicación de autenticación.',
   'security.mfa.qr_alt': 'Código QR de configuración de la verificación en dos pasos',
@@ -141,6 +155,8 @@ export const es: AppCatalog<typeof en> = {
   'security.codes.saved': 'Ya los he guardado',
   'security.codes.regenerate_confirm':
     'Los códigos de recuperación actuales dejarán de valer al momento, también los que tengas impresos o guardados.',
+  'security.codes.replaced':
+    'Sustituyen a los códigos de recuperación que ya tenías: los anteriores ya no valen, tampoco los que tengas impresos o guardados.',
   'security.mfa.step.need': 'Antes de empezar',
   'security.mfa.step.need.heading': 'Qué necesitas',
   'security.mfa.step.need.desc':
@@ -214,6 +230,8 @@ export const es: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Ya la he copiado',
   'app_passwords.never_used': 'Sin usar',
   'app_passwords.last_used': 'Usada por última vez el {date}',
+  'app_passwords.reautenticar':
+    'Crear una contraseña de aplicación solo se puede en los cinco minutos siguientes a entrar. Vuelve a entrar e inténtalo otra vez.',
 
   // --- Perfil de configuración de Apple ---
   'profile.apple': 'Configurar Correo y Calendario en dispositivos Apple',
@@ -233,6 +251,9 @@ export const es: AppCatalog<typeof en> = {
     'Añadir o quitar una clave de acceso solo se puede en los cinco minutos siguientes a entrar. Vuelve a entrar e inténtalo otra vez.',
   'security.passkeys.sin_prf':
     'Clave de acceso añadida. Sirve para entrar, pero no puede abrir tus datos cifrados: este autenticador o este navegador no lo admiten. Añade otra; la de este dispositivo suele servir.',
+  'security.passkeys.codes':
+    'Tu primera clave de acceso trae códigos de recuperación. Si pierdes tus claves de acceso, escribe uno de ellos cuando Sytue ID te pida confirmar que eres tú. No desbloquean tus datos cifrados.',
+  'security.passkeys.codes.continue': 'Continuar',
 
   // --- Plan y almacenamiento (cuentas personales) ---
   'plan.title': 'Plan y almacenamiento',

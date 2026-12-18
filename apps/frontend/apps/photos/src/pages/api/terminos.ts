@@ -19,7 +19,7 @@
  * describir una foto, y por eso se puede pagar en una búsqueda.
  */
 import type { APIRoute } from 'astro';
-import { serverEnv } from '@sytue/auth/server';
+import { respuestaSinSesion, serverEnv } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../lib/bff.js';
 import { terminosDeRespuesta } from '../../lib/terminos.js';
 
@@ -61,7 +61,7 @@ function json(cuerpo: unknown, status = 200): Response {
 
 export const POST: APIRoute = async (ctx) => {
   const sesion = await bff.getSession(toBffContext(ctx));
-  if (!sesion) return json({ error: 'unauthenticated' }, 401);
+  if (!sesion) return respuestaSinSesion();
 
   const base = ia();
   if (!base) return json({ error: 'ai_not_configured' }, 503);

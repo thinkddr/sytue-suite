@@ -17,6 +17,7 @@ import { Badge, Button, Card, CardBody, Icon, Input, SectionHeader, Spinner } fr
 import type { Locale } from '@sytue/i18n';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
+import { codigoDelBff } from '../lib/bff-client.js';
 
 /** Bloque de la transcripción: el comando escrito o la respuesta del contenedor. */
 interface Entry {
@@ -77,12 +78,11 @@ export default function TerminalPanel({
         output?: string;
         truncated?: boolean;
         timedOut?: boolean;
-        error?: string;
       };
       if (!res.ok) {
         setEntries((prev) => [
           ...prev,
-          { kind: 'error', text: failureText(t, res.status, body.error ?? 'backend_error') },
+          { kind: 'error', text: failureText(t, res.status, codigoDelBff(body)) },
         ]);
         return;
       }

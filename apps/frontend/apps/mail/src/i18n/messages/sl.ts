@@ -560,7 +560,16 @@ export const sl: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Datum in ura',
   'compose.scheduleFuture': 'Izberite datum in uro v prihodnosti',
   'compose.scheduled': 'Pošiljanje načrtovano',
+  'compose.sendAfterMerge':
+    'Organizacija se pravkar združuje. Pošiljanje je zahtevano in sporočilo bo odšlo, ko se združevanje konča. Ta naprava bo poskušala naprej, dokler imate pošto odprto.',
+  'compose.scheduleAfterMerge':
+    'Organizacija se pravkar združuje. Pošiljanje je zahtevano za ta čas in bo načrtovano, ko se združevanje konča. Ta naprava bo poskušala naprej, dokler imate pošto odprto.',
   'compose.scheduleFailed': 'Pošiljanja ni bilo mogoče načrtovati',
+  'compose.sendUnconfirmed': 'Pošiljanja ni bilo mogoče potrditi',
+  'compose.sendUnconfirmedBody':
+    'Sporočilo je morda že odšlo. Če poskusite znova, ne bo poslano dvakrat.',
+  'compose.scheduleUnconfirmedBody':
+    'Pošiljanje je morda že načrtovano. Če poskusite znova, ne bo načrtovano dvakrat.',
   'editor.toolbar': 'Oblikovanje sporočila',
   'editor.rule': 'Vodoravna črta',
   'editor.image': 'Vstavi sliko',
@@ -686,6 +695,8 @@ export const sl: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Preklic poteka: od tod ne bo poslano in bo preklicano, takoj ko se odzove strežnik za pošiljanje.',
   'scheduled.skippedNoVale': 'Od tod ga ni mogoče poslati.',
+  'scheduled.skippedSalio':
+    'Sporočilo je bilo poslano, preden ga je bilo mogoče preklicati. Ni ga treba napisati znova.',
   'scheduled.skippedDiscard': 'Odstrani s seznama',
   'scheduled.skippedDiscardError': 'Odstranitev s seznama ni uspela. Poskusite znova pozneje.',
   'scheduled.skippedNotice': 'V razdelku Načrtovana pošiljanja je nekaj za pregledati.',
@@ -700,6 +711,18 @@ export const sl: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'Pošiljanje je že zahtevano, od tod ali z druge naprave, in ga ni mogoče zahtevati znova.',
   'scheduled.retainedError': 'Sporočila ni bilo mogoče poslati. Poskusite znova pozneje.',
+  'scheduled.retainedNoLlego':
+    'Ni bilo dostavljeno, čeprav je v poslani pošti, in ne bo znova poskušano. Če ga še potrebujete, ga napišite znova.',
+  'scheduled.retainedDudoso':
+    'Ni znano, ali je bilo dostavljeno: to, da je v poslani pošti, ne pomeni, da je bilo poslano. Po potrebi vprašajte, preden ga napišete znova.',
+  'scheduled.retainedDiscardStarted':
+    'Pošiljanje je že zahtevano, zato ga ni mogoče odstraniti. Če je še na seznamu zgoraj, ga prekličite tam.',
+  'scheduled.retainedPending':
+    'Pošiljanje je zahtevano, vendar ga še ni bilo mogoče potrditi. Ta naprava bo poskušala naprej, dokler imate pošto odprto. Videli ga boste na seznamu zgoraj, kjer ga lahko prekličete.',
+  'scheduled.retainedRemoved':
+    'Odstranjeno ali preklicano je bilo v drugi napravi in ne bo poslano. Če je še potrebno, ga napišite znova.',
+  'scheduled.retainedRemovedDraft':
+    'Odstranjeno ali preklicano je bilo v drugi napravi in ne bo poslano. Najdete ga v Osnutkih, če ga še potrebujete.',
   'labels.title': 'Oznake',
   'labels.whatTitle': 'Kaj je oznaka',
   'labels.whatBody':

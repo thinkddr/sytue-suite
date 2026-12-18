@@ -25,7 +25,7 @@ func TestDeployFreezeIntegration(t *testing.T) {
 
 	acme := tenantCtx("acme")
 	otra := tenantCtx("globex")
-	p := seedProject(t, acme, st, "tienda")
+	p := seedProject(acme, t, st, "tienda")
 
 	if _, hay, err := st.GetDeployFreeze(acme, p.ID); err != nil || hay {
 		t.Fatalf("sin congelar no debe haber congelación, got %v, %v", hay, err)

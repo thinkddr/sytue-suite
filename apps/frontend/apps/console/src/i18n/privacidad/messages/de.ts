@@ -96,6 +96,9 @@ export const de: AppCatalog<typeof en> = {
     'Das Konto wird sofort und unwiderruflich geschlossen, und seine Anmeldemethoden werden gelöscht. Innerhalb weniger Minuten wird sein Profil anonymisiert und gelöscht, was andere Dienste über die Person speichern. Was die Person für die Organisation erstellt hat (Postfach, Dateien, Termine), bleibt bei der Organisation.',
   'privacidad.supresion.confirmar': 'Geben Sie {correo} zur Bestätigung ein',
   'privacidad.supresion.iniciada': 'Löschung gestartet. Sie ist in wenigen Minuten abgeschlossen.',
+  'privacidad.supresion.roomsPendiente': 'Löschung gestartet. Rooms hat sie noch nicht bestätigt.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Die Rooms-Sitzungen der Person bleiben offen, bis Rooms wieder da ist; dann werden sie geschlossen und die Löschung wird abgeschlossen. Wenn der Zugang sofort enden muss, sperren Sie das Konto, bevor Sie es löschen.',
   'privacidad.supresion.enCurso': 'Die Löschung läuft.',
   'privacidad.supresion.hecha': 'Das Konto wurde gelöscht.',
   'privacidad.supresion.sinCuenta':

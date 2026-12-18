@@ -3,6 +3,8 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  */
 import { afterEach, describe, expect, it } from 'bun:test';
+import { SIN_SESION } from '@sytue/auth';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { en } from '../i18n/messages/en.js';
@@ -151,10 +153,25 @@ describe('api', () => {
     expect(mensajeDeError(err, t)).toBe('«error.offline»');
   });
 
-  it('lee el código suelto del BFF cuando la sesión ya no vale', async () => {
-    responde(401, { error: 'unauthenticated' });
+  // VISTO EN ROJO (2026-12-14): leyendo solo el `error` de texto en la raíz en vez de
+  // `codigoDeError`, el código salía vacío.
+  it('lee el 401 sin sesión del BFF, que va en el sobre', async () => {
+    globalThis.fetch = (async () => respuestaSinSesion()) as unknown as typeof fetch;
     const err = (await api('v1/x').catch((e: unknown) => e)) as ErrorApi;
-    expect(err.codigo).toBe('unauthenticated');
+    expect(err.codigo).toBe(SIN_SESION);
     expect(mensajeDeError(err, t)).toBe('«error.code.sessionExpired»');
+  });
+
+  // VISTO EN ROJO (2026-12-14): sin `esSesionCaida` en `claveDeError`, el 401 sin código
+  // salía como «error.generic».
+  it('un 401 sin código, o con el genérico del servicio, también es la sesión', async () => {
+    responde(401, {});
+    expect(mensajeDeError(await api('v1/x').catch((e: unknown) => e), t)).toBe(
+      '«error.code.sessionExpired»',
+    );
+    responde(401, { error: { code: 'unauthorized', message: 'token expired' } });
+    expect(mensajeDeError(await api('v1/x').catch((e: unknown) => e), t)).toBe(
+      '«error.code.sessionExpired»',
+    );
   });
 });

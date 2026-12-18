@@ -87,12 +87,24 @@ export const et: AppCatalog<typeof en> = {
     'Uus parool ei vasta nõuetele. Vaadake loend üle ja proovige uuesti.',
   'security.mfa.not_verified': 'Kood või parool ei ole õige.',
   'security.mfa.already_on':
-    'Kaheastmeline kinnitamine on juba sees. Lülitage see välja, enne kui selle uuesti seadistate.',
+    'Autentimisrakendus on juba sees. Lülitage see välja, enne kui selle uuesti seadistate.',
   'security.mfa.code_wrong': 'See kood ei ole õige. Kontrollige seadme kella ja proovige uuesti.',
   'security.mfa.no_setup': 'Ühtegi seadistamist pole pooleli. Alustage uuesti.',
-  'security.mfa.not_on': 'Kaheastmeline kinnitamine ei ole sees.',
-  'security.passkeys.only_factor':
-    'See pääsuvõti on teie ainus viis kaheastmelise kinnitamise läbimiseks. Seadistage esmalt autentimisrakendus või lülitage kaheastmeline kinnitamine välja.',
+  'security.mfa.not_on': 'Autentimisrakendus ei ole sees.',
+  'security.session_expired': 'Teie seanss on lõppenud. Jätkamiseks logige uuesti sisse.',
+  'security.passkeys.only_way_in':
+    'Teie kontol pole parooli, seega on see pääsuvõti teie ainus viis sisse logida. Lisage enne selle eemaldamist veel üks pääsuvõti.',
+  'security.mfa.required_by_org':
+    'Teie organisatsioon nõuab kaheastmelist kinnitamist, seega peab teil alati jääma viis selle tegemiseks: autentimisrakendus või pääsuvõti.',
+  'security.passkeys.last_unlocks':
+    'Kui just see võti avab teie krüpteeritud andmed, ei avane need enam seadmetes, kus need pole juba avatud.',
+  'security.passkeys.remove_last_confirm':
+    'Te ei saa enam võtmega {name} sisse logida. See on teie viimane pääsuvõti ja te ei kasuta autentimisrakendust, seega lülitatakse kaheastmeline kinnitamine välja ja kontot avab jälle ainult parool.',
+  'security.mfa.passkeys_off_hint':
+    'Selle väljalülitamiseks eemaldage allpool oma pääsuvõtmed. Kui ühtegi ei jää, avab kontot jälle ainult parool.',
+  'security.mfa.disable_app_title': 'Eemaldada autentimisrakendus?',
+  'security.mfa.disable_warning_passkeys':
+    'Taastekoodid lakkavad kehtimast. Kaheastmeline kinnitamine jääb teie pääsuvõtmetega sisse. Toimingute jaoks, mis paluvad kinnitada, et see olete teie, näiteks konto kustutamiseks, vajate võtit, mis küsib PIN-koodi, sõrmejälge või nägu.',
   'security.password.title': 'Parool',
   'security.password.warning': 'Selle muutmine logib teid kõikjalt välja, ka siit.',
   'security.password.current': 'Praegune parool',
@@ -111,6 +123,7 @@ export const et: AppCatalog<typeof en> = {
   'security.mfa.required':
     'See toiming nõuab kaheastmelist kinnitamist. Seadista see allpool ja logi seejärel uuesti sisse.',
   'security.mfa.on': 'Sees. Sisselogimisel küsitakse koodi.',
+  'security.mfa.on_passkeys': 'Sees teie pääsuvõtmetega. Võite seadistada ka autentimisrakenduse.',
   'security.mfa.enable': 'Seadista',
   'security.mfa.scan': 'Skannige see oma autentimisrakendusega.',
   'security.mfa.qr_alt': 'QR-kood kaheastmelise kinnitamise seadistamiseks',
@@ -129,6 +142,8 @@ export const et: AppCatalog<typeof en> = {
   'security.codes.saved': 'Olen need salvestanud',
   'security.codes.regenerate_confirm':
     'Praegused taastekoodid lakkavad kohe kehtimast, ka need, mille oled välja printinud või salvestanud.',
+  'security.codes.replaced':
+    'Need asendavad sinu senised taastekoodid: varasemad ei kehti enam, ka need, mille oled välja printinud või salvestanud.',
   'security.mfa.step.need': 'Enne alustamist',
   'security.mfa.step.need.heading': 'Mida vajad',
   'security.mfa.step.need.desc':
@@ -196,6 +211,8 @@ export const et: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Olen selle kopeerinud',
   'app_passwords.never_used': 'Pole kunagi kasutatud',
   'app_passwords.last_used': 'Viimati kasutatud {date}',
+  'app_passwords.reautenticar':
+    'Rakenduse parooli saab luua ainult viie minuti jooksul pärast sisselogimist. Logige uuesti sisse ja proovige veel kord.',
   'profile.apple': "Seadista Mail ja Kalender Apple'i seadmetes",
   'profile.apple.hint': "Laadib alla konfiguratsiooniprofiili iPhone'ile, iPadile ja Macile.",
   'security.passkeys.hint': 'Logige sisse sõrmejälje, näo või turvavõtmega, parooli sisestamata.',
@@ -210,6 +227,9 @@ export const et: AppCatalog<typeof en> = {
     'Pääsuvõtit saab lisada või eemaldada ainult viie minuti jooksul pärast sisselogimist. Logige uuesti sisse ja proovige veel kord.',
   'security.passkeys.sin_prf':
     'Pääsuvõti on lisatud. Sellega saab sisse logida, kuid see ei saa teie krüpteeritud andmeid avada: see autentija või see brauser ei toeta seda. Lisage teine; selle seadme oma tavaliselt sobib.',
+  'security.passkeys.codes':
+    'Esimese pääsuvõtmega saate taastekoodid. Kui kaotate oma pääsuvõtmed, sisestage üks neist, kui Sytue ID palub teil kinnitada, et see olete teie. Need ei ava teie krüpteeritud andmeid.',
+  'security.passkeys.codes.continue': 'Jätka',
   'plan.title': 'Pakett ja salvestusruum',
   'plan.loading': 'Teie paketi laadimine…',
   'plan.free': 'Tasuta pakett',

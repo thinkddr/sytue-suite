@@ -33,6 +33,13 @@ func TestMoveServiceDriveLegacyDoesNotRecreateSourceOwnerWhileMovingFolders(t *t
 	if err != nil || len(leftover) != 0 {
 		t.Fatal("legacy trigger recreated moved source owner", leftover, err)
 	}
+	// La fila que el disparador legacy recrearía es una de estado vacía (en
+	// `legacy` y sin historia), y esa LeftoversIn ya no la cuenta: lo vacío que
+	// renace no es un resto (D2, cabos). Se cuenta aparte, sin la RLS, para que
+	// esta prueba siga viendo lo que vigila.
+	if n := cuenta(ctx, t, admin, "drive_private_storage_states", origen); n != 0 {
+		t.Fatalf("legacy trigger recreated moved source owner: %d state rows left in the source", n)
+	}
 	if cuenta(ctx, t, admin, "folders", destino) != 1 || cuenta(ctx, t, admin, "drive_private_storage_states", destino) != 1 {
 		t.Fatal("merge lost destination data")
 	}

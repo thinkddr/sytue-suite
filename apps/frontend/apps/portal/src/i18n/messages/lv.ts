@@ -239,6 +239,9 @@ export const lv: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'Lietotnes paroli neizdevās izveidot',
   'devices.oneClick.failBody':
     'Mēģiniet vēlreiz pēc brīža. Paroli varat izveidot arī sadaļā Mans konts.',
+  'devices.reauth.body':
+    'Tādējādi tiek izveidota jauna lietotnes parole, un to var izdarīt tikai piecu minūšu laikā pēc pierakstīšanās. Pierakstieties vēlreiz un mēģiniet atkārtoti.',
+  'devices.reauth.action': 'Pierakstīties vēlreiz',
   'devices.oneClick.onceTitle': 'Nokopēta. Tā tiek parādīta tikai šoreiz',
   'devices.oneClick.onceBody':
     'Ielīmējiet to vietā, kur programma prasa paroli. Ja to pazaudējat, atsauciet to sadaļā Mans konts un izveidojiet jaunu.',

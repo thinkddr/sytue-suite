@@ -38,8 +38,21 @@ const renovacionCierre = 3 * time.Second
 // enseguida: así el intermediario lo juzga desde el primer instante por sus
 // renovaciones y no solo por su proceso, que es como trata a una app anterior, y un
 // cierre congelado justo después de pausar tampoco deja el equipo sin apps.
+//
+// Deshacer la pausa es cosa de quien la sostiene (D19, SesionTrabajo.reanudar). Si el
+// intermediario se reinició a mitad del cierre, no sabe quién la sostiene hasta que el
+// cierre la renueva (cada renovacionCierre), y un abort que llegaba antes se rechazaba:
+// las obras de este proceso seguían en pausa hasta reiniciar la app. Quien la deshace es
+// el propio cierre (su abort), así que ante un rechazo renueva —sin arriendo, la vuelve
+// a hacer suya; con el de otro cierre vivo, no— y lo intenta una vez más.
 func (c clienteTrabajoBroker) suspender(ctx context.Context, almacen string, esperado AccesoSesion, suspender bool) (bool, error) {
-	_, handled, err := c.aplicar(ctx, "pausar", pedidoTrabajoBroker{Version: 1, Cuenta: almacen, Acceso: &esperado, Pausada: &suspender})
+	pausar := pedidoTrabajoBroker{Version: 1, Cuenta: almacen, Acceso: &esperado, Pausada: &suspender}
+	_, handled, err := c.aplicar(ctx, "pausar", pausar)
+	if handled && err != nil && !suspender {
+		if _, _, errRenovar := c.aplicar(ctx, "renovar", pedidoTrabajoBroker{Version: 1, Cuenta: almacen, Acceso: &esperado}); errRenovar == nil {
+			_, handled, err = c.aplicar(ctx, "pausar", pausar)
+		}
+	}
 	if !handled || err != nil || !suspender {
 		return handled, err
 	}

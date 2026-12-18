@@ -163,7 +163,7 @@ describe('activar la verificación en dos pasos', () => {
       400,
       {
         error: {
-          code: 'bad_request',
+          code: 'totp_code_wrong',
           message: 'That code is not correct. Check your device clock and try again.',
         },
       },
@@ -205,6 +205,45 @@ describe('activar la verificación en dos pasos', () => {
     await esperar(() => enfocado() === en['security.mfa.step.done.heading']);
     await pulsar(en['security.mfa.close']);
     await esperar(() => document.body.textContent?.includes(en['security.mfa.on']) ?? false);
+  });
+
+  // D4: la primera passkey de una cuenta SSO ya le dio códigos de recuperación, y
+  // activar la app los cambia por otros. Si el servidor dice que los sustituye, el paso
+  // de los códigos lo avisa; si no, no hay aviso que valga.
+  //
+  // VISTO EN ROJO (2026-12-14): con el asistente que no leía `replaced_recovery_codes`,
+  // «Expected to contain: "These replace the recovery codes you already had…"».
+  test('si los códigos nuevos sustituyen a otros, el paso lo dice', async () => {
+    const hastaLosCodigos = async (sustituidos: boolean): Promise<void> => {
+      respuestas['GET /api/me'] = [200, { mfa_enabled: false, email: 'ana@example.eu' }];
+      respuestas['GET /api/passkeys'] = [200, { credentials: [] }];
+      respuestas['POST /api/mfa/enroll'] = [200, ALTA];
+      respuestas['POST /api/mfa/confirm'] = [
+        200,
+        sustituidos
+          ? { recovery_codes: CODIGOS, replaced_recovery_codes: true }
+          : { recovery_codes: CODIGOS },
+      ];
+      await montar(<SeguridadCard t={t} />);
+      await esperar(() => !!boton(en['security.mfa.enable']));
+      await pulsar(en['security.mfa.enable']);
+      await pulsar(en['security.mfa.step.need.next']);
+      await esperar(() => enfocado() === en['security.mfa.step.scan.heading']);
+      await pulsar('Continue');
+      await esperar(() => enfocado() === en['security.mfa.step.code.heading']);
+      respuestas['GET /api/me'] = [200, { mfa_enabled: true, email: 'ana@example.eu' }];
+      await escribir('mfa-codigo', '123456');
+      await pulsar(en['security.mfa.confirm']);
+      await esperar(() => enfocado() === en['security.mfa.step.codes.heading']);
+    };
+
+    await hastaLosCodigos(true);
+    expect(document.body.textContent).toContain(en['security.codes.replaced']);
+
+    act(() => render(null, document.body));
+    olvidarLecturas();
+    await hastaLosCodigos(false);
+    expect(document.body.textContent).not.toContain(en['security.codes.replaced']);
   });
 
   test('cancelar antes de confirmar cierra sin activar nada', async () => {
@@ -260,7 +299,7 @@ describe('activar la verificación en dos pasos', () => {
     respuestas['GET /api/passkeys'] = [200, { credentials: [] }];
     respuestas['POST /api/mfa/enroll'] = [
       409,
-      { error: { code: 'conflict', message }, request_id: 'r-1' },
+      { error: { code: 'totp_already_on', message }, request_id: 'r-1' },
     ];
     await montar(<SeguridadCard t={tEs} />);
     await esperar(() => !!boton(es['security.mfa.enable']));
@@ -272,6 +311,67 @@ describe('activar la verificación en dos pasos', () => {
     await esperar(() => alertas().some((a) => a.includes(es['security.mfa.already_on'])));
     expect(alertas().some((a) => a.includes(message))).toBe(false);
     expect(document.body.textContent).toContain(es['security.mfa.step.need.heading']);
+  });
+
+  // D25: si la sesión se ha caído, el paso no dice «no se ha podido» ni deja el error
+  // para corregir: manda a volver a entrar, sin pedir otra identificación.
+  // VISTO EN ROJO (2026-12-13): con el asistente sin `sesionCaida`, el aviso de la
+  // sesión caída no salía («Expected: true Received: false»).
+  test('con la sesión caída, el paso manda a volver a entrar', async () => {
+    respuestas['GET /api/me'] = [200, { mfa_enabled: false }];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [] }];
+    respuestas['POST /api/mfa/enroll'] = [
+      401,
+      { error: { code: 'unauthenticated', message: 'Sign in again.' } },
+    ];
+    await montar(<SeguridadCard t={t} />);
+    await esperar(() => !!boton(en['security.mfa.enable']));
+
+    await pulsar(en['security.mfa.enable']);
+    await pulsar(en['security.mfa.step.need.next']);
+    const alertas = (): string[] =>
+      [...document.querySelectorAll('[role="alert"]')].map((a) => a.textContent ?? '');
+    await esperar(() => alertas().some((a) => a.includes(en['security.session_expired'])));
+    expect(alertas().some((a) => a.includes(en['security.failed']))).toBe(false);
+    expect(!!boton(en['security.password.signin_again'])).toBe(true);
+  });
+
+  // Confirmar contesta 409 cuando ya no hay alta en curso (se activó o se empezó otra en
+  // otra pestaña, o caducó). El texto dice «Empieza de nuevo», pero el asistente
+  // guardaba el secreto viejo: «Empezar» solo volvía a su QR, y confirmar daba el mismo
+  // 409 sin salida. Ahora vuelve al primer paso con el motivo, y empezar pide otro.
+  // VISTO EN ROJO (2026-12-13): el asistente se quedaba en el paso del código; la espera
+  // del encabezado del primer paso acababa en «Expected: true Received: false».
+  test('si al confirmar ya no hay alta en curso, vuelve al principio y empezar pide otra', async () => {
+    respuestas['GET /api/me'] = [200, { mfa_enabled: false }];
+    respuestas['GET /api/passkeys'] = [200, { credentials: [] }];
+    respuestas['POST /api/mfa/enroll'] = [200, ALTA];
+    respuestas['POST /api/mfa/confirm'] = [
+      409,
+      {
+        error: {
+          code: 'totp_no_setup',
+          message: 'There is no verification setup in progress. Start again.',
+        },
+      },
+    ];
+    await montar(<SeguridadCard t={t} />);
+    await esperar(() => !!boton(en['security.mfa.enable']));
+
+    await pulsar(en['security.mfa.enable']);
+    await pulsar(en['security.mfa.step.need.next']);
+    await esperar(() => enfocado() === en['security.mfa.step.scan.heading']);
+    await pulsar('Continue');
+    await esperar(() => enfocado() === en['security.mfa.step.code.heading']);
+    await escribir('mfa-codigo', '123456');
+    await pulsar(en['security.mfa.confirm']);
+
+    await esperar(() => enfocado() === en['security.mfa.step.need.heading']);
+    expect(document.body.textContent).toContain(en['security.mfa.no_setup']);
+    expect(llamadas('POST /api/mfa/enroll')).toBe(1);
+
+    await pulsar(en['security.mfa.step.need.next']);
+    await esperar(() => llamadas('POST /api/mfa/enroll') === 2);
   });
 });
 
@@ -354,12 +454,16 @@ describe('desactivar', () => {
   // El 401 de apagar es «el código o la contraseña no valen», dicho por `code`. VISTO EN
   // ROJO (2026-12-07): con el lector que enseñaba `message`, «Expected: true Received:
   // false».
+  // Ese 401 tiene su propio código, `mfa_not_verified`: el `unauthorized` a secas es
+  // también una sesión caducada, y decir ahí que la prueba no vale era falso.
+  // VISTO EN ROJO (2026-12-13): con el mapa que lo leía en `unauthorized`, el
+  // `mfa_not_verified` salía con el genérico: «Expected: true Received: false».
   test('pide confirmación en un diálogo y el fallo se queda dentro', async () => {
     respuestas['GET /api/me'] = [200, { mfa_enabled: true }];
     respuestas['GET /api/passkeys'] = [200, { credentials: [] }];
     respuestas['POST /api/mfa/disable'] = [
       401,
-      { error: { code: 'unauthorized', message: 'Your identity could not be verified.' } },
+      { error: { code: 'mfa_not_verified', message: 'Your identity could not be verified.' } },
     ];
     await montar(<SeguridadCard t={t} />);
     await esperar(() => !!boton(en['security.mfa.disable']));

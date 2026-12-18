@@ -245,6 +245,7 @@ export const sv: AppCatalog<typeof en> = {
   'files.loadMore': 'Läs in fler',
   'files.loadMoreFailed': 'Fler filer kunde inte läsas in.',
   'files.retry': 'Försök igen',
+  'files.waiting.hide': 'Dölj',
   'files.refresh': 'Uppdatera',
   'files.cancel': 'Avbryt',
   'files.create': 'Skapa',

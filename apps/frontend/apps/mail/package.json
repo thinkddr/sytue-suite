@@ -10,7 +10,7 @@
     "build": "astro build",
     "preview": "astro preview --port 4325 --host",
     "start": "bun ./dist/server/entry.mjs",
-    "typecheck": "astro check",
+    "typecheck": "astro sync && tsc -p tsconfig.json --noEmit --runExternalCode",
     "test": "bun test"
   },
   "dependencies": {
@@ -26,16 +26,16 @@
     "@sytue/ui": "workspace:*",
     "astro": "catalog:",
     "dompurify": "3.5.0",
-    "preact": "10.29.8"
+    "preact": "catalog:"
   },
   "devDependencies": {
-    "@astrojs/check": "catalog:",
-    "@happy-dom/global-registrator": "21.0.4",
-    "@tailwindcss/vite": "4.3.3",
+    "@astrojs/ts-content-mapper": "catalog:",
+    "@happy-dom/global-registrator": "catalog:",
+    "@tailwindcss/vite": "catalog:",
     "@types/jsdom": "30.0.0",
     "@types/node": "catalog:",
     "jsdom": "30.1.3",
-    "tailwindcss": "4.3.3",
-    "typescript": "6.0.3"
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:"
   }
 }

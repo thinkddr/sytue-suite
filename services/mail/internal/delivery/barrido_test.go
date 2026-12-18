@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/services/mail/internal/domain"
+	"git.sytue.eu/sytue/one/services/mail/internal/store"
 )
 
 // cierreApuntado es una escritura que el worker le pidió a la cola: de qué fila,
@@ -24,6 +25,10 @@ type cierreApuntado struct {
 	id        uuid.UUID
 	reiniciar bool
 	vivo      bool
+	// motivo es lo que quedaría en last_error (MarkDeferred, Rebotar).
+	motivo string
+	// causa es por qué rebota (Rebotar): la clave de bounce_pending.
+	causa string
 }
 
 // colaQueRecuerda hace de la base: devuelve lo que se le diga como recogido por el
@@ -36,18 +41,76 @@ type colaQueRecuerda struct {
 	fallarRebote bool
 	reservas     int
 	sueltas      []cierreApuntado
+	// hermanas son las filas del mismo mensaje que la reserva del aviso de retraso
+	// se lleva consigo.
+	hermanas []domain.OutboundMessage
+	// rebote es lo que contesta Rebotar: por defecto, que avise ella sola, que es
+	// lo que contesta la base cuando la fila no tiene hermanas.
+	rebote store.ReboteAgrupado
+	// cerradasPorOtra son las filas que RebotarReclamada encuentra ya cerradas: una
+	// hermana se las llevó en su aviso.
+	cerradasPorOtra map[uuid.UUID]bool
+	// partes son los rechazos parciales que se le piden a RebotarParte, y parte lo
+	// que contesta: por defecto, que avise ella sola.
+	partes      []parteApuntada
+	parte       store.ReboteAgrupado
+	fallarParte bool
+	// enviadas son las filas que se han marcado como entregadas (MarkSent).
+	enviadas []uuid.UUID
+	// hermanasCerradas son los cierres que se le piden a CerrarHermanasAvisadas, el
+	// de las hermanas de un rechazo parcial una vez escrito su aviso.
+	hermanasCerradas []hermanasApuntadas
+}
+
+// hermanasApuntadas es un cierre de hermanas que se le pidió a CerrarHermanasAvisadas.
+type hermanasApuntadas struct {
+	tenant string
+	ids    []uuid.UUID
+	causa  string
+}
+
+// CerrarHermanasAvisadas apunta el cierre de las hermanas avisadas.
+func (c *colaQueRecuerda) CerrarHermanasAvisadas(ctx context.Context, tenant string, ids []uuid.UUID, causa string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.hermanasCerradas = append(c.hermanasCerradas, hermanasApuntadas{tenant: tenant, ids: ids, causa: causa})
+	return ctx.Err()
+}
+
+// parteApuntada es un rechazo parcial que se le pidió a RebotarParte.
+type parteApuntada struct {
+	id         uuid.UUID
+	rechazados []string
+	motivo     string
+	causa      string
+}
+
+// RebotarParte apunta el rechazo parcial y contesta c.parte.
+func (c *colaQueRecuerda) RebotarParte(ctx context.Context, it domain.OutboundMessage, rechazados []string, motivo, causa string, _ time.Duration) (store.ReboteAgrupado, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.partes = append(c.partes, parteApuntada{id: it.ID, rechazados: rechazados, motivo: motivo, causa: causa})
+	if c.fallarParte {
+		return store.ReboteAgrupado{}, errors.New("base caída")
+	}
+	return c.parte, ctx.Err()
 }
 
 func (c *colaQueRecuerda) RecuperarEnviosColgados(context.Context, time.Duration) ([]domain.OutboundMessage, error) {
 	return c.recogidas, nil
 }
 
-func (c *colaQueRecuerda) MarkSent(context.Context, uuid.UUID) error { return nil }
-
-func (c *colaQueRecuerda) MarkDeferred(ctx context.Context, id uuid.UUID, _ []string, _ string, _ time.Time, reiniciar bool) error {
+func (c *colaQueRecuerda) MarkSent(_ context.Context, id uuid.UUID) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.diferidas = append(c.diferidas, cierreApuntado{id: id, reiniciar: reiniciar, vivo: ctx.Err() == nil})
+	c.enviadas = append(c.enviadas, id)
+	return nil
+}
+
+func (c *colaQueRecuerda) MarkDeferred(ctx context.Context, id uuid.UUID, _ []string, motivo string, _ time.Time, reiniciar bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.diferidas = append(c.diferidas, cierreApuntado{id: id, reiniciar: reiniciar, vivo: ctx.Err() == nil, motivo: motivo})
 	return ctx.Err()
 }
 
@@ -61,17 +124,49 @@ func (c *colaQueRecuerda) MarkBounced(ctx context.Context, id uuid.UUID, _ []str
 	return ctx.Err()
 }
 
-func (c *colaQueRecuerda) ReservarAvisoDeRetraso(context.Context, string, uuid.UUID) (time.Time, bool, error) {
+// RebotarReclamada apunta el rebote como MarkBounced, con su motivo, y lo cierra
+// salvo que esté en c.cerradasPorOtra.
+func (c *colaQueRecuerda) RebotarReclamada(ctx context.Context, _ string, id uuid.UUID, motivo string) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.rebotadas = append(c.rebotadas, cierreApuntado{id: id, vivo: ctx.Err() == nil, motivo: motivo})
+	if c.fallarRebote {
+		return false, errors.New("base caída")
+	}
+	return !c.cerradasPorOtra[id], ctx.Err()
+}
+
+// Rebotar apunta el rebote como MarkBounced, con su motivo y su causa, y contesta
+// c.rebote.
+func (c *colaQueRecuerda) Rebotar(ctx context.Context, it domain.OutboundMessage, _ []string, motivo, causa string, _ time.Duration) (store.ReboteAgrupado, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.rebotadas = append(c.rebotadas, cierreApuntado{id: it.ID, vivo: ctx.Err() == nil, motivo: motivo, causa: causa})
+	if c.fallarRebote {
+		return store.ReboteAgrupado{}, errors.New("base caída")
+	}
+	return c.rebote, ctx.Err()
+}
+
+// ReservarAvisoDeRetraso reserva la fila y, como hermanas, las que se le hayan dado
+// en c.hermanas.
+func (c *colaQueRecuerda) ReservarAvisoDeRetraso(_ context.Context, it domain.OutboundMessage) (store.ReservaDeRetraso, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.reservas++
-	return time.Now(), true, nil
+	r := store.ReservaDeRetraso{Marca: time.Now(), Filas: []uuid.UUID{it.ID}, Hermanas: c.hermanas}
+	for _, h := range c.hermanas {
+		r.Filas = append(r.Filas, h.ID)
+	}
+	return r, true, nil
 }
 
-func (c *colaQueRecuerda) SoltarAvisoDeRetraso(ctx context.Context, _ string, id uuid.UUID, _ time.Time) error {
+func (c *colaQueRecuerda) SoltarAvisoDeRetraso(ctx context.Context, _ string, filas []uuid.UUID, _ time.Time) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.sueltas = append(c.sueltas, cierreApuntado{id: id, vivo: ctx.Err() == nil})
+	for _, id := range filas {
+		c.sueltas = append(c.sueltas, cierreApuntado{id: id, vivo: ctx.Err() == nil})
+	}
 	return ctx.Err()
 }
 

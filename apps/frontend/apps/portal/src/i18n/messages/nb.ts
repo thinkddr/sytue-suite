@@ -229,6 +229,9 @@ export const nb: AppCatalog<typeof en> = {
     'Lager et apppassord bare for dette programmet, kopierer det og viser det for deg én gang.',
   'devices.oneClick.failTitle': 'Apppassordet kunne ikke opprettes',
   'devices.oneClick.failBody': 'Prøv igjen om et øyeblikk. Du kan også lage et under Min konto.',
+  'devices.reauth.body':
+    'Dette oppretter et nytt app-passord, og det er bare mulig innen fem minutter etter pålogging. Logg inn igjen og prøv en gang til.',
+  'devices.reauth.action': 'Logg inn igjen',
   'devices.oneClick.onceTitle': 'Kopiert. Det vises bare denne ene gangen',
   'devices.oneClick.onceBody':
     'Lim det inn der programmet ber om passordet. Mister du det, tilbakekaller du det under Min konto og lager et nytt.',

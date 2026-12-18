@@ -502,7 +502,16 @@ export const is: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Dagsetning og tími',
   'compose.scheduleFuture': 'Veldu dagsetningu og tíma fram í tímann',
   'compose.scheduled': 'Sending tímasett',
+  'compose.sendAfterMerge':
+    'Verið er að sameina stofnunina. Beðið hefur verið um að senda póstinn og hann fer þegar sameiningunni er lokið. Þetta tæki reynir áfram meðan pósturinn þinn er opinn.',
+  'compose.scheduleAfterMerge':
+    'Verið er að sameina stofnunina. Beðið hefur verið um sendingu á þeim tíma og hún verður tímasett þegar sameiningunni er lokið. Þetta tæki reynir áfram meðan pósturinn þinn er opinn.',
   'compose.scheduleFailed': 'Ekki tókst að tímasetja sendinguna',
+  'compose.sendUnconfirmed': 'Ekki tókst að staðfesta sendinguna',
+  'compose.sendUnconfirmedBody':
+    'Skilaboðin gætu þegar hafa verið send. Ef þú reynir aftur verða þau ekki send tvisvar.',
+  'compose.scheduleUnconfirmedBody':
+    'Sendingin gæti þegar verið tímasett. Ef þú reynir aftur verður hún ekki tímasett tvisvar.',
   'editor.toolbar': 'Snið skilaboðanna',
   'editor.rule': 'Lárétt lína',
   'editor.image': 'Setja inn mynd',
@@ -627,6 +636,8 @@ export const is: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Verið er að hætta við: það er ekki sent héðan og hætt verður við það um leið og sendiþjónninn svarar.',
   'scheduled.skippedNoVale': 'Ekki hægt að senda héðan.',
+  'scheduled.skippedSalio':
+    'Það var sent áður en hægt var að hætta við það. Ekki þarf að skrifa það aftur.',
   'scheduled.skippedDiscard': 'Fjarlægja af lista',
   'scheduled.skippedDiscardError': 'Ekki tókst að fjarlægja af listanum. Reyndu aftur síðar.',
   'scheduled.skippedNotice': 'Það eru sendingar til að athuga í Tímasettum sendingum.',
@@ -641,6 +652,18 @@ export const is: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'Þegar hefur verið beðið um að senda það, héðan eða úr öðru tæki, og ekki er hægt að biðja um það aftur.',
   'scheduled.retainedError': 'Ekki tókst að senda. Reyndu aftur síðar.',
+  'scheduled.retainedNoLlego':
+    'Það barst ekki viðtakendum, þótt það sé í sendum pósti, og ekki verður reynt aftur. Ef þess er enn þörf skaltu skrifa það aftur.',
+  'scheduled.retainedDudoso':
+    'Ekki er vitað hvort það barst viðtakendum: þótt það sé í sendum pósti þýðir það ekki að það hafi verið sent. Spurðu þá ef þörf er á áður en þú skrifar það aftur.',
+  'scheduled.retainedDiscardStarted':
+    'Þegar hefur verið beðið um að senda það, svo ekki er hægt að fjarlægja það. Ef það er enn á listanum að ofan skaltu hætta við það þar.',
+  'scheduled.retainedPending':
+    'Beðið hefur verið um að senda það, en ekki hefur enn tekist að staðfesta það. Þetta tæki reynir áfram meðan pósturinn þinn er opinn. Þú sérð það á listanum að ofan, þar sem þú getur hætt við það.',
+  'scheduled.retainedRemoved':
+    'Það var fjarlægt eða hætt við það í öðru tæki og það verður ekki sent. Ef enn er þörf á því skaltu skrifa það aftur.',
+  'scheduled.retainedRemovedDraft':
+    'Það var fjarlægt eða hætt við það í öðru tæki og það verður ekki sent. Það er í Drögum ef þú þarft enn á því að halda.',
   'labels.title': 'Merki',
   'labels.whatTitle': 'Hvað merki er',
   'labels.whatBody':

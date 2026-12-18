@@ -176,6 +176,8 @@
   "devices.platform.thunderbird.body": "Jikkonfigura ruħu bl-indirizz tiegħek biss; il-kalendarju u l-kuntatti jiżdiedu separatament.",
   "devices.platform.thunderbird.note": "Windows, Mac jew Linux.",
   "devices.platform.thunderbird.title": "Thunderbird",
+  "devices.reauth.action": "Erġa’ idħol",
+  "devices.reauth.body": "Dan joħloq password tal-app ġdida, u dan jista’ jsir biss fi żmien ħames minuti mid-dħul. Erġa’ idħol u pprova mill-ġdid.",
   "devices.retry": "Erġa' pprova",
   "devices.step1.description": "Agħżel wieħed. Jekk għandek aktar minn wieħed, irrepeti l-gwida għal kull wieħed.",
   "devices.step1.heading": "Fejn trid il-kont ta' Sytue?",

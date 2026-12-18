@@ -60,7 +60,7 @@ func TestMatrixRecoveryKeyIsSealedPerPersonAndGoesWithTheAccount(t *testing.T) {
 	if got, _ := st.MatrixRecoveryKey(acme, "alice"); got != second {
 		t.Fatalf("tras restablecer = %q; quiero la nueva", got)
 	}
-	if err := st.ApplyMatrixAccountAccess(acme, "alice", "deleted", 1, func(context.Context) error { return nil }); err != nil {
+	if err := st.ApplyMatrixAccountAccess(acme, "alice", "deleted", 1, store.OrdenDecidida, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.MatrixRecoveryKey(acme, "alice"); !errors.Is(err, domain.ErrNotFound) {

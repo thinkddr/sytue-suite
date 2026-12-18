@@ -93,6 +93,9 @@ export const cs: AppCatalog<typeof en> = {
     'Účet se okamžitě a nevratně uzavře a jeho způsoby přihlášení se smažou. Během několika minut se profil anonymizuje a smaže se to, co o osobě uchovávají ostatní služby. To, co osoba vytvořila pro organizaci (schránka, soubory, události), zůstává organizaci.',
   'privacidad.supresion.confirmar': 'Pro potvrzení napište {correo}',
   'privacidad.supresion.iniciada': 'Výmaz zahájen. Dokončí se během několika minut.',
+  'privacidad.supresion.roomsPendiente': 'Výmaz zahájen. Rooms ho zatím nepotvrdil.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Relace této osoby v Rooms zůstanou otevřené, dokud nebude Rooms zpět; pak se zavřou a výmaz se dokončí. Pokud je nutné přístup přerušit okamžitě, pozastavte účet ještě před výmazem.',
   'privacidad.supresion.enCurso': 'Výmaz probíhá.',
   'privacidad.supresion.hecha': 'Účet byl vymazán.',
   'privacidad.supresion.sinCuenta': 'Osoba nemá v organizaci účet: není tu žádný účet k vymazání.',

@@ -45,6 +45,7 @@ const { CorreoEnBovedaContext, PrivateMailApiContext } =
 const { DriveDeLaBovedaContext } = await import('../client/driveDeLaBoveda.js');
 const { driveFalso, driveDeLaBovedaFalso } = await import('../client/drive-boveda-fixture.js');
 const { PqVaultError } = await import('@sytue/offline/vault');
+const { catalogs } = await import('@sytue/i18n');
 type DriveDeLaBoveda = NonNullable<Parameters<typeof DriveDeLaBovedaContext.Provider>[0]['value']>;
 type PrivateMailApi = NonNullable<Parameters<typeof PrivateMailApiContext.Provider>[0]['value']>;
 
@@ -270,6 +271,29 @@ test('si hay que volver a entrar para abrir el Drive de la bóveda, lo dice', as
   const host = await montar(bovedaFalsa(), true, true, drive);
   await act(async () => guardarEnDrive(host)?.click());
   await hasta(() => document.body.textContent?.includes('Vuelve a entrar en Sytue ID') ?? false);
+  expect(pedidasAlServidor).toEqual([]);
+});
+
+// Con el Drive ya abierto, una fusión de la organización cierra la escritura en la
+// bóveda (503 `private_storage_admission_closed` → `PqVaultError('merging')`). No es un
+// fallo de este adjunto: se dice como la puerta, sin rojo, y se puede volver a pulsar
+// cuando acabe.
+// VISTO EN ROJO (2026-12-14), sobre el lector anterior: «la condición no se cumplió a
+// tiempo» esperando el texto de la puerta; en pantalla, un aviso `danger` «No se ha
+// podido guardar en Drive. «factura.pdf» sigue en el mensaje. Inténtalo de nuevo en un
+// momento.»
+test('guardar en el Drive de la bóveda durante una fusión se avisa como la puerta, sin rojo', async () => {
+  const falso = driveFalso();
+  const fusion = () => Promise.reject(new PqVaultError('merging'));
+  Object.assign(falso.repositorio, { createFolder: fusion, upload: fusion });
+  const host = await montar(bovedaFalsa(), true, true, driveDeLaBovedaFalso(falso));
+  await act(async () => guardarEnDrive(host)?.click());
+  const aviso = catalogs.es['vault.releaseMerging'];
+  await hasta(() => document.body.textContent?.includes(aviso) ?? false);
+  expect(document.querySelector('[data-toast="danger"]')).toBeNull();
+  expect(document.querySelector('[data-toast="info"]')?.textContent).toContain(aviso);
+  // Y el botón vuelve a estar para cuando acabe.
+  expect(guardarEnDrive(host)?.hasAttribute('disabled')).toBe(false);
   expect(pedidasAlServidor).toEqual([]);
 });
 

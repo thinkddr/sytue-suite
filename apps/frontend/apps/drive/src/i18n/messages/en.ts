@@ -279,6 +279,7 @@ export const en = {
   'files.loadMore': 'Load more',
   'files.loadMoreFailed': 'No more files could be loaded.',
   'files.retry': 'Try again',
+  'files.waiting.hide': 'Hide',
   'files.refresh': 'Refresh',
   'files.cancel': 'Cancel',
   'files.create': 'Create',

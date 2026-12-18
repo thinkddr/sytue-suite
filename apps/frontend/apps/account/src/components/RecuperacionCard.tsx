@@ -20,6 +20,10 @@
  * arreglarlo. Sale también en las cuentas de organización —una única dueña tampoco
  * tiene quien le restablezca la contraseña—, y por eso su texto dice lo que falta y
  * no afirma que no se podrá volver a entrar.
+ *
+ * Una negativa por la sesión caída no es la contraseña (D25): Sytue ID contesta 401 a
+ * las dos, y cada una con su código. La de la sesión se dice arriba, con el botón de
+ * volver a entrar, en vez de pedir que se reescriba una contraseña que estaba bien.
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
@@ -28,21 +32,27 @@ import { revisionDeCuenta } from '@sytue/shell';
 import type { AccountMessageKey, T } from '../i18n/index.js';
 import { leerPrimera } from '../lib/primeraLectura.js';
 import {
+  falloDeCorreo,
   falloDeMovil,
   falloDeUsuario,
   leerCodigo,
+  type FalloCorreo,
   type FalloMovil,
   type FalloUsuario,
 } from '../lib/accesoCuenta.js';
+import { VolverAEntrar } from './VolverAEntrar.js';
 
 type Estado = 'quieto' | 'enviando' | 'enviado' | 'quitado' | 'error';
 
+/** Las negativas que se dicen junto a su formulario: la sesión caída va arriba. */
+type Aviso<F> = Exclude<F, 'sesion'>;
+
 /** El aviso de una negativa: la contraseña y el «no se ha podido» son los de la tarjeta. */
-function avisoUsuario(f: FalloUsuario): AccountMessageKey {
+function avisoUsuario(f: Aviso<FalloUsuario>): AccountMessageKey {
   return f === 'wrong_password' || f === 'failed' ? `recovery.${f}` : `recovery.username.${f}`;
 }
 
-function avisoMovil(f: FalloMovil): AccountMessageKey {
+function avisoMovil(f: Aviso<FalloMovil>): AccountMessageKey {
   return f === 'wrong_password' || f === 'failed' ? `recovery.${f}` : `recovery.phone.${f}`;
 }
 
@@ -59,7 +69,7 @@ export function RecuperacionCard({ t }: { t: T }): JSX.Element {
   const [estadoUsuario, setEstadoUsuario] = useState<'quieto' | 'enviando' | 'hecho' | 'error'>(
     'quieto',
   );
-  const [falloUsuario, setFalloUsuario] = useState<FalloUsuario>('failed');
+  const [falloUsuario, setFalloUsuario] = useState<Aviso<FalloUsuario>>('failed');
 
   // Móvil
   const [movil, setMovil] = useState('');
@@ -69,16 +79,19 @@ export function RecuperacionCard({ t }: { t: T }): JSX.Element {
   const [estadoMovil, setEstadoMovil] = useState<'quieto' | 'enviando' | 'hecho' | 'error'>(
     'quieto',
   );
-  const [falloMovil, setFalloMovil] = useState<FalloMovil>('failed');
+  const [falloMovil, setFalloMovil] = useState<Aviso<FalloMovil>>('failed');
 
   // Correo de recuperación
   const [actual, setActual] = useState('');
   const [nuevo, setNuevo] = useState('');
   const [estado, setEstado] = useState<Estado>('quieto');
-  const [fallo, setFallo] = useState<'invalid' | 'wrong_password' | 'failed'>('failed');
+  const [fallo, setFallo] = useState<Aviso<FalloCorreo>>('failed');
 
   // Sin forma de volver a entrar si se olvida la contraseña.
   const [sinSalida, setSinSalida] = useState(false);
+
+  // La sesión se ha caído (D25): lo escrito estaba bien, falta volver a entrar.
+  const [sinSesion, setSinSesion] = useState(false);
 
   useEffect(() => {
     void (async () => {
@@ -107,13 +120,20 @@ export function RecuperacionCard({ t }: { t: T }): JSX.Element {
 
   async function cambiarUsuario(): Promise<void> {
     setEstadoUsuario('enviando');
+    setSinSesion(false);
     const res = await fetch('/api/username', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ username: usuarioNuevo.trim(), password }),
     }).catch(() => null);
     if (!res?.ok) {
-      setFalloUsuario(falloDeUsuario(res?.status ?? 0, await leerCodigo(res)));
+      const f = falloDeUsuario(res?.status ?? 0, await leerCodigo(res));
+      if (f === 'sesion') {
+        setSinSesion(true);
+        setEstadoUsuario('quieto');
+        return;
+      }
+      setFalloUsuario(f);
       setEstadoUsuario('error');
       return;
     }
@@ -126,13 +146,20 @@ export function RecuperacionCard({ t }: { t: T }): JSX.Element {
 
   async function pedirCodigo(): Promise<void> {
     setEstadoMovil('enviando');
+    setSinSesion(false);
     const res = await fetch('/api/phone', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ phone: movilNuevo.trim(), password }),
     }).catch(() => null);
     if (!res?.ok) {
-      setFalloMovil(falloDeMovil(res?.status ?? 0, await leerCodigo(res)));
+      const f = falloDeMovil(res?.status ?? 0, await leerCodigo(res));
+      if (f === 'sesion') {
+        setSinSesion(true);
+        setEstadoMovil('quieto');
+        return;
+      }
+      setFalloMovil(f);
       setEstadoMovil('error');
       return;
     }
@@ -144,6 +171,7 @@ export function RecuperacionCard({ t }: { t: T }): JSX.Element {
 
   async function confirmarCodigo(): Promise<void> {
     setEstadoMovil('enviando');
+    setSinSesion(false);
     const res = await fetch('/api/phone', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -151,6 +179,12 @@ export function RecuperacionCard({ t }: { t: T }): JSX.Element {
     }).catch(() => null);
     if (!res?.ok) {
       const f = falloDeMovil(res?.status ?? 0, await leerCodigo(res));
+      // Sin sesión el código escrito se queda: tras volver a entrar sigue valiendo.
+      if (f === 'sesion') {
+        setSinSesion(true);
+        setEstadoMovil('quieto');
+        return;
+      }
       // Sin código vigente, o el número es de otra cuenta: se vuelve a empezar.
       if (f === 'code_expired' || f === 'has_account') setPendiente('');
       setFalloMovil(f);
@@ -167,13 +201,20 @@ export function RecuperacionCard({ t }: { t: T }): JSX.Element {
 
   async function guardar(email: string): Promise<void> {
     setEstado('enviando');
+    setSinSesion(false);
     const res = await fetch('/api/recovery-email', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email, password }),
     }).catch(() => null);
     if (!res?.ok) {
-      setFallo(res?.status === 401 ? 'wrong_password' : res?.status === 400 ? 'invalid' : 'failed');
+      const f = falloDeCorreo(res?.status ?? 0, await leerCodigo(res));
+      if (f === 'sesion') {
+        setSinSesion(true);
+        setEstado('quieto');
+        return;
+      }
+      setFallo(f);
       setEstado('error');
       return;
     }
@@ -207,6 +248,10 @@ export function RecuperacionCard({ t }: { t: T }): JSX.Element {
               {t('security.passkeys.add')}
             </Button>
           </div>
+        ) : null}
+
+        {sinSesion ? (
+          <VolverAEntrar t={t} motivo={t('security.session_expired')} reautenticar={false} />
         ) : null}
 
         <FieldGroup

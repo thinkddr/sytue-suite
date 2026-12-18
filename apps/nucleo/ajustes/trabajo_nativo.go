@@ -17,6 +17,12 @@ type EstadoTrabajoNativo struct {
 	Desecho         string
 	DesechoAplicado bool
 	TodoConDesecho  bool
+	// Avisa: el intermediario cuenta este producto en el aviso de cambios sin enviar
+	// de cualquier salida (D10). DesechoAvisado: el descarte por aplicar lo pidió una
+	// salida que avisó de este producto y que llegó a cerrarse. Un intermediario
+	// anterior a D10 no los dice, y valen false.
+	Avisa          bool
+	DesechoAvisado bool
 }
 
 // TrabajoNativo carries one persistent session witness through the existing
@@ -46,6 +52,9 @@ type OperacionTrabajoNativo struct {
 	ambito  storage.Scope
 	lease   *ArrendamientoTrabajoNativo
 	id      string
+	// avisa es lo que dijo el intermediario al empezar (EstadoTrabajoNativo.Avisa): el
+	// informe de esta operación cuenta lo mismo que él avisa.
+	avisa bool
 }
 
 // TrabajoSesionNativo returns handled=false only for a platform without this
@@ -87,7 +96,10 @@ func (t *TrabajoNativo) ejecutar(ctx context.Context, action string, p pedidoTra
 }
 
 func estadoNativo(work *registroTrabajoBroker) EstadoTrabajoNativo {
-	return EstadoTrabajoNativo{Pendientes: work.Pendientes, Incierto: work.Incierto, Desecho: work.Desecho, DesechoAplicado: work.DesechoAplicado, TodoConDesecho: work.TodoConDesecho}
+	return EstadoTrabajoNativo{
+		Pendientes: work.Pendientes, Incierto: work.Incierto, Desecho: work.Desecho, DesechoAplicado: work.DesechoAplicado, TodoConDesecho: work.TodoConDesecho,
+		Avisa: work.Avisa, DesechoAvisado: work.DesechoAvisado,
+	}
 }
 
 // Resumen reads this package's scope, all packages, or all except this package.
@@ -175,7 +187,7 @@ func (t *TrabajoNativo) Iniciar(ctx context.Context, scope storage.Scope, lease 
 	if err != nil {
 		return nil, err
 	}
-	return &OperacionTrabajoNativo{trabajo: t, ambito: scope, lease: lease, id: r.Operacion}, nil
+	return &OperacionTrabajoNativo{trabajo: t, ambito: scope, lease: lease, id: r.Operacion, avisa: r.Trabajo.Avisa}, nil
 }
 
 // Terminar runs before releasing SH and never acquires another SH lease. A failed
@@ -259,4 +271,41 @@ func (t *TrabajoNativo) ConfirmarDesecho(ctx context.Context, scope storage.Scop
 		return EstadoTrabajoNativo{}, err
 	}
 	return estadoNativo(r.Trabajo), nil
+}
+
+// desechosAjenos pregunta, con el EX de quien está dentro y su propio ámbito, qué dejó
+// por borrar en esta app la salida con «Descartar» de otra persona (desechoAjeno). Un
+// intermediario anterior no conoce la acción y la rechaza sin tocar nada.
+func (t *TrabajoNativo) desechosAjenos(ctx context.Context, scope storage.Scope, lease *ArrendamientoTrabajoNativo) ([]desechoAjeno, error) {
+	permit, err := t.exigirExclusiva(lease)
+	if err != nil {
+		return nil, err
+	}
+	p := t.pedido()
+	p.Ambito = &scope
+	p.Permiso = permit
+	r, err := t.ejecutar(ctx, "desechos-ajenos", p)
+	if err != nil {
+		return nil, err
+	}
+	return r.Ajenos, nil
+}
+
+// confirmarDesechoAjeno dice al intermediario que esta app borró lo de ese descarte y
+// comprobó que no queda nada. Solo con cero: lo que no se pudo borrar no se confirma.
+func (t *TrabajoNativo) confirmarDesechoAjeno(ctx context.Context, ajeno desechoAjeno, lease *ArrendamientoTrabajoNativo) error {
+	permit, err := t.exigirExclusiva(lease)
+	if err != nil {
+		return err
+	}
+	p := t.pedido()
+	scope := ajeno.Ambito
+	cero := 0
+	p.Ambito = &scope
+	p.Permiso = permit
+	p.Identidad = ajeno.Identidad
+	p.Desecho = ajeno.Desecho
+	p.Pendientes = &cero
+	_, err = t.ejecutar(ctx, "confirmar-desecho-ajeno", p)
+	return err
 }

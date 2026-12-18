@@ -21,6 +21,7 @@ import (
 	"regexp"
 	"strconv"
 
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
@@ -38,6 +39,9 @@ var centinelas = []struct {
 	codigo string
 }{
 	{privateDrive.ErrNotReady, "drive.not_ready"},
+	// Antes que ErrConflict, que también es: el código de la web
+	// (`PrivateDriveError('conflict', 'roots')`).
+	{privateDrive.ErrRootsConflict, "drive.conflict.roots"},
 	{privateDrive.ErrConflict, "drive.conflict"},
 	{privateDrive.ErrSource, "drive.source"},
 	{privateDrive.ErrClosed, "drive.closed"},
@@ -51,6 +55,10 @@ var centinelas = []struct {
 	{pqvault.ErrCopyInProgress, "vault.copy"},
 	// Soltar la fuente al vaciar: ya no estaba en la época que se vio y no se soltó nada.
 	{api.ErrFuenteCambiada, "source.changed"},
+	// Soltar la fuente (a secas o al vaciar) con la organización en plena fusión: no se
+	// soltó nada y la misma petición sirve cuando acabe. Quien lo enseña dice
+	// `vault.releaseMerging`; el código es para el registro y «Más información».
+	{api.ErrFusionEnCurso, "source.merging"},
 	{auth.ErrAuthorizationChanged, "auth.changed"},
 	{auth.ErrLoginRequired, "auth.login"},
 	{auth.ErrTrabajoSesion, "auth.work"},
@@ -102,13 +110,16 @@ func CodigoFallo(err error) string {
 
 // ajenosALoGuardado son los centinelas de los fallos que no vienen de lo que guarda
 // la bóveda: la sesión que hay que renovar, el trabajo en pausa, un plazo vencido, la
-// bóveda que otro dispositivo copia o que cambió mientras se abría.
+// bóveda que otro dispositivo copia o que cambió mientras se abría, y la organización
+// en plena fusión (api.ErrFusionEnCurso: un centinela, no el *api.Error de un 503,
+// así que la regla de los 5xx de abajo no la cuenta).
 var ajenosALoGuardado = []error{
 	context.Canceled, context.DeadlineExceeded, offline.ErrWorkPaused,
 	offline.ErrCacheKey, ajustes.ErrTrabajoCompartidoNoDisponible,
 	auth.ErrLoginRequired, auth.ErrAuthorizationChanged,
 	auth.ErrTrabajoSesion, auth.ErrSecretoLegadoCompartido,
 	pqvault.ErrSignin, pqvault.ErrClosed, pqvault.ErrChanged, pqvault.ErrCopyInProgress,
+	api.ErrFusionEnCurso,
 }
 
 // falloAjenoALoGuardado dice si `err` no viene de lo que guarda la bóveda sino de la
@@ -142,6 +153,23 @@ func falloAjenoALoGuardado(err error) bool {
 	// Sin respuesta del servidor: la red (incluido *url.Error de net/http).
 	var red net.Error
 	return errors.As(err, &red) || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+// vacioDeFallo es lo que enseña una app de la bóveda que no pudo abrir o cargar
+// (`fallar` del Drive y del correo): «no se ha podido» en rojo, con el código corto
+// debajo. Salvo si una fusión tiene cerrada la organización (api.ErrFusionEnCurso):
+// eso no es un fallo de nadie y basta con esperar, así que dice lo mismo que la
+// puerta (vault.releaseMerging), sin tono de error ni código. Quien lo enseña pone
+// «Reintentar» a mano; nada se repite solo, porque la fusión puede durar.
+//
+// Antes solo la puerta lo distinguía: si la fusión llegaba con la bóveda ya abierta
+// (congelar la fuente en `legacy`, los secretos de la entrada del correo), la app
+// pintaba un fallo con `source.merging` debajo.
+func vacioDeFallo(translate func(string) string, donde string, err error) *ui.Vacio {
+	if errors.Is(err, api.ErrFusionEnCurso) {
+		return ui.NuevoVacio(translate("vault.releaseMerging"), "")
+	}
+	return ui.NuevoVacioError(translate("matrix.failed"), avisarFallo(donde, err)) // DS-06: es un fallo, no una lista vacía
 }
 
 // avisarFallo deja en el registro el código de un fallo que la pantalla enseña.

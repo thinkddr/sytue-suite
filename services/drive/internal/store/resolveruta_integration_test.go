@@ -32,7 +32,7 @@ import (
 )
 
 // arbolProfundo monta /a/b/c con d.pdf dentro de c y devuelve los ids útiles.
-func arbolProfundo(t *testing.T, ctx context.Context, st *store.Store) (root, c uuid.UUID) {
+func arbolProfundo(ctx context.Context, t *testing.T, st *store.Store) (root, c uuid.UUID) {
 	t.Helper()
 	if _, err := st.EnsureQuota(ctx, 1<<30); err != nil {
 		t.Fatalf("EnsureQuota: %v", err)
@@ -49,7 +49,7 @@ func arbolProfundo(t *testing.T, ctx context.Context, st *store.Store) (root, c 
 		}
 		actual = f.ID
 	}
-	seedFile(t, ctx, st, actual, "d.pdf", 10)
+	seedFile(ctx, t, st, actual, "d.pdf", 10)
 	return raiz.ID, actual
 }
 
@@ -57,7 +57,7 @@ func TestResolveUnderRutaProfunda(t *testing.T) {
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	root, _ := arbolProfundo(t, ctx, st)
+	root, _ := arbolProfundo(ctx, t, st)
 
 	// El fichero del final.
 	carpeta, fichero, err := st.ResolveUnder(ctx, root, []string{"a", "b", "c", "d.pdf"})
@@ -92,7 +92,7 @@ func TestResolveUnderIgnoraMayusculas(t *testing.T) {
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	root, _ := arbolProfundo(t, ctx, st)
+	root, _ := arbolProfundo(ctx, t, st)
 
 	// Es la misma regla que ya impone `folders_unique_sibling_name` sobre
 	// lower(name), y la que aplicaba `strings.EqualFold` en la versión en Go.
@@ -109,7 +109,7 @@ func TestResolveUnderNoResuelveLoQueNoEsRuta(t *testing.T) {
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	root, _ := arbolProfundo(t, ctx, st)
+	root, _ := arbolProfundo(ctx, t, st)
 
 	casos := map[string][]string{
 		"tramo intermedio inexistente": {"a", "b", "no-existe", "d.pdf"},
@@ -132,7 +132,7 @@ func TestResolveUnderNoVeLoBorrado(t *testing.T) {
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	root, c := arbolProfundo(t, ctx, st)
+	root, c := arbolProfundo(ctx, t, st)
 
 	// A la papelera el fichero hoja.
 	if err := h.Pool.InTenantTx(ctx, func(tx pgx.Tx) error {
@@ -170,7 +170,7 @@ func TestResolveUnderDevuelveAmbosSiSeLlamanIgual(t *testing.T) {
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
-	root, c := arbolProfundo(t, ctx, st)
+	root, c := arbolProfundo(ctx, t, st)
 
 	if _, err := st.CreateFolder(ctx, c, "d.pdf", "sub", false); err != nil {
 		t.Fatalf("CreateFolder homónima: %v", err)

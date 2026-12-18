@@ -14,6 +14,7 @@
  * llega al cliente.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 
 export const prerender = false;
@@ -33,7 +34,7 @@ export const GET: APIRoute = async (ctx) => {
   const id = driveId(ctx);
   if (!id) return json({ error: 'missing_id' }, 400);
   const res = await driveFetch(ctx, `/api/v1/team-drives/${encodeURIComponent(id)}/members`);
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'members_failed' }, res.status >= 500 ? 502 : res.status);
   return json(await res.json());
 };
@@ -55,7 +56,7 @@ export const POST: APIRoute = async (ctx) => {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ subject, role }),
   });
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'member_put_failed' }, res.status >= 500 ? 502 : res.status);
   return json(await res.json());
 };
@@ -70,7 +71,7 @@ export const DELETE: APIRoute = async (ctx) => {
     `/api/v1/team-drives/${encodeURIComponent(id)}/members/${encodeURIComponent(subject)}`,
     { method: 'DELETE', headers: { 'content-type': 'application/octet-stream' } },
   );
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'member_remove_failed' }, res.status >= 500 ? 502 : res.status);
   return json({ ok: true });
 };

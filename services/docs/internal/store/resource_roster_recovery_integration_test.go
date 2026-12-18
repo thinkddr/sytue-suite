@@ -14,7 +14,7 @@ import (
 
 // Every token is produced through the same SDK verifiers and ORIGINAL Source.
 // This helper never constructs a private Verified type or fakes a Sending hold.
-func prepareOriginalCaptureBCancellation(t testing.TB, ctx context.Context, capture *resourcepg.BootstrapCaptureStore, pending resource.VerifiedBootstrapRosterManifest, current resource.VerifiedSession, chain *matrixprooftest.Fixture, original resource.OriginalBootstrapSource) resource.VerifiedBootstrapCaptureCancellation {
+func prepareOriginalCaptureBCancellation(ctx context.Context, t testing.TB, capture *resourcepg.BootstrapCaptureStore, pending resource.VerifiedBootstrapRosterManifest, current resource.VerifiedSession, chain *matrixprooftest.Fixture, original resource.OriginalBootstrapSource) resource.VerifiedBootstrapCaptureCancellation {
 	t.Helper()
 	source, err := capture.HistoricalSource(ctx, current, pending.Plan().Source.Resource, pending.Plan().ID)
 	if err != nil {

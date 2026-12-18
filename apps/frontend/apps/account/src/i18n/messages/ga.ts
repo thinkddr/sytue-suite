@@ -88,13 +88,25 @@ export const ga: AppCatalog<typeof en> = {
     'Ní chomhlíonann an pasfhocal nua na riachtanais. Seiceáil an liosta agus bain triail eile as.',
   'security.mfa.not_verified': 'Níl an cód ná an pasfhocal ceart.',
   'security.mfa.already_on':
-    'Tá fíorú dhá chéim ar siúl cheana. Cuir as é sula socraíonn tú arís é.',
+    'Tá an aip fhíordheimhnithe ar siúl cheana. Cuir as í sula socraíonn tú arís í.',
   'security.mfa.code_wrong':
     'Níl an cód sin ceart. Seiceáil clog do ghléis agus bain triail eile as.',
   'security.mfa.no_setup': 'Níl aon socrú ar siúl. Tosaigh arís.',
-  'security.mfa.not_on': 'Níl fíorú dhá chéim ar siúl.',
-  'security.passkeys.only_factor':
-    'Is í an phas-eochair seo an t-aon bhealach atá agat chun fíorú dhá chéim a chríochnú. Socraigh aip fíordheimhnithe ar dtús, nó cuir fíorú dhá chéim as.',
+  'security.mfa.not_on': 'Níl an aip fhíordheimhnithe ar siúl.',
+  'security.session_expired': 'Tá do sheisiún thart. Logáil isteach arís chun leanúint ar aghaidh.',
+  'security.passkeys.only_way_in':
+    'Níl pasfhocal ar do chuntas, mar sin is í an phas-eochair seo an t-aon bhealach atá agat chun logáil isteach. Cuir pas-eochair eile leis sula mbainfidh tú an ceann seo.',
+  'security.mfa.required_by_org':
+    'Éilíonn d’eagraíocht fíorú dhá chéim, mar sin caithfidh bealach a bheith agat i gcónaí lena dhéanamh: an aip fhíordheimhnithe nó pas-eochair.',
+  'security.passkeys.last_unlocks':
+    'Más í an phas-eochair seo a osclaíonn do shonraí criptithe, ní osclófar iad a thuilleadh ar ghléasanna nach bhfuil siad oscailte cheana orthu.',
+  'security.passkeys.remove_last_confirm':
+    'Ní bheidh tú in ann logáil isteach le {name} a thuilleadh. Is í seo an phas-eochair dheireanach atá agat agus ní úsáideann tú aip fíordheimhnithe, mar sin cuirfear fíorú dhá chéim as agus osclóidh do phasfhocal amháin an cuntas arís.',
+  'security.mfa.passkeys_off_hint':
+    'Chun é a chur as, bain do phas-eochracha thíos. Gan aon cheann, osclóidh do phasfhocal amháin an cuntas arís.',
+  'security.mfa.disable_app_title': 'An mbainfear an aip fhíordheimhnithe?',
+  'security.mfa.disable_warning_passkeys':
+    'Ní bheidh na cóid athshlánaithe bailí níos mó. Fanfaidh fíorú dhá chéim ar siúl le do phas-eochracha. Do ghníomhartha a iarrann ort a dheimhniú gur tusa atá ann, mar shampla an cuntas a scriosadh, beidh pas-eochair uait a iarrann UAP, méarlorg nó d’aghaidh.',
   'security.password.title': 'Pasfhocal',
   'security.password.warning':
     'Má athraíonn tú é, logálfar amach thú i ngach áit, anseo san áireamh.',
@@ -120,6 +132,8 @@ export const ga: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Teastaíonn fíorú dhá chéim don ghníomh seo. Socraigh é thíos, ansin sínigh isteach arís.',
   'security.mfa.on': 'Ar siúl. Iarrtar cód ort agus tú ag logáil isteach.',
+  'security.mfa.on_passkeys':
+    'Ar siúl le do phas-eochracha. Is féidir leat aip fíordheimhnithe a shocrú freisin.',
   'security.mfa.enable': 'Socraigh',
   'security.mfa.scan': "Scan é seo le d'aip fhíordheimhnithe.",
   'security.mfa.qr_alt': 'Cód QR chun fíorú dhá chéim a shocrú',
@@ -138,6 +152,8 @@ export const ga: AppCatalog<typeof en> = {
   'security.codes.saved': 'Tá siad sábháilte agam',
   'security.codes.regenerate_confirm':
     'Stopfaidh do chóid athshlánaithe reatha ag obair láithreach, fiú na cinn atá priontáilte nó sábháilte agat.',
+  'security.codes.replaced':
+    'Tagann siad in áit na gcód athshlánaithe a bhí agat cheana: ní oibríonn na cinn roimhe sin a thuilleadh, fiú na cinn atá priontáilte nó sábháilte agat.',
   'security.mfa.step.need': 'Sula dtosaíonn tú',
   'security.mfa.step.need.heading': 'A bhfuil uait',
   'security.mfa.step.need.desc':
@@ -207,6 +223,8 @@ export const ga: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Tá sé cóipeáilte agam',
   'app_passwords.never_used': 'Níor úsáideadh riamh',
   'app_passwords.last_used': 'Úsáidte go deireanach {date}',
+  'app_passwords.reautenticar':
+    'Ní féidir pasfhocal aipe a chruthú ach laistigh de chúig nóiméad ón logáil isteach. Logáil isteach arís agus bain triail eile as.',
   'profile.apple': 'Socraigh Mail agus Féilire ar ghléasanna Apple',
   'profile.apple.hint': "Íoslódálann sé próifíl chumraíochta d'iPhone, iPad agus Mac.",
   'security.passkeys.hint':
@@ -222,6 +240,9 @@ export const ga: AppCatalog<typeof en> = {
     'Ní féidir pas-eochair a chur leis nó a bhaint ach laistigh de chúig nóiméad ón logáil isteach. Logáil isteach arís agus bain triail eile as.',
   'security.passkeys.sin_prf':
     'Cuireadh an phas-eochair leis. Oibríonn sí chun logáil isteach, ach ní féidir léi do shonraí criptithe a oscailt: ní thacaíonn an fíordheimhneoir seo ná an brabhsálaí seo leis. Cuir ceann eile leis; de ghnáth oibríonn an ceann ar an ngléas seo.',
+  'security.passkeys.codes':
+    'Tagann cóid athshlánaithe le do chéad phas-eochair. Má chailleann tú do phas-eochracha, cuir isteach ceann acu nuair a iarrann Sytue ID ort a dhearbhú gur tusa atá ann. Ní dhíghlasálann siad do shonraí criptithe.',
+  'security.passkeys.codes.continue': 'Lean ar aghaidh',
   'plan.title': 'Plean agus stóráil',
   'plan.loading': 'Do phlean á lódáil…',
   'plan.free': 'Plean saor in aisce',

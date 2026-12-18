@@ -142,7 +142,7 @@ func TestLaCuentaHablaElIdiomaDeSytueID(t *testing.T) {
 		`persona.Get("/me/sessions", s.handleMeSessions)`, `persona.Delete("/me/sessions/{id}", s.handleMeSessionRevoke)`,
 		`persona.Delete("/me/sessions", s.handleMeSessionRevokeOthers)`, `persona.Get("/me/devices", s.handleMeDevices)`,
 		`persona.Get("/me/app-passwords", s.handleMeAppPasswords)`,
-		`persona.With(loginRL).Post("/me/app-passwords", s.handleMeAppPasswordCreate)`,
+		`persona.With(s.altaDeContrasenaApp(loginRL)...).Post("/me/app-passwords", s.handleMeAppPasswordCreate)`,
 		`r.Get("/me/avatar", s.handleMeAvatarGet)`,
 		`r.Get("/subscription", s.handleSubscriptionStatus)`, `r.Get("/", s.handleOnboardingGet)`,
 		`r.Route("/webauthn"`, `r.Get("/credentials", s.handleWebAuthnList)`,
@@ -300,5 +300,43 @@ func TestLaRubricaGuardada(t *testing.T) {
 	}
 	if err := a.OlvidarRubrica(t.Context()); err != nil || olvidada == "" {
 		t.Errorf("olvidar: %v", err)
+	}
+}
+
+// Sytue ID contesta 403 con su código cuando la acción pide haberse identificado hace
+// poco: crear una contraseña de aplicación (app_password_reauth), una passkey o el
+// segundo factor. PideVolverAEntrar lo reconoce sobre la respuesta de verdad, con su
+// sobre de httpx, para que quien la cree (Drive en el sistema, el hub) ofrezca volver
+// a entrar en vez de contarlo como un fallo y reintentar. Un 403 con otro código no es
+// esto: volver a entrar no lo arreglaría.
+//
+// VISTO EN ROJO (2026-12-13): con pidenVolverAEntrar vacía, «el 403
+// app_password_reauth de crear una contraseña no pide volver a entrar».
+func TestCrearContrasenaSinIdentificacionRecientePideVolverAEntrar(t *testing.T) {
+	codigo := "app_password_reauth"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"error":{"code":"`+codigo+`","message":"Creating an app password needs a fresh sign-in."},"request_id":"r1"}`)
+	}))
+	defer srv.Close()
+	a, ctx := NewAccount(srv.URL, nil, nil), context.Background()
+
+	_, err := a.CreateAppPassword(ctx, "Sytue Drive · portátil")
+	if !PideVolverAEntrar(err) {
+		t.Fatalf("el 403 app_password_reauth de crear una contraseña no pide volver a entrar: %v", err)
+	}
+	for _, otro := range []string{"passkey_reauth", "mfa_reauth"} {
+		codigo = otro
+		if _, err := a.CreateAppPassword(ctx, "x"); !PideVolverAEntrar(err) {
+			t.Errorf("el 403 %s no pide volver a entrar: %v", otro, err)
+		}
+	}
+	codigo = "forbidden"
+	if _, err := a.CreateAppPassword(ctx, "x"); err == nil || PideVolverAEntrar(err) {
+		t.Errorf("un 403 sin código de identificación pide volver a entrar: %v", err)
+	}
+	if PideVolverAEntrar(nil) {
+		t.Error("sin error pide volver a entrar")
 	}
 }

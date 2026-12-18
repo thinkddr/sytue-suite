@@ -98,8 +98,14 @@ func (s *Suite) prepararReidentificacion(e ajustes.Estado) {
 
 // reidentificacionBloqueo es el `max_age` (segundos) del login cuando el bloqueo no
 // se puede comprobar con el sistema: la sesión que el navegador tenga con Sytue ID no
-// basta, hay que volver a escribir la contraseña. No 0: Sytue ID compara con «>», y a
-// la vuelta del login la sesión nueva ya tendría unos milisegundos.
+// basta si tiene más de un minuto, y hay que volver a identificarse (contraseña,
+// passkey o el SSO de la organización) y dar el segundo factor si la cuenta lo tiene,
+// que Sytue ID pide con cualquier `max_age`.
+//
+// El minuto no evita ningún bucle: Sytue ID quita `max_age` de la vuelta del login y
+// deja en su lugar su marca de reidentificación, que mira su propia ventana, así que
+// con 0 tampoco se repetiría. Es solo el margen en el que una sesión recién abierta en
+// el navegador no se vuelve a pedir.
 const reidentificacionBloqueo = 60
 
 // cuentaBloqueo es la marca del bloqueo en el almacén seguro (NAT-09). `ajustes.json`

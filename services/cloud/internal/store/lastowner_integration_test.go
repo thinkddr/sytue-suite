@@ -34,7 +34,7 @@ import (
 )
 
 // countOwners devuelve cuántos owners tiene el tenant activo y si `sub` es uno.
-func countOwners(t *testing.T, st *store.Store, ctx context.Context, sub string) (int, bool) {
+func countOwners(ctx context.Context, t *testing.T, st *store.Store, sub string) (int, bool) {
 	t.Helper()
 	members, err := st.ListMemberships(ctx)
 	if err != nil {
@@ -70,7 +70,7 @@ func TestLastOwnerGuardRejectsEmptyingTheOrg(t *testing.T) {
 	if err := st.DeleteMembership(ctx, "owner-1"); !errors.Is(err, domain.ErrInvalidState) {
 		t.Fatalf("eliminar al único owner debe rechazarse, got %v", err)
 	}
-	if n, _ := countOwners(t, st, ctx, "owner-1"); n != 1 {
+	if n, _ := countOwners(ctx, t, st, "owner-1"); n != 1 {
 		t.Fatalf("tras los rechazos debe seguir habiendo 1 owner, hay %d", n)
 	}
 
@@ -97,7 +97,7 @@ func TestLastOwnerGuardRejectsEmptyingTheOrg(t *testing.T) {
 	if err := st.DeleteMembership(ctx, "owner-1"); err != nil {
 		t.Fatalf("eliminar con otro owner presente: %v", err)
 	}
-	if n, _ := countOwners(t, st, ctx, "owner-2"); n != 1 {
+	if n, _ := countOwners(ctx, t, st, "owner-2"); n != 1 {
 		t.Fatalf("debe quedar owner-2 como único owner, hay %d", n)
 	}
 }
@@ -122,7 +122,7 @@ func TestLastOwnerGuardCoversInvitationAccept(t *testing.T) {
 	if !errors.Is(err, domain.ErrInvalidState) {
 		t.Fatalf("aceptar una invitación que degrada al único owner debe rechazarse, got %v (accepted=%v)", err, accepted)
 	}
-	if n, isOwner := countOwners(t, st, ctx, "owner-1"); n != 1 || !isOwner {
+	if n, isOwner := countOwners(ctx, t, st, "owner-1"); n != 1 || !isOwner {
 		t.Fatalf("owner-1 debe seguir siendo owner: owners=%d esOwner=%v", n, isOwner)
 	}
 	// El rechazo revierte la transacción entera: la invitación sigue disponible.
@@ -204,7 +204,7 @@ func TestLastOwnerGuardIsAtomic(t *testing.T) {
 	}
 
 	// El invariante, que es lo que importa: nunca cero owners.
-	if n, isOwner := countOwners(t, st, ctx, "owner-1"); n != 1 || !isOwner {
+	if n, isOwner := countOwners(ctx, t, st, "owner-1"); n != 1 || !isOwner {
 		t.Fatalf("la organización debe conservar exactamente a owner-1 como owner: owners=%d esOwner=%v", n, isOwner)
 	}
 }

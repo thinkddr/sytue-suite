@@ -15,6 +15,7 @@
  * qué ofrecer.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { getApiSession } from '../../lib/session.js';
 import { mailGet, toEmailSummary } from '../../lib/mailrest.js';
 
@@ -28,7 +29,7 @@ interface ThreadResponse {
 
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
-  if (!session) return json({ error: 'unauthenticated' }, 401);
+  if (!session) return respuestaSinSesion();
 
   const threadId = ctx.url.searchParams.get('threadId');
   if (!threadId || !/^[0-9a-f-]{36}$/i.test(threadId))

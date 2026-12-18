@@ -20,8 +20,8 @@ test('guardar borrador usa el disquete sin perder su nombre accesible', () => {
 // El viaje de la CCO por el BFF se prueba en lib/borrador-cco.test.ts; aquí, que
 // el compositor la mande al guardar y que reabrir un borrador la vuelva a poner.
 test('el borrador guarda la CCO y reabrirlo la enseña', async () => {
-  const desde = fuente.indexOf('async function doSave(');
-  const guardar = fuente.slice(desde, fuente.indexOf('setDraftId(res.id)', desde));
+  const desde = fuente.indexOf('async function guardar(');
+  const guardar = fuente.slice(desde, fuente.indexOf('draftIdRef.current = res.id', desde));
   expect(guardar).toContain('bcc: parseAddresses(bcc)');
   expect(fuente).toContain("setBcc(initial?.bcc ?? '')");
   expect(fuente).toContain('setShowCcBcc(Boolean(initial?.cc || initial?.bcc))');

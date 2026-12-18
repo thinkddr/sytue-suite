@@ -46,6 +46,41 @@ export const lv: AppCatalog<typeof en> = {
   'gestion.bajas.restaurada': '{name} atjaunots',
   'gestion.bajas.reactivar': 'Tas ir apturēts: lai atdotu piekļuvi, aktivizējiet to katalogā.',
   'gestion.bajas.fallo': 'Kontu neizdevās atjaunot',
+  'gestion.retenidas.titulo': 'Aizturētās lietotnes cilvēkiem, kuri aizgājuši',
+  'gestion.retenidas.ayuda':
+    'Kad kāds pārvietoja lietotni uz savu privāto glabātuvi, viņa datu servera kopija tajā tika iesaldēta. Ja viņš vairs nav šeit, lai to atbrīvotu, varat to atgriezt pie datiem serverī. Mail nekad netiek atbrīvots no šejienes.',
+  'gestion.retenidas.personales':
+    '{drive} un {hub} pieder personai: šeit tos var atbrīvot tikai tad, kad konts vairs nevar atgriezties.',
+  'gestion.retenidas.situacion.former_member': 'Vairs nav dalībnieks',
+  'gestion.retenidas.situacion.deleted': 'Konts dzēsts',
+  'gestion.retenidas.situacion.erasing': 'Konts tiek dzēsts',
+  'gestion.retenidas.situacion.closed': 'Konts slēgts',
+  'gestion.retenidas.situacion.restorable': 'Slēgts, vēl var atjaunot',
+  'gestion.retenidas.situacion.unknown': 'Nezināms konts',
+  'gestion.retenidas.desde': 'iesaldēts kopš {when}',
+  'gestion.retenidas.noSoltable': 'no šejienes nevar atbrīvot',
+  'gestion.retenidas.salio': 'Aizgāja no organizācijas {when}.',
+  'gestion.retenidas.salioAntes': 'Aizgāja no organizācijas pirms {date}.',
+  'gestion.retenidas.gracia':
+    'Ja persona atgriezīsies līdz {date}, tā atradīs savas lietotnes tādas, kādas tās atstāja. Atbrīvošana tagad negaida šo dienu un nav atsaucama.',
+  'gestion.retenidas.soltar': 'Atbrīvot',
+  'gestion.retenidas.confirmarTitulo': 'Vai atgriezt {name} lietotnes pie datiem serverī?',
+  'gestion.retenidas.confirmar':
+    'Tās atgriežas pie datiem serverī tādiem, kādi tie bija iesaldēšanas brīdī: {products}. Persona saņem paziņojumu, ja tās konts joprojām ir atvērts un pieder citai organizācijai.',
+  'gestion.retenidas.entiendo':
+    'Saprotu, ka zūd tas, kas pēc iesaldēšanas tika rakstīts tikai glabātuvē',
+  'gestion.retenidas.resultado.released': 'Atkal pie datiem serverī: {products}',
+  'gestion.retenidas.resultado.stale':
+    'Mainījies kopš saraksta ielādes; nekas netika darīts: {products}',
+  'gestion.retenidas.resultado.not_releasable': 'Šim kontam nevar atbrīvot: {products}',
+  'gestion.retenidas.resultado.merging':
+    'Organizācija tiek apvienota; nekas netika atbrīvots. Mēģiniet vēlreiz, kad apvienošana būs pabeigta: {products}',
+  'gestion.retenidas.resultado.error': 'Neizdevās atbrīvot; mēģiniet vēlreiz: {products}',
+  'gestion.retenidas.nada': 'Šai personai šeit vairs nekas nav aizturēts',
+  'gestion.retenidas.esMiembro':
+    'Atkal ir dalībnieks: savas lietotnes var atbrīvot tikai pati persona',
+  'gestion.retenidas.fallo':
+    'Atbrīvošana netika pabeigta: sarakstā pārbaudiet, kas joprojām ir aizturēts.',
   'gestion.directorio.exportar': 'Eksportēt CSV',
   'gestion.dispositivos.buscar': 'Meklēt personu, ierīci vai IP',
   'gestion.dispositivos.confianza': 'Filtrēt pēc uzticamības',
@@ -80,6 +115,8 @@ export const lv: AppCatalog<typeof en> = {
   'gestion.lote.codigo.deleted': 'konts ir slēgts',
   'gestion.lote.codigo.last_owner': 'organizācijas pēdējais īpašnieks',
   'gestion.lote.codigo.last_admin': 'organizācijas pēdējais administrators',
+  'gestion.lote.codigo.matrix_revocation_unconfirmed':
+    'Rooms to neapstiprināja; nekas netika mainīts, mēģiniet vēlreiz, kad Rooms atkal darbosies',
   'gestion.lote.codigo.error': 'neparedzēta kļūda; mēģiniet vēlreiz',
   'gestion.lote.seleccionarVisibles': 'Atlasīt visus redzamos ({count})',
   'gestion.lote.recortado':

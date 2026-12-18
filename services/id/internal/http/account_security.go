@@ -24,6 +24,7 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/qr"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
 	"git.sytue.eu/sytue/one/services/id/internal/i18n"
+	"git.sytue.eu/sytue/one/services/id/internal/store"
 	"git.sytue.eu/sytue/one/services/id/internal/totp"
 )
 
@@ -100,7 +101,7 @@ func (s *Server) securitySectionHTML(r *http.Request, user domain.User) string {
 		// Activar el TOTP o sacar códigos sin identificación reciente (mfa_reauth):
 		// el motivo y la salida, de vuelta a esta tarjeta.
 		b.WriteString(avisoVolverAEntrar(loc, "security.mfa_reauth", "/account#seguridad"))
-	} else if note := securityNoteHTML(sec); note != "" {
+	} else if note := securityNoteHTML(loc, sec); note != "" {
 		b.WriteString(note)
 	}
 	b.WriteString(`<h3 class="sub-sec">` + html.EscapeString(i18n.T(loc, "security.password")) + `</h3>`)
@@ -165,7 +166,7 @@ func (s *Server) totpPendingHTML(r *http.Request, user domain.User) string {
 	return `<div class="totp-state"><span class="pill off">` + esc(i18n.T(loc, "security.pending")) + `</span></div>` +
 		`<p class="hint">` + esc(i18n.T(loc, "security.scan_hint")) + `</p>` +
 		codigo +
-		`<div class="totp-key" aria-label="Clave de configuración">` + esc(groupSecret(b32)) + `</div>` +
+		`<div class="totp-key" aria-label="` + esc(i18n.T(loc, "security.setup_key")) + `">` + esc(groupSecret(b32)) + `</div>` +
 		`<p class="totp-uri">` + esc(uri) + `</p>` +
 		`<form method="post" action="/account/mfa/totp/confirm" class="sec-form">` +
 		`<label for="conf-code">` + esc(i18n.T(loc, "security.six_digits")) + `</label>` +
@@ -188,41 +189,63 @@ func groupSecret(b32 string) string {
 }
 
 // securityNoteHTML mapea el código de estado opaco de ?sec= a un aviso fijo (ok o
-// error). Al ser un conjunto cerrado de códigos, NO se refleja entrada del usuario.
-func securityNoteHTML(code string) string {
-	note := func(ok bool, msg string) string {
-		cls := "err"
-		if ok {
-			cls = "ok"
-		}
-		return `<div class="note ` + cls + `" role="status">` + html.EscapeString(msg) + `</div>`
-	}
-	switch code {
-	case "pw_ok":
-		return note(true, "Tu contraseña se ha actualizado. Se cerraron las demás sesiones.")
-	case "pw_bad":
-		return note(false, "La contraseña actual no es correcta.")
-	case "pw_weak":
-		return note(false, "La nueva contraseña debe tener al menos 8 caracteres y ser distinta de la actual.")
-	case "pw_mismatch":
-		return note(false, "Las contraseñas nuevas no coinciden.")
-	case "totp_on":
-		return note(true, "Verificación en dos pasos activada.")
-	case "totp_off":
-		return note(true, "Verificación en dos pasos desactivada.")
-	case "totp_bad":
-		return note(false, "El código no es correcto. Revisa la hora de tu dispositivo e inténtalo de nuevo.")
-	case "totp_verify_bad":
-		return note(false, "No se pudo verificar tu identidad. Prueba con un código nuevo o tu contraseña.")
-	default:
+// error) del catálogo. Al ser un conjunto cerrado de códigos, NO se refleja entrada
+// del usuario.
+//
+// Estaban en castellano en el código, y pw_weak decía «al menos 8 caracteres»
+// cuando la longitud mínima es la de la política de la organización (y el rechazo
+// también llega por complejidad o por repetir la actual).
+func securityNoteHTML(loc, code string) string {
+	aviso, ok := avisosDeSeguridad[code]
+	if !ok {
 		return ""
 	}
+	cls := "err"
+	if aviso.ok {
+		cls = "ok"
+	}
+	return `<div class="note ` + cls + `" role="status">` + html.EscapeString(i18n.T(loc, aviso.clave)) + `</div>`
+}
+
+// avisosDeSeguridad son los ?sec= que conoce la tarjeta: su clave del catálogo y si
+// es un aviso de éxito o de error.
+var avisosDeSeguridad = map[string]struct {
+	clave string
+	ok    bool
+}{
+	"pw_ok":             {"security.note_pw_ok", true},
+	"pw_bad":            {"security.note_pw_bad", false},
+	"pw_weak":           {"security.note_pw_weak", false},
+	"pw_mismatch":       {"security.note_pw_mismatch", false},
+	"totp_on":           {"security.note_totp_on", true},
+	"totp_off":          {"security.note_totp_off", true},
+	"totp_off_passkeys": {"security.note_totp_off_passkeys", true},
+	"totp_bad":          {"security.note_totp_bad", false},
+	"totp_verify_bad":   {"security.note_verify_bad", false},
+	"totp_org":          {"security.note_totp_org", false},
 }
 
 // totpConfirmed indica si el usuario tiene un TOTP confirmado (activo).
 func (s *Server) totpConfirmed(r *http.Request, userID string) bool {
 	_, err := s.store.GetTOTPSecret(r.Context(), userID)
 	return err == nil
+}
+
+// totpActivo dice si la cuenta tiene el TOTP confirmado, y si se pudo saber. Sin el
+// segundo paso encendido no lo hay (activarlo y apagarlo mueven los dos juntos, y el
+// reseteo del administrador borra ambos), y no se consulta.
+func (s *Server) totpActivo(r *http.Request, user domain.User) (activo, ok bool) {
+	if !user.MFAEnabled {
+		return false, true
+	}
+	_, err := s.store.GetTOTPSecret(r.Context(), user.ID)
+	switch {
+	case err == nil:
+		return true, true
+	case errors.Is(err, domain.ErrNotFound):
+		return false, true
+	}
+	return false, false
 }
 
 // totpPending indica si el usuario tiene un enrolamiento TOTP sin confirmar.
@@ -276,7 +299,8 @@ func (s *Server) handleAccountPassword(w http.ResponseWriter, r *http.Request) {
 		accountRedirect(w, r, "pw_mismatch")
 		return
 	}
-	if _, err := s.changeUserPassword(r, sess.UserID, cur, nw, sess.ID); err != nil {
+	_, hash, err := s.changeUserPassword(r, sess.UserID, cur, nw, sess.ID)
+	if err != nil {
 		switch {
 		case errors.Is(err, errWrongCurrentPassword):
 			_ = s.store.Audit(r.Context(), nil, auditEntry(sess.UserID, sess.OrgID, "user.password.change_failed", "", r))
@@ -284,12 +308,13 @@ func (s *Server) handleAccountPassword(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, domain.ErrWeakPassword), errors.Is(err, domain.ErrPasswordComplexity):
 			accountRedirect(w, r, "pw_weak")
 		default:
-			httpFailHTML(w, r, http.StatusInternalServerError, "No se pudo cambiar la contraseña.")
+			httpFailHTML(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "security.password_failed"))
 		}
 		return
 	}
 	_ = s.store.Audit(r.Context(), nil, auditEntry(sess.UserID, sess.OrgID, "user.password.changed", "", r))
-	s.guardarSobreDeContrasena(r, sess.UserID, sess.OrgID, []byte(r.Form.Get("unlock_envelope")))
+	s.guardarSobreDeContrasena(r, sess.UserID, sess.OrgID, []byte(r.Form.Get("unlock_envelope")),
+		store.VigenciaDeContrasena{Hash: hash, SesionID: sess.ID})
 	s.avisarSeguridad(r.Context(), sess.OrgID, sess.UserID, "security.password.changed", nil)
 	accountRedirect(w, r, "pw_ok")
 }
@@ -319,16 +344,16 @@ func (s *Server) handleAccountTOTPEnroll(w http.ResponseWriter, r *http.Request)
 	}
 	user, err := s.store.GetUserByID(r.Context(), sess.UserID)
 	if err != nil {
-		httpFailHTML(w, r, http.StatusInternalServerError, "No se pudo cargar tu cuenta.")
+		httpFailHTML(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "account.load_failed"))
 		return
 	}
 	secret, err := totp.GenerateSecret()
 	if err != nil {
-		httpFailHTML(w, r, http.StatusInternalServerError, "No se pudo generar el secreto.")
+		httpFailHTML(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "security.two_step_failed"))
 		return
 	}
 	if err := s.store.UpsertTOTPSecret(r.Context(), nil, user.ID, secret, false); err != nil {
-		httpFailHTML(w, r, http.StatusInternalServerError, "No se pudo iniciar la configuración.")
+		httpFailHTML(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "security.two_step_failed"))
 		return
 	}
 	_ = s.store.Audit(r.Context(), nil, auditEntry(user.ID, sess.OrgID, "mfa.totp.enroll_begin", "", r))
@@ -370,17 +395,17 @@ func (s *Server) handleAccountTOTPConfirm(w http.ResponseWriter, r *http.Request
 		accountRedirect(w, r, "totp_bad")
 		return
 	}
-	codes, e := s.activateTOTP(r, sess.UserID)
+	codes, sustituidos, e := s.activateTOTP(r, sess.UserID)
 	if e != nil {
-		httpFailHTML(w, r, http.StatusInternalServerError, "No se pudo activar la verificación.")
+		httpFailHTML(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "security.two_step_failed"))
 		return
 	}
 	_ = s.store.Audit(r.Context(), nil, auditEntry(sess.UserID, sess.OrgID, "mfa.totp.enabled", "", r))
 	s.avisarSeguridad(r.Context(), sess.OrgID, sess.UserID, "security.mfa.enabled", nil)
 	// Los códigos de recuperación se muestran UNA vez (no hay PRG: tras el redirect
 	// ya no podrían recuperarse — solo se guarda su hash). Página terminal con salida.
-	s.writeRecoveryCodesPage(w, r, "Verificación en dos pasos activada",
-		"Guarda estos códigos de recuperación en un lugar seguro. Te permitirán entrar si pierdes el acceso a tu app de autenticación. Cada uno funciona una sola vez y no volverás a verlos.", codes)
+	loc := i18n.From(r)
+	s.writeRecoveryCodesPage(w, r, i18n.T(loc, "security.totp_on_title"), introCodigosTOTP(loc, sustituidos), codes)
 }
 
 // handleAccountRecoveryRegenerate — POST /account/mfa/totp/recovery/regenerate —
@@ -407,12 +432,25 @@ func (s *Server) handleAccountRecoveryRegenerate(w http.ResponseWriter, r *http.
 	}
 	codes, err := s.regenerateRecoveryCodes(r, sess.UserID)
 	if err != nil {
-		httpFailHTML(w, r, http.StatusInternalServerError, "No se pudieron generar los códigos.")
+		httpFailHTML(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "security.codes_failed"))
 		return
 	}
 	_ = s.store.Audit(r.Context(), nil, auditEntry(sess.UserID, sess.OrgID, "mfa.totp.recovery_regenerated", "", r))
-	s.writeRecoveryCodesPage(w, r, "Códigos de recuperación nuevos",
-		"Se han generado códigos nuevos. Los anteriores han dejado de servir. Guárdalos: cada uno funciona una sola vez.", codes)
+	loc := i18n.From(r)
+	s.writeRecoveryCodesPage(w, r, i18n.T(loc, "security.codes_new_title"),
+		i18n.T(loc, "security.codes_replaced")+" "+i18n.T(loc, "security.codes_once"), codes)
+}
+
+// introCodigosTOTP es el texto que acompaña a los códigos en la página del
+// formulario de /account; dice, como la regeneración, que los anteriores ya no
+// sirven cuando los había. Del catálogo, con las frases de «Mi cuenta»: estaba en
+// castellano en el código.
+func introCodigosTOTP(loc string, sustituidos bool) string {
+	intro := i18n.T(loc, "security.codes_totp_intro") + " " + i18n.T(loc, "security.codes_once")
+	if sustituidos {
+		intro += " " + i18n.T(loc, "security.codes_replaced")
+	}
+	return intro
 }
 
 // writeRecoveryCodesPage renderiza la página que muestra los códigos de recuperación
@@ -467,7 +505,7 @@ func (s *Server) handleAccountTOTPDisable(w http.ResponseWriter, r *http.Request
 	}
 	user, err := s.store.GetUserByID(r.Context(), sess.UserID)
 	if err != nil {
-		httpFailHTML(w, r, http.StatusInternalServerError, "No se pudo cargar tu cuenta.")
+		httpFailHTML(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "account.load_failed"))
 		return
 	}
 	secret, err := s.store.GetTOTPSecret(r.Context(), user.ID)
@@ -479,12 +517,25 @@ func (s *Server) handleAccountTOTPDisable(w http.ResponseWriter, r *http.Request
 			accountRedirect(w, r, "totp_verify_bad")
 			return
 		}
-		if e := s.disableTOTP(r, user.ID); e != nil {
-			httpFailHTML(w, r, http.StatusInternalServerError, "No se pudo desactivar la verificación.")
+		sigue, e := s.disableTOTP(r, user.ID)
+		if errors.Is(e, errSegundoPasoObligatorio) {
+			accountRedirect(w, r, "totp_org")
+			return
+		}
+		if e != nil {
+			httpFailHTML(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "security.two_step_failed"))
 			return
 		}
 		_ = s.store.Audit(r.Context(), nil, auditEntry(user.ID, sess.OrgID, "mfa.totp.disabled", "", r))
-		s.avisarSeguridad(r.Context(), sess.OrgID, user.ID, "security.mfa.disabled", nil)
+		// Con passkeys el segundo paso sigue encendido: avisar de que se ha
+		// desactivado sería falso (es la misma regla que la API).
+		if !sigue {
+			s.avisarSeguridad(r.Context(), sess.OrgID, user.ID, "security.mfa.disabled", nil)
+		}
+		if sigue {
+			accountRedirect(w, r, "totp_off_passkeys")
+			return
+		}
 		accountRedirect(w, r, "totp_off")
 		return
 	}
@@ -496,5 +547,5 @@ func (s *Server) handleAccountTOTPDisable(w http.ResponseWriter, r *http.Request
 		accountRedirect(w, r, "")
 		return
 	}
-	httpFailHTML(w, r, http.StatusInternalServerError, "No se pudo desactivar la verificación.")
+	httpFailHTML(w, r, http.StatusInternalServerError, i18n.T(i18n.From(r), "security.two_step_failed"))
 }

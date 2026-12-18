@@ -11,6 +11,7 @@
 import type { APIRoute } from 'astro';
 import { requireSession } from '@sytue/auth/server';
 import { getBff, toBffContext } from '../../../server/bff.js';
+import { rechazoDeLaGuarda } from '../../../server/rechazo-de-la-guarda.js';
 import { saveErpPermisos } from '../../../lib/erp.js';
 
 export const prerender = false;
@@ -29,7 +30,7 @@ export const PUT: APIRoute = async (ctx) => {
     roles: ['admin', 'owner'],
   });
   if (guard instanceof Response) {
-    return json({ error: guard.status === 403 ? 'forbidden' : 'unauthenticated' }, guard.status);
+    return rechazoDeLaGuarda(guard);
   }
 
   const body = (await ctx.request.json().catch(() => null)) as Record<string, unknown> | null;

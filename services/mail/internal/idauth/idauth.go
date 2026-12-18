@@ -68,6 +68,9 @@ type appPassResp struct {
 	Tenant  string `json:"tenant"`
 	Email   string `json:"email"`
 	Mailbox string `json:"mailbox"`
+	// Locale es el idioma de la persona en Sytue ID. Opcional: un Sytue ID de antes
+	// no lo manda, y entonces el correo se queda con el último que supo.
+	Locale string `json:"locale"`
 }
 
 func (c *appPassClient) verify(ctx context.Context, identity, password string) (appPassResp, error) {
@@ -101,13 +104,36 @@ func (c *appPassClient) verify(ctx context.Context, identity, password string) (
 	return out, nil
 }
 
-// Authenticate valida que `secret` es un JWT válido de Sytue ID cuyo subject/
-// email corresponde a `identity` (la dirección de correo presentada). Devuelve
-// subject, tenant y la dirección normalizada para fijar el contexto de la sesión.
-//
-// Implementa la interfaz esperada por internal/smtp.TokenVerifier e
-// internal/imap.Authenticator.
+// Identidad es lo que acredita una credencial de correo: quién es (Subject), en qué
+// organización entra (Tenant), con qué dirección (Address, en minúsculas) y en qué
+// idioma lee (Locale; vacío si no se sabe).
+type Identidad struct {
+	Subject string
+	Tenant  string
+	Address string
+	Locale  string
+}
+
+// Authenticate es Identificar sin el idioma. Implementa internal/imap.Authenticator:
+// el IMAP no envía correo, así que no tiene avisos en los que usarlo.
 func (a *Verifier) Authenticate(ctx context.Context, identity, secret string) (subject, tenant, address string, err error) {
+	id, err := a.Identificar(ctx, identity, secret)
+	return id.Subject, id.Tenant, id.Address, err
+}
+
+// Identificar valida que `secret` es un JWT válido de Sytue ID cuyo subject/
+// email corresponde a `identity` (la dirección de correo presentada), o una
+// contraseña de aplicación suya, y devuelve la identidad para fijar el contexto de
+// la sesión.
+//
+// El idioma va también porque el MSA lo necesita (ADR 0087, D22): los avisos de la
+// cola de salida se escriben en el idioma que la cuenta tenga apuntado, y la sesión
+// SMTP es el único momento en que quien envía por un cliente de correo está delante.
+// Con token sale de su claim `locale`, igual que en JMAP; con contraseña de
+// aplicación, de lo que conteste Sytue ID.
+//
+// Implementa internal/smtp.TokenVerifier.
+func (a *Verifier) Identificar(ctx context.Context, identity, secret string) (Identidad, error) {
 	claims, err := a.v.Verify(ctx, secret)
 	if err != nil {
 		// No era un JWT (o caducó). Antes de rendirse: una contraseña de aplicación,
@@ -115,11 +141,11 @@ func (a *Verifier) Authenticate(ctx context.Context, identity, secret string) (s
 		// El orden es este y no el contrario porque el camino del JWT es local (no
 		// sale de la máquina) y es el que usan los servicios de la suite.
 		if a.appPass == nil {
-			return "", "", "", fmt.Errorf("idauth: token inválido: %w", err)
+			return Identidad{}, fmt.Errorf("idauth: token inválido: %w", err)
 		}
 		r, aperr := a.appPass.verify(ctx, identity, secret)
 		if aperr != nil {
-			return "", "", "", fmt.Errorf("idauth: credenciales inválidas: %w", aperr)
+			return Identidad{}, fmt.Errorf("idauth: credenciales inválidas: %w", aperr)
 		}
 		addr := r.Mailbox
 		if addr == "" {
@@ -128,18 +154,18 @@ func (a *Verifier) Authenticate(ctx context.Context, identity, secret string) (s
 		if addr == "" {
 			addr = identity
 		}
-		return r.Subject, r.Tenant, strings.ToLower(addr), nil
+		return Identidad{Subject: r.Subject, Tenant: r.Tenant, Address: strings.ToLower(addr), Locale: r.Locale}, nil
 	}
 	// El scope de correo es obligatorio para AUTH de correo (mínimo privilegio).
 	if !claims.HasScope("mail") && !claims.HasScope("urn:ietf:params:jmap:mail") {
-		return "", "", "", fmt.Errorf("idauth: token sin scope de correo")
+		return Identidad{}, fmt.Errorf("idauth: token sin scope de correo")
 	}
 	if err := identidadDelToken(identity, claims); err != nil {
-		return "", "", "", err
+		return Identidad{}, err
 	}
 	t, ok := claims.TenantOrEmpty()
 	if !ok {
-		return "", "", "", fmt.Errorf("idauth: token sin tenant válido")
+		return Identidad{}, fmt.Errorf("idauth: token sin tenant válido")
 	}
 	// La cuenta se resuelve SIEMPRE por la dirección del buzón, se haya presentado
 	// esa o la de registro: si no, entrar con una u otra abriría dos cuentas
@@ -148,7 +174,7 @@ func (a *Verifier) Authenticate(ctx context.Context, identity, secret string) (s
 	if addr == "" {
 		addr = identity
 	}
-	return claims.Subject, t.Slug, strings.ToLower(addr), nil
+	return Identidad{Subject: claims.Subject, Tenant: t.Slug, Address: strings.ToLower(addr), Locale: claims.Locale}, nil
 }
 
 // coincide indica si la identidad presentada es alguna de las direcciones que el

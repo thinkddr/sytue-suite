@@ -214,6 +214,8 @@ export const de: AppCatalog<typeof en> = {
   'org.switch': 'Organisation wechseln',
   'org.none': 'Keine Organisation',
   'org.switchFailed': 'Wechsel fehlgeschlagen. Bitte erneut versuchen.',
+  'org.roomsUnconfirmed':
+    'Rooms hat nicht bestätigt, dass die Mitglieder dieser Organisation keinen Zugriff mehr auf Rooms haben, deshalb wurde nichts geändert. Versuchen Sie es erneut, sobald Rooms antwortet.',
   'scim.title': 'Automatische Bereitstellung (SCIM)',
   'scim.on': 'Aktiv',
   'scim.off': 'Nicht konfiguriert',
@@ -787,6 +789,8 @@ export const de: AppCatalog<typeof en> = {
   'users.toast.removeFailed': 'Konto konnte nicht entfernt werden',
   'users.toast.removeLastAdmin':
     'Die letzte Person, die die Organisation administriert, kann nicht entfernt werden.',
+  'users.toast.removeRoomsUnconfirmed':
+    'Rooms hat nicht bestätigt, dass diese Person keinen Zugriff mehr auf Rooms in dieser Organisation hat, deshalb ist sie weiterhin Teil der Organisation und es wurde nichts geändert. Versuchen Sie es erneut, sobald Rooms antwortet.',
   'users.toast.invited': 'Einladung gesendet',
   'users.toast.invitedHint': '{email} erhält einen Link zum Beitritt mit der Rolle {role}.',
   'users.toast.inviteFailed': 'Einladung nicht möglich',
@@ -3435,14 +3439,14 @@ export const de: AppCatalog<typeof en> = {
   'platform.merge.checkFailed':
     'Es konnte nicht geprüft werden, ob diese Zusammenführung möglich ist. Es wurde nichts beantragt; versuchen Sie es gleich noch einmal.',
   'platform.merge.supported':
-    'Es wurde keine Blockade gefunden, die diese Version erkennen kann. Vor dem Verschieben wird erneut geprüft.',
+    'Es wurde keine Blockade gefunden, die diese Version erkennen kann. Bei der Freigabe und unmittelbar vor dem Start wird erneut geprüft; taucht während des Verschiebens etwas auf, das kollidiert, hält die Zusammenführung an, ohne etwas zu verlieren, und kann fortgesetzt werden. Hält sie beim Fortsetzen erneut am selben doppelten Schlüssel an, hilft Fortsetzen nicht: Es muss in der Datenbank dieses Dienstes gelöst werden, und bis dahin kann keine der beiden Organisationen Quellen einfrieren oder den Tresor, Matrix oder den privaten Eingang einrichten.',
   'platform.merge.blocked.title': 'Diese Zusammenführung wird in dieser Version nicht unterstützt',
   'platform.merge.blocked.hint':
     'Es wurde nichts beantragt und niemand um Freigabe gebeten. Das kann diese Version nicht verschieben:',
   'platform.merge.unverified.title':
     'Es konnte nicht geprüft werden, ob diese Zusammenführung möglich ist',
   'platform.merge.unverified.hint':
-    'Es wurde nichts beantragt. Was nicht geprüft werden konnte, gilt nicht als in Ordnung; versuchen Sie es erneut, wenn diese Dienste antworten:',
+    'Es wurde nichts beantragt. Was nicht geprüft werden konnte, gilt nicht als in Ordnung; jeder Dienst sagt, ob ein erneuter Versuch genügt oder ob es dort behoben werden muss:',
   'platform.merge.blocked.org.source': 'Quelle',
   'platform.merge.blocked.org.target': 'Ziel',
   'platform.merge.blocked.people': { one: '{count} Person', other: '{count} Personen' },
@@ -3465,30 +3469,60 @@ export const de: AppCatalog<typeof en> = {
   'platform.merge.blocked.kind.fuente': 'Private Quelle eingefroren oder in Kopie',
   'platform.merge.blocked.kind.copia': 'Aufbewahrte Kopien einer privaten Quelle',
   'platform.merge.blocked.kind.enLasDos':
-    'Dieselbe Person mit Freigabeverlauf in beiden Organisationen',
+    'Dieselbe Person mit einem Zustand in beiden Organisationen, der sich nicht zusammenlegen lässt',
   'platform.merge.blocked.kind.boveda': 'Verschlüsselter Tresor',
   'platform.merge.blocked.kind.entrada': 'Verschlüsselter privater Eingang',
   'platform.merge.blocked.kind.matrix': 'Rooms-Speicher (Matrix)',
   'platform.merge.blocked.kind.documentos': 'Ende-zu-Ende-verschlüsselte Dokumente',
   'platform.merge.blocked.kind.choque': 'In beiden Organisationen vorhandener Schlüssel',
+  'platform.merge.blocked.kind.rechazo': 'Der Dienst kann es so nicht zusammenführen',
+  'platform.merge.blocked.kind.retencion':
+    'Kopien, die niemand mehr liest, durch eine Beweissicherung erhalten',
   'platform.merge.blocked.kind.otro': 'An die Organisation gebundene Daten',
   'platform.merge.blocked.help.fuente':
-    'Nur die jeweilige Person kann sie freigeben, und in dieser Version hebt das die Blockade nicht auf, weil die Kopien bleiben. Bitten Sie deshalb niemanden um die Freigabe.',
+    'Nur die jeweilige Person kann sie freigeben, und hier ist nicht sicher, dass die Freigabe die Blockade aufhebt: Entweder lässt sie sich nicht freigeben (E-Mail), oder ihre Kopien lassen sich nicht entfernen, oder bei einer dieser Personen bliebe etwas anderes, das blockiert (ihr Zustand in der anderen Organisation, ihr privater Eingang…). Bitten Sie deshalb niemanden um die Freigabe.',
   'platform.merge.blocked.help.fuenteSoltable':
     'Nur die jeweilige Person kann sie freigeben, und das ist ihre Entscheidung: Der Server kehrt zum Stand beim Einfrieren zurück, und was danach geschrieben wurde, bleibt nur auf ihren Geräten. Gibt sie sie frei, blockiert diese Zeile die Zusammenführung nicht mehr.',
   'platform.merge.blocked.help.copia':
-    'Sie bleiben, auch wenn die Person die Quelle freigibt. Diese Version kann sie nicht entfernen.',
+    'Es sind Kopien einer Quelle, die noch genutzt wird, oder eines Produkts, das sie nicht entfernen kann. Kopien, die niemandem mehr dienen, erscheinen hier nicht: Die Zusammenführung löscht sie.',
   'platform.merge.blocked.help.enLasDos':
-    'Das Zusammenlegen zweier Freigabeverläufe derselben Person wird noch nicht unterstützt.',
+    'Das Zusammenlegen des Zustands derselben Person aus beiden Organisationen wird noch nicht unterstützt: Beide haben einen Freigabeverlauf, oder eine hat ihn und an der anderen hängen Kopien, die niemand liest.',
   'platform.merge.blocked.help.cifrado':
     'Nicht unterstützt: Die Verschlüsselung enthält die Organisation, und der Server kann sie nicht neu erstellen.',
   'platform.merge.blocked.help.choque':
-    'Nicht unterstützt: Die Zusammenführung wählt nicht aus, welcher der beiden bleibt, und das Verschieben würde mitten in der Zusammenführung scheitern.',
+    'Nicht unterstützt: Beide Organisationen haben denselben Schlüssel, und die Zusammenführung wählt nicht aus, welcher bleibt; das Verschieben würde sie mittendrin anhalten. Von hier aus lässt sich nichts tun, ohne Daten zu verlieren: Es wird in diesem Dienst behoben, indem man ihm beibringt, sie zusammenzuführen.',
+  'platform.merge.blocked.help.rechazo':
+    'Nicht unterstützt, so wie die Daten sind. Der Dienst erklärt es so: „{detail}“. Beim Verschieben würde er dasselbe tun; wenn es sich beheben lässt, dann in diesem Dienst, und danach wird erneut geprüft.',
+  'platform.merge.blocked.help.retencion':
+    'Die Zusammenführung würde diese Kopien löschen, und eine Beweissicherung für diese Personen oder für die ganze Organisation verlangt, sie zu behalten. Zusammenführen ist erst möglich, wenn die Beweissicherung aufgehoben ist; danach wird erneut geprüft.',
   'platform.merge.blocked.help.otro':
     'Nicht unterstützt: Die Zusammenführung kann diese Daten nicht verschieben.',
-  'platform.merge.problem.sinConexion': '{service}: keine Verbindung zum Prüfen',
-  'platform.merge.problem.sinPolitica': '{service}: enthält Tabellen ohne Zusammenführungsvertrag',
-  'platform.merge.problem.error': '{service}: die Prüfung ist fehlgeschlagen',
+  'platform.merge.dead.title': 'Blockiert nicht, ist aber gut zu wissen',
+  'platform.merge.dead.purge':
+    'Niemand kann sie mehr lesen: Sie gehören zu einer Epoche, die nicht mehr die aktuelle ist. Die Zusammenführung löscht sie, weil sich die Quelle sonst nicht verschieben lässt, und hält das im Protokoll fest.',
+  'platform.merge.dead.keep':
+    'Niemand kann sie mehr lesen: Sie gehören zu einer Epoche, die nicht mehr die aktuelle ist. Sie stören nicht und bleiben, wo sie sind.',
+  'platform.merge.problem.sinConexion':
+    '{service}: keine Verbindung zum Prüfen. Das ist meist vorübergehend: Versuchen Sie es gleich noch einmal.',
+  'platform.merge.problem.sinPolitica':
+    '{service}: enthält Tabellen ohne Zusammenführungsvertrag, und ein erneuter Versuch ändert daran nichts: Er muss in diesem Dienst ergänzt werden.',
+  'platform.merge.problem.claveNoComprobable':
+    '{service}: hat einen eindeutigen Schlüssel, den diese Version nicht prüfen kann, und ein erneuter Versuch ändert daran nichts: Es muss in diesem Dienst behoben werden.',
+  'platform.merge.problem.otro': '{service}: konnte nicht geprüft werden.',
+  'platform.merge.problem.error':
+    '{service}: die Prüfung ist vorübergehend fehlgeschlagen (ein Ausfall, eine Sperre, fehlende Ressourcen); versuchen Sie es gleich noch einmal.',
+  'platform.merge.problem.errorPersistente':
+    '{service}: die Prüfung schlägt jedes Mal gleich fehl, und ein erneuter Versuch ändert daran nichts: Es muss in diesem Dienst behoben werden.',
+  'platform.merge.problem.trasRechazo':
+    '{service}: Außerdem haben beide Organisationen doppelte Schlüssel, bei denen unklar ist, ob dieser Dienst sie zusammenführen würde, weil er vorher abgelehnt hat. Sie zeigen sich bei der nächsten Prüfung, sobald seine Ablehnung behoben ist.',
+  'platform.merge.roomsUnconfirmed':
+    'Rooms hat nicht bestätigt, dass die Mitglieder der Quellorganisation keinen Zugriff mehr auf Rooms haben, deshalb wurden sie nicht verschoben und können sich weiterhin in der Quelle anmelden. Die Daten sind bereits im Ziel, und die Zusammenführung ist angehalten; setzen Sie sie fort, sobald Rooms antwortet.',
+  'platform.merge.callsUnconfirmed':
+    'Rooms hat nicht bestätigt, dass die von der Zusammenführung betroffenen Anrufe beendet wurden, deshalb wurde sie vor diesem Schritt angehalten: Was bis dahin verschoben wurde, ist bereits im Ziel, und die Personen der Quellorganisation sind weiterhin dort und können sich anmelden. Setzen Sie sie fort, sobald Rooms antwortet; hält sie bei laufendem Rooms erneut hier an, prüfen Sie die Verbindung zwischen Sytue ID und Rooms.',
+  'platform.merge.cancelled':
+    'Am {when} abgebrochen, bevor Daten verschoben wurden: {reason}. Es wurde nichts gelöscht, und beide Organisationen sind unverändert.',
+  'platform.merge.cancelledNoReason':
+    'Abgebrochen, bevor Daten verschoben wurden. Es wurde nichts gelöscht, und beide Organisationen sind unverändert.',
   'platform.prompt.statusReason': 'Grund für diese Änderung:',
   'platform.toast.statusSaved': 'Status aktualisiert.',
   'platform.toast.seatsGranted': 'Plätze gewährt.',
@@ -3582,6 +3616,7 @@ export const de: AppCatalog<typeof en> = {
   'platform.approval.state.executed': 'Erledigt',
   'platform.approval.state.rejected': 'Abgelehnt',
   'platform.approval.state.expired': 'Abgelaufen',
+  'platform.approval.state.failed': 'Nicht ausgeführt',
   'platform.approval.queued': 'Wartet auf eine zweite Person',
   'platform.approval.queuedHint':
     'Es ist noch nichts passiert. Ein anderes Konto mit globalen Administrationsrechten muss freigeben, und es läuft in einem Tag ab.',
@@ -3592,6 +3627,10 @@ export const de: AppCatalog<typeof en> = {
     'Diese Zusammenführung konnte in {services} nicht geprüft werden. Der Antrag bleibt offen: Es wurde nichts freigegeben oder verschoben.',
   'platform.approval.mergeCheckFailed':
     'Diese Zusammenführung konnte gerade nicht geprüft werden. Der Antrag bleibt offen: Es wurde nichts freigegeben oder verschoben; versuchen Sie es gleich noch einmal.',
+  'platform.approval.roomsPending':
+    'Rooms hat nicht bestätigt, dass die Mitglieder dieser Organisation keinen Zugriff mehr auf Rooms haben, deshalb wurde nichts geändert. Der Antrag bleibt offen: Geben Sie ihn erneut frei, sobald Rooms antwortet.',
+  'platform.approval.roomsClosed':
+    'Rooms hat nicht bestätigt, dass die Mitglieder dieser Organisation keinen Zugriff mehr auf Rooms haben, deshalb wurde nichts geändert. Der Antrag konnte nicht offen bleiben: Stellen Sie ihn erneut, sobald Rooms antwortet.',
   'platform.approval.waiting': {
     one: '{count} Vorgang wartet',
     other: '{count} Vorgänge warten',
@@ -3715,6 +3754,8 @@ export const de: AppCatalog<typeof en> = {
     'Dieses Konto ist gesperrt oder geschlossen. Entsperren Sie es zuerst.',
   'platform.members.error.platformAdmin':
     'Dieses Konto verwaltet die Plattform. Entziehen Sie ihm zuerst den globalen Geltungsbereich.',
+  'platform.members.error.roomsUnconfirmed':
+    'Rooms hat nicht bestätigt, dass diese Person keinen Zugriff mehr auf Rooms hat, deshalb wurde nichts geändert. Versuchen Sie es erneut, sobald Rooms antwortet.',
   'platform.audit.family.platform.user.': 'Konten',
   'nav.moderation': 'Meldungen',
   'mod.intro':

@@ -257,6 +257,9 @@ export const es: AppCatalog<typeof en> = {
   'devices.oneClick.failTitle': 'No se ha podido crear la contraseña de aplicación',
   'devices.oneClick.failBody':
     'Inténtalo de nuevo en un momento. También puedes crear una en Mi cuenta.',
+  'devices.reauth.body':
+    'Esto crea una contraseña de aplicación nueva, y eso solo se puede en los cinco minutos siguientes a entrar. Vuelve a entrar e inténtalo otra vez.',
+  'devices.reauth.action': 'Volver a entrar',
   'devices.oneClick.onceTitle': 'Copiada. Solo se enseña esta vez',
   'devices.oneClick.onceBody':
     'Pégala donde el programa pida la contraseña. Si la pierdes, revócala en Mi cuenta y crea otra.',

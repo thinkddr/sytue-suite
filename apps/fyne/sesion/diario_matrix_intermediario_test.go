@@ -13,14 +13,16 @@ import (
 )
 
 // El intermediario de Android (SesionTrabajo.PRODUCTOS_CON_DIARIO) solo deja que
-// retengan la salida los registros de los productos que siguen con diario de Matrix.
-// Es Java y no puede importar ProductoConMatrix, así que se comparan aquí: cuando Mail
-// deje Matrix (ADR 0091, fase D), una lista sin la otra haría que el intermediario
-// siguiera pidiendo «Descartar» por un diario que ya no se envía, o que dejara de
-// contar uno que sí.
+// retengan la salida los registros de los productos cuyas apps siguen escribiendo un
+// diario en el dispositivo: el de Matrix (Mail y Rooms) o el de la bóveda (Drive y Mail,
+// ProductoConDiarioBoveda). Es Java y no puede importar ProductoConDiario, así que se
+// comparan aquí: una lista sin la otra haría que el intermediario siguiera pidiendo
+// «Descartar» por un diario que ya nadie escribe, o que dejara de avisar de uno que sí.
 //
 // VISTO EN ROJO (2026-12-06), con «rooms» quitado de la lista de Java:
 // «SesionTrabajo.java cuenta [mail] y ProductoConMatrix [mail rooms]».
+// VISTO EN ROJO (2026-12-14), con la lista de Java de antes de D10: «SesionTrabajo.java
+// cuenta [mail rooms] y ProductoConDiario [drive mail rooms]».
 func TestElIntermediarioCuentaLosMismosDiariosQueGo(t *testing.T) {
 	java, err := os.ReadFile("../android/java/eu/sytue/nativo/SesionTrabajo.java")
 	if err != nil {
@@ -37,13 +39,13 @@ func TestElIntermediarioCuentaLosMismosDiariosQueGo(t *testing.T) {
 	}
 	var enGo []string
 	for _, producto := range storage.Products() {
-		if ProductoConMatrix(producto) {
+		if ProductoConDiario(producto) {
 			enGo = append(enGo, producto)
 		}
 	}
 	slices.Sort(enJava)
 	slices.Sort(enGo)
 	if !slices.Equal(enJava, enGo) {
-		t.Fatalf("SesionTrabajo.java cuenta %v y ProductoConMatrix %v", enJava, enGo)
+		t.Fatalf("SesionTrabajo.java cuenta %v y ProductoConDiario %v", enJava, enGo)
 	}
 }

@@ -94,6 +94,9 @@ export const pt: AppCatalog<typeof en> = {
     'A conta é encerrada de imediato, sem volta atrás, e os seus métodos de início de sessão são eliminados. Em poucos minutos, o perfil é anonimizado e é eliminado o que os outros serviços guardam sobre a pessoa. O que a pessoa criou para a organização (caixa de correio, ficheiros, eventos) fica na organização.',
   'privacidad.supresion.confirmar': 'Escreva {correo} para confirmar',
   'privacidad.supresion.iniciada': 'Apagamento iniciado. Termina em poucos minutos.',
+  'privacidad.supresion.roomsPendiente': 'Apagamento iniciado. O Rooms ainda não o confirmou.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'As sessões do Rooms da pessoa continuam abertas até o Rooms voltar; nessa altura são fechadas e o apagamento termina. Quando for preciso cortar o acesso de imediato, suspenda a conta antes de a apagar.',
   'privacidad.supresion.enCurso': 'O apagamento está em curso.',
   'privacidad.supresion.hecha': 'A conta foi apagada.',
   'privacidad.supresion.sinCuenta':

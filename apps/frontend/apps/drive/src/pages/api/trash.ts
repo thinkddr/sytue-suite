@@ -13,6 +13,7 @@
  */
 import type { APIRoute } from 'astro';
 import { HttpError } from '@sytue/api-clients';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveClientFor } from '../../lib/auth';
 
 export const prerender = false;
@@ -52,7 +53,7 @@ function kindOf(v: unknown): 'file' | 'folder' {
 
 export const GET: APIRoute = async (ctx) => {
   const client = await driveClientFor(ctx);
-  if (!client) return json({ error: 'unauthenticated' }, 401);
+  if (!client) return respuestaSinSesion();
   try {
     const items = await client.listTrash();
     return json({ items });
@@ -63,7 +64,7 @@ export const GET: APIRoute = async (ctx) => {
 
 export const POST: APIRoute = async (ctx) => {
   const client = await driveClientFor(ctx);
-  if (!client) return json({ error: 'unauthenticated' }, 401);
+  if (!client) return respuestaSinSesion();
 
   let body: { id?: unknown; kind?: unknown };
   try {
@@ -83,7 +84,7 @@ export const POST: APIRoute = async (ctx) => {
 
 export const DELETE: APIRoute = async (ctx) => {
   const client = await driveClientFor(ctx);
-  if (!client) return json({ error: 'unauthenticated' }, 401);
+  if (!client) return respuestaSinSesion();
 
   const url = new URL(ctx.request.url);
   const id = (url.searchParams.get('id') || '').trim();

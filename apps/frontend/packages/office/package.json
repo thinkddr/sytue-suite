@@ -14,7 +14,7 @@
   },
   "scripts": {
     "test": "bun test",
-    "typecheck": "bun --bun astro check"
+    "typecheck": "tsc -p tsconfig.json --noEmit --runExternalCode"
   },
   "dependencies": {
     "@astrojs/preact": "catalog:",
@@ -30,14 +30,14 @@
     "@sytue/shell": "workspace:*",
     "@sytue/ui": "workspace:*",
     "astro": "catalog:",
-    "parse5": "8.0.1",
-    "preact": "10.29.8"
+    "parse5": "catalog:",
+    "preact": "catalog:"
   },
   "devDependencies": {
-    "@astrojs/check": "catalog:",
-    "@happy-dom/global-registrator": "21.0.4",
+    "@astrojs/ts-content-mapper": "catalog:",
+    "@happy-dom/global-registrator": "catalog:",
     "@types/node": "catalog:",
-    "tailwindcss": "4.3.3",
-    "typescript": "6.0.3"
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:"
   }
 }

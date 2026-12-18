@@ -88,13 +88,25 @@ export const nl: AppCatalog<typeof en> = {
     'Het nieuwe wachtwoord voldoet niet aan de eisen. Bekijk de lijst en probeer het opnieuw.',
   'security.mfa.not_verified': 'De code of het wachtwoord klopt niet.',
   'security.mfa.already_on':
-    'Verificatie in twee stappen staat al aan. Zet die eerst uit voordat je die opnieuw instelt.',
+    'De authenticator-app staat al aan. Zet die eerst uit voordat je die opnieuw instelt.',
   'security.mfa.code_wrong':
     'Die code klopt niet. Controleer de klok van je apparaat en probeer het opnieuw.',
   'security.mfa.no_setup': 'Er is geen instelling bezig. Begin opnieuw.',
-  'security.mfa.not_on': 'Verificatie in twee stappen staat niet aan.',
-  'security.passkeys.only_factor':
-    'Deze passkey is je enige manier om de verificatie in twee stappen te voltooien. Stel eerst een authenticator-app in of zet verificatie in twee stappen uit.',
+  'security.mfa.not_on': 'De authenticator-app staat niet aan.',
+  'security.session_expired': 'Je sessie is verlopen. Meld je opnieuw aan om verder te gaan.',
+  'security.passkeys.only_way_in':
+    'Je account heeft geen wachtwoord, dus deze passkey is je enige manier om in te loggen. Voeg nog een passkey toe voordat je deze verwijdert.',
+  'security.mfa.required_by_org':
+    'Je organisatie vereist verificatie in twee stappen, dus je moet altijd een manier houden om die te voltooien: de authenticator-app of een passkey.',
+  'security.passkeys.last_unlocks':
+    'Als juist deze passkey je versleutelde gegevens opent, gaan ze niet meer open op apparaten waar ze nog niet open zijn.',
+  'security.passkeys.remove_last_confirm':
+    'Je kunt niet meer inloggen met {name}. Het is je laatste passkey en je gebruikt geen authenticator-app, dus de verificatie in twee stappen wordt uitgeschakeld en dan opent je wachtwoord alleen het account weer.',
+  'security.mfa.passkeys_off_hint':
+    'Verwijder hieronder je passkeys om deze uit te schakelen. Zonder passkeys opent je wachtwoord alleen het account weer.',
+  'security.mfa.disable_app_title': 'Authenticator-app verwijderen?',
+  'security.mfa.disable_warning_passkeys':
+    'De herstelcodes werken dan niet meer. De verificatie in twee stappen blijft aan met je passkeys. Voor acties waarbij je moet bevestigen dat jij het bent, zoals het account verwijderen, heb je een passkey nodig die om een pincode, vingerafdruk of gezicht vraagt.',
   'security.password.title': 'Wachtwoord',
   'security.password.warning': 'Als je het wijzigt, word je overal afgemeld, ook hier.',
   'security.password.current': 'Huidig wachtwoord',
@@ -116,6 +128,7 @@ export const nl: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Voor deze actie is verificatie in twee stappen vereist. Stel deze hieronder in en meld je daarna opnieuw aan.',
   'security.mfa.on': 'Aan. Bij het aanmelden wordt om een code gevraagd.',
+  'security.mfa.on_passkeys': 'Aan met je passkeys. Je kunt ook een authenticator-app instellen.',
   'security.mfa.enable': 'Instellen',
   'security.mfa.scan': 'Scan dit met je authenticatie-app.',
   'security.mfa.qr_alt': 'QR-code voor het instellen van verificatie in twee stappen',
@@ -135,6 +148,8 @@ export const nl: AppCatalog<typeof en> = {
   'security.codes.saved': 'Ik heb ze bewaard',
   'security.codes.regenerate_confirm':
     'Je huidige herstelcodes werken meteen niet meer, ook de codes die je hebt afgedrukt of bewaard.',
+  'security.codes.replaced':
+    'Ze vervangen de herstelcodes die je al had: de vorige werken niet meer, ook de codes die je hebt afgedrukt of bewaard.',
   'security.mfa.step.need': 'Voordat je begint',
   'security.mfa.step.need.heading': 'Wat je nodig hebt',
   'security.mfa.step.need.desc':
@@ -204,6 +219,8 @@ export const nl: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Ik heb het gekopieerd',
   'app_passwords.never_used': 'Nooit gebruikt',
   'app_passwords.last_used': 'Laatst gebruikt {date}',
+  'app_passwords.reautenticar':
+    'Een app-wachtwoord maken kan alleen binnen vijf minuten na het aanmelden. Meld je opnieuw aan en probeer het nog eens.',
   'profile.apple': 'Mail en Agenda instellen op Apple-apparaten',
   'profile.apple.hint': 'Downloadt een configuratieprofiel voor iPhone, iPad en Mac.',
   'security.passkeys.hint':
@@ -219,6 +236,9 @@ export const nl: AppCatalog<typeof en> = {
     'Een passkey toevoegen of verwijderen kan alleen binnen vijf minuten na het aanmelden. Meld je opnieuw aan en probeer het nog eens.',
   'security.passkeys.sin_prf':
     'Passkey toegevoegd. Hij werkt om je aan te melden, maar kan je versleutelde gegevens niet openen: deze authenticator of deze browser ondersteunt dat niet. Voeg er nog een toe; die van dit apparaat werkt meestal.',
+  'security.passkeys.codes':
+    'Bij je eerste passkey horen herstelcodes. Als je je passkeys kwijtraakt, voer je er een in wanneer Sytue ID je vraagt te bevestigen dat jij het bent. Ze ontgrendelen je versleutelde gegevens niet.',
+  'security.passkeys.codes.continue': 'Doorgaan',
   'plan.title': 'Abonnement en opslag',
   'plan.loading': 'Je abonnement laden…',
   'plan.free': 'Gratis abonnement',

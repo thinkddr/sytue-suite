@@ -82,6 +82,7 @@ type ShareLink = ShareLinkSdk & { email?: string; name?: string };
 /** Una entrada de «Lo que sigue en el servidor» como la sirve el BFF: sus shares con cara. */
 export type ServidorItem = Omit<ServerItem, 'shares'> & { shares: ShareLink[] };
 import { FranjaPeticion, openInApp, inNativeShell } from '@sytue/shell';
+import { avisoDeFallo } from '@sytue/shell/vault';
 import { appUrl, orgActual } from '@sytue/config';
 import { useConnectivity } from '@sytue/offline/preact';
 import { formatDate as formatDateI18n, intlTag, translate, type Locale } from '@sytue/i18n';
@@ -3239,15 +3240,23 @@ export function MoveDialog({
     if (varios) {
       // De uno en uno: en la bóveda cada movimiento reescribe el mismo árbol cifrado.
       const pendientes = varios.filter((it) => padreDe(it.path) !== dest);
-      const { fallidos } = await enTandas(
+      const { hechos, fallidos, errores } = await enTandas(
         pendientes,
         (it) => service.move(it.path, destinoDe(it)),
         1,
       );
+      // Con la bóveda, una fusión en curso no deja mover: se dice como la puerta, sin
+      // rojo (`avisoDeFallo`); lo que no se movió sigue donde estaba. Si empezó a mitad
+      // del lote, debajo va cuántos sí se movieron: sin eso parecía que no se movió nada.
       toast.notify(
         fallidos.length === 0
           ? { tone: 'success', title: t('files.batch.moveDone', { count: pendientes.length }) }
-          : { tone: 'danger', title: t('files.batch.moveFailed') },
+          : avisoDeFallo(
+              errores[0],
+              locale,
+              { tone: 'danger', title: t('files.batch.moveFailed') },
+              hechos.length > 0 ? t('files.batch.moveDone', { count: hechos.length }) : undefined,
+            ),
       );
       onMoved();
       return;
@@ -3257,13 +3266,15 @@ export function MoveDialog({
       toast.notify({ tone: 'success', title: t('move.done', { name: item.name }) });
       onMoved();
     } catch (e) {
-      toast.notify({
-        tone: 'danger',
-        title:
-          e instanceof BffError && e.status === 409
-            ? t('move.conflict', { name: item.name })
-            : t('move.failed'),
-      });
+      toast.notify(
+        avisoDeFallo(e, locale, {
+          tone: 'danger',
+          title:
+            e instanceof BffError && e.status === 409
+              ? t('move.conflict', { name: item.name })
+              : t('move.failed'),
+        }),
+      );
       setMoving(false);
     }
   };
@@ -5438,14 +5449,17 @@ export function TrashView() {
       toast.notify({ tone: 'success', title: t('trash.restored', { name: it.name }) });
       await load();
     } catch (e) {
-      // 409: ya existe un recurso con ese nombre en la carpeta de destino.
-      toast.notify({
-        tone: 'danger',
-        title:
-          (e instanceof BffError && e.status === 409) || privateData?.isConflict(e)
-            ? t('trash.restoreConflict', { name: it.name })
-            : t('trash.restoreFailed'),
-      });
+      // 409: ya existe un recurso con ese nombre en la carpeta de destino. Con la
+      // bóveda, una fusión en curso se dice como la puerta (`avisoDeFallo`).
+      toast.notify(
+        avisoDeFallo(e, locale, {
+          tone: 'danger',
+          title:
+            (e instanceof BffError && e.status === 409) || privateData?.isConflict(e)
+              ? t('trash.restoreConflict', { name: it.name })
+              : t('trash.restoreFailed'),
+        }),
+      );
     } finally {
       setBusy(false);
     }

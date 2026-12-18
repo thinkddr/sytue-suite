@@ -14,6 +14,7 @@
  * Vive en `lib` y no en la ruta porque la ruta arrastra Astro y la sesión: aquí las
  * dependencias entran por parámetro y la prueba las sustituye.
  */
+import { respuestaSinSesion } from '@sytue/auth/server';
 
 /** Una persona tal y como la pinta el panel; vacía = hay alguien, pero sin cara. */
 export interface PersonaDetalle {
@@ -113,19 +114,23 @@ function persona(
   return { ...(p.name ? { name: p.name } : {}), ...(p.email ? { email: p.email } : {}) };
 }
 
-/** Reúne los detalles de `id`. No lanza: cualquier fallo es una respuesta con su código. */
+/**
+ * Reúne los detalles de `id`. No lanza: cualquier fallo es una respuesta con su código.
+ * Sin sesión devuelve ya la respuesta, el 401 de toda la suite (`respuestaSinSesion`,
+ * D25), para que la ruta no tenga que volver a escribirlo.
+ */
 export async function reunirDetalles(
   id: string,
   kind: 'file' | 'folder',
   deps: DependenciasDetalles,
-): Promise<RespuestaDetalles> {
+): Promise<RespuestaDetalles | Response> {
   const base = `/api/v1/${kind === 'file' ? 'files' : 'folders'}/${encodeURIComponent(id)}`;
   // Las dos peticiones a la vez: son independientes y el panel espera a ambas.
   const [resRecurso, resShares] = await Promise.all([
     deps.pedir(base),
     deps.pedir(`${base}/shares`).catch(() => null),
   ]);
-  if (!resRecurso) return { status: 401, body: { error: 'unauthenticated' } };
+  if (!resRecurso) return respuestaSinSesion();
   if (!resRecurso.ok) {
     return {
       status: resRecurso.status >= 500 ? 502 : resRecurso.status,

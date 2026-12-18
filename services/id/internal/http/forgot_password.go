@@ -66,11 +66,11 @@ func (s *Server) handleForgotPasswordForm(w http.ResponseWriter, r *http.Request
 // filtre la existencia de la cuenta por temporización.
 func (s *Server) handleForgotPasswordSubmit(w http.ResponseWriter, r *http.Request) {
 	if !s.sameOrigin(r) {
-		httpFailHTML(w, r, http.StatusForbidden, "Petición rechazada: origen no permitido.")
+		httpFailHTML(w, r, http.StatusForbidden, i18n.T(i18n.From(r), "common.bad_origin"))
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		httpFailHTML(w, r, http.StatusBadRequest, "Formulario inválido.")
+		httpFailHTML(w, r, http.StatusBadRequest, i18n.T(i18n.From(r), "common.bad_form"))
 		return
 	}
 	email := domain.NormalizeLogin(r.Form.Get("email"))
@@ -171,11 +171,11 @@ func (s *Server) handleResetPasswordForm(w http.ResponseWriter, r *http.Request)
 func (s *Server) handleResetPasswordSubmit(w http.ResponseWriter, r *http.Request) {
 	loc := i18n.From(r)
 	if !s.sameOrigin(r) {
-		httpFailHTML(w, r, http.StatusForbidden, "Petición rechazada: origen no permitido.")
+		httpFailHTML(w, r, http.StatusForbidden, i18n.T(loc, "common.bad_origin"))
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		httpFailHTML(w, r, http.StatusBadRequest, "Formulario inválido.")
+		httpFailHTML(w, r, http.StatusBadRequest, i18n.T(loc, "common.bad_form"))
 		return
 	}
 	token := r.Form.Get("token")
@@ -188,7 +188,7 @@ func (s *Server) handleResetPasswordSubmit(w http.ResponseWriter, r *http.Reques
 	}
 	pw := r.Form.Get("new_password")
 	if pw != r.Form.Get("confirm_password") {
-		resetFail(w, r, safeToken, "Las contraseñas no coinciden.")
+		resetFail(w, r, safeToken, i18n.T(loc, "common.passwords_mismatch"))
 		return
 	}
 	ctx := r.Context()
@@ -223,7 +223,7 @@ func (s *Server) handleResetPasswordSubmit(w http.ResponseWriter, r *http.Reques
 	})
 	if err != nil {
 		if errors.Is(err, domain.ErrInvalidInput) {
-			resetFail(w, r, safeToken, passwordErrMsg(err))
+			resetFail(w, r, safeToken, passwordErrMsg(loc, err))
 			return
 		}
 		if errors.Is(err, domain.ErrNotFound) {
@@ -233,7 +233,7 @@ func (s *Server) handleResetPasswordSubmit(w http.ResponseWriter, r *http.Reques
 			_, _ = w.Write([]byte(resetInvalidPage(loc)))
 			return
 		}
-		httpFailHTML(w, r, http.StatusInternalServerError, "No se pudo cambiar la contraseña.")
+		httpFailHTML(w, r, http.StatusInternalServerError, i18n.T(loc, "security.password_failed"))
 		return
 	}
 	_ = s.store.Audit(r.Context(), nil, auditEntry(userID, "", "auth.password.reset_completed", "", r))

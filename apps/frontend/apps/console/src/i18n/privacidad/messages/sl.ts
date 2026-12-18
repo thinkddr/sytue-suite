@@ -93,6 +93,9 @@ export const sl: AppCatalog<typeof en> = {
     'Račun se takoj in nepreklicno zapre, njegovi načini prijave pa se izbrišejo. V nekaj minutah se profil anonimizira in izbriše se, kar o osebi hranijo druge storitve. Kar je oseba ustvarila za organizacijo (poštni predal, datoteke, dogodki), ostane organizaciji.',
   'privacidad.supresion.confirmar': 'Za potrditev vnesite {correo}',
   'privacidad.supresion.iniciada': 'Izbris se je začel. Končan bo v nekaj minutah.',
+  'privacidad.supresion.roomsPendiente': 'Izbris se je začel. Rooms ga še ni potrdil.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Seje osebe v Roomsu ostanejo odprte, dokler Rooms ni spet na voljo; takrat se zaprejo in izbris se konča. Ko je treba dostop takoj prekiniti, račun pred izbrisom začasno onemogočite.',
   'privacidad.supresion.enCurso': 'Izbris poteka.',
   'privacidad.supresion.hecha': 'Račun je izbrisan.',
   'privacidad.supresion.sinCuenta': 'Oseba nima računa v organizaciji: tukaj ni računa za izbris.',

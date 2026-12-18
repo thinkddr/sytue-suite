@@ -394,7 +394,7 @@ services:
   # Esta imagen ya está en el catálogo (`managed-http-task`), espejada y firmada,
   # así que el cambio quita una dependencia de terceros en vez de añadirla.
   minio-init:
-    image: alpine/curl:8.23.0@sha256:575221cab3b1e4d302ea9babca0424d9f4eefd5a72744e578c51eddc0a9a1f8f
+    image: alpine/curl:8.24.0@sha256:731de26010a7f054510bbc48a6109bab1374879c4e278b1ead497cc4eddc10e1
     networks: [backend]
     depends_on:
       s3:
@@ -453,7 +453,7 @@ services:
   # Nodo único en dev: SIN Redis/Valkey. Ver CONVENTIONS §1, §6, §8.
   # ===========================================================================
   livekit:
-    image: livekit/livekit-server:v1.14.0@sha256:b0d5e14b41154c43a4b0128f58f82be2aa2ed1eaddbc4bb9aec2913b4fc23df2
+    image: livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
     <<: [*restart, *logging]
     mem_limit: 256m             # DEV-ONLY (prod: Helm)
     profiles: ["full", "rooms"]

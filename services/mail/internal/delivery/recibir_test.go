@@ -78,6 +78,12 @@ func (a *almBlobMemoria) Put(_ context.Context, _ tenancy.Tenant, _ string, r io
 	return err
 }
 
+// Delete lo pide el envío (almacenDelEnvio), para soltar el .eml que no se encoló.
+func (a *almBlobMemoria) Delete(context.Context, tenancy.Tenant, string) error {
+	a.cuerpo = nil
+	return nil
+}
+
 // Tras la reserva previa, MIME, DKIM y blobs usan secciones independientes del
 // mismo búfer RAM. No hacen una segunda copia completa ni un temporal en claro.
 func TestProcesadoEnFlujoDesdeMemoriaAcotada(t *testing.T) {

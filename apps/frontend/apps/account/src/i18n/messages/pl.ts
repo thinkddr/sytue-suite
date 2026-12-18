@@ -87,13 +87,25 @@ export const pl: AppCatalog<typeof en> = {
     'Nowe hasło nie spełnia wymagań. Sprawdź listę i spróbuj ponownie.',
   'security.mfa.not_verified': 'Kod lub hasło są nieprawidłowe.',
   'security.mfa.already_on':
-    'Weryfikacja dwuetapowa jest już włączona. Wyłącz ją, zanim skonfigurujesz ją ponownie.',
+    'Aplikacja uwierzytelniająca jest już włączona. Wyłącz ją, zanim skonfigurujesz ją ponownie.',
   'security.mfa.code_wrong':
     'Ten kod jest nieprawidłowy. Sprawdź zegar na urządzeniu i spróbuj ponownie.',
   'security.mfa.no_setup': 'Żadna konfiguracja nie jest w toku. Zacznij od nowa.',
-  'security.mfa.not_on': 'Weryfikacja dwuetapowa nie jest włączona.',
-  'security.passkeys.only_factor':
-    'Ten klucz dostępu to Twój jedyny sposób na przejście weryfikacji dwuetapowej. Najpierw skonfiguruj aplikację uwierzytelniającą albo wyłącz weryfikację dwuetapową.',
+  'security.mfa.not_on': 'Aplikacja uwierzytelniająca nie jest włączona.',
+  'security.session_expired': 'Sesja wygasła. Zaloguj się ponownie, aby kontynuować.',
+  'security.passkeys.only_way_in':
+    'Twoje konto nie ma hasła, więc ten klucz dostępu to jedyny sposób logowania. Zanim go usuniesz, dodaj kolejny klucz dostępu.',
+  'security.mfa.required_by_org':
+    'Twoja organizacja wymaga weryfikacji dwuetapowej, więc zawsze musi zostać sposób, by ją przejść: aplikacja uwierzytelniająca albo klucz dostępu.',
+  'security.passkeys.last_unlocks':
+    'Jeśli to ten klucz otwiera Twoje zaszyfrowane dane, przestaną się one otwierać na urządzeniach, na których nie są już otwarte.',
+  'security.passkeys.remove_last_confirm':
+    'Nie będzie już można logować się za pomocą {name}. To Twój ostatni klucz dostępu i nie używasz aplikacji uwierzytelniającej, więc weryfikacja dwuetapowa zostanie wyłączona, a do otwarcia konta znów wystarczy samo hasło.',
+  'security.mfa.passkeys_off_hint':
+    'Aby ją wyłączyć, usuń poniżej swoje klucze dostępu. Bez żadnego do otwarcia konta znów wystarczy samo hasło.',
+  'security.mfa.disable_app_title': 'Usunąć aplikację uwierzytelniającą?',
+  'security.mfa.disable_warning_passkeys':
+    'Kody odzyskiwania przestaną działać. Weryfikacja dwuetapowa pozostaje włączona dzięki Twoim kluczom dostępu. Do czynności wymagających potwierdzenia, że to Ty, takich jak usunięcie konta, potrzebny będzie klucz, który prosi o PIN, odcisk palca lub twarz.',
   'security.password.title': 'Hasło',
   'security.password.warning': 'Zmiana wylogowuje Cię wszędzie, także tutaj.',
   'security.password.current': 'Bieżące hasło',
@@ -117,6 +129,8 @@ export const pl: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Ta czynność wymaga weryfikacji dwuetapowej. Skonfiguruj ją poniżej, a następnie zaloguj się ponownie.',
   'security.mfa.on': 'Włączona. Przy logowaniu prosimy o kod.',
+  'security.mfa.on_passkeys':
+    'Włączona za pomocą Twoich kluczy dostępu. Możesz też skonfigurować aplikację uwierzytelniającą.',
   'security.mfa.enable': 'Skonfiguruj',
   'security.mfa.scan': 'Zeskanuj to aplikacją uwierzytelniającą.',
   'security.mfa.qr_alt': 'Kod QR do konfiguracji weryfikacji dwuetapowej',
@@ -135,6 +149,8 @@ export const pl: AppCatalog<typeof en> = {
   'security.codes.saved': 'Zapisałem je',
   'security.codes.regenerate_confirm':
     'Obecne kody odzyskiwania natychmiast przestaną działać, także te wydrukowane lub zapisane.',
+  'security.codes.replaced':
+    'Zastępują dotychczasowe kody odzyskiwania: poprzednie już nie działają, także te wydrukowane lub zapisane.',
   'security.mfa.step.need': 'Zanim zaczniesz',
   'security.mfa.step.need.heading': 'Czego potrzebujesz',
   'security.mfa.step.need.desc':
@@ -202,6 +218,8 @@ export const pl: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Skopiowałem je',
   'app_passwords.never_used': 'Nigdy nie użyte',
   'app_passwords.last_used': 'Ostatnio użyte {date}',
+  'app_passwords.reautenticar':
+    'Utworzyć hasło aplikacji można tylko w ciągu pięciu minut od zalogowania. Zaloguj się ponownie i spróbuj jeszcze raz.',
   'profile.apple': 'Skonfiguruj Pocztę i Kalendarz na urządzeniach Apple',
   'profile.apple.hint': "Pobiera profil konfiguracyjny dla iPhone'a, iPada i Maca.",
   'security.passkeys.hint':
@@ -217,6 +235,9 @@ export const pl: AppCatalog<typeof en> = {
     'Dodać lub usunąć klucz dostępu można tylko w ciągu pięciu minut od zalogowania. Zaloguj się ponownie i spróbuj jeszcze raz.',
   'security.passkeys.sin_prf':
     'Klucz dostępu został dodany. Służy do logowania, ale nie może otworzyć Twoich zaszyfrowanych danych: ten uwierzytelniacz lub ta przeglądarka tego nie obsługuje. Dodaj kolejny; zwykle wystarczy klucz tego urządzenia.',
+  'security.passkeys.codes':
+    'Wraz z pierwszym kluczem dostępu otrzymujesz kody odzyskiwania. Jeśli stracisz klucze dostępu, wpisz jeden z nich, gdy Sytue ID poprosi o potwierdzenie tożsamości. Nie odblokowują Twoich zaszyfrowanych danych.',
+  'security.passkeys.codes.continue': 'Dalej',
   'plan.title': 'Plan i miejsce',
   'plan.loading': 'Wczytywanie Twojego planu…',
   'plan.free': 'Plan bezpłatny',

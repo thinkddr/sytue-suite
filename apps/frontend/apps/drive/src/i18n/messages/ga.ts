@@ -262,6 +262,7 @@ export const ga: AppCatalog<typeof en> = {
   'files.loadMore': 'Lódáil tuilleadh',
   'files.loadMoreFailed': 'Níorbh fhéidir tuilleadh comhad a lódáil.',
   'files.retry': 'Bain triail eile as',
+  'files.waiting.hide': 'Folaigh',
   'files.refresh': 'Athnuaigh',
   'files.cancel': 'Cealaigh',
   'files.create': 'Cruthaigh',

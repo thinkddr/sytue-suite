@@ -19,11 +19,17 @@ func (s *Store) InsertMFAContinuation(ctx context.Context, q pg.Querier, m domai
 	if q == nil {
 		q = s.DB()
 	}
+	// El origen (mig 0132): un AuthTime a cero es NULL (la identificación es la del
+	// código) y un AMR nil, la lista vacía de la columna.
+	var authTime *time.Time
+	if !m.AuthTime.IsZero() {
+		authTime = &m.AuthTime
+	}
 	const sql = `INSERT INTO mfa_continuations
-		(token_hash, user_id, org_id, return_to, ip, user_agent, expires_at)
-		VALUES ($1,$2,nullif($3,'')::uuid,$4,nullif($5,'')::inet,$6,$7)`
+		(token_hash, user_id, org_id, return_to, ip, user_agent, expires_at, auth_time, amr)
+		VALUES ($1,$2,nullif($3,'')::uuid,$4,nullif($5,'')::inet,$6,$7,$8,coalesce($9::text[],'{}'))`
 	_, err := q.Exec(ctx, sql, m.TokenHash, m.UserID, m.OrgID, m.ReturnTo,
-		m.IP, m.UserAgent, m.ExpiresAt)
+		m.IP, m.UserAgent, m.ExpiresAt, authTime, m.AMR)
 	return errf("InsertMFAContinuation", err)
 }
 
@@ -37,10 +43,14 @@ func (s *Store) ConsumeMFAContinuation(ctx context.Context, q pg.Querier, tokenH
 	const sql = `UPDATE mfa_continuations SET consumed_at = $2
 		WHERE token_hash = $1 AND consumed_at IS NULL AND expires_at > $2
 		RETURNING token_hash, user_id, coalesce(org_id::text,''), return_to,
-		          coalesce(host(ip),''), user_agent, expires_at`
+		          coalesce(host(ip),''), user_agent, expires_at, auth_time, amr`
 	var m domain.MFAContinuation
+	var authTime *time.Time
 	err := q.QueryRow(ctx, sql, tokenHash, now).Scan(&m.TokenHash, &m.UserID,
-		&m.OrgID, &m.ReturnTo, &m.IP, &m.UserAgent, &m.ExpiresAt)
+		&m.OrgID, &m.ReturnTo, &m.IP, &m.UserAgent, &m.ExpiresAt, &authTime, &m.AMR)
+	if authTime != nil {
+		m.AuthTime = *authTime
+	}
 	return m, errf("ConsumeMFAContinuation", err)
 }
 
@@ -195,6 +205,13 @@ func (s *Store) ResetUserMFA(ctx context.Context, q pg.Querier, orgID, userID st
 		`SELECT 1 FROM memberships WHERE org_id=$1 AND user_id=$2`, orgID, userID).Scan(&one); err != nil {
 		return errf("ResetUserMFA.membership", err) // ErrNoRows → ErrNotFound (cross-tenant)
 	}
+	// La fila de la persona antes que el cerrojo de los sobres (retirarSobresSinPasskey),
+	// en el orden de quitar una passkey y de guardar un sobre de contraseña: este reseteo
+	// tomaba el de los sobres y después la fila (al bajar mfa_enabled), y con una baja o
+	// un sobre a la vez Postgres abortaba uno de los dos con 40P01.
+	if _, err := s.BloquearFactores(ctx, q, userID); err != nil {
+		return err
+	}
 	if _, err := q.Exec(ctx, `DELETE FROM totp_secrets WHERE user_id = $1`, userID); err != nil {
 		return errf("ResetUserMFA.totp", err)
 	}
@@ -216,7 +233,8 @@ func (s *Store) ResetUserMFA(ctx context.Context, q pg.Querier, orgID, userID st
 		return errf("ResetUserMFA.recovery", err)
 	}
 	// Sin ningún factor, mfa_enabled=true dejaría al usuario sin poder superar el
-	// step-up del login (lockout); se baja siempre, como disableTOTP.
+	// step-up del login (lockout): aquí no queda ninguno, así que se baja, que es lo
+	// que daría RecalcularSegundoPaso.
 	_, err := q.Exec(ctx, `UPDATE users SET mfa_enabled=false WHERE id=$1`, userID)
 	return errf("ResetUserMFA.flag", err)
 }

@@ -14,6 +14,7 @@ import type {
   DetalleRGPD,
   EstadoSolicitud,
   ListadoRGPD,
+  RespuestaSupresion,
   SolicitudRGPD,
   TipoSolicitud,
 } from './privacidad.js';
@@ -88,7 +89,7 @@ export async function suprimirCuenta(
   session: SytueSession,
   id: string,
   confirm: string,
-): Promise<{ request: SolicitudRGPD; note?: string }> {
+): Promise<RespuestaSupresion> {
   return idHttp(session).postJson(`/requests/${encodeURIComponent(id)}/erase`, { confirm });
 }
 

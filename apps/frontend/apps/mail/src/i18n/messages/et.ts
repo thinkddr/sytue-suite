@@ -496,7 +496,16 @@ export const et: AppCatalog<typeof en> = {
   'compose.scheduleDateTime': 'Kuupäev ja kellaaeg',
   'compose.scheduleFuture': 'Valige tulevane kuupäev ja kellaaeg',
   'compose.scheduled': 'Saatmine ajastatud',
+  'compose.sendAfterMerge':
+    'Organisatsiooni ühendamine on pooleli. Saatmist on palutud ja kiri läheb teele, kui ühendamine on lõppenud. See seade proovib edasi, kuni su post on avatud.',
+  'compose.scheduleAfterMerge':
+    'Organisatsiooni ühendamine on pooleli. Saatmist on palutud selleks ajaks ja see ajastatakse, kui ühendamine on lõppenud. See seade proovib edasi, kuni su post on avatud.',
   'compose.scheduleFailed': 'Saatmist ei õnnestunud ajastada',
+  'compose.sendUnconfirmed': 'Saatmist ei õnnestunud kinnitada',
+  'compose.sendUnconfirmedBody':
+    'Kiri võib olla juba teele läinud. Kui proovid uuesti, ei saadeta seda kaks korda.',
+  'compose.scheduleUnconfirmedBody':
+    'Saatmine võib olla juba ajastatud. Kui proovid uuesti, ei ajastata seda kaks korda.',
   'editor.toolbar': 'Sõnumi vormindus',
   'editor.rule': 'Horisontaaljoon',
   'editor.image': 'Lisa pilt',
@@ -620,6 +629,8 @@ export const et: AppCatalog<typeof en> = {
   'scheduled.skippedCancelando':
     'Tühistamisel: siit seda ei saadeta ja see tühistatakse kohe, kui saatmisserver vastab.',
   'scheduled.skippedNoVale': 'Siit ei saa seda saata.',
+  'scheduled.skippedSalio':
+    'See saadeti enne, kui seda sai tühistada. Seda pole vaja uuesti kirjutada.',
   'scheduled.skippedDiscard': 'Eemalda loendist',
   'scheduled.skippedDiscardError': 'Loendist eemaldamine ei õnnestunud. Proovi hiljem uuesti.',
   'scheduled.skippedNotice': 'Ajastatud saatmistes on midagi üle vaadata.',
@@ -634,6 +645,18 @@ export const et: AppCatalog<typeof en> = {
   'scheduled.retainedAlready':
     'Saatmist on juba palutud, siit või teisest seadmest, ja seda ei saa uuesti paluda.',
   'scheduled.retainedError': 'Saatmine ebaõnnestus. Proovi hiljem uuesti.',
+  'scheduled.retainedNoLlego':
+    'See ei jõudnud saajateni, kuigi see on saadetud kirjade all, ja seda ei proovita uuesti. Kui seda on veel vaja, kirjuta see uuesti.',
+  'scheduled.retainedDudoso':
+    'Pole teada, kas see jõudis saajateni: see, et kiri on saadetud kirjade all, ei tähenda, et see välja läks. Vajaduse korral küsi saajatelt enne, kui selle uuesti kirjutad.',
+  'scheduled.retainedDiscardStarted':
+    'Saatmist on juba palutud, seega seda ei saa eemaldada. Kui see on veel ülal olevas loendis, tühista see seal.',
+  'scheduled.retainedPending':
+    'Saatmist on palutud, kuid seda ei õnnestunud veel kinnitada. See seade proovib edasi, kuni su post on avatud. Näed seda ülal olevas loendis, kus saad selle tühistada.',
+  'scheduled.retainedRemoved':
+    'See eemaldati või tühistati teises seadmes ja seda ei saadeta. Kui seda on veel vaja, kirjuta see uuesti.',
+  'scheduled.retainedRemovedDraft':
+    'See eemaldati või tühistati teises seadmes ja seda ei saadeta. See on mustandites, kui seda veel vajad.',
   'labels.title': 'Sildid',
   'labels.whatTitle': 'Mis on silt',
   'labels.whatBody':

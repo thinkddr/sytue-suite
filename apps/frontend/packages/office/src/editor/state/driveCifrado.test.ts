@@ -462,6 +462,15 @@ test('cada fallo de la bóveda tiene su motivo', () => {
   expect(motivoDriveCifrado(new Error('x'))).toBe('fallo');
 });
 
+// Con el documento abierto, guardar en el Drive de la bóveda durante una fusión de la
+// organización choca con la valla (`PqVaultError('merging')`). No es un fallo del
+// documento: el editor lo dice como la puerta, sin el aviso de «no se pudo guardar».
+// VISTO EN ROJO (2026-12-14), sobre el mapeo anterior: «Expected: "fusion"»,
+// «Received: "fallo"».
+test('una fusión en curso al guardar es `fusion`, no un fallo', () => {
+  expect(motivoDriveCifrado(new PqVaultError('merging'))).toBe('fusion');
+});
+
 test('saber si el Drive está en la bóveda no pide claves y, ante la duda, dice que no', async () => {
   const estado = (mode: string) => () => ({
     privateStorageState: () => Promise.resolve({ mode } as never),

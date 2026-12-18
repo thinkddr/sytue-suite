@@ -17,6 +17,7 @@
  * una pantalla en blanco.
  */
 import type { APIRoute } from 'astro';
+import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 
 export const prerender = false;
@@ -30,7 +31,7 @@ function json(body: unknown, status = 200): Response {
 
 export const GET: APIRoute = async (ctx) => {
   const res = await driveFetch(ctx, '/api/v1/wopi/capabilities');
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   // Que el servicio no sepa responder no debe romper la vista: sin editor, sin acción.
   if (!res.ok) return json({ enabled: false, extensions: [] });
   const data = (await res.json()) as { enabled?: boolean; extensions?: string[] };
@@ -53,7 +54,7 @@ export const POST: APIRoute = async (ctx) => {
     headers: { 'content-type': 'application/json' },
     body: '{}',
   });
-  if (!res) return json({ error: 'unauthenticated' }, 401);
+  if (!res) return respuestaSinSesion();
   if (!res.ok) return json({ error: 'wopi_unavailable' }, res.status >= 500 ? 502 : res.status);
 
   const data = (await res.json()) as {

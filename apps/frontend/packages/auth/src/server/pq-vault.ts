@@ -14,13 +14,15 @@ import {
   type EnvLike,
 } from '../config.js';
 import { sesionApi } from './app-bff.js';
-import type { Bff } from './bff.js';
+import { respuestaSinSesion, type Bff } from './bff.js';
 import { vieneDeOtroSitio } from './guard.js';
 import { crearProxyDeServicio } from './proxy.js';
+import { sessionOwnerHeader } from '@sytue/config/session-owner';
 import {
   privateStorageBody,
   privateStorageFailure as fail,
   privateStorageScope,
+  readPrivateStorageBody,
 } from './matrix-storage-scope.js';
 import { contextoDerivado } from './contexto-derivado.js';
 
@@ -30,6 +32,26 @@ const maxSigningKeyBodyBytes = 24 << 10;
 const maxRecordBodyBytes = (96 << 10) + 2048;
 const recordIdPath = /^records\/\$pqe_[A-Z2-7]{26,64}$/;
 const copyIdQuery = /^\?id=[A-Za-z0-9_-]{22,64}$/;
+
+/**
+ * Si el cuerpo de `PUT keys` suelta la fuente del Drive al vaciar (`release`, ADR 0091
+ * D17). El servicio decodifica con `encoding/json`, que casa los nombres sin mirar
+ * mayúsculas (y con `ſ` como `s`): aquí se mira igual, para que ninguna grafía se
+ * salte la sesión comprobada. Un cuerpo que no es JSON pasa: el servicio lo rechaza.
+ */
+function sueltaLaFuente(body: Uint8Array): boolean {
+  let value: unknown;
+  try {
+    value = JSON.parse(new TextDecoder().decode(body));
+  } catch {
+    return false;
+  }
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Object.keys(value).some((key) => key.toLowerCase().replaceAll('ſ', 's') === 'release')
+  );
+}
 
 /**
  * Puerta BFF compartida para la bóveda post-cuántica directa (ADR 0086).
@@ -58,7 +80,10 @@ export function rutaBovedaPq(options: {
     bff: options.bff,
     prefijo: `/api/v1/pq-vault/${product}/`,
     ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
-    prepararAutenticada: (ctx, session) => {
+    // Con la sesión comprobada (vaciar soltando la fuente), se mira otra vez tras
+    // leer el cuerpo: entre medias pudo cambiar.
+    revalidarSesion: true,
+    prepararAutenticada: async (ctx, session) => {
       const path = ctx.params.ruta ?? '';
       const method = ctx.request.method;
       const isKeys = path === 'keys';
@@ -82,6 +107,15 @@ export function rutaBovedaPq(options: {
           isKeys ? maxKeyBodyBytes : maxRecordBodyBytes,
         );
         if (badBody) return badBody;
+        // Vaciar el Drive soltando la fuente (D17) va atado a la sesión comprobada,
+        // como el POST de soltar al que sustituye (`private_storage_session_required`).
+        if (isKeys) {
+          const body = await readPrivateStorageBody(ctx.request, maxKeyBodyBytes);
+          if (body instanceof Response) return body;
+          if (sueltaLaFuente(body) && !ctx.request.headers.has(sessionOwnerHeader))
+            return fail(409, 'private_storage_session_required');
+          return { headers: { [storageScopeHeader]: encodeStorageScopeHeader(scope) }, body };
+        }
       } else if (ctx.request.body !== null) {
         return fail(400, 'pq_vault_invalid');
       }
@@ -146,7 +180,7 @@ export function rutaBovedaPq(options: {
         return fail(403, 'cross_site');
       if (ctx.url.search) return fail(400, 'pq_vault_invalid');
       const session = await sessionFor(ctx);
-      if (!session) return Response.json({ error: 'unauthenticated' }, { status: 401, headers });
+      if (!session) return respuestaSinSesion(headers);
       if (!session.user.tenant)
         return Response.json({ error: 'organisation_required' }, { status: 409, headers });
       if (cifradoE2EDesactivado(env))

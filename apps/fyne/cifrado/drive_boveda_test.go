@@ -171,6 +171,8 @@ func TestVaultFactoryRejectsForeignVaultAndClosesIt(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-06): repitiendo tras api.ErrFuenteCambiada, «época cambiada:
 // no repite» daba «error <nil>, quería api: la fuente del servidor ha cambiado».
+// VISTO EN ROJO (2026-12-13): repitiendo tras api.ErrFusionEnCurso, «fusión en curso:
+// no repite» daba «error <nil>, quería api: se está fusionando la organización».
 func TestSoltarFuenteAntesDeVaciar(t *testing.T) {
 	falla := errors.New("sin red")
 	casos := []struct {
@@ -187,6 +189,8 @@ func TestSoltarFuenteAntesDeVaciar(t *testing.T) {
 		{nombre: "otra cuenta", errores: []error{api.ErrReautenticacion}, llamadas: 1, entradas: 1, quiere: auth.ErrAuthorizationChanged},
 		{nombre: "no entra", errores: []error{api.ErrReautenticacion}, entrar: falla, llamadas: 1, entradas: 1, quiere: falla},
 		{nombre: "época cambiada: no repite", errores: []error{api.ErrFuenteCambiada, nil}, llamadas: 1, quiere: api.ErrFuenteCambiada},
+		// Una fusión tiene cerrada la organización: ni se repite ni se pide identificarse.
+		{nombre: "fusión en curso: no repite", errores: []error{api.ErrFusionEnCurso, nil}, llamadas: 1, quiere: api.ErrFusionEnCurso},
 		{nombre: "falla", errores: []error{falla}, llamadas: 1, quiere: falla},
 	}
 	for _, c := range casos {
@@ -294,66 +298,58 @@ func TestFuenteDriveRetenida(t *testing.T) {
 	}
 }
 
-// Antes de vaciar, el Drive suelta la época que había al confirmar, y la repite tal cual
-// al volver de identificarse otra vez: el servidor la compara en el mismo paso que suelta.
-// Antes leía la época en cada intento y, tras identificarse (minutos), soltaba la de ese
-// momento, que podía haber empezado otro dispositivo. Y antes de cada intento mira que la
-// bóveda siga como se vio: si alguien escribió en ella, no suelta nada (soltar es
-// irreversible, y el vaciado de detrás se negaría). Ya en `legacy`, nada que soltar.
+// Al vaciar, el Drive suelta la época que había al confirmar EN LA MISMA PETICIÓN que
+// vacía (api.WithPQVaultRelease, ADR 0091 D17), y la repite tal cual al volver de
+// identificarse otra vez: el servidor la compara, con lo visto de la bóveda, en una
+// sola transacción. Ya en `legacy`, vacía sin soltar; sin saber la fuente, no vacía.
 //
-// VISTO EN ROJO (2026-12-06): leyendo la época en cada intento, «otra época al volver
-// de identificarse» daba «= <nil>, soltó [0f8fad5b-d9cb-469f-a165-70867728950e
-// 6ba7b810-9dad-41d1-80b4-00c04fd430c8]; quería <nil>, [0f8fad5b-d9cb-469f-a165-70867728950e
-// 0f8fad5b-d9cb-469f-a165-70867728950e]». Sin mirar la bóveda, «la bóveda cambió: no
-// suelta» daba «= <nil>, soltó [0f8fad5b-d9cb-469f-a165-70867728950e]; quería pqvault:
-// la bóveda cambió desde que se vio; no se vació, []», y «la bóveda cambió al volver de
-// identificarse», «= <nil>, soltó [0f8fad5b-d9cb-469f-a165-70867728950e
-// 0f8fad5b-d9cb-469f-a165-70867728950e]; quería pqvault: la bóveda cambió desde que se
-// vio; no se vació, [0f8fad5b-d9cb-469f-a165-70867728950e]».
-func TestSoltarAntesDeVaciar(t *testing.T) {
+// VISTO EN ROJO (2026-12-13): vaciando sin la época en el contexto, «la época de al
+// confirmar» daba «= <nil>, vació con [""]; quería <nil>, [0f8fad5b-…]»; leyendo la
+// época en cada intento, «otra época al volver de identificarse» vaciaba con
+// [0f8fad5b-… 6ba7b810-…]. Y (2026-12-13) repitiendo tras api.ErrFusionEnCurso, «fusión
+// en curso: no repite» vaciaba dos veces con la misma época.
+func TestVaciarSoltando(t *testing.T) {
 	falla := errors.New("sin red")
 	otra := fuenteDrive("private")
 	otra.Epoch = "6ba7b810-9dad-41d1-80b4-00c04fd430c8"
-	visto := api.PQVaultExpect{VaultID: "!pqv_1:sytue.eu", Version: 7}
-	escrita := api.PQVaultState{VaultID: visto.VaultID, Version: visto.Version + 1}
+	construyendo := fuenteDrive("frozen")
+	construyendo.Mode = FuenteConstruyendose
 	casos := []struct {
 		nombre string
 		// antes es el servidor al confirmar; despues, al volver de identificarse.
 		antes, despues estadoDriveFalso
-		reautentica    bool
-		sueltas        []string
-		quiere         error
+		// errores son las respuestas de cada vaciado, en orden.
+		errores []error
+		misma   bool
+		vacios  []string
+		quiere  error
 	}{
-		{nombre: "la época de al confirmar", antes: estadoDriveFalso{estado: fuenteDrive("frozen")}, sueltas: []string{epocaDrive}},
-		{nombre: "otra época al volver de identificarse", antes: estadoDriveFalso{estado: fuenteDrive("private")}, despues: estadoDriveFalso{estado: otra}, reautentica: true, sueltas: []string{epocaDrive, epocaDrive}},
-		{nombre: "ya en legacy: nada que soltar", antes: estadoDriveFalso{estado: fuenteDrive("legacy")}},
-		{nombre: "sin saber la fuente: no suelta", antes: estadoDriveFalso{errEstado: falla}, quiere: falla},
-		{nombre: "la bóveda cambió: no suelta", antes: estadoDriveFalso{estado: fuenteDrive("frozen"), llaves: escrita}, quiere: pqvault.ErrChanged},
-		{nombre: "la bóveda cambió al volver de identificarse", antes: estadoDriveFalso{estado: fuenteDrive("frozen")}, despues: estadoDriveFalso{estado: fuenteDrive("frozen"), llaves: escrita}, reautentica: true, sueltas: []string{epocaDrive}, quiere: pqvault.ErrChanged},
+		{nombre: "la época de al confirmar", antes: estadoDriveFalso{estado: fuenteDrive("frozen")}, errores: []error{nil}, vacios: []string{epocaDrive}},
+		{nombre: "otra época al volver de identificarse", antes: estadoDriveFalso{estado: fuenteDrive("private")}, despues: estadoDriveFalso{estado: otra}, errores: []error{api.ErrReautenticacion, nil}, misma: true, vacios: []string{epocaDrive, epocaDrive}},
+		{nombre: "otra cuenta al volver de identificarse", antes: estadoDriveFalso{estado: fuenteDrive("frozen")}, errores: []error{api.ErrReautenticacion}, vacios: []string{epocaDrive}, quiere: auth.ErrAuthorizationChanged},
+		{nombre: "época cambiada: no repite", antes: estadoDriveFalso{estado: fuenteDrive("frozen")}, errores: []error{api.ErrFuenteCambiada, nil}, vacios: []string{epocaDrive}, quiere: api.ErrFuenteCambiada},
+		{nombre: "la bóveda cambió: no repite", antes: estadoDriveFalso{estado: fuenteDrive("frozen")}, errores: []error{pqvault.ErrChanged, nil}, vacios: []string{epocaDrive}, quiere: pqvault.ErrChanged},
+		// El vaciado con época durante una fusión: no repite, y la puerta lo dice
+		// (TestPuertaBovedaVaciarDuranteUnaFusionLoDiceSinRepetir).
+		{nombre: "fusión en curso: no repite", antes: estadoDriveFalso{estado: fuenteDrive("frozen")}, errores: []error{api.ErrFusionEnCurso, nil}, vacios: []string{epocaDrive}, quiere: api.ErrFusionEnCurso},
+		{nombre: "ya en legacy: vacía sin soltar", antes: estadoDriveFalso{estado: fuenteDrive("legacy")}, errores: []error{nil}, vacios: []string{""}},
+		{nombre: "sin saber la fuente: no vacía", antes: estadoDriveFalso{errEstado: falla}, quiere: falla},
+		{nombre: "una fuente que no vale: no vacía", antes: estadoDriveFalso{estado: construyendo}, quiere: privateDrive.ErrSource},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
 			servidor := c.antes
-			if servidor.llaves.VaultID == "" {
-				servidor.llaves = api.PQVaultState{VaultID: visto.VaultID, Version: visto.Version}
-			}
-			if c.despues.llaves.VaultID == "" {
-				c.despues.llaves = servidor.llaves
-			}
-			var sueltas []string
-			err := soltarAntesDeVaciar(t.Context(), &servidor, scopeDriveBoveda, visto, func(_ context.Context, epoca string) error {
-				sueltas = append(sueltas, epoca)
-				if c.reautentica && len(sueltas) == 1 {
-					return api.ErrReautenticacion
-				}
-				return nil
+			var vacios []string
+			err := vaciarSoltando(t.Context(), &servidor, scopeDriveBoveda, func(ctx context.Context) error {
+				vacios = append(vacios, api.PQVaultReleaseFrom(ctx))
+				return c.errores[len(vacios)-1]
 			}, func(context.Context) error {
 				// Mientras la persona se identifica, el servidor cambia.
 				servidor = c.despues
 				return nil
-			}, func() bool { return true })
-			if !errors.Is(err, c.quiere) || !slices.Equal(sueltas, c.sueltas) {
-				t.Fatalf("= %v, soltó %v; quería %v, %v", err, sueltas, c.quiere, c.sueltas)
+			}, func() bool { return c.misma })
+			if !errors.Is(err, c.quiere) || !slices.Equal(vacios, c.vacios) {
+				t.Fatalf("= %v, vació con %q; quería %v, %q", err, vacios, c.quiere, c.vacios)
 			}
 		})
 	}

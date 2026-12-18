@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -44,6 +45,12 @@ type registroTrabajoBroker struct {
 	Desecho         string `json:"discard,omitempty"`
 	DesechoAplicado bool   `json:"discard_applied"`
 	TodoConDesecho  bool   `json:"all_discard_requested"`
+	// Avisa y DesechoAvisado solo los manda un intermediario con D10, en el registro de un
+	// ámbito (SesionTrabajo.avisa y desechoAvisado). Uno anterior no los manda y valen
+	// false: es lo que hacía la app antes de D10. Van dentro de `work`, que las apps
+	// publicadas leen sin rechazar campos de más; fuera de él las rechazarían.
+	Avisa          bool `json:"counted,omitempty"`
+	DesechoAvisado bool `json:"discard_counted,omitempty"`
 }
 
 func (r *registroTrabajoBroker) UnmarshalJSON(data []byte) error {
@@ -53,11 +60,16 @@ func (r *registroTrabajoBroker) UnmarshalJSON(data []byte) error {
 		Desecho         string `json:"discard,omitempty"`
 		DesechoAplicado *bool  `json:"discard_applied"`
 		TodoConDesecho  *bool  `json:"all_discard_requested"`
+		Avisa           bool   `json:"counted"`
+		DesechoAvisado  bool   `json:"discard_counted"`
 	}
 	if json.Unmarshal(data, &wire) != nil || wire.Pendientes == nil || wire.Incierto == nil || wire.DesechoAplicado == nil || wire.TodoConDesecho == nil {
 		return ErrProtocoloTrabajoSesion
 	}
-	*r = registroTrabajoBroker{Pendientes: *wire.Pendientes, Incierto: *wire.Incierto, Desecho: wire.Desecho, DesechoAplicado: *wire.DesechoAplicado, TodoConDesecho: *wire.TodoConDesecho}
+	*r = registroTrabajoBroker{
+		Pendientes: *wire.Pendientes, Incierto: *wire.Incierto, Desecho: wire.Desecho, DesechoAplicado: *wire.DesechoAplicado, TodoConDesecho: *wire.TodoConDesecho,
+		Avisa: wire.Avisa, DesechoAvisado: wire.DesechoAvisado,
+	}
 	return nil
 }
 
@@ -73,6 +85,31 @@ type respuestaTrabajoBroker struct {
 	Trabajo   *registroTrabajoBroker `json:"work,omitempty"`
 	// Levantada solo viene al levantar: si el intermediario quitó una pausa huérfana.
 	Levantada *bool `json:"lifted,omitempty"`
+	// Ajenos solo viene en desechos-ajenos, y siempre: la lista vacía es que no hay nada.
+	Ajenos []desechoAjenoBroker `json:"foreign,omitempty"`
+}
+
+// desechoAjenoBroker es un descarte que pidió la salida completada de otra identidad en
+// el sandbox de esta app (SesionTrabajo.desechosAjenos), tal como lo manda el
+// intermediario. Pendientes es lo que contaba su registro al pedirlo: lo que esa persona
+// vio en el aviso, y lo más que se borra (avisadoCubierto).
+type desechoAjenoBroker struct {
+	Identidad  string `json:"identity_hash"`
+	Cabecera   string `json:"scope_header"`
+	Desecho    string `json:"discard"`
+	Pendientes *int   `json:"pending"`
+}
+
+// limiteDesechosAjenos es SesionTrabajo.LIMITE_AJENOS: más es una respuesta imposible.
+const limiteDesechosAjenos = 8
+
+// desechoAjeno es lo que la app necesita para borrar uno de esos descartes y
+// confirmarlo: de quién era, su ámbito, el aviso que lo pidió y lo que se contó en él.
+type desechoAjeno struct {
+	Identidad  string
+	Ambito     storage.Scope
+	Desecho    string
+	Pendientes int
 }
 
 type resultadoTrabajoBroker struct {
@@ -81,6 +118,7 @@ type resultadoTrabajoBroker struct {
 	Permiso   string
 	Trabajo   *registroTrabajoBroker
 	Levantada bool
+	Ajenos    []desechoAjeno
 }
 
 // This client carries only opaque witnesses and local work metadata. Its Android
@@ -98,7 +136,7 @@ func accesoTrabajoValido(access AccesoSesion) bool {
 
 func requiereAmbitoTrabajo(accion string) bool {
 	switch accion {
-	case "iniciar", "terminar", "reconciliar", "confirmar-desecho":
+	case "iniciar", "terminar", "reconciliar", "confirmar-desecho", "desechos-ajenos", "confirmar-desecho-ajeno":
 		return true
 	default:
 		return false
@@ -190,7 +228,32 @@ func (p pedidoTrabajoBroker) validarDiario(accion string) error {
 		if !revisionDrive.MatchString(p.Permiso) || !revisionDrive.MatchString(p.Desecho) || (!p.Fallo && p.Pendientes == nil) {
 			return ErrProtocoloTrabajoSesion
 		}
+	case "desechos-ajenos", "confirmar-desecho-ajeno":
+		return p.validarAjeno(accion)
 	default:
+		return ErrProtocoloTrabajoSesion
+	}
+	return nil
+}
+
+// validarAjeno: lo que la app pide sobre los descartes de otra persona
+// (aplicarDesechosAjenos), siempre con su EX.
+func (p pedidoTrabajoBroker) validarAjeno(accion string) error {
+	if !revisionDrive.MatchString(p.Permiso) || p.Fallo {
+		return ErrProtocoloTrabajoSesion
+	}
+	if accion == "desechos-ajenos" {
+		// Pregunta con el ámbito propio (el intermediario lo compara con la sesión) qué
+		// dejó por borrar aquí la salida de otra persona.
+		if p.Identidad != "" || p.Desecho != "" || p.Pendientes != nil {
+			return ErrProtocoloTrabajoSesion
+		}
+		return nil
+	}
+	// Solo se confirma lo borrado y comprobado, de otra identidad. Un fallo no se le dice
+	// al intermediario: el descarte sigue pedido y se reintenta en la próxima apertura.
+	if !revisionDrive.MatchString(p.Desecho) || !hashDrive.MatchString(p.Identidad) || p.Identidad == p.Acceso.Identidad ||
+		p.Pendientes == nil || *p.Pendientes != 0 {
 		return ErrProtocoloTrabajoSesion
 	}
 	return nil
@@ -301,7 +364,11 @@ func (response respuestaTrabajoBroker) validar(accion string, p pedidoTrabajoBro
 	if err := response.validarDiario(accion, p); err != nil {
 		return resultadoTrabajoBroker{}, err
 	}
-	result := resultadoTrabajoBroker{Acceso: access, Operacion: response.Operacion, Permiso: response.Permiso, Trabajo: response.Trabajo}
+	ajenos, err := response.desechosAjenos(accion, p)
+	if err != nil {
+		return resultadoTrabajoBroker{}, err
+	}
+	result := resultadoTrabajoBroker{Acceso: access, Operacion: response.Operacion, Permiso: response.Permiso, Trabajo: response.Trabajo, Ajenos: ajenos}
 	if response.Levantada != nil {
 		result.Levantada = *response.Levantada
 	}
@@ -346,7 +413,7 @@ func (response respuestaTrabajoBroker) validarAccion(accion string, p pedidoTrab
 
 func (response respuestaTrabajoBroker) validarDiario(accion string, p pedidoTrabajoBroker) error {
 	switch accion {
-	case "iniciar", "terminar", "reconciliar", "resumir", "desechar", "confirmar-desecho":
+	case "iniciar", "terminar", "reconciliar", "resumir", "desechar", "confirmar-desecho", "confirmar-desecho-ajeno":
 		if response.Trabajo == nil {
 			return ErrProtocoloTrabajoSesion
 		}
@@ -356,9 +423,16 @@ func (response respuestaTrabajoBroker) validarDiario(accion string, p pedidoTrab
 	}
 }
 
+// coherente: lo que cualquier registro tiene que cumplir, sea cual sea la acción.
+func (work registroTrabajoBroker) coherente() bool {
+	return work.Pendientes >= 0 && work.Pendientes <= 1000000 && (work.Desecho == "" || revisionDrive.MatchString(work.Desecho)) &&
+		(!work.DesechoAplicado || work.Desecho != "") &&
+		// Un descarte avisado es uno por aplicar: con nada que aplicar no borra nada más.
+		(!work.DesechoAvisado || (work.Desecho != "" && !work.DesechoAplicado))
+}
+
 func (work registroTrabajoBroker) validar(accion string, p pedidoTrabajoBroker) error {
-	if work.Pendientes < 0 || work.Pendientes > 1000000 || (work.Desecho != "" && !revisionDrive.MatchString(work.Desecho)) ||
-		(work.DesechoAplicado && work.Desecho == "") {
+	if !work.coherente() {
 		return ErrProtocoloTrabajoSesion
 	}
 	if (accion == "iniciar" || p.Fallo) && !work.Incierto {
@@ -367,10 +441,55 @@ func (work registroTrabajoBroker) validar(accion string, p pedidoTrabajoBroker) 
 	if accion == "reconciliar" && (work.Pendientes != *p.Pendientes || work.Incierto) {
 		return ErrProtocoloTrabajoSesion
 	}
-	if accion == "confirmar-desecho" && !p.Fallo && (work.Desecho != p.Desecho || !work.DesechoAplicado || work.Pendientes != 0 || work.Incierto) {
+	if (accion == "confirmar-desecho" || accion == "confirmar-desecho-ajeno") && !p.Fallo &&
+		(work.Desecho != p.Desecho || !work.DesechoAplicado || work.Pendientes != 0 || work.Incierto) {
 		return ErrProtocoloTrabajoSesion
 	}
 	return nil
+}
+
+// desechosAjenos valida la lista de desechos-ajenos, que solo trae esa acción. La app va
+// a borrar por dueño lo que diga cada cabecera, así que una lista con algo imposible no
+// se aplica en parte: entera fuera, y en la duda no se borra. Imposible es lo de quien
+// está dentro (su sujeto o su identidad), lo de otro producto, una cabecera que no es
+// la canónica, un aviso mal formado, uno sin lo que se contó en él, un repetido o más de
+// los que manda el intermediario.
+func (response respuestaTrabajoBroker) desechosAjenos(accion string, p pedidoTrabajoBroker) ([]desechoAjeno, error) {
+	if (accion == "desechos-ajenos") != (response.Ajenos != nil) || len(response.Ajenos) > limiteDesechosAjenos {
+		return nil, ErrProtocoloTrabajoSesion
+	}
+	if response.Ajenos == nil {
+		return nil, nil
+	}
+	ajenos := make([]desechoAjeno, 0, len(response.Ajenos))
+	for _, wire := range response.Ajenos {
+		ajeno, ok := wire.validar(p)
+		if !ok || slices.ContainsFunc(ajenos, ajeno.mismo) {
+			return nil, ErrProtocoloTrabajoSesion
+		}
+		ajenos = append(ajenos, ajeno)
+	}
+	return ajenos, nil
+}
+
+func (wire desechoAjenoBroker) validar(p pedidoTrabajoBroker) (desechoAjeno, bool) {
+	scope, err := storage.DecodeScopeHeader(wire.Cabecera)
+	if err != nil {
+		return desechoAjeno{}, false
+	}
+	canonica, err := storage.EncodeScopeHeader(scope)
+	ok := err == nil && canonica == wire.Cabecera && hashDrive.MatchString(wire.Identidad) && wire.Identidad != p.Acceso.Identidad &&
+		revisionDrive.MatchString(wire.Desecho) && scope.Product == p.Ambito.Product && scope.Subject != p.Ambito.Subject &&
+		wire.Pendientes != nil && *wire.Pendientes >= 0 && *wire.Pendientes <= 1000000
+	if !ok {
+		return desechoAjeno{}, false
+	}
+	return desechoAjeno{Identidad: wire.Identidad, Ambito: scope, Desecho: wire.Desecho, Pendientes: *wire.Pendientes}, true
+}
+
+// mismo: el intermediario no manda dos veces el mismo registro (identidad y ámbito).
+func (a desechoAjeno) mismo(b desechoAjeno) bool {
+	return a.Identidad == b.Identidad && a.Ambito == b.Ambito
 }
 
 // cerrojo opens a fresh description, waits in the kernel outside Binder, then

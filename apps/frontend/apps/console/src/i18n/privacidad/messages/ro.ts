@@ -94,6 +94,9 @@ export const ro: AppCatalog<typeof en> = {
     'Contul este închis imediat și ireversibil, iar metodele sale de autentificare sunt șterse. În câteva minute profilul este anonimizat și se șterge ceea ce alte servicii păstrează despre persoană. Ceea ce persoana a creat pentru organizație (căsuța poștală, fișiere, evenimente) rămâne în organizație.',
   'privacidad.supresion.confirmar': 'Scrie {correo} pentru a confirma',
   'privacidad.supresion.iniciada': 'Ștergerea a început. Se încheie în câteva minute.',
+  'privacidad.supresion.roomsPendiente': 'Ștergerea a început. Rooms nu a confirmat-o încă.',
+  'privacidad.supresion.roomsPendienteExplica':
+    'Sesiunile Rooms ale persoanei rămân deschise până revine Rooms; atunci se închid și ștergerea se încheie. Când accesul trebuie tăiat imediat, suspendă contul înainte de a-l șterge.',
   'privacidad.supresion.enCurso': 'Ștergerea este în curs.',
   'privacidad.supresion.hecha': 'Contul a fost șters.',
   'privacidad.supresion.sinCuenta':

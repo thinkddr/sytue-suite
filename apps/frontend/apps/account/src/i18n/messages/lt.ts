@@ -87,13 +87,25 @@ export const lt: AppCatalog<typeof en> = {
     'Naujas slaptažodis neatitinka reikalavimų. Peržiūrėkite sąrašą ir bandykite dar kartą.',
   'security.mfa.not_verified': 'Kodas arba slaptažodis neteisingas.',
   'security.mfa.already_on':
-    'Dviejų žingsnių patvirtinimas jau įjungtas. Išjunkite jį prieš nustatydami iš naujo.',
+    'Autentifikavimo programėlė jau įjungta. Išjunkite ją prieš nustatydami iš naujo.',
   'security.mfa.code_wrong':
     'Šis kodas neteisingas. Patikrinkite įrenginio laikrodį ir bandykite dar kartą.',
   'security.mfa.no_setup': 'Jokio nustatymo nevykdoma. Pradėkite iš naujo.',
-  'security.mfa.not_on': 'Dviejų žingsnių patvirtinimas neįjungtas.',
-  'security.passkeys.only_factor':
-    'Šis prieigos raktas yra vienintelis jūsų būdas užbaigti dviejų žingsnių patvirtinimą. Pirmiausia nustatykite autentifikavimo programėlę arba išjunkite dviejų žingsnių patvirtinimą.',
+  'security.mfa.not_on': 'Autentifikavimo programėlė neįjungta.',
+  'security.session_expired': 'Jūsų seansas baigėsi. Prisijunkite iš naujo ir tęskite.',
+  'security.passkeys.only_way_in':
+    'Jūsų paskyra neturi slaptažodžio, todėl šis prieigos raktas yra vienintelis būdas prisijungti. Pirma pridėkite dar vieną prieigos raktą, tada pašalinkite šį.',
+  'security.mfa.required_by_org':
+    'Jūsų organizacija reikalauja dviejų žingsnių patvirtinimo, todėl visada turi likti būdas jį atlikti: autentifikavimo programėlė arba prieigos raktas.',
+  'security.passkeys.last_unlocks':
+    'Jei jūsų šifruotus duomenis atveria būtent šis raktas, jie nebeatsivers įrenginiuose, kuriuose dar nėra atverti.',
+  'security.passkeys.remove_last_confirm':
+    'Nebegalėsite prisijungti naudodami {name}. Tai paskutinis jūsų prieigos raktas, o autentifikavimo programėlės nenaudojate, todėl dviejų žingsnių patvirtinimas bus išjungtas ir paskyrą vėl atvers vien slaptažodis.',
+  'security.mfa.passkeys_off_hint':
+    'Kad jį išjungtumėte, toliau pašalinkite savo prieigos raktus. Nelikus nė vieno, paskyrą vėl atvers vien slaptažodis.',
+  'security.mfa.disable_app_title': 'Pašalinti autentifikavimo programėlę?',
+  'security.mfa.disable_warning_passkeys':
+    'Atkūrimo kodai nebegalios. Dviejų žingsnių patvirtinimas lieka įjungtas su jūsų prieigos raktais. Veiksmams, kuriems reikia patvirtinti, kad tai jūs, pavyzdžiui, paskyrai ištrinti, reikės rakto, kuris prašo PIN kodo, piršto atspaudo ar veido.',
   'security.password.title': 'Slaptažodis',
   'security.password.warning': 'Pakeitus jį būsite atjungti visur, taip pat ir čia.',
   'security.password.current': 'Dabartinis slaptažodis',
@@ -117,6 +129,8 @@ export const lt: AppCatalog<typeof en> = {
   'security.mfa.required':
     'Šiam veiksmui reikia patvirtinimo dviem veiksmais. Nustatykite jį toliau ir prisijunkite iš naujo.',
   'security.mfa.on': 'Įjungta. Prisijungiant prašoma kodo.',
+  'security.mfa.on_passkeys':
+    'Įjungta su jūsų prieigos raktais. Taip pat galite nustatyti autentifikavimo programėlę.',
   'security.mfa.enable': 'Nustatyti',
   'security.mfa.scan': 'Nuskaitykite tai autentifikavimo programėle.',
   'security.mfa.qr_alt': 'QR kodas dviejų žingsnių patvirtinimui nustatyti',
@@ -135,6 +149,8 @@ export const lt: AppCatalog<typeof en> = {
   'security.codes.saved': 'Išsaugojau juos',
   'security.codes.regenerate_confirm':
     'Dabartiniai atkūrimo kodai iškart nustos galioti, įskaitant atspausdintus ar išsaugotus.',
+  'security.codes.replaced':
+    'Jie pakeičia ankstesnius atkūrimo kodus: senieji nebegalioja, įskaitant atspausdintus ar išsaugotus.',
   'security.mfa.step.need': 'Prieš pradedant',
   'security.mfa.step.need.heading': 'Ko jums reikia',
   'security.mfa.step.need.desc':
@@ -203,6 +219,8 @@ export const lt: AppCatalog<typeof en> = {
   'app_passwords.saved': 'Nukopijavau',
   'app_passwords.never_used': 'Niekada nenaudotas',
   'app_passwords.last_used': 'Paskutinį kartą naudotas {date}',
+  'app_passwords.reautenticar':
+    'Sukurti programos slaptažodį galima tik per penkias minutes nuo prisijungimo. Prisijunkite dar kartą ir bandykite vėl.',
   'profile.apple': 'Nustatyti „Mail“ ir „Calendar“ „Apple“ įrenginiuose',
   'profile.apple.hint': 'Atsisiunčia konfigūracijos profilį „iPhone“, „iPad“ ir „Mac“.',
   'security.passkeys.hint':
@@ -218,6 +236,9 @@ export const lt: AppCatalog<typeof en> = {
     'Pridėti ar pašalinti prieigos raktą galima tik per penkias minutes nuo prisijungimo. Prisijunkite dar kartą ir bandykite vėl.',
   'security.passkeys.sin_prf':
     'Prieigos raktas pridėtas. Juo galima prisijungti, bet jis negali atverti jūsų šifruotų duomenų: šis autentifikatorius arba ši naršyklė to nepalaiko. Pridėkite kitą; paprastai tinka šio įrenginio raktas.',
+  'security.passkeys.codes':
+    'Su pirmuoju prieigos raktu gaunate atkūrimo kodus. Jei prarasite prieigos raktus, įveskite vieną iš jų, kai Sytue ID paprašys patvirtinti, kad tai jūs. Jie neatrakina jūsų šifruotų duomenų.',
+  'security.passkeys.codes.continue': 'Tęsti',
   'plan.title': 'Planas ir saugykla',
   'plan.loading': 'Įkeliamas jūsų planas…',
   'plan.free': 'Nemokamas planas',

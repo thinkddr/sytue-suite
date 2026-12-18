@@ -39,7 +39,7 @@ const listado: ListadoRGPD = { requests: [vencida], summary: { open: 1, overdue:
 let peticiones: { url: string; method: string; body: unknown }[] = [];
 const original = globalThis.fetch;
 
-function bffFalso(detalle: DetalleRGPD): void {
+function bffFalso(detalle: DetalleRGPD, respuestaPost: unknown = { request: vencida }): void {
   peticiones = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -49,7 +49,7 @@ function bffFalso(detalle: DetalleRGPD): void {
       return new Response(JSON.stringify(detalle), { status: 200 });
     }
     if (method === 'GET') return new Response(JSON.stringify(listado), { status: 200 });
-    return new Response(JSON.stringify({ request: vencida }), { status: 201 });
+    return new Response(JSON.stringify(respuestaPost), { status: 201 });
   }) as typeof fetch;
 }
 
@@ -148,9 +148,13 @@ test('la supresión dice qué borra y no se pulsa hasta escribir el correo', asy
   expect(post?.body).toEqual({ confirm: 'PABLO@acme.test' });
 });
 
-async function abrir(detalle: DetalleRGPD, locale: 'en' | 'es' = 'en'): Promise<void> {
+async function abrir(
+  detalle: DetalleRGPD,
+  locale: 'en' | 'es' = 'en',
+  respuestaPost?: unknown,
+): Promise<void> {
   const lista: ListadoRGPD = { requests: [detalle.request], summary: { open: 1, overdue: 0 } };
-  bffFalso(detalle);
+  bffFalso(detalle, respuestaPost);
   await act(async () => {
     render(<PrivacyPanel locale={locale} personas={[]} inicial={lista} />, document.body);
   });
@@ -209,4 +213,37 @@ test('una supresión no ofrece la copia', async () => {
   await abrir({ request: vencida, events: [], erasure: { available: true } });
   expect(() => boton('Ask them for their copy')).toThrow();
   expect(document.body.textContent).not.toContain('prepare the copy by hand');
+});
+
+async function suprimir(respuestaPost: unknown): Promise<string> {
+  await abrir({ request: vencida, events: [], erasure: { available: true } }, 'en', respuestaPost);
+  await act(async () =>
+    escribir(document.getElementById('rgpd-confirmar') as HTMLInputElement, 'pablo@acme.test'),
+  );
+  await act(async () => boton('Erase the account').click());
+  await esperar();
+  return document.body.textContent ?? '';
+}
+
+// La supresión ya no espera a Rooms (D1): si Rooms no confirmó el corte, las
+// sesiones de Rooms de la persona siguen abiertas, y «termina en unos minutos» era
+// mentira justo cuando quien administra necesita saberlo para suspender antes.
+//
+// VISTO EN ROJO (2026-12-13): con el panel de antes, el aviso decía «Erasure
+// started. It completes within minutes.» y nada de Rooms.
+test('si Rooms no confirmó el corte, la supresión lo dice y no promete minutos', async () => {
+  const texto = await suprimir({
+    request: vencida,
+    matrix_revocation_pending: true,
+    note: 'Rooms has not confirmed yet.',
+  });
+  expect(texto).toContain('Rooms has not confirmed yet');
+  expect(texto).toContain('Rooms sessions stay open');
+  expect(texto).not.toContain('It completes within minutes');
+});
+
+test('con Rooms al día, la supresión no habla de Rooms', async () => {
+  const texto = await suprimir({ request: vencida });
+  expect(texto).toContain('It completes within minutes');
+  expect(texto).not.toContain('Rooms');
 });
